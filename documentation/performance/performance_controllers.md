@@ -9,7 +9,7 @@ Use an instrument’s performance controls to adjust envelope times, tone or oth
 
 ## DX7 banks
 
-Open **Instrument controls** for a rack instrument that uses **fm_dx7**. Choose a **Bank**, then a **Preset**. The amber display shows the bank number, preset number and voice name. You can switch sounds while playing. Each new note takes the current sound and held notes keep their sound through release.
+Open **Instrument controls** for a rack instrument that uses **fm_dx7**. Choose a **Bank**, then a **Preset**, or click **◀** and **▶** beside either selector to move one entry at a time. Bank arrows skip empty cartridge slots and keep the current preset number. The dot-matrix display shows the bank and preset numbers above the voice name, in the same color as the selected instrument in the compact rack. You can switch sounds while playing. Each new note takes the current sound and held notes keep their sound through release.
 
 Bank **00 · Factory** contains the 32 built-in presets. In any bank, **00 · Editor voice** plays the voice saved on the node. Presets **01–32** play the numbered programs in the selected bank.
 
@@ -21,7 +21,7 @@ To manage a rack instance’s cartridges, stop the instruments and open **Manage
 
 Both CSD export modes include the selected settings and imported cartridges.
 
-![DX7 bank and preset selectors, amber voice display and cartridge manager](../../screenshots/performance_dx7_banks.png)
+![DX7 bank and preset selectors with step arrows, dot-matrix voice display and cartridge manager](../../screenshots/performance_dx7_banks.png)
 
 ## Define a Controller
 

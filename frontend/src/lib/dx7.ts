@@ -55,7 +55,7 @@ export function dx7Envelope(voice: number[], offset: number, startLevel = 0) {
   const points = [{ x, level }];
   for (let stage = 0; stage < 4; stage++) {
     if (stage === 3) { x += 16; points.push({ x, level }); }
-    const target = voice[offset + 4 + stage];
+    const target = Math.min(voice[offset + 4 + stage], 99);
     const rate = Math.floor(voice[offset + stage] * 41 / 64);
     const speed = (4 + rate % 4) * 2 ** Math.floor(rate / 4);
     x += 5 + 9 * Math.log1p((1 + Math.abs(target - level)) * 36 / speed);

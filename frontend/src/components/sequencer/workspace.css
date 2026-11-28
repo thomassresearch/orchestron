@@ -233,7 +233,7 @@
   max-height: 100%; overflow: auto; overscroll-behavior: contain; white-space: normal;
 }
 .ws-mix-tools button, .ws-mix-actions button, .ws-rack-picker button { background: #142135; border: 1px solid #3a5066; border-radius: 4px; padding: 4px 8px; color: #d8e4ef; }
-.ws-rack-picker button[aria-pressed=true] { color: #a1ecf5; border-color: #56b7c5; background: #14303b; }
+.ws-rack-picker button[aria-pressed=true] { color: var(--rack-selection-text); border-color: #56b7c5; background: #14303b; }
 .ws-rack-picker { overflow: auto; padding: 4px 5px 7px; }
 .ws-rack-picker:empty { padding: 0; }
 .ws-rack-picker button { text-align: left; flex: none; max-width: 16rem; }

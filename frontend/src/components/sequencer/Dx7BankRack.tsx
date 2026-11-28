@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronRight, Trash2, Upload } from "lucide-react";
 import factory from "../../../../backend/app/data/dx7-presets.json";
 import { api } from "../../api/client";
@@ -15,14 +15,41 @@ const copy = {
   french: { bank: "Banque", preset: "Préréglage", factory: "Usine", editor: "Voix de l’éditeur", manage: "Gérer les banques", slot: "Emplacement", load: "Importer .syx", replace: "Remplacer .syx", remove: "Retirer", invalid: "Choisissez une banque DX7 de 32 voix.", stale: "Le rack a changé. Réessayez.", saved: "Performance enregistrée.", display: "Préréglage sélectionné" },
   spanish: { bank: "Banco", preset: "Preajuste", factory: "Fábrica", editor: "Voz del editor", manage: "Gestionar bancos", slot: "Ranura", load: "Importar .syx", replace: "Reemplazar .syx", remove: "Quitar", invalid: "Elige un banco DX7 de 32 voces.", stale: "El rack ha cambiado. Inténtalo de nuevo.", saved: "Performance guardada.", display: "Preajuste seleccionado" }
 };
+const stepLabels = {
+  english: { previousBank: "Previous bank", nextBank: "Next bank", previousPreset: "Previous preset", nextPreset: "Next preset" },
+  german: { previousBank: "Vorherige Bank", nextBank: "Nächste Bank", previousPreset: "Vorheriges Preset", nextPreset: "Nächstes Preset" },
+  french: { previousBank: "Banque précédente", nextBank: "Banque suivante", previousPreset: "Préréglage précédent", nextPreset: "Préréglage suivant" },
+  spanish: { previousBank: "Banco anterior", nextBank: "Banco siguiente", previousPreset: "Preajuste anterior", nextPreset: "Preajuste siguiente" }
+};
 const slots = Array.from({length: 16}, (_, i) => i + 1);
 const digits = (value: number) => String(value).padStart(2, "0");
+
+function Dx7Selector({ label, previous, next, options, value, onChange }: {
+  label: string; previous: string; next: string; options: { number: number; name: string }[];
+  value: number; onChange: (value: number) => void;
+}) {
+  const id = useId();
+  const index = options.findIndex(option => option.number === value);
+  return <>
+    <label htmlFor={id}>{label}</label>
+    <div className="dx7-stepper">
+      <button type="button" aria-label={previous} title={previous} disabled={index <= 0}
+        onClick={() => onChange(options[index - 1].number)}>◀</button>
+      <select id={id} value={value} onChange={event => onChange(Number(event.target.value))}>
+        {options.map(option => <option key={option.number} value={option.number}>{digits(option.number)} · {option.name}</option>)}
+      </select>
+      <button type="button" aria-label={next} title={next} disabled={index < 0 || index === options.length - 1}
+        onClick={() => onChange(options[index + 1].number)}>▶</button>
+    </div>
+  </>;
+}
 
 type Props = { binding: SequencerInstrumentBinding; language: GuiLanguage; running: boolean;
   definitions: PerformanceControllerDefinition[]; patchRevision?: string };
 
 export function Dx7BankRack({binding, language, running, definitions, patchRevision}: Props) {
   const t = copy[language];
+  const step = stepLabels[language];
   const [slot, setSlot] = useState(1);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -54,6 +81,8 @@ export function Dx7BankRack({binding, language, running, definitions, patchRevis
   const bankNumber = current ? selectedBank : 0;
   const names = current ? cartridgeNames(current.data) : factory.presets.map(p => p.name);
   const selected = values[program.node_id] ?? 0;
+  const bankOptions = [{ number: 0, name: t.factory }, ...slots.filter(n => banks[n]).map(n => ({ number: n, name: banks[n].name }))];
+  const presetOptions = [{ number: 0, name: t.editor }, ...names.map((voice, i) => ({ number: i + 1, name: voice || "—" }))];
   const name = selected === 0 ? editorName || t.editor : names[selected - 1] || t.preset;
   const locked = running || busy || preparing;
 
@@ -90,21 +119,17 @@ export function Dx7BankRack({binding, language, running, definitions, patchRevis
     setError("");
   }
 
-  return <fieldset className="dx7-rack">
-    <legend>DX7</legend>
+  return <fieldset className="dx7-rack rounded border border-slate-500/70 px-2 pb-2 text-xs text-slate-300">
+    <legend className="px-1">DX7</legend>
     <output className="dx7-readout" aria-label={t.display} aria-live="polite">
-      <span className="dx7-address">B{digits(bankNumber)} <span>/</span> P{digits(selected)}</span>
+      <span className="dx7-address">B{digits(bankNumber)} / P{digits(selected)}</span>
       <span className="dx7-voice-name">{name}</span>
     </output>
     <div className="dx7-selectors">
-      <label>{t.bank}<select aria-label={t.bank} value={bankNumber} onChange={e => setValue(binding.id, bank.node_id, Number(e.target.value))}>
-        <option value={0}>00 · {t.factory}</option>
-        {slots.filter(n => banks[n]).map(n => <option key={n} value={n}>{digits(n)} · {banks[n].name}</option>)}
-      </select></label>
-      <label>{t.preset}<select aria-label={t.preset} value={selected} onChange={e => setValue(binding.id, program.node_id, Number(e.target.value))}>
-        <option value={0}>00 · {t.editor}</option>
-        {names.map((label, i) => <option key={i} value={i + 1}>{digits(i + 1)} · {label || "—"}</option>)}
-      </select></label>
+      <Dx7Selector label={t.bank} previous={step.previousBank} next={step.nextBank} value={bankNumber} options={bankOptions}
+        onChange={value => setValue(binding.id, bank.node_id, value)} />
+      <Dx7Selector label={t.preset} previous={step.previousPreset} next={step.nextPreset} value={selected} options={presetOptions}
+        onChange={value => setValue(binding.id, program.node_id, value)} />
     </div>
     <details className="dx7-cartridges">
       <summary><ChevronRight size={14} aria-hidden="true"/>{t.manage}</summary>

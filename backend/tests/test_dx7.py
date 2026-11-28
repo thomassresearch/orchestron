@@ -119,6 +119,24 @@ def test_cartridge_preserves_extended_operator_values(parameter):
     assert read_sysex(bank([INIT_VOICE] * 31 + [extended]))[-1] == bytes(extended)
 
 
+def test_extended_operator_release_level_renders_at_the_nominal_maximum():
+    # Isolate the audible carrier to exercise the ROM4A HORNS L4 value on release.
+    voice = bytearray(INIT_VOICE)
+    op1 = 5 * 21
+    voice[op1 + 3] = 99  # Fast release to L4.
+    voice[op1 + 6] = 50  # Sustain below both release targets.
+    events = note_events([(0, 60, 112, .064)])
+
+    def play(level):
+        voice[op1 + 7] = level
+        artifact, targets = compile_guitars([patch(voice)], mode="host", ksmps=32)
+        return render(artifact, targets, events, .16, mode="host")[0]
+
+    nominal = play(99)
+    assert np.max(abs(nominal[3200:3456])) > .001
+    np.testing.assert_array_equal(play(127), nominal)
+
+
 def test_udo_emitted_once_shared_readonly_voice_and_per_note_state():
     artifact, targets = compile_guitars([patch(), patch()], mode="host")
     assert artifact.orc.count("opcode fm_dx7, ak,") == 1

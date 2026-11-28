@@ -4,6 +4,7 @@
 
 :root {
   color-scheme: dark;
+  --rack-selection-text: #a1ecf5;
 }
 
 * {

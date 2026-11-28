@@ -69,8 +69,16 @@ it("keeps Custom while browsing, reopens an applied preset and rolls back edits 
 
 it("retains imported bytes, supports spaces in a voice name and applies the draft", () => {
   const bytes = dx7Voice({}); bytes[8] = 127; bytes[19] = 127; bytes[144] = 36;
+  bytes[dx7Offset(5) + 7] = 127; // ROM4A HORNS, OP5 envelope level 4.
   const change = vi.fn(), close = vi.fn();
   render(<Dx7VoiceEditor language="english" node={{ ...base, params: { voice: encodeDx7(bytes) } }} onClose={close} onChange={change} />);
+  const fm = fm6Copy("english"), copy = dx7Copy("english");
+  fireEvent.click(screen.getByRole("button", { name: `${fm.operator} 5 ${fm.carrier}` }));
+  const inspector = within(screen.getByRole("region", { name: `${fm.operator} 5` }));
+  const release = inspector.getByRole("slider", { name: `${copy.levelEG} 4` }) as HTMLInputElement;
+  expect(release.valueAsNumber).toBe(127);
+  const points = inspector.getByRole("img").querySelector("polyline")!.getAttribute("points")!.split(" ");
+  expect(points[points.length - 1].split(",")[1]).toBe(points[1].split(",")[1]); // Same height as L1 = 99.
   const name = screen.getByRole("textbox", { name: "Voice name" });
   for (const text of ["My", "My ", "My Voice"]) fireEvent.change(name, { target: { value: text } });
   fireEvent.click(screen.getByRole("button", { name: fm6Copy("english").apply }));

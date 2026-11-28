@@ -67,7 +67,8 @@ export function Dx7VoiceEditor({ node, language, onChange, onClose }: {
     <div className="mb-2 h-20 rounded bg-slate-950/70 px-2 py-1"><Dx7Envelope detail pitch={pitch} voice={voice}
       offset={start} label={pitch ? copy.pitchEG : copy.envelope} keyOff={copy.keyOff} /></div>
     <div className="grid grid-cols-4 gap-3">{[0, 1, 2, 3].map(i => <div key={i} className="space-y-1">
-      {range(start + i, `${copy.rate} ${i + 1}`, 99)}{range(start + 4 + i, `${copy.levelEG} ${i + 1}`, 99)}
+      {range(start + i, `${copy.rate} ${i + 1}`, 99)}
+      {range(start + 4 + i, `${copy.levelEG} ${i + 1}`, !pitch && voice[start + 4 + i] > 99 ? dx7OperatorMax[4 + i] : 99)}
     </div>)}</div>
   </div>;
   const selectOperator = (op: number) => {

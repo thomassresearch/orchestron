@@ -11658,6 +11658,8 @@ def test_joined_and_split_clip_windows_round_trip_and_validate_before_replacing_
 
 
 def test_dx7_opcode_import_and_save(tmp_path: Path) -> None:
+    from base64 import b64decode
+
     from backend.tests.csound_test_support import load_patch_fixture
     from backend.tests.test_dx7 import bank
     from backend.app.models.dx7 import INIT_VOICE, read_sysex
@@ -11674,14 +11676,24 @@ def test_dx7_opcode_import_and_save(tmp_path: Path) -> None:
         assert entry["name"] == "Tine Keys" and entry["algorithm"] == 5
         extended = bytearray(INIT_VOICE)
         extended[4 * 21 + 8] = 127  # OP2 breakpoint in program 23 of VRC-108A.
-        cartridge = bank([INIT_VOICE] * 22 + [extended] + [INIT_VOICE] * 8 + read_sysex(dump))
-        assert client.post(path, content=cartridge).json()[31] == entry
+        horns = bytearray(INIT_VOICE)
+        horns[145:] = b"HORNS     "
+        horns[21 + 7] = 127  # ROM4A program 8, OP5 envelope level 4.
+        programs = [INIT_VOICE] * 31 + read_sysex(dump)
+        programs[7] = horns
+        programs[22] = extended
+        imported = client.post(path, content=bank(programs))
+        assert imported.status_code == 200, imported.text
+        entries = imported.json()
+        assert [b64decode(program["voice"]) for program in entries] == programs
+        assert entries[7]["name"] == "HORNS"
+        assert entries[31] == entry
         assert client.post(path, content=dump[:-1]).status_code == 422
         assert client.post(path, content=bytes(4105)).status_code == 413
         payload = load_patch_fixture("dx7").model_dump(mode="json", exclude={"id", "created_at", "updated_at"})
         node = next(n for n in payload["graph"]["nodes"] if n["opcode"] == "fm_dx7")
-        node["params"]["voice"] = entry["voice"]
-        node["params"]["custom_voice"] = client.post(path, content=cartridge).json()[22]["voice"]
+        node["params"]["voice"] = entries[7]["voice"]
+        node["params"]["custom_voice"] = entries[22]["voice"]
         node["params"]["imaxrelease"] = 5.25
         saved = client.post("/api/patches", json=payload)
         assert saved.status_code in (200, 201), saved.text
