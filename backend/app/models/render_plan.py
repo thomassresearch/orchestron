@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 
+DX7_VOICE_RESERVE = "dx7:voice-reserve"
+
+
 @dataclass(frozen=True, slots=True)
 class RenderEngineSettings:
     sample_rate: int
@@ -26,7 +29,7 @@ class RenderStage:
     always_on: bool = True
     controls: tuple[str, ...] = ()
     meters: tuple[str, ...] = ()
-    # Relative per-voice work, not microseconds or a polyphony prediction.
+    # Relative startup load, including calibrated live-chord weights for fm_dx7.
     estimated_work: int = 1
 
 

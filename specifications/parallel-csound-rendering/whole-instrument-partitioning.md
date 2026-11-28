@@ -18,8 +18,9 @@ process handoffs independently of synthesis steps; the measurements below remain
   effects/Master/output remain in one final process. Every connection, contribution and stage
   has one owner. Shared suffix work is included in worker/CPU admission, not treated as free.
 - Without measured costs, structural weights (stage work plus voice resource declarations)
-  balance branches. Choose the fewest workers attaining the smallest estimated upstream
-  critical path; spare CPUs alone do not justify more synchronization. These weights are not microsecond estimates or a promised speedup. The
+  balance branches. The [DX7 startup calibration](../../tools/dx7/README.md#startup-planner-weights)
+  reserves separate upstream slots for independent DX7 branches and a slot for other sources within
+  capacity. Above this minimum, choose the fewest workers attaining the smallest estimated upstream critical path. These weights are not microsecond estimates or a promised speedup. The
   plan's timing estimates stay null. Explicit offline benchmark profiles retain their measured
   benefit checks. The pure plan still cannot authorize native execution by itself.
 - Existing cgroup admission reserves coordinator/preparation headroom, counts other sessions,

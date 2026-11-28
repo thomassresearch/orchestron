@@ -16,13 +16,14 @@ import re
 from backend.app.models.opcode import SignalType
 from backend.app.models.patch import validate_gen_node_layout_config
 from backend.app.models.render_plan import (
-    RenderCoLocation, RenderHelper, RenderPlanDiagnostic, RenderResourceAccess,
+    DX7_VOICE_RESERVE, RenderCoLocation, RenderHelper, RenderPlanDiagnostic, RenderResourceAccess,
 )
 from backend.app.services.compiler_common import CompilationError
 from backend.app.services.compiler_formula import lookup_input_formula_config, resolve_input_expression
 from backend.app.services.compiler_fm6 import preview_channel
 from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES
 from backend.app.services.compiler_graph import compile_graph_context
+from backend.app.services.compiler_render_costs import dx7_startup_work, estimate_patch_work
 from backend.app.services.compiler_legato import has_legato, validate_legato
 from backend.app.services.performance_controller_service import controller_bindings
 from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES, input_bounds, private_table_size
@@ -75,6 +76,7 @@ class RenderResourceAnalysis:
     helpers: tuple[RenderHelper, ...]
     blockers: tuple[RenderPlanDiagnostic, ...]
     opcode_hashes: tuple[tuple[str, str], ...]
+    patch_work: tuple[tuple[str, int], ...]
 
 
 def _static_input(node, port, context, layout):
@@ -132,6 +134,7 @@ def _midi_colocations(writers, readers):
 def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderResourceAnalysis:
     accesses, colocations, helpers, blockers = [], [], [], []
     hashes, legato_stages = {}, []
+    patch_work = []
     cc_writers, cc_readers = defaultdict(set), defaultdict(set)
     table_users = defaultdict(set)
     table_writers = set()
@@ -140,6 +143,8 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
     for index, target in enumerate(targets, 1):
         identity = target.assignment_id or f"instrument-{index}"
         stage, patch = "patch:" + identity, target.patch
+        first_resource = len(accesses)
+        node_weights = {}
         validate_legato(patch)
         if has_legato(patch) and target.always_on:
             raise CompilationError(["midi_legato cannot be assigned as a continuous instrument."])
@@ -259,12 +264,13 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
                     resource("sample-table:" + sample.sha256, node, "replicated", "read",
                              (sample.frame_count + 2) * sample.channels * 8)
             elif name == "fm_dx7":
+                node_weights[node.id] = dx7_startup_work(node, target, controllers)
                 # The live UDO pool is shared within one Csound process. Admission
                 # deduplicates matching resource keys per partition. Allow for
                 # native instance data and audio-rate buffers (see tools/dx7).
                 block_size = ksmps if ksmps is not None else patch.graph.engine_config.ksmps
                 reserve_bytes = DX7_LIVE_VOICES * (8 * 1024**2 + block_size * 16 * 1024)
-                resource("dx7:voice-reserve", node, "voice", "read_write", reserve_bytes)
+                resource(DX7_VOICE_RESERVE, node, "voice", "read_write", reserve_bytes)
                 for controller in controllers.values():
                     if controller.get("dx7_role"):
                         resource("channel:" + controller["channel"], node, "host", "read")
@@ -304,6 +310,8 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
                 seed = input_bounds(node, next(p for p in spec.inputs if p.id == "iseed"), context, layout)
                 if seed is None or not (1 <= seed[0] <= seed[1] <= 2147483646):
                     block("grain3_seed_unproven", node, "A positive bounded seed is required; clock-seeded grain3 cannot preserve parallel parity.")
+
+        patch_work.append((stage, estimate_patch_work(patch.graph, accesses[first_resource:], node_weights=node_weights)))
 
     if legato_stages:
         # The current compiler has ONE shared panic listener. Keep all consumers
@@ -345,5 +353,5 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
         tuple(sorted(accesses, key=lambda r: (r.resource, r.stage, r.node, r.access))),
         tuple(sorted(colocations, key=lambda c: (c.reason, c.stages))),
         tuple(sorted(helpers, key=lambda h: h.id)),
-        tuple(sorted(blockers, key=lambda d: (d.code, d.stages, d.detail))), tuple(sorted(hashes.items())),
+        tuple(sorted(blockers, key=lambda d: (d.code, d.stages, d.detail))), tuple(sorted(hashes.items())), tuple(patch_work),
     )

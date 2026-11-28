@@ -11819,3 +11819,42 @@ def test_dx7_cartridges_save_recover_and_validate(tmp_path):
             row["dx7Banks"] = {slot: {**entry, "data": b64encode(raw).decode()}}
             assert client.put(url, json={"config": config}).status_code == 422
         assert client.get(url).json()["config"]["instruments"][0]["dx7Banks"] == {"16": entry}
+
+
+@pytest.mark.parametrize(("cpus", "dx7_owners", "workers"), [(12, 5, 7), (5, 3, 4)])
+def test_auto_compile_spreads_independent_dx7_assignments(tmp_path, monkeypatch, cpus, dx7_owners, workers):
+    from dataclasses import replace
+    from backend.app.engine.render_capacity import MIB, RenderAdmission, RenderCapacity
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    with _client(tmp_path) as client:
+        monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+        service = client.app.state.container.session_service
+        options = service._render_release.options
+        admission = RenderAdmission(lambda: RenderCapacity(cpus, True, 4096 * MIB, 64 * MIB))
+        monkeypatch.setattr(service._render_release, "options",
+                            lambda *a, **kw: replace(options(*a, **kw), admission=admission))
+        patches = {}
+        for name in ("dx7", "analog_drumkit"):
+            patch = load_patch_fixture(name)
+            saved = client.post("/api/patches", json={"name": patch.name, "graph": patch.graph.model_dump(mode="json")})
+            assert saved.status_code == 201, saved.text
+            patches[name] = saved.json()["id"]
+        rack = [{"id": f"keys-{i}", "patch_id": patches["dx7"], "midi_channel": i,
+                 "performance_controller_values": {"__dx7_program": program}}
+                for i, program in enumerate((7, 0, 20, 7, 0), 1)]
+        rack.append({"id": "kit", "patch_id": patches["analog_drumkit"], "midi_channel": 6})
+        routes = [{"id": row["id"] + side, "sourceId": row["id"], "sourcePort": side,
+                   "targetId": "$master", "targetPort": side}
+                  for row in rack for side in ("left", "right")]
+        created = client.post("/api/sessions", json={"instruments": rack, "renderer_mode": "auto",
+            "audio_graph": {"masterId": "$master", "routes": routes}, "engine_config": {"ksmps": 16}})
+        assert created.status_code == 201, created.text
+        identity = created.json()["session_id"]
+        compiled = client.post(f"/api/sessions/{identity}/compile")
+        assert compiled.status_code == 200, compiled.text
+        renderer = service._sessions[identity].worker
+        assert renderer._candidate, renderer.renderer_diagnostics
+        _, plan = renderer._candidate
+        assert plan.cost_profile is None and len(plan.partitions) == workers
+        assert sum(any(stage.startswith("patch:keys-") for stage in p.stages) for p in plan.partitions) == dx7_owners

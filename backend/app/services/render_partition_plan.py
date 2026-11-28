@@ -8,7 +8,7 @@ import json
 import math
 
 from backend.app.models.render_plan import (
-    RenderBoundaryBus, RenderCoLocation, RenderCostProfile, RenderDependencyGraph, RenderPartition,
+    DX7_VOICE_RESERVE, RenderBoundaryBus, RenderCoLocation, RenderCostProfile, RenderDependencyGraph, RenderPartition,
     RenderPartitionPlan, RenderPlanDiagnostic,
 )
 from backend.app.models.render_protocol import RendererPolicy
@@ -207,20 +207,34 @@ def plan_render_partitions(
         return finish(single)
     ordered_branches = sorted(branches, key=lambda b: (-branch_costs[b], b))
 
+    # A future keyboard chord can target any DX7 assignment. Only independent
+    # upstream branches can be separated; resource and route closures come first.
+    dx7_branches = set()
+    if costs is None:
+        dx7_stages = {r.stage for r in graph.resources if r.resource == DX7_VOICE_RESERVE}
+        dx7_branches = {root for root, stages in branches.items() if not dx7_stages.isdisjoint(stages)}
+
     def distribute(count):
         loads, placement = [0.0] * count, {}
+        dx7_bins = set()
         for branch in ordered_branches:
-            index = min(range(count), key=lambda i: (loads[i], i))
+            candidates = range(count)
+            if branch in dx7_branches and len(dx7_bins) < count:
+                candidates = [i for i in candidates if i not in dx7_bins]
+            index = min(candidates, key=lambda i: (loads[i], i))
+            if branch in dx7_branches:
+                dx7_bins.add(index)
             loads[index] += branch_costs[branch]
             placement[branch] = index
         return loads, placement
 
     count = min(policy.max_workers - 1, useful)
     if costs is None:
-        # More processes cannot shorten a dominant indivisible branch. Prefer
-        # the smallest equally balanced layout and avoid paying extra barriers
-        # merely because spare CPUs exist. These are structural weights, not us.
-        count = min(range(2, count + 1), key=lambda n: (max(distribute(n)[0]), n))
+        # Keep a slot for ordinary sources alongside the independent DX7s.
+        # Above that floor, add workers only when they reduce the peak load.
+        reserved_bins = len(dx7_branches) + int(len(dx7_branches) < len(branches))
+        minimum = min(count, max(2, reserved_bins))
+        count = min(range(minimum, count + 1), key=lambda n: (max(distribute(n)[0]), n))
     bins, placement = distribute(count)
     assignment = {stage: "downstream" for group in suffix for stage in members[group]}
     for branch in ordered_branches:

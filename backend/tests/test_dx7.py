@@ -538,3 +538,32 @@ def test_parallel_workers_own_their_dx7_banks_and_voice_reserves(with_cartridges
                                 module=load_ctcsound_module())
     assert np.max(abs(result.canonical)) > .001
     np.testing.assert_array_equal(result.partitioned, result.canonical)
+
+
+def test_dx7_planner_weights_follow_synthesis_bytes_across_program_sources():
+    from backend.app.models.dx7 import DX7_PRESETS, Dx7Cartridge
+    from backend.app.services.compiler_common import PatchInstrumentTarget
+
+    # Same factory sound in a renamed custom voice and a different cartridge slot.
+    voice = DX7_PRESETS[7] + b"RENAMED   "
+    target = PatchInstrumentTarget(patch(voice), 1, "arbitrary-rack-id")
+    opcodes = OpcodeService("/static/icons")
+
+    def work():
+        analysis = analyze_render_resources([target], opcodes)
+        return dict(analysis.patch_work)["patch:arbitrary-rack-id"]
+
+    custom = work()
+    target.performance_controller_values = {"__dx7_program": 7}
+    assert work() == custom
+    target.dx7_banks = {"3": Dx7Cartridge(name="renamed.syx", data=b64encode(bank([voice] * 32)).decode())}
+    target.performance_controller_values = {"__dx7_program": 2, "__dx7_bank": 3}
+    assert work() == custom
+    target.performance_controller_values = {"__dx7_program": 20, "__dx7_bank": 16}  # empty slot uses factory
+    assert work() - custom == 338 - 257
+    target.performance_controller_values = {}
+    target.fm6_preview = {"dx7": {"dx7_134": 0}}
+    assert work() - custom == 413 - 257
+    target.fm6_preview.clear()
+    target.patch = patch()  # unprofiled custom sound
+    assert work() - custom == 413 - 257

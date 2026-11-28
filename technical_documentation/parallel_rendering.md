@@ -96,7 +96,7 @@ The pure [`plan_render_partitions()`](../backend/app/services/render_partition_p
 1. Validates the immutable graph and merges stages constrained by shared resources, private processing and helpers.
 2. Merges intervening dependency paths when needed to keep the grouped graph acyclic.
 3. Identifies independent upstream origins. Joins, explicitly downstream stages and their successors form one shared suffix; disconnected work is conservatively placed there too.
-4. Packs complete upstream branches into workers. Without measured costs, stage work and voice-resource declarations supply structural weights. It chooses the fewest workers attaining the smallest estimated upstream critical path.
+4. Packs complete upstream branches into workers. With the default startup policy, independently playable DX7 branches receive distinct workers up to the CPU limit, with one more upstream slot for other sources when available. Each DX7 node contributes a relative weight from [four-note chord measurements](../tools/dx7/README.md#startup-planner-weights). The planner balances remaining work and chooses the fewest additional workers attaining the smallest estimated upstream critical path. An explicit benchmark cost profile controls its own placement and benefit check.
 5. Records owners, local connections, ordered boundary buses and a deterministic plan hash. Fewer than two useful upstream groups, unsupported resources or exceeded bounds produce a single layout.
 
 ```mermaid

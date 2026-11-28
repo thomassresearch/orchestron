@@ -44,6 +44,32 @@ Across three fresh processes per configuration, median peak RSS at startup was 1
 
 A separate 48 kHz, `ksmps=1` comparison sent 16 simultaneous notes to the live renderer and exported the same performance in MIDI and SCORE modes. Stock Csound rendered both extracted archives. All three outputs had exactly the same 120,000 stereo float32 frames, including the attack and release (PCM SHA-256 `9fe453b6f7f54f9d729d71a318b106594825ec02792e7239a003e213224846fd`).
 
+### Startup planner weights
+
+The startup compiler knows the rack, selected programs and routing. Any note instrument can receive live MIDI after startup. Each calibrated DX7 sound therefore uses the same keyboard workload. The weight follows the first 145 unpacked voice bytes, so factory, cartridge and custom copies have the same weight. An edited sound with different synthesis bytes uses the fallback.
+
+The calibration used the Linux serving image, double-precision Csound 6.18, 48 kHz, `ksmps=16` and a dry Real DX7 branch with its 16-slot voice allocator. Each fresh engine rendered 12 seconds. Four-note chords at velocity 96 alternated between MIDI roots 48 and 50 with offsets 0, 4, 7 and 11. Key-up and the next attack shared a block every 0.5 seconds. Timings cover the sixteen native synthesis calls in each 256-frame attack batch. Five shuffled runs per sound yielded 120 attacks per program. Release overlap and voice-stealing fades contribute to these times.
+
+| Program | Dry attack batch p95 | Startup weight per DX7 node |
+| --- | ---: | ---: |
+| Hollow Bass | 4.02 ms | 257 |
+| TIMPANI | 5.49 ms | 344 |
+| Analog-DX7 | 3.00 ms | 188 |
+| SYN.BRA. 1 | 1.77 ms | 113 |
+| Twilight Keys | 5.38 ms | 338 |
+| Unknown program or editable preview voice | 6.6 ms allowance | 413 |
+
+The compiler rounds p95 up to 0.1 ms, divides the reference microseconds by sixteen and rounds up to an integer for the existing relative work scale. The fallback covers the earlier 6.54 ms p95 keyboard attack measured during arrangement replay. Other synthesis settings reuse the relative ordering. Absolute timing depends on the engine, polyphony and host. Ordinary node and private effect costs are counted separately, and If/Switch blocks contribute their heaviest selectable case. The per-process DX7 pool has a separate memory admission charge.
+
+In an isolated replay of the saved **DX7 UDO** rack, Auto admitted seven workers on twelve effective CPUs. The five DX7 instances had distinct owners, channel 5 kept its chorus, and the drumkit and shared output chain had separate workers. Each test added live MIDI chords to the busy eight seconds of the arrangement on channel 6, changing chords every half-second. Both versions used the normal startup, capacity admission and render path. The full 780,288-frame PCM output matched byte for byte for each workload.
+
+| Keyboard chord | Original median → updated | Original p99 → updated | Batches over 5.33 ms, original → updated |
+| --- | ---: | ---: | ---: |
+| Four notes | 6.83 → 3.62 ms | 10.04 → 6.22 ms | 4,050 → 91 of 4,500 |
+| Eight notes | 6.86 → 3.62 ms | 11.22 → 7.64 ms | 4,254 → 150 of 4,500 |
+
+Each result pools three fresh starts per layout. These measurements include backend MIDI scheduling, worker synchronization, mixing and PCM delivery to the caller. Browser buffering determines whether an individual long batch produces an audible underrun.
+
 ## Reproduce
 
 From the repository root, use the project’s Python development environment and Csound, plus a C++ compiler. Download and extract the [Dexed v0.9.4 source](https://github.com/asb2m10/dexed/tree/v0.9.4) in a temporary directory. The tag archive used here has SHA-256 `628741d8cb9f3f3c06da7281ce58145a85d5daeee97c33f368eca88d7c7e666f`.

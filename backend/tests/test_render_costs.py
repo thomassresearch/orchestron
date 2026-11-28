@@ -35,6 +35,13 @@ def test_common_dsp_plus_heaviest_case_for_every_independent_block():
     assert estimate_patch_work(graph, resources) == 1 + len(dsp)
 
 
+def test_calibrated_node_cost_replaces_resource_count_inside_conditional():
+    graph = SimpleNamespace(control_flow={'switch': block(['dx7-a', 'gain'], ['dx7-b'])})
+    nodes = ['filter', 'dx7-a', 'gain', 'dx7-b']
+    estimates = {'dx7-a': 257, 'dx7-b': 344}
+    assert estimate_patch_work(graph, [resource(node) for node in nodes], node_weights=estimates) == 1 + 1 + 344
+
+
 def grain_graph():
     targets, audio, _ = grain_inputs()
     compiler = CompilerService(OpcodeService('/static/icons'))
