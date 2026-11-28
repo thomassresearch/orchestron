@@ -1,7 +1,6 @@
-# Retained Rust parallel worker
+# Rust parallel worker
 
-The narrow worker-loop experiment is retained and is now the **default inner loop for
-parallel playback**. Perform requests automatic renderer selection by default. Python owns
+Rust runs the **default inner loop for parallel playback**. Perform requests automatic renderer selection by default. Python owns
 the coordinator and worker process lifecycle. The original Python batch loop is retained
 and commented **deprecated**. The benchmark and [original measurements](RESULTS.md) remain
 available for repeatable comparisons.
@@ -40,8 +39,8 @@ parent-death watchdog and process termination remain responsible for a stuck nat
 From the repository root, with Rust/Cargo and the ordinary native Csound development setup:
 
 ```sh
-.venv/bin/python -m backend.experiments.rust_worker.build
-.venv/bin/pytest backend/tests/test_rust_worker_experiment.py -q
+.venv/bin/python -m backend.app.engine.rust_worker.build
+.venv/bin/pytest backend/tests/test_rust_worker.py -q
 ```
 
 Cargo has no external crate dependencies and builds offline (tested with Rust 1.90).
@@ -67,8 +66,8 @@ macOS example (substitute `.so` on Linux):
 
 ```sh
 VISUALCSOUND_SEQUENCER_IMPLEMENTATION=cython .venv/bin/python \
-  -m backend.experiments.rust_worker.benchmark \
-  --library build/rust-worker/target/release/liborchestron_worker_experiment.dylib \
+  -m backend.app.engine.rust_worker.benchmark \
+  --library build/rust-worker/target/release/liborchestron_worker.dylib \
   --output output/rust-worker/macos/report.json --diagnostic-cpus 4 \
   --frames 98304 --rounds 6
 ```
@@ -106,7 +105,7 @@ It does not change the running application. Use an alternate `BASE_IMAGE` build 
 when needed.
 
 ```sh
-docker build -f backend/experiments/rust_worker/Dockerfile -t orchestron-rust-worker:experiment .
+docker build -f backend/app/engine/rust_worker/Dockerfile -t orchestron-rust-worker:experiment .
 mkdir -p output/rust-worker/linux
 docker run --rm --cpus 4 --memory 2g --shm-size 64m \
   -e VISUALCSOUND_SEQUENCER_IMPLEMENTATION=cython \
@@ -114,16 +113,7 @@ docker run --rm --cpus 4 --memory 2g --shm-size 64m \
   --output /results/report.json --frames 98304 --rounds 6
 ```
 
-## Roll back or remove
+## Roll back to Python
 
-To roll back without removing the experiment, start the backend with
-`VISUALCSOUND_PARALLEL_WORKER=python`. Stop and explicitly restart affected sessions; never
-switch a running native owner. Rust tooling can also be omitted at install time using
-`VISUALCSOUND_BUILD_RUST_WORKER=off`.
-
-Removal remains localized: restore the retained Python branch as the normal loop in
-`csound_process.py`; remove this directory, its tests, runtime fingerprint contribution,
-Hatch/Docker/CI build wiring and corresponding cache keys, wheel checks and documentation.
-Keep useful measurement evidence. No authored performance, protocol, frontend or coordinator
-migration is needed. Generated `build/rust-worker/`, `output/rust-worker/` artifacts and
-separately tagged diagnostic images can be discarded independently.
+Start the backend with `VISUALCSOUND_PARALLEL_WORKER=python` and restart affected sessions.
+To omit the native library at install time, also set `VISUALCSOUND_BUILD_RUST_WORKER=off`.

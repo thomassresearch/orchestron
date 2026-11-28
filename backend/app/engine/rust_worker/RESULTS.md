@@ -57,4 +57,4 @@ Local raw artifacts (including each arm, traces, logs and source identities):
 - `output/rust-worker/macos/report.json` — SHA-256 `95753d648d22a2296564fd09fee00aa8ee34e6683f4d045dfaded382018edac6`.
 - `output/rust-worker/linux/report.json` — SHA-256 `b9ecba67a52e4bf2ddec2cec4418115f8063a4f3e43e9b4ffa67ee47fb4c5178`.
 
-These local output files are not versioned; this summary preserves the measured decision and identities. See [build, rerun and removal instructions](README.md).
+These local output files are not versioned; this summary preserves the measured decision and identities. See [build, benchmark and rollback instructions](README.md).

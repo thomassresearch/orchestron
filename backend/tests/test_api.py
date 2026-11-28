@@ -11016,7 +11016,7 @@ def test_public_graph_selection_without_catalog_preserves_default_and_rollback(t
     from dataclasses import replace
     from backend.app.engine.csound_worker import CsoundWorker
     from backend.tests.session_parallel_support import options, create_session
-    from backend.tests.test_rust_worker_experiment import require_rust_worker
+    from backend.tests.test_rust_worker import require_rust_worker
 
     monkeypatch.delenv("VISUALCSOUND_PARALLEL_WORKER", raising=False)
 
@@ -11088,7 +11088,7 @@ def test_public_parallel_worker_rollback_and_startup_failure(tmp_path, monkeypat
     from dataclasses import replace
     from functools import partial
     from backend.tests.session_parallel_support import options, create_session, unpinned_test_workers
-    from backend.tests.test_rust_worker_experiment import worker_with_library
+    from backend.tests.test_rust_worker import worker_with_library
 
     unpinned_test_workers(monkeypatch)
     monkeypatch.setenv("VISUALCSOUND_PARALLEL_WORKER", mode if mode in {"python", "invalid"} else "rust")

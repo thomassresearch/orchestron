@@ -74,9 +74,10 @@ Run the following from the repository root. Add `--renderers single` or `--cases
 .venv/bin/python -m tools.experiments.mixer_ramps.probe --output output/mixer-ramps/qualification/macos
 ```
 
-For Linux, mount the same sources and oracle into the runtime image with four CPUs. This reproduces the isolated native benchmark.
+The recorded Linux run used image `sha256:15b0df8085cda76bc8e40c656aab054a13242c00f0d2673263fd18612dd7488a`. To run the probe against the current worker, build the runtime image from the same checkout.
 
 ```sh
+docker build -t orchestron-mixer-ramp-probe:local .
 mkdir -p output/mixer-ramps/qualification/linux
 docker run --rm --network none --cpus 4 --memory 2g --shm-size 64m \
   -v "$PWD/tools/experiments/mixer_ramps:/app/tools/experiments/mixer_ramps:ro" \
@@ -84,7 +85,7 @@ docker run --rm --network none --cpus 4 --memory 2g --shm-size 64m \
   -v "$PWD/backend/tests/fixtures/csound/mixer_ramp_reference.orc:/app/backend/tests/fixtures/csound/mixer_ramp_reference.orc:ro" \
   -v "$PWD/output/mixer-ramps/qualification/linux:/results" \
   --entrypoint /app/.venv/bin/python \
-  sha256:15b0df8085cda76bc8e40c656aab054a13242c00f0d2673263fd18612dd7488a \
+  orchestron-mixer-ramp-probe:local \
   -m tools.experiments.mixer_ramps.probe --output /results
 ```
 

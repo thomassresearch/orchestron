@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parent
 
 
 def library_name():
-    return "orchestron_worker_experiment.dll" if sys.platform == "win32" else (
-        "liborchestron_worker_experiment.dylib" if sys.platform == "darwin" else "liborchestron_worker_experiment.so")
+    return "orchestron_worker.dll" if sys.platform == "win32" else (
+        "liborchestron_worker.dylib" if sys.platform == "darwin" else "liborchestron_worker.so")
 
 
 def source_identity():
@@ -28,7 +28,7 @@ def validate_library(library):
     except (OSError, ValueError) as exc:
         raise RuntimeError(f"Rust parallel worker unavailable or stale: {library}. "
                            "Rebuild with uv sync --reinstall-package visualcsound-backend "
-                           "or python -m backend.experiments.rust_worker.build. "
+                           "or python -m backend.app.engine.rust_worker.build. "
                            "VISUALCSOUND_PARALLEL_WORKER=python selects the deprecated rollback.") from exc
     return library
 
@@ -36,7 +36,7 @@ def validate_library(library):
 def default_library():
     packaged = ROOT / "_native" / library_name()
     # Wheels contain _native; editable installs keep build products out of source.
-    path = packaged if packaged.parent.exists() else ROOT.parents[2] / "build/rust-worker/target/release" / library_name()
+    path = packaged if packaged.parent.exists() else ROOT.parents[3] / "build/rust-worker/target/release" / library_name()
     return validate_library(path)
 
 

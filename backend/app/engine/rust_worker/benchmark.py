@@ -32,7 +32,7 @@ def run(args):
     from backend.app.services.compiler_service import CompilerService
     from backend.app.services.opcode_service import OpcodeService
     from backend.app.services.sequencer_runtime import SessionSequencerRuntime
-    from backend.experiments.rust_worker.bridge import run_python_worker, run_rust_worker
+    from backend.app.engine.rust_worker.bridge import run_python_worker, run_rust_worker
     from backend.tests.lake_render_support import lake_events, lake_inputs
     from backend.tests.render_plan_support import synthetic_costs
     from backend.tools._parallel_render_workload import Workload, build_workload_inputs
@@ -195,7 +195,7 @@ def main():
             order = ("python_a", "rust") if iteration < 0 else orders[iteration % len(orders)]
             for arm in order:
                 destination = args.output.parent / f"{scenario.replace(':', '-')}-{arm}-{iteration}.json"
-                command = [sys.executable, "-m", "backend.experiments.rust_worker.benchmark", "--child",
+                command = [sys.executable, "-m", "backend.app.engine.rust_worker.benchmark", "--child",
                     "--library", str(args.library.resolve()), "--output", str(destination), "--scenarios", scenario,
                     "--arm", arm, "--frames", str(args.frames), "--request-frames", str(args.request_frames),
                     "--batch-frames", str(args.batch_frames), "--diagnostic-cpus", str(args.diagnostic_cpus)]

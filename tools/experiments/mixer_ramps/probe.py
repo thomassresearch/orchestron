@@ -223,7 +223,7 @@ def benchmark(args):
     import platform
     from backend.tools.benchmark_parallel_render import distribution
     from backend.app.engine.ctcsound_loader import load_ctcsound_module
-    from backend.experiments.rust_worker.build import default_library
+    from backend.app.engine.rust_worker.build import default_library
 
     args.output.mkdir(parents=True, exist_ok=True)
     report = {"platform": platform.platform(), "python": sys.version, "requests": args.requests,

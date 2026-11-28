@@ -43,15 +43,16 @@ def verify(wheel: Path) -> None:
             source.write_text(source.read_text() + "\n# Simulate an editable source change.\n")
             run("auto", "python")
             run("cython", "cython", success=False)
-        worker = root / "backend/experiments/rust_worker"
+        worker = root / "backend/app/engine/rust_worker"
         rust = (worker / "_native").is_dir()
         worker_code = """
 import ctypes
 import sys
 sys.path.insert(0, sys.argv[1])
-from backend.experiments.rust_worker import bridge, build
+from backend.app.engine.rust_worker import bridge, build
 assert str(build.ROOT).startswith(sys.argv[1]), build.ROOT
-if bridge.worker_implementation() == 'python':
+assert bridge.worker_implementation() == sys.argv[2]
+if sys.argv[2] == 'python':
     assert bridge.default_batch_factory() is None
 else:
     library = build.default_library()
@@ -60,13 +61,19 @@ else:
 """
 
         def run_worker(mode, *, success):
-            result = subprocess.run([sys.executable, "-c", worker_code, str(root)], cwd=root,
-                capture_output=True, text=True, env={**os.environ, "VISUALCSOUND_PARALLEL_WORKER": mode})
+            env = os.environ.copy()
+            if mode is None:
+                env.pop("VISUALCSOUND_PARALLEL_WORKER", None)
+            else:
+                env["VISUALCSOUND_PARALLEL_WORKER"] = mode
+            result = subprocess.run([sys.executable, "-c", worker_code, str(root), mode or "rust"],
+                                    cwd=root, capture_output=True, text=True, env=env)
             if success:
                 assert result.returncode == 0, result.stderr
             else:
                 assert result.returncode != 0 and "Rust parallel worker unavailable or stale" in result.stderr, result.stderr
 
+        run_worker(None, success=rust)
         run_worker("rust", success=rust)
         run_worker("python", success=True)
         if rust:

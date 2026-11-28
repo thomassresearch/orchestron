@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "orchestron-worker-experiment"
+name = "orchestron-worker"
 version = "0.1.0"

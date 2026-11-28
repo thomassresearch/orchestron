@@ -21,7 +21,7 @@ class PlaybackBuildHook(BuildHookInterface):
         if mode == "off":
             return  # Explicit Python rollback build; runtime selection is independent.
         root = Path(self.root)
-        relative = Path("backend/experiments/rust_worker")
+        relative = Path("backend/app/engine/rust_worker")
         spec = importlib.util.spec_from_file_location("rust_worker_build", root / relative / "build.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)

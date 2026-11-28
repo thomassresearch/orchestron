@@ -10,8 +10,8 @@ from backend.app.engine.csound_process import run_csound_process
 from backend.app.engine.midi_scheduler import EngineMidiScheduler
 from backend.app.engine.parallel_csound_renderer import BlockInputs, PartitionRenderCoordinator, PartitionRuntimeError
 from backend.app.models.render_protocol import ControlWrite, MidiDelivery, RendererPolicy
-from backend.experiments.rust_worker.bridge import run_python_worker, run_rust_worker
-from backend.experiments.rust_worker.build import default_library, validate_library
+from backend.app.engine.rust_worker.bridge import run_python_worker, run_rust_worker
+from backend.app.engine.rust_worker.build import default_library, validate_library
 from backend.tests.render_plan_support import prepared_partition
 from backend.tests.test_parallel_csound_renderer import assert_released
 
@@ -29,7 +29,7 @@ def require_rust_worker(*args, **kwargs):
 
 def worker_with_library(*args, library, **kwargs):
     """Exercise the default loader's startup failures inside a real spawned child."""
-    from backend.experiments.rust_worker import bridge
+    from backend.app.engine.rust_worker import bridge
     bridge.default_library = lambda: validate_library(library)
     run_csound_process(*args, **kwargs)
 
@@ -46,7 +46,7 @@ def test_default_rust_and_explicit_deprecated_python_match(monkeypatch, rust_lib
 @pytest.mark.parametrize("damage", ["missing", "source", "binary", "stamp"])
 def test_default_library_rejects_missing_and_stale_builds(tmp_path, monkeypatch, rust_library, damage):
     import json
-    from backend.experiments.rust_worker import build
+    from backend.app.engine.rust_worker import build
     root = tmp_path / "rust_worker"
     packaged = root / "_native" / build.library_name()
     packaged.parent.mkdir(parents=True)
@@ -69,7 +69,7 @@ def test_default_library_rejects_missing_and_stale_builds(tmp_path, monkeypatch,
 
 
 def test_python_rollback_does_not_load_rust_and_rejects_invalid_selector(monkeypatch):
-    from backend.experiments.rust_worker import bridge
+    from backend.app.engine.rust_worker import bridge
 
     def unavailable():
         raise AssertionError("Python rollback must not need a Rust binary")

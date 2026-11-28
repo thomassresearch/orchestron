@@ -61,7 +61,7 @@ def run_csound_process(name, size, bootstrap, digest, command_ready, reply_ready
         os.dup2(quiet.fileno(), 1)
         os.dup2(quiet.fileno(), 2)
     if _batch_factory is None:
-        from backend.experiments.rust_worker.bridge import default_batch_factory
+        from backend.app.engine.rust_worker.bridge import default_batch_factory
         _batch_factory = default_batch_factory
     _serve(name, size, bootstrap, digest, command_ready, reply_ready,
            predecessor_ready=predecessor_ready, successor_ready=successor_ready, cpu_affinity=cpu_affinity,

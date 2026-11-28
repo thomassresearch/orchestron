@@ -9,7 +9,7 @@ import os
 import numpy as np
 
 from backend.app.engine.csound_process import native_float32_mode, run_csound_process
-from backend.experiments.rust_worker.build import default_library
+from backend.app.engine.rust_worker.build import default_library
 
 
 WORKER_ABI = 2

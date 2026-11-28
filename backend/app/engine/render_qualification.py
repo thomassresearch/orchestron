@@ -27,8 +27,8 @@ def runtime_fingerprint():
         digest.update(path.read_bytes())
     # The retained Rust experiment now executes normal parallel batches. Its
     # implementation and binary must invalidate evidence just like app code.
-    from backend.experiments.rust_worker.bridge import worker_implementation
-    from backend.experiments.rust_worker.build import ROOT as rust_root, default_library
+    from backend.app.engine.rust_worker.bridge import worker_implementation
+    from backend.app.engine.rust_worker.build import ROOT as rust_root, default_library
     mode = worker_implementation()
     digest.update(f"parallel-worker:{mode}".encode())
     if mode == "rust":
