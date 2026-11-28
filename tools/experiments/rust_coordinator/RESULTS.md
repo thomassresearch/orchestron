@@ -1,10 +1,10 @@
 # Rust coordinator assessment
 
-**Retain the Python coordinator and the Rust workers.** The saved Lake arrangement showed too little improvement in browser underruns to justify a coordinator rewrite. The Rust coordinator remains a disposable experiment. [Browser playback results](BROWSER_RESULTS.md)
+**Retain the Python coordinator and the Rust workers.** The saved Lake arrangement showed too little improvement in browser underruns to justify a coordinator rewrite. The prototype was removed after qualification. [Browser playback results](BROWSER_RESULTS.md)
 
 ## K=2 and K=4 · 28 November 2026
 
-The two-source sequenced rack met the existing adoption criterion at K=2 on both systems. At K=4 it met the criterion on macOS. On Linux the pooled median improved by 10.5% but four of six rounds reached 10%, one short of the criterion. Lake also benefited, particularly at p95, but its results varied more. Keep the coordinator experimental. The measurements establish a workload-dependent benefit above K=1.
+The two-source sequenced rack met the existing adoption criterion at K=2 on both systems. At K=4 it met the criterion on macOS. On Linux the pooled median improved by 10.5% but four of six rounds reached 10%, one short of the criterion. Lake also benefited, particularly at p95, but its results varied more. The measurements establish a workload-dependent benefit above K=1.
 
 These measurements use the current settled-control mixer at K=2 and K=4. **Two** uses the same two-source, 16-voice sequencer fixture as the earlier K=1 study. **Lake** uses the Master-insert routing fixture with scripted notes and CCs on nine channels. Timings are native session service times. Browser underruns were outside this measurement.
 
@@ -44,7 +44,7 @@ On the two-source rack at K=2 the Rust coordinator brought p95 within the 10.67 
 
 Each row includes 2,304 timed Python requests and 1,152 timed Rust requests. Each trial first warms up for 2,048 frames. Separate untimed runs matched PCM, meters, MIDI, transport markers, status, canonical CSD and final cursor exactly between coordinators. The harness verified matching layouts, native Rust batch execution and cleanup. Both systems used Csound 6.18.1 and the Cython sequencer.
 
-Revision `44b1cd3`, with the experiment extended for these block sizes. Linux ran on Docker Desktop on the same ARM64 host, with four CPUs, 2 GiB memory and a 64 MiB shared-memory limit. Image `sha256:0bbaff0ce0552b6df338ba4377b7d4a8ceba68a56237e0181bc0063f1662d0b9` overlays the checkout on the original coordinator experiment image. The benchmark and Python runtime source hashes matched across platforms. The local evidence directory is `output/rust-coordinator/k24/`. [Reproduction instructions](README.md)
+Revision `44b1cd3`, with the experiment extended for these block sizes. Linux ran on Docker Desktop on the same ARM64 host, with four CPUs, 2 GiB memory and a 64 MiB shared-memory limit. Image `sha256:0bbaff0ce0552b6df338ba4377b7d4a8ceba68a56237e0181bc0063f1662d0b9` overlays the checkout on the original coordinator experiment image. The benchmark and Python runtime source hashes matched across platforms. The local evidence directory is `output/rust-coordinator/k24/`.
 
 - `macos/report.json` — `b56677d93ad1f4a4789a22df3df0e290d8cecfcbe164b278dd11f5aaf0a4dc38`
 - `linux/report.json` — `106af72fedb1005ef1dbe21eb3d339d394c65924b72669b658206b86828a6b32`
@@ -87,7 +87,7 @@ Before timing each case, both coordinators ran separate traces and had to match 
 
 All 16 additional macOS checks passed. These cover exact output and meters with partial batches and resampling, sample playback and source cancellation, mailbox splitting without draining MIDI twice, oversized-command rejection, corrupt or duplicate completions, worker death, timeout, concurrent Stop and cleanup.
 
-macOS ARM64 used an explicit four-CPU admission budget. Linux ARM64 ran in a disposable Docker Desktop container with an enforced four-CPU quota, 2 GiB memory and 64 MiB shared memory. Timing runs were sequential across platforms. Normal host activity was uncontrolled. The Python A/A drift and per-round comparisons give a measure of that variation. See the [build and rerun instructions](README.md).
+macOS ARM64 used an explicit four-CPU admission budget. Linux ARM64 ran in a disposable Docker Desktop container with an enforced four-CPU quota, 2 GiB memory and 64 MiB shared memory. Timing runs were sequential across platforms. Normal host activity was uncontrolled. The Python A/A drift and per-round comparisons give a measure of that variation. The archived experiment source and build instructions are available at Git revision `5cd9f16`.
 
 ## Evidence
 

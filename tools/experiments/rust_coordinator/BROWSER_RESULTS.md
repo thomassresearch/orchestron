@@ -37,6 +37,6 @@ Headless Chromium 158 used its normal refill and recovery behavior. The listenin
 
 The intervals have equal wall duration. An underrunning session advances through less of the score, so the rendered musical position can differ between arms. Consumed PCM seconds below are calculated from the ring read cursor at 48 kHz. The runs measure the opening playback windows on this browser and machine.
 
-## Evidence and reproduction
+## Evidence
 
-The raw captures, coordinator checks, progress logs and `measurements.json` are under `output/rust-coordinator/k24/browser/`. The adjacent `browser-replay.tar.gz` contains the isolated fixture server, Playwright setup and capture scripts, launcher and replay instructions. The fixture is `backend/tests/fixtures/parallel_render/evening_at_the_lake_master_insert_config.json.gz` (SHA-256 `cdac2cacba95230898affbb089a9f287ae02ecfeb4da709a399d4d9aa892fd00`). The Linux image was `sha256:0bbaff0ce0552b6df338ba4377b7d4a8ceba68a56237e0181bc0063f1662d0b9`, shared with the [native benchmark](RESULTS.md).
+The raw captures, coordinator checks, progress logs and `measurements.json` are under `output/rust-coordinator/k24/browser/`. The fixture is `backend/tests/fixtures/parallel_render/evening_at_the_lake_master_insert_config.json.gz` (SHA-256 `cdac2cacba95230898affbb089a9f287ae02ecfeb4da709a399d4d9aa892fd00`). The Linux image was `sha256:0bbaff0ce0552b6df338ba4377b7d4a8ceba68a56237e0181bc0063f1662d0b9`, shared with the [native benchmark](RESULTS.md).

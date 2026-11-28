@@ -121,31 +121,33 @@ export function Dx7BankRack({binding, language, running, definitions, patchRevis
 
   return <fieldset className="dx7-rack rounded border border-slate-500/70 px-2 pb-2 text-xs text-slate-300">
     <legend className="px-1">DX7</legend>
-    <output className="dx7-readout" aria-label={t.display} aria-live="polite">
-      <span className="dx7-address">B{digits(bankNumber)} / P{digits(selected)}</span>
-      <span className="dx7-voice-name">{name}</span>
-    </output>
-    <div className="dx7-selectors">
-      <Dx7Selector label={t.bank} previous={step.previousBank} next={step.nextBank} value={bankNumber} options={bankOptions}
-        onChange={value => setValue(binding.id, bank.node_id, value)} />
-      <Dx7Selector label={t.preset} previous={step.previousPreset} next={step.nextPreset} value={selected} options={presetOptions}
-        onChange={value => setValue(binding.id, program.node_id, value)} />
-    </div>
-    <details className="dx7-cartridges">
-      <summary><ChevronRight size={14} aria-hidden="true"/>{t.manage}</summary>
-      <div className="dx7-bank-actions">
-        <label>{t.slot}<select aria-label={t.slot} disabled={locked} value={slot} onChange={e => setSlot(Number(e.target.value))}>
-          {slots.map(n => <option key={n} value={n}>{digits(n)} · {banks[n]?.name ?? "—"}</option>)}
-        </select></label>
-        <input hidden ref={file} type="file" accept=".syx" onChange={e => {
-          const source = e.target.files?.[0]; e.target.value = ""; if (source) void importBank(source);
-        }} />
-        <button type="button" disabled={locked} onClick={() => file.current?.click()}><Upload size={13} aria-hidden="true"/>{banks[slot] ? t.replace : t.load}</button>
-        {banks[slot] && <button type="button" disabled={locked} onClick={remove}><Trash2 size={13} aria-hidden="true"/>{t.remove}</button>}
-        {dirty && <button type="button" className="dx7-save" disabled={busy || preparing || uploadingSamples} onClick={() => void save()}>{performanceControllerCopy(language).save}</button>}
+    <div className="dx7-panel">
+      <output className="dx7-readout" aria-label={t.display} aria-live="polite">
+        <span className="dx7-address">B{digits(bankNumber)} / P{digits(selected)}</span>
+        <span className="dx7-voice-name">{name}</span>
+      </output>
+      <div className="dx7-selectors">
+        <Dx7Selector label={t.bank} previous={step.previousBank} next={step.nextBank} value={bankNumber} options={bankOptions}
+          onChange={value => setValue(binding.id, bank.node_id, value)} />
+        <Dx7Selector label={t.preset} previous={step.previousPreset} next={step.nextPreset} value={selected} options={presetOptions}
+          onChange={value => setValue(binding.id, program.node_id, value)} />
       </div>
-      {saved && !dirty && <p role="status">{t.saved}</p>}
-      {error && <p role="alert">{error}</p>}
-    </details>
+      <details className="dx7-cartridges">
+        <summary><ChevronRight size={14} aria-hidden="true"/>{t.manage}</summary>
+        <div className="dx7-bank-actions">
+          <label>{t.slot}<select aria-label={t.slot} disabled={locked} value={slot} onChange={e => setSlot(Number(e.target.value))}>
+            {slots.map(n => <option key={n} value={n}>{digits(n)} · {banks[n]?.name ?? "—"}</option>)}
+          </select></label>
+          <input hidden ref={file} type="file" accept=".syx" onChange={e => {
+            const source = e.target.files?.[0]; e.target.value = ""; if (source) void importBank(source);
+          }} />
+          <button type="button" disabled={locked} onClick={() => file.current?.click()}><Upload size={13} aria-hidden="true"/>{banks[slot] ? t.replace : t.load}</button>
+          {banks[slot] && <button type="button" disabled={locked} onClick={remove}><Trash2 size={13} aria-hidden="true"/>{t.remove}</button>}
+          {dirty && <button type="button" className="dx7-save" disabled={busy || preparing || uploadingSamples} onClick={() => void save()}>{performanceControllerCopy(language).save}</button>}
+        </div>
+        {saved && !dirty && <p role="status">{t.saved}</p>}
+        {error && <p role="alert">{error}</p>}
+      </details>
+    </div>
   </fieldset>;
 }
