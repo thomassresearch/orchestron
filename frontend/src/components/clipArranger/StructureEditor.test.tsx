@@ -35,10 +35,9 @@ it.each(([{source:'sequencer'},{source:'score'},{source:'drummer'},{source:'cont
  const buttons=screen.getAllByRole('button').filter(b=>b.title.startsWith('pattern:'));
  expect(buttons).toHaveLength(2);
  fireEvent.click(buttons[0]);fireEvent.click(buttons[1],{shiftKey:true});
- fireEvent.change(screen.getByRole('textbox',{name:'Group name'}),{target:{value:'Phrase'}});
  fireEvent.click(screen.getByRole('button',{name:'Group'}));
  expect(useAppStore.getState().sequencer).toBe(before);
- expect(useStructureDraft.getState().draft?.roots[0].definition?.name).toBe('Phrase');
+ expect(useStructureDraft.getState().draft?.roots[0].definition?.kind).toBe('group');
  fireEvent.click(structureSaveButton());
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
  expect(useAppStore.getState().sequencer.clipArrangement!.lanes.find(l=>l.id===lane.id)!.clips[0].children).toHaveLength(1);
@@ -180,10 +179,9 @@ it.each(['forward','backward','keyboard'] as const)('groups across repetitions u
  expect(buttons.map(b=>!!(b.closest('[data-structure-node]') as HTMLElement).style.outline.startsWith('2px'))).toEqual([false,true,true,false]);
  expect(screen.getByRole('button',{name:'Remove selected'}).hasAttribute('disabled')).toBe(true);
  expect(useAppStore.getState().sequencer).toBe(state);expect(useStructureDraft.getState().draft).toBeNull();
- fireEvent.change(screen.getByRole('textbox',{name:'Group name'}),{target:{value:'Middle'}});
  fireEvent.click(screen.getByRole('button',{name:'Group'}));
  expect(useStructureDraft.getState().draft?.roots).toHaveLength(3);
- expect(screen.getByRole('button',{name:'▣ Middle'})).toBeTruthy();
+ expect(screen.getByRole('button',{name:/^▣ Group /})).toBeTruthy();
  expect(useAppStore.getState().sequencer).toBe(state);
  expect(document.querySelector('[data-edit-scope=structure]')?.textContent).toContain('only this clip');
  fireEvent.click(structureSaveButton());await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());

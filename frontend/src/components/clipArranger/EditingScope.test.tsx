@@ -1,5 +1,6 @@
 import { arrangementHistoryStep, saveArrangementEdits } from "../../store/arrangementEdits";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
+import { applyStructure } from "../../lib/clipArranger/structure";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -65,6 +66,86 @@ it.each(["clip", "pattern"] as const)("cancels the Inspector %s name on Escape a
   expect(model().lanes[0].clips[0].name).toBe(kind === "clip" ? "Bridge" : "Verse");
   expect(model().lanes[0].definitions[0].name).toBe(kind === "pattern" ? "Bridge" : "Phrase");
   expect(useAppStore.getState().clipEditingKey).toBeNull();
+  act(() => clipHistoryStep(false));
+  expect(model().lanes).toEqual(before.lanes);
+});
+
+it.each(["group", "supergroup"] as const)("renames a selected %s below the clip name and respects occurrence scope", kind => {
+  const lane = model().lanes[0], clip = lane.clips[0];
+  lane.definitions.push({ id: "container", kind, name: "Intro", revision: 0, children: clip.children });
+  clip.children = [{ id: "section", definitionId: "container" }];
+  const before = structuredClone(model());
+  const inspector = showInspector();
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
+  fireEvent.click(screen.getAllByTitle(`${kind}: Intro`)[1]);
+  const pencil = () => inspector.getByRole("button", { name: `Rename ${kind}` });
+  const label = kind === "group" ? "Group name" : "Supergroup name";
+  expect(inspector.queryByRole("textbox", { name: label })).toBeNull();
+  expect(inspector.getByRole("button", { name: "Rename clip" }).compareDocumentPosition(pencil()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const edit = () => {
+    fireEvent.click(pencil());
+    const choices = within(inspector.getByRole("dialog", { name: "Choose editing scope" }));
+    fireEvent.click(choices.getByRole("button", { name: kind === "group" ? "Create variation here" : /Edit linked supergroup/ }));
+    return inspector.getByRole("textbox", { name: label });
+  };
+  const canceled = edit();
+  fireEvent.change(canceled, { target: { value: "Canceled" } });
+  fireEvent.keyDown(canceled, { key: "Escape" });
+  expect(document.activeElement).toBe(pencil());
+  const input = edit();
+  fireEvent.change(input, { target: { value: "  Refrain  " } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(pencil().textContent).toContain("Refrain");
+  expect(model()).toEqual(before);
+  act(() => saveArrangementEdits());
+  expect(screen.getAllByTitle(`${kind}: Refrain`)).toHaveLength(kind === "group" ? 1 : 4);
+  expect(model().lanes[0].clips[0].name).toBe("Verse");
+  expect(model().lanes[0].definitions[0].name).toBe("Phrase");
+  act(() => clipHistoryStep(false));
+  expect(model().lanes).toEqual(before.lanes);
+});
+
+it("keeps a group's pending child edits and the scope chosen in its open editor", () => {
+  const lane = model().lanes[0], clip = lane.clips[0];
+  lane.definitions.push({ id: "intro", kind: "group", name: "Intro", revision: 0, children: clip.children });
+  clip.children = [{ id: "section", definitionId: "intro" }];
+  const target = { laneId: lane.id, clipId: clip.id, path: ["section"], pass: 1 };
+  const inspector = showInspector();
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
+  fireEvent.click(screen.getAllByTitle("group: Intro")[1]);
+  act(() => openClipEditor(target, "all"));
+  const structure = useStructureDraft.getState().draft!;
+  act(() => useStructureDraft.setState({ draft: {
+    ...applyStructure(structure, { kind: "rest", target: { path: target.path, index: 1 }, ticks: Q }),
+    editIntent: { scope: "local", explicit: true, variationName: "Intro variation" }
+  } }));
+  fireEvent.click(screen.getAllByTitle(/group: Intro/)[1]);
+  fireEvent.click(inspector.getByRole("button", { name: "Rename group" }));
+  const input = inspector.getByRole("textbox", { name: "Group name" });
+  fireEvent.change(input, { target: { value: "Fill" } });
+  fireEvent.blur(input);
+  expect(inspector.getByRole("button", { name: "Rename group" }).textContent).toContain("Fill");
+  act(() => saveArrangementEdits());
+  const definitions = model().lanes[0].definitions;
+  expect(definitions.find(d => d.name === "Fill")).toMatchObject({ kind: "group", children: [expect.anything(), { id: expect.any(String), restTicks: Q }] });
+  expect(definitions.find(d => d.id === "intro")).toEqual(lane.definitions.find(d => d.id === "intro"));
+});
+
+it("names a newly created group before saving the arrangement", () => {
+  const before = model(), inspector = showInspector();
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
+  fireEvent.click(patterns()[1]);
+  fireEvent.click(patterns()[2], { shiftKey: true });
+  expect(inspector.queryByRole("textbox", { name: "Group name" })).toBeNull();
+  fireEvent.click(inspector.getByRole("button", { name: "Group" }));
+  fireEvent.click(inspector.getByRole("button", { name: "Rename group" }));
+  const input = inspector.getByRole("textbox", { name: "Group name" });
+  fireEvent.change(input, { target: { value: "Middle eight" } });
+  fireEvent.blur(input);
+  expect(inspector.getByRole("button", { name: "Rename group" }).textContent).toContain("Middle eight");
+  expect(model()).toBe(before);
+  act(() => saveArrangementEdits());
+  expect(model().lanes[0].definitions.find(d => d.kind === "group")?.name).toBe("Middle eight");
   act(() => clipHistoryStep(false));
   expect(model().lanes).toEqual(before.lanes);
 });

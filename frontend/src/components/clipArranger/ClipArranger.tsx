@@ -41,7 +41,7 @@ import { PatternPreview } from "./PatternPreview";
 import { clipCopy } from "./copy";
 import { EditorDetails, usePerformanceEditorState, useRetainedScroll } from "../sequencer/PerformanceEditorState";
 import { LaneTransposeBadge, LaneTransposeDialog } from './LaneTransposition';
-import { openClipTransposition, saveInspectorPatternName } from '../../store/clipActions';
+import { openClipTransposition, saveInspectorDefinitionName } from '../../store/clipActions';
 import { useAppStore } from '../../store/useAppStore';
 import "./ClipArranger.css";
 
@@ -411,8 +411,18 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const nameDraft = useAppStore(s => nameKey ? s.clipDrafts[nameKey] : undefined);
   const nameRelationship = namedDefinition && selectedLane && structure.relationships.get(selectedLane.id)?.get(namedDefinition.id);
   const namePass = selectedClip?.mode === "loop" && nameTarget ? (selectedClip.repeatIndexBase ?? 0) + nameTarget.pass : undefined;
-  const nameScope = occurrenceEditIntent(model, nameDraft, !!nameDraft && nameDraft.target === editingTarget, nameRelationship, namePass).scope;
+  const containerDraft = structure.draft?.editorTarget && draftKey({ target: structure.draft.editorTarget }) === nameKey ? structure.draft : undefined;
+  const nameScope = containerDraft?.editIntent ? containerDraft.editIntent.scope
+    : occurrenceEditIntent(model, nameDraft, !!nameDraft && nameDraft.target === editingTarget, nameRelationship, namePass).scope;
   const labels = arrangeCopy(language);
+  const nameLabels = {
+    pattern: { label: labels.patternName, renameLabel: labels.renamePattern },
+    group: { label: labels.groupName, renameLabel: labels.renameGroup },
+    supergroup: { label: labels.supergroupName, renameLabel: labels.renameSupergroup }
+  };
+  const draftName = namedDefinition?.kind === "pattern" && nameKey
+    ? editedNames?.get(nameKey) ?? projected?.lanes.find(l => l.id === selectedLane?.id)?.definitions.find(d => d.id === namedDefinition.id)?.name
+    : containerDraft?.cursor && nameScope === "local" ? containerDraft.editIntent?.variationName?.trim() : undefined;
   const selectedPass = selectedOccurrence && `${labels.pass} ${(selectedClip?.repeatIndexBase ?? 0) + selectedOccurrence.pass + 1}`;
   const openTranspose = (requested:OccurrenceTarget,trigger:HTMLButtonElement) => {
     structure.cancelDrag();
@@ -764,15 +774,14 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const saved = attempt(() => updateClip(model, selectedLane.id, selectedClip.id, { name, nameIsExplicit: true }, timings), labels.renameClip);
           if (saved) structure.keepSelectionAt(saved.revision);
         }} />
-      {shell && selectedOccurrence && namedDefinition?.kind !== "pattern" && <p className="w-full">{namedDefinition?.name} · {selectedPass}</p>}
-      {shell && namedDefinition?.kind === "pattern" && nameTarget && <InspectorName key={nameKey}
-        label={labels.patternName} renameLabel={labels.renamePattern} name={editedNames?.get(nameKey!) ?? projected?.lanes.find(l => l.id === selectedLane.id)?.definitions.find(d => d.id === namedDefinition.id)?.name ?? namedDefinition.name} scope={nameScope} detail={selectedPass}
+      {shell && namedDefinition && nameTarget && <InspectorName key={nameKey}
+        {...nameLabels[namedDefinition.kind]} name={draftName || namedDefinition.name} scope={nameScope} detail={selectedPass}
         chooseScope={(choose, cancel) => <EditScopeDialog language={language} onCancel={cancel}>
-          <EditScopeControls language={language} scope={null} relationship={nameRelationship} repeat={selectedClip.mode === "loop"}
+          <EditScopeControls language={language} kind={namedDefinition.kind} scope={null} relationship={nameRelationship} repeat={selectedClip.mode === "loop"}
             splitWindows={localLoopWindows(selectedLane, selectedClip.id, nameTarget.pass, selectedTiming)} onChoose={choose} />
         </EditScopeDialog>}
         onSave={(name, scope) => structure.guardEdit(nameTarget, target => {
-          const renamed = saveInspectorPatternName(target, name, scope);
+          const renamed = saveInspectorDefinitionName(target, name, scope);
           if (renamed && selectedOccurrence) {
             const { path, ...focus } = renamed;
             structure.select({ ...focus, parent: path.slice(0, -1) }, path[path.length - 1], false);

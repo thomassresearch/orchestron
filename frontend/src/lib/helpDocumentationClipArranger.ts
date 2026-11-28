@@ -24,7 +24,7 @@ Pending edits give the arranger’s edit controls an amber border. **Save** fill
 
 **Undo** and **Redo** step through gestures. **Save** commits them together, so one Undo restores the previous arrangement. **Cancel** restores it at the current playhead. Save Performance, autosave and export use the committed arrangement.
 
-Right-click a pattern and choose **Rename pattern**, edit **Pattern name** and save. In the Inspector, click the pencil beside a clip or pattern name.
+Right-click a pattern and choose **Rename pattern**, edit **Pattern name** and save. In the Inspector, click the pencil beside the clip, pattern, group or supergroup name.
 
 Double-click a pattern, group or supergroup, or focus its name and press Enter. The original loop pass opens its linked definition directly. On a later pass, choose **Edit linked** to update every use or **Create variation here** to edit only this occurrence. The editor keeps the scope visible; **Change scope** preserves your edits. **Play edit** auditions the draft. Save uses the chosen scope without asking again. A local loop variation splits the clip into before, edited and after windows.
 
@@ -61,7 +61,7 @@ Bei ausstehenden Änderungen erhält die Bearbeitungsleiste im Arranger einen be
 
 **Rückgängig** und **Wiederholen** gelten für einzelne Bearbeitungsschritte. **Speichern** übernimmt sie gemeinsam als einen Schritt. **Abbrechen** stellt das gespeicherte Arrangement an der aktuellen Abspielposition wieder her. Performance-Speicherung, Autosave und Export verwenden das übernommene Arrangement.
 
-Klicke mit der rechten Maustaste auf ein Pattern, wähle **Pattern umbenennen**, ändere den **Patternnamen** und speichere. Klicke im Inspektor auf den Stift neben dem Clip- oder Patternnamen.
+Klicke mit der rechten Maustaste auf ein Pattern, wähle **Pattern umbenennen**, ändere den **Patternnamen** und speichere. Klicke im Inspektor auf den Stift neben dem Namen des Clips, Patterns, der Gruppe oder der Supergruppe.
 
 Ein Pattern, eine Gruppe oder Supergruppe doppelklicken oder den Namen fokussieren und Enter drücken. Im ersten Schleifendurchlauf öffnet sich die verknüpfte Definition direkt. Bei einer Wiederholung ändert **Verknüpftes Pattern bearbeiten** alle Vorkommen. **Hier eine Variante erstellen** ändert nur dieses Vorkommen. Das gilt auch für Gruppen und Supergruppen. Der Umfang bleibt sichtbar; **Umfang ändern** erhält die Bearbeitung. **Entwurf abspielen** hört vor. Speichern verwendet den gewählten Umfang ohne erneute Abfrage. Eine lokale Schleifenvariante teilt den Clip in Fenster davor, bearbeitet und danach.
 
@@ -98,7 +98,7 @@ Un cadre ambré entoure les commandes d’édition de l’arrangeur en cas de mo
 
 Avant l’enregistrement, vous pouvez annuler ou rétablir chaque geste. **Enregistrer** valide tout le lot en une seule opération réversible. **Annuler** restaure l’arrangement enregistré à la position de lecture actuelle. La bibliothèque, la sauvegarde automatique et l’export utilisent la version validée.
 
-Faites un clic droit sur un motif, choisissez **Renommer le motif**, modifiez le **Nom du motif** et enregistrez. Dans l’inspecteur, cliquez sur le crayon à côté du nom du clip ou du motif.
+Faites un clic droit sur un motif, choisissez **Renommer le motif**, modifiez le **Nom du motif** et enregistrez. Dans l’inspecteur, cliquez sur le crayon à côté du nom du clip, du motif, du groupe ou du supergroupe.
 
 Double-cliquez sur un motif, groupe ou supergroupe, ou focalisez son nom et appuyez sur Entrée. Le premier passage de la boucle ouvre directement la définition liée. Sur une répétition, choisissez **Modifier le motif lié** pour modifier toutes les occurrences ou **Créer une variante ici** pour modifier uniquement celle-ci. Ce choix vaut aussi pour les groupes et supergroupes. La portée reste visible ; **Changer la portée** conserve vos modifications. **Écouter le brouillon** permet de l’auditionner. L’enregistrement utilise la portée choisie sans nouvelle question. Une variante locale de boucle sépare le clip en fenêtres avant, modifiée et après.
 
@@ -135,7 +135,7 @@ Un borde ámbar rodea los controles de edición del arreglador cuando hay cambio
 
 **Deshacer** y **Rehacer** recorren los gestos individuales. **Guardar** confirma el conjunto como una sola operación reversible. **Cancelar** restaura el arreglo guardado en la posición de reproducción actual. La biblioteca, el autoguardado y la exportación utilizan el arreglo confirmado.
 
-Haz clic derecho en un patrón, elige **Renombrar patrón**, edita el **Nombre del patrón** y guarda. En el Inspector, pulsa el lápiz junto al nombre del clip o del patrón.
+Haz clic derecho en un patrón, elige **Renombrar patrón**, edita el **Nombre del patrón** y guarda. En el Inspector, pulsa el lápiz junto al nombre del clip, del patrón, del grupo o del supergrupo.
 
 Haz doble clic en un patrón, grupo o supergrupo, o enfoca su nombre y pulsa Enter. La primera pasada del bucle abre directamente la definición vinculada. En una repetición, elige **Editar patrón vinculado** para cambiar todas las apariciones o **Crear variación aquí** para cambiar solo esa aparición. Lo mismo se aplica a los grupos y supergrupos. El alcance permanece visible; **Cambiar alcance** conserva tus cambios. **Reproducir edición** permite escuchar el borrador. Guardar utiliza el alcance elegido sin volver a preguntar. Una variación local de bucle separa el clip en ventanas anterior, editada y posterior.
 

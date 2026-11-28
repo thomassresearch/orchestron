@@ -3,7 +3,7 @@ import { stageArrangement, withTrackSetup } from "./arrangementEdits";
 import { definitionRelationships, effectiveScope, uniqueVariationName, type EditScope } from "../lib/clipArranger/relationships";
 import { scopeCopy } from "../lib/clipArranger/scopeCopy";
 import { hasChangedClipDrafts, occurrenceEditIntent } from "../lib/clipArranger/draftResolution";
-import { beginStructure, duplicatePattern, refreshStructureWindows } from '../lib/clipArranger/structure';
+import { applyStructure, beginStructure, duplicatePattern, refreshStructureWindows } from '../lib/clipArranger/structure';
 import { useAppStore } from "./useAppStore";
 import { arrangementTimings, migrateClipArrangement, sourceKeys } from "../lib/clipArranger/migration";
 import { contentLength, validateArrangement, type ClipArrangement, type Definition, type OccurrenceTarget } from "../lib/clipArranger/model";
@@ -143,23 +143,31 @@ export function saveClipDraft(scope: "local" | "all", name: string, resolvingKey
   }
   if (draft.definition.kind !== "pattern") throw Error("Use Save structure for container edits.");
   const next = saveDraft(basis, { ...draft, definition: { ...draft.definition, name } }, scope, arrangementTimings(state.sequencer));
-  commitPatternEdit(model, next, key, name);
+  commitDefinitionEdit(model, next, key, name);
 }
 
-export function saveInspectorPatternName(target: OccurrenceTarget, name: string, scope: EditScope) {
+export function saveInspectorDefinitionName(target: OccurrenceTarget, name: string, scope: EditScope) {
   const { sequencer } = useAppStore.getState();
   const model = workingArrangement(sequencer);
   if (!model) return;
-  const draft = beginDraft(model, target);
-  if (draft.definition.kind !== "pattern") return;
   const timings = arrangementTimings(sequencer);
+  const structure = useStructureDraft.getState().draft;
+  if (structure?.editorTarget && draftKey({ target: structure.editorTarget }) === draftKey({ target })) {
+    // The open group editor owns this occurrence and any pending changes to its children.
+    const next = applyStructure(structure, { kind: "rename", path: target.path, name }, timings, model);
+    useStructureDraft.setState({ draft: { ...next, editIntent: {
+      ...structure.editIntent, scope, explicit: true, ...(scope === "local" && { variationName: name })
+    } } });
+    return target;
+  }
+  const draft = beginDraft(model, target);
   const next = saveDraft(model, { ...draft, definition: { ...draft.definition, name } }, scope, timings);
   const renamed = remapMusicalTarget(model, next, target, timings);
-  commitPatternEdit(model, next, draftKey(draft), name, true);
+  commitDefinitionEdit(model, next, draftKey(draft), name, true);
   return renamed;
 }
 
-function commitPatternEdit(model: ClipArrangement, next: ClipArrangement, key: string, name: string, nameOnly = false) {
+function commitDefinitionEdit(model: ClipArrangement, next: ClipArrangement, key: string, name: string, nameOnly = false) {
   const state = useAppStore.getState(), timings = arrangementTimings(state.sequencer);
   const structural = useStructureDraft.getState().draft;
   if (structural && JSON.stringify(structural.basis) !== JSON.stringify(model.lanes.find(l => l.id === structural.laneId))) throw Error("The track changed. Resolve the structure draft before saving.");
