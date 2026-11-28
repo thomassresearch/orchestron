@@ -19,6 +19,12 @@ cargo fetch --locked --manifest-path tools/experiments/rust_coordinator/Cargo.to
 
 Cargo fetch is only needed to populate an empty registry cache. The build itself runs offline and records the source and library hashes. Use a directory named for the measurement host in the output path. The default admission override of four CPUs reproduces the host diagnostic. Use `--diagnostic-cpus 0` to measure under the actual detected limit.
 
+For the low-block-size comparison, select both the sequenced two-source rack and the Lake MIDI probe. The benchmark applies the requested synthesis block size as a performance engine setting and checks the running renderer’s sample rate and block size.
+
+```sh
+.venv/bin/python -m tools.experiments.rust_coordinator.benchmark --scenarios two:2 two:4 lake:2 lake:4 --output output/rust-coordinator/k24/macos/report.json
+```
+
 ## Reproduce on Docker Desktop
 
 Start with a locally built app image matching the checkout. This experiment image overlays the matching backend sources, checks the native worker and Cython sequencer, and builds only the additional coordinator library. The commands below keep raw evidence outside the container.

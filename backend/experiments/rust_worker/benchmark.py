@@ -41,16 +41,17 @@ def run(args):
     ksmps = int(ksmps)
     if args.request_frames % ksmps or args.frames % args.request_frames:
         raise ValueError("Request/total frames must contain complete steps/requests")
+    from backend.app.models.patch import EngineConfig
+
+    engine_config = EngineConfig(sr=48000, ksmps=ksmps)
     request = None
     if case == "lake":
-        if ksmps != 32:
-            raise ValueError("Lake retains its original K=32")
         targets, graph, mixer = lake_inputs(master_insert=True)
     else:
         fixture = ROOT / "backend/tests/fixtures/parallel_render/qualification_workloads.json"
         spec = next(c for c in json.loads(fixture.read_text())["cases"] if c["id"] == case)
         workload = Workload.model_validate({k: v for k, v in spec.items() if k != "filter_resonance"})
-        targets, graph, mixer, request = build_workload_inputs(workload, ksmps)
+        targets, graph, mixer, request = build_workload_inputs(workload, 32)
         for target in targets:
             for node in target.patch.graph.nodes:
                 if node.opcode == "moogladder" and "filter_resonance" in spec:
@@ -72,8 +73,8 @@ def run(args):
         worker._coordinator._target = run_python_worker
     compiler = CompilerService(OpcodeService("/static/icons"))
     canonical = compiler.compile_patch_bundle(targets, audio_graph=graph, mixer=mixer,
-                                             midi_input="internal:loopback", rtmidi_module="null")
-    worker.prepare(compiler, targets, graph, mixer, canonical)
+                                             midi_input="internal:loopback", rtmidi_module="null", engine_config=engine_config)
+    worker.prepare(compiler, targets, graph, mixer, canonical, engine_config=engine_config)
     router = PerformanceMidiRouter(enqueue_timestamped_midi=worker.enqueue_timestamped_midi,
                                   current_engine_sample=lambda: worker.render_sample_cursor)
     sequencer = SessionSequencerRuntime(session_id="rust-experiment", midi_service=router,
@@ -102,6 +103,8 @@ def run(args):
     started = time.monotonic()
     try:
         worker.start(canonical.csd, "internal:loopback", "null")
+        if worker.runtime_ksmps != ksmps or worker.runtime_sample_rate != 48000:
+            raise RuntimeError("Unexpected live engine format")
         startup = time.monotonic() - started
         worker.configure_mixer(canonical.manifest, canonical.manifest["initialControls"])
         if request is not None:

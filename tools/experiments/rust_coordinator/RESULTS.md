@@ -1,4 +1,56 @@
-# Rust coordinator assessment · 27 November 2026
+# Rust coordinator assessment
+
+**Retain the Python coordinator and the Rust workers.** The saved Lake arrangement showed too little improvement in browser underruns to justify a coordinator rewrite. The Rust coordinator remains a disposable experiment. [Browser playback results](BROWSER_RESULTS.md)
+
+## K=2 and K=4 · 28 November 2026
+
+The two-source sequenced rack met the existing adoption criterion at K=2 on both systems. At K=4 it met the criterion on macOS. On Linux the pooled median improved by 10.5% but four of six rounds reached 10%, one short of the criterion. Lake also benefited, particularly at p95, but its results varied more. Keep the coordinator experimental. The measurements establish a workload-dependent benefit above K=1.
+
+These measurements use the current settled-control mixer at K=2 and K=4. **Two** uses the same two-source, 16-voice sequencer fixture as the earlier K=1 study. **Lake** uses the Master-insert routing fixture with scripted notes and CCs on nine channels. Timings are native session service times. Browser underruns were outside this measurement.
+
+Each row compares the shipped Python coordinator with the experimental Rust coordinator using the same three Rust workers. Both render 512 frames of 48 kHz stereo audio per request, in two 256-frame batches. A batch contains 128 synthesis steps at K=2 or 64 at K=4. The Rust implementation reduces parent CPU work at those boundaries. The amount of worker DSP in a request determines how much that saving can affect elapsed time.
+
+The arrows give Python → Rust times in milliseconds. The rounds column counts median reductions of at least 10% across six balanced fresh-process rounds. Passing also requires pooled median and p95 reductions of at least 10%, a p99 increase no greater than 5%, at most 5% median drift between the two Python control arms and at least five qualifying rounds.
+
+| Platform | Workload | K | Median ms | Median reduction | p95 ms | p95 reduction | p99 ms | Rounds | Criterion |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| macOS | Two | 2 | 4.44 → 3.43 | 22.7% | 10.54 → 6.95 | 34.0% | 11.63 → 8.32 | 6/6 | Pass |
+| macOS | Two | 4 | 3.22 → 2.70 | 16.1% | 6.14 → 4.35 | 29.2% | 6.47 → 4.63 | 6/6 | Pass |
+| macOS | Lake | 2 | 14.15 → 12.75 | 9.9% | 27.05 → 21.07 | 22.1% | 35.27 → 29.65 | 2/6 | Miss |
+| macOS | Lake | 4 | 8.03 → 7.27 | 9.4% | 14.45 → 11.36 | 21.4% | 17.74 → 14.40 | 1/6 | Miss |
+| Linux | Two | 2 | 6.32 → 5.19 | 17.9% | 12.62 → 10.46 | 17.1% | 17.19 → 13.57 | 5/6 | Pass |
+| Linux | Two | 4 | 5.20 → 4.65 | 10.5% | 8.43 → 6.57 | 22.0% | 8.94 → 7.08 | 4/6 | Miss |
+| Linux | Lake | 2 | 16.89 → 15.10 | 10.6% | 31.11 → 25.62 | 17.6% | 40.77 → 34.32 | 3/6 | Miss |
+| Linux | Lake | 4 | 8.58 → 8.09 | 5.7% | 15.95 → 12.97 | 18.7% | 20.29 → 22.73 | 2/6 | Miss |
+| Linux repeat | Lake | 2 | 16.66 → 15.21 | 8.7% | 31.87 → 25.44 | 20.2% | 41.75 → 33.55 | 1/6 | Miss |
+| Linux repeat | Lake | 4 | 9.06 → 7.81 | 13.7% | 16.29 → 12.77 | 21.6% | 19.90 → 16.63 | 5/6 | Pass |
+
+| Platform | Workload | K | Median parent CPU ms | Requests exceeding 10.67 ms | Python A/A drift |
+| --- | --- | ---: | ---: | ---: | ---: |
+| macOS | Two | 2 | 1.89 → 0.86 | 3.2% → 0.6% | 1.0% |
+| macOS | Two | 4 | 0.99 → 0.47 | 0.0% → 0.0% | 0.1% |
+| macOS | Lake | 2 | 1.99 → 0.46 | 80.4% → 69.5% | 1.3% |
+| macOS | Lake | 4 | 1.08 → 0.32 | 15.8% → 6.9% | 1.5% |
+| Linux | Two | 2 | 2.14 → 0.99 | 17.4% → 4.3% | 0.5% |
+| Linux | Two | 4 | 1.17 → 0.59 | 0.1% → 0.0% | 1.6% |
+| Linux | Lake | 2 | 2.19 → 0.52 | 88.3% → 77.3% | 7.0% |
+| Linux | Lake | 4 | 1.16 → 0.32 | 29.9% → 19.0% | 3.3% |
+| Linux repeat | Lake | 2 | 2.18 → 0.55 | 89.7% → 78.8% | 0.2% |
+| Linux repeat | Lake | 4 | 1.15 → 0.30 | 31.1% → 17.4% | 1.6% |
+
+The Linux Lake K=2 repeat brought Python A/A drift down from 7.0% to 0.2%. Median gain was 8.7% in the repeat, while p95 improved by 20.2%. At K=4, the first Linux Lake run showed a 12.0% p99 increase. The repeat instead improved p99 by 16.4% and passed the criterion. Both runs are reported because the Linux tail result varied in direction.
+
+On the two-source rack at K=2 the Rust coordinator brought p95 within the 10.67 ms of audio delivered per request on both systems. For Lake at K=2, even the optimized median exceeded 10.67 ms on both systems. At K=4 its median fit the budget, while its p95 still exceeded it. Browser buffering can absorb some slow requests, so these deadline counts measure service headroom.
+
+Each row includes 2,304 timed Python requests and 1,152 timed Rust requests. Each trial first warms up for 2,048 frames. Separate untimed runs matched PCM, meters, MIDI, transport markers, status, canonical CSD and final cursor exactly between coordinators. The harness verified matching layouts, native Rust batch execution and cleanup. Both systems used Csound 6.18.1 and the Cython sequencer.
+
+Revision `44b1cd3`, with the experiment extended for these block sizes. Linux ran on Docker Desktop on the same ARM64 host, with four CPUs, 2 GiB memory and a 64 MiB shared-memory limit. Image `sha256:0bbaff0ce0552b6df338ba4377b7d4a8ceba68a56237e0181bc0063f1662d0b9` overlays the checkout on the original coordinator experiment image. The benchmark and Python runtime source hashes matched across platforms. The local evidence directory is `output/rust-coordinator/k24/`. [Reproduction instructions](README.md)
+
+- `macos/report.json` — `b56677d93ad1f4a4789a22df3df0e290d8cecfcbe164b278dd11f5aaf0a4dc38`
+- `linux/report.json` — `106af72fedb1005ef1dbe21eb3d339d394c65924b72669b658206b86828a6b32`
+- `linux-repeat/report.json` — `b2a79cca4d0fe091472866fb56d428511fd152650f38717a5cd9967ee12fec94`
+
+## K=1 and K=32 · 27 November 2026
 
 **Keep the shipped Python coordinator as the default.** For K=32 with the default 256-frame batch, Rust saved 0.04–0.23 ms per request at the median across the six platform/workload combinations. The Lake probe showed the largest median improvement, 5.5% on Linux. The two-instrument workload with the minimum 32-frame batch changed by 1.9% on macOS and 0.9% on Linux.
 

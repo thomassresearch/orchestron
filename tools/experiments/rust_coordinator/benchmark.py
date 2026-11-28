@@ -133,7 +133,7 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT / sys.platform / "report.json")
-    parser.add_argument("--scenarios", nargs="+", choices=CASES, default=CASES)
+    parser.add_argument("--scenarios", nargs="+", choices=[*CASES, "two:2", "two:4", "lake:2", "lake:4"], default=CASES)
     parser.add_argument("--frames", type=int, default=98304)
     parser.add_argument("--request-frames", type=int, default=512)
     parser.add_argument("--batch-frames", type=int, default=256)
