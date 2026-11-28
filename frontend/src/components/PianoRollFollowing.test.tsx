@@ -88,6 +88,32 @@ it.each(["sequencer", "score"] as const)("follows the playing %s clip and restor
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before.clipArrangement);
 });
 
+it.each([
+  ["Db", "minor", "aeolian", "Db", "aeolian", "Db:minor", "aeolian"],
+  ["Db", "neutral", "aeolian", "Db", "aeolian", "Db:minor", "aeolian"],
+  ["Db", "major", "ionian", "C#", "ionian", "Db:major", "ionian"],
+  ["Db", "minor", "aeolian", "Db", "dorian", "Db:neutral", "__mixed__"],
+  ["Db", "minor", "aeolian", "D", "aeolian", "__mixed__", "aeolian"],
+])("follows tonic and mode for %s %s/%s alongside plain %s/%s", (root, type, firstMode, otherRoot, otherMode, scaleValue, modeValue) => {
+  const lanes = useAppStore.getState().sequencer.clipArrangement!.lanes;
+  const melodic = lanes.find(lane => lane.source === "sequencer")!;
+  const score = lanes.find(lane => lane.source === "score")!;
+  for (const [lane, theory] of [
+    [melodic, { scaleRoot: root, scaleType: type, mode: firstMode }],
+    [score, { scaleRoot: otherRoot, scaleType: "neutral", mode: otherMode }],
+  ] as const) {
+    const pattern = lane.definitions[0];
+    if (pattern.kind !== "pattern") throw Error("Expected pattern");
+    Object.assign(pattern.payload, theory);
+  }
+  render(<Page />);
+  const { scale, mode, article } = keyboard();
+  fireEvent.click(article.getByRole("button", { name: "Start" }));
+  play(melodic.id);
+  play(score.id);
+  expect([scale.value, mode.value]).toEqual([scaleValue, modeValue]);
+});
+
 it("uses only audible sources for mixed scales and restores the keyboard when transport stops", () => {
   const state = useAppStore.getState().sequencer;
   const melodic = state.tracks[0], score = state.scoreTracks[0];

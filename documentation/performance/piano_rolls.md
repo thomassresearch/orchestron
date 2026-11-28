@@ -85,20 +85,11 @@ While following, Scale and Mode show the playing theory and are disabled. Key hi
 
 ### Shared Scale/Mode Case
 
-If running melodic sequencers agree on the same scale+mode:
-
-- the piano roll shows that shared scale/mode
-- keys are highlighted according to that theory
+Choose a plain root such as **Db** to keep the current mode. Choosing **Db minor** sets the mode to Aeolian, and **Db major** sets it to Ionian. During playback, **Db minor / Aeolian** and **Db / Aeolian** both show **Db minor / Aeolian**. Enharmonic spellings such as C♯ and D♭ also count as the same tonic.
 
 ### Mixed Scale/Mode Case
 
-If running melodic sequencers disagree:
-
-- piano roll controls show `mixed`
-- highlighting is computed from the intersection of the active theories
-- only notes common to the active scales/modes are highlighted
-
-This is especially helpful when multiple tracks create potentially conflicting harmonic contexts.
+Scale shows **mixed** when the playing tonics differ. Mode shows **mixed** when the modes differ. If all patterns use D♭ but their modes differ, the keyboard shows **Db** for Scale and **mixed** for Mode. Highlighting and Autochord use the notes common to all playing patterns.
 
 ## Keyboard Range and Layout
 

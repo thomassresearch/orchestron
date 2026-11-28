@@ -928,7 +928,7 @@ export function midiNoteLabel(note: number, preferFlats: boolean): string {
   return `${primary} / ${aliases.join(" / ")}`;
 }
 
-function resolveScaleRoot(root: SequencerScaleRoot): SequencerScaleRootOption {
+export function resolveScaleRoot(root: SequencerScaleRoot): SequencerScaleRootOption {
   return SCALE_ROOT_MAP.get(root) ?? SCALE_ROOT_MAP.get(DEFAULT_SCALE_ROOT)!;
 }
 

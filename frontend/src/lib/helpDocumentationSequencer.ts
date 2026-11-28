@@ -773,7 +773,7 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 - The keyboard highlights notes from the selected scale and mode.
 - The enabled keyboard follows currently playing melodic and Score Sequencer clips or active Play edit auditions. Selected edits and queued auditions do not take over before playback. Scale and Mode are locked while following; highlighting and Autochord use the same theory.
 - With no melodic source playing (including pause, clip gaps, rests between patterns and song end), the keyboard restores its own saved scale/mode and unlocks both selectors. Starting the keyboard alone preserves these settings.
-- When running sequencers disagree, the UI shows a mixed state and highlights only notes common to the active theories.`,
+- A plain root keeps the current mode. Major selects Ionian and minor selects Aeolian. Scale shows mixed for different tonics, Mode for different modes. The keyboard highlights the notes common to the playing patterns.`,
     german: `### Live-Eingabeverhalten
 
 - Eine Piano Roll sendet nur dann Noten, wenn ihre eigene Spur aktiviert ist und die Instrument-Engine laeuft; ihr Start-Button kann die Engine starten, ohne den Arranger-Transport zu starten.
@@ -785,7 +785,7 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 - Die Tastatur markiert Noten der ausgewaehlten Skala und des Modus.
 - Die aktivierte Tastatur folgt den gerade spielenden Clips melodischer und Score-Sequencer oder einer aktiven Entwurfsvorschau. Ausgewählte Änderungen und vorgemerkte Vorschauen übernehmen erst beim Abspielen. Skala und Modus sind beim Folgen gesperrt; Hervorhebung und Autoakkord verwenden dieselbe Theorie.
 - Wenn keine melodische Quelle spielt (auch bei Pause, Clip-Lücken, Pausen zwischen Patterns und Songende), stellt die Tastatur ihre eigene gespeicherte Skala und ihren Modus wieder her und gibt beide Felder frei. Das alleinige Starten der Tastatur behält diese Einstellungen bei.
-- Wenn laufende Sequencer unterschiedliche Theorien haben, zeigt die UI einen Mixed-Zustand und markiert nur die gemeinsamen Noten der aktiven Theorien.`,
+- Ein Grundton ohne Zusatz behält den Modus bei. Dur wählt Ionisch, Moll wählt Äolisch. Bei verschiedenen Grundtönen zeigt Skala „gemischt“, bei verschiedenen Modi zeigt Modus „gemischt“. Die Tastatur markiert die gemeinsamen Töne.`,
     french: `### Comportement en entree live
 
 - Un piano roll n'envoie des notes que si sa propre voie est active et que le moteur instrument tourne ; son bouton Start peut lancer le moteur sans lancer le transport arrangeur.
@@ -797,7 +797,7 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 - Le clavier surligne les notes de la gamme et du mode selectionnes.
 - Le clavier activé suit les clips mélodiques et Score Sequencer en cours de lecture ou une audition active du brouillon. Les modifications sélectionnées et auditions en attente ne prennent effet qu’à la lecture. Gamme et Mode sont verrouillés pendant le suivi ; le surlignage et l’accord automatique utilisent la même théorie.
 - Sans source mélodique en lecture (pause, espaces entre clips, silences entre motifs ou fin du morceau), le clavier retrouve sa gamme et son mode enregistrés et déverrouille les deux champs. Démarrer uniquement le clavier conserve ces réglages.
-- Quand les sequenceurs actifs divergent, l'UI affiche un etat mixte et ne surligne que les notes communes aux theories actives.`,
+- Une tonique seule conserve le mode actuel. Majeur sélectionne le mode ionien et mineur le mode éolien. Gamme affiche « mixte » si les toniques diffèrent et Mode si les modes diffèrent. Le clavier surligne les notes communes.`,
     spanish: `### Comportamiento de entrada en vivo
 
 - Un piano roll solo envia notas cuando su propia pista esta activada y el motor de instrumentos esta en marcha; su control Start puede iniciar el motor sin iniciar el transporte del arreglador.
@@ -809,7 +809,7 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 - El teclado resalta las notas de la escala y el modo seleccionados.
 - El teclado activado sigue los clips melódicos y de Score Sequencer en reproducción o una audición activa del borrador. Las ediciones seleccionadas y audiciones en cola solo se aplican al reproducirse. Escala y Modo quedan bloqueados durante el seguimiento; el resaltado y el acorde automático usan la misma teoría.
 - Sin fuentes melódicas en reproducción (pausa, huecos entre clips, silencios entre patrones o final de canción), el teclado recupera su escala y modo guardados y desbloquea ambos campos. Iniciar solo el teclado conserva estos ajustes.
-- Cuando los secuenciadores activos discrepan, la UI muestra un estado mixto y solo resalta las notas comunes a las teorias activas.`
+- Una tónica sin etiqueta conserva el modo actual. Mayor selecciona el modo jónico y menor, el eólico. Escala muestra «mixto» si difieren las tónicas y Modo si difieren los modos. El teclado resalta las notas comunes.`
   },
   sequencer_midi_controllers: {
     english: `### Manual CC Lanes

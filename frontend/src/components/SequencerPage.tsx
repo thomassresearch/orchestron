@@ -62,7 +62,9 @@ import type {
 import {
   buildSequencerChordOptions,
   buildSequencerNoteOptions,
+  linkedScaleTypeForMode,
   parseSequencerScaleValue,
+  resolveScaleRoot,
   SEQUENCER_MODE_OPTIONS,
   SEQUENCER_SCALE_OPTIONS,
   sequencerTransportSubunitCount,
@@ -3215,14 +3217,12 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
     }
 
     const first = runningSequencerTheories[0];
-    const sharedScale =
-      runningSequencerTheories.every(
-        (theory) => theory.scaleRoot === first.scaleRoot && theory.scaleType === first.scaleType
-      )
-        ? { scaleRoot: first.scaleRoot, scaleType: first.scaleType }
-        : null;
     const sharedMode = runningSequencerTheories.every((theory) => theory.mode === first.mode)
       ? first.mode
+      : null;
+    const tonic = resolveScaleRoot(first.scaleRoot).pitchClass;
+    const sharedScale = runningSequencerTheories.every((theory) => resolveScaleRoot(theory.scaleRoot).pitchClass === tonic)
+      ? { scaleRoot: first.scaleRoot, scaleType: sharedMode ? linkedScaleTypeForMode(sharedMode) : "neutral" as const }
       : null;
     const highlightTheories: PianoRollHighlightTheory[] =
       sharedScale && sharedMode
