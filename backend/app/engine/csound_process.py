@@ -1,6 +1,7 @@
-"""Import-safe spawn target. Each child exclusively owns one native Csound instance."""
+"""Import-safe spawn target. Each child owns the native instances for one partition."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import hashlib
 from functools import partial
 import json
@@ -45,13 +46,13 @@ def _exit_with_parent():
         os._exit(1)
 
 
-def run_csound_process(name, size, bootstrap, digest, command_ready, reply_ready, *, predecessor_ready=(), successor_ready=(), cpu_affinity=None, sample_asset_dir=None, _batch_factory=None):
+def run_csound_process(name, size, bootstrap, digest, command_ready, reply_ready, *, predecessor_ready=(), successor_ready=(), cpu_affinity=None, sample_asset_dir=None, voice_options=None, _batch_factory=None):
     """Small spawn arguments; CSD/metadata live in the pre-provisioned arena.
 
     No queue feeder threads, callbacks, schedulers or Python service objects cross
     the control channel. Darwin uses a bounded nonblocking wakeup datagram in
-    addition to the semaphore publication fence. The only thread watches parent
-    liveness.
+    addition to the semaphore publication fence. A watchdog tracks parent
+    liveness. Certified voice workers can also use an admitted DSP helper.
     """
     threading.Thread(target=_exit_with_parent, daemon=True, name="csound-parent-watch").start()
     # Native Csound can write directly to file descriptors, bypassing Python's
@@ -65,13 +66,14 @@ def run_csound_process(name, size, bootstrap, digest, command_ready, reply_ready
         _batch_factory = default_batch_factory
     _serve(name, size, bootstrap, digest, command_ready, reply_ready,
            predecessor_ready=predecessor_ready, successor_ready=successor_ready, cpu_affinity=cpu_affinity,
-           sample_asset_dir=sample_asset_dir, _batch_factory=_batch_factory)
+           sample_asset_dir=sample_asset_dir, voice_options=voice_options, _batch_factory=_batch_factory)
 
 
 def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_factory=None,
-           predecessor_ready=(), successor_ready=(), cpu_affinity=None, sample_asset_dir=None, _batch_factory=None):
+           predecessor_ready=(), successor_ready=(), cpu_affinity=None, sample_asset_dir=None, voice_options=None, _batch_factory=None):
     """The injected native factory is only for spawn-based fault/barrier tests."""
     arena = SharedArena(size=size, name=name)
+    owners = ExitStack()
     instance = None
     batch_loop = None
     identity = reply = None
@@ -109,11 +111,6 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
         apply_worker_cpu(cpu_affinity)
         phase = "compile"
         samples = LocalSampleCommands(program.csd, engine.sample_rate, engine.ksmps)
-        if native_factory is None:
-            instance = NativeCsoundPartition(load_ctcsound_module(), program.csd, engine, config["sample_bytes"],
-                                             sample_asset_dir=sample_asset_dir)
-        else:
-            instance = native_factory(program, engine, config["sample_bytes"])
         codec = SteadyBlockCodec(digest)
         # Layout and ownership are immutable for this epoch. Validate/view once,
         # rather than hash AudioRegion dataclasses for each channel every block.
@@ -127,25 +124,57 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
         final_views = tuple(arena.audio(audio[FINAL_BUS], slot) for slot in (0, 1)) if program.owns_output else ()
         pcm_views = tuple(arena.audio(audio[FINAL_PCM_BUS], slot) for slot in (0, 1)) if program.owns_output else ()
         mode_views = tuple(arena.audio(audio[FINAL_F32_MODE_BUS], slot) for slot in (0, 1)) if program.owns_output else ()
-        if native_factory is None:
-            input_copies = tuple(tuple(tuple(instance.bind_audio_transfer(channel, values, into_csound=True)
-                                            for channel, values in block) for block in slot) for slot in inputs)
-            output_copies = tuple(tuple(tuple(instance.bind_audio_transfer(channel, values, into_csound=False)
-                                             for channel, values in block) for block in slot) for slot in outputs)
-            meter_readers = tuple(instance.bind_meter_reader(channel) for channel in program.meters)
+        if voice_options:
+            from backend.app.engine.voice_workers import VoiceWorkers
+            from backend.app.services.compiler_partitioned import RealtimePartitionProgram
+            from backend.app.services.compiler_voice_independence import VoiceKernel
+
+            fields = config["program"].copy()
+            kernel = VoiceKernel(**fields.pop("voice_kernel"))
+            verified = RealtimePartitionProgram(**fields, voice_kernel=kernel)
+            module = load_ctcsound_module()
+
+            def build(spec):
+                native = NativeCsoundPartition(module, spec.csd, engine, config["sample_bytes"])
+                owners.callback(native.close)
+                loop = _batch_factory(instance=native, engine=engine, inputs=block_views(spec.inputs),
+                    outputs=block_views(spec.outputs), meter_names=spec.meters, samples=samples,
+                    meter_views=meter_views if spec.meters else (), final_views=(), pcm_views=(), mode_views=())
+                owners.callback(loop.close)
+                return loop, native
+
+            helper_slots, counters = voice_options
+            batch_loop = VoiceWorkers(owners, verified, build, batch_blocks, engine.ksmps,
+                batch_blocks * engine.ksmps * 1e9 / engine.sample_rate, None,
+                helper_slots=helper_slots, counters=counters, trace=False)
         else:
-            input_copies = tuple(tuple(tuple(partial(instance.cs.setAudioChannel, channel, values)
-                                            for channel, values in block) for block in slot) for slot in inputs)
-            output_copies = tuple(tuple(tuple(partial(instance.cs.audioChannel, channel, values)
-                                             for channel, values in block) for block in slot) for slot in outputs)
-            meter_readers = tuple(partial(instance.cs.controlChannel, channel) for channel in program.meters)
-        # Normal workers use Rust; diagnostic/fault targets may inject another loop.
-        if _batch_factory is not None:
-            if native_factory is not None:
-                raise ValueError("Native batch loops require the real native owner.")
-            batch_loop = _batch_factory(instance=instance, engine=engine, inputs=inputs, outputs=outputs,
-                meter_views=meter_views, meter_names=program.meters, final_views=final_views,
-                pcm_views=pcm_views, mode_views=mode_views, samples=samples)
+            if native_factory is None:
+                instance = NativeCsoundPartition(load_ctcsound_module(), program.csd, engine, config["sample_bytes"],
+                                                 sample_asset_dir=sample_asset_dir)
+            else:
+                instance = native_factory(program, engine, config["sample_bytes"])
+            owners.callback(instance.close)
+            if native_factory is None:
+                input_copies = tuple(tuple(tuple(instance.bind_audio_transfer(channel, values, into_csound=True)
+                                                for channel, values in block) for block in slot) for slot in inputs)
+                output_copies = tuple(tuple(tuple(instance.bind_audio_transfer(channel, values, into_csound=False)
+                                                 for channel, values in block) for block in slot) for slot in outputs)
+                meter_readers = tuple(instance.bind_meter_reader(channel) for channel in program.meters)
+            else:
+                input_copies = tuple(tuple(tuple(partial(instance.cs.setAudioChannel, channel, values)
+                                                for channel, values in block) for block in slot) for slot in inputs)
+                output_copies = tuple(tuple(tuple(partial(instance.cs.audioChannel, channel, values)
+                                                 for channel, values in block) for block in slot) for slot in outputs)
+                meter_readers = tuple(partial(instance.cs.controlChannel, channel) for channel in program.meters)
+            # Normal workers use Rust; diagnostic/fault targets may inject another loop.
+            if _batch_factory is not None:
+                if native_factory is not None:
+                    raise ValueError("Native batch loops require the real native owner.")
+                batch_loop = _batch_factory(instance=instance, engine=engine, inputs=inputs, outputs=outputs,
+                    meter_views=meter_views, meter_names=program.meters, final_views=final_views,
+                    pcm_views=pcm_views, mode_views=mode_views, samples=samples)
+                if batch_loop is not None:
+                    owners.callback(batch_loop.close)
         ready = Ready(**identity, artifact_hash=config["artifact_hash"], engine=native_format)
         arena.send(reply, arena.encode(ready, reply))
         reply_ready.release()
@@ -163,8 +192,7 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
                 validate_envelope(message, identity)
                 if isinstance(message, Stop):
                     phase = "shutdown"
-                    instance.close()
-                    instance = None
+                    owners.close()
                     arena.send(reply, arena.encode(Stopped(**identity), reply))
                     reply_ready.release()
                     break
@@ -242,11 +270,6 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
             reply_ready.release()
     finally:
         try:
-            if instance is not None:
-                instance.close()
+            owners.close()
         finally:
-            try:
-                if batch_loop is not None:
-                    batch_loop.close()
-            finally:
-                arena.close()
+            arena.close()

@@ -1,4 +1,4 @@
-"""Voice-scope eligibility for the experimental live MIDI renderer.
+"""Voice-scope eligibility for the parallel live MIDI renderer.
 
 Whole-instrument placement alone does not prove that two notes have independent
 state. These additional contracts cover the shipped implementation of each node.

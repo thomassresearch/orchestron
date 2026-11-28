@@ -231,7 +231,7 @@ A CPU-cost list can identify candidates including `platerev`. An independent pla
 
 ### Compiler-verified MIDI voices
 
-The qualification compiler now issues an optional voice certificate on each eligible partition. It checks the assigned MIDI instrument, every node’s shipped semantic identity, the resource analysis, and inputs that can preserve state across note initializations. A generic voice can read immutable inputs and own its oscillators, filters and envelopes. Its ordered, named audio outlets come from the compiler’s lowered stage. Random streams, numbered tables, legato phrase state, audio inputs, unverified opcodes and multi-instrument partitions retain whole-branch rendering. The DX7 certificate covers its private FM work and keeps the shared allocator in its original execution order. Production startup still uses its normal whole-instrument plan.
+The qualification compiler now issues an optional voice certificate on each eligible partition. It checks the assigned MIDI instrument, every node’s shipped semantic identity, the resource analysis, and inputs that can preserve state across note initializations. A generic voice can read immutable inputs and own its oscillators, filters and envelopes. Its ordered, named audio outlets come from the compiler’s lowered stage. Random streams, numbered tables, legato phrase state, audio inputs, unverified opcodes and multi-instrument partitions retain whole-branch rendering. The DX7 certificate covers its private FM work and keeps the shared allocator in its original execution order. The production parallel browser-clock renderer now consumes the same certificate when startup admission finds spare capacity.
 
 The generic banks publish native samples separately for every voice and outlet. The output instance runs note initialization to establish the original release lifetime, reads individual rows in Csound’s native note order, then feeds the original outlets and mixer. Each active note renews its scratch row during the batch. A row goes back to the pool after an entire batch without renewal, including for immediate MIDI note-offs. Overflow voices execute locally until they finish. The direct single-instrument regression exercises both an audible envelope release and an instrument with immediate turnoff.
 
@@ -251,3 +251,19 @@ Chrome 158 played one 80-second pass per condition at 48 kHz and `ksmps=16`. For
 | Enough, ordinary whole branch | No voice banks | 2.26 ms | 2.80 ms | 0 |
 
 All 3,840,000 native stereo frames per pass matched the independent combined orchestra bit for bit on the accepted MIDI timeline. All consumed browser PCM hashes matched. The forced Enough banks overlapped in 12,275 batches and reused scratch rows 880 times. Final keyboard output fell silent at 77.194 s for the DX7 and 64.296–64.328 s for Enough.
+
+### Production browser-clock renderer
+
+With Parallel playback enabled, the production planner can reserve helper CPUs for certified instruments. Each instrument keeps its allocator and two persistent banks in its existing partition process. A bank can claim one of the reserved CPUs after measured load crosses the promotion threshold. Partial browser pulls contribute their actual number of control blocks. The session reports `voice_helpers_reserved` and `voice_banks` with the activation sample and measured overlap per MIDI channel.
+
+The long trial used the public session WebSocket, production manual MIDI scheduler, shared-memory partition coordinator, refill worker and AudioWorklet. On a 12-CPU Linux runtime each rack started seven processes with four available helper slots. The packaged Cython sequencer ran four phrases from the saved clip schedules. Chrome sent 112 eight-note chords, with an additional anchor note held from sample zero to 64 seconds. Each 80-second trial used 48 kHz stereo and `ksmps=16`. A fresh combined orchestra ran in a separate process after playback, using the MIDI and control writes the production coordinator actually sealed.
+
+| Live instrument | Helper activation | Overlapping batches | Full-batch chord p99 | Underruns during intro / chords / release | Missing frames |
+| --- | --- | ---: | ---: | --- | ---: |
+| DX7 UDO, running arranger | 9.109 s | 12,855 | 5.69 ms | 0 / 0 / 0 | 0 |
+| Enough, running arranger | Stayed serial | 0 | 4.43 ms | 0 / 0 / 0 | 0 |
+| DX7 UDO, captured-score control 1 | 9.109 s | 12,854 | 5.87 ms | 0 / 18 / 0 | 2,240 |
+| DX7 UDO, captured-score control 2 | 9.099 s | 12,853 | 6.12 ms | 0 / 1 / 0 | 128 |
+| Enough, captured-score control | Stayed serial | 0 | 5.12 ms | 0 / 0 / 0 | 0 |
+
+The controls replayed the saved arrangement's captured MIDI through the scheduler. The first DX7 control preceded the change to short-pull load accounting. A full 256-frame batch had a 5.33 ms budget. Each pass matched all 3,840,000 native stereo frames bit for bit and the browser's consumed float32 PCM matched the combined reference. With the arranger running, the last nonzero sample on the live branch was at 77.194 s for DX7 and 64.296 s for Enough. The native regression also forces an Enough helper to activate during a held chord and checks canonical PCM across partial pulls and release.

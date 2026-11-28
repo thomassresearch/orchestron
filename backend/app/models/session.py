@@ -166,10 +166,17 @@ class SessionCreateResponse(BaseModel):
     state: SessionState
 
 
+class VoiceBankDiagnostics(BaseModel):
+    activation_sample: int | None = None
+    overlap_batches: int = 0
+
+
 class RendererDiagnostics(BaseModel):
     requested: Literal["single", "auto", "parallel"]
     selected: Literal["single", "parallel"]
     worker_count: int
+    voice_helpers_reserved: int = 0
+    voice_banks: dict[int, VoiceBankDiagnostics] = Field(default_factory=dict)
     qualified: bool
     fallback_reason: str | None = None
     failed: bool = False

@@ -11825,6 +11825,7 @@ def test_dx7_cartridges_save_recover_and_validate(tmp_path):
 def test_auto_compile_spreads_independent_dx7_assignments(tmp_path, monkeypatch, cpus, dx7_owners, workers):
     from dataclasses import replace
     from backend.app.engine.render_capacity import MIB, RenderAdmission, RenderCapacity
+    from backend.app.models.patch import NodeInstance
     from backend.tests.csound_test_support import load_patch_fixture
 
     with _client(tmp_path) as client:
@@ -11837,6 +11838,8 @@ def test_auto_compile_spreads_independent_dx7_assignments(tmp_path, monkeypatch,
         patches = {}
         for name in ("dx7", "analog_drumkit"):
             patch = load_patch_fixture(name)
+            if name == "dx7":
+                patch.graph.nodes.append(NodeInstance(id="polyphony", opcode="maxalloc", params={"icount": 16}))
             saved = client.post("/api/patches", json={"name": patch.name, "graph": patch.graph.model_dump(mode="json")})
             assert saved.status_code == 201, saved.text
             patches[name] = saved.json()["id"]
@@ -11857,6 +11860,8 @@ def test_auto_compile_spreads_independent_dx7_assignments(tmp_path, monkeypatch,
         assert renderer._candidate, renderer.renderer_diagnostics
         _, plan = renderer._candidate
         assert plan.cost_profile is None and len(plan.partitions) == workers
+        assert renderer._voice_helpers == (4 if cpus == 12 else 0)
+        assert workers + renderer._voice_helpers <= min(12, cpus - 1)
         assert sum(any(stage.startswith("patch:keys-") for stage in p.stages) for p in plan.partitions) == dx7_owners
 
 

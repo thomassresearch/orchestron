@@ -17,7 +17,9 @@ from backend.app.engine.realtime_renderer import EngineStartResult
 from backend.app.engine.render_capacity import MIB, RenderAdmissionError
 from backend.app.engine.sample_voices import SampleVoices, parse_bindings
 from backend.app.models.sample_player import MAX_SAMPLE_TABLE_BYTES
-from backend.app.engine.render_ipc import build_layout
+from backend.app.engine.render_ipc import build_layout, coordination_blocks
+from backend.app.engine.rust_worker.bridge import worker_implementation
+from backend.app.engine.voice_workers import SLOTS_PER_BANK
 from backend.app.engine.render_qualification import runtime_fingerprint, select_qualification
 from backend.app.models.render_protocol import ControlWrite, MidiDelivery, SampleDelivery
 from backend.app.services.compiler_common import CompilationError
@@ -35,6 +37,9 @@ class ParallelCsoundRenderer(CsoundWorker):
         self._cancel_start = threading.Event()
         self._stopping = 0
         self._parallel = False
+        self._active_voice_helpers = 0
+        self._voice_helpers = 0
+        self._ordinary_candidate = None
         self._candidate = None
         self._canonical_csd = None
         self._fallback_reason = None
@@ -52,6 +57,8 @@ class ParallelCsoundRenderer(CsoundWorker):
         """Called after canonical validation, outside rendering, under session lifecycle ownership."""
         if self.is_running:
             raise RuntimeError("Stop before preparing a renderer.")
+        self._voice_helpers = 0
+        self._ordinary_candidate = None
         self._candidate = None
         self._canonical_csd = canonical.csd
         self._fallback_reason = None
@@ -86,13 +93,42 @@ class ParallelCsoundRenderer(CsoundWorker):
             self._capacity = self.options.admission.last_capacity
         dependency = compiler.analyze_realtime_graph(targets, graph, engine_config=engine_config)
         costs = self.options.costs(dependency) if self.options.costs is not None else None
-        plan = plan_render_partitions(dependency, policy=self.options.policy.model_copy(update={"max_workers": limit}), costs=costs)
+        # Keep the startup planner's established process budget. Additional
+        # admitted CPU lanes can run voice helpers inside those processes.
+        policy = self.options.policy.model_copy(update={"max_workers": min(8, limit)})
+        plan = plan_render_partitions(dependency, policy=policy, costs=costs)
+
+        def compile_plan(selected, *, verify=False):
+            result = compiler.compile_realtime_partitions(targets, graph, mixer, selected,
+                engine_config=engine_config, **({"verify_voices": True} if verify else {}))
+
+            if result.canonical.orc != canonical.orc or result.canonical.manifest != canonical.manifest:
+                raise ValueError("Parallel compilation does not match the canonical session artifact.")
+            return result
+
+        ksmps = dependency.engine.ksmps
+        # The bank sample index uses a binary phase ramp. Other geometries keep
+        # the original native instrument. Explicit qualification artifacts are immutable.
+        if (self.options.graph_selection and not self.options.qualifications and costs is None
+                and plan.sample_bytes == 8 and ksmps & (ksmps - 1) == 0
+                and len(plan.partitions) < limit and worker_implementation() == "rust"
+                and any(t.midi_channel for t in targets)):
+            isolation_policy = policy.model_copy(update={"max_workers": max(3, min(policy.max_workers, limit - 1))})
+            isolated = plan_render_partitions(dependency, policy=isolation_policy, isolate_upstream=True)
+            if isolated.layout == "coarse" and len(isolated.partitions) < limit:
+                verified = compile_plan(isolated, verify=True)
+                count = sum(p.voice_kernel is not None for p in verified.programs)
+                if count:
+                    self._voice_helpers = min(count, limit - len(verified.programs))
+                    if plan.layout == "coarse":
+                        ordinary = verified if plan.plan_hash == isolated.plan_hash else compile_plan(plan)
+                        self._ordinary_candidate = (ordinary, plan)
+                    self._candidate = (verified, isolated)
+                    return
         if plan.layout != "coarse":
             self._fallback_reason = ",".join(d.code for d in plan.diagnostics)
         else:
-            compilation = compiler.compile_realtime_partitions(targets, graph, mixer, plan, engine_config=engine_config)
-            if compilation.canonical.orc != canonical.orc or compilation.canonical.manifest != canonical.manifest:
-                raise ValueError("Parallel compilation does not match the canonical session artifact.")
+            compilation = compile_plan(plan)
             if self.options.qualifications:
                 self._qualification = select_qualification(self.options.qualifications,
                     runtime=runtime_fingerprint(), compilation=compilation, plan=plan)
@@ -101,8 +137,7 @@ class ParallelCsoundRenderer(CsoundWorker):
                 return
             self._candidate = (compilation, plan)
 
-    def _admit(self):
-        compilation, plan = self._candidate
+    def _admit(self, compilation, plan, voice_helpers):
         # Provisioning can change between preparation and Start. Charge the full
         # mailbox/bootstrap/meter layout, not only the planner's audio cut buses.
         layout = build_layout(compilation, plan, self._coordinator.epoch + 1,
@@ -115,18 +150,25 @@ class ParallelCsoundRenderer(CsoundWorker):
         # Charge compiler-owned tables and voice reserves once per process/resource.
         # Built-in read-only tables are already covered by the native base budget.
         sample_bytes = 0
-        for partition in plan.partitions:
+        for program, partition in zip(compilation.programs, plan.partitions, strict=True):
             allocations = {}
             for resource in plan.graph.resources:
                 if resource.stage in partition.stages:
                     allocations[resource.resource] = max(allocations.get(resource.resource, 0), resource.memory_bytes)
-            private += sum(allocations.values())
+            resources = sum(allocations.values())
+            private += resources
+            if voice_helpers and program.voice_kernel:
+                blocks = coordination_blocks(plan.graph.engine.ksmps, self.options.policy.coordination_frames)
+                stride = (plan.graph.engine.ksmps + 2 if program.voice_kernel.kind == "dx7"
+                          else plan.graph.engine.ksmps * len(program.voice_kernel.outlets))
+                # Two extra native owners plus both copies of both scratch tables.
+                private += 2 * (128 * MIB + resources) + 4 * SLOTS_PER_BANK * blocks * stride * plan.sample_bytes
             sample_bytes += sum(size for key, size in allocations.items() if key.startswith("sample-table:"))
         if sample_bytes > MAX_SAMPLE_TABLE_BYTES:
             raise RenderAdmissionError("sample_table_capacity_exceeded")
         memory = private + layout.size + MAX_REQUEST_FRAMES * 2 * 4
         try:
-            lease = self.options.admission.acquire(self, workers=workers, memory_bytes=memory, shared_bytes=layout.size,
+            lease = self.options.admission.acquire(self, workers=workers + voice_helpers, memory_bytes=memory, shared_bytes=layout.size,
                 minimum_cpus=self._qualification.effective_cpus if self._qualification else 0.)
         finally:
             self._capacity = self.options.admission.last_capacity
@@ -141,7 +183,8 @@ class ParallelCsoundRenderer(CsoundWorker):
         """Observation only; no CPU sampling or IPC on the rendering path."""
         if not self._parallel:
             return ()
-        return tuple(zip(self._coordinator.process_ids, self._coordinator._worker_cpus, strict=True))
+        workers = tuple(zip(self._coordinator.process_ids, self._coordinator._worker_cpus, strict=True))
+        return workers + self._coordinator.voice_cpu_assignments if self._active_voice_helpers else workers
 
     @property
     def renderer_diagnostics(self):
@@ -151,6 +194,8 @@ class ParallelCsoundRenderer(CsoundWorker):
             "requested": self.options.policy.mode,
             "selected": "parallel" if self._parallel else "single",
             "worker_count": self._coordinator.worker_count if self._parallel else int(self.is_running),
+            "voice_helpers_reserved": self._active_voice_helpers if self._parallel else 0,
+            "voice_banks": self._coordinator.voice_bank_status if self._parallel and self._active_voice_helpers else {},
             "qualified": self._parallel and self._qualification is not None,
             "fallback_reason": self._fallback_reason,
             "failed": self.fatal_error is not None,
@@ -209,10 +254,20 @@ class ParallelCsoundRenderer(CsoundWorker):
                 self._fallback_reason = "parallel_disabled"
             if self._candidate is not None and not (self._quarantined and self.options.policy.mode == "auto"):
                 try:
-                    self._admit()
+                    candidate = self._candidate
+                    helpers = self._voice_helpers
+                    try:
+                        self._admit(*candidate, helpers)
+                    except RenderAdmissionError:
+                        if not self._ordinary_candidate:
+                            raise
+                        candidate = self._ordinary_candidate
+                        helpers = 0
+                        self._admit(*candidate, helpers)
                     bindings = parse_bindings(csd)
                     asset_options = {"sample_asset_dir": self._gen_audio_assets_dir} if bindings else {}
-                    self._coordinator.start(*self._candidate, cancel_event=cancel, **asset_options)
+                    self._coordinator.start(*candidate, cancel_event=cancel, **asset_options,
+                        **({"voice_helpers": helpers} if helpers else {}))
                     self._check_start(generation)
                 except Exception as exc:
                     self._coordinator.stop()
@@ -226,7 +281,8 @@ class ParallelCsoundRenderer(CsoundWorker):
                         self._fallback_reason = f"parallel_start_failed: {str(exc)[:512]}"
                         self._quarantined = True
                 else:
-                    _, plan = self._candidate
+                    _, plan = candidate
+                    self._active_voice_helpers = helpers
                     with self._lock:
                         self._runtime_sr = plan.graph.engine.sample_rate
                         self._runtime_ksmps = plan.graph.engine.ksmps

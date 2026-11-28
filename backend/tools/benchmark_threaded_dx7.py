@@ -32,7 +32,7 @@ from backend.app.services.opcode_service import OpcodeService
 from backend.app.services.render_partition_plan import plan_render_partitions
 from backend.app.services.session_instrument_resolver import SessionInstrumentResolver
 
-from backend.tools.dx7_voice_workers import VoiceWorkers
+from backend.app.engine.voice_workers import VoiceWorkers
 from backend.tools.dx7_adaptive_workers import AdaptiveWorkers, MAX_RENDER_LANES, available_render_cpus, startup_groups
 
 VOICE_MODES = ("adaptive-voices", "adaptive-voices-serial", "parallel-voices")

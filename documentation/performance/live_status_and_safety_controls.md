@@ -33,8 +33,10 @@ The status bar stays visible in Arrange, Live and Mix. It shows the instrument e
 With parallel playback enabled, the engine
 analyses the connections between whole instruments, inserts, sends and shared effects. It
 keeps dependent work and shared mutable resources together and distributes independent groups
-across available CPUs. Instruments are never split internally. No catalog or per-song
-registration is required, and browser latency settings do not control eligibility.
+across available CPUs. If the compiler verifies that an instrument’s notes have independent
+state, a sustained chord can activate a helper on a spare CPU. Held notes continue through
+release, and Engine stats then shows the additional CPU. The engine chooses eligible
+instruments from the graph automatically.
 
 The number of processes depends on the graph and available container capacity; one process
 handles the shared downstream effects and output. Built-in read-only sine tables are present

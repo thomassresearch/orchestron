@@ -1176,6 +1176,8 @@ export interface RendererDiagnostics {
   requested: "single" | "auto" | "parallel";
   selected: "single" | "parallel";
   worker_count: number;
+  voice_helpers_reserved?: number;
+  voice_banks?: Record<string, { activation_sample: number | null; overlap_batches: number }>;
   qualified: boolean;
   fallback_reason?: string | null;
   failed: boolean;

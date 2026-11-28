@@ -8,11 +8,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
-from backend.app.engine.render_capacity import detect_render_capacity
+from backend.app.engine.render_capacity import MAX_RENDER_LANES, detect_render_capacity
 from backend.app.models.render_protocol import RendererPolicy
 from backend.app.services.render_partition_plan import plan_render_partitions
 
-MAX_RENDER_LANES = 12  # includes the coordinator, which also runs DSP
 WINDOW = 24
 STARTUP_SAVING_FRACTION = 0.90
 

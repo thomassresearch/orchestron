@@ -23,6 +23,8 @@ from backend.app.engine.browser_audio_pcm import resample_stereo_block_linear
 from backend.app.engine.csound_process import run_csound_process
 from backend.app.engine.realtime_renderer import EngineRenderResult
 from backend.app.engine.sample_voices import parse_bindings
+from backend.app.engine.voice_workers import VoiceBankCounters
+from backend.app.engine.render_capacity import MAX_RENDER_LANES
 from backend.app.engine.render_block_codec import SteadyBlockCodec
 from backend.app.engine.render_cpu_placement import PROCESS_RENDER_CPU_PLACEMENT
 from backend.app.engine.render_notification import completion_notification
@@ -83,6 +85,7 @@ class PartitionRenderCoordinator:
         self._stop_serial = 0
         self._stoppers = 0
         self._children = {}
+        self._voice_counters = {}
         self._worker_cpus = ()
         self._dependency_fences = {}
         self._death_poll = None
@@ -195,7 +198,16 @@ class PartitionRenderCoordinator:
         finally:
             self._operation.release()
 
-    def start(self, compilation, plan, *, cancel_event=None, sample_asset_dir=None):
+    @property
+    def voice_cpu_assignments(self):
+        return tuple((c.helper_tid, c.helper_cpu) for c in self._voice_counters.values() if c.helper_tid)
+
+    @property
+    def voice_bank_status(self):
+        return {channel: {"activation_sample": counters.activation_sample or None, "overlap_batches": counters.overlap_batches}
+                for channel, counters in self._voice_counters.items()}
+
+    def start(self, compilation, plan, *, cancel_event=None, sample_asset_dir=None, voice_helpers=0):
         with self._state:
             if self._stoppers:
                 raise PartitionCancelled("Start cancelled by concurrent Stop.")
@@ -222,7 +234,15 @@ class PartitionRenderCoordinator:
                     raise ValueError("Explicit partition execution requires a coarse compilation.")
                 if len(compilation.programs) > self.policy.max_workers or plan.graph.engine.channels != 2:
                     raise ValueError("Unsupported partition worker count or output format.")
-                self._worker_cpus = PROCESS_RENDER_CPU_PLACEMENT.acquire(self, len(compilation.programs))
+                workers = len(compilation.programs)
+                certified = [p for p in compilation.programs if p.voice_kernel is not None]
+                if not 0 <= voice_helpers <= min(len(certified), min(MAX_RENDER_LANES, self.policy.max_workers) - workers):
+                    raise ValueError("Voice helper count exceeds partition or CPU capacity.")
+                cpus = PROCESS_RENDER_CPU_PLACEMENT.acquire(self, workers + voice_helpers)
+                self._worker_cpus = cpus[:workers]
+                helper_slots = tuple((cpu, self._context.Semaphore(1)) for cpu in cpus[workers:])
+                self._voice_counters = {p.voice_kernel.channel: self._context.RawValue(VoiceBankCounters)
+                                        for p in certified if helper_slots}
                 self._plan, self._compilation = plan, compilation
                 self._sample_channels = {p.id: frozenset(parse_bindings(p.csd)) for p in compilation.programs}
                 self._all_sample_channels = frozenset().union(*self._sample_channels.values())
@@ -274,6 +294,8 @@ class PartitionRenderCoordinator:
                     process = self._context.Process(target=self._target, name=f"csound-{program.id}", daemon=True,
                         args=(self._arena.name, self._arena.size, regions.bootstrap, regions.bootstrap_hash, command, reply),
                         kwargs={"cpu_affinity": cpu,
+                                **({"voice_options": (helper_slots, self._voice_counters[program.voice_kernel.channel])}
+                                   if helper_slots and program.voice_kernel else {}),
                                 **({"sample_asset_dir": sample_asset_dir} if self._sample_channels[program.id] else {}),
                                 "predecessor_ready": tuple(fence for (pred, target), fence in self._dependency_fences.items()
                                                            if target == program.id),
@@ -511,4 +533,5 @@ class PartitionRenderCoordinator:
             self._arena = None
         self._layout = None
         PROCESS_RENDER_CPU_PLACEMENT.release(self)
+        self._voice_counters = {}
         self._worker_cpus = ()

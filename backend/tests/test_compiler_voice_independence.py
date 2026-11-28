@@ -77,7 +77,8 @@ def test_native_stereo_voice_rows_reuse_and_overflow_match_single_instrument_thr
     tmp_path, monkeypatch, release_envelope
 ):
     from threading import local
-    from backend.tools import benchmark_threaded_dx7 as bench, dx7_voice_workers as voices
+    from backend.tools import benchmark_threaded_dx7 as bench
+    from backend.app.engine import voice_workers as voices
 
     # Exercise the ordinary renderer on platforms without Linux affinity. Only
     # CPU placement is simulated; both workers use the real Csound/Rust loops.
@@ -169,3 +170,73 @@ def test_voice_certificate_is_opt_in_and_bound_to_compiled_artifact():
     assert len(first.voice_kernel.outlets) == 2 and mix.voice_kernel is None
     with pytest.raises(ValueError, match="integrity"):
         validate_realtime_partition_compilation(replace(verified, programs=(plain.programs[0], mix)), plan)
+
+
+def promote_during_held_chord(*args, **kwargs):
+    """Spawn target for a deterministic promotion on fast and slow CI hosts."""
+    from unittest.mock import patch
+    from backend.app.engine.csound_process import run_csound_process
+
+    def observe(worker, elapsed, first_cpu, second_cpu):
+        if worker.frames >= 512:
+            worker.stats["activation_batch"] = worker.batch
+
+    with patch("backend.app.engine.voice_workers.VoiceWorkers.observe", observe):
+        run_csound_process(*args, **kwargs)
+
+
+@pytest.mark.parametrize("force_promotion", [False, True])
+def test_production_voice_banks_match_canonical_across_partial_pulls_and_release(monkeypatch, force_promotion):
+    from dataclasses import replace
+
+    from backend.app.engine.csound_worker import CsoundWorker
+    from backend.app.engine.session_parallel_renderer import ParallelCsoundRenderer
+    from backend.app.models.audio import MixerState
+    from backend.app.models.patch import EngineConfig
+    from backend.tests.session_parallel_support import options, unpinned_test_workers
+
+    monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+    monkeypatch.delenv("VISUALCSOUND_PARALLEL_WORKER", raising=False)
+    unpinned_test_workers(monkeypatch)
+    target = PatchInstrumentTarget(load_patch_fixture("enough"), 7, "live")
+    audio = AudioGraph(routes=routes(), masterId="$master")
+    mixer = MixerState()
+    engine = EngineConfig(sr=48000, ksmps=16)
+    compiler = CompilerService(OpcodeService("/static/icons"))
+    artifact = compiler.compile_patch_bundle([target], audio_graph=audio, mixer=mixer,
+        engine_config=engine, midi_input="internal:loopback", rtmidi_module="null")
+    settings = replace(options("parallel", coordination_frames=256), graph_selection=True, costs=None)
+    split = ParallelCsoundRenderer(options=settings)
+    if force_promotion:
+        split._coordinator._target = promote_during_held_chord
+    single = CsoundWorker()
+    split.prepare(compiler, [target], audio, mixer, artifact, engine_config=engine)
+    try:
+        for worker in (split, single):
+            worker.start(artifact.csd, "internal:loopback", "null")
+        assert split.renderer_diagnostics["selected"] == "parallel"
+        assert split.renderer_diagnostics["voice_helpers_reserved"] == 1
+        assert set(split.renderer_diagnostics["voice_banks"]) == {7}
+        assert settings.admission.leases[0].workers == 3
+        for sample, status in ((0, 0x96), (1136, 0x86), (1152, 0x96), (4080, 0x86)):
+            for key in (48, 52, 55, 59, 62, 65, 69, 72):
+                for worker in (single, split):
+                    assert worker.enqueue_timestamped_midi([status, key, 96 if status == 0x96 else 0],
+                        source="keyboard", target_engine_sample=sample)
+        peak = 0
+        for blocks in [1, 7, 19, 3, 68, 31, 129] + [257] * 24:
+            def pull(worker):
+                return worker.render_blocks(block_count=blocks, target_sample_rate=48000).pcm_f32le
+            pcm = pull(split)
+            assert pcm == pull(single)
+            peak = max(peak, np.abs(np.frombuffer(pcm, dtype="<f4")).max())
+        if force_promotion:
+            status = split.renderer_diagnostics["voice_banks"][7]
+            assert 512 <= status["activation_sample"] < 1136
+            assert status["overlap_batches"] > 0
+        assert peak > 0
+        assert not np.any(np.frombuffer(pcm, dtype="<f4"))
+    finally:
+        split.stop()
+        single.stop()
+    assert not settings.admission.leases

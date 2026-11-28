@@ -233,7 +233,7 @@ def test_browser_records_midi_at_first_unsealed_batch_and_checks_after_consumpti
 def test_voice_helper_switches_execution_ownership_after_measured_overrun(monkeypatch):
     from threading import Event, get_ident
 
-    from backend.tools import dx7_voice_workers as voices
+    from backend.app.engine import voice_workers as voices
 
     pinned = local()
     monkeypatch.setattr(voices.os, "sched_setaffinity", lambda _, mask: setattr(pinned, "mask", mask), raising=False)
@@ -303,7 +303,7 @@ def test_long_trial_repeats_arrangement_and_holds_anchor_across_all_chords(tmp_p
 
 def test_allocator_stalls_and_thread_descheduling_cannot_alone_activate_a_voice_helper():
     from collections import deque
-    from backend.tools.dx7_voice_workers import VoiceWorkers
+    from backend.app.engine.voice_workers import VoiceWorkers
 
     worker = VoiceWorkers.__new__(VoiceWorkers)
     worker.budget, worker.debt, worker.high = 100, 0, 0
@@ -319,3 +319,19 @@ def test_allocator_stalls_and_thread_descheduling_cannot_alone_activate_a_voice_
         worker.observe(90, 42, 40)
     assert worker.stats["activation_batch"] == 4 * adaptive.WINDOW
     assert worker.stats["trigger"] == "two high bank CPU p95 windows"
+
+
+def test_certified_partitions_claim_only_the_pre_admitted_helper_slots():
+    from threading import Semaphore
+    from backend.app.engine.voice_workers import VoiceBankCounters, VoiceWorkers
+
+    slots = [(None, Semaphore(1)) for _ in range(2)]
+    banks = []
+    for sample in (512, 768, 1024):
+        bank = VoiceWorkers.__new__(VoiceWorkers)
+        bank.helper_slots, bank.frames, bank.counters = slots, sample, VoiceBankCounters()
+        bank.stats, bank.executor = {"activation_batch": 2}, object()
+        bank._claim_helper()
+        banks.append(bank)
+    assert [bank.counters.activation_sample for bank in banks] == [512, 768, 0]
+    assert banks[-1].executor is None and banks[-1].stats["activation_batch"] is None
