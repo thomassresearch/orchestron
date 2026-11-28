@@ -37,7 +37,7 @@ At the start of the song, the pad and Master meters are already moving while the
 
 ### Perform · Routing
 
-In *Sunlit Strings*, two instances of the same physical guitar model play a duet. Trace the purple cable through the lead guitar’s Tube Overdrive insert. Both guitars send to one reverb. Select a cable to see its left/right mapping and adjust the send gain.
+In *Sunlit Strings*, two instances of the same physical guitar model play a duet. Trace the purple cable through the lead guitar’s Tube Overdrive insert. Both guitars send to one reverb. Select a cable to see its left/right mapping and adjust the send gain. To change a connection during playback, choose **Stop to edit routing** beside **Instrument controls**.
 
 ![Sunlit Strings routing graph, with two guitars, a Tube Overdrive insert, a shared reverb and the selected pre-fader send feeding the reverb](screenshots/perform-routing-sunlit-strings.png)
 

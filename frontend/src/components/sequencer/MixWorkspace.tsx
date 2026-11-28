@@ -74,10 +74,8 @@ export function MixWorkspace({ navigate, language, running, onStop, onAdd, patch
       setLayout(previous => ({ ...previous, dock: null, dockExpanded: false }));
     }
   }, [canOpenControls, capable, dock, setLayout]);
-  const details = canOpenControls && <>
-    {surface !== "rack" && <button type="button" data-mix-detail="instrument" aria-expanded={dock === "instrument"} onClick={() => open("instrument")}>{copy("instrument")}</button>}
-    {capable && <button type="button" data-mix-detail="samples" aria-expanded={dock === "samples"} onClick={() => open("samples")}>{copy("samples")}</button>}
-  </>;
+  const instrumentControls = canOpenControls && surface !== "rack" && <button type="button" data-mix-detail="instrument" aria-expanded={dock === "instrument"} onClick={() => open("instrument")}>{copy("instrument")}</button>;
+  const samples = capable && <button type="button" data-mix-detail="samples" aria-expanded={dock === "samples"} onClick={() => open("samples")}>{copy("samples")}</button>;
   const compareStrip = (id: string) => {
     const row = bindings.find(b => b.id === id);
     const label = row ? `${endpointName(id)} · ${ui.patch(bindings.indexOf(row) + 1)}` : audio("master");
@@ -89,7 +87,9 @@ export function MixWorkspace({ navigate, language, running, onStop, onAdd, patch
   return <div className="ws-mix" ref={overview}>
     <div className="ws-mix-tools">
       {surface === "mixer" && <button type="button" onClick={() => switchSurface("rack")}>{copy("manage")}</button>}
-      {details}
+      {instrumentControls}
+      {surface === "routing" && running && <button type="button" onClick={onStop}>{audio("stop")}</button>}
+      {samples}
       {bindings.length > 1 && surface !== "routing" && <small className="text-slate-400">{copy("multi")}</small>}
       {surface === "rack" && <>
         {running && <button type="button" onClick={onStop}>{copy("stopRack")}</button>}
@@ -113,7 +113,7 @@ export function MixWorkspace({ navigate, language, running, onStop, onAdd, patch
           <p>{audio("gain")} · {strip.gainDb ?? "−∞"} dB</p>
           <p>{audio("balance")} · {strip.balance}</p>
         </>}
-        <div className="ws-mix-actions">{details}<button onClick={() => switchSurface("routing")}>{copy("routing")}</button>
+        <div className="ws-mix-actions">{instrumentControls}{samples}<button onClick={() => switchSurface("routing")}>{copy("routing")}</button>
           {binding && <button disabled={!patch} onClick={() => patch && void editMixerPatch(patch.id)}>{audio("edit")}</button>}</div>
       </> : <p>{shellCopy[language].select}</p>}
     </WorkspacePanel>

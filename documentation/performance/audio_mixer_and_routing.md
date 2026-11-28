@@ -40,7 +40,9 @@ To hear an insert change on a sustained sound, open **Keyboard** and hold a note
 
 Use **Compact rack → Instrument controls** to open the whole selection below the Arrange timeline, or in Mix when opened from Live. In the full **Mix → Rack**, adjust controls directly on each instrument card. **Samples** and **Routing** follow the most recently selected instrument. In Arrange or Live, **Manage rack** opens the full Rack. In Mix, select **Rack** in the second navigation row to assign, reorder or remove instruments.
 
-Open **Routing** while listening to inspect destinations, exact channel mappings, the routing diagram and diagnostics. Gain, balance, Mute/Solo, existing send controls and eligible insert Bypass work during playback. Choose **Stop to edit routing** or **Stop to edit rack** when you need to change connections or the rack itself.
+Open **Routing** while listening to inspect destinations, exact channel mappings, the routing diagram and diagnostics. Gain, balance, Mute/Solo, existing send controls and eligible insert Bypass work during playback. To change connections, choose **Stop to edit routing** to the right of **Instrument controls**. To change the rack, choose **Stop to edit rack** in **Rack**.
+
+![Routing toolbar during playback, with Stop to edit routing beside Instrument controls](../../screenshots/routing-playback-toolbar.png)
 
 ## Build your first mix
 
