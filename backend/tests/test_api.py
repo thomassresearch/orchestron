@@ -11008,6 +11008,48 @@ def test_engine_stats_observation_has_no_idle_or_audio_side_effects(tmp_path, mo
         assert client.get(f"/api/sessions/{identity}/engine-stats").status_code == 404
 
 
+def test_engine_stats_reports_released_voice_slot_with_initial_workers_still_assigned(tmp_path, monkeypatch):
+    from dataclasses import replace
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.tests.session_parallel_support import options, unpinned_test_workers
+    from backend.tests.test_compiler_voice_independence import change_placement_during_chord_and_release, routes
+
+    unpinned_test_workers(monkeypatch)
+    settings = replace(options("parallel", coordination_frames=256), graph_selection=True, costs=None)
+    with _client(tmp_path, renderer_options=settings) as client:
+        monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+        monkeypatch.delenv("VISUALCSOUND_PARALLEL_WORKER", raising=False)
+        patch = load_patch_fixture("enough")
+        patch_id = client.post("/api/patches", json=patch.model_dump(mode="json", by_alias=True)).json()["id"]
+        created = client.post("/api/sessions", json=dict(instruments=[
+            dict(id="live", patch_id=patch_id, midi_channel=7)], engine_config=dict(sr=48000, ksmps=16),
+            audio_graph=dict(masterId="$master", routes=routes())))
+        assert created.status_code == 201, created.text
+        identity = created.json()["session_id"]
+        worker = client.app.state.container.session_service._sessions[identity].worker
+        worker._coordinator._target = change_placement_during_chord_and_release
+        started = client.post(f"/api/sessions/{identity}/start")
+        assert started.status_code == 200, started.text
+        startup_pids = worker._coordinator.process_ids
+        with client.websocket_connect(f"/ws/sessions/{identity}/browser-clock") as socket:
+            socket.send_json(dict(type="claim_controller", audio_context_sample_rate=48000,
+                queue_low_water_frames=1024, queue_high_water_frames=2048, max_blocks_per_request=128))
+            assert socket.receive_json()["type"] == "stream_config"
+            for blocks, released in ((64, False), (128, True)):
+                socket.send_json(dict(type="request_render", block_count=blocks))
+                assert socket.receive_json()["type"] == "render_chunk"
+                assert len(socket.receive_bytes()) == blocks * 16 * 2 * 4
+                response = client.get(f"/api/sessions/{identity}/engine-stats")
+                assert response.status_code == 200, response.text
+                renderer = response.json()["renderer"]
+                assert renderer["worker_count"] == 2 and renderer["voice_helpers_reserved"] == 1
+                status = renderer["voice_banks"]["7"]
+                assert status["activation_sample"] == 512
+                assert (status["release_sample"] is not None) == released
+                assert worker._coordinator.process_ids == startup_pids
+            socket.send_json(dict(type="release_controller"))
+
+
 @pytest.mark.parametrize("case", ["two", "bypass", "midi_initialization"])
 @pytest.mark.parametrize("coordination_frames", [32, 128, 256, 1024])
 def test_public_graph_selection_without_catalog_preserves_default_and_rollback(tmp_path, monkeypatch, case, coordination_frames):

@@ -321,17 +321,59 @@ def test_allocator_stalls_and_thread_descheduling_cannot_alone_activate_a_voice_
     assert worker.stats["trigger"] == "two high bank CPU p95 windows"
 
 
-def test_certified_partitions_claim_only_the_pre_admitted_helper_slots():
-    from threading import Semaphore
-    from backend.app.engine.voice_workers import VoiceBankCounters, VoiceWorkers
+def test_certified_partitions_release_and_reuse_only_extra_slots_after_sustained_low_load(monkeypatch):
+    from threading import BoundedSemaphore
+    from types import SimpleNamespace
+    from backend.app.engine import voice_workers as voice
 
-    slots = [(None, Semaphore(1)) for _ in range(2)]
-    banks = []
-    for sample in (512, 768, 1024):
-        bank = VoiceWorkers.__new__(VoiceWorkers)
-        bank.helper_slots, bank.frames, bank.counters = slots, sample, VoiceBankCounters()
-        bank.stats, bank.executor = {"activation_batch": 2}, object()
-        bank._claim_helper()
-        banks.append(bank)
-    assert [bank.counters.activation_sample for bank in banks] == [512, 768, 0]
-    assert banks[-1].executor is None and banks[-1].stats["activation_batch"] is None
+    monkeypatch.setattr(voice, "voice_programs", lambda *args: ("output", ["even", "odd"], 8))
+    monkeypatch.setattr(voice, "_table", lambda instance, table, size: np.zeros(size))
+    program = SimpleNamespace(voice_kernel=SimpleNamespace(kind="outlets", patch_name="patch", channel=1))
+    loop = SimpleNamespace(render=lambda *args: None)
+    slots = [(None, BoundedSemaphore(1)) for _ in range(2)]
+    with ExitStack() as stack:
+        banks = [voice.VoiceWorkers(stack, program, lambda spec: (loop, None), 10, 1, 10_000_000,
+                    None, helper_slots=slots, counters=voice.VoiceBankCounters(), trace=False) for _ in range(3)]
+        owner, other, waiting = banks
+        for bank in banks:
+            bank.frames = 100
+            bank.stats["activation_batch"] = 1
+            bank._claim_helper()
+        assert [bank.counters.activation_sample for bank in banks] == [100, 100, 0]
+        assert waiting.permit is None and waiting.stats["activation_batch"] is None
+
+        def window(load):
+            # At 1 kHz, these uneven partial pulls span 250 ms of audio.
+            for frames in (10, 4, 6, 5) * 10:
+                owner.frames += frames
+                owner._observe_split(frames, round(frames * 1_000_000 * load))
+
+        for _ in range(7):
+            window(0.09)
+        window(0.10)  # Exactly the boundary interrupts the whole low-load streak.
+        for _ in range(7):
+            window(0.09)
+        assert owner.permit is slots[0][1] and owner.counters.release_sample == 0
+        waiting.frames = owner.frames + 250
+        waiting.stats["activation_batch"] = 2
+        waiting._claim_helper()  # The owner is just finishing its last quiet window.
+        window(0.09)
+        assert owner.permit is None and owner.counters.release_sample == 4100
+        assert owner.stats["activation_batch"] is None and not owner.window
+        assert other.permit is slots[1][1]
+
+        # Supply a fresh promotion signal on every eligible serial observation.
+        def demand(bank):
+            monkeypatch.setattr(bank, "observe", lambda *args: bank.stats.update(activation_batch=bank.batch))
+
+        demand(waiting)
+        demand(owner)
+        for _ in range(24):
+            waiting.render(0, 10, None)
+            owner.render(0, 10, None)
+        assert waiting.permit is None and owner.permit is None
+        waiting.render(0, 10, None)
+        owner.render(0, 10, None)
+        assert waiting.permit is slots[0][1] and waiting.counters.activation_sample == 4350
+        assert owner.permit is None and owner.counters.activation_sample == 100
+        assert other.permit is slots[1][1]

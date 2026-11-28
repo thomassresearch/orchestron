@@ -200,11 +200,13 @@ class PartitionRenderCoordinator:
 
     @property
     def voice_cpu_assignments(self):
-        return tuple((c.helper_tid, c.helper_cpu) for c in self._voice_counters.values() if c.helper_tid)
+        return tuple((tid, c.helper_cpu) for c in self._voice_counters.values() if (tid := c.helper_tid))
 
     @property
     def voice_bank_status(self):
-        return {channel: {"activation_sample": counters.activation_sample or None, "overlap_batches": counters.overlap_batches}
+        return {channel: {"activation_sample": counters.activation_sample or None,
+                          "release_sample": counters.release_sample or None,
+                          "overlap_batches": counters.overlap_batches}
                 for channel, counters in self._voice_counters.items()}
 
     def start(self, compilation, plan, *, cancel_event=None, sample_asset_dir=None, voice_helpers=0):

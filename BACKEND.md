@@ -186,9 +186,15 @@ Startup admission reserves memory for the extra native instances and scratch tab
 existing process planner uses up to eight processes. Processes and concurrent voice helpers
 share an overall ceiling of twelve render lanes, subject to effective CPU capacity, other
 sessions and API headroom. Banks run serially until their measured CPU demand justifies
-claiming a spare CPU. A helper retains its CPU for the session epoch. On admission failure
-the renderer retries the ordinary partition plan when available. Session diagnostics report
-reserved helpers, activation sample and overlapping batch count by MIDI channel. See the
+claiming a spare CPU. While split, the partition sums owner and helper thread CPU time over
+windows of at least 250 ms of rendered audio. After two consecutive seconds below 10% of
+one CPU, the owner resumes serial rendering at a completed batch boundary and returns the
+slot to the session. A window at or above 10% resets the low-load timer. The helper thread
+parks, and both native banks retain their state. After release or contention, a partition
+waits 250 ms before collecting fresh promotion evidence. Startup processes and the session
+capacity reservation last until Stop. On admission failure the renderer retries the ordinary
+partition plan when available. Session diagnostics report reserved helpers, most recent
+activation and release samples, and cumulative overlapping batches by MIDI channel. See the
 [voice-bank qualification procedure](tools/dx7/threaded-rendering.md#compiler-verified-midi-voices).
 
 The older `create_app(renderer_options=SessionRendererOptions(...))` injection remains for

@@ -254,7 +254,7 @@ All 3,840,000 native stereo frames per pass matched the independent combined orc
 
 ### Production browser-clock renderer
 
-With Parallel playback enabled, the production planner can reserve helper CPUs for certified instruments. Each instrument keeps its allocator and two persistent banks in its existing partition process. A bank can claim one of the reserved CPUs after measured load crosses the promotion threshold. Partial browser pulls contribute their actual number of control blocks. The session reports `voice_helpers_reserved` and `voice_banks` with the activation sample and measured overlap per MIDI channel.
+With Parallel playback enabled, the production planner can reserve helper CPUs for certified instruments. Each instrument keeps its allocator and two persistent banks in its existing partition process. A bank can claim one of the reserved CPUs after measured load crosses the promotion threshold. Partial browser pulls contribute their actual number of control blocks. The session reports `voice_helpers_reserved` and `voice_banks` with the most recent activation and release samples and cumulative overlap per MIDI channel.
 
 The long trial used the public session WebSocket, production manual MIDI scheduler, shared-memory partition coordinator, refill worker and AudioWorklet. On a 12-CPU Linux runtime each rack started seven processes with four available helper slots. The packaged Cython sequencer ran four phrases from the saved clip schedules. Chrome sent 112 eight-note chords, with an additional anchor note held from sample zero to 64 seconds. Each 80-second trial used 48 kHz stereo and `ksmps=16`. A fresh combined orchestra ran in a separate process after playback, using the MIDI and control writes the production coordinator actually sealed.
 
@@ -267,3 +267,16 @@ The long trial used the public session WebSocket, production manual MIDI schedul
 | Enough, captured-score control | Stayed serial | 0 | 5.12 ms | 0 / 0 / 0 | 0 |
 
 The controls replayed the saved arrangement's captured MIDI through the scheduler. The first DX7 control preceded the change to short-pull load accounting. A full 256-frame batch had a 5.33 ms budget. Each pass matched all 3,840,000 native stereo frames bit for bit and the browser's consumed float32 PCM matched the combined reference. With the arranger running, the last nonzero sample on the live branch was at 77.194 s for DX7 and 64.296 s for Enough. The native regression also forces an Enough helper to activate during a held chord and checks canonical PCM across partial pulls and release.
+
+### Voice-helper scale-down and slot reuse
+
+Two 80-second DX7 UDO runs used the production arranger, Chrome's Live buffer settings (90/180 ms steady watermarks), 48 kHz stereo, `ksmps=16` and 256-frame coordination. Channel 6 held an anchor note from the first sample to 64 s. Chrome sent alternating eight-note chords on channel 6 from 8–16 s, channel 3 from 28–44 s, and channel 6 again from 48–64 s. A fresh combined orchestra replayed each run’s sealed MIDI and control changes.
+
+| Available CPUs | Startup workers | Helper slots | Peak active lanes | Full-batch p99, 8–64 s | Browser underruns, 0–8 / 8–64 / 64–80 s | Missing frames |
+| ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 9 | 7 | 1 | 8 | 8.28 ms | 0 / 39 / 32 | 8,896 |
+| 12 | 7 | 4 | 9 | 5.82 ms | 0 / 10 / 0 | 1,216 |
+
+With one slot, channel 6 claimed CPU 7 at 9.093 s and returned it at 29.192 s while the anchor still sounded. Channel 3 took CPU 7 at 29.581 s and returned it at 69.089 s. Channel 6 reclaimed CPU 7 at 71.921 s, during its release tail, and returned it at 77.939 s. With four slots, channels 3 and 6 could overlap. Channel 6 reclaimed CPU 7 at 49.516 s. Both runs finished on the original seven workers.
+
+All 3,840,000 native stereo frames in each run matched its combined orchestra bit for bit. Channel 6's last nonzero sample was at 77.222 s and 77.194 s respectively. The consumed browser float32 PCM also matched each reference by SHA-256. The worklet counted missing playback frames separately, including partial callbacks.

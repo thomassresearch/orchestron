@@ -78,7 +78,7 @@ Each guitar in *Sunlit Strings* has its own random sequence for pluck variation.
 
 Python coordinates the workers and schedules events. Inside each worker, a Rust loop delivers MIDI and control changes at the synthesis step, calls Csound’s `performKsmps()` and transfers audio through shared memory. For polyphonic instruments with verified independent voices, a sustained chord can activate a helper on a spare CPU while held notes continue sounding. Perform selects a single renderer when the graph or host cannot support a parallel split. [Guitar duet bundle](examples/performances/Sunlit_Strings_Independent_Plucks.orch.json) · [Graph partitioning](specifications/parallel-csound-rendering/whole-instrument-partitioning.md) · [Rust render loop](backend/app/engine/rust_worker/README.md)
 
-The Perform footer uses the available space for worker CPU readings, with **Playback buffer** next to **Parallel playback** on the right. [Live status and troubleshooting](documentation/performance/live_status_and_safety_controls.md#footer-status-bar)
+The Perform footer uses the available space for worker CPU readings, with **Playback buffer** next to **Parallel playback** on the right. Independent voices can use an extra CPU during heavy chords and return it for another instrument after sustained low load. [Live status and troubleshooting](documentation/performance/live_status_and_safety_controls.md#footer-status-bar)
 
 ### Export the song as Csound
 

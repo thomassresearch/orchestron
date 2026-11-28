@@ -172,16 +172,25 @@ def test_voice_certificate_is_opt_in_and_bound_to_compiled_artifact():
         validate_realtime_partition_compilation(replace(verified, programs=(plain.programs[0], mix)), plan)
 
 
-def promote_during_held_chord(*args, **kwargs):
-    """Spawn target for a deterministic promotion on fast and slow CI hosts."""
+def change_placement_during_chord_and_release(*args, **kwargs):
+    """Supply deterministic CPU measurements while the native banks render normally."""
     from unittest.mock import patch
     from backend.app.engine.csound_process import run_csound_process
+    from backend.app.engine import voice_workers
 
     def observe(worker, elapsed, first_cpu, second_cpu):
-        if worker.frames >= 512:
+        if 512 <= worker.frames < 1100 or 4300 <= worker.frames < 5000:
             worker.stats["activation_batch"] = worker.batch
 
-    with patch("backend.app.engine.voice_workers.VoiceWorkers.observe", observe):
+    measure = voice_workers.VoiceWorkers._observe_split
+
+    def observe_split(worker, frames, cpu_ns):
+        measure(worker, frames, worker.budget if worker.frames < 1600 else 0)
+
+    with (patch.object(voice_workers, "LOAD_WINDOW_SECONDS", 0.004),
+          patch.object(voice_workers, "LOW_LOAD_SECONDS", 0.008),
+          patch.object(voice_workers.VoiceWorkers, "observe", observe),
+          patch.object(voice_workers.VoiceWorkers, "_observe_split", observe_split)):
         run_csound_process(*args, **kwargs)
 
 
@@ -208,7 +217,7 @@ def test_production_voice_banks_match_canonical_across_partial_pulls_and_release
     settings = replace(options("parallel", coordination_frames=256), graph_selection=True, costs=None)
     split = ParallelCsoundRenderer(options=settings)
     if force_promotion:
-        split._coordinator._target = promote_during_held_chord
+        split._coordinator._target = change_placement_during_chord_and_release
     single = CsoundWorker()
     split.prepare(compiler, [target], audio, mixer, artifact, engine_config=engine)
     try:
@@ -230,9 +239,14 @@ def test_production_voice_banks_match_canonical_across_partial_pulls_and_release
             pcm = pull(split)
             assert pcm == pull(single)
             peak = max(peak, np.abs(np.frombuffer(pcm, dtype="<f4")).max())
+            if force_promotion and split.render_sample_cursor == 4128:
+                status = split.renderer_diagnostics["voice_banks"][7]
+                assert 512 <= status["activation_sample"] < 1136
+                assert 1152 < status["release_sample"] < 4080
         if force_promotion:
             status = split.renderer_diagnostics["voice_banks"][7]
-            assert 512 <= status["activation_sample"] < 1136
+            assert 4300 <= status["activation_sample"] < 5000
+            assert status["activation_sample"] < status["release_sample"] < 6000
             assert status["overlap_batches"] > 0
         assert peak > 0
         assert not np.any(np.frombuffer(pcm, dtype="<f4"))

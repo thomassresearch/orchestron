@@ -168,6 +168,7 @@ class SessionCreateResponse(BaseModel):
 
 class VoiceBankDiagnostics(BaseModel):
     activation_sample: int | None = None
+    release_sample: int | None = None
     overlap_batches: int = 0
 
 

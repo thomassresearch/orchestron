@@ -12,6 +12,9 @@ from threading import get_native_id
 import numpy as np
 
 WINDOW = 24
+LOW_LOAD_FRACTION = 0.10
+LOAD_WINDOW_SECONDS = 0.25
+LOW_LOAD_SECONDS = 2
 
 # Fixed simultaneous scratch capacity. Additional concurrent notes run locally.
 SLOTS_PER_BANK = 16
@@ -23,7 +26,7 @@ class VoiceBankCounters(ctypes.Structure):
     """Epoch-owned telemetry. Only the partition thread writes these fields."""
 
     _fields_ = [(name, ctypes.c_uint64) for name in
-                ("activation_sample", "overlap_batches", "helper_cpu", "helper_tid")]
+                ("activation_sample", "release_sample", "overlap_batches", "helper_cpu", "helper_tid")]
 
 
 def _once(text, old, new):
@@ -260,6 +263,12 @@ class VoiceWorkers:
         self.observed_steps = self.elapsed_ns = self.first_ns = self.second_ns = 0
         self.trace = trace
         self.budget = budget
+        self.permit = None
+        sample_rate = steps * block * 1e9 / budget
+        self.load_window_frames = max(1, round(sample_rate * LOAD_WINDOW_SECONDS))
+        self.release_frames = max(1, round(sample_rate * LOW_LOAD_SECONDS))
+        self.window_frames = self.window_cpu_ns = self.low_frames = 0
+        self.retry_at_frame = 0
         self.window = deque(maxlen=WINDOW)
         self.high = 0
         self.debt = 0
@@ -287,6 +296,7 @@ class VoiceWorkers:
 
     def render(self, slot, steps, events):
         start = time.perf_counter_ns()
+        owner_cpu = time.thread_time_ns() if self.permit is not None else 0
         self.owners[self.owners < 0] = 0
         for _, _, owners in self.tables:
             np.copyto(owners, self.owners)
@@ -339,7 +349,12 @@ class VoiceWorkers:
         self.frames += steps * self.block
         if split and self.counters is not None:
             self.counters.overlap_batches = self.stats["overlap_batches"]
-        if not split and self.executor is not None:
+        if self.permit is not None:
+            # The two threads separately account CPU time. Their sum estimates
+            # serial demand, including allocator and copies, excluding wait time.
+            cpu_ns = time.thread_time_ns() - owner_cpu + second[2]
+            self._observe_split(steps * self.block, cpu_ns)
+        elif not split and self.executor is not None and self.frames >= self.retry_at_frame:
             # A short final pull contributes its actual audio duration. Coalesce
             # short pulls so a few k-blocks cannot masquerade as two full windows.
             self.observed_steps += steps
@@ -356,14 +371,46 @@ class VoiceWorkers:
     def _claim_helper(self):
         for cpu, permit in self.helper_slots:
             if permit.acquire(False):
-                if cpu is not None:
-                    self.counters.helper_cpu = cpu
-                    self.counters.helper_tid = self.executor.submit(_pin_helper, cpu).result()
+                try:
+                    if cpu is not None:
+                        tid = self.executor.submit(_pin_helper, cpu).result()
+                        self.counters.helper_cpu = cpu
+                        self.counters.helper_tid = tid
+                except BaseException:
+                    permit.release()
+                    raise
+                self.permit = permit
                 self.counters.activation_sample = self.frames
                 return
-        # A promoted bank retains its CPU until Stop. The epoch has no free slots.
+        self._resume_serial()
+
+    def _observe_split(self, frames, cpu_ns):
+        self.window_frames += frames
+        self.window_cpu_ns += cpu_ns
+        if self.window_frames < self.load_window_frames:
+            return
+        audio_ns = self.budget * self.window_frames / (self.steps * self.block)
+        if self.window_cpu_ns < LOW_LOAD_FRACTION * audio_ns:
+            self.low_frames += self.window_frames
+        else:
+            self.low_frames = 0
+        self.window_frames = self.window_cpu_ns = 0
+        if self.low_frames >= self.release_frames:
+            # Both banks and the ordered output have finished this batch. Only
+            # execution placement changes. The native voices keep their state.
+            self.counters.helper_tid = 0
+            self.counters.release_sample = self.frames
+            self.permit.release()
+            self.permit = None
+            self.low_frames = 0
+            self._resume_serial()
+
+    def _resume_serial(self):
         self.stats["activation_batch"] = None
-        self.executor = None
+        self.debt = self.high = 0
+        self.window.clear()
+        self.observed_steps = self.elapsed_ns = self.first_ns = self.second_ns = 0
+        self.retry_at_frame = self.frames + self.load_window_frames
 
     def observe(self, elapsed, first_cpu, second_cpu):
         # A helper can recover at most the shorter bank's work. Charging an

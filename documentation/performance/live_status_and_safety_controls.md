@@ -35,8 +35,9 @@ analyses the connections between whole instruments, inserts, sends and shared ef
 keeps dependent work and shared mutable resources together and distributes independent groups
 across available CPUs. If the compiler verifies that an instrument’s notes have independent
 state, a sustained chord can activate a helper on a spare CPU. Held notes continue through
-release, and Engine stats then shows the additional CPU. The engine chooses eligible
-instruments from the graph automatically.
+release, and Engine stats shows the additional CPU while the helper is active. When the
+instrument uses less than 10% of one CPU for two seconds, it returns the helper slot for
+another instrument to use. The original workers keep running.
 
 The number of processes depends on the graph and available container capacity; one process
 handles the shared downstream effects and output. Built-in read-only sine tables are present
