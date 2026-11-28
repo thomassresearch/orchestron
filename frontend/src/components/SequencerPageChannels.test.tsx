@@ -9,15 +9,16 @@ import { SequencerPage } from "./SequencerPage";
 function actions<T>(overrides: object = {}): T {
   return new Proxy(overrides, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) }) as T;
 }
-function Page() {
-  const { sequencer, setMidiControllerTargetChannels, setControllerSequencerTargetChannels } = useAppStore();
-  return <SequencerPage collapsedPanels={INITIAL_PANEL_COLLAPSE_STATE} onPanelCollapsedChange={() => {}}
+function Page({ workspace = false }: { workspace?: boolean }) {
+  const { sequencer, patches, sequencerInstruments, setMidiControllerTargetChannels, setControllerSequencerTargetChannels } = useAppStore();
+  return <SequencerPage performWorkspace={workspace} collapsedPanels={INITIAL_PANEL_COLLAPSE_STATE} onPanelCollapsedChange={() => {}}
     instrumentActions={actions()} transportActions={actions()} melodicTrackActions={actions()} drummerTrackActions={actions()}
-    pianoRollActions={actions({ onPianoRollAutoChordEnabledChange: useAppStore.getState().setPianoRollAutoChordEnabled,
+    pianoRollActions={actions({ onPianoRollMidiChannelChange: useAppStore.getState().setPianoRollMidiChannel,
+      onPianoRollAutoChordEnabledChange: useAppStore.getState().setPianoRollAutoChordEnabled,
       onPianoRollAutoChordSizeChange: useAppStore.getState().setPianoRollAutoChordSize })} arpeggiatorActions={actions()} performanceActions={actions()}
     midiControllerActions={actions({ onMidiControllerTargetChannelsChange: setMidiControllerTargetChannels })}
     controllerSequencerActions={actions({ onControllerSequencerTargetChannelsChange: setControllerSequencerTargetChannels })}
-    data={{ guiLanguage: "english", patches: [], performances: [], instrumentBindings: [], sequencer,
+    data={{ guiLanguage: "english", patches, performances: [], instrumentBindings: sequencerInstruments, sequencer,
       sequencerTransportSubunit: 0, currentPerformanceId: null, performanceName: "Channels", performanceDescription: "",
       instrumentsRunning: false, sessionState: "stopped", midiInputName: null, transportError: null }} />;
 }
@@ -27,6 +28,32 @@ beforeEach(() => {
   useAppStore.getState().applySequencerConfigSnapshot(fixture.config);
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("routes the keyboard from its header with rack and arpeggiator names while settings are closed", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  useAppStore.setState({ patches: [{ id: "bass", name: "Reed Bass", instrument_type: "bass", always_on: false,
+    description: "", is_template: false, audio_inlet_names: [], audio_outlet_names: [], schema_version: 1, updated_at: "" }] });
+  const state = useAppStore.getState();
+  state.addSequencerInstrument("bass");
+  state.updateArpeggiator(state.sequencer.arpeggiators[0].id, { inputChannel: 16, targetChannel: 1 });
+  render(<Page workspace />);
+  fireEvent.click(await screen.findByRole("button", { name: "Keyboard" }));
+  const keyboard = within(screen.getByRole("region", { name: "Keyboard" }));
+  const settings = keyboard.getByText("Keyboard settings");
+  expect(settings.closest("details")?.open).toBe(false);
+  const channel = keyboard.getByRole("combobox", { name: `MIDI Channel · ${state.sequencer.pianoRolls[0].name}` });
+  const options = within(channel);
+  expect(options.getAllByRole("option")).toHaveLength(16);
+  expect(options.getByRole("option", { name: "CH01 · Reed Bass" })).toBeTruthy();
+  expect(options.getByRole("option", { name: "CH15" })).toBeTruthy();
+  expect(options.getByRole("option", { name: "CH16 · Rising Arp · Reed Bass" })).toBeTruthy();
+  fireEvent.change(channel, { target: { value: "16" } });
+  expect(useAppStore.getState().sequencer.pianoRolls[0].midiChannel).toBe(16);
+  expect(keyboard.getByText("MIDI 16 · Reed Bass")).toBeTruthy();
+  fireEvent.click(settings);
+  await keyboard.findByRole("spinbutton", { name: "Velocity" });
+  expect(keyboard.queryByRole("spinbutton", { name: "MIDI Channel" })).toBeNull();
+});
 
 it("wires both selectors independently, checks all channels by default, and protects the final channel", () => {
   render(<Page />);

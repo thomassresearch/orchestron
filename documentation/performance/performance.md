@@ -89,7 +89,7 @@ Each arranger track has a pad for every saved pattern, including variations and 
 ![The Melody track in Live with Introduction selected and four more named patterns available](../../screenshots/perform-live-pattern-names.png)
 
 1. Select a pattern and press **Play** in its device row. Tap a different pattern while the device is playing to queue it. You can change the queued pattern before it starts. To play alongside a song with a separate set of physical pads, choose **Add live device**.
-2. Open **Keyboard** and choose the piano roll assigned to your instrument. Open **Keyboard settings** to set the MIDI channel, velocity and Autochord. Hold a focused key with Space or Enter and click another pad. On a touch screen, keep one finger on the key and tap a pad with the other.
+2. Open **Keyboard**. Click the MIDI channel and instrument name beside the piano roll name and choose the instrument you want to play. Open **Keyboard settings** to adjust velocity and Autochord. Hold a focused key with Space or Enter and click another pad. On a touch screen, keep one finger on the key and tap a pad with the other.
 3. Watch the queued pad turn into the playing pad at the device’s launch boundary. The compact launcher stays above the keys on a phone. Use the song transport to bring in the arrangement. An independently started Manual device keeps playing through a song seek or stop.
 4. To edit an Arrange pattern, open it in Arrange. To work on one of the device’s eight physical pads, select **Edit physical pads** in the pad mode menu, choose a pad, then open the row’s editor. Use **Settings** for MIDI routing, timing or the reusable pattern workspace. **Save Performance** stores physical pad edits with the project.
 

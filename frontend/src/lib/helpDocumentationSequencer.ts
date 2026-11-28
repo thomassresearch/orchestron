@@ -411,7 +411,7 @@ Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Es
 Play notes manually with scale-aware keyboard highlights.
 
 - Add/remove piano roll controllers.
-- Set MIDI channel, scale root/type, and mode.
+- Click the channel and instrument beside the piano roll name to choose a MIDI destination. The menu lists the instrument on each mapped channel and shows the arpeggiator name for an arpeggiator input.
 - Start/stop each piano roll independently.
 - Starting a piano roll can start the instrument engine, but it does not start the arranger transport.
 - Trigger notes with pointer interaction on the keyboard.`
@@ -425,7 +425,7 @@ Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter üb
 Noten manuell spielen mit skalenbezogener Tastatur-Hervorhebung.
 
 - Piano-Roll-Controller hinzufügen/entfernen.
-- MIDI-Kanal, Grundton/Skala und Modus setzen.
+- Klicke auf Kanal und Instrument neben dem Namen der Piano Roll, um das MIDI-Ziel zu wählen. Das Menü zeigt für jeden belegten Kanal das Instrument und bei einem Arpeggiator-Eingang auch den Namen des Arpeggiators.
 - Jede Piano Roll separat starten/stoppen.
 - Das Starten einer Piano Roll kann die Instrument-Engine starten, startet aber nicht den Arranger-Transport.
 - Noten per Pointer auf der Tastatur auslösen.`
@@ -439,7 +439,7 @@ Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée appl
 Jouez des notes manuellement avec surbrillance selon la gamme.
 
 - Ajouter/supprimer des contrôleurs piano roll.
-- Définir canal MIDI, tonique/type de gamme et mode.
+- Cliquez sur le canal et l’instrument à côté du nom du piano roll pour choisir la destination MIDI. Le menu indique l’instrument de chaque canal assigné et, pour une entrée d’arpégiateur, le nom de l’arpégiateur.
 - Démarrer/arrêter chaque piano roll indépendamment.
 - Demarrer un piano roll peut lancer le moteur instrument, mais ne lance pas le transport arrangeur.
 - Déclencher des notes par interaction pointeur clavier.`
@@ -453,7 +453,7 @@ Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplic
 Toca notas manualmente con resaltado según la escala.
 
 - Agrega/elimina controladores piano roll.
-- Ajusta canal MIDI, raíz/tipo de escala y modo.
+- Haz clic en el canal y el instrumento junto al nombre del piano roll para elegir el destino MIDI. El menú muestra el instrumento de cada canal asignado y, en las entradas de arpegiador, el nombre del arpegiador.
 - Inicia/detiene cada piano roll de forma independiente.
 - Iniciar un piano roll puede iniciar el motor de instrumentos, pero no inicia el transporte del arreglador.
 - Dispara notas con interacción de puntero en el teclado.`

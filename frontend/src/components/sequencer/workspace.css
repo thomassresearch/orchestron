@@ -177,7 +177,8 @@
 .ws-keyboard article > div:first-child { flex-wrap: nowrap; overflow-x: auto; margin: 0; white-space: nowrap; }
 .ws-keyboard article > div:first-child > * { flex-shrink: 0; }
 .ws-keyboard-identity { display: flex; align-items: center; gap: 8px; max-width: 100%; }
-.ws-keyboard-destination { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; font-size: .75rem; color: #b9d7e2; }
+.ws-keyboard-destination { display: inline-flex; gap: 4px; max-width: min(100%, 30ch); }
+.ws-keyboard-destination > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 700px) {
   .ws-keyboard-identity { display: grid; gap: 0; justify-items: start; }
 }

@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 import { RackAddDialog } from "./RackAddDialog";
 import { shellCopy } from "./WorkspacePanels";
-import { MIDI_CHANNELS } from "../../lib/midiControllerChannels";
+import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
 import { sampleCopy } from "../../lib/sampleCopy";
 import { sourceKeys } from "../../lib/clipArranger/migration";
 import type { SourceKind } from "../../lib/clipArranger/model";
@@ -12,8 +12,6 @@ import type { GuiLanguage } from "../../types";
 import { clipButton } from "../clipArranger/buttonStyles";
 import { MidiChannelSelector } from "./MidiChannelSelector";
 import { SEQUENCER_UI_COPY } from "./sequencerUiCopy";
-
-const channelLabel = (channel: number) => `CH${String(channel).padStart(2, "0")}`;
 
 export function focusTrackChannel(id: string) {
   requestAnimationFrame(() => {
@@ -62,11 +60,7 @@ export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind,
     const destination = freeChannel ?? added.midiChannel;
     assign(destination);
   };
-  const optionLabel = (ch: number) => {
-    const arp = arpeggiators.find(a => a.inputChannel === ch);
-    const names = bindings.filter(b => b.midiChannel === (arp?.targetChannel ?? ch)).map(b => patches.find(p => p.id === b.patchId)?.name ?? b.patchId);
-    return [channelLabel(ch), ...(arp ? [arp.name] : []), ...names].join(" · ");
-  };
+  const optionLabel = (ch: number) => midiChannelOptionLabel(ch, bindings, patches, arpeggiators);
   const browser = open === "add" && <RackAddDialog language={language} playableOnly onAdd={add} onClose={() => setOpen(null)} />;
   if ("targetChannels" in track) {
     const automation = track.automationTarget;

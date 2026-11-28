@@ -2,7 +2,8 @@ import { MarkovGenerator } from "./sequencer/MarkovGenerator";
 import { useRackSelection } from "./sequencer/useRackSelection";
 import { MixWorkspace } from "./sequencer/MixWorkspace";
 import { LiveLauncher } from "./sequencer/LiveLauncher";
-import { createMidiInstrumentLookup, laneMidiLabel, type MidiDevice } from "../lib/midiControllerChannels";
+import "./sequencer/workspace.css";
+import { createMidiInstrumentLookup, laneMidiLabel, MIDI_CHANNELS, midiChannelOptionLabel, type MidiDevice } from "../lib/midiControllerChannels";
 import { liveCopy } from "./sequencer/liveCopy";
 import { PatternSettings } from "./sequencer/PatternEditor";
 import { LegacyArrange, type LegacyPadAction } from "./sequencer/LegacyArrange";
@@ -3170,6 +3171,8 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
   const [keyboardId, setKeyboardId] = usePerformanceEditorState("page", "keyboardId", "");
   const {
     sequencer,
+    instrumentBindings,
+    patches,
     instrumentsRunning,
     ui,
     scaleTypeLabels,
@@ -3195,6 +3198,9 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
     onPianoRollNoteOff,
   } = context;
   const pianoRollSelectClass = `${controlFieldClass} h-5 !py-0`;
+  const channelOptions = useMemo(() => MIDI_CHANNELS.map(channel =>
+    <option key={channel} value={channel}>{midiChannelOptionLabel(channel, instrumentBindings, patches, sequencer.arpeggiators)}</option>
+  ), [instrumentBindings, patches, sequencer.arpeggiators]);
   const runtime = useAppStore(state => state.sequencerRuntime);
   const auditions = useAppStore(state => state.performanceAuditions);
   const auditionDraft = useAppStore(state => state.clipAuditionDraft);
@@ -3256,13 +3262,23 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
         const effectiveModeLabel = followsMixedMode ? ui.mixed : modeLabels[effectiveMode];
         const keyboardHighlightTheories =
           followSummary?.highlightTheories ?? [{ scaleRoot: roll.scaleRoot, mode: roll.mode }];
-        const destination = compact ? `${laneMidiLabel(roll)} · ${context.instrumentName(roll)}` : "";
+        const destination = `${laneMidiLabel(roll)} · ${context.instrumentName(roll)}`;
         const name = renderDeviceName("pianoRolls", roll, ui.pianoRollWithIndex(rollIndex + 1));
         return (
           <article key={roll.id} data-live-keyboard={compact ? roll.id : undefined} className="rounded-xl border border-slate-700 bg-slate-900/65 p-2.5">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {compact && sequencer.pianoRolls.length > 1 && <label className="ws-keyboard-picker">{ui.pianoRolls} <select value={roll.id} onChange={e => setKeyboardId(e.target.value)}>{sequencer.pianoRolls.map(item => <option key={item.id} value={item.id}>{laneMidiLabel(item)} · {item.name}</option>)}</select></label>}
-              {compact ? <div className="ws-keyboard-identity">{name}<span className="ws-keyboard-destination" title={destination}>{destination}</span></div> : name}
+              <div className="ws-keyboard-identity">
+                {name}
+                <label className="ws-channel-trigger ws-keyboard-destination" title={destination}>
+                  <span aria-hidden="true">{destination}</span>
+                  <span aria-hidden="true">▾</span>
+                  <select aria-label={`${ui.midiChannel} · ${roll.name}`} value={roll.midiChannel}
+                    onChange={event => onPianoRollMidiChannelChange(roll.id, Number(event.target.value))}>
+                    {channelOptions}
+                  </select>
+                </label>
+              </div>
               {keyboardHelp}
               <span className={transportStateClass}>{roll.enabled ? ui.running : ui.stopped}</span>
               <button
@@ -3285,30 +3301,17 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
 
             <KeyboardSettings compact={compact} id={roll.id} label={liveCopy(context.guiLanguage)("settings")}>
             <div className="mb-2 flex flex-wrap items-start gap-2">
-              <div className="mr-2 flex items-end gap-2">
-                <label className="flex flex-col gap-1">
-                  <span className={controlLabelClass}>{ui.midiChannel}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={16}
-                    value={roll.midiChannel}
-                    onChange={(event) => onPianoRollMidiChannelChange(roll.id, Number(event.target.value))}
-                    className={`${controlFieldClass} w-24`}
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={controlLabelClass}>{ui.velocity}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={127}
-                    value={roll.velocity}
-                    onChange={(event) => onPianoRollVelocityChange(roll.id, Number(event.target.value))}
-                    className={`${controlFieldClass} w-24`}
-                  />
-                </label>
-              </div>
+              <label className="flex flex-col gap-1">
+                <span className={controlLabelClass}>{ui.velocity}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={127}
+                  value={roll.velocity}
+                  onChange={(event) => onPianoRollVelocityChange(roll.id, Number(event.target.value))}
+                  className={`${controlFieldClass} w-24`}
+                />
+              </label>
               <label className="flex min-w-[180px] flex-col gap-1">
                 <span className={controlLabelClass}>{ui.scale}</span>
                 <select
@@ -3384,7 +3387,7 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
             </KeyboardSettings>
             <div className="max-w-full">
               <PianoRollKeyboard
-                key={compact ? roll.midiChannel : roll.id}
+                key={roll.midiChannel}
                 ui={ui}
                 roll={roll}
                 instrumentsRunning={instrumentsRunning}

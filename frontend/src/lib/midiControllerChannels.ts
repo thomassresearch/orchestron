@@ -2,6 +2,21 @@ import type { ArpeggiatorState, AutomationTarget, PatchListItem, SequencerInstru
 
 export const MIDI_CHANNELS = Array.from({ length: 16 }, (_, index) => index + 1);
 
+export const channelLabel = (channel: number) => `CH${String(channel).padStart(2, "0")}`;
+
+export function midiChannelOptionLabel(
+  channel: number,
+  bindings: readonly SequencerInstrumentBinding[],
+  patches: readonly PatchListItem[],
+  arpeggiators: readonly ArpeggiatorState[]
+) {
+  const arp = arpeggiators.find(arp => arp.inputChannel === channel);
+  const target = arp?.targetChannel ?? channel;
+  const names = bindings.filter(binding => binding.midiChannel === target)
+    .map(binding => patches.find(patch => patch.id === binding.patchId)?.name ?? binding.patchId);
+  return [channelLabel(channel), ...(arp ? [arp.name] : []), ...names].join(" · ");
+}
+
 /** Missing or unusable legacy selections retain OMNI behavior. */
 export function normalizeControllerTargetChannels(value: unknown): number[] {
   const channels = Array.isArray(value)

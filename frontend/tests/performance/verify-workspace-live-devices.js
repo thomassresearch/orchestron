@@ -20,10 +20,8 @@ async page => {
     await button("Stop", row).waitFor();
     if (kind === "arpeggiator") {
       await button("Keyboard").click();
-      const settings = page.locator(".ws-keyboard-settings");
-      await settings.locator("summary").click();
-      await settings.getByRole("spinbutton", { name: "MIDI Channel", exact: true }).fill(String(device.inputChannel));
-      await settings.locator("summary").click();
+      const keyboard = page.getByRole("region", { name: "Keyboard", exact: true });
+      await keyboard.getByRole("combobox", { name: /^MIDI Channel ·/ }).selectOption(String(device.inputChannel));
       await button("C4").focus();
       await page.keyboard.down("Space");
     }

@@ -26,7 +26,6 @@ import { shellCopy, WorkspacePanels } from "./WorkspacePanels";
 import { CompactRack } from "./CompactRack";
 import { PerformNavigation, survivingClipKey, type MixSurface, type ViewNavigation } from "./PerformWorkspace";
 import type { SequencerPageTransportActions } from "./sequencerPageContracts";
-import "./workspace.css";
 
 function SongPositionControls({ language, onSeek, onTempo }: {
   language: GuiLanguage; onSeek: SequencerPageTransportActions["onSequencerArrangerLoopSelectionChange"]; onTempo: (bpm: number) => void;
