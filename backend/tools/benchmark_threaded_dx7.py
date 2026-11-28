@@ -35,7 +35,7 @@ from backend.app.services.session_instrument_resolver import SessionInstrumentRe
 from backend.tools.dx7_voice_workers import VoiceWorkers
 from backend.tools.dx7_adaptive_workers import AdaptiveWorkers, MAX_RENDER_LANES, available_render_cpus, startup_groups
 
-VOICE_MODES = ("adaptive-voices", "adaptive-voices-serial")
+VOICE_MODES = ("adaptive-voices", "adaptive-voices-serial", "parallel-voices")
 RENDER_MODES = ("combined", "serial", "adaptive", "adaptive-cold", *VOICE_MODES)
 
 SR, BLOCK, BATCH = 48000, 16, 256
@@ -77,21 +77,25 @@ def compile_rack(path):
     engine = EngineConfig.model_validate(config["engineConfig"])
     if (engine.sr, engine.ksmps, engine.nchnls) != (SR, BLOCK, 2):
         raise ValueError("This workload requires stereo 48 kHz with ksmps=16")
-    compiler = CompilerService(OpcodeService("/static/icons"))
+    opcodes = OpcodeService("/static/icons")
+    compiler = CompilerService(opcodes)
     graph = compiler.analyze_realtime_graph(targets, audio, engine_config=engine)
-    plan = plan_render_partitions(graph, policy=RendererPolicy(mode="auto", max_workers=MAX_RENDER_LANES))
+    plan = plan_render_partitions(
+        graph, policy=RendererPolicy(mode="auto", max_workers=MAX_RENDER_LANES), isolate_upstream=True
+    )
     compiled = compiler.compile_realtime_partitions(
-        targets, audio, MixerState.model_validate(config["mixer"]), plan, engine_config=engine
+        targets, audio, MixerState.model_validate(config["mixer"]), plan, engine_config=engine, verify_voices=True
     )
     channels = {"patch:" + t.assignment_id: t.midi_channel for t in targets if t.midi_channel}
     owners = {p.id: [channels[s] for s in p.stages if s in channels] for p in plan.partitions if p.id != "downstream"}
-    if (
-        len(compiled.programs) != 7
-        or sorted(ch for group in owners.values() for ch in group) != list(range(1, 7))
+    if compiled.programs and (
+        not owners
+        or not any(p.id == "downstream" for p in compiled.programs)
         or any(p.predecessors for p in plan.partitions if p.id != "downstream")
     ):
-        raise ValueError("Expected six independent upstream partitions and the shared downstream mix")
-    return plan, compiled, owners
+        raise ValueError("Expected independent upstream partitions and the shared downstream mix")
+    kernels = {p.id: p.voice_kernel for p in compiled.programs if p.voice_kernel is not None}
+    return plan, compiled, owners, kernels
 
 
 def capture_arrangement(performance, output):
@@ -114,7 +118,7 @@ def capture_arrangement(performance, output):
         json.dump([[round(e.time_seconds * SR), list(e.message)] for e in events], stream)
 
 
-def arranged_events(path, chord_size, held, key_up=KEY_UP):
+def arranged_events(path, chord_size, held, key_up=KEY_UP, channel=6):
     events = json.loads(path.read_text())
     if key_up == LONG_KEY_UP:
         # Repeat four full arrangement phrases. The note-on at the right edge
@@ -129,23 +133,23 @@ def arranged_events(path, chord_size, held, key_up=KEY_UP):
         ]
     if held:
         # Distinct from every live-chord key. Its gate spans every promotion.
-        events.extend([(0, [0x95, 43, 100]), (key_up, [0x85, 43, 0])])
+        events.extend([(0, [0x90 + channel - 1, 43, 100]), (key_up, [0x80 + channel - 1, 43, 0])])
     previous = []
     for index in range((key_up - LIVE_START) // (SR // 2)):
         sample = LIVE_START + index * (SR // 2)
         new = [48 + 2 * (index % 2) + offset for offset in (0, 4, 7, 11, 14, 17, 21, 24)[:chord_size]]
-        events.extend((sample, [0x85, key, 0]) for key in previous)
-        events.extend((sample, [0x95, key, 96]) for key in new)
+        events.extend((sample, [0x80 + channel - 1, key, 0]) for key in previous)
+        events.extend((sample, [0x90 + channel - 1, key, 96]) for key in new)
         previous = new
-    events.extend((key_up, [0x85, key, 0]) for key in previous)
+    events.extend((key_up, [0x80 + channel - 1, key, 0]) for key in previous)
     return events
 
 
-def midi_batches(path, chord_size, held, light, key_up=KEY_UP, batch_count=BATCHES):
+def midi_batches(path, chord_size, held, light, key_up=KEY_UP, batch_count=BATCHES, channel=6):
     if light:
-        events = [(LIVE_START, [0x95, 43, 100]), (key_up, [0x85, 43, 0])]
+        events = [(LIVE_START, [0x90 + channel - 1, 43, 100]), (key_up, [0x80 + channel - 1, 43, 0])]
     else:
-        events = arranged_events(path, chord_size, held, key_up)
+        events = arranged_events(path, chord_size, held, key_up, channel)
     by_step = defaultdict(list)
     for seq, (sample, message) in enumerate(sorted(events, key=lambda event: event[0]), 1):
         if not 0 <= sample < batch_count * BATCH:
@@ -196,12 +200,19 @@ def render_batches(args, result, *, live_messages=None, capture=None):
     if not hasattr(os, "sched_getaffinity"):
         raise ValueError("This benchmark requires Linux thread affinity")
     cpus = available_render_cpus(args.max_workers)
-    plan, compiled, owners = compile_rack(args.performance)
+    plan, compiled, owners, kernels = compile_rack(args.performance)
+    channel = getattr(args, "channel", 6)
     long_trial = getattr(args, "long_trial", False)
     key_up = LONG_KEY_UP if long_trial else KEY_UP
     batch_count = LONG_BATCHES if long_trial else BATCHES
     batches = midi_batches(
-        args.events, args.keys if live_messages is None else 0, not args.omit_held, args.light, key_up, batch_count
+        args.events,
+        args.keys if live_messages is None else 0,
+        not args.omit_held,
+        args.light,
+        key_up,
+        batch_count,
+        channel,
     )
     module, library = load_ctcsound_module(), default_library()
     buses = {b.id: np.zeros((2, STEPS, BLOCK)) for b in plan.buses}
@@ -215,7 +226,7 @@ def render_batches(args, result, *, live_messages=None, capture=None):
         stack.callback(os.sched_setaffinity, 0, os.sched_getaffinity(0))
         os.sched_setaffinity(0, {cpus[0]})
         programs = compiled.programs
-        if args.mode == "combined":
+        if args.mode == "combined" or not programs:
             meters = tuple(m for s in plan.graph.stages for m in s.meters)
             programs = [
                 SimpleNamespace(
@@ -231,18 +242,27 @@ def render_batches(args, result, *, live_messages=None, capture=None):
         voice_cpu = None
         branch_cpus = cpus
         names = [p.id for p in programs if p.id != "downstream"]
-        if args.mode in ("adaptive", "adaptive-cold", *VOICE_MODES):
+        chosen = [name for name, kernel in kernels.items() if kernel.channel == channel]
+        if names and args.mode in ("adaptive", "adaptive-cold", *VOICE_MODES):
             initial, weights = startup_groups(plan, names, len(cpus))
             if args.mode == "adaptive-cold":
                 initial = [list(range(len(names)))]
-            elif args.mode in VOICE_MODES and len(cpus) > len(initial):
+            elif args.mode in VOICE_MODES and len(cpus) > len(initial) and len(chosen) == 1:
                 branch_cpus, voice_cpu = cpus[:-1], cpus[-1]
         loops = {}
         for p in programs:
-            if voice_cpu is not None and owners.get(p.id) == [6]:
+            if voice_cpu is not None and p.id == chosen[0]:
                 voice_workers = VoiceWorkers(
-                    stack, p, build, STEPS, BLOCK, BUDGET_NS, voice_cpu if args.mode == "adaptive-voices" else None
+                    stack,
+                    p,
+                    build,
+                    STEPS,
+                    BLOCK,
+                    BUDGET_NS,
+                    voice_cpu if args.mode != "adaptive-voices-serial" else None,
                 )
+                if args.mode == "parallel-voices":
+                    voice_workers.stats.update(activation_batch=0, trigger="parallel qualification control")
                 loops[p.id] = voice_workers
             else:
                 loops[p.id] = build(p)[0]
@@ -253,7 +273,9 @@ def render_batches(args, result, *, live_messages=None, capture=None):
         if trace_batches:
             result["trace_branches"] = [name for name, _ in upstream]
             result["batch_trace_ns"] = []
-        release_buses = [buses[bus] for p in programs if long_trial and owners.get(p.id) == [6] for bus, _ in p.outputs]
+        release_buses = [
+            buses[bus] for p in programs if long_trial and owners.get(p.id) == [channel] for bus, _ in p.outputs
+        ]
         for batch in range(batch_count):
             slot, events = batch % 2, batches.get(batch)
             # Browser-generated MIDI arrives between pulls. Seal it into the first
@@ -319,6 +341,8 @@ def render_batches(args, result, *, live_messages=None, capture=None):
         light=args.light,
         cpus=cpus,
         branch_channels=owners,
+        canonical_fallback=not bool(compiled.programs),
+        verified_voice_channels={k.channel: k.kind for k in kernels.values()},
         promotions=workers.promotions if workers else [],
         overlap_batches=workers.overlaps if workers else 0,
         initial_groups=[[upstream[i][0] for i in group] for group in initial],
@@ -349,6 +373,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--write-reference", action="store_true")
+    parser.add_argument("--channel", type=int, choices=range(1, 17), default=6)
     parser.add_argument("--light", action="store_true", help="Eight seconds idle followed by one held keyboard note")
     parser.add_argument("--omit-held", action="store_true", help="Canonical counterfactual for the handoff check")
     args = parser.parse_args()

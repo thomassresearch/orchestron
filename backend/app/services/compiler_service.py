@@ -46,10 +46,11 @@ class CompilerService:
         from backend.app.services.compiler_render_graph import analyze_render_graph
         return analyze_render_graph(targets, audio_graph, self._opcode_service, engine_config=engine_config)
 
-    def compile_realtime_partitions(self, targets, audio_graph, mixer, plan, *, engine_config=None):
-        """Internal qualification artifacts only; never used by sessions or CSD exports."""
+    def compile_realtime_partitions(self, targets, audio_graph, mixer, plan, *, engine_config=None, verify_voices=False):
+        """Compile internal live partitions, optionally certifying voice banks for qualification."""
         from backend.app.services.compiler_partitioned import compile_realtime_partitions
-        return compile_realtime_partitions(self, targets, audio_graph, mixer, plan, engine_config=engine_config)
+        return compile_realtime_partitions(self, targets, audio_graph, mixer, plan, engine_config=engine_config,
+                                          verify_voices=verify_voices)
 
     def compile_patch(
         self,

@@ -114,6 +114,7 @@ def browser_app(performance, events, assets, references):
         mode: str,
         keys: int,
         limit: int = MAX_RENDER_LANES,
+        channel: int = 6,
         manual: bool = False,
         trace: bool = False,
         long: bool = False,
@@ -124,20 +125,23 @@ def browser_app(performance, events, assets, references):
             or ws.headers.get("origin") != f"http://{ws.headers.get('host')}"
             or mode not in RENDER_MODES
             or keys not in {4, 8}
+            or not 1 <= channel <= 16
             or limit < 1
         ):
             await ws.close()
             return
 
+        suffix = "" if channel == 6 else f"-ch{channel}"
         args = SimpleNamespace(
             performance=performance,
             events=events,
             mode=mode,
+            channel=channel,
             keys=keys,
             max_workers=limit,
             trace=trace,
             long_trial=long,
-            reference=None if manual else references / f"reference-{'long-' if long else ''}{keys}.npy",
+            reference=None if manual else references / f"reference-{'long-' if long else ''}{keys}{suffix}.npy",
             write_reference=False,
             omit_held=False,
             light=False,
@@ -204,13 +208,19 @@ def browser_app(performance, events, assets, references):
                     key = msg["midi"]
                     if (
                         key["type"] not in {"note_on", "note_off"}
-                        or key["channel"] != 6
+                        or key["channel"] != channel
                         or not 0 <= key["note"] < 128
                         or sequence >= trial.message_count
                     ):
                         raise ValueError("Unexpected keyboard input")
                     sequence += 1
-                    midi.append((0x95 if key["type"] == "note_on" else 0x85, key["note"], key.get("velocity", 0)))
+                    midi.append(
+                        (
+                            (0x90 if key["type"] == "note_on" else 0x80) + channel - 1,
+                            key["note"],
+                            key.get("velocity", 0),
+                        )
+                    )
                 elif kind == "claim_controller":
                     async with send_lock:
                         await ws.send_json(

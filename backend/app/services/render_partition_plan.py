@@ -141,6 +141,7 @@ def plan_render_partitions(
     policy: RendererPolicy | None = None,
     costs: RenderCostProfile | None = None,
     sample_bytes: int = 8,
+    isolate_upstream: bool = False,
 ) -> RenderPartitionPlan:
     """Return one complete immutable proposal; default policy stays single.
 
@@ -202,7 +203,11 @@ def plan_render_partitions(
             branches.setdefault(root, []).extend(members[group])
     branch_costs = {root: sum(weights[s] for s in stages) for root, stages in branches.items()}
     useful = sum(value > 0 for value in branch_costs.values())
-    if useful < 2:
+    # Voice qualification needs a native program per source before it can
+    # measure any polyphonic concurrency, including in a single-instrument rack.
+    if useful == 1 and isolate_upstream and costs is None:
+        diagnostics.append(RenderPlanDiagnostic("isolated_voice_probe", "Isolate the source for per-voice qualification."))
+    elif useful < 2:
         diagnostics.append(RenderPlanDiagnostic("insufficient_concurrency", "Fewer than two independent upstream domains with nonzero work remain."))
         return finish(single)
     ordered_branches = sorted(branches, key=lambda b: (-branch_costs[b], b))
@@ -229,7 +234,7 @@ def plan_render_partitions(
         return loads, placement
 
     count = min(policy.max_workers - 1, useful)
-    if costs is None:
+    if costs is None and not isolate_upstream:
         # Keep a slot for ordinary sources alongside the independent DX7s.
         # Above that floor, add workers only when they reduce the peak load.
         reserved_bins = len(dx7_branches) + int(len(dx7_branches) < len(branches))
@@ -347,7 +352,8 @@ def validate_partition_plan(plan: RenderPartitionPlan) -> None:
         if len(ids) != 1 or plan.buses or plan.candidate_microseconds is not None:
             raise ValueError("Single fallback must have one owner and no cut buses.")
     elif plan.layout == "coarse":
-        if (len(ids) < 3 or ids[-1] != "downstream" or graph.blockers or graph.source_kind != "explicit"
+        minimum = 2 if plan.cost_profile is None and any(d.code == "isolated_voice_probe" for d in plan.diagnostics) else 3
+        if (len(ids) < minimum or ids[-1] != "downstream" or graph.blockers or graph.source_kind != "explicit"
                 or plan.requested_mode == "single" or graph.engine.channels != 2
                 or any(r.scope == "unknown" for r in graph.resources)
                 or any(b != "downstream" for _, b in edges)

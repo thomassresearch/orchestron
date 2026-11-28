@@ -202,7 +202,7 @@ def test_browser_records_midi_at_first_unsealed_batch_and_checks_after_consumpti
     with (
         TestClient(app) as client,
         client.websocket_connect(
-            "/pcm?mode=adaptive&keys=4&manual=true", headers={"Origin": "http://testserver"}
+            "/pcm?mode=adaptive&keys=4&manual=true&channel=7", headers={"Origin": "http://testserver"}
         ) as ws,
     ):
 
@@ -215,7 +215,7 @@ def test_browser_records_midi_at_first_unsealed_batch_and_checks_after_consumpti
         assert client.post("/result").status_code == 409
         for _ in range(64):
             for kind in ("note_on", "note_off"):
-                ws.send_json({"type": "manual_midi", "midi": {"type": kind, "channel": 6, "note": 60, "velocity": 96}})
+                ws.send_json({"type": "manual_midi", "midi": {"type": kind, "channel": 7, "note": 60, "velocity": 96}})
         remainder = request(63)
         assert np.all(remainder[:240] == 0)
         assert np.all(remainder[240:496] == 128)
@@ -224,6 +224,7 @@ def test_browser_records_midi_at_first_unsealed_batch_and_checks_after_consumpti
         assert finished == ["adaptive", "combined"]
         assert len(owners) == 1
         assert len(result["keyboard_midi"]) == 128
+        assert {msg[0] for _, msg in result["keyboard_midi"]} == {0x86, 0x96}
         assert {sample for sample, _ in result["keyboard_midi"]} == {256}
         assert client.post("/result").json() == result
         assert finished == ["adaptive", "combined"]
@@ -268,8 +269,12 @@ def test_voice_helper_switches_execution_ownership_after_measured_overrun(monkey
                     assert odd_started.wait(2)
                     even_finished.set()
 
+    from types import SimpleNamespace
+    from backend.app.services.compiler_voice_independence import VoiceKernel
+
+    program = SimpleNamespace(voice_kernel=VoiceKernel(6, "DX7", "dx7", "keyboard"))
     with ExitStack() as stack:
-        pair = voices.VoiceWorkers(stack, None, lambda name: (Loop(name), name), 16, 16, 1, 11)
+        pair = voices.VoiceWorkers(stack, program, lambda name: (Loop(name), name), 16, 16, 1, 11)
         pair.render(0, 16, None)
         assert pair.stats["activation_batch"] == 1
         assert calls["odd"] == calls["even"] == [get_ident()]
@@ -294,3 +299,23 @@ def test_long_trial_repeats_arrangement_and_holds_anchor_across_all_chords(tmp_p
     assert [sample for sample, msg in events if msg == [0x90, 61, 80]] == [LONG_KEY_UP]
     assert [sample for sample, msg in events if msg[:2] in ([0x95, 43], [0x85, 43])] == [0, LONG_KEY_UP]
     assert sum(msg[0] == 0x95 for _, msg in events) == sum(msg[0] == 0x85 for _, msg in events) == 897
+
+
+def test_allocator_stalls_and_thread_descheduling_cannot_alone_activate_a_voice_helper():
+    from collections import deque
+    from backend.tools.dx7_voice_workers import VoiceWorkers
+
+    worker = VoiceWorkers.__new__(VoiceWorkers)
+    worker.budget, worker.debt, worker.high = 100, 0, 0
+    worker.window = deque(maxlen=adaptive.WINDOW)
+    worker.stats = {"activation_batch": None}
+    for i in range(2 * adaptive.WINDOW):
+        worker.batch = i + 1
+        # Periodic allocator/dispatch stalls, two inexpensive voice banks.
+        worker.observe(500 if i % 3 == 0 else 20, 5, 4)
+    assert worker.stats["activation_batch"] is None
+    for i in range(2 * adaptive.WINDOW):
+        worker.batch += 1
+        worker.observe(90, 42, 40)
+    assert worker.stats["activation_batch"] == 4 * adaptive.WINDOW
+    assert worker.stats["trigger"] == "two high bank CPU p95 windows"

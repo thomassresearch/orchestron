@@ -1,4 +1,4 @@
-"""Two FM voice banks and a single canonical allocator for the DX7 UDO benchmark."""
+"""Two persistent Csound voice banks with ordered per-note output and bounded scratch."""
 
 import ctypes
 from collections import deque
@@ -20,24 +20,31 @@ OWNER_TABLE = 6202
 
 def _once(text, old, new):
     if text.count(old) != 1:
-        raise ValueError(f"Unsupported channel 6 voice program: expected one {old!r}")
+        raise ValueError(f"Unsupported verified voice program: expected one {old!r}")
     return text.replace(old, new)
 
 
 def voice_programs(program, steps, block):
-    """Specialize only the measured one-fm_dx7 keyboard patch and its existing strip."""
+    """Lower a compiler-verified private voice into banks and one ordered output owner."""
+    kernel = program.voice_kernel
+    if kernel is None:
+        raise ValueError("Voice banks require a compiler-verified MIDI partition")
     csd = program.csd
-    match = re.search(r'^massign 6, "([^"]+)"$', csd, re.M)
-    if not match or program.inputs or program.owns_output:
-        raise ValueError("Expected the independent channel 6 MIDI branch")
-    header = f"instr {match[1]}\n"
+    header = f"instr {kernel.instrument}\n"
     before, note = csd.split(header)
     body, after = note.split("\nendin", 1)
-    call = re.search(r"^ (\w+), (\w+) fm_dx7 .+$", body, re.M)
-    if not call or body.count(" fm_dx7 ") != 1 or " vcs_dx7_allocation_1 int(16)" not in body:
-        raise ValueError("Expected a single DX7 voice and its 16-slot allocator")
-    audio, done = call.group(1, 2)
-    stride = block + 2  # audio, done, and a reserved init-time release duration
+    dx7 = kernel.kind == "dx7"
+    if dx7:
+        call = re.search(r"^ (\w+), (\w+) fm_dx7 .+$", body, re.M)
+        if not call or body.count(" fm_dx7 ") != 1:
+            raise ValueError("Expected one compiler-lowered DX7 call")
+        audio, done = call.group(1, 2)
+        bank_body = body[: call.end()]
+        stride = block + 2
+    else:
+        first_port, first_signal = kernel.outlets[0]
+        bank_body = body[: body.index(f" outleta {first_port}, {first_signal}")]
+        stride = block * len(kernel.outlets)
     row_size = stride * steps
     slots = 2 * SLOTS_PER_BANK
     table_size = SLOTS_PER_BANK * row_size
@@ -77,6 +84,33 @@ def voice_programs(program, steps, block):
             + f"giBenchOwners ftgen {OWNER_TABLE}, 0, -{slots}, -2, 0\n"
         )
         prefix = before
+        if bank is None and not dx7:
+            # The init pass sets the same xtratim/envelope lifetime on the
+            # proxy. Only the owning bank executes the private DSP at k-rate.
+            loads, local, publish = [], [], []
+            for n, (name, signal) in enumerate(kernel.outlets):
+                out = f"aBenchOut{n}"
+                loads.append(f" {out} table aIndex + {n * block}, iTable")
+                local.append(f" {out} = {signal}")
+                publish.append(f" outleta {name}, {out}")
+            part = "\n".join(
+                [
+                    ticket,
+                    " if kLocal == 0 kgoto BANK_READ",
+                    bank_body,
+                    " if iLocal == 0 igoto BANK_READ",
+                    *local,
+                    " igoto OUTPUT_READY",
+                    " kgoto OUTPUT_READY",
+                    " BANK_READ:",
+                    index,
+                    *loads,
+                    " tablew k(iGeneration), k(iSlot), giBenchOwners",
+                    " OUTPUT_READY:",
+                    *publish,
+                ]
+            )
+            return replace(program, voice_kernel=None, csd=prefix + globals_ + header + part + "\nendin" + after)
         if bank is None:
             proxy = (
                 f" iExtra table iRow + {block + 1}, iTable\n xtratim iExtra\n"
@@ -104,15 +138,20 @@ def voice_programs(program, steps, block):
                 "   tablew -k(iGeneration), k(iSlot), giBenchOwners\n  endif\n endif\n"
                 " if k_vcs_dx7_stop == 1 then",
             )
-            return replace(program, csd=prefix + globals_ + header + ticket + part + "\nendin" + after)
+            return replace(
+                program, voice_kernel=None, csd=prefix + globals_ + header + ticket + part + "\nendin" + after
+            )
         # Keep the native note start, release envelope and phase initialization.
         # Publish the UDO's actual xtratim before its corresponding proxy initializes.
-        prefix = _once(
-            prefix,
-            "xtratim iDuration + 1/kr",
-            f"xtratim iDuration + 1/kr\n tableiw iDuration + 1/kr, giBenchRow + {block + 1}, {AUDIO_TABLES[bank]}",
-        )
-        prefix = _once(prefix, "opcode vcs_dx7_voice,", globals_ + "opcode vcs_dx7_voice,")
+        if dx7:
+            prefix = _once(
+                prefix,
+                "xtratim iDuration + 1/kr",
+                f"xtratim iDuration + 1/kr\n tableiw iDuration + 1/kr, giBenchRow + {block + 1}, {AUDIO_TABLES[bank]}",
+            )
+            prefix = _once(prefix, "opcode vcs_dx7_voice,", globals_ + "opcode vcs_dx7_voice,")
+        else:
+            prefix += globals_
         prefix = re.sub(r"^(?:connect |alwayson ).*\n", "", prefix, flags=re.M)
         prefix = re.sub(
             r'^prealloc "vcs_dx7_(\w+)", (\d+), 1$',
@@ -122,6 +161,13 @@ def voice_programs(program, steps, block):
         )
         # Initialize the performance-pass skip before bypassing note init on the
         # other bank. Both passes must avoid the untouched UDO instance.
+        stores = (
+            f" tablew {audio}, aIndex, iTable\n tablew {done}, kBase + {block}, iTable\n"
+            if dx7
+            else "".join(
+                f" tablew {signal}, aIndex + {n * block}, iTable\n" for n, (_, signal) in enumerate(kernel.outlets)
+            )
+        )
         part = (
             ticket
             + f" kSkip init (iBank != {bank} || iLocal == 1 ? 1 : 0)\n if kSkip == 1 kgoto BANK_END\n if iBank != {bank} || iLocal == 1 igoto BANK_END\n"
@@ -135,11 +181,10 @@ def voice_programs(program, steps, block):
   kgoto BANK_END
  endif
 """
-            + body[: call.end()]
+            + bank_body
             + "\n"
             + index
-            + f" tablew {audio}, aIndex, iTable\n"
-            + f" tablew {done}, kBase + {block}, iTable\n"
+            + stores
             + """ igoto BANK_END
  kgoto BANK_END
  BANK_RECLAIM:
@@ -150,7 +195,7 @@ endin
 """
         )
         suffix = after[after.index("</CsInstruments>") :]
-        return replace(program, csd=prefix + header + part + suffix, outputs=(), meters=())
+        return replace(program, voice_kernel=None, csd=prefix + header + part + suffix, outputs=(), meters=())
 
     return make(None), [make(0), make(1)], table_size
 
@@ -168,6 +213,7 @@ def _table(instance, number, length):
 class VoiceWorkers:
     def __init__(self, stack, program, build, steps, block, budget, extra_cpu):
         output, programs, size = voice_programs(program, steps, block)
+        self.kernel = program.voice_kernel
         self.output, allocator = build(output)
         self.banks = []
         self.tables = []
@@ -197,6 +243,9 @@ class VoiceWorkers:
         self.batch = 0
         self.stats = dict(
             extra_cpu=extra_cpu,
+            patch=self.kernel.patch_name,
+            channel=self.kernel.channel,
+            kernel=self.kernel.kind,
             activation_batch=None,
             overlap_batches=0,
             batches_ns=[],
@@ -231,6 +280,10 @@ class VoiceWorkers:
         for destination, source, _ in self.tables:
             np.copyto(destination, source)
         barrier = time.perf_counter_ns()
+        if self.kernel.kind == "outlets":
+            # Reserve existing rows for this entire batch. Each surviving native
+            # proxy renews its own row, even for instruments without xtratim.
+            np.negative(self.owners, out=self.owners)
         self.output.render(slot, steps, events)
         end = time.perf_counter_ns()
         self.stats["batches_ns"].append((first[1] - first[0], second[1] - second[0], end - barrier, end - start))
@@ -246,7 +299,10 @@ class VoiceWorkers:
         )
         if events:
             self.stats["note_starts"] += sum(
-                1 for step in events for e in step.midi if e.message[0] == 0x95 and e.message[2] > 0
+                1
+                for step in events
+                for e in step.midi
+                if e.message[0] == 0x90 + self.kernel.channel - 1 and e.message[2] > 0
             )
         generations = np.abs(self.owners)
         claimed = (generations != 0) & (generations != self.last_generation)
@@ -257,12 +313,18 @@ class VoiceWorkers:
             self.stats["peak_rows"] = max(self.stats["peak_rows"], int(np.count_nonzero(generations)))
         self.batch += 1
         if not split and self.executor is not None:
-            elapsed = end - start
-            self.debt = max(0, self.debt + elapsed - self.budget)
-            self.window.append(elapsed)
-            if self.debt >= self.budget:
-                self.stats.update(activation_batch=self.batch, trigger="one batch of accumulated overrun")
-            if self.batch % WINDOW == 0:
-                self.high = self.high + 1 if np.percentile(self.window, 95) >= self.budget * 0.75 else 0
-                if self.high == 2 and self.stats["activation_batch"] is None:
-                    self.stats.update(activation_batch=self.batch, trigger="two high p95 windows")
+            self.observe(end - start, first[2], second[2])
+
+    def observe(self, elapsed, first_cpu, second_cpu):
+        # A helper can recover at most the shorter bank's work. Charging an
+        # allocator stall or a descheduled thread the full wall-clock overrun
+        # would promote even two nearly idle banks.
+        recoverable = min(elapsed - self.budget, first_cpu, second_cpu)
+        self.debt = max(0, self.debt + recoverable)
+        self.window.append(first_cpu + second_cpu)
+        if self.debt >= self.budget:
+            self.stats.update(activation_batch=self.batch, trigger="one batch of recoverable overrun")
+        if self.batch % WINDOW == 0:
+            self.high = self.high + 1 if np.percentile(self.window, 95) >= self.budget * 0.75 else 0
+            if self.high == 2 and self.stats["activation_batch"] is None:
+                self.stats.update(activation_batch=self.batch, trigger="two high bank CPU p95 windows")

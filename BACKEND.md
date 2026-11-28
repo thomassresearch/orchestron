@@ -175,6 +175,11 @@ profiles override this estimate. See [conditional DSP costs](specifications/para
 is the deployment rollback switch. The Perform checkbox is stopped-only, session-local,
 and excluded from persistence and exports. See the [T08 release contract](specifications/parallel-csound-rendering/t08-release.md).
 
+The [voice-bank qualification prototype](tools/dx7/threaded-rendering.md#compiler-verified-midi-voices)
+requests isolated upstream programs and opts into `compile_realtime_partitions(..., verify_voices=True)`.
+The compiler attaches ordered outlets and voice-scope eligibility to certified MIDI programs.
+The browser harness compares native and consumed PCM with the combined orchestra through release.
+
 The older `create_app(renderer_options=SessionRendererOptions(...))` injection remains for
 controlled tests/qualification. Only this explicit internal path can use `allow_unqualified`;
 there is no corresponding HTTP or deployment override. Default construction still uses the

@@ -35,7 +35,7 @@ start.onclick = async () => {
       const state = new Uint32Array(stateBuffer);
       let next = 0, held = [];
       const send = (type, note, velocity) => worker.postMessage({type: "manual_midi",
-        midi: {type, channel: 6, note, velocity}, eventEpochMs: performance.timeOrigin + performance.now()});
+        midi: {type, channel: Number(params.get("channel") || 6), note, velocity}, eventEpochMs: performance.timeOrigin + performance.now()});
       keyboardTimer = setInterval(() => {
         const consumed = Atomics.load(state, 0);
         while (next <= chords && consumed >= (8 + next / 2) * rate) {

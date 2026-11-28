@@ -6,7 +6,7 @@ process, timing and admission gates are implemented.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
 from backend.app.models.audio import MixerState
@@ -19,6 +19,7 @@ from backend.app.services.compiler_render_resources import stable_hash
 from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES
 from backend.app.services.compiler_sample_player import setup_sample_tables
 from backend.app.services.compiler_dx7 import dx7_header
+from backend.app.services.compiler_voice_independence import VoiceKernel, verified_voice_kernel
 from backend.app.services.compiler_stage_lowering import (
     AlwaysOn, ControlInit, Dx7BankSetup, MidiAssignment, SampleTableSetup, ScopedSetup, header_lines,
 )
@@ -39,6 +40,13 @@ class RealtimePartitionProgram:
     controls: tuple[str, ...]
     meters: tuple[str, ...]
     owns_output: bool
+    voice_kernel: VoiceKernel | None = None
+
+    def manifest(self):
+        entry = asdict(self)
+        if self.voice_kernel is None:
+            del entry["voice_kernel"]  # preserve existing artifact identities and bootstraps
+        return entry
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +62,7 @@ class RealtimePartitionCompilation:
 
 def _artifact_hash(canonical, plan_hash, programs, reasons):
     return stable_hash({"plan": plan_hash, "canonical": asdict(canonical),
-                        "programs": [asdict(p) for p in programs], "fallback_reasons": reasons})
+                        "programs": [p.manifest() for p in programs], "fallback_reasons": reasons})
 
 
 def validate_realtime_partition_compilation(compilation, plan):
@@ -81,7 +89,7 @@ def validate_realtime_partition_compilation(compilation, plan):
             raise ValueError("Partition artifact ownership mismatch.")
 
 
-def compile_realtime_partitions(service, targets, audio_graph, mixer, plan: RenderPartitionPlan, *, engine_config=None):
+def compile_realtime_partitions(service, targets, audio_graph, mixer, plan: RenderPartitionPlan, *, engine_config=None, verify_voices=False):
     """Validate original input first; never turn invalid patches/assets into fallback success."""
     mixer = mixer if mixer is not None else MixerState()
     canonical = service.compile_patch_bundle(targets, midi_input="internal:loopback", rtmidi_module="null",
@@ -115,6 +123,7 @@ def compile_realtime_partitions(service, targets, audio_graph, mixer, plan: Rend
     stages = {s.id: s for s in lowered.stages}
     graph_stages = {s.id: s for s in actual.stages}
     programs = []
+    voice_targets = {"patch:" + t.assignment_id: t for t in targets if t.assignment_id} if verify_voices else {}
     for partition in plan.partitions:
         names = {stage: stages[stage].name for stage in partition.stages}
         incoming = tuple(b for b in plan.buses if b.consumer == partition.id)
@@ -186,10 +195,16 @@ def compile_realtime_partitions(service, targets, audio_graph, mixer, plan: Rend
             lines.extend(["endin", ""])
         csd = service._wrap_csd("\n".join(lines), "internal:loopback", "null",
             software_buffer=actual.engine.software_buffer, hardware_buffer=actual.engine.hardware_buffer)
-        programs.append(RealtimePartitionProgram(partition.id, csd, partition.stages, tuple(refs.items()),
+        program = RealtimePartitionProgram(partition.id, csd, partition.stages, tuple(refs.items()),
             tuple(notes.items()), tuple((b.id, channel(b)) for b in incoming),
             tuple((b.id, channel(b)) for b in outgoing), partition.controls, partition.meters,
-            OUTPUT in partition.stages))
+            OUTPUT in partition.stages)
+        candidates = [s for s in partition.stages if s in voice_targets]
+        if len(candidates) == 1:
+            stage = candidates[0]
+            kernel = verified_voice_kernel(voice_targets[stage], program, actual, service._opcode_service, stages[stage])
+            program = replace(program, voice_kernel=kernel)
+        programs.append(program)
     digest = _artifact_hash(canonical, plan.plan_hash, programs, ())
     result = RealtimePartitionCompilation(canonical, plan.plan_hash, tuple(programs), digest)
     validate_realtime_partition_compilation(result, plan)

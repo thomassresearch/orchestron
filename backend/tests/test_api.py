@@ -11872,7 +11872,7 @@ def test_dx7_prototype_pcm_and_clock_delivered_during_next_render(tmp_path, monk
     owner_ids = []
 
     def render(args, result, **_):
-        assert args.long_trial == long_trial
+        assert args.long_trial == long_trial and args.channel == 7
         try:
             for batch in range(3):
                 owner_ids.append(get_ident())
@@ -11888,7 +11888,7 @@ def test_dx7_prototype_pcm_and_clock_delivered_during_next_render(tmp_path, monk
     app = browser.browser_app(tmp_path, tmp_path, tmp_path, tmp_path)
     with TestClient(app) as client:
         with client.websocket_connect(
-            f"/pcm?mode={mode}&keys=4&trace=true&long={str(long_trial).lower()}",
+            f"/pcm?mode={mode}&keys=4&channel=7&trace=true&long={str(long_trial).lower()}",
             headers={"Origin": "http://testserver"},
         ) as ws:
             for index in range(2):
