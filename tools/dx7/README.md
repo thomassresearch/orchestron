@@ -70,6 +70,8 @@ In an isolated replay of the saved **DX7 UDO** rack, Auto admitted seven workers
 
 Each result pools three fresh starts per layout. These measurements include backend MIDI scheduling, worker synchronization, mixing and PCM delivery to the caller. Browser buffering determines whether an individual long batch produces an audible underrun.
 
+The [adaptive rendering prototype](threaded-rendering.md#startup-placement-from-planner-weights) benchmarks the same rack in one process, places branches on multiple startup helpers using planner weights, splits groups under measured load and verifies browser underruns and sample identity with live keyboard chords.
+
 ## Reproduce
 
 From the repository root, use the project’s Python development environment and Csound, plus a C++ compiler. Download and extract the [Dexed v0.9.4 source](https://github.com/asb2m10/dexed/tree/v0.9.4) in a temporary directory. The tag archive used here has SHA-256 `628741d8cb9f3f3c06da7281ce58145a85d5daeee97c33f368eca88d7c7e666f`.

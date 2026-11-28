@@ -11858,3 +11858,55 @@ def test_auto_compile_spreads_independent_dx7_assignments(tmp_path, monkeypatch,
         _, plan = renderer._candidate
         assert plan.cost_profile is None and len(plan.partitions) == workers
         assert sum(any(stage.startswith("patch:keys-") for stage in p.stages) for p in plan.partitions) == dx7_owners
+
+
+@pytest.mark.parametrize(("mode", "long_trial"), [("adaptive", False), ("adaptive-voices", True)])
+def test_dx7_prototype_pcm_and_clock_delivered_during_next_render(tmp_path, monkeypatch, mode, long_trial):
+    from threading import Event, get_ident
+
+    import numpy as np
+
+    from backend.tools import benchmark_dx7_browser as browser
+
+    rendering_second, release_second, closed = Event(), Event(), Event()
+    owner_ids = []
+
+    def render(args, result, **_):
+        assert args.long_trial == long_trial
+        try:
+            for batch in range(3):
+                owner_ids.append(get_ident())
+                if batch == 1:
+                    rendering_second.set()
+                    assert release_second.wait(5)
+                yield np.full((browser.BATCH, 2), batch + 1, dtype=np.float32)
+        finally:
+            owner_ids.append(get_ident())
+            closed.set()
+
+    monkeypatch.setattr(browser, "render_batches", render)
+    app = browser.browser_app(tmp_path, tmp_path, tmp_path, tmp_path)
+    with TestClient(app) as client:
+        with client.websocket_connect(
+            f"/pcm?mode={mode}&keys=4&trace=true&long={str(long_trial).lower()}",
+            headers={"Origin": "http://testserver"},
+        ) as ws:
+            for index in range(2):
+                ws.send_json(dict(type="request_render", block_count=browser.BATCH // browser.BLOCK, request_id=index))
+            try:
+                assert rendering_second.wait(5)
+                first = ws.receive_json()
+                assert first["telemetry"]["request_id"] == 0
+                assert (
+                    first["telemetry"]["received_ns"] <= first["telemetry"]["start_ns"] < first["telemetry"]["ready_ns"]
+                )
+                assert np.all(np.frombuffer(ws.receive_bytes(), dtype=np.float32) == 1)
+                ws.send_json(dict(type="clock_sync", request_id="clock", client_send_perf_ms=1))
+                assert ws.receive_json()["request_id"] == "clock"
+            finally:
+                release_second.set()
+            assert ws.receive_json()["engine_sample_start"] == browser.BATCH
+            assert np.all(np.frombuffer(ws.receive_bytes(), dtype=np.float32) == 2)
+        assert closed.wait(5)
+        assert len(owner_ids) == 3 and len(set(owner_ids)) == 1
+        assert client.post("/result").status_code == 409
