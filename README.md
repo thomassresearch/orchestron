@@ -78,6 +78,8 @@ Each guitar in *Sunlit Strings* has its own random sequence for pluck variation.
 
 Python coordinates the workers and schedules events. Inside each worker, a Rust loop delivers MIDI and control changes at the synthesis step, calls Csound’s `performKsmps()` and transfers audio through shared memory. Perform selects a single renderer when the graph or host cannot support a parallel split. [Guitar duet bundle](examples/performances/Sunlit_Strings_Independent_Plucks.orch.json) · [Graph partitioning](specifications/parallel-csound-rendering/whole-instrument-partitioning.md) · [Rust render loop](backend/app/engine/rust_worker/README.md)
 
+The Perform footer uses the available space for worker CPU readings, with **Playback buffer** next to **Parallel playback** on the right. [Live status and troubleshooting](documentation/performance/live_status_and_safety_controls.md#footer-status-bar)
+
 ### Export the song as Csound
 
 Open **Perform → Project** and export a standard Csound `.csd` you can read, edit and render outside Orchestron. **Export CSD (SCORE)** puts notes and controller events in the Csound score. **Export CSD (MIDI)** pairs the orchestra with a separate MIDI file. Both packages include each instrument’s user-defined opcodes in shared `.udo` files. The export dialog lets you place these files and other assets in `assets/` or beside the CSD. Each package includes a command to render a 48 kHz, 32-bit float WAV with the effect tails intact. [CSD export guide](documentation/performance/performance_import_export.md#render-with-csound)

@@ -107,11 +107,13 @@ export function EngineStatusLine({ embedded = false, diagnostics }: {
           ? <span>{copy.process}: {value(current.process_percent)}</span>
           : state === "running" ? <span className="text-slate-500">{copy.unavailable}</span> : null}
     </span>
-    <BufferMeter data={state === "running" ? diagnostics : null} label={copy.buffer} underruns={copy.underruns} />
-    <label className="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 font-body" title={copy.optInHelp}>
-      <input type="checkbox" checked={enabled} disabled={state === "running" || loading}
-        onChange={event => setEnabled(event.target.checked)} className="accent-emerald-400 disabled:cursor-not-allowed" />
-      {copy.optIn}
-    </label>
+    <div className="engine-status-controls">
+      <BufferMeter data={state === "running" ? diagnostics : null} label={copy.buffer} underruns={copy.underruns} />
+      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 font-body" title={copy.optInHelp}>
+        <input type="checkbox" checked={enabled} disabled={state === "running" || loading}
+          onChange={event => setEnabled(event.target.checked)} className="accent-emerald-400 disabled:cursor-not-allowed" />
+        {copy.optIn}
+      </label>
+    </div>
   </Container>;
 }

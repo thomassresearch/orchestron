@@ -161,8 +161,11 @@ input[type="range"] {
 }
 .engine-status { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; font-size: .72rem; }
 .engine-status-embedded { flex: 1 1 auto; min-width: 0; }
-.engine-cpus { display: flex; gap: 8px; overflow-x: auto; max-width: min(32rem, 100%); white-space: nowrap; }
-.engine-buffer { display: inline-flex; flex-wrap: wrap; gap: 1px 5px; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Long CPU lists scroll without increasing the footer's preferred width. */
+.engine-cpus { display: flex; flex: 1 1 6rem; contain: inline-size; min-width: 0; gap: 8px; overflow-x: auto; white-space: nowrap; }
+.engine-cpus:empty { display: none; }
+.engine-status-controls { display: flex; align-items: center; gap: 12px; max-width: 100%; min-width: 0; margin-inline-start: auto; }
+.engine-buffer { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 1px 5px; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .buffer-leds { display: flex; gap: 1px; padding: 1px; border: 1px solid #485768; background: #080f19; border-radius: 2px; }
 .buffer-leds i { width: 3px; height: 7px; background: #263341; }
 .buffer-leds [data-lit] { background: var(--led-color); }

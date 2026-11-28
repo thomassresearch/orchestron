@@ -22,9 +22,9 @@ track, so the total includes melodic sequencers plus all drummer rows.
 
 The status bar stays visible in Arrange, Live and Mix. It shows the instrument engine state, MIDI input, unsaved clip edits and the full text of playback errors.
 
-**Playback buffer** shows how many milliseconds of audio are ready for the speakers alongside the current refill target. Red LEDs warn of underrun risk, amber shows a partial reserve and green shows a healthy reserve. **Underruns** counts occasions when playback ran out of audio. The target follows the current playback mode and recovery settings. A dash means there is no active reading.
+**Playback buffer** sits next to **Parallel playback** on the right. It shows how many milliseconds of audio are ready for the speakers alongside the current refill target. Red LEDs warn of underrun risk, amber shows a partial reserve and green shows a healthy reserve. **Underruns** counts occasions when playback ran out of audio. The target follows the current playback mode and recovery settings. A dash means there is no active reading.
 
-![Playback buffer, refill target, underrun count and renderer settings during playback](../../screenshots/perform-playback-status.png)
+![Parallel CPU readings across the footer, with the playback buffer and Parallel playback checkbox on the right](../../screenshots/perform-playback-status.png)
 
 ## Engine Stats and Parallel Playback
 
@@ -53,7 +53,8 @@ CPUs. With single rendering, **Server process** shows the combined CPU usage of 
 process: 100% represents one CPU, and the value can exceed 100%. It is not a per-instrument meter.
 Unsupported platforms or unavailable readings show **CPU usage unavailable**, not zero.
 Each CPU percentage has a reserved, right-aligned space, so neighbouring readings stay in place
-as the load changes between one, two and three digits.
+as the load changes between one, two and three digits. Scroll the readings horizontally if they
+extend beyond the available space.
 
 - **Green:** 0–50%.
 - **Orange:** above 50% through 85%, including the 50–60% interval.
