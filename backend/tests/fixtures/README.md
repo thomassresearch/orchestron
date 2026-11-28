@@ -36,6 +36,10 @@ compiles synthetic LIVE mixer graphs with private delays, Master and direct path
 It never reads examples. This fixture defines diagnostic workloads, not library
 instruments; it does not activate a parallel renderer. See the
 [baseline contracts](../../../specifications/parallel-csound-rendering/contracts.md).
+The T01 CSD hash test compares K=1 output directly. At K=32 it restores the
+original ramp before hashing, requiring one exact match for the renamed
+`csound/mixer_ramp_reference.orc` followed by `csound/mixer_ramp_settled_wrapper.orc`
+from the mixer fast path introduced in `30a680a`.
 
 `parallel_render/qualification_workloads.json` adds T07 diagnostic timing workloads:
 two sources plus heavier four/eight-source variants with sixteen voices and 32 filters

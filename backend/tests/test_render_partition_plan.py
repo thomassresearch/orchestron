@@ -7,6 +7,7 @@ import hashlib
 import json
 import random
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -446,10 +447,21 @@ def test_generated_dags_and_colocation_closures_preserve_accounting(compiler, se
 @pytest.mark.parametrize("ksmps", [1, 32])
 def test_shared_fixture_builder_preserves_t01_canonical_csd_hashes(ksmps, monkeypatch):
     baseline = json.loads((FIXTURE_DIR.parents[3] / "specifications/parallel-csound-rendering/measurements/t01-single-native.json").read_text())
-    from types import SimpleNamespace
     # T01 recorded macOS wrapper options; compare that convention on every test host.
     assert baseline['provenance']['platform'].startswith('macOS-')
     monkeypatch.setattr('backend.app.services.compiler_service.sys', SimpleNamespace(platform='darwin'))
+    if ksmps > 1:
+        mixer_fixtures = FIXTURE_DIR.parent / "csound"
+        reference_ramp = (mixer_fixtures / "mixer_ramp_reference.orc").read_text()
+        settled_wrapper = (mixer_fixtures / "mixer_ramp_settled_wrapper.orc").read_text()
+        active_ramp = reference_ramp.replace("opcode vcs_mixer_ramp,", "opcode vcs_mixer_active_ramp,", 1)
+        settled_ramp = "\n" + active_ramp + settled_wrapper
+
     for case in load_workloads().values():
+        key = f"{case.id}/k{ksmps}"
         artifact, _ = build_workload(case, ksmps)
-        assert hashlib.sha256(artifact.csd.encode()).hexdigest() == baseline["cases"][f"{case.id}/k{ksmps}"]["reference"]["csd_hash"]
+        csd = artifact.csd
+        if ksmps > 1:
+            assert csd.count(settled_ramp) == 1, f"{key}: expected exactly one recorded settled mixer ramp"
+            csd = csd.replace(settled_ramp, "\n" + reference_ramp, 1)
+        assert hashlib.sha256(csd.encode()).hexdigest() == baseline["cases"][key]["reference"]["csd_hash"], key
