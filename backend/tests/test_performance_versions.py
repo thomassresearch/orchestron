@@ -100,3 +100,73 @@ def test_legacy_catalog_migrates_existing_versions_to_root_and_can_move_them(tmp
         assert client.put(url, json={"folder": "Recovered"}).json()["id"] == project
         with closing(sqlite3.connect(tmp_path / "projects" / "Recovered" / FOLDER_DB)) as db:
             assert db.execute("SELECT id FROM performance_versions").fetchone() == (root["id"],)
+
+
+def test_version_rename_and_create_race_allows_one_winner(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    with _client(tmp_path) as client:
+        save = "/api/performances/versions"
+        payload = {"name": "Live", "config": {}}
+        root = client.post(save, json={**payload, "label": "Root"}).json()
+        project = root["performance_id"]
+        gate = Barrier(2)
+
+        def create():
+            gate.wait()
+            return client.post(save, json={**payload, "performance_id": project, "label": "Straße"}).status_code
+
+        def rename():
+            gate.wait()
+            return client.patch(f"/api/performances/{project}/versions/{root['id']}", json={"label": "STRASSE"}).status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            requests = [pool.submit(create), pool.submit(rename)]
+            statuses = sorted(req.result() for req in requests)
+        assert statuses in ([200, 409], [201, 409])
+        rows = client.get(f"/api/performances/{project}/versions").json()
+        assert sum(row["label"].casefold() == "strasse" for row in rows) == 1
+
+
+def test_legacy_duplicate_labels_are_repaired_without_losing_branches(tmp_path):
+    import sqlite3
+    from contextlib import closing
+    from io import BytesIO
+    import json
+    from zipfile import ZipFile
+    from backend.app.storage.project_folders import FOLDER_DB
+
+    with _client(tmp_path) as client:
+        client.post("/api/performances/folders", json={"folder": "Live"})
+        base = {"name": "Set", "config": {}, "folder": "Live"}
+        root = client.post("/api/performances/versions", json={**base, "label": "Solo"}).json()
+        project = root["performance_id"]
+        for label in ("Other", "Solo (2)"):
+            client.post("/api/performances/versions", json={**base, "performance_id": project, "label": label})
+        url = f"/api/performances/{project}/versions"
+        original = client.get(url).json()
+        archive = client.get(f"/api/bundles/export/project/{project}").content
+
+    with closing(sqlite3.connect(tmp_path / "test.db")) as db:
+        db.execute("DROP INDEX uq_version_project_label")
+        db.execute("ALTER TABLE performance_versions DROP COLUMN label_key")
+        db.execute("UPDATE performance_versions SET label = 'SOLO' WHERE id = ?", (original[1]["id"],))
+        db.commit()
+    with _client(tmp_path) as reopened:
+        expected = [original[0], {**original[1], "label": "SOLO (3)"}, original[2]]
+        assert reopened.get(url).json() == expected
+        with closing(sqlite3.connect(tmp_path / "projects" / "Live" / FOLDER_DB)) as disk:
+            assert disk.execute("SELECT label FROM performance_versions WHERE id=?", (original[1]["id"],)).fetchone() == ("SOLO (3)",)
+        output = BytesIO()
+        with ZipFile(BytesIO(archive)) as source, ZipFile(output, "w") as dest:
+            for path in source.namelist():
+                contents = source.read(path)
+                if path == "project.orch.json":
+                    manifest = json.loads(contents)
+                    manifest["versions"][1]["label"] = "  SOLO "
+                    contents = json.dumps(manifest)
+                dest.writestr(path, contents)
+        imported = reopened.post("/api/bundles/import/project?folder=", content=output.getvalue()).json()
+        labels = [r["label"] for r in reopened.get(f"/api/performances/{imported['id']}/versions").json()]
+        assert labels == ["Solo", "SOLO (3)", "Solo (2)"]

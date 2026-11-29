@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, JsonValue, field_validator
 
 
 from backend.app.storage.project_folders import FolderPath
+from backend.app.models.version_label import VersionLabel
 from backend.app.models.patch import normalize_project_engine
 from backend.app.models.score_validation import validate_authored_scores
 from backend.app.models.sample_player import validate_authored_samples
@@ -81,14 +82,11 @@ class PerformanceDocument(PerformanceBase):
 class VersionCreateRequest(PerformanceCreateRequest):
     performance_id: str | None = Field(default=None, min_length=1, max_length=64)
     parent_id: str | None = Field(default=None, min_length=1, max_length=64)
-    label: str = Field(min_length=1, max_length=128)
+    label: VersionLabel
 
-    @field_validator("label")
-    @classmethod
-    def trim_label(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("Version name is required")
-        return value.strip()
+
+class VersionRenameRequest(BaseModel):
+    label: VersionLabel
 
 
 class VersionSummary(BaseModel):

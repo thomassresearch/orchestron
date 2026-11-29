@@ -495,10 +495,10 @@
 .ws-version-history h3 { font-weight: 650; }
 .ws-version-history p, .version-row time { color: #a6b6c9; }
 .ws-version-history p { margin-block: .5rem; }
-.ws-version-history form { align-items: end; margin-top: .6rem; }
+.ws-version-history > form { align-items: end; margin-top: .6rem; }
 .ws-version-history label { display: grid; gap: .2rem; color: #b9c8dc; }
 .ws-version-history input { min-width: 0; width: min(18rem,100%); color: #edf5ff; padding: 3px 7px; background: #060d18; border: 1px solid #536780; border-radius: 4px; }
-.ws-version-history form button { color: #adf1d5; border-color: #368566; }
+.ws-version-history > form button { color: #adf1d5; border-color: #368566; }
 .version-tree { max-height: 32dvh; overflow: auto; margin-top: .4rem; }
 .version-tree ul ul { margin-left: .55rem; padding-left: .7rem; border-left: 1px solid #496079; }
 .version-tree li { position: relative; }
@@ -506,6 +506,12 @@
 .version-row { padding: .22rem .4rem; border-radius: 4px; }
 .version-row[data-base] { background: #173540; }
 .version-label { overflow-wrap: anywhere; font-weight: 600; }
+.version-name { display: inline-flex; align-items: center; gap: .3rem; min-width: 0; max-width: 100%; }
+.version-name .version-pencil { flex: none; padding: .25rem; border-color: transparent; background: transparent; color: #a9becf; }
+.version-name .version-pencil:hover { color: white; border-color: #536780; }
+.ws-version-history .version-name-editor { align-items: center; gap: .3rem; min-width: 0; max-width: 100%; }
+.version-name-editor input { width: min(15rem, 100%); flex: 1 1 6rem; }
+.ws-version-history .version-name-error { flex-basis: 100%; color: #fecaca; }
 .version-base { color: #9fe4ed; font-size: .72rem; }
 .version-row time { margin-left: auto; font-size: .72rem; }
 

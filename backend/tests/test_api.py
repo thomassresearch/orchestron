@@ -12039,3 +12039,40 @@ def test_project_archive_without_checkpoints_can_be_restored_to_root(tmp_path):
         project = restored.json()
         assert project["folder"] == "" and project["name"] == "Solo (copy)"
         assert client.get(f"/api/performances/{project['id']}/versions").json() == []
+
+
+def test_rename_checkpoint_sanitizes_and_enforces_names_across_the_whole_project(tmp_path):
+    import sqlite3
+    from contextlib import closing
+    from backend.app.storage.project_folders import FOLDER_DB
+
+    with _client(tmp_path) as client:
+        client.post("/api/performances/folders", json={"folder": "Stage"})
+        save = "/api/performances/versions"
+        data = {"name": "Evening", "folder": "Stage", "config": {"tempo": 120}}
+        root = client.post(save, json={**data, "label": "Original"}).json()
+        project = root["performance_id"]
+        url = f"/api/performances/{project}"
+        working = client.get(url).json()
+        branch = client.post(save, json={**data, "performance_id": project, "label": "Rehearsal"}).json()
+        other = client.post(save, json={**data, "label": "Café Mix"}).json()
+        edit = f"{url}/versions/{branch['id']}"
+        snapshot = client.post(edit + "/load").json()
+        renamed = client.patch(edit, json={"label": "  Cafe\u0301\u00a0  Mix  "})
+        assert renamed.status_code == 200, renamed.text
+        assert renamed.json() == {**branch, "label": "Café Mix"}
+        for invalid in ("", "   ", "a" * 129, "x\x00y", "x\ny", "x\u202ey", "<b>Hello</b>"):
+            assert client.patch(edit, json={"label": invalid}).status_code == 422
+        assert client.patch(edit, json={"label": "original"}).status_code == 409
+        assert client.post(save, json={**data, "performance_id": project, "parent_id": branch["id"],
+                                       "label": "  ＣＡＦÉ   mix"}).status_code == 409
+        assert client.patch(f"{url}/versions/{other['id']}", json={"label": "Elsewhere"}).status_code == 404
+        assert client.patch(edit, json={"label": "CAFÉ MIX"}).status_code == 200
+        assert client.patch(edit, json={"label": "CAFÉ MIX"}).status_code == 200
+        assert client.get(url).json() == working
+        assert client.post(edit + "/load").json() == snapshot
+        with closing(sqlite3.connect(tmp_path / "projects" / "Stage" / FOLDER_DB)) as disk:
+            assert disk.execute("SELECT label FROM performance_versions WHERE id=?", (branch["id"],)).fetchone() == ("CAFÉ MIX",)
+        archive = client.get(f"/api/bundles/export/project/{project}").content
+        restored = client.post("/api/bundles/import/project?folder=", content=archive).json()
+        assert [v["label"] for v in client.get(f"/api/performances/{restored['id']}/versions").json()] == ["Original", "CAFÉ MIX"]

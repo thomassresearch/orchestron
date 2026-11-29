@@ -1,3 +1,4 @@
+import { versionNameError } from "../lib/versionNameCopy";
 import { performanceSaveFolder } from "../lib/patchCatalog";
 import { sameDx7Banks } from "../lib/dx7Banks";
 import { observeMusicalEdit, observeStructuralEdit } from "./arrangementEdits";
@@ -808,7 +809,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       try {
         const version = await api.saveVersion({
           ...(!state.currentPerformanceId ? { folder: performanceSaveFolder(state) } : {}),
-          performance_id: state.currentPerformanceId, parent_id: state.currentVersionId, label: label.trim(),
+          performance_id: state.currentPerformanceId, parent_id: state.currentVersionId, label,
           name: state.performanceName.trim(), description: state.performanceDescription,
           config: state.buildSequencerConfigSnapshot()
         });
@@ -831,7 +832,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         }
         return true;
       } catch (error) {
-        set({ loading: false, error: error instanceof Error ? error.message : String(error) });
+        set({ loading: false, error: versionNameError(error, state.guiLanguage) });
         return false;
       }
     },

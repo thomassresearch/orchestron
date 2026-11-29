@@ -15,6 +15,7 @@ from backend.app.models.performance import (
     PerformanceUpdateRequest,
     MasterRepairRequest,
     VersionCreateRequest,
+    VersionRenameRequest,
     VersionSummary,
 )
 from backend.app.services.master_migration import replace_neutral_master
@@ -131,6 +132,12 @@ def save_version(request: VersionCreateRequest, container: AppContainer = Depend
 @router.get("/{performance_id}/versions", response_model=list[VersionSummary])
 def version_history(performance_id: str, container: AppContainer = Depends(get_container)):
     return performance_versions.list_versions(container, performance_id)
+
+
+@router.patch("/{performance_id}/versions/{version_id}", response_model=VersionSummary)
+def rename_version(performance_id: str, version_id: str, request: VersionRenameRequest,
+                   container: AppContainer = Depends(get_container)):
+    return performance_versions.rename_version(container, performance_id, version_id, request)
 
 
 @router.post("/{performance_id}/versions/{version_id}/load", response_model=PerformanceResponse)

@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 
 from backend.app.models.export import ExportedPatchDefinition
 from backend.app.models.performance import PerformanceBase
+from backend.app.models.version_label import unique_legacy_labels, version_label_key
 from backend.app.services.gen_asset_references import (
     collect_referenced_gen_audio_stored_names_from_payload as asset_names,
 )
@@ -213,6 +214,7 @@ def import_snapshots(container, manifest, read_config, folder, audio_names):
     referenced = set()
     with container.database.session() as db:
         db.execute(text("BEGIN IMMEDIATE"))
+        labels = unique_legacy_labels(v.label for v in manifest.versions)
         for index, info in enumerate(manifest.versions):
             config = _snapshot(container, info, read_config(version_member(index)))
             names = asset_names(config)
@@ -222,7 +224,8 @@ def import_snapshots(container, manifest, read_config, folder, audio_names):
                     id=versions[info.id],
                     performance_id=new_id,
                     parent_id=versions.get(info.parent_id),
-                    label=info.label,
+                    label=labels[index],
+                    label_key=version_label_key(labels[index]),
                     name=info.name,
                     description=info.description,
                     created_at=ensure_utc(info.created_at),

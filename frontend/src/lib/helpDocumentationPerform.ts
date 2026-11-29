@@ -12,7 +12,7 @@ Open **Project** and choose a song under **Load Performance**, or choose **New**
 
 Choose a **Save folder** or use **New folder** to create a path such as Live/November. **Save Performance** moves the working copy and all its versions there. Choose a **Load folder** to browse songs in that folder.
 
-Under **History**, enter a **Version name** and choose **Save Version** to keep a checkpoint. Load an earlier checkpoint and save another version to branch from it. **Load working copy** returns to your last working copy. Deleting a performance also deletes its versions. Under **History**, choose **Export with history** to download the saved working copy and every branch. Choose **Project → Import**, select the ZIP and choose its destination folder.
+Under **History**, enter a **Version name** and choose **Save Version** to keep a checkpoint. Load an earlier checkpoint and save another version to branch from it. Click the pencil beside a version to rename it. Press Enter to save or Escape to cancel. Names must be unique across all branches of this performance. **Load working copy** returns to your last working copy. Deleting a performance also deletes its versions. Under **History**, choose **Export with history** to download the saved working copy and every branch. Choose **Project → Import**, select the ZIP and choose its destination folder.
 
 ### Play and move through the song
 
@@ -30,7 +30,7 @@ In Arrange, select a clip or a range of patterns inside it, then turn on **Loop*
 
 Wähle einen **Speicherordner** oder lege mit **Neuer Ordner** einen Pfad wie Live/November an. **Performance speichern** verschiebt die Arbeitskopie mit allen Versionen dorthin. Unter **Ladeordner** wählst du den Ordner zum Öffnen einer Performance.
 
-Gib unter **Versionsverlauf** einen **Versionsnamen** ein und wähle **Version speichern**. Lade eine frühere Version und speichere eine neue, um von dort abzuzweigen. **Arbeitskopie laden** öffnet die zuletzt gespeicherte Arbeitskopie. Beim Löschen einer Performance werden auch ihre Versionen gelöscht. Mit **Mit Versionsverlauf exportieren** lädst du die gespeicherte Arbeitskopie mit allen Zweigen herunter. Wähle **Projekt → Import**, öffne die ZIP-Datei und wähle den Zielordner.
+Gib unter **Versionsverlauf** einen **Versionsnamen** ein und wähle **Version speichern**. Lade eine frühere Version und speichere eine neue, um von dort abzuzweigen. Klicke auf den Stift neben einer Version, um sie umzubenennen. Mit der Eingabetaste speicherst du, mit Escape brichst du ab. Jeder Name muss in allen Zweigen dieser Performance eindeutig sein. **Arbeitskopie laden** öffnet die zuletzt gespeicherte Arbeitskopie. Beim Löschen einer Performance werden auch ihre Versionen gelöscht. Mit **Mit Versionsverlauf exportieren** lädst du die gespeicherte Arbeitskopie mit allen Zweigen herunter. Wähle **Projekt → Import**, öffne die ZIP-Datei und wähle den Zielordner.
 
 ### Song abspielen und Position wechseln
 
@@ -48,7 +48,7 @@ Ouvrez **Projet** et choisissez un morceau dans **Charger performance**, ou cliq
 
 Choisissez un **Dossier de sauvegarde** ou créez un chemin comme Live/November avec **Nouveau dossier**. **Enregistrer performance** y déplace la copie de travail et toutes ses versions. Choisissez le **Dossier à parcourir** pour afficher ses morceaux.
 
-Dans **Historique**, saisissez un **Nom de la version** et choisissez **Enregistrer la version**. Chargez une version antérieure et enregistrez une nouvelle version pour créer une branche. **Charger la copie de travail** rouvre votre dernière copie enregistrée. Supprimer une performance supprime aussi ses versions. **Exporter avec l’historique** télécharge la copie de travail enregistrée et toutes ses branches. Dans **Projet → Import**, choisissez le fichier ZIP puis le dossier de destination.
+Dans **Historique**, saisissez un **Nom de la version** et choisissez **Enregistrer la version**. Chargez une version antérieure et enregistrez une nouvelle version pour créer une branche. Cliquez sur le crayon à côté d’une version pour la renommer. Appuyez sur Entrée pour enregistrer ou sur Échap pour annuler. Chaque nom doit être unique dans l’ensemble des branches de cette performance. **Charger la copie de travail** rouvre votre dernière copie enregistrée. Supprimer une performance supprime aussi ses versions. **Exporter avec l’historique** télécharge la copie de travail enregistrée et toutes ses branches. Dans **Projet → Import**, choisissez le fichier ZIP puis le dossier de destination.
 
 ### Lire le morceau et se déplacer
 
@@ -66,7 +66,7 @@ Abre **Proyecto** y elige una canción en **Cargar performance**, o pulsa **Nuev
 
 Elige una **Carpeta de guardado** o crea una ruta como Live/November con **Nueva carpeta**. **Guardar performance** mueve allí la copia de trabajo y todas sus versiones. Elige la **Carpeta de carga** para ver sus canciones.
 
-En **Historial**, escribe un **Nombre de la versión** y pulsa **Guardar versión**. Carga una versión anterior y guarda otra para crear una rama. **Cargar copia de trabajo** abre tu última copia guardada. Al eliminar una interpretación también se eliminan sus versiones. **Exportar con historial** descarga la copia de trabajo guardada y todas sus ramas. En **Proyecto → Importar**, elige el ZIP y la carpeta de destino.
+En **Historial**, escribe un **Nombre de la versión** y pulsa **Guardar versión**. Carga una versión anterior y guarda otra para crear una rama. Pulsa el lápiz junto a una versión para cambiarle el nombre. Pulsa Intro para guardar o Escape para cancelar. Cada nombre debe ser único entre todas las ramas de esta interpretación. **Cargar copia de trabajo** abre tu última copia guardada. Al eliminar una interpretación también se eliminan sus versiones. **Exportar con historial** descarga la copia de trabajo guardada y todas sus ramas. En **Proyecto → Importar**, elige el ZIP y la carpeta de destino.
 
 ### Reproducir y cambiar de posición
 

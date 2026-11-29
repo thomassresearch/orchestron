@@ -26,9 +26,11 @@ To open a song, choose its **Load folder**, then choose the song under **Load Pe
 
 To try a variation, stop the instruments and choose **Load** beside any version. Edit the song, give the variation a name and choose **Save Version**. The tree places it under the version you loaded, alongside any other takes from that point. **Branch from here** marks the parent of your next checkpoint. **Load working copy** reopens your last ordinary save. Loading replaces the edits on screen, so save anything you want to keep first. Apply pending arranger drafts with the arranger’s **Save** before capturing a version.
 
+Click the pencil beside a version name to edit it in place. Press **Enter** or click the check mark to save. Press **Escape** or click × to cancel. Choose a name of 1–128 characters that is unique across all branches of this performance. Names ignore case and extra spaces when checking for duplicates. Angle brackets, line breaks and control characters are rejected. If an older project has duplicate names, later copies receive a numbered suffix such as `(2)`.
+
 Each checkpoint keeps the song, rack, mix, instrument definitions and referenced samples. If a library instrument has changed, loading a checkpoint restores its earlier sound as a separate library instrument. **Export with history** saves the working copy and all branches in one ZIP. Use **Project → Import** to restore that ZIP into a [folder you choose](performance_import_export.md#transfer-a-project-with-its-history). Deleting a performance removes its version tree.
 
-![Save and load folders for Evening variations, with two branches in its version history](../../screenshots/perform-project-actions.png)
+![Renaming a version of Evening variations in its two-branch history](../../screenshots/perform-project-actions.png)
 
 ## Chapter Contents
 

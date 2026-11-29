@@ -197,6 +197,10 @@ export const api = {
   getPatch: (patchId: string) => request<Patch>(`/patches/${patchId}`),
   getPerformance: (performanceId: string) => request<Performance>(`/performances/${performanceId}`),
   listVersions: (id: string) => request<PerformanceVersion[]>(`/performances/${id}/versions`),
+  renameVersion: (projectId: string, versionId: string, label: string) =>
+    request<PerformanceVersion>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}`, {
+      method: "PATCH", body: JSON.stringify({ label })
+    }),
   saveVersion: (payload: { folder?: string; performance_id: string | null; parent_id: string | null; label: string;
     name: string; description: string; config: SequencerConfigSnapshot }) =>
     request<PerformanceVersion>("/performances/versions", { method: "POST", body: JSON.stringify(payload) }),

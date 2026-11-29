@@ -6,9 +6,11 @@ from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import HTTPException
 from sqlalchemy import select, text
+from sqlalchemy.orm import load_only
 
 from backend.app.core.container import AppContainer
-from backend.app.models.performance import PerformanceResponse, VersionCreateRequest, VersionSummary
+from backend.app.models.performance import PerformanceResponse, VersionCreateRequest, VersionRenameRequest, VersionSummary
+from backend.app.models.version_label import version_label_key
 from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload
 from backend.app.services.persisted_json_limits import dump_compact_json
 from backend.app.storage.project_folders import store_project
@@ -52,6 +54,34 @@ def list_versions(container: AppContainer, project_id: str) -> list[VersionSumma
         return [_summary(row) for row in rows]
 
 
+def _check_label_available(db, project_id: str, label: str, *, exclude: str | None = None) -> None:
+    version = PerformanceVersionRecord
+    query = select(version.id).where(version.performance_id == project_id, version.label_key == version_label_key(label))
+    if exclude is not None:
+        query = query.where(version.id != exclude)
+    if db.scalar(query) is not None:
+        raise HTTPException(409, "A version in this performance already has that name.")
+
+
+def rename_version(container: AppContainer, project_id: str, version_id: str, request: VersionRenameRequest) -> VersionSummary:
+    version = PerformanceVersionRecord
+    label = request.label
+    with container.database.session() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        row = db.scalar(select(version).where(version.id == version_id, version.performance_id == project_id)
+                        .options(load_only(version.id, version.performance_id, version.parent_id, version.label, version.created_at)))
+        if row is None:
+            raise HTTPException(404, "Version not found")
+        if row.label == label:
+            return _summary(row)
+        _check_label_available(db, project_id, label, exclude=row.id)
+        row.label = label
+        row.label_key = version_label_key(label)
+        folder = db.scalar(select(PerformanceRecord.folder).where(PerformanceRecord.id == project_id))
+        store_project(db, project_id, folder, previous=folder, version_id=version_id)
+        return _summary(row)
+
+
 def create_version(container: AppContainer, request: VersionCreateRequest) -> VersionSummary:
     project_id = request.performance_id or str(uuid4())
     service = container.performance_service
@@ -62,6 +92,7 @@ def create_version(container: AppContainer, request: VersionCreateRequest) -> Ve
         project_folder = db.scalar(select(PerformanceRecord.folder).where(PerformanceRecord.id == project_id))
         if request.performance_id and project_folder is None:
             raise HTTPException(404, "Performance not found")
+        _check_label_available(db, project_id, request.label)
         parent_id = request.parent_id
         if parent_id:
             parent_owner = db.scalar(
@@ -108,6 +139,7 @@ def create_version(container: AppContainer, request: VersionCreateRequest) -> Ve
             performance_id=project_id,
             parent_id=parent_id,
             label=request.label,
+            label_key=version_label_key(request.label),
             name=request.name,
             description=request.description,
             created_at=now,

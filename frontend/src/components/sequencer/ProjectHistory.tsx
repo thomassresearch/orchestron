@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { VersionLabelEditor } from "./VersionLabelEditor";
 import { sanitizePerformanceFileBaseName } from "../../appOrchestration";
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
@@ -22,6 +23,8 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
   const current = useAppStore(s => s.currentVersionId);
   const busy = useAppStore(s => s.loading || s.sampleUploads > 0);
   const named = useAppStore(s => !!s.performanceName.trim());
+  const [editing, setEditing] = useState<string | null>(null);
+  const [createError, setCreateError] = useState("");
   const [label, setLabel] = useState("");
   const savedName = useAppStore(s => s.performances.find(p => p.id === projectId)?.name ?? s.performanceName);
   const [exporting, setExporting] = useState(false);
@@ -73,7 +76,12 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
     if (!children) return null;
     return <ul>{children.map(v => <li key={v.id}>
       <div className="version-row" data-base={v.id === parent || undefined}>
-        <span className="version-label">{v.label}</span>
+        <VersionLabelEditor version={v} language={language} editing={editing === v.id} disabled={busy}
+          edit={() => setEditing(v.id)} finish={() => setEditing(id => id === v.id ? null : id)}
+          onSaved={updated => {
+            setVersions(rows => rows?.map(row => row.id === updated.id ? updated : row) ?? null);
+            setAttempt(i => i + 1);
+          }} />
         {v.id === parent && <span className="version-base">{text.base}</span>}
         <time dateTime={v.created_at}>{dateFormat.format(new Date(v.created_at))}</time>
         <button type="button" disabled={busy || running} aria-label={`${text.load} · ${v.label}`} onClick={() => load(v.id)}>{text.load}</button>
@@ -94,10 +102,13 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
       : <p>{projectId && versions === null ? text.loading : text.empty}</p>}
     <form onSubmit={async e => {
       e.preventDefault();
+      setCreateError("");
       if (await useAppStore.getState().savePerformanceVersion(label)) setLabel("");
+      else setCreateError(useAppStore.getState().error ?? "");
     }}>
-      <label>{text.label}<input value={label} maxLength={128} onChange={e => setLabel(e.target.value)} /></label>
+      <label>{text.label}<input value={label} onChange={e => { setCreateError(""); setLabel(e.target.value); }} /></label>
       <button type="submit" disabled={busy || !named || !label.trim()}>{text.save}</button>
     </form>
+    {createError && <p role="alert" className="version-name-error">{createError}</p>}
   </section>;
 }

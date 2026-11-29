@@ -792,6 +792,7 @@ Session `engine_config` fields:
 | `DELETE` | `/api/performances/{performance_id}` | none | `204` | Removes the working copy and its versions together. |
 | `POST` | `/api/performances/versions` | `VersionCreateRequest` | `201` `VersionSummary` | Captures the supplied config and current rack patch definitions. Omitting `performance_id` also creates the working copy in the same transaction. |
 | `GET` | `/api/performances/{performance_id}/versions` | none | `list[VersionSummary]` | Lists labels, timestamps and parent IDs in creation order. |
+| `PATCH` | `/api/performances/{performance_id}/versions/{version_id}` | `VersionRenameRequest` | `VersionSummary` | Renames a checkpoint in its project and volume folder. Creation and renaming enforce project-wide uniqueness after Unicode normalization, case folding and whitespace cleanup. A duplicate returns 409 and an invalid label returns 422. |
 | `POST` | `/api/performances/{performance_id}/versions/{version_id}/load` | none | `PerformanceResponse` | Reuses or restores matching patches and returns a config with their resolved IDs. |
 
 Performances carry a volume-relative `folder` outside their musical config. Existing rows default to the library root (`""`). `GET /api/performances?folder=Live/November` lists direct members, and omitting the query returns the complete catalog. `GET /api/performances/folders` lists directories including empty ones. `POST /api/performances/folders` takes `{"folder":"Live/November"}` and creates missing directories under `projects/` alongside the catalog database.
