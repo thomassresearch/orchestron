@@ -8,7 +8,11 @@ Choose **?** in the top band for help loading and saving a performance, moving t
 
 ![The three help buttons at the right of the project and transport band, the active Mix view and the active Mixer page](../../screenshots/perform-navigation.png)
 
-In **Project**, the performance description field displays three lines with automatic text wrapping and preserves manual line breaks. Longer descriptions scroll vertically within the field. Hover over the description to see its full text in a tooltip.
+Open **Project** to load a saved performance or manage the current one. **Delete** is the last action, after **Import**, and asks for confirmation. On smaller screens the actions wrap in the same order.
+
+![The Project menu with Delete beside Import in the action row](../../screenshots/perform-project-actions.png)
+
+The performance description field displays three lines with automatic text wrapping and preserves manual line breaks. Longer descriptions scroll vertically within the field. Hover over the description to see its full text in a tooltip.
 
 New performances start in the [multitrack arranger](multitrack_arranger.md) with one piano keyboard. Use **Add track** to create melodic, Score, drummer, controller or arpeggiator tracks, then add clips and patterns to build the song.
 

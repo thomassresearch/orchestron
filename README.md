@@ -52,7 +52,7 @@ docker run --rm --pull=always -p 127.0.0.1:8000:8000 -v orchestron_data:/app/bac
 
 Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument Design**, choose **New instrument → Playable instrument → Create**, click **Audition**, then press **C4** on the on-screen keyboard. Switch on **Autochord** and press C4 again to hear the triad.
 
-To explore the arrangement pictured above, download the [Evening at the Lake performance](examples/performances/Evening_at_the_Lake.orch.json) with GitHub’s **Download raw file** button. Stop the audition, open **Perform → Project → Import**, select the file, import the performance and its patches, then press **Play**.
+To explore the arrangement pictured above, download the [Evening at the Lake performance](examples/performances/Evening_at_the_Lake.orch.json) with GitHub’s **Download raw file** button. Stop the audition, open **Perform → Project → Import**, select the file, import the performance and its patches, then press **Play**. To reopen the song later, choose it under **Load Performance** in the same menu. [Project menu screenshot](screenshots/perform-project-actions.png)
 
 Press **Ctrl+C** in the terminal to stop Orchestron. Run the same `docker run` command to reopen your saved work. [First-song walkthrough](documentation/getting_started.md) · [macOS](INSTALL.macos.md) · [Linux](INSTALL.linux.md) · [Windows](INSTALL.windows.md)
 

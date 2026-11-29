@@ -42,7 +42,7 @@
   border: 1px solid #50637a; border-radius: 7px; color: #dce9f3; background: #101c2c; padding: 12px;
   max-height: 65dvh; overflow: auto; box-shadow: 0 10px 32px #050a13aa;
 }
-.ws-project-menu { position: absolute; left: 0; margin-top: 4px; width: min(43rem,100%); z-index: 40; }
+.ws-project-menu { position: absolute; left: 0; margin-top: 4px; width: min(50rem,100%); z-index: 40; }
 .ws-project-menu > div { margin-top: 4px; }
 .ws-work { position: relative; display: grid; grid-template-columns: minmax(0,1fr); overflow: hidden; }
 .ws-work[data-sidebar] { grid-template-columns: minmax(0,1fr) clamp(230px,23%,360px); }

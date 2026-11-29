@@ -1357,7 +1357,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
         type="button"
         onClick={openDeletePerformanceDialog}
         disabled={!currentPerformanceId}
-        className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-md border border-rose-500/60 bg-rose-500/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {ui.deletePerformance}
       </button>
