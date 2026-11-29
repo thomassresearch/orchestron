@@ -1,6 +1,6 @@
 ---
 name: orchestron-performance-creator
-description: Create, inspect, edit, validate, save and audition Orchestron performances with reusable clip definitions, repetitions, scoped transposition, instrument-bound automation, structural editing and undo. Use orchestron_cli for instrument assignments, routing, mixer and exact Composition Creator score handoffs.
+description: Create, inspect, edit, validate, save and audition Orchestron performances with reusable clip definitions, repetitions, scoped transposition, instrument-bound automation, structural editing and undo. Manage project folders, named versions, branches and full-project archives. Use orchestron_cli for instrument assignments, routing, mixer and exact Composition Creator score handoffs.
 ---
 
 # Orchestron Performance Creator
@@ -72,6 +72,8 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
    (or `cropped`), inspect status, then stop. Push the intended draft first;
    audition refuses a mismatched runtime. Do not equate accepted preparation
    with speaker output. Native and MIDI/SCORE exports use `edit export`.
+
+For project folders, named versions, branches and full-tree ZIP transfer, follow the [project workflow](references/projects.md). Use `edit versions save` to checkpoint the draft and `performances export-tree` to archive the saved working copy and all branches.
 
 ## Choose a Device per Part
 

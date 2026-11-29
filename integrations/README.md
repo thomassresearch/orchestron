@@ -22,7 +22,7 @@ Or run `make -C integrations` from the repository root. The build requires Make
 and Python 3.9 or newer, uses only the Python standard library, and needs no
 network or installed skill dependencies. Set `PYTHON=/path/to/python3` if needed.
 
-The output is `plugin-dist/orchestron-0.1.5.zip`; the filename comes from the
+The output is `plugin-dist/orchestron-0.1.6.zip`; the filename comes from the
 name and version in [`plugin.json`](plugin.json). Each build reports its path
 and compressed size. The archive contains one `orchestron/` directory with:
 
@@ -118,9 +118,9 @@ Composition Creator v1/v2 handoffs use explicit, retry-safe `edit adapt-score`.
 Legacy pad commands and `edit apply-score` remain available for legacy drafts.
 Migration is explicit and writes a recoverable original; creating or packaging this
 plugin does not change the arranger's preview rollout gate. Musical formats remain
-performance v1–26 and clip v1–4, independently of client/project versions.
+performance v1–29 and clip v1–5, independently of client/project versions.
 
-Plugin **0.1.5** includes Performance Creator **0.3.0**. Run `capabilities` from the
+Plugin **0.1.6** includes Performance Creator **0.4.0**. Run `capabilities` from the
 active installed skill and compare `client.version`; backend capability absence is
 reported as unknown. A ZIP rebuild does not update an installed cached copy.
 For read-only installs put the environment outside the plugin using

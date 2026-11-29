@@ -25,6 +25,8 @@ if __name__ == "__main__":
     # Keep exception classes identical when portable helpers import the entry point.
     sys.modules["orchestron.cli.orchestron_cli"] = sys.modules[__name__]
 
+from orchestron.cli import project_commands
+
 
 DEFAULT_API_URL = os.environ.get("ORCHESTRON_API_URL", "http://localhost:8000/api")
 SESSION_DIR = Path(".orchestron")
@@ -227,8 +229,20 @@ class ApiClient:
     def patch(self, path: str, payload: Any | None = None) -> Any:
         return self._request("PATCH", path, payload)
 
-    def delete(self, path: str) -> Any:
-        return self._request("DELETE", path)
+    def delete(self, path: str, payload: Any | None = None) -> Any:
+        return self._request("DELETE", path, payload)
+
+    def upload_project(self, path: Path, folder: str) -> Any:
+        url = self._url("/bundles/import/project?" + parse.urlencode({"folder": folder}))
+        with path.open("rb") as stream:
+            req = request.Request(url, data=stream, method="POST", headers={
+                "Content-Type": "application/zip", "Content-Length": str(os.fstat(stream.fileno()).st_size),
+            })
+            return self._open(req, operation="import project archive")
+
+    def download_project(self, project_id: str, stream) -> None:
+        req = request.Request(self._url("/bundles/export/project/" + parse.quote(project_id, safe="")))
+        self._open(req, operation="export project archive", output=stream)
 
     def upload_sample(self, path: Path) -> Any:
         try:
@@ -276,9 +290,12 @@ class ApiClient:
                               headers={"Content-Type": "application/json", "Accept": "application/octet-stream"})
         return self._open(req, operation=f"POST {path}", binary=True)
 
-    def _open(self, req: request.Request, *, operation: str, binary: bool = False) -> Any:
+    def _open(self, req: request.Request, *, operation: str, binary: bool = False, output=None) -> Any:
         try:
             with request.urlopen(req, timeout=self.timeout) as response:
+                if output is not None:
+                    shutil.copyfileobj(response, output)
+                    return
                 raw = response.read()
                 if binary:
                     return raw
@@ -4714,8 +4731,8 @@ def remap_snapshot_patch_ids(config: dict[str, Any], patch_id_map: dict[str, str
 
 
 def command_performances_list(args: argparse.Namespace, ctx: CliContext) -> None:
-    rows = ApiClient(ctx.api_url, timeout=ctx.timeout).get("/performances")
-    print_table(rows, [("id", "ID"), ("name", "Name"), ("updated_at", "Updated")], ctx)
+    rows = ApiClient(ctx.api_url, timeout=ctx.timeout).get(project_commands.performance_list_path(args.folder))
+    print_table(rows, [("id", "ID"), ("name", "Name"), ("folder", "Folder"), ("updated_at", "Updated")], ctx)
 
 
 def command_performances_get(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -4744,27 +4761,39 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
     offline = getattr(args, "offline", False)
     if offline and not args.new:
         raise OrchestronCliError("offline_load", "Offline creation requires --new; saved performances require the backend.")
-    patches = [] if offline else client.get("/patches")
+    folder = getattr(args, "folder", None)
+    checkpoint = getattr(args, "version", None)
+    if checkpoint and not args.performance:
+        raise OrchestronCliError("invalid_edit_begin", "Use --version with --performance.")
     if args.performance and args.new:
         raise OrchestronCliError("invalid_edit_begin", "Use either --performance or --new, not both.")
     if args.performance:
-        performances = client.get("/performances")
+        performances = client.get(project_commands.performance_list_path(folder))
         perf_ref = find_by_id_or_name(performances, args.performance, kind="performance")
         full = client.get(f"/performances/{parse.quote(str(perf_ref['id']))}")
+        working_updated_at = full["updated_at"]
+        if checkpoint:
+            project_id = full["id"]
+            selected = project_commands.version_id(client, project_id, checkpoint)
+            full = client.post(project_commands.versions_path(project_id) + "/" + parse.quote(selected, safe="") + "/load")
+            full["config"]["versionBase"] = {"performanceId": project_id, "id": selected}
+        patches = client.get("/patches")
         session = {
             "apiUrl": ctx.api_url,
             "createdAt": now_iso(),
             "updatedAt": now_iso(),
             "performanceId": full["id"],
-            "baseUpdatedAt": full["updated_at"],
+            "baseUpdatedAt": working_updated_at,
+            "folder": full.get("folder", ""),
             "name": full["name"],
             "description": full.get("description", ""),
             "config": normalize_performance_config(copy.deepcopy(full.get("config", {})), patches),
             "attachedSessionId": args.attach_live,
             "runtimeOwnedByCli": False,
-            "dirty": False,
+            "dirty": bool(checkpoint),
         }
     elif args.new:
+        patches = [] if offline else client.get("/patches")
         if not args.name:
             raise OrchestronCliError("missing_name", "`edit begin --new` requires --name.")
         session = {
@@ -4772,6 +4801,7 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
             "createdAt": now_iso(),
             "updatedAt": now_iso(),
             "performanceId": None,
+            "folder": folder or "",
             "name": args.name,
             "description": args.description or "",
             "config": normalize_performance_config(empty_performance_config(tempo=args.tempo), patches),
@@ -4911,18 +4941,19 @@ def command_edit_ratchets(args: argparse.Namespace, ctx: CliContext) -> None:
 
 def command_edit_status(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
+    project = {"folder": session.get("folder", ""), "versionBase": session.get("config", {}).get("versionBase")}
     if session.get("config", {}).get("sequencer", {}).get("clipArrangement") is not None:
         from orchestron.song_inspect import inspect
-        print_payload({"editSessionFile": str(ctx.session_file), "performanceId": session.get("performanceId"),
+        print_payload({**project, "editSessionFile": str(ctx.session_file), "performanceId": session.get("performanceId"),
                        "name": session.get("name"), "dirty": session.get("dirty"), "editRevision": session.get("editRevision", 0),
                        "attachedSessionId": session.get("attachedSessionId"), "runtimeApplied": "unknown",
                        **inspect(session["config"])}, ctx)
         return
-    session = load_edit_session(ctx.session_file)
     config = session.get("config", {})
     sequencer = ensure_sequencer(config) if isinstance(config, dict) else {}
     print_payload(
         {
+            **project,
             "editSessionFile": str(ctx.session_file),
             "performanceId": session.get("performanceId"),
             "name": session.get("name"),
@@ -5551,6 +5582,11 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
         for patch in selected_patches
     ]
     payload = {"name": session["name"], "description": session.get("description", ""), "config": config}
+    destination = getattr(args, "folder", None)
+    if destination is not None:
+        payload["folder"] = destination
+    elif not session.get("performanceId") and session.get("folder"):
+        payload["folder"] = session["folder"]
     if session.get("performanceId"):
         if config.get("sequencer", {}).get("clipArrangement") is not None:
             capabilities = client.get("/performances/capabilities")
@@ -5565,6 +5601,7 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
     else:
         saved = client.post("/performances", payload)
         action = "create"
+    session["folder"] = saved.get("folder", payload.get("folder", session.get("folder", "")))
     session["performanceId"] = saved["id"]
     session["baseUpdatedAt"] = saved.get("updated_at")
     session["name"] = saved["name"]
@@ -5842,6 +5879,7 @@ def build_parser() -> argparse.ArgumentParser:
     performances = sub.add_parser("performances", help="List, inspect, copy, and import performances.")
     perf_sub = performances.add_subparsers(dest="performances_command", required=True)
     perf_list = perf_sub.add_parser("list", help="List saved performances.")
+    perf_list.add_argument("--folder", help="Filter by project folder. Use an empty string for Library root.")
     perf_list.set_defaults(func=command_performances_list)
     perf_get = perf_sub.add_parser("get", help="Get a performance by ID or exact name.")
     perf_get.add_argument("performance", help="Performance ID or exact performance name.")
@@ -5862,8 +5900,11 @@ def build_parser() -> argparse.ArgumentParser:
     edit_sub = edit.add_subparsers(dest="edit_command", required=True)
     from orchestron.cli.song_commands import register
     register(sub, edit_sub)
+    project_commands.register(perf_sub, edit_sub)
     begin = edit_sub.add_parser("begin", help="Start a staged edit session from a performance or a new draft.")
     begin.add_argument("--performance", help="Existing performance ID or exact name.")
+    begin.add_argument("--folder", help="Save folder for new projects or lookup folder for existing projects.")
+    begin.add_argument("--version", help="Open this named version or checkpoint ID in the edit session.")
     begin.add_argument("--new", action="store_true", help="Start a new performance draft.")
     begin.add_argument("--name", help="Name for a new draft.")
     begin.add_argument("--description", default="", help="Description for a new draft.")
@@ -6076,6 +6117,7 @@ def build_parser() -> argparse.ArgumentParser:
     validate.set_defaults(func=command_edit_validate)
     commit = edit_sub.add_parser("commit", help="Commit staged performance to the backend and embed patch definitions.")
     commit.add_argument("--skip-validate", action="store_true", help="Skip reference validation before commit.")
+    commit.add_argument("--folder", help="Save or move the project and its version tree to this folder.")
     commit.set_defaults(func=command_edit_commit)
     abort = edit_sub.add_parser("abort", help="Abort the staged edit session and remove the local session file.")
     abort.set_defaults(func=command_edit_abort)
