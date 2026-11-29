@@ -50,6 +50,34 @@ it("deletes the focused occurrence after moving focus away from the selected cli
     .toEqual([original.id]);
 });
 
+it.each(["rest", "pattern"])("deletes a %s then loops the remaining linked pattern in one saved batch", kind => {
+  const before = lane().clips[0];
+  const retained = lane().definitions[0].id;
+  if (kind === "pattern") {
+    before.children[1] = { id: "other-use", definitionId: lane().definitions[1].id };
+  }
+  const original = structuredClone(before);
+  show();
+  fireEvent.click(document.querySelector("[data-clip-header]")!);
+  const item = kind === "pattern" ? patterns()[1] : document.querySelector('[data-structure-key][title="Rest"]')!;
+  fireEvent.keyDown(item, { key: "Delete" });
+  const controls = within(structureSaveButton().parentElement!);
+  const mode = screen.getByRole("combobox", { name: "Loop" });
+  fireEvent.change(mode, { target: { value: "loop" } });
+  expect(structureSaveButton().hasAttribute("disabled")).toBe(false);
+  fireEvent.click(controls.getByRole("button", { name: "Undo" }));
+  expect((mode as HTMLSelectElement).value).toBe("once");
+  expect(useStructureDraft.getState().draft?.roots).toHaveLength(1);
+  fireEvent.click(controls.getByRole("button", { name: "Redo" }));
+  expect(lane().clips[0]).toEqual(original);
+  fireEvent.click(structureSaveButton());
+  expect(lane().clips).toHaveLength(1);
+  expect(lane().clips[0]).toMatchObject({ mode: "loop", length: original.length, children: [{ definitionId: retained }] });
+  expect(useAppStore.getState().sequencer.clipHistory?.entries).toHaveLength(1);
+  fireEvent.click(controls.getByRole("button", { name: "Undo" }));
+  expect(lane().clips[0]).toEqual(original);
+});
+
 it("leaves arrangement history alone while a dialog has keyboard focus", () => {
   show();
   fireEvent.click(context(patterns()[0]).getByRole('menuitem', { name: 'Duplicate' }));

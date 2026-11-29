@@ -1,3 +1,4 @@
+import { contentFingerprint, equalContent } from "./comparison";
 import type { EditIntent } from "./relationships";
 import { nodeTicks, placeAt, resizeNode } from './timedStructure';
 import { sumPlans, offsetAt, TRANSPOSE_LIMITS, type OffsetPlan } from "./transposition";
@@ -39,16 +40,37 @@ export function beginStructure(model: ClipArrangement, laneId: string, clipId: s
   const roots = expand(lane, clip.children, clip);
   return { laneId, clipId, pass, basis: copy(lane), roots, history: [copy(roots)], commands: [], cursor: 0, emptied: [], emptyHistory: [[]] };
 }
-/** Clip windows can change independently of the content being edited. */
-export function refreshStructureWindows(model: ClipArrangement, draft: StructureDraft): StructureDraft {
-  const current=model.lanes.find(l=>l.id===draft.laneId);
-  if(!current||JSON.stringify(current)===JSON.stringify(draft.basis))return draft;
-  const musical=(lane:ClipLane)=>({...lane,clips:lane.clips.map(({start:_start,length:_length,offset:_offset,name:_name,nameIsExplicit:_explicit,...content})=>content)});
-  if(JSON.stringify(musical(current))!==JSON.stringify(musical(draft.basis)))return draft;
-  const clip=current.clips.find(c=>c.id===draft.clipId)!;
-  const old=draft.basis.clips.find(c=>c.id===draft.clipId)!;
-  if(draft.expanded&&clip.offset!==old.offset)return draft;
-  return {...draft,basis:copy(current)};
+/** Rebase onto current lane data only when the draft still owns the same clip content
+ * and definitions. Include adopted content and Undo/Redo snapshots in its dependencies. */
+export function currentStructureDraft(model: ClipArrangement, draft: StructureDraft): StructureDraft | undefined {
+  const lane = model.lanes.find(l => l.id === draft.laneId), basis = draft.basis;
+  if (!lane) return;
+  if (equalContent(lane, basis)) return draft;
+  if (lane.source !== basis.source || lane.cycleTicks !== basis.cycleTicks) return;
+
+  const clip = lane.clips.find(c => c.id === draft.clipId), original = basis.clips.find(c => c.id === draft.clipId);
+  if (!clip || !original || (draft.expanded && clip.offset !== original.offset)) return;
+  const content = ({start: _start, length: _length, offset: _offset, name: _name, nameIsExplicit: _explicit, ...rest}: Clip) => rest;
+  if (!equalContent(content(clip), content(original))) return;
+
+  const ids = new Set<string>(), profiles = new Set<string>();
+  function visit(nodes: StructureNode[]) {
+    for (const node of nodes) {
+      if (node.definition) ids.add(node.definition.id);
+      if (node.variationOf) ids.add(node.variationOf);
+      if (node.definition?.transposeProfileId) profiles.add(node.definition.transposeProfileId);
+      if (node.children) visit(node.children);
+    }
+  }
+  draft.history.forEach(visit);
+  const previous = definitionMap(basis), current = definitionMap(lane);
+  for (const id of ids) {
+    if (!equalContent(previous.get(id), current.get(id))) return;
+  }
+  for (const id of profiles) {
+    if (!equalContent(basis.transposeProfiles?.find(p => p.id === id), lane.transposeProfiles?.find(p => p.id === id))) return;
+  }
+  return {...draft, basis: copy(lane)};
 }
 export function structureChildren(roots: StructureNode[], path: string[]): StructureNode[] {
   let items = roots;
@@ -231,7 +253,7 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
   }
   const emptied = new Set(draft.emptied);
   roots = clean(roots, emptied);
-  if (JSON.stringify(roots)===JSON.stringify(draft.roots)) return draft;
+  if (equalContent(roots, draft.roots)) return draft;
   return { ...draft, roots, history:[...draft.history.slice(0,draft.cursor+1),copy(roots)], commands:[...draft.commands.slice(0,draft.cursor),command], cursor:draft.cursor+1, emptied:[...emptied], emptyHistory:[...draft.emptyHistory.slice(0,draft.cursor+1),[...emptied]] };
 }
 export function stepStructure(draft: StructureDraft, direction: number): StructureDraft {
@@ -394,19 +416,19 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
       }
     }
     if (def.kind!=='pattern') def.children=visit(n.children!);
-    const changed = !original || JSON.stringify(def)!==JSON.stringify(original);
+    const changed = !original || !equalContent(def, original);
     if (!changed) return {id:n.id,definitionId:def.id,...(n.repeatIndex !== undefined ? {repeatIndex:n.repeatIndex} : {}),...(n.transpose?{transpose:copy(n.transpose)}:{})};
     // The proposed local name never mutates the shared definition or the draft tree.
     if (scope==='local' && draft.editIntent?.scope==='local' && draft.editorTarget && JSON.stringify(n.originalPath)===JSON.stringify(draft.editorTarget.path) && draft.editIntent.variationName?.trim()) def.name=draft.editIntent.variationName.trim();
     if (original) shared=true;
     if (scope==='all' && original && !n.duplicate) {
-      const signature=JSON.stringify(def.kind==='pattern'?def:{...def,children:def.children.map(i=>'definitionId' in i?{definitionId:i.definitionId,transpose:i.transpose,repeatIndex:i.repeatIndex}:{restTicks:i.restTicks})});
+      const signature=contentFingerprint(def.kind==='pattern'?def:{...def,children:def.children.map(i=>'definitionId' in i?{definitionId:i.definitionId,transpose:i.transpose,repeatIndex:i.repeatIndex}:{restTicks:i.restTicks})});
       if (changes.has(def.id) && changes.get(def.id)!==signature) fail('Different occurrences require incompatible structures. Save only this occurrence.');
       changes.set(def.id,signature); def.revision=original.revision+1;
       if (def.kind!=='pattern') def.children=def.children.map(i=>({...i,id:newClipId()}));
       lane.definitions[lane.definitions.findIndex(d=>d.id===def.id)]=def;
     } else {
-      const signature=JSON.stringify(def),linkedId=linkedCopies?.get(signature);
+      const signature=linkedCopies ? contentFingerprint(def) : "",linkedId=linkedCopies?.get(signature);
       if(linkedId)return {id:n.id,definitionId:linkedId,...(n.repeatIndex!==undefined?{repeatIndex:n.repeatIndex}:{}),...(n.transpose?{transpose:copy(n.transpose)}:{})};
       if (original) { def.id=newClipId(); def.revision=0; }
       linkedCopies?.set(signature,def.id);
@@ -444,7 +466,7 @@ export function structureDefinitionChanges(draft: StructureDraft): { definitions
   if (isExpandedStructure(draft)) return { definitions: [], localOnly: true };
   try {
     const { lane } = materialize(draft, 'all', true);
-    const definitions = draft.basis.definitions.filter(before => draft.emptied.includes(before.id) || JSON.stringify(lane.definitions.find(d => d.id === before.id)) !== JSON.stringify(before));
+    const definitions = draft.basis.definitions.filter(before => draft.emptied.includes(before.id) || !equalContent(lane.definitions.find(d => d.id === before.id), before));
     return { definitions, localOnly: !definitions.length };
   } catch (error) { return { definitions: [], localOnly: true, issue: error instanceof Error ? error.message : String(error) }; }
 }
@@ -471,9 +493,9 @@ export function structureDisplayGeometry(original:Clip,before:number,after:numbe
 }
 export function prepareStructure(model: ClipArrangement, draft: StructureDraft, scope: 'local'|'all', timings: LaneTiming): { model: ClipArrangement; shared: boolean; occurrences: {from:OccurrenceTarget;to:OccurrenceTarget}[]; previewPaths: {before:string[];after:string[]}[] } {
   if(isExpandedStructure(draft)&&scope==='all')fail('Expanding repetitions changes only this clip. Definitions remain linked.');
-  draft=refreshStructureWindows(model,draft);
-  const current=model.lanes.find(l=>l.id===draft.laneId);
-  if (JSON.stringify(current)!==JSON.stringify(draft.basis)) throw new ClipError('conflict','The track changed. Discard this structure draft and reopen it.');
+  const current = currentStructureDraft(model, draft);
+  if (!current) throw new ClipError('conflict','The track changed. Discard this structure draft and reopen it.');
+  draft = current;
   const timed=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'||c.kind==='timed'||c.kind==='resizeRest'||('target' in c&&c.target.ticks!==undefined));
   const materialized=materialize(draft,scope); const lane=materialized.lane, shared=materialized.shared||draft.emptied.length>0; let children=materialized.children;
   if(scope==='all' && draft.emptied.length){
@@ -481,8 +503,10 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
     const inspect=(nodes:StructureNode[])=>{for(const node of nodes){
       if(node.definition && removed.has(node.definition.id)) {
         const original=draft.basis.definitions.find(d=>d.id===node.definition!.id);
-        const currentChildren=node.children?.map(n=>n.definition?{id:n.id,definitionId:n.definition.id}:{id:n.id,restTicks:n.restTicks});
-        if(!original||original.kind==='pattern'||JSON.stringify(currentChildren)!==JSON.stringify(original.children)) fail('Different occurrences require incompatible structures. Save only this occurrence.');
+        const currentChildren = node.children?.map(child => child.definition
+          ? {id: child.id, definitionId: child.definition.id, repeatIndex: child.repeatIndex, transpose: child.transpose}
+          : {id: child.id, restTicks: child.restTicks});
+        if(!original||original.kind==='pattern'||!equalContent(currentChildren, original.children)) fail('Different occurrences require incompatible structures. Save only this occurrence.');
       }
       if(node.children)inspect(node.children);
     }};
@@ -524,7 +548,7 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
     if(beforeLeaves.some((leaf,index)=>leaf.definition&&afterLeaves[index]?.start!==leaf.start))fail('Linked resizing would move other content. Make room or save only this occurrence.');
 
     const keepPositions=(old:ContentItem[],items:ContentItem[]):ContentItem[]=>{
-      if(JSON.stringify(old)!==JSON.stringify(items)||old.every(item=>contentLength(draft.basis,[item],timings[lane.id])===contentLength(lane,[item],timings[lane.id])))return items;
+      if(!equalContent(old, items)||old.every(item=>contentLength(draft.basis,[item],timings[lane.id])===contentLength(lane,[item],timings[lane.id])))return items;
       const timing=timings[lane.id];let at=0;
       let result:StructureNode[]=[{id:newClipId(),restTicks:contentLength(draft.basis,old,timing)}];
       for(const item of old){if('definitionId' in item)result=placeAt(result,expand(lane,[item]),at,timing);at+=contentLength(draft.basis,[item],timing);}
@@ -578,7 +602,7 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
 }
 /** Preview uses a private lane; it never enters authored state or audio configuration. */
 export function structurePreview(model:ClipArrangement,draft:StructureDraft,timings:LaneTiming={}):ClipArrangement {
-  draft=refreshStructureWindows(model,draft);
+  draft = currentStructureDraft(model, draft) ?? draft;
   const timed=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'||c.kind==='timed'||c.kind==='resizeRest'||('target' in c&&c.target.ticks!==undefined));
   const {lane,children,placements}=materialize(draft,'local',true);
   const original=structureClip(draft,timings);

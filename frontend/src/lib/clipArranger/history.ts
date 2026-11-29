@@ -1,14 +1,8 @@
+import { equalContent as equal } from "./comparison";
 import { ClipError, validateArrangement, type ClipArrangement, type ClipHistory, type ClipHistoryChange, type ClipHistoryEntry, type LaneTiming } from "./model";
 
 const clone = <T>(value: T): T => structuredClone(value);
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
-function equal(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => equal(value, b[index]));
-  if (!object(a) || !object(b)) return false;
-  const keys = Object.keys(a).filter(key => a[key] !== undefined);
-  return keys.length === Object.keys(b).filter(key => b[key] !== undefined).length && keys.every(key => equal(a[key], b[key]));
-}
 export const emptyClipHistory = (): ClipHistory => ({ version: 2, cursor: 0, basis: null, entries: [] });
 
 /** Diff inside fixed step arrays as well as definitions: changing one cell stores one cell's fields. */

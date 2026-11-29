@@ -1,9 +1,10 @@
+import { contentFingerprint } from "../lib/clipArranger/comparison";
 import { workingArrangement } from "../lib/clipArranger/editSession";
 import { stageArrangement, withTrackSetup } from "./arrangementEdits";
 import { definitionRelationships, effectiveScope, uniqueVariationName, type EditScope } from "../lib/clipArranger/relationships";
 import { scopeCopy } from "../lib/clipArranger/scopeCopy";
 import { hasChangedClipDrafts, occurrenceEditIntent } from "../lib/clipArranger/draftResolution";
-import { applyStructure, beginStructure, duplicatePattern, refreshStructureWindows } from '../lib/clipArranger/structure';
+import { applyStructure, beginStructure, duplicatePattern, currentStructureDraft } from '../lib/clipArranger/structure';
 import { useAppStore } from "./useAppStore";
 import { arrangementTimings, migrateClipArrangement, sourceKeys } from "../lib/clipArranger/migration";
 import { contentLength, validateArrangement, type ClipArrangement, type Definition, type OccurrenceTarget } from "../lib/clipArranger/model";
@@ -38,7 +39,7 @@ export function openClipTransposition(target: OccurrenceTarget) {
   const existing = state.clipDrafts[key];
   // A closed, clean inspector may predate a shared edit or undo in another clip.
   // Refresh that snapshot while preserving unfinished musical/transposition work.
-  if (!existing || (!existing.transposeEdits?.length && !existing.additions?.length && existing.baseFingerprint === JSON.stringify(existing.definition))) {
+  if (!existing || (!existing.transposeEdits?.length && !existing.additions?.length && existing.baseFingerprint === contentFingerprint(existing.definition))) {
     useAppStore.setState({ clipDrafts: { ...state.clipDrafts, [key]: { ...beginDraft(model,target), editIntent: existing?.editIntent } } });
   }
 }
@@ -47,7 +48,7 @@ export function commitClipArrangement(next: ClipArrangement, label: string) {
   const state = useAppStore.getState(), before = state.sequencer.clipArrangement;
   validateArrangement(next, arrangementTimings(state.sequencer));
   const structural=useStructureDraft.getState().draft;
-  if(structural)useStructureDraft.setState({draft:refreshStructureWindows(next,structural)});
+  if(structural)useStructureDraft.setState({draft:currentStructureDraft(next,structural) ?? structural});
   useAppStore.setState({ sequencer: { ...state.sequencer, clipArrangement: next,
     clipHistory: before ? recordClipEdit(state.sequencer.clipHistory ?? emptyClipHistory(), before, next, label, arrangementTimings(state.sequencer)) : emptyClipHistory() }, sequencerEditRevision: state.sequencerEditRevision + 1 });
 }
@@ -170,8 +171,9 @@ export function saveInspectorDefinitionName(target: OccurrenceTarget, name: stri
 function commitDefinitionEdit(model: ClipArrangement, next: ClipArrangement, key: string, name: string, nameOnly = false) {
   const state = useAppStore.getState(), timings = arrangementTimings(state.sequencer);
   const structural = useStructureDraft.getState().draft;
-  if (structural && JSON.stringify(structural.basis) !== JSON.stringify(model.lanes.find(l => l.id === structural.laneId))) throw Error("The track changed. Resolve the structure draft before saving.");
-  const rebased = structural ? rebaseStructure(structural, next, timings) : null;
+  const current = structural && currentStructureDraft(model, structural);
+  if (structural && !current) throw Error("The track changed. Resolve the structure draft before saving.");
+  const rebased = current ? rebaseStructure(current, next, timings) : null;
   const retained = retainMusicalDrafts(model, next, state.clipDrafts, key, timings, nameOnly);
   if (nameOnly) stageArrangement(next);
   else commitClipArrangement(next, name);
@@ -183,7 +185,7 @@ export function clipHistoryStep(forward: boolean) {
   if (!model) return;
   const next = replayClipEdit(state.sequencer.clipHistory ?? emptyClipHistory(), model, forward, arrangementTimings(state.sequencer));
   const structural=useStructureDraft.getState().draft;
-  if(structural)useStructureDraft.setState({draft:refreshStructureWindows(next.model,structural)});
+  if(structural)useStructureDraft.setState({draft:currentStructureDraft(next.model,structural) ?? structural});
   useAppStore.setState({ sequencer: { ...state.sequencer, clipArrangement: next.model, clipHistory: next.history }, sequencerEditRevision: state.sequencerEditRevision + 1 });
 }
 

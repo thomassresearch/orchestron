@@ -1,3 +1,4 @@
+import { contentFingerprint } from "./comparison";
 import { ClipError, clipWindows, contentLength, definitionMap, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ContentItem, type Definition, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from "./model";
 import { remapPlacementChildren } from './transposeEdits';
 
@@ -39,7 +40,7 @@ export function occurrenceNames(lane: ClipLane, target: OccurrenceTarget): strin
 }
 export function beginDraft(model: ClipArrangement, target: OccurrenceTarget): DefinitionDraft {
   const definition = definitionAt(laneFor(model, target.laneId), target);
-  return { target: clone(target), baseRevision: definition.revision, baseFingerprint: JSON.stringify(definition), definition: clone(definition) };
+  return { target: clone(target), baseRevision: definition.revision, baseFingerprint: contentFingerprint(definition), definition: clone(definition) };
 }
 function finish(next: ClipArrangement, timings: LaneTiming): ClipArrangement {
   next.revision++;
@@ -161,7 +162,7 @@ function isolatePass(lane: ClipLane, clip: Clip, pass: number, timing: LaneTimin
 export function saveDraft(model: ClipArrangement, draft: DefinitionDraft, scope: "local" | "all", timings: LaneTiming = {}, id: IdFactory = newClipId): ClipArrangement {
   const next = clone(model), lane = laneFor(next, draft.target.laneId);
   const previous = definitionAt(lane, draft.target);
-  if (previous.id !== draft.definition.id || previous.kind !== draft.definition.kind || previous.revision !== draft.baseRevision || (draft.baseFingerprint !== undefined && JSON.stringify(previous) !== draft.baseFingerprint)) throw new ClipError("conflict", "This definition changed after editing began. Reopen or copy your draft.");
+  if (previous.id !== draft.definition.id || previous.kind !== draft.definition.kind || previous.revision !== draft.baseRevision || (draft.baseFingerprint !== undefined && contentFingerprint(previous) !== draft.baseFingerprint)) throw new ClipError("conflict", "This definition changed after editing began. Reopen or copy your draft.");
   lane.definitions.push(...clone(draft.additions ?? []));
   const replacement = clone(draft.definition);
   replacement.revision = previous.revision + 1;

@@ -492,7 +492,7 @@ it("expands the nested boxes, opens a container, establishes local scope upfront
   expect(useAppStore.getState().sequencer.clipHistory?.cursor).toBe(1);
 });
 
-it('creates a silent four-beat clip immediately and opens its inline content picker',()=>{
+it('adds a four-beat clip, adopts a linked pattern, opens its editor and saves after a snapshot refresh',()=>{
  render(<ClipPerformance language="english" renderEditor={()=>null}/>);
  const old=useAppStore.getState().sequencer.clipArrangement!.lanes[0];
  fireEvent.click(screen.getAllByRole('button',{name:/Add clip:/})[0]);
@@ -502,5 +502,22 @@ it('creates a silent four-beat clip immediately and opens its inline content pic
  expect(screen.queryByRole('dialog',{name:'Add clip'})).toBeNull();
  const box=document.querySelector(`[data-arranger-clip="${clip.id}"]`)!;
  fireEvent.click(within(box as HTMLElement).getByRole('button',{name:'Add content'}));
- expect(screen.getByRole('dialog',{name:'Add content'})).toBeTruthy();
+ const picker = within(screen.getByRole('dialog',{name:'Add content'}));
+ fireEvent.click(picker.getAllByRole('button',{name:'Adopt linked'})[0]);
+ // An equivalent replacement of the authored snapshot must retain the unsaved clip.
+ act(() => useAppStore.setState(state => ({
+   sequencer: {...state.sequencer, clipArrangement: structuredClone(state.sequencer.clipArrangement)}
+ })));
+ const pattern = lane.definitions[0];
+ const save = screen.getByRole('button', {name:'Save'}) as HTMLButtonElement;
+ expect(save.disabled).toBe(false);
+ const item = within(box as HTMLElement).getByText(pattern.name);
+ fireEvent.doubleClick(item);
+ expect(useAppStore.getState().clipEditingKey).toBeTruthy();
+ expect(screen.queryAllByRole('alert')).toHaveLength(0);
+ fireEvent.click(save);
+ const committed = useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+ expect(committed.clips.find(c => c.id === clip.id)?.children).toEqual([{id:expect.any(String), definitionId:pattern.id}]);
+ expect(committed.definitions).toEqual(old.definitions);
+ expect(useAppStore.getState().sequencer.clipHistory?.entries).toHaveLength(1);
 });

@@ -1,3 +1,4 @@
+import { equalContent } from "./comparison";
 import { create } from "zustand";
 import type { SequencerState } from "../../types";
 import type { ClipArrangement, DefinitionDraft } from "./model";
@@ -15,14 +16,13 @@ export const useArrangementEdits = create<{ session: EditSession | null }>(() =>
 
 export function workingArrangement(sequencer: SequencerState) {
   const session = useArrangementEdits.getState().session;
-  return session && sequencer.clipArrangement === session.basis ? session.model : sequencer.clipArrangement;
+  return session && equalContent(sequencer.clipArrangement, session.basis) ? session.model : sequencer.clipArrangement;
 }
 export function workingSequencer(sequencer: SequencerState, session = useArrangementEdits.getState().session): SequencerState {
-  return session && sequencer.clipArrangement === session.basis && session.model !== session.basis
+  return session && equalContent(sequencer.clipArrangement, session.basis) && session.model !== session.basis
     ? { ...sequencer, clipArrangement: session.model } : sequencer;
 }
 export function sameArrangement(a: ClipArrangement, b: ClipArrangement) {
   // Reversing a gesture manually can advance revision counters without changing any music.
-  return a === b || JSON.stringify(a, omitRevision) === JSON.stringify(b, omitRevision);
+  return equalContent(a, b, true);
 }
-function omitRevision(key: string, value: unknown) { return key === "revision" ? undefined : value; }

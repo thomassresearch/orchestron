@@ -1,3 +1,4 @@
+import { contentFingerprint } from "./comparison";
 import { validateArrangement, newClipId, type ClipArrangement, type ClipLane, type ContentItem, type LaneTiming, type OccurrenceTarget } from './model';
 import { definitionAt, clipFor, laneFor } from './operations';
 import { emptyOffsetPlan, validateOffsetPlan, type OffsetPlan } from './transposition';
@@ -25,7 +26,7 @@ export function readTransposePlan(model: ClipArrangement, target: OccurrenceTarg
 }
 export function transposeFingerprint(model: ClipArrangement, target: OccurrenceTarget): string {
   const lane = laneFor(model, target.laneId), clip = clipFor(lane, target.clipId);
-  return JSON.stringify([target, clip.offset, clip.mode, clip.repeatIndexBase, target.path.map((_, index) => {
+  return contentFingerprint([target, clip.offset, clip.mode, clip.repeatIndexBase, target.path.map((_, index) => {
     const partial = { ...target, path: target.path.slice(0,index+1) }, def = definitionAt(lane, partial);
     return [def.id, def.revision, def.transposeProfileId, lane.transposeProfiles?.find(p => p.id === def.transposeProfileId), reference(lane, partial).item];
   }), transposePlans(lane, clip, target.path)]);

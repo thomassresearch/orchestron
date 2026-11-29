@@ -1,4 +1,5 @@
-import { refreshStructureWindows } from "../lib/clipArranger/structure";
+import { contentFingerprint, equalContent } from "../lib/clipArranger/comparison";
+import { currentStructureDraft } from "../lib/clipArranger/structure";
 import { useAppStore } from "./useAppStore";
 import type { AppStore } from "./appStoreTypes";
 import { sameArrangement, useArrangementEdits, workingArrangement, workingSequencer, type EditFrame } from "../lib/clipArranger/editSession";
@@ -56,7 +57,7 @@ function atomic(action: () => void) {
 
 function assertCurrentBasis(state: AppStore) {
   const session = useArrangementEdits.getState().session;
-  if (session && state.sequencer.clipArrangement !== session.basis) throw Error(editCopy(state.guiLanguage).stale);
+  if (session && !equalContent(state.sequencer.clipArrangement, session.basis)) throw Error(editCopy(state.guiLanguage).stale);
 }
 
 export function stageArrangement(model: ClipArrangement) {
@@ -72,7 +73,7 @@ export function stageArrangement(model: ClipArrangement) {
     const structural = before.structure;
     if (structural) {
       const lane = model.lanes.find(l => l.id === structural.laneId);
-      useStructureDraft.setState({ draft: lane?.clips.some(c => c.id === structural.clipId) ? refreshStructureWindows(model, structural) : null });
+      useStructureDraft.setState({ draft: lane?.clips.some(c => c.id === structural.clipId) ? currentStructureDraft(model, structural) ?? structural : null });
     }
     useAppStore.setState({ clipDrafts: drafts, clipEditingKey: before.editor && drafts[before.editor] ? before.editor : null, sequencerEditRevision: state.sequencerEditRevision + 1 });
   });
@@ -115,7 +116,7 @@ export function resolveArrangement(current: EditFrame, state = useAppStore.getSt
     const original = beginDraft(model, target);
     const oldLane = current.model.lanes.find(l => l.id === draft.target.laneId)!;
     const basis = oldLane.definitions.find(d => d.id === draft.definition.id);
-    if (draft.baseFingerprint && draft.baseFingerprint !== JSON.stringify(basis)) throw Error(draft.definition.name + " · " + editCopy(state.guiLanguage).stale);
+    if (draft.baseFingerprint && draft.baseFingerprint !== contentFingerprint(basis)) throw Error(draft.definition.name + " · " + editCopy(state.guiLanguage).stale);
     if (!hasChangedClipDrafts(current.model, { draft: { ...draft, transposeEdits: undefined } })) continue;
     const relationship = draft.editIntent?.explicit ? undefined : definitionRelationships(oldLane, timings[oldLane.id]).get(draft.definition.id);
     const scope = effectiveScope(draft.editIntent, relationship);
@@ -242,13 +243,13 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
   const session = useArrangementEdits.getState().session;
   if (!session) return action();
   const state = useAppStore.getState(), basis = state.sequencer.clipArrangement!;
-  if (basis !== session.basis) throw Error(editCopy(state.guiLanguage).stale);
+  if (!equalContent(basis, session.basis)) throw Error(editCopy(state.guiLanguage).stale);
   const frames = [frame(state), ...session.past, ...session.future];
   for (const id of affected) {
     if (frames.some(f => f.model.lanes.findIndex(l => l.id === id) !== basis.lanes.findIndex(l => l.id === id) ||
       f.structure?.cursor && f.structure.laneId === id ||
       Object.values(f.drafts).some(d => d.target.laneId === id && hasChangedClipDrafts(f.model, { d })) ||
-      JSON.stringify(f.model.lanes.find(l => l.id === id)) !== JSON.stringify(basis.lanes.find(l => l.id === id)))) {
+      !equalContent(f.model.lanes.find(l => l.id === id), basis.lanes.find(l => l.id === id)))) {
       const track = Object.values(sourceKeys).flatMap(k => state.sequencer[k].map(t => ({ id: t.id, name: t.name }))).find(t => t.id === id);
       throw Error((track?.name ?? id) + " · " + editCopy(state.guiLanguage).setup);
     }

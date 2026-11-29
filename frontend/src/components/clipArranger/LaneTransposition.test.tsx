@@ -46,6 +46,31 @@ it('saves the chosen shared repetition, updates both clips and supports one undo
  act(()=>clipHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
  act(()=>clipHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(after);
 });
+it.each(["offset", "left trim"])("keeps a pending transposition when changing the clip's %s", action => {
+  show();
+  const clip = document.querySelector<HTMLElement>('[data-arranger-clip="a"]')!;
+  fireEvent.click(clip.querySelector('[data-clip-header]')!);
+  fireEvent.click(badge(target()));
+  fireEvent.change(panel().getByRole('spinbutton'), {target:{value:'5'}});
+  fireEvent.click(panel().getByRole('button', {name:'Close'}));
+  const before = useAppStore.getState().sequencer.clipArrangement!;
+  const original = before.lanes[0].clips[0];
+  if (action === "offset") {
+    const offset = screen.getByRole('spinbutton', {name:/Source offset/});
+    fireEvent.change(offset, {target:{value:String(original.offset / 20160 + 0.25)}});
+    fireEvent.blur(offset);
+  } else {
+    fireEvent.keyDown(within(clip).getByRole('separator', {name:'Length: left'}), {key:'ArrowRight'});
+  }
+  const save = screen.getByRole('button', {name:'Save'});
+  expect(save.hasAttribute('disabled')).toBe(false);
+  fireEvent.click(save);
+  const after = useAppStore.getState().sequencer.clipArrangement!;
+  expect(after.lanes[0].clips[0].offset).toBe(original.offset + 5040);
+  expect(after.lanes[0].transposeProfiles).not.toEqual(before.lanes[0].transposeProfiles);
+  act(() => clipHistoryStep(false));
+  expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
+});
 it.each([{path:['as']},{path:['as','sg']}])('edits a container placement directly and keeps the linked clip independent ($path)',async({path})=>{
  show();fireEvent.click(badge(target(path)));
  fireEvent.change(panel().getByRole('combobox',{name:'Transposition scope'}),{target:{value:'placement'}});

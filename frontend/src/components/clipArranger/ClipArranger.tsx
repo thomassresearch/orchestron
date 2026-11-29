@@ -238,6 +238,24 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape); };
   }, [clipMenu, viewport]);
   const attempt = (action: () => ClipArrangement, label: string) => { try { const next = action(); onChange(next, label); setError(null); return next; } catch (e) { setError(e instanceof Error ? e.message : String(e)); } };
+  const changeWindow = (laneId: string, clipId: string, field: "mode" | "start" | "length" | "offset", edit: (base: ClipArrangement) => ClipArrangement) => {
+    // Structure depends on the repeat mode. Transposition also depends on the source offset.
+    // Resolve those edits in gesture order, while ordinary trims can still repair a pending collision.
+    const resolve = field === "mode" || field === "offset" && Object.values(useAppStore.getState().clipDrafts).some(
+      draft => draft.target.laneId === laneId && draft.target.clipId === clipId && draft.transposeEdits?.length);
+    if (!resolve) {
+      attempt(() => edit(model), c.edit);
+      return;
+    }
+    try {
+      stageClipWindowEdit(base => ({model: edit(base), selected: clipId}));
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const trimWindow = (laneId: string, clip: Clip, edge: "left" | "right", delta: number) => {
+    const at = clip.start + (edge === "right" ? clip.length : 0) + delta;
+    changeWindow(laneId, clip.id, edge === "left" ? "offset" : "length", base => trimClip(base, laneId, clip.id, edge, at, timings));
+  };
   const focusStructureOccurrence = (lane: ClipLane, clip: Clip, pass: number, path: string[]) => {
     const node = viewport.current;
     if (!node) return;
@@ -459,9 +477,10 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     if (!current.delta) return;
     const lane = model.lanes.find(l => l.id === current.laneId)!, clip = lane.clips.find(cl => cl.id === current.clipId)!;
     suppressClipClick.current = true;
-    if (current.mode === "move") selectHeader(lane, clip);
-    attempt(() => current.mode === "move" ? updateClip(model, lane.id, clip.id, { start: clip.start + current.delta }, timings)
-      : trimClip(model, lane.id, clip.id, current.mode, clip.start + (current.mode === "right" ? clip.length : 0) + current.delta, timings), c.edit);
+    if (current.mode === "move") {
+      selectHeader(lane, clip);
+      attempt(() => updateClip(model, lane.id, clip.id, {start: clip.start + current.delta}, timings), c.edit);
+    } else trimWindow(lane.id, clip, current.mode, current.delta);
   };
   const cancelDrag = (event: React.PointerEvent) => {
     if (dragRef.current?.pointerId === event.pointerId) setDrag(null);
@@ -727,7 +746,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   </div>
                   {!compound && (["left", "right"] as const).map(edge => <div key={edge} role="separator" aria-label={`${c.length}: ${edge==='left'?t.leftEdge:t.rightEdge}`} aria-orientation="vertical" tabIndex={0}
                     className={`absolute inset-y-0 z-10 w-2 cursor-ew-resize touch-none hover:bg-cyan-300/30 focus-visible:bg-cyan-300/30 ${edge === "left" ? "left-0" : "right-0"}`} onPointerDown={e => startDrag(e, lane, clip, edge)}
-                    onKeyDown={e => { if (["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); attempt(() => trimClip(model, lane.id, clip.id, edge, clip.start + (edge === "right" ? clip.length : 0) + (e.key === "ArrowLeft" ? -Q / 4 : Q / 4), timings), c.edit); } }} />)}
+                    onKeyDown={e => { if (["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); trimWindow(lane.id, clip, edge, e.key === "ArrowLeft" ? -Q / 4 : Q / 4); } }} />)}
                 </div>;
               })}</div>;
               })}
@@ -796,9 +815,12 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         </label>
         <span>{c.length} · {(selectedWindow.end - selectedWindow.clip.start) / Q} {c.beats}</span>
       </> : <>{(["start", "length", "offset"] as const).map(field => <label key={`${selectedClip.id}:${field}:${selectedClip[field]}`} className="flex flex-col gap-1">{field === "offset" ? c.offset : c[field]} · {c.beats}
-        <input className={clipInput} type="number" step="0.25" min={field === "length" ? .25 : 0} defaultValue={selectedClip[field] / Q} onBlur={e => { const value = Number(e.target.value) * Q; if (value !== selectedClip[field]) attempt(() => updateClip(model, selectedLane.id, selectedClip.id, { [field]: value }, timings), c.edit); }} /></label>)}
+        <input className={clipInput} type="number" step="0.25" min={field === "length" ? .25 : 0} defaultValue={selectedClip[field] / Q} onBlur={e => { const value = Number(e.target.value) * Q; if (value !== selectedClip[field]) changeWindow(selectedLane.id, selectedClip.id, field, base => updateClip(base, selectedLane.id, selectedClip.id, { [field]: value }, timings)); }} /></label>)}
       <span className="self-center">{c.content}: {contentLength(selectedLane, selectedClip.children, timings[selectedLane.id]) / Q} {c.beats}</span>
-      <select className={clipInput} aria-label={c.loop} value={selectedClip.mode} onChange={e => attempt(() => updateClip(model, selectedLane.id, selectedClip.id, { mode: e.target.value as Clip["mode"] }, timings), c.edit)}><option value="once">{c.once}</option><option value="loop">{c.loop}</option></select>
+      <select className={clipInput} aria-label={c.loop} value={selectedClip.mode} onChange={e => {
+        const mode = e.target.value as Clip["mode"];
+        changeWindow(selectedLane.id, selectedClip.id, "mode", base => updateClip(base, selectedLane.id, selectedClip.id, {mode}, timings));
+      }}><option value="once">{c.once}</option><option value="loop">{c.loop}</option></select>
       <button className={clipButtonClass("edit")} onClick={() => attempt(() => fitClip(flushArrangementEditors().model, selectedLane.id, selectedClip.id, timings), c.fit)}>{c.fit}</button></>}
       <button className={clipButtonClass("remove")} onClick={() => clipAction(selectedLane, selectedClip, false)}>{c.remove}</button>
       {selectedLane.cycleTicks !== null && <span>{c.localLoop}: {selectedLane.cycleTicks / Q} {c.beats} <button className={clipButtonClass("edit")} onClick={() => attempt(() => convertLaneCycle(flushArrangementEditors().model, selectedLane.id, timings), c.convertCycle)}>{c.convertCycle}</button></span>}

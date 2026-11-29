@@ -1,3 +1,4 @@
+import { equalContent } from "../../lib/clipArranger/comparison";
 import { editCopy } from "../../lib/clipArranger/editCopy";
 import { ArrangeEditControls } from "./ArrangeEditControls";
 import { resolveArrangement, stageArrangement } from "../../store/arrangementEdits";
@@ -113,7 +114,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
     const editing = current ? drafts[current.key] : undefined;
     if (!auditioning || !current || !editing || editing.definition.kind !== "pattern" || current.last === editing) return;
     const previous = current.last;
-    if (JSON.stringify(previous.definition) === JSON.stringify(editing.definition)) return;
+    if (equalContent(previous.definition, editing.definition)) return;
     const snapshot = { ...editing, transposeEdits: previous.transposeEdits };
     const timer = setTimeout(() => {
       if (active.current !== current) return;
@@ -150,10 +151,10 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
   });
   const proposal = useMemo(() => {
     try {
-      if (session && session.basis !== authored.clipArrangement) return { model: session.model, error: editCopy(language).stale };
+      if (session && !equalContent(session.basis, authored.clipArrangement)) return { model: session.model, error: editCopy(language).stale };
       if (!session && !structure.draft?.cursor && !hasChangedClipDrafts(model, drafts)) return { model, error: "" };
       return { model: resolveArrangement({ model, drafts, structure: structure.draft, editor: key }).model, error: "" };
-    } catch (error) { return { model, error: String(error) }; }
+    } catch (error) { return { model, error: error instanceof Error ? error.message : String(error) }; }
   }, [model, drafts, structure.draft, key, session?.basis, sequencer]);
   const basis = authored.clipArrangement ?? model;
   const impact = useMemo(() => {

@@ -1,3 +1,4 @@
+import { equalContent } from "./comparison";
 import { sameArrangement, useArrangementEdits } from "./editSession";
 import type { AppStore } from "../../store/appStoreTypes";
 import { useStructureDraft } from './structureStore';
@@ -9,7 +10,7 @@ export function hasChangedClipDrafts(model: ClipArrangement | undefined, drafts:
   return !!model && Object.values(drafts).some(draft => {
     if (draft.provisionalDuplicate) return false;
     const original = model.lanes.find(l => l.id === draft.target.laneId)?.definitions.find(d => d.id === draft.definition.id);
-    return (draft.editIntent?.scope === "local" && !!draft.editIntent.variationNameEdited) || !!draft.transposeEdits?.length || !!draft.additions?.length || JSON.stringify(original) !== JSON.stringify(draft.definition);
+    return (draft.editIntent?.scope === "local" && !!draft.editIntent.variationNameEdited) || !!draft.transposeEdits?.length || !!draft.additions?.length || !equalContent(original, draft.definition);
   });
 }
 

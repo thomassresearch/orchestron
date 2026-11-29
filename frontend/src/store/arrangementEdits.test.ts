@@ -6,6 +6,7 @@ import { useArrangementEdits, workingArrangement } from "../lib/clipArranger/edi
 import { useStructureDraft } from "../lib/clipArranger/structureStore";
 import { arrangementTimings, migrateClipArrangement } from "../lib/clipArranger/migration";
 import { definitionAt, deleteClip, duplicateClip, updateClip } from "../lib/clipArranger/operations";
+import { transposeFingerprint, readTransposePlan } from "../lib/clipArranger/transposeEdits";
 import { QUARTER_TICKS as Q, type Clip, type OccurrenceTarget } from "../lib/clipArranger/model";
 
 const state = useAppStore.getState;
@@ -118,4 +119,29 @@ it("rejects a stale batch without altering the committed undo cursor or losing t
   expect(authored().end).toBe(28*Q);expect(history()).toBe(savedHistory);
   expect(useArrangementEdits.getState().session).toBe(pending);
   cancelArrangementEdits();expect(authored().end).toBe(28*Q);
+});
+
+it("preserves musical and transposition drafts when definition fields are reordered", () => {
+  const lane = working().lanes[0], location = target(lane.id, lane.clips[0]);
+  note(location, "all", 88);
+  const key = state().clipEditingKey!, draft = state().clipDrafts[key];
+  const plan = readTransposePlan(working(), location, "shared");
+  plan.base.chromaticSemitones = 3;
+  useAppStore.setState({clipDrafts:{[key]:{...draft, transposeEdits:[{
+    scope:"shared", plan, fingerprint:transposeFingerprint(working(), location)
+  }]}}});
+  const rebuilt = structuredClone(authored()), rebuiltLane = rebuilt.lanes[0];
+  const { id, ...properties } = rebuiltLane.definitions[0];
+  rebuiltLane.definitions[0] = {...properties, id};
+  const child = rebuiltLane.clips[0].children[0];
+  if (!("definitionId" in child)) throw Error("Expected pattern occurrence");
+  rebuiltLane.clips[0].children[0] = {definitionId:child.definitionId, id:child.id};
+  // Stage an independent window move alongside the rebuilt objects.
+  rebuiltLane.clips[0].start += Q;
+  stageArrangement(rebuilt);
+  const projected = preview();
+  saveArrangementEdits();
+  expect(authored()).toEqual(projected);
+  expect(definitionAt(authored().lanes[0], location)).toMatchObject({payload:{steps:expect.arrayContaining([expect.objectContaining({note:88})])}});
+  expect(readTransposePlan(authored(), location, "shared")).toEqual(plan);
 });

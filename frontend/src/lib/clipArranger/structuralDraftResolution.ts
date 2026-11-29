@@ -1,3 +1,4 @@
+import { equalContent } from "./comparison";
 import { contentLength, type ClipArrangement, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from './model';
 import { beginDraft, definitionAt } from './operations';
 import { draftKey } from './editorAdapter';
@@ -88,7 +89,7 @@ export function affectedDraftKeys(before: ClipArrangement, after: ClipArrangemen
       const oldClip = oldLane.clips.find(c => c.id === draft.target.clipId)!;
       const newClip = newLane.clips.find(c => c.id === draft.target.clipId);
       if (!newClip || newClip.mode !== oldClip.mode || newClip.offset !== oldClip.offset) return true;
-      return JSON.stringify(definitionAt(oldLane, draft.target)) !== JSON.stringify(definitionAt(newLane, draft.target));
+      return !equalContent(definitionAt(oldLane, draft.target), definitionAt(newLane, draft.target));
     } catch { return true; }
   }).map(([key]) => key);
 }

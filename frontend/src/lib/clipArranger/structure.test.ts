@@ -58,6 +58,27 @@ it('keeps fractional loop phases with rational rounding and rejects stale drafts
  const changed=structuredClone(m);changed.lanes[0].clips[0].children.push({id:'external-rest',restTicks:20160});
  expect(()=>prepareStructure(changed,d,'all',{})).toThrow('track changed');
 });
+it('adopts a linked pattern in a new clip across unrelated changes on the same lane', () => {
+  const model = fixture(), lane = model.lanes[0];
+  lane.clips.push({id:'new', name:'Clip', start:8*20160, length:4*20160, offset:0, mode:'once', children:[{id:'silence', restTicks:4*20160}]});
+  const adopted = lane.definitions[0];
+  const draft = applyStructure(beginStructure(model, lane.id, 'new', 0), {
+    kind:'insert', target:{path:[], index:0, ticks:0}, definition:adopted, variation:false
+  });
+  const current = structuredClone(model), updated = current.lanes[0];
+  // A round trip can construct the same definition in a different field order.
+  const {id, ...fields} = updated.definitions[0];
+  updated.definitions[0] = {...fields, id};
+  updated.definitions[1].name = 'Another pattern';
+  updated.clips[0].name = 'Another window';
+  const result = prepareStructure(current, draft, 'local', {}).model.lanes[0];
+  expect(result.definitions).toEqual(updated.definitions);
+  expect(result.clips[0]).toEqual(updated.clips[0]);
+  expect(result.clips[1].children).toEqual([{id:expect.any(String), definitionId:adopted.id}]);
+  updated.definitions[0].revision++;
+  expect(() => prepareStructure(current, draft, 'local', {})).toThrow('track changed');
+});
+
 it('reorders a selected range, leaves explicit rests and ignores equivalent drops',()=>{
  const m=fixture();m.lanes[0].clips[0].children.push({id:'rest',restTicks:20160},{id:'b-use',definitionId:'b'});
  const base=beginStructure(m,'lane','clip',0);
@@ -103,8 +124,13 @@ it('allows identical edits to separate occurrences when saving all',()=>{
  for(const id of ['g1','g2'])d=applyStructure(d,{kind:'insert',target:{path:[id],index:1},definition:l.definitions[1],variation:false});
  expect(()=>prepareStructure(m,d,'all',{})).not.toThrow();
 });
-it('removes every unchanged linked use of an emptied group in the same clip',()=>{
- const m=fixture(),l=m.lanes[0];l.definitions.push({id:'g',kind:'group',name:'G',revision:0,children:[{id:'ga',definitionId:'a'}]});l.clips[0].children=[{id:'g1',definitionId:'g'},{id:'g2',definitionId:'g'},{id:'b-root',definitionId:'b'}];
+it('removes every unchanged linked use of an emptied group including transposed repetitions',()=>{
+ const m=fixture(),l=m.lanes[0];
+ m.version=4;
+ l.definitions.push({id:'g',kind:'group',name:'G',revision:0,children:[{
+   id:'ga',definitionId:'a',repeatIndex:2,transpose:{base:{chromaticSemitones:3,diatonicSteps:0},repetitions:[]}
+ }]});
+ l.clips[0].children=[{id:'g1',definitionId:'g'},{id:'g2',definitionId:'g'},{id:'b-root',definitionId:'b'}];
  const d=applyStructure(beginStructure(m,'lane','clip',0),{kind:'remove',parent:['g1'],ids:['ga']});
  const all=prepareStructure(m,d,'all',{}).model;
  expect(all.lanes[0].clips[0].children).toEqual([expect.objectContaining({definitionId:'b'})]);

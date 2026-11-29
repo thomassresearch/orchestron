@@ -42,6 +42,10 @@ When a clip looks narrow at your current zoom, the hand cursor covers the whole 
 
 The clip window and content duration are independent. **Once** plays the content from its source offset and leaves silence after its end. **Loop** repeats content within the window. Trimming preserves the original notes and content; **Fit clip to content** explicitly changes the window. A local edit of one generated repeat splits its original window into before, edited and after parts.
 
+To repeat a phrase across the rest of its window, delete its trailing rest, choose **Loop** in the clip Inspector, then **Save**. Before saving, one **Undo** restores the previous playback mode and a second restores the rest.
+
+![The remaining four-beat drum pattern repeats twice in the selected eight-beat clip, with Loop selected in the Inspector and Save active](../../screenshots/arranger-delete-rest-loop.png)
+
 ![Expanded clip hierarchy and contextual supergroup editor](../../screenshots/clip-arranger-nested.png)
 
 Open **Content** for the selected clip to adopt existing definitions, create a new pattern, add a rest, reorder children, or select adjacent children for Group/Supergroup. Grouping retains reusable definitions. Ungroup opens one level. Removing an occurrence retains its definition. Groups and supergroups have their own contextual child editor.

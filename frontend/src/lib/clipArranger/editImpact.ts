@@ -1,11 +1,11 @@
+import { equalContent } from "./comparison";
 import { definitionRelationships } from "./relationships";
 import type { Clip, ClipArrangement, ClipLane, LaneTiming, OccurrenceTarget } from "./model";
 import { definitionMap, type ContentItem } from "./model";
 
 export type ClipChange = { kind: "added" | "deleted" | "moved" | "edited"; clip: Clip; before?: Clip; linked: boolean };
 export type LaneChanges = { clips: Map<string, ClipChange>; definitions: Set<string>; reordered: boolean };
-const omitRevision = (key: string, value: unknown) => key === "revision" ? undefined : value;
-const equal = (a: unknown, b: unknown) => a === b || JSON.stringify(a, omitRevision) === JSON.stringify(b, omitRevision);
+const equal = (a: unknown, b: unknown) => equalContent(a, b, true);
 
 function changedDefinitions(before: ClipLane, after: ClipLane) {
   const old = definitionMap(before), changed = new Set<string>();

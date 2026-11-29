@@ -1,3 +1,4 @@
+import { equalContent } from "./comparison";
 import { create } from 'zustand';
 import { newClipId, type ClipArrangement, type LaneTiming, type DefinitionDraft, type PatternDefinition } from './model';
 import { applyStructure, duplicatePattern, prepareStructure, type StructureDraft } from './structure';
@@ -8,7 +9,7 @@ export const useStructureDraft = create<{draft:StructureDraft|null}>(()=>({draft
 export function editDuplicatePattern(editor: DefinitionDraft, pattern: PatternDefinition) {
   const draft = useStructureDraft.getState().draft;
   const current = duplicatePattern(draft, editor.target);
-  if (!draft || !current || JSON.stringify(current) === JSON.stringify(pattern)) return;
+  if (!draft || !current || equalContent(current, pattern)) return;
   const path = editor.target.path;
   const previous = draft.commands[draft.cursor - 1];
   // Keep a continuous series of note edits in one draft undo step.
@@ -46,7 +47,7 @@ export function reviewStructureDraft(model: ClipArrangement, draft: StructureDra
   try {
     review = { result: prepareStructure(model, draft, draft.editIntent.scope, timings), error: '' };
   } catch (error) {
-    review = { result: null, error: String(error) };
+    review = { result: null, error: error instanceof Error ? error.message : String(error) };
   }
   reviews.set(draft, { model, timingKey, review });
   return review;

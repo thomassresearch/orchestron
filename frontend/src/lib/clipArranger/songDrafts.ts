@@ -1,3 +1,4 @@
+import { contentFingerprint, equalContent } from "./comparison";
 import type { SequencerState } from "../../types";
 import { draftKey } from "./editorAdapter";
 import { arrangementTimings } from "./migration";
@@ -34,8 +35,8 @@ export function songPatternEdits(state: SequencerState, drafts: Record<string, D
       continue;
     }
     if (saved.kind !== "pattern" || saved.id !== pattern.id || saved.revision !== draft.baseRevision) continue;
-    if (pattern.presetId === saved.presetId && JSON.stringify(pattern.payload) === JSON.stringify(saved.payload)) continue;
-    if (draft.baseFingerprint && draft.baseFingerprint !== JSON.stringify(saved)) continue;
+    if (pattern.presetId === saved.presetId && equalContent(pattern.payload, saved.payload)) continue;
+    if (draft.baseFingerprint && draft.baseFingerprint !== contentFingerprint(saved)) continue;
     const timing = arrangementTimings(state)[lane.id];
     const relationship = draft.editIntent.explicit ? undefined : definitionRelationships(lane, timing).get(pattern.id);
     const scope = effectiveScope(draft.editIntent, relationship);
