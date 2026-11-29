@@ -170,3 +170,33 @@ def test_legacy_duplicate_labels_are_repaired_without_losing_branches(tmp_path):
         imported = reopened.post("/api/bundles/import/project?folder=", content=output.getvalue()).json()
         labels = [r["label"] for r in reopened.get(f"/api/performances/{imported['id']}/versions").json()]
         assert labels == ["Solo", "SOLO (3)", "Solo (2)"]
+
+
+def test_delete_updates_folder_and_reparents_children(tmp_path):
+    import json
+    import sqlite3
+    from contextlib import closing
+    from backend.app.storage.project_folders import FOLDER_DB
+
+    with _client(tmp_path) as client:
+        client.post("/api/performances/folders", json={"folder": "Stage"})
+        container = client.app.state.container
+        def save(label, project=None, parent=None):
+            return versions.create_version(container, VersionCreateRequest(
+                name="Song", config={}, label=label, folder="Stage", performance_id=project, parent_id=parent))
+        root = save("Root")
+        owner = root.performance_id
+        middle = save("Middle", owner, root.id)
+        last = save("Last", owner, middle.id)
+        config = {"versionBase": {"performanceId": owner, "id": middle.id}, "tempo": 135}
+        assert client.put(f"/api/performances/{owner}", json={"config": config}).status_code == 200
+        versions.delete_version(container, owner, middle.id, "reroot", [last.id])
+        assert client.get(f"/api/performances/{owner}").json()["config"]["versionBase"]["id"] == root.id
+        with closing(sqlite3.connect(tmp_path / "projects" / "Stage" / FOLDER_DB)) as disk:
+            assert dict(disk.execute("SELECT id,parent_id FROM performance_versions")) == {root.id: None, last.id: root.id}
+            versions.delete_version(container, owner, root.id, "subtree", [last.id])
+            assert disk.execute("SELECT count(*) FROM performance_versions").fetchone() == (0,)
+            stored = disk.execute("SELECT config_json FROM performances WHERE id=?", (owner,)).fetchone()[0]
+            config = json.loads(stored)
+            assert "versionBase" not in config
+            assert config["tempo"] == 135

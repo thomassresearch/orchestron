@@ -5,7 +5,7 @@ from hashlib import sha256
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import HTTPException
-from sqlalchemy import select, text
+from sqlalchemy import bindparam, select, text
 from sqlalchemy.orm import load_only
 
 from backend.app.core.container import AppContainer
@@ -13,7 +13,7 @@ from backend.app.models.performance import PerformanceResponse, VersionCreateReq
 from backend.app.models.version_label import version_label_key
 from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload
 from backend.app.services.persisted_json_limits import dump_compact_json
-from backend.app.storage.project_folders import store_project
+from backend.app.storage.project_folders import attach_folder, store_project
 from backend.app.storage.db import PatchRecord, PerformanceRecord, PerformanceVersionRecord, utcnow
 from backend.app.storage.repositories.contracts import ensure_utc
 
@@ -82,6 +82,54 @@ def rename_version(container: AppContainer, project_id: str, version_id: str, re
         return _summary(row)
 
 
+def delete_version(container: AppContainer, project_id: str, version_id: str, mode: str, expected_descendants: list[str]):
+    version = PerformanceVersionRecord
+    with container.database.session() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        rows = db.execute(select(version.id, version.parent_id).where(version.performance_id == project_id)
+                          .order_by(version.created_at, version.id)).all()
+        parents = dict(rows)
+        if version_id not in parents:
+            raise HTTPException(404, "Version not found")
+        children = {}
+        for child, parent in rows:
+            children.setdefault(parent, []).append(child)
+        pending = list(children.get(version_id, []))
+        descendants = set()
+        while pending:
+            child = pending.pop()
+            descendants.add(child)
+            pending.extend(children.get(child, []))
+        if descendants != set(expected_descendants):
+            raise HTTPException(409, "Version history changed. Review the branches and try again.")
+        removed = descendants | {version_id} if mode == "subtree" else {version_id}
+        parent = parents[version_id]
+        project = db.get(PerformanceRecord, project_id)
+        tables = ["main"]
+        if project.folder:
+            tables.append(attach_folder(db, project.folder))
+        ids = sorted(removed)
+        for schema in tables:
+            table = f"{schema}.performance_versions"
+            if mode == "reroot":
+                db.execute(text(f"UPDATE {table} SET parent_id=:parent WHERE performance_id=:project AND parent_id=:id"),
+                           {"parent": parent, "project": project_id, "id": version_id})
+            # Batch ids to stay below SQLite's parameter limit on large trees.
+            for offset in range(0, len(ids), 500):
+                db.execute(text(f"DELETE FROM {table} WHERE performance_id=:project AND id IN :ids")
+                           .bindparams(bindparam("ids", expanding=True)), {"project": project_id, "ids": ids[offset:offset + 500]})
+        config = json.loads(project.config_json)
+        base = config.get("versionBase")
+        if isinstance(base, dict) and isinstance(base.get("id"), str) and base["id"] in removed:
+            if parent:
+                config["versionBase"] = {"performanceId": project_id, "id": parent}
+            else:
+                config.pop("versionBase")
+            project.config_json = dump_compact_json(config)
+            store_project(db, project_id, project.folder, previous=project.folder)
+        return {"removed": ids, "parent": parent}
+
+
 def create_version(container: AppContainer, request: VersionCreateRequest) -> VersionSummary:
     project_id = request.performance_id or str(uuid4())
     service = container.performance_service
@@ -104,7 +152,7 @@ def create_version(container: AppContainer, request: VersionCreateRequest) -> Ve
             parent_id = db.scalar(
                 select(PerformanceVersionRecord.id).where(
                     PerformanceVersionRecord.performance_id == project_id, PerformanceVersionRecord.parent_id.is_(None)
-                )
+                ).order_by(PerformanceVersionRecord.created_at, PerformanceVersionRecord.id)
             )
 
         instruments = config.get("instruments", [])

@@ -58,8 +58,8 @@ class ProjectManifest(BaseModel):
         for version in self.versions:
             children.setdefault(version.parent_id, []).append(version.id)
         roots = children.get(None, [])
-        if len(roots) != 1 or len({v.id for v in self.versions}) != len(self.versions):
-            raise ValueError("Project history requires unique version IDs and one root.")
+        if not roots or len({v.id for v in self.versions}) != len(self.versions):
+            raise ValueError("Project history requires unique version IDs and at least one root.")
         pending = roots.copy()
         visited = 0
         while pending:
@@ -135,8 +135,12 @@ def write_archive(container, project_id, output):
         config = json.loads(working.config_json)
         _complete_working_rack(db, config)
         base = config.get("versionBase")
-        if isinstance(base, dict) and base.get("performanceId") != project_id:
-            config.pop("versionBase")  # Older clones can carry an inactive link to the source project.
+        if isinstance(base, dict) and (
+            base.get("performanceId") != project_id or not isinstance(base.get("id"), str)
+            or not db.scalar(select(PerformanceVersionRecord.id).where(
+                PerformanceVersionRecord.performance_id == project_id, PerformanceVersionRecord.id == base["id"]))
+        ):
+            config.pop("versionBase")  # A clone or an older editor may point at a missing checkpoint.
         container.performance_service._validate_config(config)
         write_json(WORKING, config)
         assets = asset_names(config)

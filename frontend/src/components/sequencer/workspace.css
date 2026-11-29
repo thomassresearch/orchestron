@@ -526,3 +526,5 @@
   .project-folders { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .folder-destination { grid-column: 1 / -1; }
 }
+
+.version-delete-confirm { display: flex; flex: 1 0 100%; align-items: center; flex-wrap: wrap; gap: .45rem; padding: .4rem; border: 1px solid #84635d; border-radius: .3rem; }

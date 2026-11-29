@@ -1,3 +1,4 @@
+import { VersionDelete } from "./VersionDelete";
 import { useEffect, useState } from "react";
 import { VersionLabelEditor } from "./VersionLabelEditor";
 import { sanitizePerformanceFileBaseName } from "../../appOrchestration";
@@ -53,7 +54,14 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
     let active = true;
     if (projectId) {
       api.listVersions(projectId).then(rows => {
-        if (active) { setVersions(rows); setError(""); }
+        if (!active) return;
+        setVersions(rows);
+        setError("");
+        // Another editor may have removed the branch base stored in workspace recovery.
+        const state = useAppStore.getState();
+        if (current && state.currentVersionId === current && state.currentPerformanceId === projectId && !rows.some(v => v.id === current)) {
+          useAppStore.setState({ currentVersionId: null });
+        }
       }, cause => { if (active) setError(String(cause)); });
     }
     return () => { active = false; };
@@ -85,6 +93,7 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
         {v.id === parent && <span className="version-base">{text.base}</span>}
         <time dateTime={v.created_at}>{dateFormat.format(new Date(v.created_at))}</time>
         <button type="button" disabled={busy || running} aria-label={`${text.load} · ${v.label}`} onClick={() => load(v.id)}>{text.load}</button>
+        <VersionDelete version={v} language={language} disabled={busy} byParent={byParent} refresh={() => setAttempt(i => i + 1)} />
       </div>
       {branches(v.id)}
     </li>)}</ul>;

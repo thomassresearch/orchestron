@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi.responses import JSONResponse
 
 from fastapi import APIRouter, Depends, Response, HTTPException
@@ -144,3 +146,9 @@ def rename_version(performance_id: str, version_id: str, request: VersionRenameR
 def load_version(performance_id: str, version_id: str, container: AppContainer = Depends(get_container)):
     return Response(performance_versions.load_version(container, performance_id, version_id).model_dump_json(by_alias=True),
                     media_type="application/json")
+
+
+@router.delete("/{performance_id}/versions/{version_id}")
+def delete_version(performance_id: str, version_id: str, mode: Literal["reroot", "subtree"],
+                   expected_descendants: list[str], container: AppContainer = Depends(get_container)):
+    return performance_versions.delete_version(container, performance_id, version_id, mode, expected_descendants)

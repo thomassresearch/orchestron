@@ -197,6 +197,10 @@ export const api = {
   getPatch: (patchId: string) => request<Patch>(`/patches/${patchId}`),
   getPerformance: (performanceId: string) => request<Performance>(`/performances/${performanceId}`),
   listVersions: (id: string) => request<PerformanceVersion[]>(`/performances/${id}/versions`),
+  deleteVersion: (projectId: string, versionId: string, mode: "reroot" | "subtree", descendants: string[]) =>
+    request<{ removed: string[]; parent: string | null }>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}?mode=${mode}`, {
+      method: "DELETE", body: JSON.stringify(descendants)
+    }),
   renameVersion: (projectId: string, versionId: string, label: string) =>
     request<PerformanceVersion>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}`, {
       method: "PATCH", body: JSON.stringify({ label })

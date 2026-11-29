@@ -32,6 +32,10 @@ Each checkpoint keeps the song, rack, mix, instrument definitions and referenced
 
 ![Renaming a version of Evening variations in its two-branch history](../../screenshots/perform-project-actions.png)
 
+Click the trash button beside **Load** to delete a checkpoint. For a version with descendants, **Delete and keep branches** moves its immediate children to its parent. If you remove a top-level version, each child becomes a top-level version. **Delete with all descendants** permanently removes the selected version and every version below it. The confirmation shows how many descendants are affected. Your working arrangement stays available even if you delete every checkpoint.
+
+![Choosing whether to keep both branches of Original take](../../screenshots/perform-delete-version.png)
+
 ## Chapter Contents
 
 <!-- manual-contents:start -->

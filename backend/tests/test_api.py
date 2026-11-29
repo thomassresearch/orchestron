@@ -12076,3 +12076,37 @@ def test_rename_checkpoint_sanitizes_and_enforces_names_across_the_whole_project
         archive = client.get(f"/api/bundles/export/project/{project}").content
         restored = client.post("/api/bundles/import/project?folder=", content=archive).json()
         assert [v["label"] for v in client.get(f"/api/performances/{restored['id']}/versions").json()] == ["Original", "CAFÉ MIX"]
+
+
+def test_delete_version_preserves_branches_or_removes_subtree(tmp_path):
+    with _client(tmp_path) as client:
+        data = {"name": "Set", "config": {"tempo": 130}}
+        save = "/api/performances/versions"
+        root = client.post(save, json={**data, "label": "First"}).json()
+        owner = root["performance_id"]
+        data["performance_id"] = owner
+        history = f"/api/performances/{owner}/versions"
+
+        def branch(label, parent):
+            return client.post(save, json={**data, "label": label, "parent_id": parent}).json()["id"]
+
+        def remove(node, mode, children):
+            return client.request("DELETE", f"{history}/{node}?mode={mode}", json=children)
+
+        left = branch("Left", root["id"])
+        right = branch("Right", root["id"])
+        leaf = branch("Leaf", left)
+        assert remove(root["id"], "subtree", [left, right]).status_code == 409
+        assert remove(root["id"], "reroot", [left, right, leaf]).status_code == 200
+        tree = {v["id"]: v["parent_id"] for v in client.get(history).json()}
+        assert tree == {left: None, right: None, leaf: left}
+        working = client.get(f"/api/performances/{owner}").json()["config"]
+        assert working["tempo"] == 130 and "versionBase" not in working
+        archive = client.get(f"/api/bundles/export/project/{owner}").content
+        restored = client.post("/api/bundles/import/project?folder=", content=archive)
+        assert restored.status_code == 201, restored.text
+        assert remove(left, "subtree", [leaf]).json()["removed"] == sorted([left, leaf])
+        assert remove(left, "subtree", []).status_code == 404
+        assert remove(right, "reroot", []).status_code == 200
+        assert client.get(history).json() == []
+        assert branch("Restart", None)
