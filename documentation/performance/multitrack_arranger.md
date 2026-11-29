@@ -26,6 +26,14 @@ The top-right **?** opens help specifically for this clip workflow in the select
 
 Click or right-click a clip header to select its whole window. The continuous outer outline shows the target. Right-click anywhere inside the window and choose **Duplicate clip** or **Delete clip**. The copy takes the first later gap on the same track that fits its length, extending Song end when needed. Its crop, loop settings and transposition travel with it, and its patterns stay linked. Deleting a window leaves a gap and preserves trailing silence.
 
+To select whole clips across tracks, drag from empty track space in any direction. Every clip the rectangle touches gets a cyan outline. Release the mouse to keep the selection, or press Escape while dragging to cancel.
+
+- Drag any selected clip header left or right to move the clips together. Each clip keeps its track and its spacing from the others.
+- Drag the left or right outer edge of a selected clip to resize the same edge on every selected clip by the same number of beats. Zoom in if the handles are hidden. If an edit would overlap clips on a track or produce an invalid length or source offset, the whole selection stays in place.
+- Press **Delete** or **Backspace**, or right-click a selected clip and choose **Delete selected clips**. The clips leave gaps on their tracks. One **Undo** reverses the whole gesture.
+
+![Six clips on three tracks outlined as the selection rectangle crosses them](../../screenshots/arranger-rectangle-selection.png)
+
 To **merge clips**, click the first clip header, then Shift-click the last header on the same track. Every clip between the two is selected, in either direction. Right-click any selected header and choose **Merge clips**. The merged window takes the first clip’s name and spans the entire selection. Gaps become rests. Patterns keep their links, and cropped or looping passages keep their source timing and transposition.
 
 ![Three clip headers selected on the Warm Lead track, with Merge clips open](../../screenshots/arranger-merge-clips.png)

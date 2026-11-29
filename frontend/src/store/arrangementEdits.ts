@@ -163,7 +163,9 @@ export function flushArrangementEditors() {
   return resolved;
 }
 /** Resolve pending editors and the window operation as one reversible gesture. */
-export function stageClipWindowEdit(action: (model: ClipArrangement) => { model: ClipArrangement; selected: string }) {
+export function stageClipWindowEdit(action: (model: ClipArrangement) => { model: ClipArrangement; selected?: undefined }): void;
+export function stageClipWindowEdit(action: (model: ClipArrangement) => { model: ClipArrangement; selected: string }): string;
+export function stageClipWindowEdit(action: (model: ClipArrangement) => { model: ClipArrangement; selected?: string }) {
   const state = useAppStore.getState(), current = frame(state);
   assertCurrentBasis(state);
   const resolved = resolveArrangement(current, state);

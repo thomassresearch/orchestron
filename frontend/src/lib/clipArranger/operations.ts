@@ -68,6 +68,61 @@ export function trimClip(model: ClipArrangement, laneId: string, clipId: string,
     start: at, length: clip.start + clip.length - at, offset: clip.offset + at - clip.start
   }, timings);
 }
+export type WindowGesture = "move" | "left" | "right" | "delete";
+
+/** Local edits can split a selected loop while pending editors are being resolved. */
+export function resolvedWindowIds(before: ClipArrangement, after: ClipArrangement, ids: Set<string>, mode: "delete" | "left") {
+  if (before === after) return ids;
+  const resolved = new Set<string>();
+  for (const lane of before.lanes) {
+    const selected = clipWindows(lane).filter(w => ids.has(w.clip.id));
+    if (!selected.length) continue;
+    const next = clipWindows(laneFor(after, lane.id));
+    const existing = new Set(lane.clips.map(c => c.id));
+    for (const window of selected) {
+      const parts = new Set(window.parts.map(p => p.id));
+      const split = next.filter(w => parts.has(w.clip.id) || !existing.has(w.clip.id) &&
+        w.clip.start >= window.clip.start && w.clip.start < window.end);
+      // A left trim belongs to the first resulting window. Delete covers the full original selection.
+      for (const w of mode === "left" ? split.slice(0, 1) : split) resolved.add(w.clip.id);
+    }
+  }
+  return resolved;
+}
+
+/** Edit the final layout once so selected neighbors can move through one another's old positions. */
+export function editClipWindows(model: ClipArrangement, ids: ReadonlySet<string>, mode: WindowGesture, delta: number, timings: LaneTiming = {}): ClipArrangement {
+  const next = clone(model);
+  let matched = 0;
+  for (const lane of next.lanes) {
+    const removed = new Set<string>();
+    for (const {clip, parts} of clipWindows(lane)) {
+      if (!ids.has(clip.id)) continue;
+      matched++;
+      const last = parts[parts.length - 1];
+      switch (mode) {
+        case "move":
+          for (const part of parts) part.start += delta;
+          break;
+        case "left":
+          clip.start += delta;
+          clip.offset += delta;
+          clip.length -= delta;
+          break;
+        case "right":
+          last.length += delta;
+          break;
+        case "delete":
+          for (const part of parts) removed.add(part.id);
+          continue;
+      }
+      next.end = Math.max(next.end, last.start + last.length);
+    }
+    if (removed.size) lane.clips = lane.clips.filter(part => !removed.has(part.id));
+  }
+  if (!matched || matched !== ids.size) throw new ClipError("missing", "The selected clips have changed.");
+  return finish(next, timings);
+}
 export function fitClip(model: ClipArrangement, laneId: string, clipId: string, timings: LaneTiming = {}): ClipArrangement {
   const lane = laneFor(model, laneId), clip = clipFor(lane, clipId);
   const remaining = contentLength(lane, clip.children, timings[laneId]) - clip.offset;

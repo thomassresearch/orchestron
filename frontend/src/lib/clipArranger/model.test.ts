@@ -3,7 +3,7 @@ import { runtimeSchedule } from "./runtime";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SEQUENCER_TIMING_CONFIG, SEQUENCER_BEAT_RATE_OPTIONS } from "../sequencer";
 import { defaultSequencerState } from "../../store/appStoreModel";
-import { beginDraft, duplicateClip, copyClipRange, pasteClipRange, convertLaneCycle, deleteClip, editTime, emptyClipHistory, fitClip, recordClipEdit, replayClipEdit, saveDraft, trimClip, updateClip } from "./operations";
+import { beginDraft, editClipWindows, resolvedWindowIds, duplicateClip, copyClipRange, pasteClipRange, convertLaneCycle, deleteClip, editTime, emptyClipHistory, fitClip, recordClipEdit, replayClipEdit, saveDraft, trimClip, updateClip } from "./operations";
 import { migrateClipArrangement } from "./migration";
 import { QUARTER_TICKS as Q, CLIP_LIMITS, clipWindows, contentLength, localBeatTicks, resolveClip, validateArrangement, type ClipArrangement, type PatternDefinition } from "./model";
 
@@ -21,6 +21,53 @@ const ids = () => { let n = 0; return () => `new-${n++}`; };
 const target = { laneId: "lane", clipId: "c", path: ["cs", "sg", "gp2"], pass: 1 };
 
 describe("fixed clip windows", () => {
+  it("checks collisions after moving the entire selection and rejects a blocked lane atomically", () => {
+    const model = fixture();
+    const other = { ...model.lanes[0].clips[0], id: "other", children: [{ id: "silence", restTicks: Q }] };
+    model.lanes.push({ id: "second", source: "score", cycleTicks: 44 * Q, definitions: [], clips: [other] });
+    const selected = new Set(["c", "c2", "other"]);
+    // The first clip ends inside the second clip's original window.
+    const moved = editClipWindows(model, selected, "move", 8 * Q);
+    expect(moved.lanes.flatMap(l => l.clips.map(c => c.start / Q))).toEqual([8, 32, 8]);
+    expect(moved.revision).toBe(model.revision + 1);
+    expect(() => editClipWindows(model, selected, "move", 25 * Q)).toThrow(/boundary/);
+    expect(() => editClipWindows(model, selected, "right", 5 * Q)).toThrow(/overlap/);
+    expect(model.lanes.flatMap(l => l.clips.map(c => c.start / Q))).toEqual([0, 24, 0]);
+  });
+
+  it("includes every slice of a pending loop variation when deleting its selected window", () => {
+    const model = fixture();
+    const draft = beginDraft(model, target);
+    draft.definition.name = "Variation";
+    const resolved = saveDraft(model, draft, "local", {}, ids());
+    const selected = new Set(["c"]);
+    const parts = resolvedWindowIds(model, resolved, selected, "delete");
+    expect(parts.size).toBe(3);
+    expect(editClipWindows(resolved, parts, "delete", 0).lanes[0].clips.map(c => c.id)).toEqual(["c2"]);
+    const left = resolvedWindowIds(model, resolved, selected, "left");
+    expect([...left]).toEqual([clipWindows(resolved.lanes[0])[0].clip.id]);
+  });
+
+  it("moves joined parts together, trims only their outer borders, and deletes the whole window", () => {
+    const model = mergeClips(fixture(), "lane", ["c", "c2"]).model;
+    const ids = new Set(["c"]);
+    const parts = clipWindows(model.lanes[0])[0].parts;
+    expect(parts.length).toBeGreaterThan(1);
+    const moved = editClipWindows(model, ids, "move", 10 * Q);
+    expect(moved.end).toBe(42 * Q);
+    expect(clipWindows(moved.lanes[0])[0].parts.map(c => c.start)).toEqual(parts.map(c => c.start + 10 * Q));
+    const trimmed = editClipWindows(moved, ids, "left", -Q);
+    const grown = editClipWindows(trimmed, ids, "right", 2 * Q);
+    const window = clipWindows(grown.lanes[0])[0];
+    expect(window.clip).toMatchObject({ start: 9 * Q, offset: Q });
+    expect(window.end).toBe(44 * Q);
+    expect(window.parts.slice(1, -1)).toEqual(clipWindows(moved.lanes[0])[0].parts.slice(1, -1));
+    const removed = editClipWindows(grown, ids, "delete", 0);
+    expect(removed.lanes[0].clips).toEqual([]);
+    expect(removed.lanes[0].definitions).toEqual(model.lanes[0].definitions);
+    expect(removed.end).toBe(grown.end);
+  });
+
   it("uses exact integer timing for every supported ratio and meter", () => {
     for (const rate of SEQUENCER_BEAT_RATE_OPTIONS) for (const meter of [4, 8] as const) {
       const ticks = localBeatTicks({ ...DEFAULT_SEQUENCER_TIMING_CONFIG, meterDenominator: meter, beatRateNumerator: rate.numerator, beatRateDenominator: rate.denominator });

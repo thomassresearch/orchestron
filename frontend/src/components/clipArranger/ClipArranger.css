@@ -25,3 +25,4 @@
 .arranger-compound-header { position: absolute; inset: 0 0 auto; z-index: 12; height: 1rem; width: 100%; overflow: hidden; padding-inline: .5rem; text-align: left; background: #1e293b; color: #e2e8f0; font-size: 10px; font-weight: 600; touch-action: none; cursor: grab; }
 .arranger-compound > [data-window-part] { top: 0; border: none; border-radius: 0; }
 [data-window-part] > button[aria-hidden=true] { visibility: hidden; }
+.arranger-marquee { position: absolute; z-index: 18; pointer-events: none; border: 1px solid #67e8f9; background: rgb(34 211 238 / .16); }

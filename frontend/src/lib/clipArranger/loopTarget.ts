@@ -5,7 +5,7 @@ import { arrangementTimings } from "./migration";
 import { resolveContent } from "./model";
 import type { StructureFocus, StructureSelection } from "./structure";
 
-export type ClipSelection = { laneId: string; clipId?: string; anchor?: string };
+export type ClipSelection = { laneId: string; clipId?: string; anchor?: string; windowIds?: string[] };
 
 export function clipLoopTarget(sequencer: SequencerState, selected?: ClipSelection | null,
   focus?: StructureFocus | null, selection?: StructureSelection | null) {
@@ -18,6 +18,11 @@ export function clipLoopTarget(sequencer: SequencerState, selected?: ClipSelecti
     ({ label, range: { startStep: start / ticksPerStep, endStep: end / ticksPerStep } });
   if (!lane || !clip) return range("loopSong", 0, model.end);
 
+  if (selected?.windowIds?.length) {
+    const ids = new Set(selected.windowIds);
+    const windows = model.lanes.flatMap(l => clipWindows(l).filter(w => ids.has(w.clip.id)));
+    if (windows.length > 1) return range("loopClips", Math.min(...windows.map(w => w.clip.start)), Math.max(...windows.map(w => w.end)));
+  }
   if (selection && focus?.laneId === lane.id && focus.clipId === clip.id) {
     // Resolve the saved music once, even for a range spanning thousands of repetitions.
     const leaves = resolveContent(lane, clip.children, arrangementTimings(sequencer)[lane.id]);
