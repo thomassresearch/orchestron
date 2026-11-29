@@ -1,11 +1,11 @@
-import { clipWindows } from "./model";
+import { clipWindows, windowRange } from "./model";
 import type { SequencerState } from "../../types";
 import { sequencerTransportSubunitsPerStep } from "../sequencer";
 import { arrangementTimings } from "./migration";
 import { resolveContent } from "./model";
 import type { StructureFocus, StructureSelection } from "./structure";
 
-export type ClipSelection = { laneId: string; clipId?: string };
+export type ClipSelection = { laneId: string; clipId?: string; anchor?: string };
 
 export function clipLoopTarget(sequencer: SequencerState, selected?: ClipSelection | null,
   focus?: StructureFocus | null, selection?: StructureSelection | null) {
@@ -14,7 +14,7 @@ export function clipLoopTarget(sequencer: SequencerState, selected?: ClipSelecti
   const lane = model.lanes.find(l => l.id === selected?.laneId);
   const clip = lane?.clips.find(c => c.id === selected?.clipId);
   const ticksPerStep = sequencerTransportSubunitsPerStep();
-  const range = (label: "loopSong" | "loopClip" | "loopPatterns", start: number, end: number) =>
+  const range = (label: "loopSong" | "loopClips" | "loopClip" | "loopPatterns", start: number, end: number) =>
     ({ label, range: { startStep: start / ticksPerStep, endStep: end / ticksPerStep } });
   if (!lane || !clip) return range("loopSong", 0, model.end);
 
@@ -37,6 +37,13 @@ export function clipLoopTarget(sequencer: SequencerState, selected?: ClipSelecti
       if (end > start) return range("loopPatterns", start, end);
     }
   }
-  const window = clipWindows(lane).find(w => w.parts.some(part => part.id === clip.id))!;
+  const windows = clipWindows(lane);
+  const window = windows.find(w => w.parts.some(part => part.id === clip.id))!;
+  if (selected?.anchor) {
+    const selectedWindows = windowRange(windows, selected.anchor, window.clip.id);
+    if (selectedWindows.length > 1) {
+      return range("loopClips", selectedWindows[0].clip.start, selectedWindows[selectedWindows.length - 1].end);
+    }
+  }
   return range("loopClip", window.clip.start, window.end);
 }

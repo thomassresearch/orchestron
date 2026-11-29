@@ -20,7 +20,7 @@ Under **History**, enter a **Version name** and choose **Save Version** to keep 
 
 ### Repeat a passage
 
-In Arrange, select a clip or a range of patterns inside it, then turn on **Loop** to repeat that passage across all tracks. To repeat the whole song, click empty timeline space to clear the selection first. Click **Loop** again to turn it off. In older pad-based arrangements, **Loop** toggles whole-song repetition. Drag across the arranger’s loop ruler to repeat a shorter range.`
+In Arrange, select a clip or a range of patterns inside it, then turn on **Loop** to repeat that passage across all tracks. To repeat several clips, click the first clip header and Shift-click the last. The loop includes the gaps between them. To repeat the whole song, click empty timeline space to clear the selection first. Click **Loop** again to turn it off. In older pad-based arrangements, **Loop** toggles whole-song repetition. Drag across the arranger’s loop ruler to repeat a shorter range.`
     },
     german: {
       title: "Projekt und Songtransport",
@@ -38,7 +38,7 @@ Mit der Wiedergabetaste startest du den Song oder setzt ihn fort. Bei Bedarf sta
 
 ### Eine Passage wiederholen
 
-Wähle im Arrangement einen Clip oder mehrere aufeinanderfolgende Patterns darin aus. Aktiviere **Wiederholen**, damit alle Spuren diese Passage wiederholen. Für den ganzen Song hebst du zuerst die Auswahl mit einem Klick auf eine freie Stelle der Zeitleiste auf. Klicke erneut auf **Wiederholen**, um die Schleife auszuschalten. In älteren Pad-Arrangements schaltet **Wiederholen** die Wiederholung des ganzen Songs ein oder aus. Ziehe auf dem Schleifenlineal des Arrangers einen kürzeren Bereich auf, um nur diesen zu wiederholen.`
+Wähle im Arrangement einen Clip oder mehrere aufeinanderfolgende Patterns darin aus. Aktiviere **Wiederholen**, damit alle Spuren diese Passage wiederholen. Klicke für mehrere Clips auf den ersten Clip-Kopf und dann mit gedrückter Umschalttaste auf den letzten. Die Schleife umfasst auch die Lücken dazwischen. Für den ganzen Song hebst du zuerst die Auswahl mit einem Klick auf eine freie Stelle der Zeitleiste auf. Klicke erneut auf **Wiederholen**, um die Schleife auszuschalten. In älteren Pad-Arrangements schaltet **Wiederholen** die Wiederholung des ganzen Songs ein oder aus. Ziehe auf dem Schleifenlineal des Arrangers einen kürzeren Bereich auf, um nur diesen zu wiederholen.`
     },
     french: {
       title: "Projet et lecture du morceau",
@@ -56,7 +56,7 @@ Le bouton de lecture lance ou reprend le morceau et démarre les instruments si 
 
 ### Répéter un passage
 
-Dans Arrangement, sélectionnez un clip ou une suite de motifs à l’intérieur du clip, puis activez **Boucle**. Toutes les pistes répètent ce passage. Pour répéter le morceau entier, cliquez d’abord dans un espace vide de la chronologie pour effacer la sélection. Cliquez à nouveau sur **Boucle** pour la désactiver. Dans les anciens arrangements à pads, **Boucle** active ou désactive la répétition du morceau entier. Pour répéter un passage plus court, délimitez-le en faisant glisser le pointeur sur la règle de boucle de l’arrangeur.`
+Dans Arrangement, sélectionnez un clip ou une suite de motifs à l’intérieur du clip, puis activez **Boucle**. Toutes les pistes répètent ce passage. Pour répéter plusieurs clips, cliquez sur le premier en-tête puis faites Maj-clic sur le dernier. La boucle inclut les silences intermédiaires. Pour répéter le morceau entier, cliquez d’abord dans un espace vide de la chronologie pour effacer la sélection. Cliquez à nouveau sur **Boucle** pour la désactiver. Dans les anciens arrangements à pads, **Boucle** active ou désactive la répétition du morceau entier. Pour répéter un passage plus court, délimitez-le en faisant glisser le pointeur sur la règle de boucle de l’arrangeur.`
     },
     spanish: {
       title: "Proyecto y reproducción de la canción",
@@ -74,7 +74,7 @@ El botón de reproducción inicia o reanuda la canción y arranca los instrument
 
 ### Repetir un pasaje
 
-En Arreglo, selecciona un clip o varios patrones consecutivos dentro de él y activa **Bucle**. Todas las pistas repetirán ese pasaje. Para repetir toda la canción, haz clic primero en un espacio vacío de la línea de tiempo para quitar la selección. Pulsa **Bucle** otra vez para desactivarlo. En los arreglos antiguos basados en pads, **Bucle** activa o desactiva la repetición de toda la canción. Para repetir un pasaje más corto, arrastra el puntero sobre la regla de bucle del arreglador.`
+En Arreglo, selecciona un clip o varios patrones consecutivos dentro de él y activa **Bucle**. Todas las pistas repetirán ese pasaje. Para repetir varios clips, haz clic en la primera cabecera y Mayús-clic en la última. El bucle incluye los silencios intermedios. Para repetir toda la canción, haz clic primero en un espacio vacío de la línea de tiempo para quitar la selección. Pulsa **Bucle** otra vez para desactivarlo. En los arreglos antiguos basados en pads, **Bucle** activa o desactiva la repetición de toda la canción. Para repetir un pasaje más corto, arrastra el puntero sobre la regla de bucle del arreglador.`
     }
   },
   perform_arrange: {

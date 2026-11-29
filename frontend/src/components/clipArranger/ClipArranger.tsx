@@ -7,7 +7,7 @@ import type { LaneChanges } from "../../lib/clipArranger/editImpact";
 import { timelineGrid } from "../../lib/clipArranger/timelineGrid";
 import { editCopy } from "../../lib/clipArranger/editCopy";
 import { previewPattern, type SongPatternEdit } from "../../lib/clipArranger/songDrafts";
-import { clipLoopTarget } from "../../lib/clipArranger/loopTarget";
+import { clipLoopTarget, type ClipSelection } from "../../lib/clipArranger/loopTarget";
 import { ArrangeTrackRouting, focusTrackChannel } from "../sequencer/ArrangeTrackRouting";
 import { AddArrangeTrack } from "./AddArrangeTrack";
 import { WorkspacePanels, WorkspacePanel, shellCopy } from "../sequencer/WorkspacePanels";
@@ -128,7 +128,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const [transposing,setTransposing] = useState<{target:OccurrenceTarget;trigger:HTMLButtonElement}|null>(null);
   const generation = useAppStore(s=>s.performanceWorkspaceGeneration);
   useEffect(()=>setTransposing(null),[generation,expanded]);
-  const [selected, select] = usePerformanceEditorState<{ laneId: string; clipId?: string; anchor?: string } | null | undefined>("arranger", "clipSelection", undefined);
+  const [selected, select] = usePerformanceEditorState<ClipSelection | null | undefined>("arranger", "clipSelection", undefined);
   const editingLane = editingTarget?.laneId, editingClip = editingTarget?.clipId;
   const [lastEditor, rememberEditor] = usePerformanceEditorState<string | null>("arranger", "lastClipEditor", null);
   useEffect(() => {

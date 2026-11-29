@@ -123,6 +123,10 @@ Click a pattern, or click the first pattern and Shift-click the last, then turn 
 
 ![The amber loop range spans the two selected patterns across a clip repetition](../../screenshots/arranger-selected-pattern-loop.png)
 
+To loop several clips, click the first clip header and Shift-click the last on the same track, in either direction. Turn on **Loop** in the playback controls. All tracks repeat from the earliest selected clip’s start through the latest selected clip’s end, including any gaps.
+
+![The amber loop range covers three selected clips and both gaps between them](../../screenshots/arranger-selected-clips-loop.png)
+
 Select just the clip header before turning on **Loop** to repeat its full window. With no clip selected, it repeats the whole song from the start through **Song end**, including trailing silence. Click empty timeline space or the ruler outside a clip to deselect it; clicking a clip selects it again. Click **Loop** again to turn it off. This is separate from **Loop** in the clip inspector, which repeats its content only within the fixed clip window. The playhead and Position field follow song position through loops and remain stationary during standalone audition. Newly created clips are selected automatically.
 
 Loading selects a clip even when looping is off: a matching saved loop takes priority, then a clip at the cursor, then the earliest clip. Tracks stay compact and the editor stays closed. Explicitly clearing the selection stays cleared through Play, Stop and Rewind. You can toggle the loop without reopening its editor.

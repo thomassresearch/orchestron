@@ -149,6 +149,30 @@ it("keeps empty-space deselection through transport changes and loops the whole 
   });
 });
 
+it("loops the full header selection including gaps and the last part of a joined clip", () => {
+  const model = useAppStore.getState().sequencer.clipArrangement!;
+  const lane = model.lanes[0], original = lane.clips[0];
+  lane.cycleTicks = null;
+  lane.clips = [1, 4, 7, 8].map((beat, index) => ({
+    ...original, id: `part-${index}`, start: beat * QUARTER_TICKS, length: QUARTER_TICKS,
+    windowGroupId: index >= 2 ? "joined" : undefined
+  }));
+  model.end = 12 * QUARTER_TICKS;
+  render(<ClipPerformance language="english" renderEditor={() => null}
+    onLoopChange={value => useAppStore.getState().setSequencerArrangerLoopSelection(value)} />);
+  const headers = document.querySelectorAll("[data-clip-header]");
+  const loop = screen.getByRole("button", { name: "Loop" });
+  for (const [anchor, tip] of [[0, 2], [2, 0]]) {
+    fireEvent.click(headers[anchor]);
+    fireEvent.click(headers[tip], { shiftKey: true });
+    expect(loop.title).toBe("Loop selected clips");
+    fireEvent.click(loop);
+    expect(useAppStore.getState().sequencer.arrangerLoopSelection).toEqual({ startStep: 8, endStep: 72 });
+    fireEvent.click(loop);
+    expect(useAppStore.getState().sequencer.arrangerLoopSelection).toBeNull();
+  }
+});
+
 it("loops only the visible part of nested pattern occurrences and their reverse Shift range", () => {
   const model = useAppStore.getState().sequencer.clipArrangement!, lane = model.lanes[0], clip = lane.clips[0];
   const q = QUARTER_TICKS;
