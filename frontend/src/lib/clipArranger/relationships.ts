@@ -1,4 +1,4 @@
-import { contentLength, definitionMap, patternDuration, type ClipLane, type ContentItem, type Definition, type PatternTiming } from './model';
+import { contentLength, occurrenceLoop, definitionMap, patternDuration, type ClipLane, type ContentItem, type Definition, type PatternTiming } from './model';
 
 export type EditScope = 'local' | 'all';
 /** Editor intent is session-only, never part of a saved definition or runtime configuration. */
@@ -39,15 +39,19 @@ export function definitionRelationships(lane: ClipLane, timing?: PatternTiming):
   for (const d of lane.definitions) if (!reachable.has(d.id) && d.kind !== 'pattern') retained(d.children);
   for (const clip of lane.clips) {
     const cycle = itemsLength(clip.children);
-    const visit = (items: ContentItem[], start: number, inheritedShared: boolean): void => {
+    const scoped = occurrenceLoop(lane, clip, timing);
+    const visit = (items: ContentItem[], start: number, inheritedShared: boolean, inLoop = false): void => {
       for (const item of items) {
         if (!('definitionId' in item)) { start += item.restTicks; continue; }
         const d = definitions.get(item.definitionId)!, ticks = length(d), entry = result.get(d.id)!;
-        const count = cycle ? intersectingPasses(clip.offset, clip.length, start, ticks, cycle, clip.mode === 'loop') : 0;
+        const repeats = inLoop || !!scoped && item === scoped.item && start === scoped.start;
+        const count = repeats && scoped
+          ? intersectingPasses(clip.offset - scoped.start, clip.length, start - scoped.start, ticks, cycle - scoped.start, true)
+          : intersectingPasses(clip.offset, clip.length, start, ticks, cycle, clip.mode === 'loop');
         entry.occurrences += count;
         if (count && !entry.clipIds.includes(clip.id)) entry.clipIds.push(clip.id);
         entry.shared ||= inheritedShared || entry.references > 1 || count > 1 || entry.retained;
-        if (d.kind !== 'pattern') visit(d.children, start, entry.shared);
+        if (d.kind !== 'pattern') visit(d.children, start, entry.shared, repeats);
         start += ticks;
       }
     };

@@ -82,7 +82,7 @@ def test_standalone_audition_past_song_end_does_not_flood_transport_events(peer)
 
 
 @pytest.mark.parametrize("change", [
-    {"version": 3}, {"end": 0}, {"cycle_ticks": 8 * Q},
+    {"version": 4}, {"end": 0}, {"cycle_ticks": 8 * Q},
     {"clips": [{"id": "bad", "start": 0.5, "length": Q, "content": [{"pad": 0, "length": Q}]}]},
     {"clips": [{"id": "bad", "start": 0, "length": Q, "content": [{"pad": 1024, "length": Q}]}]},
 ])
@@ -380,3 +380,55 @@ def test_each_source_reserves_extra_slots_for_exact_auditions(source):
     del track["audition_schedule"]
     with pytest.raises(ValidationError, match="reserved for the audition"):
         SessionSequencerConfigRequest.model_validate(payload)
+
+
+@pytest.mark.parametrize("independent_pitch", [False, True])
+def test_scoped_bass_loop_restarts_on_the_variation_until_the_chorus(independent_pitch):
+    from backend.app.models.sequencer_constants import TRANSPORT_STEPS_PER_BEAT
+    from backend.app.models.session import SessionSequencerConfigRequest
+    from backend.app.services.sequencer_runtime import SessionSequencerRuntime
+    from backend.tests.test_sequencer_note_timing import Capture, advance, notes
+
+    plan = {"base": {"diatonicSteps": 0, "chromaticSemitones": 0},
+            "repetitions": [{"index": 3, "offset": {"diatonicSteps": 0, "chromaticSemitones": 2}}]}
+    ending = {"id": "ending", "start": 48 * Q, "length": 16 * Q, "mode": "loop", "loop_start": 8 * Q,
+              "repeat_index_base": 3, "content": [{"pad": 0, "length": 4 * Q}, {"pad": None, "length": 4 * Q},
+                                                   {"pad": 1, "length": 4 * Q, "transpose_refs": [0]}]}
+    chorus = {"id": "chorus", "start": 64 * Q, "length": 4 * Q, "content": [{"pad": 2, "length": 4 * Q}]}
+    wire = schedule(version=3, transpose_plans=[plan], clips=[ending, chorus], end=68 * Q)
+    prepared = PreparedClipSchedule(wire)
+    assert [(prepared.locate(t * Q).pad, prepared.locate(t * Q).source_start // Q) for t in (48, 52, 56, 60, 64)] == [
+        (0, 48), (None, 52), (1, 56), (1, 60), (2, 64)]
+    assert prepared.locate(64 * Q - 1).boundary == 64 * Q
+    assert prepared.locate(60 * Q).logical_pass == 3
+    assert prepared.locate(60 * Q).pending_transpose(60 * Q)["loop_iteration"] == 1
+    cropped = dict(ending, offset=13 * Q, length=Q)
+    assert PreparedClipSchedule(schedule(version=3, transpose_plans=[plan], clips=[cropped], end=64 * Q)).locate(48 * Q).pad == 1
+    with pytest.raises(ValidationError):
+        schedule(version=3, transpose_plans=[plan], clips=[dict(ending, loop_start=5 * Q)], end=64 * Q)
+    with pytest.raises(ValidationError, match="v3"):
+        schedule(version=2, transpose_plans=[plan], clips=[ending], end=64 * Q)
+
+    pads = [dict(pad_index=i, length_beats=4, steps=[pitch] + [None] * 15)
+            for i, pitch in enumerate([48, 50, 55])]
+    if independent_pitch:
+        # Projection freezes the original +2 and applies the local repetition plan.
+        ending["loop_transpose_by_iteration"] = True
+        ending["content"][-1]["transpose_refs"] = [0, 1]
+        origin = {"base": plan["repetitions"][0]["offset"], "repetitions": []}
+        local = {"base": plan["base"], "repetitions": [
+            {"index": i, "offset": {"diatonicSteps": 0, "chromaticSemitones": n}} for i, n in enumerate([-1, 5])]}
+        wire = schedule(version=3, transpose_plans=[origin, local], clips=[ending, chorus], end=68 * Q)
+    capture = Capture()
+    runtime = SessionSequencerRuntime("bass", capture, "internal:loopback", (1,), lambda *_: None, clock_mode="render_driven")
+    config = SessionSequencerConfigRequest.model_validate({
+        "tracks": [{"track_id": "bass", "length_beats": 4, "pads": pads, "pad_loop_enabled": True, "clip_schedule": wire}],
+        "playback_end_step": 68 * TRANSPORT_STEPS_PER_BEAT,
+    })
+    runtime.configure(config)
+    runtime._running = True
+    samples_per_beat = 3360  # 120 BPM at the capture helper's 6720 Hz.
+    advance(runtime, capture, 68 * samples_per_beat)
+    attacks = [(at, msg[1]) for at, msg in notes(capture) if msg[0] == 0x90]
+    pitches = [48, 51, 57, 55] if independent_pitch else [48, 52, 52, 55]
+    assert attacks == list(zip([beat * samples_per_beat for beat in (48, 56, 60, 64)], pitches, strict=True))

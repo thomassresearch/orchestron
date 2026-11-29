@@ -117,8 +117,8 @@ Composition Creator v1/v2 handoffs use explicit, retry-safe `edit adapt-score`.
 
 Legacy pad commands and `edit apply-score` remain available for legacy drafts.
 Migration is explicit and writes a recoverable original; creating or packaging this
-plugin does not change the arranger's preview rollout gate. Musical formats remain
-performance v1–29 and clip v1–5, independently of client/project versions.
+plugin does not change the arranger's preview rollout gate. The CLI supports
+performance v1–30 and clip v1–6. Per-placement Once/Loop settings use performance v30.
 
 Plugin **0.1.6** includes Performance Creator **0.4.0**. Run `capabilities` from the
 active installed skill and compare `client.version`; backend capability absence is

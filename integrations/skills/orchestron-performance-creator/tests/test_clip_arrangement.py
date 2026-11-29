@@ -122,3 +122,33 @@ def test_adjacent_cuts_compile_to_original_schedule_for_export_and_live_playback
     model["end"] += 1
     _, moved, _ = project_clips(config)
     assert len(moved[lane["id"]]["clips"]) == len(before[lane["id"]]["clips"]) + 1
+
+
+def test_joined_bass_variation_exports_its_own_repeat_start():
+    root = Path(__file__).resolve().parents[4]
+    config = json.loads((root / "backend/tests/fixtures/clips/joined_bass_ending.json").read_text())
+    config["version"] = 30
+    model = config["sequencer"]["clipArrangement"]
+    model["version"] = 6
+    model["lanes"][0]["clips"][1]["children"][1]["mode"] = "loop"
+    restored = cli.normalize_performance_config(copy.deepcopy(config), [])
+    assert restored["version"] == 30
+    earlier, ending, chorus = cli.build_runtime_config(restored)["score_tracks"][0]["clip_schedule"]["clips"]
+    assert "loop_start" not in earlier
+    assert ending["mode"] == "loop" and ending["loop_start"] == 8 * 20160
+    assert [s["pad"] for s in ending["content"]] == [0, None, 1]
+    assert chorus["start"] == 64 * 20160
+    from orchestron.song_inspect import inspect
+    window = inspect(restored, view="window", lane_id="bass", clip_id="ending", start=60*20160, end=64*20160)
+    assert [(r["start"], r["definitionId"]) for r in window["items"]] == [(60*20160, "variation")]
+    from orchestron.song_transpose import contributions, edit
+    repeated = window["items"][0]["target"]
+    assert repeated["loopIteration"] == 1
+    edit(restored, {"target": repeated, "scope": "loop", "offset": {"diatonicSteps": 0, "chromaticSemitones": 5}})
+    target = {k: v for k, v in repeated.items() if k not in ("revision", "fingerprint")}
+    assert contributions(restored, target)["effective"]["chromaticSemitones"] == 5
+    assert contributions(restored, {**target, "loopIteration": 0})["effective"]["chromaticSemitones"] == 0
+    wire = cli.build_runtime_config(restored)["score_tracks"][0]["clip_schedule"]
+    assert wire["clips"][1]["loop_transpose_by_iteration"]
+    refs = wire["clips"][1]["content"][-1]["transpose_refs"]
+    assert any(wire["transpose_plans"][i]["repetitions"] == [{"index": 1, "offset": {"diatonicSteps": 0, "chromaticSemitones": 5}}] for i in refs)

@@ -31,7 +31,7 @@ export function clipLoopTarget(sequencer: SequencerState, selected?: ClipSelecti
       const path = [...selection.parent, id];
       const leaf = leaves.find(l => l.definition && l.path.length === path.length && path.every((part, i) => part === l.path[i]));
       if (!leaf) return;
-      const start = clip.start - clip.offset + pass * cycle + leaf.start;
+      const start = clip.start - clip.offset + pass * cycle + leaf.start + (focus.repeatOffset ?? 0);
       return { start, end: start + leaf.length };
     };
     const anchor = occurrence(selection.anchor, selection.anchorPass ?? focus.pass);

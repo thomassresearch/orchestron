@@ -1404,8 +1404,7 @@ class PerformanceMidiRouter:
                     desired = state.transpose_maps.get((current.pad,current.transpose)) if current.transpose != (0,0) else tuple(range(128))
                     if desired != state.clip_pitch_map and current.boundary is not None:
                         target = state.clip_schedule.locate(current.boundary)
-                        if target.occurrence:
-                            pending = dict(clip_id=target.occurrence[0],logical_pass=target.logical_pass,leaf_index=target.occurrence[2],at_subunit=int(state.boundary_beat*TRANSPORT_SUBUNITS_PER_BEAT))
+                        pending = target.pending_transpose(int(state.boundary_beat * TRANSPORT_SUBUNITS_PER_BEAT))
                 result.append(SessionArpeggiatorStatus(arpeggiator_id=config.arpeggiator_id, enabled=state.source_playing if state.source_playing is not None else config.enabled,
                     transpose_pending=pending,
                     input_channel=config.input_channel, target_channel=config.target_channel,

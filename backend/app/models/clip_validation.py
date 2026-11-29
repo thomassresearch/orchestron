@@ -18,19 +18,21 @@ def validate_authored_clips(document):
         if isinstance(sequencer, dict) and any(isinstance(t, dict) and t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])):
             raise ValueError("Instrument automation requires a clip arrangement.")
         return document
-    if document.get("version") not in (5, 6, 7, 8, 9, 10, 11, 23, 24, 25, 26, 27, 28, 29):
-        raise ValueError("Clip arrangements require performance v23–29 or app state v5–11.")
+    if document.get("version") not in (5, 6, 7, 8, 9, 10, 11, 12, 23, 24, 25, 26, 27, 28, 29, 30):
+        raise ValueError("Clip arrangements require performance v23–30 or app state v5–12.")
     model = sequencer["clipArrangement"]
-    if not isinstance(model, dict) or model.get("version") not in (1, 2, 3, 4, 5):
+    if not isinstance(model, dict) or model.get("version") not in (1, 2, 3, 4, 5, 6):
         raise ValueError("Unsupported clip arrangement version.")
-    if model["version"] >= 2 and document.get("version") not in (6, 7, 8, 9, 10, 11, 24, 25, 26, 27, 28, 29):
+    if model["version"] >= 2 and document.get("version") not in (6, 7, 8, 9, 10, 11, 12, 24, 25, 26, 27, 28, 29, 30):
         raise ValueError("Instrument automation requires performance v24 or app state v6.")
-    if model["version"] >= 3 and document.get("version") not in (7, 8, 9, 10, 11, 25, 26, 27, 28, 29):
+    if model["version"] >= 3 and document.get("version") not in (7, 8, 9, 10, 11, 12, 25, 26, 27, 28, 29, 30):
         raise ValueError("Clip transposition requires performance v25 or app state v7.")
-    if model["version"] == 4 and document.get("version") not in (8, 9, 10, 11, 26, 27, 28, 29):
+    if model["version"] == 4 and document.get("version") not in (8, 9, 10, 11, 12, 26, 27, 28, 29, 30):
         raise ValueError("Content repetition indices require performance v26 or app state v8.")
-    if model["version"] == 5 and document.get("version") not in (10, 11, 28, 29):
+    if model["version"] == 5 and document.get("version") not in (10, 11, 12, 28, 29, 30):
         raise ValueError("Clip joins and cuts require performance v28 or app state v10.")
+    if model["version"] == 6 and document.get("version") not in (12, 30):
+        raise ValueError("Occurrence playback modes require performance v30 or app state v12.")
     _integer(model.get("revision"))
     end = _integer(model.get("end"), 1)
     lanes = model.get("lanes")
@@ -109,6 +111,8 @@ def validate_authored_clips(document):
             for item in items:
                 if not isinstance(item, dict):
                     raise ValueError("Invalid clip child.")
+                if "mode" in item and (model["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
+                    raise ValueError("Invalid occurrence playback mode.")
                 if check_ids:
                     identity(item.get("id"))
                 if "restTicks" in item:

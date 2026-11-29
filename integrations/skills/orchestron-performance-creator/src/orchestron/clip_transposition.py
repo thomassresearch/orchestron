@@ -112,7 +112,7 @@ def validate_transpositions(model, identity):
             for record in records:
                 if (
                     not isinstance(record, dict)
-                    or set(record) != {"path", "plan"}
+                    or not (set(record) == {"path", "plan"} or model["version"] >= 6 and set(record) == {"path", "plan", "loopPlan"})
                     or not isinstance(record["path"], list)
                     or not 1 <= len(record["path"]) <= 3
                     or any(not isinstance(i, str) for i in record["path"])
@@ -129,8 +129,27 @@ def validate_transpositions(model, identity):
                         raise ValueError("Invalid transposition placement path.")
                     items = definitions[item["definitionId"]].get("children", [])
                 plan(record["plan"])
+                if "loopPlan" in record:
+                    plan(record["loopPlan"])
 
     validate_derived_transpositions(model)
+
+
+def occurrence_loop_path(clip, definitions):
+    """Only the final branch of a Once window can extend into its unused time."""
+    if clip["mode"] == "loop":
+        return None
+    path = []
+    items = clip["children"]
+    while items and len(path) < 3 and "definitionId" in (last := items[-1]):
+        path.append(last["id"])
+        definition = definitions[last["definitionId"]]
+        if last.get("mode") == "loop":
+            return path, definition["id"]
+        if definition["kind"] == "pattern":
+            break
+        items = definition["children"]
+    return None
 
 
 def validate_derived_transpositions(model):
@@ -157,10 +176,14 @@ def validate_derived_transpositions(model):
                 for p in (
                     profiles.get(definition.get("transposeProfileId")),
                     item.get("transpose"),
-                    placements.get(current),
+                    placements.get(current, {}).get("plan"),
                 ):
                     if p is not None:
                         plans.append((p, index))
+                loop_plan = placements.get(current, {}).get("loopPlan")
+                if loop_plan:
+                    active = loop_path and current[:len(loop_path)] == loop_path
+                    plans.append((loop_plan, None if active else 0))
                 if definition["kind"] != "pattern":
                     visit(definition["children"], current, plans, placements, index)
                     continue
@@ -193,4 +216,7 @@ def validate_derived_transpositions(model):
                         raise ValueError("Transposition variant/score-record limit exceeded.")
 
         for clip in lane["clips"]:
-            visit(clip["children"], (), [], {tuple(p["path"]): p["plan"] for p in clip.get("transposePlacements", [])})
+            records = {tuple(p["path"]): p for p in clip.get("transposePlacements", [])}
+            loop = occurrence_loop_path(clip, definitions) if any("loopPlan" in p for p in records.values()) else None
+            loop_path = tuple(loop[0]) if loop else ()
+            visit(clip["children"], (), [], records, clip.get("repeatIndexBase", 0) if loop_path else None)

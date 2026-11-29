@@ -61,6 +61,73 @@ export function updateClip(model: ClipArrangement, laneId: string, clipId: strin
   next.end = Math.max(next.end, clip.start + clip.length);
   return finish(next, timings);
 }
+/** A mode belongs to this placement. Fork shared ancestors before editing a nested reference. */
+export function setOccurrenceMode(model: ClipArrangement, target: OccurrenceTarget, mode: Clip["mode"], timings: LaneTiming) {
+  const next = clone(model), lane = laneFor(next, target.laneId), clip = clipFor(lane, target.clipId);
+  if (!target.path.length || !Number.isSafeInteger(target.pass) || target.pass < 0) {
+    throw new ClipError("missing", "Select a pattern, group or supergroup.");
+  }
+  const timing = timings[lane.id];
+  const cycle = contentLength(lane, clip.children, timing);
+  const first = clip.mode === "loop" ? Math.floor(clip.offset / cycle) : 0;
+  const last = clip.mode === "loop" ? Math.floor((clip.offset + clip.length - 1) / cycle) : 0;
+  if (target.pass < first || target.pass > last) throw new ClipError("missing", "The selected repetition changed.");
+  const path: string[] = [];
+  let items = clip.children;
+  // A lone root owns the legacy window mode. Inside a mixed window the last
+  // branch can take over the unused time, unless an enclosing item owns it.
+  let replacesWindowLoop = clip.mode === "loop" && (items.length > 1 || target.path.length === 1);
+  for (let depth = 0; depth < target.path.length; depth++) {
+    const item = items.find(i => i.id === target.path[depth]);
+    if (!item || !("definitionId" in item)) throw new ClipError("missing", "The selected occurrence changed.");
+    replacesWindowLoop &&= item === items[items.length - 1];
+    path.push(item.id);
+    if (depth === target.path.length - 1) {
+      item.mode = mode;
+      break;
+    }
+    replacesWindowLoop &&= item.mode !== "loop";
+    let parent = lane.definitions.find(d => d.id === item.definitionId)!;
+    if (parent.kind === "pattern") throw new ClipError("missing", "The selected container changed.");
+    if (directLinks(lane, parent.id) > 1 || clip.mode === "loop" && target.pass > 0) {
+      const copy = { ...clone(parent), id: newClipId(), revision: 0, children: freshChildren(parent.children, newClipId) };
+      const ids = new Map(parent.children.map((child, index) => [child.id, copy.children[index].id]));
+      for (const placement of clip.transposePlacements ?? []) {
+        if (placement.path.length > path.length && path.every((part, i) => placement.path[i] === part)) {
+          placement.path[path.length] = ids.get(placement.path[path.length])!;
+        }
+      }
+      target = { ...target, path: target.path.map((part, i) => i === depth + 1 ? ids.get(part)! : part) };
+      item.definitionId = copy.id;
+      lane.definitions.push(copy);
+      parent = copy;
+    } else parent.revision++;
+    items = parent.children;
+  }
+  if (replacesWindowLoop) {
+    const pass = target.pass;
+    const elapsed = Math.max(0, pass * cycle - clip.offset);
+    if (elapsed > 0) {
+      const original = clipFor(laneFor(model, target.laneId), clip.id);
+      const before = freshClip(original, newClipId);
+      // The earlier window must also retain the original nested definitions.
+      before.id = newClipId();
+      before.length = elapsed;
+      clip.windowGroupId ??= newClipId();
+      before.windowGroupId = clip.windowGroupId;
+      lane.clips.splice(lane.clips.indexOf(clip), 0, before);
+    }
+    clip.start += elapsed;
+    clip.length -= elapsed;
+    clip.offset = clip.offset + elapsed - pass * cycle;
+    clip.repeatIndexBase = (clip.repeatIndexBase ?? 0) + pass;
+    clip.mode = "once";
+    target = { ...target, pass: 0 };
+  }
+  next.version = 6;
+  return { model: finish(next, timings), target: { ...target, path } };
+}
+
 export function trimClip(model: ClipArrangement, laneId: string, clipId: string, edge: "left" | "right", at: number, timings: LaneTiming = {}): ClipArrangement {
   const clip = clipFor(laneFor(model, laneId), clipId);
   exactTick(at);
@@ -339,7 +406,8 @@ export function pasteClipRange(model: ClipArrangement, section: ClipSection, at:
       return [sliceWindow(clip, 0, at, id), sliceWindow(clip, at + section.length, next.end, id)].filter((c): c is Clip => c !== null);
     });
     const pasted = copyClipWindows(copied.clips, id);
-    if (pasted.some(clip => clip.windowGroupId || clip.continuityId)) next.version = 5;
+    if (pasted.some(clip => clip.children.some(item => "mode" in item))) next.version = 6;
+    if (next.version < 5 && pasted.some(clip => clip.windowGroupId || clip.continuityId)) next.version = 5;
     lane.clips.push(...pasted.map(clip => ({ ...clip, start: at + clip.start })));
     lane.clips.sort((a, b) => a.start - b.start);
   }

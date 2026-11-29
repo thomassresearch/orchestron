@@ -12160,3 +12160,31 @@ def test_delete_version_preserves_branches_or_removes_subtree(tmp_path):
         assert remove(right, "reroot", []).status_code == 200
         assert client.get(history).json() == []
         assert branch("Restart", None)
+
+
+def test_occurrence_loop_modes_round_trip_without_changing_a_joined_neighbor(tmp_path):
+    from copy import deepcopy
+    config = json.loads((Path(__file__).parent / "fixtures/clips/joined_bass_ending.json").read_text())
+    config["version"] = 30
+    arrangement = config["sequencer"]["clipArrangement"]
+    arrangement["version"] = 6
+    group, variation = arrangement["lanes"][0]["clips"][1]["children"]
+    group["mode"], variation["mode"] = "once", "loop"
+    zero = {"diatonicSteps": 0, "chromaticSemitones": 0}
+    arrangement["lanes"][0]["clips"][1]["transposePlacements"] = [{
+        "path": [variation["id"]], "plan": {"base": zero, "repetitions": []},
+        "loopPlan": {"base": zero, "repetitions": [{"index": 1, "offset": {**zero, "chromaticSemitones": 5}}]},
+    }]
+    with _client(tmp_path) as client:
+        response = client.post("/api/performances", json={"name": "Bass ending", "config": config})
+        assert response.status_code == 201, response.text
+        url = f'/api/performances/{response.json()["id"]}'
+        assert client.get(url).json()["config"] == config
+        for field in ("mode", "version"):
+            bad = deepcopy(config)
+            if field == "mode":
+                bad["sequencer"]["clipArrangement"]["lanes"][0]["clips"][1]["children"][1][field] = "invalid"
+            else:
+                bad[field] = 29
+            assert client.put(url, json={"config": bad}).status_code == 422
+        assert client.get(url).json()["config"] == config

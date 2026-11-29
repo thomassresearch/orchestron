@@ -21,8 +21,8 @@ export function clipEditorView(state: SequencerState, draft: DefinitionDraft | u
   }) };
 }
 export const draftKey = (draft: Pick<DefinitionDraft, "target">) => {
-  const { laneId, clipId, path, pass } = draft.target;
-  return JSON.stringify({ laneId, clipId, path, pass });
+  const { laneId, clipId, path, pass, loopIteration } = draft.target;
+  return JSON.stringify({ laneId, clipId, path, pass, loopIteration });
 };
 
 /** Map arpeggiator runtime definition slots onto the editor's single displayed pad. */

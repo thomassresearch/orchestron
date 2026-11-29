@@ -39,6 +39,7 @@ CHILD = {
                 "definitionId": ID,
                 "rest": TIME,
                 "restTicks": {"type": "integer", "minimum": 1},
+                "mode": {"enum": ["once", "loop"]},
                 "repeatIndex": {"type": "integer", "minimum": 0, "maximum": 40320000000},
                 "transpose": PLAN,
             }
@@ -92,7 +93,8 @@ CLIP = object_schema(
         "transposePlacements": {
             "type": "array",
             "items": object_schema(
-                {"path": {"type": "array", "items": ID, "minItems": 1, "maxItems": 3}, "plan": PLAN}, ("path", "plan")
+                {"path": {"type": "array", "items": ID, "minItems": 1, "maxItems": 3}, "plan": PLAN, "loopPlan": PLAN},
+                ("path", "plan"),
             ),
         },
     },

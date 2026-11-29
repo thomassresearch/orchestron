@@ -1,5 +1,6 @@
 """Bounded discovery over authoritative definitions, never shadow pads."""
 
+from .clip_arrangement import occurrence_loop_path
 from .song_model import (
     QUARTER,
     content_length,
@@ -207,15 +208,31 @@ def inspect(
         fail("Window inspection requires from/to exact ticks.", "window")
     start = clip["start"] if start is None else max(start, clip["start"])
     end = min(clip["start"] + clip["length"], end if end is not None else start + length)
-    first = (clip["offset"] + start - clip["start"]) // length if clip["mode"] == "loop" else 0
-    last = (clip["offset"] + end - clip["start"] - 1) // length if clip["mode"] == "loop" else 0
-    # Arithmetic paging skips virtual passes without enumerating the intervening song.
-    total = max(0, last - first + 1) * len(spans)
+    loop = occurrence_loop_path(clip, {d["id"]: d for d in lane["definitions"]})
+    repeated = [s for s in spans if s["path"][:len(loop[0])] == loop[0]] if loop else spans
+    loop_start = repeated[0]["start"] if loop else 0
+    period = length - loop_start
+
+    def pass_at(position):
+        if position < length or not loop and clip["mode"] == "once":
+            return 0
+        return (position - loop_start) // period
+
+    first = pass_at(clip["offset"] + start - clip["start"])
+    last = pass_at(clip["offset"] + end - clip["start"] - 1)
+    # The first pass contains the prefix. Page through later passes using only the repeated subtree.
+    prefix_count = len(spans) if first == 0 and end > start else 0
+    first_repeat = max(first, 1)
+    total = prefix_count + max(0, last - first_repeat + 1) * len(repeated)
     rows = []
     for index in range(offset, min(total, offset + limit)):
-        source_pass, i = first + index // len(spans), index % len(spans)
-        span = spans[i]
-        source_start = clip["start"] - clip["offset"] + source_pass * length + span["start"]
+        if index < prefix_count:
+            iteration, span = 0, spans[index]
+        else:
+            repeat, leaf = divmod(index - prefix_count, len(repeated))
+            iteration, span = first_repeat + repeat, repeated[leaf]
+        source_pass = 0 if loop else iteration
+        source_start = clip["start"] - clip["offset"] + iteration * period + span["start"]
         left, right = max(start, source_start), min(end, source_start + span["length"])
         if right <= left:
             continue
@@ -224,6 +241,7 @@ def inspect(
             "clipId": clip["id"],
             "path": span["path"],
             "pass": source_pass,
+            **({"loopIteration": iteration} if loop and span["path"][:len(loop[0])] == loop[0] else {}),
             "revision": m["revision"],
             "fingerprint": base["fingerprint"],
         }

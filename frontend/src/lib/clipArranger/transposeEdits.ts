@@ -1,10 +1,10 @@
 import { contentFingerprint } from "./comparison";
-import { validateArrangement, newClipId, type ClipArrangement, type ClipLane, type ContentItem, type LaneTiming, type OccurrenceTarget } from './model';
+import { occurrenceLoopOwner, validateArrangement, newClipId, type ClipArrangement, type ClipLane, type ContentItem, type LaneTiming, type OccurrenceTarget } from './model';
 import { definitionAt, clipFor, laneFor } from './operations';
 import { emptyOffsetPlan, validateOffsetPlan, type OffsetPlan } from './transposition';
-import { transposePlans } from './transposeModel';
+import { transposeContributions } from './transposeModel';
 
-export type TransposeScope = 'shared' | 'parent' | 'placement';
+export type TransposeScope = 'shared' | 'parent' | 'placement' | 'loop';
 export type TransposeEdit = { scope: TransposeScope; plan: OffsetPlan; fingerprint: string };
 function reference(lane: ClipLane, target: OccurrenceTarget) {
   let items = clipFor(lane, target.clipId).children, parent;
@@ -20,16 +20,17 @@ function reference(lane: ClipLane, target: OccurrenceTarget) {
 }
 export function readTransposePlan(model: ClipArrangement, target: OccurrenceTarget, scope: TransposeScope): OffsetPlan {
   const lane = laneFor(model, target.laneId), definition = definitionAt(lane, target), clip = clipFor(lane, target.clipId);
+  const placement = clip.transposePlacements?.find(p => JSON.stringify(p.path) === JSON.stringify(target.path));
   const plan = scope === 'shared' ? lane.transposeProfiles?.find(p => p.id === definition.transposeProfileId)?.plan
-    : scope === 'parent' ? reference(lane, target).item.transpose : clip.transposePlacements?.find(p => JSON.stringify(p.path) === JSON.stringify(target.path))?.plan;
+    : scope === 'parent' ? reference(lane, target).item.transpose : scope === 'loop' ? placement?.loopPlan : placement?.plan;
   return structuredClone(plan ?? emptyOffsetPlan());
 }
 export function transposeFingerprint(model: ClipArrangement, target: OccurrenceTarget): string {
   const lane = laneFor(model, target.laneId), clip = clipFor(lane, target.clipId);
-  return contentFingerprint([target, clip.offset, clip.mode, clip.repeatIndexBase, target.path.map((_, index) => {
+  return contentFingerprint([target, clip.offset, clip.mode, clip.repeatIndexBase, occurrenceLoopOwner(lane,clip)?.path, target.path.map((_, index) => {
     const partial = { ...target, path: target.path.slice(0,index+1) }, def = definitionAt(lane, partial);
     return [def.id, def.revision, def.transposeProfileId, lane.transposeProfiles?.find(p => p.id === def.transposeProfileId), reference(lane, partial).item];
-  }), transposePlans(lane, clip, target.path)]);
+  }), transposeContributions(lane, clip, target.path)]);
 }
 /** One validated transaction, no split or musical copy-on-write for transpose-only edits. */
 export function saveTransposeEdits(model: ClipArrangement, target: OccurrenceTarget, edits: TransposeEdit[], timings: LaneTiming = {}, id: () => string = newClipId): ClipArrangement {
@@ -50,8 +51,13 @@ export function saveTransposeEdits(model: ClipArrangement, target: OccurrenceTar
       const { item, parent } = reference(lane, target); item.transpose = plan; if (parent) parent.revision++;
     } else {
       clip.transposePlacements ??= [];
-      const placement = clip.transposePlacements.find(p => JSON.stringify(p.path) === JSON.stringify(target.path));
-      if (placement) placement.plan = plan; else clip.transposePlacements.push({ path: [...target.path], plan });
+      let placement = clip.transposePlacements.find(p => JSON.stringify(p.path) === JSON.stringify(target.path));
+      if (!placement) {
+        placement = { path: [...target.path], plan: emptyOffsetPlan() };
+        clip.transposePlacements.push(placement);
+      }
+      if (edit.scope === 'loop') { next.version = 6; placement.loopPlan = plan; }
+      else placement.plan = plan;
     }
   }
   validateArrangement(next, timings); return next;

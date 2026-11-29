@@ -2189,9 +2189,7 @@ class SessionSequencerRuntime:
         if not changed or boundary is None:
             return None
         target = track.clip_schedule.locate(boundary)
-        if target.occurrence is None:
-            return None
-        return dict(clip_id=target.occurrence[0],logical_pass=target.logical_pass,leaf_index=target.occurrence[2],at_subunit=boundary+origin)
+        return target.pending_transpose(boundary + origin)
 
     def _status_locked(self) -> SessionSequencerStatus:
         config = self._config

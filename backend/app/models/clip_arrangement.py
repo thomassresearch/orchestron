@@ -24,7 +24,7 @@ class ClipSpan(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     pad: Annotated[int, Field(strict=True, ge=0, lt=MAX_RUNTIME_CLIP_PADS)] | None
     length: Duration
-    transpose_refs: list[Annotated[int, Field(strict=True, ge=0)]] = Field(default_factory=list, max_length=9)
+    transpose_refs: list[Annotated[int, Field(strict=True, ge=0)]] = Field(default_factory=list, max_length=12)
 
 
 class RuntimeClip(BaseModel):
@@ -34,11 +34,23 @@ class RuntimeClip(BaseModel):
     length: Duration
     offset: Tick = 0
     mode: Literal["once", "loop"] = "once"
+    loop_start: Tick | None = None
+    loop_transpose_by_iteration: bool = Field(default=False, strict=True)
     content: list[ClipSpan] = Field(min_length=1, max_length=65536)
     repeat_index_base: RepeatIndex = 0
 
     @model_validator(mode="after")
     def bounded(self):
+        if self.loop_transpose_by_iteration and self.loop_start is None:
+            raise ValueError("Loop repetition pitch requires an occurrence loop.")
+        if self.loop_start is not None:
+            boundaries = {0}
+            end = 0
+            for span in self.content[:-1]:
+                end += span.length
+                boundaries.add(end)
+            if self.mode != "loop" or self.loop_start not in boundaries:
+                raise ValueError("An occurrence loop must start on a source span.")
         if self.start + self.length > MAX_CLIP_TICKS or sum(s.length for s in self.content) > MAX_CLIP_TICKS:
             raise ValueError("Clip time exceeds the supported extent.")
         return self
@@ -46,7 +58,7 @@ class RuntimeClip(BaseModel):
 
 class ClipSchedule(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    version: Literal[1, 2] = 1
+    version: Literal[1, 2, 3] = 1
     transpose_plans: list[OffsetPlan] = Field(default_factory=list, max_length=65536)
     clips: list[RuntimeClip] = Field(default_factory=list, max_length=2048)
     cycle_ticks: Duration | None = None
@@ -58,14 +70,18 @@ class ClipSchedule(BaseModel):
             raise ValueError("Runtime transposition entry limit exceeded.")
         if self.version == 1 and (self.transpose_plans or any(c.repeat_index_base or any(s.transpose_refs for s in c.content) for c in self.clips)):
             raise ValueError("Transposition requires runtime schedule v2.")
+        if self.version < 3 and any(c.loop_start is not None for c in self.clips):
+            raise ValueError("Occurrence loop starts require runtime schedule v3.")
         previous_end = 0
         ids = set()
         leaves = 0
         for clip in self.clips:
             duration = sum(s.length for s in clip.content)
-            if clip.repeat_index_base + ((clip.offset + clip.length - 1) // duration if clip.mode == "loop" else 0) > 40320000000:
+            if clip.repeat_index_base + ((clip.offset + clip.length - 1) // duration if clip.mode == "loop" and clip.loop_start is None else 0) > 40320000000:
                 raise ValueError("Logical repetition extent exceeded.")
             for span in clip.content:
+                if self.version < 3 and len(span.transpose_refs) > 9:
+                    raise ValueError("Loop repetition pitch requires runtime schedule v3.")
                 if any(ref >= len(self.transpose_plans) for ref in span.transpose_refs) or span.pad is None and span.transpose_refs:
                     raise ValueError("Invalid runtime transposition references.")
             if clip.id in ids or clip.start < previous_end:
@@ -88,6 +104,16 @@ class ClipPosition:
     occurrence: tuple[str, int, int] | None
     transpose: tuple[int, int] = (0, 0)
     logical_pass: int = 0
+    loop_iteration: int | None = None
+
+    def pending_transpose(self, at):
+        if self.occurrence is None:
+            return None
+        clip_id, _, leaf_index = self.occurrence
+        pending = dict(clip_id=clip_id, logical_pass=self.logical_pass, leaf_index=leaf_index, at_subunit=at)
+        if self.loop_iteration is not None:
+            pending["loop_iteration"] = self.loop_iteration
+        return pending
 
 
 class PreparedClipSchedule:
@@ -95,7 +121,7 @@ class PreparedClipSchedule:
 
     def __init__(self, schedule: ClipSchedule):
         self.schedule = schedule
-        self.phase_signature = (schedule.end, schedule.cycle_ticks, tuple((c.id,c.start,c.length,c.offset,c.mode,tuple((s.pad,s.length) for s in c.content)) for c in schedule.clips))
+        self.phase_signature = (schedule.end, schedule.cycle_ticks, tuple((c.id,c.start,c.length,c.offset,c.mode,c.loop_start,tuple((s.pad,s.length) for s in c.content)) for c in schedule.clips))
         self.starts = tuple(c.start for c in schedule.clips)
         self.content_ends = []
         self.effective = {}
@@ -141,15 +167,21 @@ class PreparedClipSchedule:
         if clip.mode == "once" and raw >= duration:
             rest_start = cycle_origin + clip.start + max(0, duration - clip.offset)
             return ClipPosition(None, rest_start, clip_end, (clip.id, 0, -1))
-        turn, offset = divmod(raw, duration) if clip.mode == "loop" else (0, raw)
+        loop_start = clip.loop_start or 0
+        period = duration - loop_start
+        turn, offset = 0, raw
+        if clip.mode == "loop" and raw >= duration:
+            turn, phase = divmod(raw - loop_start, period)
+            offset = loop_start + phase
         leaf_index = bisect_right(ends, offset)
         leaf_start = ends[leaf_index - 1] if leaf_index else 0
-        source_start = cycle_origin + clip.start - clip.offset + turn * duration + leaf_start
+        source_start = cycle_origin + clip.start - clip.offset + turn * period + leaf_start
         base, entries = self.span_plans[index][leaf_index]
-        logical_pass = clip.repeat_index_base + turn
+        logical_pass = clip.repeat_index_base + (turn if clip.loop_start is None else 0)
         return ClipPosition(clip.content[leaf_index].pad, source_start,
                             min(clip_end, source_start + clip.content[leaf_index].length),
-                            (clip.id, turn, leaf_index), entries.get(logical_pass, base), logical_pass)
+                            (clip.id, turn, leaf_index), entries.get(turn if clip.loop_transpose_by_iteration else logical_pass, base), logical_pass,
+                            turn if clip.loop_start is not None and leaf_start >= loop_start else None)
 
     def variant_pairs(self):
         """All potentially selected pairs, including currently hidden authored entries."""

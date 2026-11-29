@@ -58,7 +58,13 @@ When a clip looks narrow at your current zoom, the hand cursor covers the whole 
 
 The clip window and content duration are independent. **Once** plays the content from its source offset and leaves silence after its end. **Loop** repeats content within the window. Trimming preserves the original notes and content; **Fit clip to content** explicitly changes the window. A local edit of one generated repeat splits its original window into before, edited and after parts.
 
-To repeat a phrase across the rest of its window, delete its trailing rest, choose **Loop** in the clip Inspector, then **Save**. Before saving, one **Undo** restores the previous playback mode and a second restores the rest.
+Select a pattern, group or supergroup to set **Once** or **Loop** for that placement in the Inspector. Its name appears above the dropdown. A following item or explicit rest keeps its start beat. When a clip part has time left after its final item, **Loop** repeats that item up to the part boundary. A looped group or supergroup repeats its children in order, including their rests.
+
+For example, Group 8357 plays a bassline at beat 48 and a rest at beat 52. A four-beat Bassline variation follows at 56. Leave the group on **Once**, select the variation and choose **Loop**. Its original starts at 15.1, its ↻ repeat starts at 16.1, and the chorus starts at 17.1 (beat 64). Both start with the pitch inherited from the placement. Click ↕ on either bar to set its own offset. In the example below the original is up two semitones and the repeat is down three.
+
+![Group 8357 followed by the Bassline variation and its four-beat repeat before the chorus, with Loop selected for the variation](../../screenshots/arranger-occurrence-loop.png)
+
+To repeat a whole phrase across the rest of its window, delete its trailing rest, select the clip header, choose **Loop** in the clip Inspector, then **Save**. Before saving, one **Undo** restores the previous playback mode and a second restores the rest.
 
 ![The remaining four-beat drum pattern repeats twice in the selected eight-beat clip, with Loop selected in the Inspector and Save active](../../screenshots/arranger-delete-rest-loop.png)
 
@@ -253,6 +259,7 @@ Choose the owner before changing a value:
 - **Shared transposition** changes the selected definition everywhere it is used, including other clips. Its repetition settings are shared too.
 - **Offset in parent** belongs to this reference inside its parent. Reusing that parent also reuses this offset.
 - **Offset in this placement** belongs only to this nested location in this clip. It adds to the shared and parent settings and does not create a new pattern or split the clip.
+- **Offset in this loop occurrence** opens by default for a looped item and its repeats. Repetition 1 is the original, and Repetition 2 is the first ↻ repeat. Each adds its own offset to the placement’s inherited pitch. Choose **Default** to adjust all repetitions that still inherit the default.
 
 The contribution list shows the selected item and its enclosing offsets. The inspector lists affected linked clips, compares saved and draft totals, and reports selected-pattern notes that fall outside the MIDI range. Each leaf pattern uses its own scale and mode, including when a group contains patterns with different scales.
 

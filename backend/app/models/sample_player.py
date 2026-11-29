@@ -121,7 +121,8 @@ def validate_authored_samples(value, *, recovery: bool = False):
         return value
     version = value.get("version")
     minimum_sample_version = 9 if recovery else 27
-    maximum = minimum_sample_version + 2
+    dx7_version = minimum_sample_version + 2
+    maximum = minimum_sample_version + 3
     if version is not None and (type(version) is not int or not 1 <= version <= maximum):
         raise ValueError("Unsupported application state or performance version.")
     # Recovery flattens the current rack into the app-state snapshot.
@@ -135,8 +136,8 @@ def validate_authored_samples(value, *, recovery: bool = False):
     if len(raw_instruments) > 64:
         raise ValueError("Too many instrument assignments.")
     if bank_maps:
-        if version != maximum:
-            raise ValueError(f"DX7 banks require format version {maximum}.")
+        if version is None or version < dx7_version:
+            raise ValueError(f"DX7 banks require format version {dx7_version} or later.")
         from backend.app.models.dx7 import Dx7Banks
         adapter = TypeAdapter(Dx7Banks)
         for banks in bank_maps:

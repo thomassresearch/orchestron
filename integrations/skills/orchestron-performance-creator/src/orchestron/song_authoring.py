@@ -46,13 +46,15 @@ def children(items, parent, config, lane, meter=None):
     for i, raw in enumerate(items):
         raw = {"definitionId": raw} if isinstance(raw, str) else raw
         fields(
-            raw, {"id", "definitionId", "rest", "restTicks", "transpose", "repeatIndex"}, path=f"{parent}.children[{i}]"
+            raw, {"id", "definitionId", "rest", "restTicks", "transpose", "repeatIndex", "mode"}, path=f"{parent}.children[{i}]"
         )
         item = deepcopy(raw)
         item.setdefault("id", stable_id(parent, f"ref{i}"))
         if "rest" in item:
             item["restTicks"] = ticks(item.pop("rest"), beat=beat_ticks(config, lane), meter=meter)
-        if "repeatIndex" in item:
+        if "mode" in item:
+            upgrade(config, 6)
+        elif "repeatIndex" in item:
             upgrade(config, 4)
         elif "transpose" in item:
             upgrade(config, 3)
@@ -432,7 +434,7 @@ def put_clip(config, lane_id, spec, meter=None):
         result.update(mode="loop", length=integer(duration * repetitions - result["offset"], 1))
     result.setdefault("length", duration)
     if "repeatIndexBase" in result or "transposePlacements" in result:
-        upgrade(config, 3)
+        upgrade(config, 6 if any(isinstance(p, dict) and "loopPlan" in p for p in result.get("transposePlacements", [])) else 3)
     if previous:
         lane["clips"][lane["clips"].index(previous)] = result
     else:

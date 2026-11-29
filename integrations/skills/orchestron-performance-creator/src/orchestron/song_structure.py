@@ -40,10 +40,12 @@ def expand(lane, items, clip=None, path=()):
             if d["kind"] != "pattern":
                 node["children"] = expand(lane, d["children"], clip, current)
             placement = next(
-                (p["plan"] for p in (clip or {}).get("transposePlacements", []) if p["path"] == current), None
+                (p for p in (clip or {}).get("transposePlacements", []) if p["path"] == current), None
             )
             if placement:
-                node["placement"] = deepcopy(placement)
+                node["placement"] = deepcopy(placement["plan"])
+                if "loopPlan" in placement:
+                    node["loopPlan"] = deepcopy(placement["loopPlan"])
         result.append(node)
     return result
 
@@ -328,6 +330,8 @@ def edit(config, spec):
                         index = owner_index if "repeatIndex" in child else fixed
                         if fixed is not None:
                             child.setdefault("repeatIndex", fixed)
+                        if "loopPlan" in n:
+                            child["loopPlan"] = sum_plans([n["loopPlan"], child["loopPlan"]]) if "loopPlan" in child else deepcopy(n["loopPlan"])
                         for key, plans in (("transpose", contextual), ("placement", placement)):
                             if plans:
                                 inherited_plans = (
@@ -525,7 +529,7 @@ def edit(config, spec):
                     trace(n["children"], definition["children"], [])
                     path_rules[previous["id"]] = rules
             item["definitionId"] = definition["id"]
-            for k in ("repeatIndex", "transpose"):
+            for k in ("repeatIndex", "transpose", "mode"):
                 if k in n:
                     item[k] = deepcopy(n[k])
             result.append(item)
@@ -561,8 +565,10 @@ def edit(config, spec):
                     existing = next((p for p in remapped if p["path"] == path), None)
                     if existing:
                         existing["plan"] = sum_plans([existing["plan"], placement["plan"]])
+                        if "loopPlan" in placement:
+                            existing["loopPlan"] = sum_plans([existing["loopPlan"], placement["loopPlan"]]) if "loopPlan" in existing else deepcopy(placement["loopPlan"])
                     else:
-                        remapped.append({"path": path, "plan": deepcopy(placement["plan"])})
+                        remapped.append({**deepcopy(placement), "path": path})
             if "transposePlacements" in candidate:
                 candidate["transposePlacements"] = remapped
     if timed and scope == "shared":
@@ -587,7 +593,7 @@ def edit(config, spec):
                     **(
                         {
                             "definitionId": n["definition"]["id"],
-                            **{k: n[k] for k in ("transpose", "repeatIndex") if k in n},
+                            **{k: n[k] for k in ("transpose", "repeatIndex", "mode") if k in n},
                         }
                         if "definition" in n
                         else {"restTicks": n["restTicks"]}
@@ -620,7 +626,7 @@ def edit(config, spec):
                 )
                 mappings[tuple(n["originalPath"])] = current
             if n.get("placement") and "definitionId" in item:
-                placements.append({"path": current, "plan": deepcopy(n["placement"])})
+                placements.append({"path": current, "plan": deepcopy(n["placement"]), **({"loopPlan": deepcopy(n["loopPlan"])} if "loopPlan" in n else {})})
             if "children" in n:
                 collect(n["children"], find(lane["definitions"], item["definitionId"])["children"], current)
 

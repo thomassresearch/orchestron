@@ -4,7 +4,7 @@ import { clipDisplayName, freshClip, laneFor } from "./operations";
 function edit(model: ClipArrangement, laneId: string, timings: LaneTiming, action: (lane: ClipLane, windows: ClipWindow[]) => string) {
   const next = structuredClone(model), lane = laneFor(next, laneId);
   const selected = action(lane, clipWindows(lane));
-  if (lane.clips.some(c => c.windowGroupId || c.continuityId)) next.version = 5;
+  if (next.version < 5 && lane.clips.some(c => c.windowGroupId || c.continuityId)) next.version = 5;
   next.revision++;
   next.end = Math.max(next.end, ...lane.clips.map(c => c.start + c.length));
   validateArrangement(next, timings);

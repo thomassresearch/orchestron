@@ -156,7 +156,7 @@ def content_length(config, lane, children):
 
 def target_at(config, target):
     fields(
-        target, {"laneId", "clipId", "path", "pass", "revision", "fingerprint"}, {"laneId", "clipId", "path"}, "target"
+        target, {"laneId", "clipId", "path", "pass", "loopIteration", "revision", "fingerprint"}, {"laneId", "clipId", "path"}, "target"
     )
     if "revision" in target and target["revision"] != model(config)["revision"]:
         fail("The occurrence selector is stale. Inspect again.", "target.revision", "conflict")
@@ -181,6 +181,17 @@ def target_at(config, target):
             fail("A Once clip has only pass zero.", "target.pass", "missing")
     elif not clip["offset"] // length <= source_pass <= (clip["offset"] + clip["length"] - 1) // length:
         fail("That pass is outside the clip window.", "target.pass", "missing")
+    if "loopIteration" in target:
+        from .clip_transposition import occurrence_loop_path
+        iteration = integer(target["loopIteration"], 0, 40320000000, "target.loopIteration")
+        loop = occurrence_loop_path(clip, {d["id"]: d for d in lane["definitions"]})
+        if not loop or target["path"][:len(loop[0])] != loop[0]:
+            fail("Select an item in the repeating branch.", "target.loopIteration")
+        owner = ancestry[len(loop[0]) - 1][0]
+        period = content_length(config, lane, [owner])
+        end = length + iteration * period
+        if end <= clip["offset"] or end-period >= clip["offset"] + clip["length"]:
+            fail("This loop occurrence is outside the clip window.", "target.loopIteration")
     return lane, clip, ancestry
 
 
@@ -411,10 +422,11 @@ def validate_source(track, source):
 def validate(config):
     m = model(config)
     if (
-        config.get("version") not in (23, 24, 25, 26, 27, 28, 29)
+        config.get("version") not in (23, 24, 25, 26, 27, 28, 29, 30)
         or type(m.get("version")) is not int
-        or m["version"] not in (1, 2, 3, 4, 5)
-        or m["version"] == 5 and config["version"] not in (28, 29)
+        or m["version"] not in (1, 2, 3, 4, 5, 6)
+        or m["version"] == 6 and config["version"] != 30
+        or m["version"] == 5 and config["version"] not in (28, 29, 30)
         or config["version"] < m["version"] + 22
     ):
         fail("Unsupported or incompatible performance/clip version.", "version")
@@ -489,7 +501,9 @@ def validate(config):
                 fail("Content needs 1–256 children.", lane["id"], "limit")
             for item in items:
                 unique(item.get("id"))
-                fields(item, {"id", "definitionId", "restTicks", "repeatIndex", "transpose"}, {"id"}, item["id"])
+                fields(item, {"id", "definitionId", "restTicks", "repeatIndex", "transpose", "mode"}, {"id"}, item["id"])
+                if "mode" in item and (m["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
+                    fail("Invalid occurrence playback mode.", item["id"])
                 if ("restTicks" in item) == ("definitionId" in item):
                     fail("Choose a definition reference or a rest.", item["id"])
             leaves(config, lane, items, rank)
@@ -537,7 +551,7 @@ def validate(config):
 def upgrade(config, version=1):
     m = model(config)
     m["version"] = max(m["version"], version)
-    config["version"] = max(config.get("version", 22), 28 if m["version"] == 5 else 22 + m["version"])
+    config["version"] = max(config.get("version", 22), 30 if m["version"] == 6 else 28 if m["version"] == 5 else 22 + m["version"])
 
 
 def empty_clip_config(tempo=120):

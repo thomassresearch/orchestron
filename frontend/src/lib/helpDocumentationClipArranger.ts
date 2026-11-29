@@ -20,6 +20,8 @@ Point at a beat on the ruler or in a track. Pinch the trackpad on Mac or turn th
 
 The ruler and tracks share subdivisions, beats, bars and four-bar accents. Zoom out for longer intervals. Expand a track to see its own meter and speed when its timing differs.
 
+Select a pattern, group or supergroup and choose **Once** or **Loop** under its name in the Inspector. A looped final item fills the remaining time in its clip part. A following item or explicit rest keeps its start beat. Only generated repeats show ↻. Click ↕ on the original or a repeat to transpose that occurrence.
+
 ### Edit and save
 
 Pending edits give the arranger’s edit controls an amber border. **Save** fills with amber when you can commit the edits. A plus marks a new clip and hatching marks a former position. Open the change count to see affected clips, including linked uses. Arrange Play previews the batch across tracks. Close the editor to continue elsewhere.
@@ -58,6 +60,8 @@ Klicke mit Umschalt auf einen weiteren Clip-Kopf derselben Spur. Wähle per Rech
 Zeige auf einen Schlag im Lineal oder in einer Spur. Ziehe auf dem Mac zwei Finger auf dem Trackpad auseinander oder zusammen. Unter Windows oder Linux drehe das Mausrad. Der Schlag bleibt beim Zoomen unter dem Mauszeiger. Der Zoomregler zoomt um die Mitte des sichtbaren Zeitbereichs.
 
 Lineal und Spuren teilen Unterteilungen, Schläge, Takte und Viertaktmarken. Beim Herauszoomen werden größere Abstände sichtbar. Eine aufgeklappte Spur mit anderem Takt oder Tempoverhältnis zeigt zusätzlich ihr eigenes Raster.
+
+Wähle ein Pattern, eine Gruppe oder eine Supergruppe. Unter dem Namen im Inspektor stellst du **Einmal** oder **Wiederholen** für dieses Vorkommen ein. Das letzte Element kann sich bis zum Ende des Clip-Teils wiederholen. Nachfolgende Elemente und Pausen behalten ihre Startposition. Nur erzeugte Wiederholungen zeigen ↻. Klicke beim Original oder einer Wiederholung auf ↕, um dieses Vorkommen zu transponieren.
 
 ### Bearbeiten und speichern
 
@@ -98,6 +102,8 @@ Placez le pointeur sur un temps de la règle ou d’une piste. Sur Mac, écartez
 
 La règle et les pistes partagent subdivisions, temps, mesures et accents toutes les quatre mesures. Un zoom arrière espace les repères. Dépliez une piste dont la mesure ou la vitesse diffère pour voir sa grille locale.
 
+Sélectionnez un motif, un groupe ou un supergroupe, puis choisissez **Une fois** ou **Boucle** sous son nom dans l’inspecteur. Le dernier élément peut se répéter jusqu’à la fin de cette partie du clip. Les éléments et les silences suivants conservent leur position. Seules les répétitions affichent ↻. Cliquez sur ↕ sur l’original ou sur une répétition pour transposer cette occurrence.
+
 ### Modifier et enregistrer
 
 Un cadre ambré entoure les commandes d’édition de l’arrangeur en cas de modifications en attente. Le bouton **Enregistrer** prend un fond ambré dès que vous pouvez enregistrer ces modifications. Un plus signale un nouveau clip, les hachures son ancienne position. Ouvrez le récapitulatif pour voir les utilisations liées hors écran. La lecture tient compte de toutes les pistes. Fermer l’éditeur conserve les modifications.
@@ -136,6 +142,8 @@ Con Mayús, haz clic en otra cabecera de la misma pista. Haz clic derecho en la 
 Sitúa el puntero sobre un pulso en la regla o en una pista. En Mac, separa o junta dos dedos sobre el panel táctil. En Windows o Linux, gira la rueda del ratón. El pulso permanece bajo el puntero al cambiar el zoom. El control de zoom mantiene centrado el punto medio de la zona visible.
 
 La regla y las pistas comparten subdivisiones, pulsos, compases y acentos cada cuatro compases. Al alejar la vista, aumenta la distancia musical entre las marcas. Expande una pista con otro compás o velocidad para ver su cuadrícula local.
+
+Selecciona un patrón, un grupo o un supergrupo y elige **Una vez** o **Bucle** bajo su nombre en el inspector. El último elemento puede repetirse hasta el final de esa parte del clip. Los elementos y silencios siguientes conservan su posición. Solo las repeticiones muestran ↻. Pulsa ↕ en el original o en una repetición para transponer esa aparición.
 
 ### Editar y guardar
 

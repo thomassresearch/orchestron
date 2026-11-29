@@ -1956,7 +1956,7 @@ def normalize_performance_config(
     config: dict[str, Any],
     patches: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 30):
+    if config.get("version", 1) not in range(1, 31):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
@@ -1966,9 +1966,9 @@ def normalize_performance_config(
     config.setdefault("engineConfig", {})
     if not normalize_samples(config):
         clips = config.get("sequencer", {}).get("clipArrangement")
-        config["version"] = CURRENT_CONFIG_VERSION if clips is None else {2: 24, 3: 25, 4: 26, 5: 28}.get(clips.get("version"), 23)
+        config["version"] = CURRENT_CONFIG_VERSION if clips is None else {2: 24, 3: 25, 4: 26, 5: 28, 6: 30}.get(clips.get("version"), 23)
     if any(i.get("dx7Banks") for i in config.get("instruments", [])):
-        config["version"] = 29
+        config["version"] = max(config.get("version", 0), 29)
     graph = config.setdefault("audioGraph", {"routes": [], "masterId": "$master", "insertOwners": {}})
     graph["masterId"] = graph.get("masterId") or "$master"
     mixer = config.setdefault("mixer", {"strips": {}, "sends": {}})
@@ -4832,7 +4832,7 @@ def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
     if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
         normalize_samples(config, enforce_version=False)
     if any(i.get("dx7Banks") for i in config.get("instruments", [])):
-        config["version"] = 29
+        config["version"] = max(config.get("version", 0), 29)
     if before.get("sequencer", {}).get("clipArrangement") is not None:
         keys = ("tracks", "scoreTracks", "drummerTracks", "controllerSequencers", "arpeggiators")
         if any(before["sequencer"].get(key) != config["sequencer"].get(key) for key in keys):
