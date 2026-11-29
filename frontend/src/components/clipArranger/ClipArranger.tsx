@@ -48,6 +48,7 @@ import "./ClipArranger.css";
 // Two 8px trim handles still need to leave a usable grab target between them.
 const MIN_CLIP_CONTROL_WIDTH = 48;
 const MAX_ZOOM = 100;
+const EDGE_SCROLL_ZONE = 48; // pixels inside either edge of the visible timeline
 
 export const clipInput = "w-24 rounded border border-slate-600 bg-slate-950 px-2 py-1 text-xs text-slate-100";
 export type ClipArrangerProps = {
@@ -139,12 +140,19 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const [scroll, setScroll] = useState(0);
   const retainScroll = useRetainedScroll(viewport, "arranger", "clipViewport");
   const [error, setError] = useState<string | null>(null);
-  const [drag, setDrag] = useState<{ laneId: string; clipId: string; mode: "move" | "left" | "right"; pointerId: number; x: number; delta: number } | null>(null);
+  const [drag, setDrag] = useState<{ laneId: string; clipId: string; mode: "move" | "left" | "right"; pointerId: number; x: number; startScroll: number; clipStart: number; clipEnd: number; delta: number } | null>(null);
   const suppressClipClick = useRef(false);
-  const dragRef = useRef(drag); dragRef.current = drag;
+  const dragRef = useRef(drag);
+  const pointerX = useRef(0);
+  const moveStarted = useRef(false);
+  const canScroll = drag?.mode === "right" || drag?.mode === "move";
   const timelineWidth = viewportWidth - laneHeaderWidth;
   const songEnd = projected?.end ?? model.end;
-  const unit = zoom / Q, width = Math.max(timelineWidth, (songEnd / Q + 4) * zoom);
+  const unit = zoom / Q;
+  const width = Math.max(timelineWidth, (songEnd / Q + 4) * zoom,
+    // Reversing a move beyond Song end must leave the current viewport in bounds.
+    canScroll ? scroll + timelineWidth : 0,
+    canScroll ? (drag.clipEnd + drag.delta) * unit + EDGE_SCROLL_ZONE + zoom : 0);
   const renderAhead = Math.max(1800, timelineWidth);
   const zoomRatio = MAX_ZOOM / minZoom;
   const sliderValue = Math.round(100 * Math.log(zoom / minZoom) / Math.log(zoomRatio));
@@ -207,13 +215,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   }, [zoom, width, timelineWidth, viewport, retainScroll]);
   useLayoutEffect(() => {
     const node = viewport.current;
-    if (!following || !node?.clientWidth || performance.now() < resumeFollowAt.current) return;
+    if (canScroll || !following || !node?.clientWidth || performance.now() < resumeFollowAt.current) return;
     const left = followPlayheadOffset(position * unit, songEnd * unit, timelineWidth);
     if (Math.abs(node.scrollLeft - left) < 0.5) return;
     node.scrollLeft = left;
     setScroll(node.scrollLeft);
     retainScroll();
-  }, [following, position, unit, songEnd, timelineWidth, viewport, retainScroll]);
+  }, [canScroll, following, position, unit, songEnd, timelineWidth, viewport, retainScroll]);
   const beatsPerBar = sequencer.timing.meterNumerator;
   const fromTick = Math.max(0, scroll / unit), toTick = Math.min(width, scroll + timelineWidth) / unit;
   const grid = useMemo(() => timelineGrid(Q, beatsPerBar, zoom, fromTick, toTick), [beatsPerBar, zoom, fromTick, toTick]);
@@ -455,24 +463,78 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       openClipTransposition(target);setTransposing({target,trigger});
     });
   };
-  const startDrag = (event: React.PointerEvent, lane: ClipLane, clip: Clip, mode: "move" | "left" | "right") => {
+  const startDrag = (event: React.PointerEvent, lane: ClipLane, clip: Clip, mode: "move" | "left" | "right", clipEnd = clip.start + clip.length) => {
     if (event.button !== 0 || dragRef.current) return;
     event.stopPropagation();
     // Capture on the original hit so a plain click or double-click still reaches its content.
     (event.target as Element).setPointerCapture(event.pointerId);
     if (!shell && !event.shiftKey) pick(lane, clip);
-    setDrag({ laneId: lane.id, clipId: clip.id, mode, pointerId: event.pointerId, x: event.clientX, delta: 0 });
+    pointerX.current = event.clientX;
+    moveStarted.current = false;
+    dragRef.current = { laneId: lane.id, clipId: clip.id, mode, pointerId: event.pointerId, x: event.clientX,
+      startScroll: viewport.current?.scrollLeft ?? 0, clipStart: clip.start, clipEnd, delta: 0 };
+    setDrag(dragRef.current);
   };
-  const moveDrag = (event: React.PointerEvent) => {
+  const updateDrag = useCallback(() => {
     const old = dragRef.current;
-    if (!old || old.pointerId !== event.pointerId) return;
-    const pixels = event.clientX - old.x;
-    const delta = old.mode === "move" && Math.abs(pixels) < 3 ? 0 : Math.round(pixels / zoom * 4) * Q / 4;
-    if (delta !== old.delta) setDrag({ ...old, delta });
+    if (!old) return;
+    const node = viewport.current;
+    let pixels = pointerX.current - old.x;
+    if (old.mode !== "left" && node?.clientWidth) {
+      const left = node.getBoundingClientRect().left;
+      const x = old.mode === "move" ? Math.max(left + laneHeaderWidth, pointerX.current) : pointerX.current;
+      pixels = Math.min(x, left + node.clientWidth) - old.x + node.scrollLeft - old.startScroll;
+    }
+    const snapped = Math.round(pixels / zoom * 4) * Q / 4;
+    const delta = old.mode === "move" ? (moveStarted.current ? Math.max(-old.clipStart, snapped) : 0) : snapped;
+    if (delta !== old.delta) {
+      dragRef.current = { ...old, delta };
+      setDrag(dragRef.current);
+    }
+  }, [viewport, zoom, laneHeaderWidth]);
+  const moveDrag = (event: React.PointerEvent) => {
+    const active = dragRef.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    if (Math.abs(event.clientX - active.x) >= 3) moveStarted.current = true;
+    pointerX.current = event.clientX;
+    updateDrag();
   };
+  useEffect(() => {
+    const node = viewport.current;
+    if (!canScroll || !node) return;
+    let previous = performance.now(), remainder = 0;
+    const advance = (now: number) => {
+      const active = dragRef.current;
+      if (!active || active.mode === "left") return;
+      const left = node.getBoundingClientRect().left;
+      const rightDistance = left + node.clientWidth - pointerX.current;
+      const leftDistance = pointerX.current - (left + laneHeaderWidth);
+      const zone = Math.min(EDGE_SCROLL_ZONE, (node.clientWidth - laneHeaderWidth) / 2);
+      const edgeSpeed = (distance: number) => zone > 0 ? Math.min(1, Math.max(0, 1 - distance / zone)) : 0;
+      const speed = active.mode === "move"
+        ? (moveStarted.current ? edgeSpeed(rightDistance) - edgeSpeed(leftDistance) : 0)
+        : (pointerX.current > active.x ? edgeSpeed(rightDistance) : 0);
+      if (speed) {
+        // Carry fractional pixels across frames, including at overview zoom.
+        remainder += speed * beatsPerBar * zoom * Math.min(64, now - previous) / 1000;
+        const pixels = Math.trunc(remainder);
+        if (pixels !== 0) {
+          remainder -= pixels;
+          node.scrollLeft += pixels;
+          setScroll(node.scrollLeft);
+          updateDrag();
+        }
+      } else remainder = 0;
+      previous = now;
+      frame = requestAnimationFrame(advance);
+    };
+    let frame = requestAnimationFrame(advance);
+    return () => cancelAnimationFrame(frame);
+  }, [canScroll, viewport, laneHeaderWidth, beatsPerBar, zoom, updateDrag]);
   const endDrag = (event: React.PointerEvent) => {
     const current = dragRef.current;
     if (!current || current.pointerId !== event.pointerId) return;
+    dragRef.current = null;
     setDrag(null);
     if (!current.delta) return;
     const lane = model.lanes.find(l => l.id === current.laneId)!, clip = lane.clips.find(cl => cl.id === current.clipId)!;
@@ -483,7 +545,10 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     } else trimWindow(lane.id, clip, current.mode, current.delta);
   };
   const cancelDrag = (event: React.PointerEvent) => {
-    if (dragRef.current?.pointerId === event.pointerId) setDrag(null);
+    if (dragRef.current?.pointerId === event.pointerId) {
+      dragRef.current = null;
+      setDrag(null);
+    }
   };
   const dragHandlers = { onPointerMove: moveDrag, onPointerUp: endDrag, onPointerCancel: cancelDrag, onLostPointerCapture: cancelDrag };
   const tree = (lane: ClipLane, clip: Clip, items: ContentItem[], path: string[], pass: number, depth = 0, origin = 0): ReactNode => {
@@ -636,14 +701,14 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
               <div className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-amber-400/80" title={c.songEnd} style={{ left: songEnd * unit }} />
               {position * unit + 1 <= width && <div className="pointer-events-none absolute inset-y-0 z-10 w-px bg-cyan-300" style={{ left: position * unit }} />}
               {(windowsByLane.get(lane.id) ?? []).map(window => {
-                if (window.end * unit <= scroll - laneHeaderWidth || window.clip.start * unit >= scroll + renderAhead) return null;
+                if (drag?.clipId !== window.clip.id && (window.end * unit <= scroll - laneHeaderWidth || window.clip.start * unit >= scroll + renderAhead)) return null;
                 const compound = window.parts.length > 1;
                 const whole = window.clip;
                 const highlighted = !hasContentSelection && (selected?.clipId === whole.id || rangeIds.has(whole.id));
-                const groupDelta = compound && drag?.clipId === whole.id && drag.mode === "move" ? drag.delta : 0;
+                const moveDelta = drag?.clipId === whole.id && drag.mode === "move" ? drag.delta : 0;
                 return <div key={whole.id} className={compound ? "arranger-compound" : "contents"}
                   data-arranger-clip={compound ? whole.id : undefined} data-selected-window={compound && highlighted || undefined}
-                  style={compound ? {left: (whole.start + groupDelta) * unit, width: (window.end - whole.start) * unit,
+                  style={compound ? {left: (whole.start + moveDelta) * unit, width: (window.end - whole.start) * unit,
                     height: detailed ? expandedHeight - 14 : 40} : undefined}
                   onContextMenuCapture={compound ? e => {
                     if (highlighted || (e.target as Element).closest("[data-clip-header]")) {
@@ -651,7 +716,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                     }
                   } : undefined}>
                 {compound && <button data-clip-header aria-pressed={highlighted} className="arranger-compound-header" {...dragHandlers}
-                  onClick={e => selectHeader(lane, whole, e.shiftKey)} onPointerDown={e => startDrag(e, lane, whole, "move")}
+                  onClick={e => selectHeader(lane, whole, e.shiftKey)} onPointerDown={e => startDrag(e, lane, whole, "move", window.end)}
                   onDoubleClick={e => {
                     const tick = whole.start + (e.clientX - e.currentTarget.getBoundingClientRect().left) / unit;
                     const part = window.parts.find(p => p.start + p.length > tick) ?? whole;
@@ -667,22 +732,23 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 const linkedLane = displayDraft?.cursor && displayDraft.editIntent?.scope === "all" &&
                   displayDraft.laneId === trackLane.id && displayDraft.clipId !== sourceClip.id
                   ? projected?.lanes.find(l => l.id === trackLane.id) : undefined;
-                const clip = linkedLane ? linkedLane.clips.find(c => c.id === sourceClip.id) : sourceClip;
-                if (!clip || (clip.start + clip.length) * unit <= scroll - laneHeaderWidth || clip.start * unit >= scroll + renderAhead) return null;
+                const placed = linkedLane ? linkedLane.clips.find(c => c.id === sourceClip.id) : sourceClip;
+                const clip = placed && moveDelta ? { ...placed, start: placed.start + moveDelta } : placed;
+                if (!clip || (drag?.clipId !== clip.id && ((clip.start + clip.length) * unit <= scroll - laneHeaderWidth || clip.start * unit >= scroll + renderAhead))) return null;
                 const lane = linkedLane ?? trackLane;
                 const editingStructure = displayDraft?.laneId === lane.id && displayDraft.clipId === clip.id ? displayDraft : null;
                 const originalClip = editingStructure ? structureClip(editingStructure, timings) : clip;
                 const duration = Math.max(1, contentLength(lane, originalClip.children, timings[lane.id]));
                 const draftDuration = contentLength(lane, clip.children, timings[lane.id]);
                 const geometry = editingStructure ? structureDisplayGeometry(originalClip, isExpandedStructure(editingStructure)?editingStructure.expanded!.contentTicks:duration, draftDuration, editingStructure.pass) : {length: clip.length, left: (pass: number) => pass * duration - clip.offset};
+                const moving = !compound && drag?.clipId === clip.id ? drag : null;
+                const left = clip.start + (moving?.mode === "left" ? moving.delta : 0);
+                const length = geometry.length + (moving ? moving.mode === "right" ? moving.delta : moving.mode === "left" ? -moving.delta : 0 : 0);
                 const firstPass = clip.mode === "loop" ? Math.floor((clip.offset + Math.max(0, (scroll - laneHeaderWidth) / unit - clip.start)) / duration) : 0;
                 // At overview scale the clip box is enough when each repeat is subpixel.
                 const lastPass = clip.mode === "loop" ? duration * unit < 1 ? firstPass
-                  : Math.min(Math.ceil((clip.offset + clip.length) / duration), firstPass + Math.ceil(renderAhead / unit / duration) + 1) : 1;
+                  : Math.min(Math.ceil((clip.offset + length) / duration), firstPass + Math.ceil(renderAhead / unit / duration) + 1) : 1;
                 const title = clipDisplayName(lane, clip);
-                const moving = !compound && drag?.clipId === clip.id ? drag : null;
-                const left = clip.start + (moving && moving.mode !== "right" ? moving.delta : 0);
-                const length = geometry.length + (moving ? moving.mode === "right" ? moving.delta : moving.mode === "left" ? -moving.delta : 0 : 0);
                 // Use the window before the current trim gesture so its captured handle stays active.
                 const grabClip = !compound && geometry.length * unit < MIN_CLIP_CONTROL_WIDTH;
                 const contentAt = (clientX: number, timeline: Element, row: number) => {
@@ -718,7 +784,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   onPointerDownCapture={event => {
                     if (!shell && !event.shiftKey && event.button === 0) select({ laneId: lane.id, clipId: clip.id });
                     if (grabClip) startDrag(event, lane, clip, "move");
-                  }} onClickCapture={e => { if (!e.shiftKey && (!shell || !(e.target as Element).closest("button, [role=separator]"))) select({ laneId: lane.id, clipId: clip.id }); }} className={`absolute isolate top-1 overflow-hidden rounded border ${selected?.clipId === clip.id && !hasContentSelection ? "border-cyan-300 ring-1 ring-cyan-900" : "border-slate-500"} bg-slate-900/90`} style={{ left: (left - (compound ? whole.start : 0)) * unit, width: Math.max(2, length * unit), height: detailed ? expandedHeight - 14 : 40 }}>
+                  }} onClickCapture={e => { if (!e.shiftKey && (!shell || !(e.target as Element).closest("button, [role=separator]"))) select({ laneId: lane.id, clipId: clip.id }); }} className={`absolute isolate top-1 overflow-hidden rounded border ${selected?.clipId === clip.id && !hasContentSelection ? "border-cyan-300 ring-1 ring-cyan-900" : "border-slate-500"} bg-slate-900/90`} style={{ left: (left - (compound ? whole.start + moveDelta : 0)) * unit, width: Math.max(2, length * unit), height: detailed ? expandedHeight - 14 : 40 }}>
                   <button className="relative z-10 block h-4 w-full cursor-grab active:cursor-grabbing truncate bg-slate-800/90 px-2 text-left text-[10px] font-semibold text-slate-200 touch-none" title={`${title} · ${grabClip ? c.grabClip : c.boundary}`} data-clip-header={!compound || undefined} aria-pressed={highlighted} onKeyDown={e => handleHeaderKey(e, lane, whole)} tabIndex={compound ? -1 : undefined} aria-hidden={compound || undefined} onClick={e => selectHeader(lane, clip, e.shiftKey)}
                     onDoubleClick={event => {
                       const target = headerTarget(event);
