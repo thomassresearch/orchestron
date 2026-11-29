@@ -8055,6 +8055,56 @@ def test_device_play_after_arranger_stop_renders_real_csound_audio(tmp_path, mon
             assert np.max(np.abs(render())) < .00001
 
 
+def test_new_score_clip_plays_saved_pattern_after_editor_audition(tmp_path, monkeypatch):
+    import numpy as np
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.tests.test_sequencer_source_transport import new_score_clip
+
+    with _client(tmp_path) as client:
+        monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+        patch = client.post("/api/patches", json=load_patch_fixture("velocity_if").model_dump(mode="json")).json()
+        session = client.post("/api/sessions", json={"patch_id": patch["id"]}).json()["session_id"]
+        assert client.post(f"/api/sessions/{session}/compile").status_code == 200
+        base = f"/api/sessions/{session}/sequencer"
+        score = {**new_score_clip(), "midi_channel": 1}
+        config = {"playback_loop": True, "playback_end_step": 64, "tracks": [
+            {"track_id": "backing", "pad_loop_enabled": True, "pads": [{"pad_index": 0, "length_beats": 1}],
+             "clip_schedule": score["clip_schedule"]}]}
+        response = client.post(base + "/device-transport", json={"action": "play", "arranger": True, "config": config})
+        assert response.status_code == 200, response.text
+        config["score_tracks"] = [score]
+        response = client.put(base + "/config", json=config)
+        assert response.status_code == 200, response.text
+        with client.websocket_connect(f"/ws/sessions/{session}/browser-clock") as socket:
+            socket.send_json({"type": "claim_controller", "audio_context_sample_rate": 48000,
+                "queue_low_water_frames": 1024, "queue_high_water_frames": 2048, "max_blocks_per_request": 512})
+            assert socket.receive_json()["type"] == "stream_config"
+
+            def render_second():
+                peak, frames = 0.0, 0
+                while frames < 48000:
+                    socket.send_json({"type": "request_render", "block_count": 512})
+                    metadata = socket.receive_json()
+                    assert metadata["type"] == "render_chunk", metadata
+                    peak = max(peak, float(np.abs(np.frombuffer(socket.receive_bytes(), dtype="<f4")).max()))
+                    frames += metadata["target_frame_count"]
+                return peak
+
+            assert render_second() < .00001
+            edit = {"type": "audition", "track_ids": ["score"], "gesture_id": "edit", "request_id": "edit"}
+            socket.send_json({**edit, "action": "workspace_start", "revision": 1, "sequence": [1], "clip_context": True})
+            assert socket.receive_json()["type"] == "sequencer_status"
+            assert render_second() > .001
+            score["pads"][0]["notes"] = [{**score["pads"][1]["notes"][0], "pitch": 67}]
+            response = client.put(base + "/config", json=config)
+            assert response.status_code == 200, response.text
+            socket.send_json({**edit, "action": "workspace_end", "revision": 2})
+            status = socket.receive_json()["sequencer_status"]
+            assert status["arranger_active"] and not status["auditions"]
+            render_second()  # Let the audition's release tail finish.
+            assert render_second() > .001
+
+
 def test_device_transport_starts_and_stops_all_drummer_rows_atomically(tmp_path):
     from backend.tests.test_sequencer_source_transport import runtime as source_fixture
     config = source_fixture()[1].model_dump(mode="json")

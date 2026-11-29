@@ -115,6 +115,10 @@ Double-click the original pass of a loop to edit its linked definition directly.
 
 ## Play and jam
 
+Beside **BPM**, the transport shows playhead time / total song length in `mm:ss.ff`, where `ff` is hundredths of a second. The total includes trailing silence up to **Song end**. When a passage loops, the first time follows the playhead back to the loop start and the second still shows the full song length. Changing BPM recalculates both times.
+
+![Arranger transport showing the playhead time and total song length beside BPM](../../screenshots/arranger-transport-time.png)
+
 To harmonize with an unsaved variation, start **Play edit**, then open **Keyboard**. The editor keeps its draft, occurrence and editing scope as you play. On a small screen, **Back to overview** shows the arrangement above the keys. The **Stop edit** button next to **Editor** ends the audition from either pane.
 
 ![The second Chorus pass auditioning a local variation with its editor and keyboard open](../../screenshots/perform-arrange-play-edit-keyboard.png)

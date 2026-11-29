@@ -71,7 +71,7 @@ apply.
 
 ## Transport and arrangement
 
-Use the arranger's **Play**, **Pause** and **Stop** controls for the song. **Play edit** auditions the open Score pattern while retaining the current song cursor. During song playback it replaces that track while the other tracks continue. **Stop edit** restores the arrangement at its current position.
+Use the arranger's **Play**, **Pause** and **Stop** controls for the song. **Play edit** auditions the open Score pattern while retaining the current song cursor. During song playback it replaces that track while the other tracks continue. **Stop edit** restores the arrangement at its current position. If you add a Score track during playback, use the arranger **Save** to keep the pattern you auditioned. Closing the editor returns the new track to the song at the current playhead. If its clip has already passed, you’ll hear it the next time the song reaches it.
 
 Use clips, groups and supergroups to arrange Score patterns on the timeline. Edit partial passages inside the Score editor. Pattern duration and clip duration are independent; trimming a clip retains the notes beyond its window.
 

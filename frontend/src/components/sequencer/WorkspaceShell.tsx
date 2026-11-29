@@ -5,10 +5,11 @@ import { useRackSelection } from "./useRackSelection";
 import { arrangeCopy } from "../clipArranger/arrangeCopy";
 import { InstrumentControls } from "./InstrumentControls";
 import { useArrangeControlRoutes } from "./useArrangeControlRoutes";
-import { absoluteTransportStep } from "../../lib/arrangerTransport";
-import { sequencerTransportSubunitsPerStep } from "../../lib/sequencer";
+import { absoluteTransportStep, arrangerTransportExtent } from "../../lib/arrangerTransport";
+import { arrangementTimings } from "../../lib/clipArranger/migration";
+import { sequencerBeatDurationSeconds, sequencerTransportSubunitsPerStep } from "../../lib/sequencer";
 import { hasChangedClipDrafts } from "../../lib/clipArranger/draftResolution";
-import { useStructureDraft } from "../../lib/clipArranger/structureStore";
+import { reviewStructureDraft, useStructureDraft } from "../../lib/clipArranger/structureStore";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { GuiLanguage, HelpDocId } from "../../types";
@@ -27,6 +28,13 @@ import { CompactRack } from "./CompactRack";
 import { PerformNavigation, survivingClipKey, type MixSurface, type ViewNavigation } from "./PerformWorkspace";
 import type { SequencerPageTransportActions } from "./sequencerPageContracts";
 
+function formatSongTime(seconds: number): string {
+  const hundredths = Math.round(seconds * 100);
+  const minutes = Math.floor(hundredths / 6000);
+  const wholeSeconds = Math.floor(hundredths / 100) % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(wholeSeconds).padStart(2, "0")}.${String(hundredths % 100).padStart(2, "0")}`;
+}
+
 function SongPositionControls({ language, onSeek, onTempo }: {
   language: GuiLanguage; onSeek: SequencerPageTransportActions["onSequencerArrangerLoopSelectionChange"]; onTempo: (bpm: number) => void;
 }) {
@@ -44,7 +52,16 @@ function SongPositionControls({ language, onSeek, onTempo }: {
     absoluteTransportStep(runtime.playhead, runtime.cycle, runtime.stepCount) * ticksPerStep);
   const beatsPerBar = useAppStore(s => s.sequencer.timing.meterNumerator);
   const beat = Math.floor(position / QUARTER_TICKS);
-  const bpm = useAppStore(s => s.sequencer.timing.tempoBPM);
+  const bpm = sequencer.timing.tempoBPM;
+  const structure = useStructureDraft(s => s.draft);
+  const end = useMemo(() => {
+    const model = sequencer.clipArrangement;
+    if (!model) return arrangerTransportExtent(sequencer) * ticksPerStep;
+    if (!structure?.cursor) return model.end;
+    return reviewStructureDraft(model, structure, arrangementTimings(sequencer)).result?.model.end ?? model.end;
+  }, [sequencer, structure, ticksPerStep]);
+  const secondsPerBeat = sequencerBeatDurationSeconds(bpm);
+  const timeLabel = arrangeCopy(language).songTime;
   return <><button type="button" aria-pressed={target ? !!range : !!songLoop} title={target ? c[target.label] : c.loopSong}
     onClick={() => {
       if (!target) useAppStore.getState().setSequencerArrangerSongLoopEnabled(!songLoop);
@@ -54,6 +71,9 @@ function SongPositionControls({ language, onSeek, onTempo }: {
       <span className="ws-bars" title={arrangeCopy(language).barBeat} aria-label={arrangeCopy(language).barBeat}>{Math.floor(beat / beatsPerBar) + 1}.{beat % beatsPerBar + 1}</span>
       <label>{c.position} <PositionInput className="ws-number" beats={position / QUARTER_TICKS} onSeek={step => onSeek(range, step)} /></label>
       <label>BPM <TempoInput className="ws-number" bpm={bpm} onChange={onTempo} /></label>
+      <span role="timer" title={timeLabel} aria-label={timeLabel} className="whitespace-nowrap">
+        {formatSongTime(position / QUARTER_TICKS * secondsPerBeat)} / {formatSongTime(end / QUARTER_TICKS * secondsPerBeat)}
+      </span>
     </span></>;
 }
 

@@ -193,10 +193,10 @@ class SessionSequencerRuntime:
                             changed_note_tracks.add(identity)
                         origin = audition.get("origin", 0) if audition and audition.get("sequence") else (
                             self.sources.track_origin(track) if self.sources.active else 0)
-                        self._position_prepared_track(track, max(0, self._absolute_subunit - origin))
-                        track.phase_offset_subunit += origin
+                        self.sources.locate(track, self._absolute_subunit, origin=origin)
                         if old is not None and (
-                            track.configured_active_pad == old.configured_active_pad
+                            track.clip_schedule is None
+                            and track.configured_active_pad == old.configured_active_pad
                             and track.pad_loop_sequence == old.pad_loop_sequence
                             and track.pad_loop_enabled == old.pad_loop_enabled
                             and old.active_pad in track.pads

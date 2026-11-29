@@ -94,8 +94,13 @@ class SequencerSourceTransport:
         self.manual_origins = {key: at for key, at in self.manual_origins.items() if key in identities}
         previous = self.tracks() if self.runtime._config else {}
         for identity, track in {**config.tracks, **config.controller_tracks}.items():
-            track.configured_enabled = identity in self.playing
             old = previous.get(identity)
+            # A clip lane created during arranger playback joins the current song.
+            # Existing lanes retain explicit device stops across subsequent saves.
+            if old is None and self.arranger_active and track.pad_loop_enabled and track.clip_schedule is not None:
+                self.playing.add(identity)
+                self.pending_starts.add(identity)
+            track.configured_enabled = identity in self.playing
             if old and self.is_arrangement(old) != track.pad_loop_enabled and identity in self.playing:
                 if track.pad_loop_enabled:
                     if not self.arrangement_running and not device_command:

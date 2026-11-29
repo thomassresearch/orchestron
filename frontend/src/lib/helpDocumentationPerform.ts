@@ -16,7 +16,7 @@ Under **History**, enter a **Version name** and choose **Save Version** to keep 
 
 ### Play and move through the song
 
-**Play** starts or resumes the song and starts the instruments if needed. **Pause** holds the current position. **Stop** returns to the loop start or the beginning of the song. Rewind and fast-forward move one beat at a time. Enter a beat in **Position** and press Enter to jump there. Enter the tempo in **BPM** and press Enter or leave the field to apply it to the whole performance. Escape restores the previous value.
+**Play** starts or resumes the song and starts the instruments if needed. **Pause** holds the current position. **Stop** returns to the loop start or the beginning of the song. Rewind and fast-forward move one beat at a time. Enter a beat in **Position** and press Enter to jump there. Enter the tempo in **BPM** and press Enter or leave the field to apply it to the whole performance. Escape restores the previous value. Beside BPM, the clock shows the playhead time and full song length in minutes, seconds and hundredths, even when looping a passage.
 
 ### Repeat a passage
 
@@ -34,7 +34,7 @@ Gib unter **Versionsverlauf** einen **Versionsnamen** ein und wähle **Version s
 
 ### Song abspielen und Position wechseln
 
-Mit der Wiedergabetaste startest du den Song oder setzt ihn fort. Bei Bedarf starten die Instrumente mit. **Pause** hält die aktuelle Position. **Stopp** kehrt zum Schleifenanfang oder zum Songanfang zurück. Mit Rücklauf und Vorlauf springst du jeweils einen Schlag. Gib unter **Position** einen Schlag ein und drücke die Eingabetaste, um dorthin zu springen. Gib das Tempo unter **BPM** ein. Mit der Eingabetaste oder beim Verlassen des Felds übernimmst du es für die gesamte Performance. Escape stellt den bisherigen Wert wieder her.
+Mit der Wiedergabetaste startest du den Song oder setzt ihn fort. Bei Bedarf starten die Instrumente mit. **Pause** hält die aktuelle Position. **Stopp** kehrt zum Schleifenanfang oder zum Songanfang zurück. Mit Rücklauf und Vorlauf springst du jeweils einen Schlag. Gib unter **Position** einen Schlag ein und drücke die Eingabetaste, um dorthin zu springen. Gib das Tempo unter **BPM** ein. Mit der Eingabetaste oder beim Verlassen des Felds übernimmst du es für die gesamte Performance. Escape stellt den bisherigen Wert wieder her. Neben BPM stehen die Zeitposition und die gesamte Songdauer in Minuten, Sekunden und Hundertstelsekunden, auch wenn du eine Passage in Schleife spielst.
 
 ### Eine Passage wiederholen
 
@@ -52,7 +52,7 @@ Dans **Historique**, saisissez un **Nom de la version** et choisissez **Enregist
 
 ### Lire le morceau et se déplacer
 
-Le bouton de lecture lance ou reprend le morceau et démarre les instruments si nécessaire. **Pause** garde la position actuelle. Le bouton d’arrêt ramène au début de la boucle ou du morceau. Les boutons de recul et d’avance déplacent le curseur d’un temps. Saisissez un temps dans **Position** et appuyez sur Entrée pour le rejoindre. Saisissez le tempo dans **BPM**, puis appuyez sur Entrée ou quittez le champ pour l’appliquer à toute la performance. Échap rétablit la valeur précédente.
+Le bouton de lecture lance ou reprend le morceau et démarre les instruments si nécessaire. **Pause** garde la position actuelle. Le bouton d’arrêt ramène au début de la boucle ou du morceau. Les boutons de recul et d’avance déplacent le curseur d’un temps. Saisissez un temps dans **Position** et appuyez sur Entrée pour le rejoindre. Saisissez le tempo dans **BPM**, puis appuyez sur Entrée ou quittez le champ pour l’appliquer à toute la performance. Échap rétablit la valeur précédente. À côté de BPM, la position de lecture et la durée totale du morceau s’affichent en minutes, secondes et centièmes, même pendant la lecture en boucle d’un passage.
 
 ### Répéter un passage
 
@@ -70,7 +70,7 @@ En **Historial**, escribe un **Nombre de la versión** y pulsa **Guardar versió
 
 ### Reproducir y cambiar de posición
 
-El botón de reproducción inicia o reanuda la canción y arranca los instrumentos si hace falta. **Pausa** mantiene la posición actual. El botón de parada vuelve al inicio del bucle o de la canción. Los botones de retroceso y avance desplazan el cursor un pulso. Escribe un pulso en **Posición** y pulsa Intro para saltar hasta él. Escribe el tempo en **BPM** y pulsa Intro o sal del campo para aplicarlo a toda la interpretación. Esc restaura el valor anterior.
+El botón de reproducción inicia o reanuda la canción y arranca los instrumentos si hace falta. **Pausa** mantiene la posición actual. El botón de parada vuelve al inicio del bucle o de la canción. Los botones de retroceso y avance desplazan el cursor un pulso. Escribe un pulso en **Posición** y pulsa Intro para saltar hasta él. Escribe el tempo en **BPM** y pulsa Intro o sal del campo para aplicarlo a toda la interpretación. Esc restaura el valor anterior. Junto a BPM se muestran la posición de reproducción y la duración total de la canción en minutos, segundos y centésimas, incluso al reproducir un pasaje en bucle.
 
 ### Repetir un pasaje
 

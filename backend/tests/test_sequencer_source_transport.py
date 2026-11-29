@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.app.services.sequencer_runtime_constants import TRANSPORT_SUBUNITS_PER_STEP
+from backend.app.services.sequencer_runtime_constants import TRANSPORT_SUBUNITS_PER_BEAT, TRANSPORT_SUBUNITS_PER_STEP
 
 from copy import deepcopy
 
@@ -44,6 +44,70 @@ def advance(engine, steps):
 
 def track(engine, identity):
     return engine._config.tracks[identity]
+
+
+def new_score_clip():
+    beat = TRANSPORT_SUBUNITS_PER_BEAT
+
+    def schedule(pad):
+        return {"end": 8 * beat, "clips": [{"id": "phrase", "start": 0, "length": 8 * beat,
+            "mode": "loop", "content": [{"pad": pad, "length": beat}]}]}
+
+    return {"track_id": "score", "midi_channel": 4, "enabled": False, "pad_loop_enabled": True,
+            "clip_schedule": schedule(0), "audition_schedule": schedule(1), "pads": [
+                {"pad_index": 0, "length_beats": 1, "notes": []},
+                {"pad_index": 1, "length_beats": 1, "notes": [
+                    {"id": "edit", "pitch": 72, "start_ticks": 0, "duration_ticks": beat // 2}]}]}
+
+
+def test_new_score_clip_returns_from_audition_to_saved_notes_in_running_song():
+    engine, config, midi = runtime()
+    command(engine, track="manual")
+    advance(engine, 3)
+    command(engine, track=None)
+    advance(engine, 2)
+    payload = config.model_dump()
+    score = new_score_clip()
+    payload["score_tracks"] = [score]
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    edit = {"track_ids": ["score"], "gesture_id": "edit"}
+    engine.audition(SessionAuditionRequest(**edit, action="workspace_start", revision=1, sequence=[1], clip_context=True))
+    advance(engine, 8)
+    assert [0x93, 72, 100] in _note_on_messages(midi)
+    score["pads"][0]["notes"] = [{**score["pads"][1]["notes"][0], "pitch": 67}]
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    engine.audition(SessionAuditionRequest(**edit, action="workspace_end", revision=2))
+    assert engine.sources.position() == 10 * TRANSPORT_SUBUNITS_PER_STEP
+    midi.calls.clear()
+    advance(engine, 8)
+    assert {m[1] for m in _note_on_messages(midi) if m[0] == 0x93} == {67}
+
+
+@pytest.mark.parametrize("device", ["lead", "manual"])
+def test_independent_device_play_does_not_launch_a_new_score_clip(device):
+    engine, config, _ = runtime()
+    command(engine, track=device)
+    engine.configure(SessionSequencerConfigRequest.model_validate({**config.model_dump(), "score_tracks": [new_score_clip()]}))
+    assert not track(engine, "score").enabled
+
+
+def test_live_clip_schedule_change_uses_new_pattern_at_current_song_position():
+    engine, config, _ = runtime()
+    payload = config.model_dump()
+    score = new_score_clip()
+    payload["score_tracks"] = [score]
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    command(engine, track="manual")
+    advance(engine, 3)
+    command(engine, track=None)
+    advance(engine, 2)
+    score["clip_schedule"]["clips"][0]["content"][0]["pad"] = 1
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    assert track(engine, "score").active_pad == 1
+    assert track(engine, "score").clip_boundary == engine.sources.origin + TRANSPORT_SUBUNITS_PER_BEAT
+    command(engine, "stop", track="score")
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    assert not track(engine, "score").enabled
 
 
 @pytest.mark.parametrize("preview", [False, True])
