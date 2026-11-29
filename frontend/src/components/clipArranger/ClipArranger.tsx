@@ -642,7 +642,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         onPointerDown={grabItem ? e => structure.pointerDown(e, target, item.id) : undefined}
         data-structure-node={JSON.stringify({ focus: target, index: itemIndex })} key={item.id} onContextMenu={event => {
         event.preventDefault(); event.stopPropagation(); contentMenu(lane, clip, pass, itemPath, event.clientX, event.clientY, repeatOffset, loopIteration);
-      }} data-arrangement-edited={itemChanged || undefined} data-linked-highlight={related || undefined} data-loop-repetition={repeated || undefined} className={`absolute top-0 overflow-hidden rounded border ${color} ${repeatColor}`} style={{ outline: selectedItem ? "2px solid #67e8f9" : related ? "1px dashed #94a3b8" : undefined, left, width: duration * unit, height: (boundCurve ? 108 : 46) + (def && def.kind !== "pattern" ? (2 - depth) * 22 : 0) }}>
+      }} data-arrangement-edited={itemChanged || undefined} data-linked-highlight={related || undefined} data-loop-repetition={repeated || undefined} className={`absolute top-0 overflow-hidden rounded border ${color} ${repeatColor}`} style={{ outline: selectedItem ? "2px solid #67e8f9" : undefined, outlineOffset: -2, left, width: duration * unit, height: (boundCurve ? 108 : 46) + (def && def.kind !== "pattern" ? (2 - depth) * 22 : 0) }}>
         <div data-arranger-crowded-header={crowdedHeader || undefined} onDoubleClick={editDefinition} className="flex h-5 min-w-0 items-center gap-0.5 overflow-hidden" style={{marginLeft:headerLeft,width:Math.max(0,headerRight-headerLeft-2)}}>
         {structure.boundary(target, itemIndex)}
         {itemChanged && <span aria-hidden className="text-amber-300">✎</span>}
@@ -898,7 +898,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                       const origin = (clip.start + left) * unit;
                       return <div key={iteration} data-occurrence-repeat={tail ? iteration : undefined} className={`absolute top-0 ${iteration > 0 ? "border-l border-dashed border-slate-400" : ""}`} style={{ left: left * unit, width: (tail ? period : editingStructure && pass === editingStructure.pass ? draftDuration : duration) * unit }}>
                       {detailed ? <><span className="block h-4 px-1 text-[9px] text-slate-500">{tail ? c.loop : c.content} · {tail ? iteration + 1 : (clip.repeatIndexBase ?? 0) + pass + 1}</span><div className="relative">{tree(lane, { ...source, length }, tail?.siblings ?? source.children, parent, pass, parent.length, origin, repeatOffset, tail?.item.id, scopedLoop?.path, iteration)}</div></>
-                        : <CompactContent loopPath={scopedLoop?.path} iteration={iteration} editedNames={editedNames} changedDefinitions={impact?.get(lane.id)?.definitions} songEdits={songEdits} pass={pass} lane={lane} clip={clip} items={tail ? [tail.item] : clip.children} parent={parent} windowStart={-left * unit} sequencer={sequencer} unit={unit} from={scroll - origin} to={scroll + viewportWidth - laneHeaderWidth - origin} language={language} onTranspose={openTranspose} onOpen={path => open(lane, clip, path, pass, true, itemFocus(path).loopIteration, repeatOffset)}
+                        : <CompactContent linkedDefinitionId={structure.selectedTarget?.laneId === lane.id ? structure.selectedDefinition?.id : undefined} loopPath={scopedLoop?.path} iteration={iteration} editedNames={editedNames} changedDefinitions={impact?.get(lane.id)?.definitions} songEdits={songEdits} pass={pass} lane={lane} clip={clip} items={tail ? [tail.item] : clip.children} parent={parent} windowStart={-left * unit} sequencer={sequencer} unit={unit} from={scroll - origin} to={scroll + viewportWidth - laneHeaderWidth - origin} language={language} onTranspose={openTranspose} onOpen={path => open(lane, clip, path, pass, true, itemFocus(path).loopIteration, repeatOffset)}
                           onDragPattern={(event, path) => structure.pointerDown(event, itemFocus(path), path[path.length - 1])}
                           onMenu={(path, x, y) => contentMenu(lane, clip, pass, path, x, y, repeatOffset, itemFocus(path).loopIteration)}
                           onSelect={(path, shift) => structure.select(itemFocus(path), path[path.length-1], shift, () => select({ laneId: lane.id, clipId: clip.id }))}
@@ -1020,10 +1020,11 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
 
 function CompactContent({
   editedNames, changedDefinitions, songEdits, lane, clip, items, parent, windowStart, sequencer, unit, from, to, pass, language,
-  onTranspose, onOpen, onMenu, onSelect, onRemove, isSelected, onDragPattern, loopPath, iteration
+  onTranspose, onOpen, onMenu, onSelect, onRemove, isSelected, onDragPattern, loopPath, iteration, linkedDefinitionId
 }: {
   editedNames?: ReadonlyMap<string, string>;
   changedDefinitions?: Set<string>;
+  linkedDefinitionId?: string;
   songEdits: SongPatternEdit[];
   lane: ClipLane;
   clip: Clip;
@@ -1063,7 +1064,8 @@ function CompactContent({
     const itemChanged = editedName !== undefined || changedDefinitions?.has(def.id);
     const name = editedName ?? def.name;
     const grabPattern = visibleWidth < MIN_CLIP_CONTROL_WIDTH;
-    return [<div data-arranger-grab-body={grabPattern || undefined} onPointerDown={grabPattern ? event => onDragPattern(event, itemPath) : undefined} data-arrangement-edited={itemChanged || undefined} key={`${item.id}:${left}`} tabIndex={0} role="group" aria-label={name}
+    const selected = isSelected(itemPath);
+    return [<div data-linked-highlight={(!selected && linkedDefinitionId === def.id) || undefined} data-arranger-grab-body={grabPattern || undefined} onPointerDown={grabPattern ? event => onDragPattern(event, itemPath) : undefined} data-arrangement-edited={itemChanged || undefined} key={`${item.id}:${left}`} tabIndex={0} role="group" aria-label={name}
       onKeyDown={e => {
         if (e.target !== e.currentTarget) return;
         if (e.key === "ContextMenu" || e.shiftKey && e.key === "F10") {
@@ -1072,7 +1074,7 @@ function CompactContent({
           e.preventDefault(); onRemove(itemPath);
         } else if (e.key === "Enter") { e.preventDefault(); onOpen(itemPath); }
         else if (e.key === " ") { e.preventDefault(); onSelect(itemPath,e.shiftKey); }
-      }} className={`absolute top-0 overflow-hidden ${isSelected(itemPath) ? "ring-2 ring-inset ring-cyan-300" : ""}`}
+      }} className={`absolute top-0 overflow-hidden ${selected ? "ring-2 ring-inset ring-cyan-300" : ""}`}
       onClick={event => { event.stopPropagation(); onSelect(itemPath, event.shiftKey); }}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onMenu(itemPath, event.clientX, event.clientY); }} style={{ left, width: duration * unit }}
       onDoubleClick={event => { event.stopPropagation(); onOpen([...path, item.id]); }}>
