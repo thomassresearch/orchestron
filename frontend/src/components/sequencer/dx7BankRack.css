@@ -14,8 +14,9 @@
   grid-template: "readout manager" auto "selectors manager" 1fr / minmax(14.25rem, 6fr) minmax(0, 5fr);
   align-items: start; gap: .3rem .6rem;
 }
+.dx7-display-row { grid-area: readout; display: flex; gap: .2rem; }
 .dx7-readout {
-  grid-area: readout; display: flex; align-items: baseline; gap: .5rem; padding: .3rem .5rem;
+  min-width: 0; flex: 1; display: flex; align-items: baseline; gap: .5rem; padding: .3rem .5rem;
   white-space: nowrap;
   color: var(--rack-selection-text);
   font-family: "Doto Rounded", ui-monospace, monospace;
@@ -27,7 +28,7 @@
 }
 .dx7-address { flex: none; font-size: .6875rem; }
 .dx7-voice-name {
-  font-size: .825rem; text-transform: uppercase;
+  overflow: hidden; text-overflow: ellipsis; font-size: .825rem; text-transform: uppercase;
   text-shadow: 0 0 3px color-mix(in srgb, currentColor 45%, transparent);
 }
 .dx7-selectors { grid-area: selectors; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .3rem .4rem; }
@@ -59,3 +60,8 @@
 .dx7-rack .dx7-save { color: #a5f3fc; border-color: #0e7490; }
 .dx7-cartridges p { margin: .5rem 0 0; overflow-wrap: anywhere; color: #a5e5e7; }
 .dx7-cartridges [role=alert] { color: #ffc4c4; }
+.dx7-search { display: grid; gap: .3rem; margin-top: .45rem; }
+.dx7-search input { width: 100%; padding: .35rem .5rem; border: 1px solid #64748b; border-radius: .25rem; background: #020617; color: #cffafe; }
+.dx7-search ul { max-height: 12rem; overflow-y: auto; }
+.dx7-search li + li { margin-top: .15rem; }
+.dx7-search button { display: grid; grid-template-columns: 1fr 1fr; width: 100%; text-align: left; overflow-wrap: anywhere; }

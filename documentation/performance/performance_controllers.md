@@ -13,6 +13,8 @@ Open **Instrument controls** for a rack instrument that uses **fm_dx7**. Choose 
 
 Bank **00 · Factory** contains the 32 built-in presets. In any bank, **00 · Editor voice** plays the voice saved on the node. Presets **01–32** play the numbered programs in the selected bank.
 
+Click the magnifying glass beside the display and type at least two characters. After a short pause, the list shows matching bank and preset names across the factory bank and all cartridges loaded for this instrument. Choose a row to set both selectors, or press **Escape** to close the search.
+
 To manage a rack instance’s cartridges, stop the instruments and open **Manage banks** to the right of the selectors.
 
 1. Choose a **Cartridge slot** from 01 to 16 and click **Import .syx**. Select a Yamaha DX7 32-voice cartridge. It becomes available in the **Bank** menu.
@@ -21,7 +23,7 @@ To manage a rack instance’s cartridges, stop the instruments and open **Manage
 
 Both CSD export modes include the selected settings and imported cartridges.
 
-![DX7 instrument controls in Arrange with the selected preset on one line and Manage banks open on the right](../../screenshots/performance_dx7_banks.png)
+![DX7 instrument controls in Arrange with search results showing bank and preset names](../../screenshots/performance_dx7_banks.png)
 
 ## Define a Controller
 

@@ -98,3 +98,36 @@ it("shows Save only for changed cartridges, retaining the edit through remount a
   expect(screen.getByLabelText("Selected preset").textContent).toContain("B00 / P01");
   expect(screen.getByRole("button", { name: "Save" })).toBeDefined();
 });
+
+it("debounces searches across banks and applies a result during playback", async () => {
+  const raw = new Uint8Array(4104);
+  raw.set(Array.from("Short Bell", c => c.charCodeAt(0)), 124 + 128);
+  useAppStore.setState({ sequencerInstruments: [{ ...binding, dx7Banks: {
+    "7": { name: "Studio.syx", data: btoa(String.fromCharCode(...raw)) }
+  } }] });
+  render(<Rack running />);
+  const toggle = screen.getByRole("button", { name: "Search banks and presets" });
+  fireEvent.click(toggle);
+  const input = screen.getByRole("searchbox");
+  const type = (value: string) => fireEvent.change(input, { target: { value } });
+  type("Studio");
+  type("s");
+  await new Promise(resolve => setTimeout(resolve, 300));
+  expect(screen.queryByRole("list")).toBeNull();
+  type(" STu ");
+  expect(screen.queryByRole("list")).toBeNull();
+  await screen.findByRole("button", { name: /Studio.syx.*Short Bell/ });
+  type("SHorT");
+  expect(screen.queryByRole("list")).toBeNull();
+  await screen.findByRole("button", { name: /Factory.*Short Sub/ });
+  fireEvent.click(screen.getByRole("button", { name: /Studio.syx.*Short Bell/ }));
+  expect((screen.getByLabelText("Bank") as HTMLSelectElement).value).toBe("7");
+  expect((screen.getByLabelText("Preset") as HTMLSelectElement).value).toBe("2");
+  expect(screen.getByLabelText("Selected preset").textContent).toBe("B07 / P02Short Bell");
+  expect(document.activeElement).toBe(toggle);
+  fireEvent.click(toggle);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Unknown preset" } });
+  await screen.findByText("No matching presets.");
+  fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+  expect(screen.queryByRole("searchbox")).toBeNull();
+});

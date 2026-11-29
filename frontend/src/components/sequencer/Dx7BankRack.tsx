@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { ChevronRight, Trash2, Upload } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ChevronRight, Search, Trash2, Upload } from "lucide-react";
 import factory from "../../../../backend/app/data/dx7-presets.json";
 import { api } from "../../api/client";
 import { cartridgeNames } from "../../lib/dx7Banks";
@@ -20,6 +20,12 @@ const stepLabels = {
   german: { previousBank: "Vorherige Bank", nextBank: "Nächste Bank", previousPreset: "Vorheriges Preset", nextPreset: "Nächstes Preset" },
   french: { previousBank: "Banque précédente", nextBank: "Banque suivante", previousPreset: "Préréglage précédent", nextPreset: "Préréglage suivant" },
   spanish: { previousBank: "Banco anterior", nextBank: "Banco siguiente", previousPreset: "Preajuste anterior", nextPreset: "Preajuste siguiente" }
+};
+const searchCopy = {
+  english: { label: "Search banks and presets", hint: "Type at least 2 characters", empty: "No matching presets." },
+  german: { label: "Bänke und Presets durchsuchen", hint: "Mindestens 2 Zeichen eingeben", empty: "Keine passenden Presets." },
+  french: { label: "Rechercher des banques et des préréglages", hint: "Saisissez au moins 2 caractères", empty: "Aucun préréglage trouvé." },
+  spanish: { label: "Buscar bancos y preajustes", hint: "Escribe al menos 2 caracteres", empty: "No se encontraron preajustes." }
 };
 const slots = Array.from({length: 16}, (_, i) => i + 1);
 const digits = (value: number) => String(value).padStart(2, "0");
@@ -42,6 +48,44 @@ function Dx7Selector({ label, previous, next, options, value, onChange }: {
         onClick={() => onChange(options[index + 1].number)}>▶</button>
     </div>
   </>;
+}
+
+type SearchBank = { number: number; name: string; voices: string[] };
+
+function Dx7PresetSearch({ language, banks, editorName, onSelect, onClose }: {
+  language: GuiLanguage; banks: SearchBank[]; editorName: string;
+  onSelect: (bank: number, preset: number) => void; onClose: () => void;
+}) {
+  const t = searchCopy[language];
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState("");
+  const term = input.trim().toLowerCase();
+  useEffect(() => {
+    const normalized = input.trim().toLowerCase();
+    if (normalized.length < 2) return;
+    const timer = window.setTimeout(() => setQuery(normalized), 250);
+    return () => window.clearTimeout(timer);
+  }, [input]);
+  const ready = term.length >= 2 && term === query;
+  const results = useMemo(() => ready ? banks.flatMap(bank => {
+    const bankMatches = bank.name.toLowerCase().includes(query);
+    return [editorName, ...bank.voices].flatMap((name, preset) =>
+      bankMatches || name.toLowerCase().includes(query)
+        ? [{ bank, preset, name: name || "—" }] : []);
+  }) : [], [ready, banks, query, editorName]);
+  return <div className="dx7-search" onKeyDown={event => {
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
+  }}>
+    <input autoFocus type="search" aria-label={t.label} placeholder={t.hint} value={input}
+      onChange={event => { setInput(event.target.value); setQuery(""); }} />
+    {ready && (results.length ? <ul>
+      {results.map(({ bank, preset, name }) => <li key={bank.number + "/" + preset}>
+        <button type="button" onClick={() => onSelect(bank.number, preset)}>
+          <span>B{digits(bank.number)} · {bank.name}</span><span>P{digits(preset)} · {name}</span>
+        </button>
+      </li>)}
+    </ul> : <p role="status">{t.empty}</p>)}
+  </div>;
 }
 
 type Props = { binding: SequencerInstrumentBinding; language: GuiLanguage; running: boolean;
@@ -73,15 +117,27 @@ export function Dx7BankRack({binding, language, running, definitions, patchRevis
   const setValue = useAppStore(s => s.setPerformanceControllerValue);
   const bank = definitions.find(d => d.dx7_role === "bank");
   const program = definitions.find(d => d.dx7_role === "program");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const bankOptions = useMemo(() => [
+    { number: 0, name: t.factory, voices: factory.presets.map(p => p.name) },
+    ...slots.flatMap(number => {
+      const cartridge = binding.dx7Banks?.[number];
+      return cartridge ? [{ number, name: cartridge.name, voices: cartridgeNames(cartridge.data) }] : [];
+    })
+  ], [binding.dx7Banks, t.factory]);
+  function closeSearch() {
+    setSearchOpen(false);
+    searchButton.current?.focus();
+  }
   if (!bank || !program) return null;
   const banks = binding.dx7Banks ?? {};
   const values = binding.performanceControllerValues ?? {};
   const selectedBank = values[bank.node_id] ?? 0;
-  const current = banks[selectedBank];
-  const bankNumber = current ? selectedBank : 0;
-  const names = current ? cartridgeNames(current.data) : factory.presets.map(p => p.name);
+  const current = bankOptions.find(option => option.number === selectedBank) ?? bankOptions[0];
+  const bankNumber = current.number;
+  const names = current.voices;
   const selected = values[program.node_id] ?? 0;
-  const bankOptions = [{ number: 0, name: t.factory }, ...slots.filter(n => banks[n]).map(n => ({ number: n, name: banks[n].name }))];
   const presetOptions = [{ number: 0, name: t.editor }, ...names.map((voice, i) => ({ number: i + 1, name: voice || "—" }))];
   const name = selected === 0 ? editorName || t.editor : names[selected - 1] || t.preset;
   const locked = running || busy || preparing;
@@ -122,10 +178,14 @@ export function Dx7BankRack({binding, language, running, definitions, patchRevis
   return <fieldset className="dx7-rack rounded border border-slate-500/70 px-2 pb-2 text-xs text-slate-300">
     <legend className="px-1">DX7</legend>
     <div className="dx7-panel">
-      <output className="dx7-readout" aria-label={t.display} aria-live="polite">
-        <span className="dx7-address">B{digits(bankNumber)} / P{digits(selected)}</span>
-        <span className="dx7-voice-name">{name}</span>
-      </output>
+      <div className="dx7-display-row">
+        <output className="dx7-readout" aria-label={t.display} aria-live="polite">
+          <span className="dx7-address">B{digits(bankNumber)} / P{digits(selected)}</span>
+          <span className="dx7-voice-name">{name}</span>
+        </output>
+        <button type="button" ref={searchButton} aria-label={searchCopy[language].label} title={searchCopy[language].label}
+          aria-expanded={searchOpen} onClick={() => setSearchOpen(open => !open)}><Search size={15} aria-hidden="true" /></button>
+      </div>
       <div className="dx7-selectors">
         <Dx7Selector label={t.bank} previous={step.previousBank} next={step.nextBank} value={bankNumber} options={bankOptions}
           onChange={value => setValue(binding.id, bank.node_id, value)} />
@@ -149,5 +209,11 @@ export function Dx7BankRack({binding, language, running, definitions, patchRevis
         {error && <p role="alert">{error}</p>}
       </details>
     </div>
+    {searchOpen && <Dx7PresetSearch language={language} banks={bankOptions} editorName={editorName || t.editor}
+      onClose={closeSearch} onSelect={(bankId, preset) => {
+        setValue(binding.id, bank.node_id, bankId);
+        setValue(binding.id, program.node_id, preset);
+        closeSearch();
+      }} />}
   </fieldset>;
 }
