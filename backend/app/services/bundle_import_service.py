@@ -105,8 +105,9 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
             else:
                 if not operation.performanceId:
                     raise ValueError("An update requires a performance ID.")
-                result = performances.update_performance(
-                    operation.performanceId, PerformanceUpdateRequest.model_validate(operation.payload.model_dump())
-                )
+                update = operation.payload.model_dump()
+                if "folder" not in operation.payload.model_fields_set:
+                    update.pop("folder")
+                result = performances.update_performance(operation.performanceId, PerformanceUpdateRequest.model_validate(update))
             performance = result.model_dump(mode="json", by_alias=True)
     return {"patches": imported, "performance": performance}

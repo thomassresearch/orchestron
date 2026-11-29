@@ -48,7 +48,7 @@ import {
   type ExportedPatchDefinition,
   type PerformanceCsdExportRequestPayload
 } from "./lib/bundleImportExport";
-import { findPatchByName, findPerformanceByName } from "./lib/patchCatalog";
+import { findPatchByName, findPerformanceByName, performanceSaveFolder } from "./lib/patchCatalog";
 import { documentationUiCopy } from "./lib/documentationUi";
 import {
   APP_COPY,
@@ -140,6 +140,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const opcodes = useAppStore((state) => state.opcodes);
   const patches = useAppStore((state) => state.patches);
   const performances = useAppStore((state) => state.performances);
+  const saveFolder = useAppStore(performanceSaveFolder);
   const midiInputs = useAppStore((state) => state.midiInputs);
   const instrumentTabs = useAppStore((state) => state.instrumentTabs);
   const activeInstrumentTabId = useAppStore((state) => state.activeInstrumentTabId);
@@ -739,7 +740,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
         const baseName = performanceName.trim().length > 0 ? performanceName.trim() : "Untitled Performance";
         let cloneName = `${baseName} (copy)`;
         let cloneIndex = 2;
-        while (findPerformanceByName(performances, cloneName)) {
+        while (findPerformanceByName(performances.filter(p => (p.folder ?? "") === saveFolder), cloneName)) {
           cloneName = `${baseName} (copy ${cloneIndex})`;
           cloneIndex += 1;
         }
@@ -748,6 +749,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
         if (!confirmed) return;
         const cloned = await api.createPerformance({
           name: cloneName,
+          folder: saveFolder,
           description: performanceDescription,
           config: buildSequencerConfigSnapshot()
         });
@@ -764,6 +766,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     performanceDescription,
     performanceName,
     performances,
+    saveFolder,
     refreshPerformances
   ]);
 
@@ -907,8 +910,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     if (!importConflictDialog) {
       return null;
     }
-    return validateImportConflictItems(importConflictDialog.items, patches, performances, importDialogCopy);
-  }, [importConflictDialog, importDialogCopy, patches, performances]);
+    return validateImportConflictItems(importConflictDialog.items, patches, performances.filter(p => (p.folder ?? "") === saveFolder), importDialogCopy);
+  }, [importConflictDialog, importDialogCopy, patches, performances, saveFolder]);
 
   const onImportInstrumentDefinitionFile = useCallback(
     (file: File) => {
@@ -1285,7 +1288,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
         }
 
         let patchCatalog = [...patches];
-        let performanceCatalog = [...performances];
+        let performanceCatalog = performances.filter(p => (p.folder ?? "") === saveFolder);
         const conflictItems = [
           ...(selection.importPatchDefinitions
             ? collectPatchImportConflictItems(exported.patch_definitions, patchCatalog)
@@ -1327,13 +1330,14 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
             );
           }
 
-          performanceCatalog = await refreshPerformances();
+          performanceCatalog = (await refreshPerformances()).filter(p => (p.folder ?? "") === saveFolder);
           const operation = resolvePerformanceImportOperation(
             exported,
             performanceCatalog,
             performanceConflict,
             resolvedConfig
           );
+          operation.payload.folder = saveFolder;
           plan.performance = operation;
         }
 
@@ -1356,6 +1360,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
       loadPerformance,
       patches,
       performances,
+      saveFolder,
       refreshPatches,
       refreshPerformances,
       requestImportConflictDialog,

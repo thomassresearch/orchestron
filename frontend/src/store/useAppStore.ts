@@ -1,3 +1,4 @@
+import { performanceSaveFolder } from "../lib/patchCatalog";
 import { sameDx7Banks } from "../lib/dx7Banks";
 import { observeMusicalEdit, observeStructuralEdit } from "./arrangementEdits";
 import { useArrangementEdits, workingArrangement, workingSequencer } from "../lib/clipArranger/editSession";
@@ -95,6 +96,7 @@ let persistFailures = 0;
 let pendingPersistSnapshot: PersistedAppState | null = null;
 let lastPersistedSignature: string | null = null;
 let lastPersistWatchState: PersistWatchState | null = null;
+let performanceLoadRequest = 0;
 let bootstrapLoadInFlight: Promise<void> | null = null;
 let sessionCreationInFlight: Promise<string> | null = null;
 let sessionStartInFlight: Promise<void> | null = null;
@@ -198,6 +200,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     performanceWorkspaceGeneration: 0,
     savedPerformanceSequencer: null,
     currentPerformanceId: null,
+    pendingPerformanceFolder: null,
+    currentVersionId: null,
     performanceName: "Untitled Performance",
     performanceDescription: "",
 
@@ -328,6 +332,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           let sequencerRuntime = sequencerRuntimeStateFromSequencer(sequencer);
           let sequencerInstruments = defaultSequencerInstruments(patches, currentPatch);
           let currentPerformanceId: string | null = null;
+          let currentVersionId: string | null = null;
           let performanceName = "Untitled Performance";
           let performanceDescription = "";
           let guiLanguage: GuiLanguage = "english";
@@ -386,6 +391,7 @@ export const useAppStore = create<AppStore>((set, get) => {
                 performances.some((performance) => performance.id === payload.currentPerformanceId)
                   ? payload.currentPerformanceId
                   : null;
+              currentVersionId = currentPerformanceId && typeof payload.currentVersionId === "string" ? payload.currentVersionId : null;
               performanceName =
                 typeof payload.performanceName === "string" && payload.performanceName.trim().length > 0
                   ? payload.performanceName
@@ -439,6 +445,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             sequencerInstruments: cleanBindings(sequencerInstruments),
             audioGraph, mixer,
             currentPerformanceId,
+            currentVersionId,
             performanceName,
             performanceDescription,
             activeMidiInput
@@ -458,6 +465,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             sequencerInstruments,
             audioGraph, mixer,
             currentPerformanceId,
+            currentVersionId,
             performanceName,
             performanceDescription,
             activeMidiInput
@@ -484,6 +492,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             sequencerInstruments,
             audioGraph, mixer, migrationNotice,
             currentPerformanceId,
+            currentVersionId,
             performanceName,
             performanceDescription,
             hasLoadedBootstrap: true,
@@ -545,14 +554,25 @@ export const useAppStore = create<AppStore>((set, get) => {
       return performances;
     },
 
-    loadPerformance: async (performanceId, confirmed) => {
+    loadPerformance: async (performanceId, confirmed, versionId) => {
+      const generation = get().performanceWorkspaceGeneration;
       if (!await confirmReplacement(get(), confirmed)) return;
       if (get().activeSessionState === "running") { set({ error: "Stop to edit routing" }); return; }
+      const request = ++performanceLoadRequest;
       set({ loading: true, error: null });
       try {
-        const performance = await api.getPerformance(performanceId);
+        const performance = versionId
+          ? await api.loadVersion(performanceId, versionId)
+          : await api.getPerformance(performanceId);
         const state = get();
-        const hydrated = await hydrateEmbeddedPerformancePatches(performance.config, state.patches);
+        const hydrated = versionId
+          ? { snapshot: performance.config, patches: await api.listPatches() }
+          : await hydrateEmbeddedPerformancePatches(performance.config, state.patches);
+        if (request !== performanceLoadRequest) return;
+        if (get().performanceWorkspaceGeneration !== generation || get().activeSessionState === "running") {
+          set({ loading: false });
+          return;
+        }
         const availableInstrumentPatches = performablePatches(hydrated.patches);
         const fallbackPatchId =
           availableInstrumentPatches[0]?.id ?? (state.currentPatch.is_template === true ? null : state.currentPatch.id ?? null);
@@ -574,12 +594,15 @@ export const useAppStore = create<AppStore>((set, get) => {
           performanceAuditions: {},
           savedPerformanceSequencer: parsed.sequencer,
           currentPerformanceId: performance.id,
+          pendingPerformanceFolder: null,
+          currentVersionId: versionId ?? (performance.config.versionBase?.performanceId === performance.id ? performance.config.versionBase.id : null),
           performanceName: performance.name,
           performanceDescription: performance.description,
           loading: false,
           error: null
         });
       } catch (error) {
+        if (request !== performanceLoadRequest) return;
         set({
           loading: false,
           error: error instanceof Error ? error.message : "Failed to load performance"
@@ -639,7 +662,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     clearCurrentPerformanceSelection: () => {
-      set({ currentPerformanceId: null, savedPerformanceSequencer: null });
+      set({ currentPerformanceId: null, pendingPerformanceFolder: null, currentVersionId: null, savedPerformanceSequencer: null });
     },
 
     newPerformanceWorkspace: async () => {
@@ -660,6 +683,8 @@ export const useAppStore = create<AppStore>((set, get) => {
         ...initialMixerState(), routingLayout: {},
         savedPerformanceSequencer: null,
         currentPerformanceId: null,
+        pendingPerformanceFolder: performanceSaveFolder(get()),
+        currentVersionId: null,
         performanceName: "new performance",
         performanceDescription: "new performance",
         compileOutput: null,
@@ -776,8 +801,44 @@ export const useAppStore = create<AppStore>((set, get) => {
       }
     },
 
+    savePerformanceVersion: async (label) => {
+      const state = get();
+      if (state.loading || state.sampleUploads || !label.trim() || !state.performanceName.trim()) return false;
+      set({ loading: true, error: null });
+      try {
+        const version = await api.saveVersion({
+          ...(!state.currentPerformanceId ? { folder: performanceSaveFolder(state) } : {}),
+          performance_id: state.currentPerformanceId, parent_id: state.currentVersionId, label: label.trim(),
+          name: state.performanceName.trim(), description: state.performanceDescription,
+          config: state.buildSequencerConfigSnapshot()
+        });
+        const created = !state.currentPerformanceId;
+        if (created) {
+          const item = { id: version.performance_id, folder: performanceSaveFolder(state), name: state.performanceName.trim(),
+            description: state.performanceDescription, updated_at: version.created_at };
+          set(current => ({ performances: [item, ...current.performances.filter(p => p.id !== item.id)] }));
+        }
+        if (get().performanceWorkspaceGeneration !== state.performanceWorkspaceGeneration ||
+            get().currentPerformanceId !== state.currentPerformanceId) {
+          set({ loading: false });
+          return false;
+        }
+        set({ currentPerformanceId: version.performance_id, currentVersionId: version.id, loading: false,
+          ...(created ? { pendingPerformanceFolder: null, savedPerformanceSequencer: state.sequencer, dx7BankEdits: {} } : {}) });
+        if (get().hasLoadedBootstrap) {
+          await persistInFlight;
+          await flushPersistedAppState();
+        }
+        return true;
+      } catch (error) {
+        set({ loading: false, error: error instanceof Error ? error.message : String(error) });
+        return false;
+      }
+    },
+
     saveCurrentPerformance: async () => {
       const state = get();
+      if (state.loading) return false;
       if (state.sampleUploads) { set({ error: sampleCopy(state.guiLanguage).wait }); return false; }
       const name = state.performanceName.trim();
       if (name.length === 0) {
@@ -795,6 +856,8 @@ export const useAppStore = create<AppStore>((set, get) => {
         const patchNameById = new Map(selectedPatches.map((patch) => [patch.id, patch.name]));
         const configWithEmbeddedPatches: SequencerConfigSnapshot = {
           ...snapshot,
+          ...(state.currentPerformanceId && state.currentVersionId
+            ? { versionBase: { performanceId: state.currentPerformanceId, id: state.currentVersionId } } : {}),
           instruments: snapshot.instruments.map((instrument) => ({
             ...instrument,
             patchName: patchNameById.get(instrument.patchId) ?? instrument.patchName
@@ -812,6 +875,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         };
 
         const payload = {
+          ...(state.pendingPerformanceFolder !== null ? { folder: state.pendingPerformanceFolder } : {}),
           name,
           description: state.performanceDescription,
           config: configWithEmbeddedPatches
@@ -833,6 +897,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           // before unlocking the rack, including saves from the main toolbar.
           dx7BankEdits: {},
           currentPerformanceId: saved.id,
+          pendingPerformanceFolder: null,
           performanceName: saved.name,
           performanceDescription: saved.description,
           loading: false,

@@ -35,3 +35,29 @@ it("does not advance on transport, edits or first save, and never persists the c
   expect(buildPersistedAppStateSnapshot(useAppStore.getState())).not.toHaveProperty("activeSessionWorkspaceGeneration");
   expect(useAppStore.getState().buildSequencerConfigSnapshot()).not.toHaveProperty("performanceWorkspaceGeneration");
 });
+
+it("keeps a checkpoint parent through working-copy saves and recovery, and clears it for a new performance", async () => {
+  const project = { id: "song", name: "Song", description: "", config: { ...config, instruments: [] }, created_at: "2026-11-29", updated_at: "2026-11-29" };
+  vi.spyOn(api, "loadVersion").mockResolvedValue(project);
+  vi.spyOn(api, "listPatches").mockResolvedValue([]);
+  vi.spyOn(api, "listPerformances").mockResolvedValue([]);
+  const checkpoint = vi.spyOn(api, "saveVersion").mockResolvedValue({
+    id: "branch", performance_id: "song", parent_id: "original", label: "Variation", created_at: "2026-11-29"
+  });
+  const save = vi.spyOn(api, "updatePerformance").mockResolvedValue(project);
+  const state = useAppStore.getState();
+  await state.loadPerformance("song", undefined, "original");
+  useAppStore.setState({ pendingPerformanceFolder: "Live/November" });
+  expect(await state.savePerformanceVersion("Variation")).toBe(true);
+  expect(checkpoint).toHaveBeenCalledWith(expect.objectContaining({ performance_id: "song", parent_id: "original" }));
+  expect(checkpoint.mock.calls[0][0]).not.toHaveProperty("folder");
+  expect(save).not.toHaveBeenCalled();
+  expect(buildPersistedAppStateSnapshot(useAppStore.getState()).currentVersionId).toBe("branch");
+  expect(await state.saveCurrentPerformance()).toBe(true);
+  expect(save).toHaveBeenCalledWith("song", expect.objectContaining({
+    folder: "Live/November",
+    config: expect.objectContaining({ versionBase: { performanceId: "song", id: "branch" } })
+  }));
+  await state.newPerformanceWorkspace();
+  expect(useAppStore.getState().currentVersionId).toBeNull();
+});

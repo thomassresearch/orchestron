@@ -130,12 +130,14 @@ async def _store_audio_stream_with_gc_retry(
 
 
 def _run_asset_gc(*, container: AppContainer) -> None:
-    referenced = collect_persisted_gen_audio_stored_names(
-        patch_documents=container.patch_repository.list(),
-        performance_documents=container.performance_repository.list(),
-    )
-    recovery = container.app_state_repository.get("last")
-    if recovery:
-        referenced.update(collect_referenced_gen_audio_stored_names_from_payload(recovery.state))
-    referenced.update(container.session_service.sample_stored_names())
-    container.gen_asset_service.garbage_collect_unreferenced_assets(referenced_stored_names=referenced)
+    with container.gen_asset_service.protect_references():
+        referenced = collect_persisted_gen_audio_stored_names(
+            patch_documents=container.patch_repository.list(),
+            performance_documents=container.performance_repository.list(),
+        )
+        referenced.update(container.performance_repository.version_asset_names())
+        recovery = container.app_state_repository.get("last")
+        if recovery:
+            referenced.update(collect_referenced_gen_audio_stored_names_from_payload(recovery.state))
+        referenced.update(container.session_service.sample_stored_names())
+        container.gen_asset_service.garbage_collect_unreferenced_assets(referenced_stored_names=referenced)

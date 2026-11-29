@@ -368,6 +368,7 @@ The backend uses both SQLite and in-memory process state.
 | --- | --- | --- |
 | SQLite table `patches` | `PatchRepository` | Saved instrument graphs. |
 | SQLite table `performances` | `PerformanceRepository` | Saved performance configs. |
+| SQLite table `performance_versions` | Project History | Immutable named snapshots, parent IDs and references to retained assets. The working copy stays in `performances`. |
 | SQLite table `app_state` | `AppStateRepository` | The last persisted frontend/application state under the fixed key `last`. |
 | Filesystem `backend/data/assets/audio` | `GenAssetService` | Uploaded/imported audio files referenced by GEN or `sfload` nodes. |
 | In-memory `SessionService` facade and coordinators | Python dicts | Active session runtimes, compile artifacts, sequencer state, admission leases, connection membership, and frontend heartbeat bookkeeping. |
@@ -788,7 +789,16 @@ Session `engine_config` fields:
 | `GET` | `/api/performances` | none | `list[PerformanceListItem]` | Ordered by `updated_at` descending. |
 | `GET` | `/api/performances/{performance_id}` | none | `PerformanceResponse` | `404` if the performance does not exist. |
 | `PUT` | `/api/performances/{performance_id}` | `PerformanceUpdateRequest` | `PerformanceResponse` | Partial update. |
-| `DELETE` | `/api/performances/{performance_id}` | none | `204` | `404` if the performance does not exist. |
+| `DELETE` | `/api/performances/{performance_id}` | none | `204` | Removes the working copy and its versions together. |
+| `POST` | `/api/performances/versions` | `VersionCreateRequest` | `201` `VersionSummary` | Captures the supplied config and current rack patch definitions. Omitting `performance_id` also creates the working copy in the same transaction. |
+| `GET` | `/api/performances/{performance_id}/versions` | none | `list[VersionSummary]` | Lists labels, timestamps and parent IDs in creation order. |
+| `POST` | `/api/performances/{performance_id}/versions/{version_id}/load` | none | `PerformanceResponse` | Reuses or restores matching patches and returns a config with their resolved IDs. |
+
+Performances carry a volume-relative `folder` outside their musical config. Existing rows default to the library root (`""`). `GET /api/performances?folder=Live/November` lists direct members, and omitting the query returns the complete catalog. `GET /api/performances/folders` lists directories including empty ones. `POST /api/performances/folders` takes `{"folder":"Live/November"}` and creates missing directories under `projects/` alongside the catalog database.
+
+Each subfolder's `Orchestron.projects.sqlite3` stores its working copies and complete version records. The main database retains the installation catalog and asset references. Updating a project's folder on ordinary save transfers all of its rows in one attached SQLite transaction. Subsequent checkpoints use the owner's current folder. Moving between folders preserves project and version IDs. Audio assets stay in the shared asset store. Back up the entire data volume to retain the catalog, folders and assets together.
+
+Each project has one root. A supplied parent must belong to the project. Omitting the parent starts a branch at the root if one exists. The editor records its branch base in workspace recovery and, on ordinary Save Performance, in the working copy’s optional `config.versionBase` field. Native exports contain the open performance.
 
 Performance documents are intentionally loose:
 

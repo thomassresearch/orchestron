@@ -286,6 +286,7 @@ export type PersistWatchState = {
   audioGraph: AudioGraph;
   mixer: MixerState;
   currentPerformanceId: string | null;
+  currentVersionId: string | null;
   performanceName: string;
   performanceDescription: string;
   activeMidiInput: string | null;
@@ -2488,6 +2489,7 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
     audioGraph: state.audioGraph,
     mixer: state.mixer,
     currentPerformanceId: state.currentPerformanceId,
+    currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
     performanceDescription: state.performanceDescription,
     activeMidiInput: state.activeMidiInput
@@ -2510,6 +2512,7 @@ export function capturePersistWatchState(state: AppStore): PersistWatchState {
     audioGraph: state.audioGraph,
     mixer: state.mixer,
     currentPerformanceId: state.currentPerformanceId,
+    currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
     performanceDescription: state.performanceDescription,
     activeMidiInput: state.activeMidiInput
@@ -2535,6 +2538,7 @@ export function hasPersistableStateChange(current: PersistWatchState, previous: 
     current.audioGraph !== previous.audioGraph ||
     current.mixer !== previous.mixer ||
     current.currentPerformanceId !== previous.currentPerformanceId ||
+    current.currentVersionId !== previous.currentVersionId ||
     current.performanceName !== previous.performanceName ||
     current.performanceDescription !== previous.performanceDescription ||
     current.activeMidiInput !== previous.activeMidiInput
@@ -2688,6 +2692,7 @@ export async function hydrateEmbeddedPerformancePatches(
       continue;
     }
     if (currentPatchIds.has(definition.sourcePatchId)) {
+      patchIdMap.set(definition.sourcePatchId, definition.sourcePatchId);
       continue;
     }
 

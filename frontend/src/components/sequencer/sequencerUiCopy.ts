@@ -268,7 +268,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     cancel: "Cancel",
     deletePerformanceDialogTitle: "Delete Performance?",
     deletePerformanceDialogMessage: (name) =>
-      `This will permanently delete the performance "${name}".`,
+      `This will permanently delete the performance "${name}" and all its saved versions.`,
     export: "Export",
     exportCsdMidi: "Export CSD (MIDI)",
     exportCsdScore: "Export CSD (SCORE)",
@@ -468,7 +468,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     cancel: "Abbrechen",
     deletePerformanceDialogTitle: "Performance loeschen?",
     deletePerformanceDialogMessage: (name) =>
-      `Die Performance "${name}" wird dauerhaft geloescht.`,
+      `Die Performance "${name}" und alle gespeicherten Versionen werden dauerhaft gelöscht.`,
     export: "Export",
     exportCsdMidi: "CSD exportieren (MIDI)",
     exportCsdScore: "CSD exportieren (SCORE)",
@@ -669,7 +669,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     cancel: "Annuler",
     deletePerformanceDialogTitle: "Supprimer la performance ?",
     deletePerformanceDialogMessage: (name) =>
-      `La performance "${name}" sera supprimee definitivement.`,
+      `La performance "${name}" et toutes ses versions seront supprimées définitivement.`,
     export: "Exporter",
     exportCsdMidi: "Exporter CSD (MIDI)",
     exportCsdScore: "Exporter CSD (SCORE)",
@@ -870,7 +870,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     cancel: "Cancelar",
     deletePerformanceDialogTitle: "Eliminar performance?",
     deletePerformanceDialogMessage: (name) =>
-      `La performance "${name}" se eliminara permanentemente.`,
+      `La performance "${name}" y todas sus versiones se eliminarán permanentemente.`,
     export: "Exportar",
     exportCsdMidi: "Exportar CSD (MIDI)",
     exportCsdScore: "Exportar CSD (SCORE)",

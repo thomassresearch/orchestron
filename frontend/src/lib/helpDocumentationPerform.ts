@@ -10,6 +10,10 @@ export const performHelpDocuments: HelpDocumentSet<Extract<HelpDocId, `perform_$
 
 Open **Project** and choose a song under **Load Performance**, or choose **New** to start one. Enter its name and description, then click **Save Performance** in the top bar to store the song, rack and mix. Use **Clone** to make a separate copy. Use **Export** and **Import** to move a performance between installations. Stop the instruments before loading or importing.
 
+Choose a **Save folder** or use **New folder** to create a path such as Live/November. **Save Performance** moves the working copy and all its versions there. Choose a **Load folder** to browse songs in that folder.
+
+Under **History**, enter a **Version name** and choose **Save Version** to keep a checkpoint. Load an earlier checkpoint and save another version to branch from it. **Load working copy** returns to your last working copy. Deleting a performance also deletes its versions.
+
 ### Play and move through the song
 
 **Play** starts or resumes the song and starts the instruments if needed. **Pause** holds the current position. **Stop** returns to the loop start or the beginning of the song. Rewind and fast-forward move one beat at a time. Enter a beat in **Position** and press Enter to jump there. Enter the tempo in **BPM** and press Enter or leave the field to apply it to the whole performance. Escape restores the previous value.
@@ -23,6 +27,10 @@ In Arrange, select a clip or a range of patterns inside it, then turn on **Loop*
       markdown: `### Performance laden und speichern
 
 Öffne **Projekt** und wähle unter **Performance laden** einen Song aus. Mit **Neu** beginnst du einen neuen Song. Gib Namen und Beschreibung ein und klicke oben auf **Performance speichern**, um Song, Rack und Mix zu sichern. **Klonen** erstellt eine eigene Kopie. Mit Export und Import überträgst du eine Performance auf eine andere Installation. Stoppe die Instrumente vor dem Laden oder Importieren.
+
+Wähle einen **Speicherordner** oder lege mit **Neuer Ordner** einen Pfad wie Live/November an. **Performance speichern** verschiebt die Arbeitskopie mit allen Versionen dorthin. Unter **Ladeordner** wählst du den Ordner zum Öffnen einer Performance.
+
+Gib unter **Versionsverlauf** einen **Versionsnamen** ein und wähle **Version speichern**. Lade eine frühere Version und speichere eine neue, um von dort abzuzweigen. **Arbeitskopie laden** öffnet die zuletzt gespeicherte Arbeitskopie. Beim Löschen einer Performance werden auch ihre Versionen gelöscht.
 
 ### Song abspielen und Position wechseln
 
@@ -38,6 +46,10 @@ Wähle im Arrangement einen Clip oder mehrere aufeinanderfolgende Patterns darin
 
 Ouvrez **Projet** et choisissez un morceau dans **Charger performance**, ou cliquez sur **Nouveau** pour en créer un. Saisissez son nom et sa description, puis cliquez sur **Enregistrer performance** dans la barre du haut pour conserver le morceau, le rack et le mixage. **Cloner** crée une copie indépendante. L’export et l’import permettent de transférer une performance entre installations. Arrêtez les instruments avant de charger ou d’importer un morceau.
 
+Choisissez un **Dossier de sauvegarde** ou créez un chemin comme Live/November avec **Nouveau dossier**. **Enregistrer performance** y déplace la copie de travail et toutes ses versions. Choisissez le **Dossier à parcourir** pour afficher ses morceaux.
+
+Dans **Historique**, saisissez un **Nom de la version** et choisissez **Enregistrer la version**. Chargez une version antérieure et enregistrez une nouvelle version pour créer une branche. **Charger la copie de travail** rouvre votre dernière copie enregistrée. Supprimer une performance supprime aussi ses versions.
+
 ### Lire le morceau et se déplacer
 
 Le bouton de lecture lance ou reprend le morceau et démarre les instruments si nécessaire. **Pause** garde la position actuelle. Le bouton d’arrêt ramène au début de la boucle ou du morceau. Les boutons de recul et d’avance déplacent le curseur d’un temps. Saisissez un temps dans **Position** et appuyez sur Entrée pour le rejoindre. Saisissez le tempo dans **BPM**, puis appuyez sur Entrée ou quittez le champ pour l’appliquer à toute la performance. Échap rétablit la valeur précédente.
@@ -51,6 +63,10 @@ Dans Arrangement, sélectionnez un clip ou une suite de motifs à l’intérieur
       markdown: `### Cargar y guardar una interpretación
 
 Abre **Proyecto** y elige una canción en **Cargar performance**, o pulsa **Nuevo** para crear una. Escribe el nombre y la descripción y pulsa **Guardar performance** en la barra superior para guardar la canción, el rack y la mezcla. **Clonar** crea una copia independiente. Usa la exportación y la importación para llevar la canción a otra instalación. Detén los instrumentos antes de cargar o importar.
+
+Elige una **Carpeta de guardado** o crea una ruta como Live/November con **Nueva carpeta**. **Guardar performance** mueve allí la copia de trabajo y todas sus versiones. Elige la **Carpeta de carga** para ver sus canciones.
+
+En **Historial**, escribe un **Nombre de la versión** y pulsa **Guardar versión**. Carga una versión anterior y guarda otra para crear una rama. **Cargar copia de trabajo** abre tu última copia guardada. Al eliminar una interpretación también se eliminan sus versiones.
 
 ### Reproducir y cambiar de posición
 

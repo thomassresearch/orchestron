@@ -636,6 +636,7 @@ export interface SequencerInstrumentBinding {
 }
 
 export interface SequencerConfigSnapshot {
+  versionBase?: { performanceId: string; id: string };
   engineConfig?: EngineConfig;
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
@@ -811,6 +812,7 @@ export interface BrowserClockLatencySettings {
 }
 
 export interface PersistedAppState {
+  currentVersionId?: string | null;
   engineConfig?: EngineConfig;
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
@@ -853,6 +855,7 @@ export interface GenAudioAssetUploadResponse {
 }
 
 export interface Performance {
+  folder?: string;
   id: string;
   name: string;
   description: string;
@@ -861,7 +864,16 @@ export interface Performance {
   updated_at: string;
 }
 
+export interface PerformanceVersion {
+  id: string;
+  performance_id: string;
+  parent_id: string | null;
+  label: string;
+  created_at: string;
+}
+
 export interface PerformanceListItem {
+  folder?: string;
   id: string;
   name: string;
   description: string;

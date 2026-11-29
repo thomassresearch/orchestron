@@ -46,6 +46,7 @@ class PerformanceService:
         document = PerformanceDocument(
             id=str(uuid4()),
             name=request.name,
+            folder=request.folder,
             description=request.description,
             config=self.normalize_config(request.config),
             created_at=now,
@@ -62,8 +63,8 @@ class PerformanceService:
         document = document.model_copy(update={"config": self.normalize_config(document.config)})
         return PerformanceResponse.model_validate(document.model_dump())
 
-    def list_performances(self) -> list[PerformanceListItem]:
-        return self._repository.list_items()
+    def list_performances(self, folder: str | None = None) -> list[PerformanceListItem]:
+        return self._repository.list_items(folder)
 
     def update_performance(self, performance_id: str, request: PerformanceUpdateRequest) -> PerformanceResponse:
         existing = self._repository.get(performance_id)
@@ -72,6 +73,7 @@ class PerformanceService:
 
         updated = PerformanceDocument(
             id=existing.id,
+            folder=request.folder if request.folder is not None else existing.folder,
             name=request.name if request.name is not None else existing.name,
             description=request.description if request.description is not None else existing.description,
             config=self.normalize_config(request.config if request.config is not None else existing.config),
@@ -82,10 +84,10 @@ class PerformanceService:
         self._validate_config(updated.config)
         self.verify_samples(updated.config)
         if request.expected_updated_at is not None:
-            if not self._repository.update_if_current(performance_id, updated, request.expected_updated_at):
+            if not self._repository.update_if_current(performance_id, updated, request.expected_updated_at, folder=request.folder):
                 raise HTTPException(status_code=409, detail="Performance changed since it was opened. Reload before committing.")
             return PerformanceResponse.model_validate(updated.model_dump())
-        persisted = self._repository.update(performance_id, updated)
+        persisted = self._repository.update(performance_id, updated, folder=request.folder)
         if not persisted:
             raise HTTPException(status_code=404, detail=f"Performance '{performance_id}' not found")
 

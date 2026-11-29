@@ -118,6 +118,7 @@ def _build_container(settings: Settings, *, renderer_options=None) -> AppContain
         patch_documents=patch_repository.list(),
         performance_documents=performance_repository.list(),
     )
+    referenced_assets.update(performance_repository.version_asset_names())
     recovery = app_state_repository.get("last")
     if recovery:
         referenced_assets.update(collect_referenced_gen_audio_stored_names_from_payload(recovery.state))

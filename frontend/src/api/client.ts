@@ -13,6 +13,7 @@ import type {
   PatchListItem,
   Performance,
   PerformanceListItem,
+  PerformanceVersion,
   PersistedAppState,
   RuntimeConfigResponse,
   SequencerConfigSnapshot,
@@ -183,9 +184,19 @@ export const api = {
       body: JSON.stringify({ state })
     }, true),
   listPatches: () => request<PatchListItem[]>("/patches"),
+  listProjectFolders: () => request<string[]>("/performances/folders"),
+  createProjectFolder: (folder: string) => request<string[]>("/performances/folders", {
+    method: "POST", body: JSON.stringify({ folder })
+  }),
   listPerformances: () => request<PerformanceListItem[]>("/performances"),
   getPatch: (patchId: string) => request<Patch>(`/patches/${patchId}`),
   getPerformance: (performanceId: string) => request<Performance>(`/performances/${performanceId}`),
+  listVersions: (id: string) => request<PerformanceVersion[]>(`/performances/${id}/versions`),
+  saveVersion: (payload: { folder?: string; performance_id: string | null; parent_id: string | null; label: string;
+    name: string; description: string; config: SequencerConfigSnapshot }) =>
+    request<PerformanceVersion>("/performances/versions", { method: "POST", body: JSON.stringify(payload) }),
+  loadVersion: (projectId: string, versionId: string) =>
+    request<Performance>(`/performances/${projectId}/versions/${versionId}/load`, { method: "POST" }),
   createPatch: (payload: {
     name: string;
     description: string;
@@ -196,7 +207,7 @@ export const api = {
     graph: PatchGraph;
   }) => request<Patch>("/patches", { method: "POST", body: JSON.stringify(payload) }),
   deletePatch: (patchId: string) => request<void>(`/patches/${patchId}`, { method: "DELETE" }),
-  createPerformance: (payload: { name: string; description: string; config: SequencerConfigSnapshot }) =>
+  createPerformance: (payload: { folder?: string; name: string; description: string; config: SequencerConfigSnapshot }) =>
     request<Performance>("/performances", { method: "POST", body: JSON.stringify(payload) }),
   deletePerformance: (performanceId: string) => request<void>(`/performances/${performanceId}`, { method: "DELETE" }),
   updatePatch: (
@@ -213,7 +224,7 @@ export const api = {
   ) => request<Patch>(`/patches/${patchId}`, { method: "PUT", body: JSON.stringify(payload) }),
   updatePerformance: (
     performanceId: string,
-    payload: { name?: string; description?: string; config?: SequencerConfigSnapshot }
+    payload: { folder?: string; name?: string; description?: string; config?: SequencerConfigSnapshot }
   ) => request<Performance>(`/performances/${performanceId}`, { method: "PUT", body: JSON.stringify(payload) }),
   uploadSample: (file: File, signal: AbortSignal) => request<{asset_id: string; asset: SampleAsset}>("/assets/samples", {
     method: "POST", headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },

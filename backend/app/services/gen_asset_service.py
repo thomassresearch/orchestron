@@ -205,6 +205,12 @@ class GenAssetService:
         return resolved
 
     @contextmanager
+    def protect_references(self):
+        """Serialize reference discovery and database commits with asset collection."""
+        with self._quota_lock:
+            yield
+
+    @contextmanager
     def import_batch(self, stored_names: Iterable[str]):
         """Rollback only files created by this batch; serialize quota/write ownership."""
         with self._quota_lock:

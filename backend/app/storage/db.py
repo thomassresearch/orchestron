@@ -7,6 +7,7 @@ from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text, create_
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
+from backend.app.storage.project_folders import configure_project_volume
 from backend.app.models.instrument_type import infer_instrument_type
 
 
@@ -34,10 +35,25 @@ class PerformanceRecord(Base):
 
     id = Column(String(64), primary_key=True)
     name = Column(String(128), nullable=False)
+    folder = Column(String(512), nullable=False, default="", server_default="")
     description = Column(Text, nullable=False, default="")
     config_json = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False)
     updated_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class PerformanceVersionRecord(Base):
+    __tablename__ = "performance_versions"
+
+    id = Column(String(64), primary_key=True)
+    performance_id = Column(String(64), nullable=False, index=True)
+    parent_id = Column(String(64), nullable=True)
+    label = Column(String(128), nullable=False)
+    name = Column(String(128), nullable=False)
+    description = Column(Text, nullable=False)
+    config_json = Column(Text, nullable=False)
+    asset_names_json = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class AppStateRecord(Base):
@@ -52,10 +68,15 @@ class AppStateRecord(Base):
 class Database:
     def __init__(self, database_url: str) -> None:
         self.engine = create_engine(database_url, future=True, connect_args={"check_same_thread": False})
-        self.session_factory = sessionmaker(bind=self.engine, autoflush=False, autocommit=False, class_=Session)
+        self.project_root = configure_project_volume(self.engine)
+        self.session_factory = sessionmaker(bind=self.engine, autoflush=False, autocommit=False, class_=Session,
+                                            info={"project_root": self.project_root})
 
     def create_all(self) -> None:
         Base.metadata.create_all(self.engine)
+        if "folder" not in {column["name"] for column in inspect(self.engine).get_columns("performances")}:
+            with self.engine.begin() as connection:
+                connection.exec_driver_sql("ALTER TABLE performances ADD COLUMN folder VARCHAR(512) NOT NULL DEFAULT ''")
         self._ensure_patch_template_column()
         self._ensure_patch_always_on_column()
         self._ensure_patch_instrument_type_column()

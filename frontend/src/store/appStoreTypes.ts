@@ -116,6 +116,9 @@ export interface AppStore {
   /** Last explicitly loaded or saved instrument pad contents, for session-only save feedback. */
   savedPerformanceSequencer: SequencerState | null;
   currentPerformanceId: string | null;
+  pendingPerformanceFolder: string | null;
+  currentVersionId: string | null;
+  savePerformanceVersion: (label: string) => Promise<boolean>;
   /** UI lifetime only; excludes ordinary saves, edits and transport ticks. */
   performanceWorkspaceGeneration: number;
   performanceName: string;
@@ -151,7 +154,7 @@ export interface AppStore {
   removeNode: (nodeId: string) => void;
   removeConnection: (connectionIndex: number) => void;
   saveCurrentPatch: () => Promise<void>;
-  loadPerformance: (performanceId: string, confirmed?: import("../lib/clipArranger/draftResolution").ConfirmedReplacement) => Promise<void>;
+  loadPerformance: (performanceId: string, confirmed?: import("../lib/clipArranger/draftResolution").ConfirmedReplacement, versionId?: string) => Promise<void>;
   setCurrentPerformanceMeta: (name: string, description: string) => void;
   clearCurrentPerformanceSelection: () => void;
   newPerformanceWorkspace: () => Promise<void>;

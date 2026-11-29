@@ -176,6 +176,7 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
   const focusDrawer = useRef(false);
   const dockId = useId(), inspectorId = useId();
   const projectMenu = useRef<HTMLDetailsElement>(null);
+  const [projectOpen, setProjectOpen] = useState(false);
   const errorDetails = useRef<HTMLDetailsElement>(null);
   const change = (patch: PerformViewLayout) => setLayout(previous => ({ ...previous, ...patch }));
   const openInstrumentControls = (bindingIds: string[]) => {
@@ -257,11 +258,11 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
     <header className="ws-head">
       <div className="ws-control-band">
         <div className="ws-project-controls">
-          <details className="ws-project" ref={projectMenu}><summary>{c.project}</summary>
+          <details className="ws-project" ref={projectMenu} onToggle={event => setProjectOpen(event.currentTarget.open)}><summary>{c.project}</summary>
             <div className="ws-project-menu" onClick={e => { if ((e.target as Element).closest("button") && projectMenu.current) {
               projectMenu.current.open = false; projectMenu.current.querySelector("summary")?.focus();
             } }}
-              onChange={e => { if (e.target instanceof HTMLSelectElement && projectMenu.current) projectMenu.current.open = false; }}>{project}</div></details>
+              onChange={e => { if (e.target instanceof HTMLSelectElement && projectMenu.current) projectMenu.current.open = false; }}>{projectOpen && project}</div></details>
           <strong className="ws-title" title={name}>{name}</strong>{save}
         </div>
         <div className="ws-transport-row"><div className="ws-transport" role="group" aria-label={c.transport}>{transport}<SongPositionControls language={language} onSeek={onSeek} onTempo={onTempo} /></div>

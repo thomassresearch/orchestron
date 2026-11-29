@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../../backend/tests/fixtures/performances/device_names.json";
+import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
 import { openClipEditor } from "../../store/clipActions";
 import { migrateClipArrangement, sourceKeys } from "../../lib/clipArranger/migration";
@@ -34,6 +35,7 @@ function Page() {
 }
 
 beforeEach(() => {
+  vi.spyOn(api, "listProjectFolders").mockResolvedValue([""]);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   useAppStore.setState(useAppStore.getInitialState(), true);
   useAppStore.getState().applySequencerConfigSnapshot(fixture.config);
@@ -48,7 +50,7 @@ beforeEach(() => {
   sequencer.clipArrangement = migrateClipArrangement(sequencer).model!;
   useAppStore.setState({ sequencer });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it.each(["sequencer", "drummer", "controller"] as const)("animates the %s clip editor on Play edit and clears it on Stop edit", async source => {
   const lane = useAppStore.getState().sequencer.clipArrangement!.lanes.find(l => l.source === source)!;

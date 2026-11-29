@@ -1,0 +1,188 @@
+"""Immutable performance checkpoints and non-destructive patch restoration."""
+
+import json
+from hashlib import sha256
+from uuid import NAMESPACE_URL, uuid4, uuid5
+
+from fastapi import HTTPException
+from sqlalchemy import select, text
+
+from backend.app.core.container import AppContainer
+from backend.app.models.performance import PerformanceResponse, VersionCreateRequest, VersionSummary
+from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload
+from backend.app.services.persisted_json_limits import dump_compact_json
+from backend.app.storage.project_folders import store_project
+from backend.app.storage.db import PatchRecord, PerformanceRecord, PerformanceVersionRecord, utcnow
+from backend.app.storage.repositories.contracts import ensure_utc
+
+
+def _patch_definition(patch: PatchRecord) -> dict:
+    return {
+        "sourcePatchId": patch.id,
+        "name": patch.name,
+        "description": patch.description,
+        "isTemplate": patch.is_template,
+        "alwaysOn": patch.always_on,
+        "instrumentType": patch.instrument_type,
+        "schema_version": patch.schema_version,
+        "graph": json.loads(patch.graph_json),
+    }
+
+
+def _summary(row):
+    return VersionSummary(
+        id=row.id,
+        performance_id=row.performance_id,
+        parent_id=row.parent_id,
+        label=row.label,
+        created_at=ensure_utc(row.created_at),
+    )
+
+
+def list_versions(container: AppContainer, project_id: str) -> list[VersionSummary]:
+    version = PerformanceVersionRecord
+    with container.database.session() as db:
+        if not db.scalar(select(PerformanceRecord.id).where(PerformanceRecord.id == project_id)):
+            raise HTTPException(404, "Performance not found")
+        rows = db.execute(
+            select(version.id, version.performance_id, version.parent_id, version.label, version.created_at)
+            .where(version.performance_id == project_id)
+            .order_by(version.created_at, version.id)
+        )
+        return [_summary(row) for row in rows]
+
+
+def create_version(container: AppContainer, request: VersionCreateRequest) -> VersionSummary:
+    project_id = request.performance_id or str(uuid4())
+    service = container.performance_service
+    config = service.normalize_config(request.config)
+    with container.gen_asset_service.protect_references(), container.database.session() as db:
+        # Serialize the project/parent check, first root and snapshot with deletion and other writers.
+        db.execute(text("BEGIN IMMEDIATE"))
+        project_folder = db.scalar(select(PerformanceRecord.folder).where(PerformanceRecord.id == project_id))
+        if request.performance_id and project_folder is None:
+            raise HTTPException(404, "Performance not found")
+        parent_id = request.parent_id
+        if parent_id:
+            parent_owner = db.scalar(
+                select(PerformanceVersionRecord.performance_id).where(PerformanceVersionRecord.id == parent_id)
+            )
+            if parent_owner != project_id:
+                raise HTTPException(422, "Parent version does not belong to this performance")
+        else:
+            parent_id = db.scalar(
+                select(PerformanceVersionRecord.id).where(
+                    PerformanceVersionRecord.performance_id == project_id, PerformanceVersionRecord.parent_id.is_(None)
+                )
+            )
+
+        instruments = config.get("instruments", [])
+        if not isinstance(instruments, list) or any(not isinstance(item, dict) for item in instruments):
+            raise HTTPException(422, "Expected a list of rack instruments")
+        definitions = {}
+        for binding in instruments:
+            patch_id = binding.get("patchId")
+            if patch_id is None or patch_id == "":
+                continue
+            if not isinstance(patch_id, str):
+                raise HTTPException(422, "Invalid rack patch ID")
+            if patch_id not in definitions:
+                patch = db.get(PatchRecord, patch_id)
+                if patch is None:
+                    raise HTTPException(422, f"Missing rack patch '{patch_id}'")
+                definitions[patch_id] = _patch_definition(patch)
+        config = {**config, "patchDefinitions": list(definitions.values())}
+        config.pop("versionBase", None)
+        service._validate_config(config)
+        service.verify_samples(config)
+        asset_names = collect_referenced_gen_audio_stored_names_from_payload(config)
+        try:
+            for name in asset_names:
+                if not container.gen_asset_service.resolve_audio_path(name).is_file():
+                    raise ValueError(f"Missing version asset '{name}'")
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        now = utcnow()
+        version = PerformanceVersionRecord(
+            id=str(uuid4()),
+            performance_id=project_id,
+            parent_id=parent_id,
+            label=request.label,
+            name=request.name,
+            description=request.description,
+            created_at=now,
+            asset_names_json=dump_compact_json(sorted(asset_names)),
+            config_json=dump_compact_json(config),
+        )
+        db.add(version)
+        if request.performance_id is None:
+            config["versionBase"] = {"performanceId": project_id, "id": version.id}
+            service._validate_config(config)
+            db.add(
+                PerformanceRecord(
+                    id=project_id,
+                    folder=request.folder,
+                    name=request.name,
+                    description=request.description,
+                    config_json=dump_compact_json(config),
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        folder = request.folder if project_folder is None else project_folder
+        store_project(db, project_id, folder, previous=project_folder or "", version_id=version.id)
+        return _summary(version)
+
+
+def _restore_patch(db, definition):
+    source = definition["sourcePatchId"]
+    current = db.get(PatchRecord, source)
+    if current is not None and _patch_definition(current) == definition:
+        return source
+    # Reuse an exact historical copy on subsequent loads, even after the original was edited.
+    digest = sha256(json.dumps(definition, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    name = f"{definition['name'][:108]} (v. {digest[:8]})"
+    candidate = str(uuid5(NAMESPACE_URL, f"orchestron:version-patch:{digest}"))
+    while (existing := db.get(PatchRecord, candidate)) is not None:
+        if _patch_definition(existing) == {**definition, "sourcePatchId": candidate, "name": name}:
+            return candidate
+        candidate = str(uuid5(NAMESPACE_URL, candidate))
+    now = utcnow()
+    db.add(
+        PatchRecord(
+            id=candidate,
+            name=name,
+            description=definition["description"],
+            is_template=definition["isTemplate"],
+            always_on=definition["alwaysOn"],
+            instrument_type=definition["instrumentType"],
+            schema_version=definition["schema_version"],
+            graph_json=dump_compact_json(definition["graph"]),
+            created_at=now,
+            updated_at=now,
+        )
+    )
+    return candidate
+
+
+def load_version(container: AppContainer, project_id: str, version_id: str) -> PerformanceResponse:
+    with container.database.session() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        row = db.get(PerformanceVersionRecord, version_id)
+        if row is None or row.performance_id != project_id:
+            raise HTTPException(404, "Version not found")
+        config = json.loads(row.config_json)
+        # The catalog now supplies the exact restored definitions to the normal project loader.
+        mapping = {d["sourcePatchId"]: _restore_patch(db, d) for d in config.pop("patchDefinitions")}
+        for binding in config.get("instruments", []):
+            if binding.get("patchId") in mapping:
+                binding["patchId"] = mapping[binding["patchId"]]
+        return PerformanceResponse(
+            id=project_id,
+            folder=db.scalar(select(PerformanceRecord.folder).where(PerformanceRecord.id == project_id)),
+            name=row.name,
+            description=row.description,
+            config=config,
+            created_at=ensure_utc(row.created_at),
+            updated_at=ensure_utc(row.created_at),
+        )

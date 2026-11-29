@@ -1,3 +1,5 @@
+import { ProjectFolders } from "./sequencer/ProjectFolders";
+import { ProjectHistory } from "./sequencer/ProjectHistory";
 import { MarkovGenerator } from "./sequencer/MarkovGenerator";
 import { useRackSelection } from "./sequencer/useRackSelection";
 import { MixWorkspace } from "./sequencer/MixWorkspace";
@@ -838,6 +840,7 @@ function WorkspacePage({ view, navigate, ...props }: SequencerPageProps & Worksp
 
 function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | { view?: undefined; navigate?: undefined })) {
   const sampleUploads = useAppStore(state => state.sampleUploads);
+  const loading = useAppStore(state => state.loading);
   const context = useSequencerPageContext(props);
   const {
     instrumentName,
@@ -1170,7 +1173,7 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
         />
     {view ? <WorkspaceShell diagnostics={props.data.browserAudioDiagnostics} view={view} navigate={props.navigate} language={guiLanguage} name={context.performanceName || ui.performanceName}
       project={<ProjectControls context={context} hideSave />}
-      save={<button className="ws-save" disabled={sampleUploads > 0} onClick={context.onSavePerformance}>{ui.savePerformance}</button>}
+      save={<button className="ws-save" disabled={loading || sampleUploads > 0} onClick={context.onSavePerformance}>{ui.savePerformance}</button>}
       engine={<button className="ws-engine" aria-pressed={instrumentsRunning} disabled={!instrumentsRunning && sampleUploads > 0}
         onClick={instrumentsRunning ? onStopInstruments : onStartInstruments}>{instrumentsRunning ? ui.stopInstruments : ui.startInstruments}</button>}
       onHelpRequest={onHelpRequest}
@@ -1229,6 +1232,7 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
 }
 function ProjectControls({ context, hideSave = false }: { context: ReturnType<typeof useSequencerPageContext>; hideSave?: boolean }) {
   const sampleUploads = useAppStore(s => s.sampleUploads);
+  const loading = useAppStore(s => s.loading);
   const {
     ui,
     performanceName,
@@ -1238,7 +1242,6 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
     currentPerformanceId,
     instrumentsRunning,
     onLoadPerformance,
-    performances,
     onNewPerformance,
     onClonePerformance,
     onSavePerformance,
@@ -1249,8 +1252,8 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
     openDeletePerformanceDialog,
   } = context;
   return <>
-    <div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-5">
-      <label className="flex flex-col gap-1 lg:col-span-2">
+    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <label className="flex flex-col gap-1">
         <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.performanceName}</span>
         <input
           value={performanceName}
@@ -1260,7 +1263,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
         />
       </label>
 
-      <label className="flex min-w-0 flex-col gap-1 lg:col-span-2">
+      <label className="flex min-w-0 flex-col gap-1">
         <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.description}</span>
         <textarea
           value={performanceDescription}
@@ -1273,33 +1276,15 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
         />
       </label>
 
-      <label className="flex flex-col gap-1">
-        <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.loadPerformance}</span>
-        <select
-          value={currentPerformanceId ?? ""}
-          disabled={instrumentsRunning}
-          onChange={(event) => {
-            if (event.target.value.length > 0) {
-              onLoadPerformance(event.target.value);
-            }
-          }}
-          className="rounded-md border border-slate-600 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none ring-accent/40 transition focus:ring"
-        >
-          <option value="">{ui.current}</option>
-          {performances.map((performance) => (
-            <option key={performance.id} value={performance.id}>
-              {performance.name}
-            </option>
-          ))}
-        </select>
-      </label>
     </div>
+    <ProjectFolders key={currentPerformanceId} loadLabel={ui.loadPerformance} currentLabel={ui.current}
+      running={instrumentsRunning} load={onLoadPerformance} />
 
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <button
         type="button"
         onClick={onNewPerformance}
-        disabled={instrumentsRunning}
+        disabled={loading || instrumentsRunning}
         className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
       >
         {ui.newPerformance}
@@ -1307,7 +1292,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
       <button
         type="button"
         onClick={onClonePerformance}
-        disabled={instrumentsRunning || sampleUploads > 0}
+        disabled={loading || instrumentsRunning || sampleUploads > 0}
         className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
       >
         {ui.clonePerformance}
@@ -1316,7 +1301,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
       {!hideSave && <button
         type="button"
         onClick={onSavePerformance}
-        disabled={sampleUploads > 0}
+        disabled={loading || sampleUploads > 0}
         className="rounded-md border border-mint/55 bg-mint/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mint transition hover:bg-mint/25"
       >
         {ui.savePerformance}
@@ -1348,7 +1333,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
       <button
         type="button"
         onClick={triggerConfigLoad}
-        disabled={instrumentsRunning}
+        disabled={loading || instrumentsRunning}
         className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
       >
         {ui.import}
@@ -1356,12 +1341,13 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
       <button
         type="button"
         onClick={openDeletePerformanceDialog}
-        disabled={!currentPerformanceId}
+        disabled={loading || !currentPerformanceId}
         className="rounded-md border border-rose-500/60 bg-rose-500/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {ui.deletePerformance}
       </button>
     </div>
+    {hideSave && <ProjectHistory key={currentPerformanceId} projectId={currentPerformanceId} running={instrumentsRunning} />}
   </>;
 }
 

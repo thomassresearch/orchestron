@@ -1,0 +1,78 @@
+import { useEffect, useState } from "react";
+import { api } from "../../api/client";
+import { useAppStore } from "../../store/useAppStore";
+import type { PerformanceVersion } from "../../types";
+import { GUI_LANGUAGE_OPTIONS } from "../../lib/guiLanguage";
+
+const copy = {
+  english: { history: "History", label: "Version name", save: "Save Version", load: "Load", base: "Branch from here",
+    working: "Load working copy", empty: "No versions yet.", retry: "Retry", loading: "Loading history…" },
+  german: { history: "Versionsverlauf", label: "Versionsname", save: "Version speichern", load: "Laden", base: "Ausgangspunkt",
+    working: "Arbeitskopie laden", empty: "Noch keine Versionen.", retry: "Erneut versuchen", loading: "Versionsverlauf wird geladen…" },
+  french: { history: "Historique", label: "Nom de la version", save: "Enregistrer la version", load: "Charger", base: "Point de départ",
+    working: "Charger la copie de travail", empty: "Aucune version enregistrée.", retry: "Réessayer", loading: "Chargement de l’historique…" },
+  spanish: { history: "Historial", label: "Nombre de la versión", save: "Guardar versión", load: "Cargar", base: "Punto de partida",
+    working: "Cargar copia de trabajo", empty: "Todavía no hay versiones.", retry: "Reintentar", loading: "Cargando historial…" }
+};
+
+export function ProjectHistory({ projectId, running }: { projectId: string | null; running: boolean }) {
+  const language = useAppStore(s => s.guiLanguage);
+  const text = copy[language];
+  const current = useAppStore(s => s.currentVersionId);
+  const busy = useAppStore(s => s.loading || s.sampleUploads > 0);
+  const named = useAppStore(s => !!s.performanceName.trim());
+  const [label, setLabel] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [versions, setVersions] = useState<PerformanceVersion[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (projectId) {
+      api.listVersions(projectId).then(rows => {
+        if (active) { setVersions(rows); setError(""); }
+      }, cause => { if (active) setError(String(cause)); });
+    }
+    return () => { active = false; };
+  }, [projectId, current, attempt]);
+
+  const byParent = new Map<string | null, PerformanceVersion[]>();
+  for (const version of versions ?? []) {
+    const siblings = byParent.get(version.parent_id) ?? [];
+    siblings.push(version);
+    byParent.set(version.parent_id, siblings);
+  }
+  const parent = current ?? byParent.get(null)?.[0]?.id;
+  const dateFormat = new Intl.DateTimeFormat(GUI_LANGUAGE_OPTIONS.find(item => item.value === language)?.lang,
+    { dateStyle: "medium", timeStyle: "short" });
+  const load = (versionId?: string) => {
+    if (projectId) void useAppStore.getState().loadPerformance(projectId, undefined, versionId);
+  };
+  function branches(parentId: string | null) {
+    const children = byParent.get(parentId);
+    if (!children) return null;
+    return <ul>{children.map(v => <li key={v.id}>
+      <div className="version-row" data-base={v.id === parent || undefined}>
+        <span className="version-label">{v.label}</span>
+        {v.id === parent && <span className="version-base">{text.base}</span>}
+        <time dateTime={v.created_at}>{dateFormat.format(new Date(v.created_at))}</time>
+        <button type="button" disabled={busy || running} aria-label={`${text.load} · ${v.label}`} onClick={() => load(v.id)}>{text.load}</button>
+      </div>
+      {branches(v.id)}
+    </li>)}</ul>;
+  }
+  return <section className="ws-version-history" aria-label={text.history} onClick={e => e.stopPropagation()}>
+    <header><h3>{text.history}</h3>
+      {projectId && <button type="button" disabled={busy || running} onClick={() => load()}>{text.working}</button>}
+    </header>
+    {error ? <p role="alert">{error} <button type="button" onClick={() => setAttempt(i => i+1)}>{text.retry}</button></p>
+      : versions?.length ? <div className="version-tree">{branches(null)}</div>
+      : <p>{projectId && versions === null ? text.loading : text.empty}</p>}
+    <form onSubmit={async e => {
+      e.preventDefault();
+      if (await useAppStore.getState().savePerformanceVersion(label)) setLabel("");
+    }}>
+      <label>{text.label}<input value={label} maxLength={128} onChange={e => setLabel(e.target.value)} /></label>
+      <button type="submit" disabled={busy || !named || !label.trim()}>{text.save}</button>
+    </form>
+  </section>;
+}

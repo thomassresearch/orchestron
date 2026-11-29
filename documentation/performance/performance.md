@@ -10,11 +10,25 @@ Choose **?** in the top band for help loading and saving a performance, moving t
 
 Open **Project** to load a saved performance or manage the current one. **Delete** is the last action, after **Import**, and asks for confirmation. On smaller screens the actions wrap in the same order.
 
-![The Project menu with Delete beside Import in the action row](../../screenshots/perform-project-actions.png)
-
 The performance description field displays three lines with automatic text wrapping and preserves manual line breaks. Longer descriptions scroll vertically within the field. Hover over the description to see its full text in a tooltip.
 
 New performances start in the [multitrack arranger](multitrack_arranger.md) with one piano keyboard. Use **Add track** to create melodic, Score, drummer, controller or arpeggiator tracks, then add clips and patterns to build the song.
+
+## Choose a project folder
+
+Open **Perform → Project** and choose a **Save folder**. To create one, choose **New folder**, enter a path such as `Live/November`, and click **Create**. The path starts at **Library root**. **Save Performance** writes the working copy to that folder. For an existing project, choosing another save folder and saving moves the working copy and its entire version tree together. Older projects open from **Library root**.
+
+To open a song, choose its **Load folder**, then choose the song under **Load Performance**. Browsing folders leaves the open song and its save destination in place until you load a performance. For a new song, the first **Save Version** uses the selected save folder. Later checkpoints always join that song’s history.
+
+## Save versions and branch
+
+**Save Performance** updates the working copy that opens from **Load Performance**. To keep a checkpoint, open **Project → History**, enter a **Version name** and choose **Save Version**. For a new performance, the first checkpoint also creates its working copy. For an existing performance, checkpoints are saved independently.
+
+To try a variation, stop the instruments and choose **Load** beside any version. Edit the song, give the variation a name and choose **Save Version**. The tree places it under the version you loaded, alongside any other takes from that point. **Branch from here** marks the parent of your next checkpoint. **Load working copy** reopens your last ordinary save. Loading replaces the edits on screen, so save anything you want to keep first. Apply pending arranger drafts with the arranger’s **Save** before capturing a version.
+
+Each checkpoint keeps the song, rack, mix, instrument definitions and referenced samples. If a library instrument has changed, loading a checkpoint restores its earlier sound as a separate library instrument. Versions belong to this installation’s project library. A native export contains the performance currently open. Deleting a performance removes its version tree.
+
+![Save and load folders for Evening variations, with two branches in its version history](../../screenshots/perform-project-actions.png)
 
 ## Chapter Contents
 

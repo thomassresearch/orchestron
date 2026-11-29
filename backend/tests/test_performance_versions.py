@@ -1,0 +1,102 @@
+from backend.app.api.assets import _run_asset_gc
+from backend.app.models.performance import VersionCreateRequest
+from backend.app.services import performance_versions as versions
+from backend.tests.api_test_support import _client, _minimal_patch_payload
+
+
+def test_restoring_changed_patches_reuses_exact_copies_and_retains_version_assets(tmp_path):
+    with _client(tmp_path, gen_audio_asset_gc_min_age_seconds=0) as client:
+        container = client.app.state.container
+        payload = _minimal_patch_payload(name="Lead")
+        asset = container.gen_asset_service.resolve_audio_path("tone.wav")
+        asset.write_bytes(b"stored test asset")
+        payload["graph"]["ui_layout"]["sfload_nodes"] = {"sample": {"sampleAsset": {"stored_name": asset.name}}}
+        patch = client.post("/api/patches", json=payload).json()
+        patch_id = patch["id"]
+        version = versions.create_version(
+            container,
+            VersionCreateRequest(
+                name="Song", label="First", config={"version": 22, "instruments": [{"id": "lead", "patchId": patch_id}]}
+            ),
+        )
+        client.put(f"/api/patches/{patch_id}", json={"graph": _minimal_patch_payload()["graph"]})
+        client.put(f"/api/performances/{version.performance_id}", json={"config": {"instruments": []}})
+        assert container.performance_repository.version_asset_names() == {asset.name}
+        _run_asset_gc(container=container)
+        assert asset.read_bytes() == b"stored test asset"
+
+        def restored_patch():
+            data = versions.load_version(container, version.performance_id, version.id)
+            return client.get("/api/patches/" + data.config["instruments"][0]["patchId"]).json()
+
+        historical = restored_patch()
+        assert historical["id"] != patch_id
+        assert historical["graph"] == patch["graph"]
+        assert restored_patch()["id"] == historical["id"]
+        assert client.get(f"/api/patches/{patch_id}").json()["graph"] != historical["graph"]
+        client.delete(f"/api/performances/{version.performance_id}")
+        assert not container.performance_repository.version_asset_names()
+
+
+def test_folder_database_tracks_working_copy_and_branches_atomically(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    from backend.app.models.performance import PerformanceCreateRequest, PerformanceUpdateRequest
+    from backend.app.services.bundle_import_service import BundleImportPlan, apply_import_plan
+    from backend.app.storage.project_folders import FOLDER_DB, folder_directory
+
+    def contents(folder, project):
+        path = tmp_path / "projects" / folder / FOLDER_DB
+        with closing(sqlite3.connect(path)) as db:
+            working = db.execute("SELECT name FROM performances WHERE id=?", (project,)).fetchall()
+            tree = db.execute("SELECT id,parent_id FROM performance_versions WHERE performance_id=?", (project,)).fetchall()
+            return working, set(tree)
+
+    with _client(tmp_path) as client:
+        container = client.app.state.container
+        for name in ("Stage", "Stage/Final"):
+            folder_directory(container.database.project_root, name, create=True)
+        service = container.performance_service
+        project = service.create_performance(PerformanceCreateRequest(name="Set", config={}, folder="Stage"))
+        root = versions.create_version(container, VersionCreateRequest(
+            performance_id=project.id, name="Set", label="Root", config={}))
+        branch = versions.create_version(container, VersionCreateRequest(
+            performance_id=project.id, parent_id=root.id, name="Set", label="Variation", config={}))
+        tree = {(root.id, None), (branch.id, root.id)}
+        assert contents("Stage", project.id) == ([("Set",)], tree)
+        service.update_performance(project.id, PerformanceUpdateRequest(folder="Stage/Final", expected_updated_at=project.updated_at))
+        assert contents("Stage", project.id) == ([], set())
+        assert contents("Stage/Final", project.id) == ([("Set",)], tree)
+        status = client.put(f"/api/performances/{project.id}", json={"folder": "Missing", "name": "Invalid"})
+        assert status.status_code == 404
+        assert contents("Stage/Final", project.id) == ([("Set",)], tree)
+        # An older import client can replace the working copy without specifying a destination.
+        plan = BundleImportPlan.model_validate({"performance": {
+            "type": "update", "performanceId": project.id, "payload": {"name": "Encore", "config": {}},
+        }})
+        assert apply_import_plan(container, plan, {})["performance"]["folder"] == "Stage/Final"
+        assert contents("Stage/Final", project.id) == ([("Encore",)], tree)
+        service.delete_performance(project.id)
+        assert contents("Stage/Final", project.id) == ([], set())
+
+
+def test_legacy_catalog_migrates_existing_versions_to_root_and_can_move_them(tmp_path):
+    import sqlite3
+    from contextlib import closing
+
+    from backend.app.storage.project_folders import FOLDER_DB
+
+    with _client(tmp_path) as client:
+        root = client.post("/api/performances/versions", json={"label": "First", "name": "Old song", "config": {}}).json()
+    with closing(sqlite3.connect(tmp_path / "test.db")) as db:
+        db.execute("ALTER TABLE performances DROP COLUMN folder")
+        db.commit()
+    with _client(tmp_path) as client:
+        project = root["performance_id"]
+        url = f"/api/performances/{project}"
+        assert client.get(url).json()["folder"] == ""
+        client.post("/api/performances/folders", json={"folder": "Recovered"})
+        assert client.put(url, json={"folder": "Recovered"}).json()["id"] == project
+        with closing(sqlite3.connect(tmp_path / "projects" / "Recovered" / FOLDER_DB)) as db:
+            assert db.execute("SELECT id FROM performance_versions").fetchone() == (root["id"],)

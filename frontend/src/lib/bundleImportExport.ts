@@ -79,6 +79,7 @@ type PatchWritePayload = {
 };
 
 type PerformanceWritePayload = {
+  folder?: string;
   name: string;
   description: string;
   config: SequencerConfigSnapshot;

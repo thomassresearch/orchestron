@@ -11957,3 +11957,70 @@ def test_dx7_prototype_pcm_and_clock_delivered_during_next_render(tmp_path, monk
         assert closed.wait(5)
         assert len(owner_ids) == 3 and len(set(owner_ids)) == 1
         assert client.post("/result").status_code == 409
+
+
+def test_performance_versions_branch_and_keep_the_working_copy(tmp_path):
+    with _client(tmp_path) as client:
+        payload = {"name": "Song", "description": "Working copy", "config": {"instruments": []}}
+        root = client.post("/api/performances/versions", json={**payload, "label": "Original"}).json()
+        project = root["performance_id"]
+        url = f"/api/performances/{project}"
+        assert root["parent_id"] is None
+        working_copy = client.get(url).json()
+        assert working_copy["config"]["versionBase"]["id"] == root["id"]
+        for label in ("Studio mix", "Live mix"):
+            result = client.post("/api/performances/versions", json={
+                **payload, "description": label, "label": label, "performance_id": project, "parent_id": root["id"]})
+            assert result.status_code == 201, result.text
+        versions = client.get(f"{url}/versions").json()
+        assert [(v["label"], v["parent_id"]) for v in versions] == [
+            ("Original", None), ("Studio mix", root["id"]), ("Live mix", root["id"])]
+        assert client.post(f"{url}/versions/{versions[1]['id']}/load").json()["description"] == "Studio mix"
+        assert client.get(url).json() == working_copy
+        other = client.post("/api/performances", json=payload).json()["id"]
+        assert client.post(f"/api/performances/{other}/versions/{root['id']}/load").status_code == 404
+        assert client.post("/api/performances/versions", json={
+            **payload, "performance_id": other, "parent_id": root["id"], "label": "Wrong parent"}).status_code == 422
+        assert client.put(url, json={"description": "New working copy"}).status_code == 200
+        assert client.post(f"{url}/versions/{root['id']}/load").json()["description"] == "Working copy"
+    with _client(tmp_path) as reopened:
+        assert reopened.get(f"{url}/versions").json() == versions
+        assert reopened.delete(url).status_code == 204
+        assert reopened.post(f"{url}/versions/{root['id']}/load").status_code == 404
+
+
+def test_project_folders_move_the_complete_history_and_scope_the_load_list(tmp_path):
+    url = "/api/performances"
+    with _client(tmp_path) as client:
+        assert client.get(f"{url}/folders").json() == [""]
+        for path in ("Live/November", "Studio"):
+            assert client.post(f"{url}/folders", json={"folder": path}).status_code == 200
+        assert client.get(f"{url}/folders").json() == ["", "Live", "Live/November", "Studio"]
+        for path in ("../escape", "/elsewhere", "Live//nested", "a\\b", ".hidden", "Live/.."):
+            assert client.post(f"{url}/folders", json={"folder": path}).status_code == 422
+        (tmp_path / "projects" / "Link").symlink_to(tmp_path, target_is_directory=True)
+        assert client.post(f"{url}/folders", json={"folder": "Link/escape"}).status_code == 422
+        assert not (tmp_path / "escape").exists()
+
+        payload = {"name": "Evening", "config": {}}
+        other = client.post(url, json=payload).json()
+        root = client.post(f"{url}/versions", json={**payload, "folder": "Studio", "label": "Original"}).json()
+        project = root["performance_id"]
+        for label in ("Short", "Long"):
+            saved = client.post(f"{url}/versions", json={
+                **payload, "performance_id": project, "parent_id": root["id"], "label": label, "description": label,
+            })
+            assert saved.status_code == 201, saved.text
+        versions = client.get(f"{url}/{project}/versions").json()
+        assert client.put(f"{url}/{project}", json={"folder": "Live/November"}).json()["folder"] == "Live/November"
+        assert client.get(url, params={"folder": "Studio"}).json() == []
+        assert [p["id"] for p in client.get(url, params={"folder": ""}).json()] == [other["id"]]
+        assert len(client.get(url).json()) == 2
+        assert client.put(f"{url}/{project}", json={"description": "Working"}).json()["folder"] == "Live/November"
+        assert client.put(f"{url}/{project}", json={"folder": "Missing"}).status_code == 404
+    with _client(tmp_path) as reopened:
+        assert reopened.get(f"{url}/{project}").json()["folder"] == "Live/November"
+        assert reopened.get(f"{url}/{project}/versions").json() == versions
+        for version in versions[1:]:
+            loaded = reopened.post(f"{url}/{project}/versions/{version['id']}/load").json()
+            assert (loaded["description"], loaded["folder"]) == (version["label"], "Live/November")

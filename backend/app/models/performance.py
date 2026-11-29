@@ -6,13 +6,19 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, JsonValue, field_validator
 
 
+from backend.app.storage.project_folders import FolderPath
 from backend.app.models.patch import normalize_project_engine
 from backend.app.models.score_validation import validate_authored_scores
 from backend.app.models.sample_player import validate_authored_samples
 from backend.app.models.clip_validation import validate_authored_clips
 
 
+class ProjectFolderRequest(BaseModel):
+    folder: FolderPath
+
+
 class PerformanceBase(BaseModel):
+    folder: FolderPath = ""
     name: str = Field(min_length=1, max_length=128)
     description: str = Field(default="", max_length=2_048)
     config: dict[str, JsonValue]
@@ -29,6 +35,7 @@ class PerformanceCreateRequest(PerformanceBase):
 
 
 class PerformanceUpdateRequest(BaseModel):
+    folder: FolderPath | None = None
     name: str | None = Field(default=None, min_length=1, max_length=128)
     description: str | None = Field(default=None, max_length=2_048)
     config: dict[str, JsonValue] | None = None
@@ -58,6 +65,7 @@ class PerformanceResponse(PerformanceBase):
 
 
 class PerformanceListItem(BaseModel):
+    folder: FolderPath = ""
     id: str
     name: str
     description: str
@@ -68,3 +76,24 @@ class PerformanceDocument(PerformanceBase):
     id: str = Field(default_factory=lambda: str(uuid4()))
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class VersionCreateRequest(PerformanceCreateRequest):
+    performance_id: str | None = Field(default=None, min_length=1, max_length=64)
+    parent_id: str | None = Field(default=None, min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=128)
+
+    @field_validator("label")
+    @classmethod
+    def trim_label(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Version name is required")
+        return value.strip()
+
+
+class VersionSummary(BaseModel):
+    id: str
+    performance_id: str
+    parent_id: str | None
+    label: str
+    created_at: datetime
