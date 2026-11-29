@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from orchestron.cli import orchestron_cli as cli
-from orchestron.song_authoring import put_lane, put_definition, put_clip
+from orchestron.song_authoring import edit_occurrence, put_lane, put_definition, put_clip
 from orchestron.song_model import QUARTER, SongError, empty_clip_config, lane_for, model, validate
-from orchestron.song_automation import generate, command as automation, reconcile
+from orchestron.song_automation import generate, command as automation
 from orchestron.song_structure import command as structure
+from orchestron.song_transpose import contributions
 from orchestron.song_runtime import audition_wire
 from orchestron.clip_arrangement import project_clips
 
@@ -135,6 +135,35 @@ def test_repeat_grouping_preserves_fixed_index_schedule_and_audition():
     audition = wire["score_tracks"][0]["audition_schedule"]
     assert all(not p["repetitions"] for p in audition["transpose_plans"])
     assert model(c)["lanes"][0]["clips"][0]["mode"] == "once"
+
+
+def test_ungroup_selected_pass_keeps_pitch_on_fixed_children_and_their_variations():
+    root = Path(__file__).resolve().parents[4] / "backend/tests/fixtures/clip_transposition"
+    config = json.loads((root / "performance.json").read_text())
+    config["version"] = 26
+    model(config)["version"] = 4
+    lane = model(config)["lanes"][0]
+    supergroup = next(d for d in lane["definitions"] if d["kind"] == "supergroup")
+    supergroup["children"][0]["repeatIndex"] = 0
+    profile = next(p for p in lane["transposeProfiles"] if p["id"] == supergroup["transposeProfileId"])
+    profile["plan"]["repetitions"] = [{"index": 1, "offset": {"diatonicSteps": 1, "chromaticSemitones": 2}}]
+    target = {"laneId": lane["id"], "clipId": "a", "pass": 1, "path": ["as", "sg", "gp"]}
+    expected = {"diatonicSteps": 1, "chromaticSemitones": 26}
+    assert contributions(config, target)["effective"] == expected
+    for source_pass in [1, 0]:
+        selection = {"laneId": lane["id"], "clipId": "a", "pass": source_pass}
+        command = {"kind": "ungroup", "parent": [], "ids": target["path"][:1]}
+        if source_pass == 1:
+            with pytest.raises(SongError, match="selected repetition"):
+                structure(config, "structure.edit", {**selection, "command": command, "scope": "shared"})
+        result = structure(config, "structure.edit", {**selection, "command": command})
+        mapped = next(m for m in result["occurrences"] if m["from"]["path"] == target["path"])
+        target.update(mapped["to"])
+        assert contributions(config, target)["effective"] == expected
+    variation = edit_occurrence(config, target, {"name": "Bass variation"}, "local")
+    assert variation["definitionId"] != "p"
+    assert contributions(config, target)["effective"] == expected
+    validate(config)
 
 
 def test_sections_and_duplicate_do_not_copy_patterns():

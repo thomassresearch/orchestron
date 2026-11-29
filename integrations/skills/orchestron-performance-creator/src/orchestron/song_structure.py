@@ -283,18 +283,23 @@ def edit(config, spec):
             nodes[start : start + count] = [grouped]
         elif kind == "ungroup":
             ungrouped = []
-            parent_index, _ = inherited(lane, roots, parent, original.get("repeatIndexBase", 0) + source_pass)
+            source_index = original.get("repeatIndexBase", 0) + source_pass
+            inherited_index, ancestors = None, roots
+            for part in parent:
+                ancestor = find(ancestors, part)
+                inherited_index = ancestor.get("repeatIndex", inherited_index)
+                ancestors = ancestor["children"]
+            parent_id = find(roots, parent[0])["definition"]["id"] if parent else None
+            reused_parent = parent_id and any(
+                i.get("definitionId") == parent_id and (c["id"] != original["id"] or i["id"] != parent[0])
+                for c in lane["clips"]
+                for i in c["children"]
+            )
             for n in chosen:
                 if "children" not in n:
                     fail("Select containers to ungroup.")
                 fixed = n.get("repeatIndex")
-                if fixed is None:
-                    # Only an explicitly fixed ancestor freezes contributions; ordinary plans remain sparse.
-                    ancestor_nodes = roots
-                    for part in parent:
-                        ancestor = find(ancestor_nodes, part)
-                        fixed = ancestor.get("repeatIndex", fixed)
-                        ancestor_nodes = ancestor.get("children", [])
+                owner_index = n.get("repeatIndex", inherited_index if inherited_index is not None else source_index)
                 profile = next(
                     (
                         p["plan"]
@@ -304,24 +309,33 @@ def edit(config, spec):
                     None,
                 )
 
-                def freeze(p):
-                    return p if fixed is None else {"base": offset_at(p, fixed), "repetitions": []}
-
+                contextual = [p for p in (profile, n.get("transpose")) if p]
+                placement = [n["placement"]] if "placement" in n else []
+                owner_can_vary = fixed is None and (
+                    (inherited_index is None and original["mode"] == "loop") or reused_parent
+                )
+                if (
+                    scope == "shared"
+                    and owner_can_vary
+                    and any("repeatIndex" in child for child in n["children"])
+                    and any(e["offset"] != p["base"] for p in contextual + placement for e in p["repetitions"])
+                ):
+                    fail("Ungrouping this transposition depends on the selected repetition. Use local scope.", "scope")
                 for child in deepcopy(n["children"]):
                     child["id"] = uid()
                     if "definition" in child:
+                        # A pinned child keeps its index. Sample the removed owner at its own index.
+                        index = owner_index if "repeatIndex" in child else fixed
                         if fixed is not None:
                             child.setdefault("repeatIndex", fixed)
-                        plans = [freeze(p) for p in [profile, n.get("transpose")] if p] + (
-                            [child["transpose"]] if child.get("transpose") else []
-                        )
-                        local = ([freeze(n["placement"])] if n.get("placement") else []) + (
-                            [child["placement"]] if child.get("placement") else []
-                        )
-                        if plans:
-                            child["transpose"] = sum_plans(plans)
-                        if local:
-                            child["placement"] = sum_plans(local)
+                        for key, plans in (("transpose", contextual), ("placement", placement)):
+                            if plans:
+                                inherited_plans = (
+                                    plans
+                                    if index is None
+                                    else [{"base": offset_at(p, index), "repetitions": []} for p in plans]
+                                )
+                                child[key] = sum_plans(inherited_plans + ([child[key]] if key in child else []))
                     ungrouped.append(child)
             nodes[start : start + count] = ungrouped
         elif kind == "duplicate":

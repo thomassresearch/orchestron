@@ -40,7 +40,7 @@ Save Performance, autosave and export use the committed arrangement. New, Load a
 
 Section operations join the pending arrangement edits. The last 25 saved edits are available after reloading.
 
-Use **↕** to transpose patterns, groups or supergroups without changing their notes. Shared repetition settings and local placement offsets can combine; review the scope before saving. Lane Mute/Solo is temporary, independent of Mixer Mute/Solo, and excluded from saved performances.`,
+Use **↕** to transpose patterns, groups or supergroups without changing their notes. Shared repetition settings and local placement offsets can combine; review the scope before saving. Ungrouping one repetition keeps each child’s sounding pitch. The ↕ badge shows the inspector’s effective offset. Lane Mute/Solo is temporary, independent of Mixer Mute/Solo, and excluded from saved performances.`,
   german: `## Clips und wiederverwendbare Inhalte anordnen
 
 Unter dem Spurnamen steht das zugewiesene Rack-Instrument. MIDI-Kanal und Spurbedienelemente bleiben im Spurkopf sichtbar. Wähle die Spur und öffne den Inspektor, um lange Instrumentennamen vollständig zu lesen. Controller-Spuren zeigen ihre Zielkanäle, Arpeggiatoren den Eingang → Ausgang. Klicke auf **CH01 ▾** im Spurkopf, um den Kanal zu wählen oder ein Instrument nach Kategorie hinzuzufügen. Das **+** im kompakten Rack fügt ein Instrument direkt hinzu. Das Kontextmenü entfernt ein Instrument oder zeigt die Spuren, die es verwenden. Wähle ein verschachteltes Vorkommen und drücke **Editor** oder die Eingabetaste. Der Pfad zeigt den bearbeiteten Durchlauf.
@@ -79,7 +79,7 @@ Performance-Speicherung, Autosave und Export verwenden das gespeicherte Arrangem
 
 Abschnittsänderungen gehören zum aktuellen Entwurf. Die letzten 25 gespeicherten Bearbeitungen bleiben nach dem Laden verfügbar.
 
-Mit **↕** Patterns, Gruppen oder Supergruppen transponieren, ohne ihre Noten zu ändern. Gemeinsame Wiederholungseinstellungen und lokale Platzierungsversätze können sich addieren; vor dem Speichern den Geltungsbereich prüfen. Spur-Stumm/Solo ist temporär, unabhängig vom Mischpult und wird nicht mit der Performance gespeichert.`,
+Mit **↕** Patterns, Gruppen oder Supergruppen transponieren, ohne ihre Noten zu ändern. Gemeinsame Wiederholungseinstellungen und lokale Platzierungsversätze können sich addieren; vor dem Speichern den Geltungsbereich prüfen. Beim Auflösen einer einzelnen Wiederholung behält jedes enthaltene Pattern seine klingende Tonhöhe. Die Anzeige ↕ zeigt den effektiven Versatz aus dem Inspektor. Spur-Stumm/Solo ist temporär, unabhängig vom Mischpult und wird nicht mit der Performance gespeichert.`,
   french: `## Organiser les clips et les contenus réutilisables
 
 Le nom de l’instrument du rack figure sous le nom de la piste. Le canal MIDI et les commandes restent visibles dans l’en-tête. Sélectionnez la piste et ouvrez l’Inspecteur pour lire les noms d’instruments en entier. Les pistes de contrôleur affichent leurs canaux cibles et les arpégiateurs indiquent entrée → sortie. Cliquez sur **CH01 ▾** dans l’en-tête pour choisir un canal ou ajouter un instrument par catégorie. Le **+** du rack compact ajoute un instrument. Son menu contextuel permet de le retirer ou affiche les pistes qui l’utilisent. Sélectionnez une occurrence imbriquée puis activez **Éditeur** ou appuyez sur Entrée. Le chemin indique le passage en cours de modification.
@@ -118,7 +118,7 @@ La bibliothèque, la sauvegarde automatique et l’export utilisent l’arrangem
 
 Les opérations sur les sections rejoignent les modifications en cours. Les 25 dernières opérations enregistrées restent disponibles après rechargement.
 
-Utilisez **↕** pour transposer motifs, groupes ou supergroupes sans modifier leurs notes. Les réglages de répétition partagés et les décalages locaux peuvent s’additionner ; vérifiez la portée avant d’enregistrer. Muet/Solo de piste est temporaire, indépendant du mixeur et exclu des performances enregistrées.`,
+Utilisez **↕** pour transposer motifs, groupes ou supergroupes sans modifier leurs notes. Les réglages de répétition partagés et les décalages locaux peuvent s’additionner ; vérifiez la portée avant d’enregistrer. Dégrouper une seule répétition conserve la hauteur de chaque motif. Le bouton ↕ affiche le décalage effectif indiqué dans l’inspecteur. Muet/Solo de piste est temporaire, indépendant du mixeur et exclu des performances enregistrées.`,
   spanish: `## Organizar clips y contenido reutilizable
 
 El instrumento del rack aparece junto al canal de la pista. El canal MIDI y los controles siguen visibles en la cabecera. Selecciona la pista y abre el Inspector para leer los nombres completos de los instrumentos. Las pistas de controlador indican sus canales de destino y los arpegiadores muestran entrada → salida. Pulsa **CH01 ▾** en la cabecera para elegir un canal o añadir un instrumento por categoría. El **+** del rack compacto añade un instrumento. Su menú contextual permite quitarlo o muestra las pistas que lo usan. Selecciona una aparición anidada y pulsa **Editor** o Intro. La ruta muestra la pasada que estás editando.
@@ -157,5 +157,5 @@ La biblioteca, el autoguardado y la exportación utilizan el arreglo confirmado.
 
 Las operaciones con secciones se incorporan a los cambios pendientes. Las últimas 25 operaciones guardadas siguen disponibles al volver a cargar.
 
-Usa **↕** para transponer patrones, grupos o supergrupos sin cambiar sus notas. Los ajustes compartidos de repetición y los desplazamientos locales pueden sumarse; revisa el alcance antes de guardar. Silencio/Solo de pista es temporal, independiente del mezclador y no se guarda con la interpretación.`
+Usa **↕** para transponer patrones, grupos o supergrupos sin cambiar sus notas. Los ajustes compartidos de repetición y los desplazamientos locales pueden sumarse; revisa el alcance antes de guardar. Al desagrupar una sola repetición, cada patrón conserva su altura. El botón ↕ muestra el desplazamiento efectivo del inspector. Silencio/Solo de pista es temporal, independiente del mezclador y no se guarda con la interpretación.`
 };

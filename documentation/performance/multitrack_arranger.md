@@ -260,6 +260,10 @@ The contribution list shows the selected item and its enclosing offsets. The ins
 
 Choose **Default** for the plan’s base value, or select a generated repetition in the timeline and edit that **Repetition**. Repetition numbers follow the source content: a cropped clip can begin partway through repetition 2. They do not count how often transport has played. Descendants normally inherit their enclosing reference’s repetition number. Grouping across repetitions retains each child’s original number: a new group uses the first selected occurrence’s number, while its children can retain different numbers. Each enclosing offset is evaluated at its own reference’s number.
 
+When you **Ungroup** a single repetition, each child keeps its position and sounding pitch. For example, if a supergroup adds two semitones on repetition 2, its children keep those two semitones even after you ungroup the inner group and choose **Create variation here**. If a child has a fixed repetition number and the removed container’s offset varies by repetition, use **Only this occurrence** to preserve the selected pass. Compare the **↕** badge with **Effective offset** in the inspector. The numeric input edits just the selected scope’s contribution.
+
+![The middle pass after both Ungroups. The variation’s badge shows C+2 and the inspector shows an effective offset of +2 semitones.](../../screenshots/clip-transposition-ungrouped-variation.png)
+
 An explicit repetition replaces its own plan’s default; other plans still add. **Set repetition to zero** stores an explicit zero pair. **Inherit default** removes that repetition entry. **Reset component** clears only the displayed component; **Reset plan** clears the default and every repetition entry. Shortening a clip keeps hidden repetition settings for later extension.
 
 ![Independent offset for one nested placement](../../screenshots/clip-transposition-placement.png)

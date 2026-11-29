@@ -6,7 +6,9 @@ import { defaultSequencerState } from '../../store/appStoreModel';
 import { useAppStore } from '../../store/useAppStore';
 import { useStructureDraft } from '../../lib/clipArranger/structureStore';
 import { clipHistoryStep, openClipEditor, updateClipDraft } from '../../store/clipActions';
-import type { ClipArrangement, OccurrenceTarget } from '../../lib/clipArranger/model';
+import { contentLength, resolveContent, type ClipArrangement, type OccurrenceTarget } from '../../lib/clipArranger/model';
+import { runtimeSchedule } from '../../lib/clipArranger/runtime';
+import { addOffsets, offsetAt } from '../../lib/clipArranger/transposition';
 import { ClipPerformance } from './ClipPerformance';
 
 const target=(path=['as','sg','gp'],pass=1,clipId='a'):OccurrenceTarget=>({laneId:'transpose-score',clipId,path,pass});
@@ -34,6 +36,85 @@ it('shows inherited totals on patterns, groups and supergroups and opens directl
  expect(panel().getByRole('spinbutton',{name:'Diatonic steps'})).toHaveProperty('value','2');
  expect(useAppStore.getState().clipEditingKey).toBeNull();expect(screen.queryByText('Musical editor')).toBeNull();
  expect(useAppStore.getState().sequencer).toBe(state.sequencer);expect(useAppStore.getState().sequencerEditRevision).toBe(state.sequencerEditRevision);expect(useStructureDraft.getState().draft).toBeNull();
+});
+
+it.each([true, false])('keeps both children at pitch through two Ungroups and Create Variation (fixed group: %s)', async fixedGroup => {
+  const sequencer = useAppStore.getState().sequencer;
+  const model = sequencer.clipArrangement!;
+  model.version = 4;
+  const lane = model.lanes[0], clip = lane.clips[0];
+  const pattern = lane.definitions.find(d => d.kind === 'pattern')!;
+  // Leave enough room on each header to exercise the visible badge numbers too.
+  pattern.payload.lengthBeats = 4;
+  const passLength = contentLength(lane, clip.children);
+  clip.length = 3 * passLength;
+  lane.clips[1].start = clip.length;
+  model.end = clip.length + lane.clips[1].length;
+  const neighbor = structuredClone(lane.clips[1]);
+  const [group, supergroup] = lane.definitions.filter(d => d.kind !== 'pattern');
+  if (fixedGroup) Object.assign(supergroup.children[0], {repeatIndex: 0});
+  Object.assign(group.children[0], {repeatIndex: 0});
+  Object.assign(group.children[1], {repeatIndex: 2});
+  const onSecondPass = (semitones: number) => ({
+    base: {diatonicSteps: 0, chromaticSemitones: 0},
+    repetitions: [{index: 1, offset: {diatonicSteps: 0, chromaticSemitones: semitones}}]
+  });
+  lane.transposeProfiles!.find(p => p.id === supergroup.transposeProfileId)!.plan = onSecondPass(5);
+  lane.transposeProfiles!.find(p => p.id === group.transposeProfileId)!.plan = {
+    base: {diatonicSteps: 0, chromaticSemitones: 0},
+    repetitions: [{index: fixedGroup ? 0 : 1, offset: {diatonicSteps: 1, chromaticSemitones: 0}}]
+  };
+  clip.children[0] = {id: 'as', definitionId: supergroup.id, transpose: onSecondPass(-1)};
+  clip.transposePlacements = [{path: ['as'], plan: onSecondPass(-2)}];
+  show();
+
+  const savedLane = () => useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+  const selectedClip = () => savedLane().clips.find(c => c.id === clip.id)!;
+  const pathAt = (leaf: number) => resolveContent(savedLane(), selectedClip().children)[leaf].path;
+  const contentMenu = (path: string[], pass: number) => {
+    const item = badge(target(path, pass)).closest('[data-structure-node]')!;
+    const name = item.querySelector('[data-structure-key]')!;
+    fireEvent.click(name);
+    fireEvent.contextMenu(name);
+    return within(screen.getByRole('menu'));
+  };
+  const save = () => act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Save'})); });
+  const checkPitches = (pass: number) => {
+    const current = selectedClip();
+    const schedule = runtimeSchedule(useAppStore.getState().sequencer, savedLane());
+    const window = schedule.clips.find(c => c.id === current.id)!;
+    const index = (window.repeat_index_base ?? 0) + pass;
+    const expectedSteps = [1, 6];
+    expect(window.content.map(span => addOffsets(span.transpose_refs!.map(ref => offsetAt(schedule.transpose_plans![ref], index)))))
+      .toEqual(expectedSteps.map(diatonicSteps => ({diatonicSteps, chromaticSemitones: 2})));
+    expectedSteps.forEach((steps, i) => {
+      const button = badge(target(pathAt(i), pass));
+      const effective = `Effective offset: +${steps} Diatonic steps · +2 Semitones`;
+      expect(button.dataset.transposeActive).toBe('true');
+      expect(button.textContent).toBe(`↕D+${steps} C+2`);
+      expect(button.getAttribute('aria-label')).toContain(effective);
+      fireEvent.click(button);
+      expect(panel().getByText(effective)).toBeTruthy();
+      fireEvent.click(panel().getByRole('button', {name: 'Close'}));
+    });
+  };
+
+  checkPitches(1);
+  for (const pass of [1, 0]) {
+    fireEvent.click(contentMenu([selectedClip().children[0].id], pass).getByRole('menuitem', {name: 'Ungroup'}));
+    await save();
+    expect(selectedClip()).toMatchObject({start: passLength, length: passLength, mode: 'once', repeatIndexBase: 1});
+    expect(savedLane().clips.find(c => c.id === neighbor.id)).toEqual(neighbor);
+    checkPitches(0);
+  }
+  fireEvent.click(contentMenu(pathAt(0), 0).getByRole('menuitem', {name: 'Create variation here'}));
+  act(() => {
+    const state = useAppStore.getState(), draft = state.clipDrafts[state.clipEditingKey!];
+    updateClipDraft({...draft.definition, name: 'Bass variation'});
+  });
+  await save();
+  expect(resolveContent(savedLane(), selectedClip().children)[0].definition!.id).not.toBe('p');
+  checkPitches(0);
 });
 it('saves the chosen shared repetition, updates both clips and supports one undo/redo',async()=>{
  show();const before=structuredClone(useAppStore.getState().sequencer.clipArrangement);

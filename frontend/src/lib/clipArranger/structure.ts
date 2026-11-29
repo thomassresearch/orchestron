@@ -23,7 +23,7 @@ export type StructureCommand =
   | { kind: 'move'; parent: string[]; ids: string[]; target: ContainerTarget }
   | { kind: 'group'; parent: string[]; ids: string[]; level: 'group' | 'supergroup'; name: string }
   | { kind: 'remove'; parent: string[]; ids: string[] }
-  | { kind: 'ungroup'; parent: string[]; ids: string[] };
+  | { kind: 'ungroup'; parent: string[]; ids: string[]; selectedPassOnly?: boolean };
 export type StructureDraft = { editorTarget?: OccurrenceTarget; editIntent?: EditIntent; laneId: string; clipId: string; pass: number; basis: ClipLane; roots: StructureNode[]; history: StructureNode[][]; commands: StructureCommand[]; cursor: number; emptied: string[]; emptyHistory: string[][]; followingPassClipIds?: string[]; expanded?: {at:number;sourcePass:number;contentTicks:number;offset:number;repeatIndexBase:number} };
 const copy = <T,>(value: T): T => structuredClone(value);
 const fail = (message: string): never => { throw new ClipError('invalid', message); };
@@ -122,6 +122,7 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
   if(draft.expanded&&!isExpandedStructure(draft))draft={...draft,expanded:undefined};
   if (draft.basis.cycleTicks !== null) fail('Convert the repeating lane to song clips first.');
   let roots = copy(draft.roots);
+  let recordedCommand = command;
   if(command.kind==='resizeRest') {
     const items=structureChildren(roots,command.parent),index=selection(items,command.ids)[0];
     if(command.ids.length!==1||index!==items.length-1||items[index].restTicks===undefined)fail('Select a trailing rest to resize.');
@@ -222,14 +223,41 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
       items.splice(start,chosen.length,{id:newClipId(),definition:def,children:chosen,...(chosen[0].repeatIndex !== undefined ? {repeatIndex:chosen[0].repeatIndex} : {})});
     } else {
       if (chosen.some(n=>!n.children)) fail('Select groups to ungroup.');
-      items.splice(start,chosen.length,...chosen.flatMap(n=>n.children!.map(child=>{
-        const profile = draft.basis.transposeProfiles?.find(p=>p.id===n.definition?.transposeProfileId)?.plan;
-        const fixed=n.repeatIndex??fixedIndexAt(roots,command.parent);
-        const freeze = (p:OffsetPlan) => fixed === undefined ? p : {base:offsetAt(p,fixed),repetitions:[]};
-        const plans = [...[profile,n.transpose].filter((p):p is OffsetPlan=>!!p).map(freeze),...(child.transpose?[child.transpose]:[])];
-        const local = [...(n.placement?[freeze(n.placement)]:[]),...(child.placement?[child.placement]:[])];
-        return {...child,id:newClipId(),repeatIndex:child.repeatIndex??fixed,...(child.definition && plans.length?{transpose:sumPlans(plans)}:{}),...(child.definition && local.length?{placement:sumPlans(local)}:{})};
-      })));
+      const inherited = fixedIndexAt(roots, command.parent);
+      const clip = structureClip(draft, timings);
+      const sourceIndex = (clip.repeatIndexBase ?? 0) + draft.pass;
+      // Only a root supergroup can contain another container.
+      const parent = roots.find(node => node.id === command.parent[0]);
+      const parentId = parent?.definition?.id;
+      const reusedParent = parentId && (roots.some(n => n !== parent && n.definition?.id === parentId) ||
+        draft.basis.clips.some(c => c.id !== clip.id && c.children.some(i => 'definitionId' in i && i.definitionId === parentId)));
+      let selectedPassOnly = false;
+      const lifted = chosen.flatMap(container => {
+        const ownerIndex = container.repeatIndex ?? inherited ?? sourceIndex;
+        const profile = draft.basis.transposeProfiles?.find(p => p.id === container.definition?.transposeProfileId)?.plan;
+        const contextual = [profile, container.transpose].filter((p): p is OffsetPlan => !!p);
+        const placement = container.placement ? [container.placement] : [];
+        const ownerCanVary = container.repeatIndex === undefined && ((inherited === undefined && clip.mode === 'loop') || reusedParent);
+        if (ownerCanVary && container.children!.some(child => child.repeatIndex !== undefined)) {
+          selectedPassOnly ||= [...contextual, ...placement].some(p => p.repetitions.some(e =>
+            e.offset.diatonicSteps !== p.base.diatonicSteps || e.offset.chromaticSemitones !== p.base.chromaticSemitones));
+        }
+        return container.children!.map(child => {
+          const node = {...child, id: newClipId()};
+          if (!node.definition) return node;
+          // A pinned child reads every plan on its reference at its own index.
+          // Resolve the removed owner's contribution before transferring it there.
+          const index = child.repeatIndex !== undefined ? ownerIndex : container.repeatIndex;
+          const snapshot = (p: OffsetPlan): OffsetPlan => index === undefined ? p : {base: offsetAt(p, index), repetitions: []};
+          // The surviving parent still supplies its own index in every linked use.
+          node.repeatIndex = child.repeatIndex ?? container.repeatIndex;
+          if (contextual.length) node.transpose = sumPlans([...contextual.map(snapshot), ...(child.transpose ? [child.transpose] : [])]);
+          if (placement.length) node.placement = sumPlans([...placement.map(snapshot), ...(child.placement ? [child.placement] : [])]);
+          return node;
+        });
+      });
+      items.splice(start, chosen.length, ...lifted);
+      recordedCommand = {...command, selectedPassOnly};
     }
   }
   if(command.kind==='timed'||command.kind==='resizeRest') {
@@ -254,7 +282,7 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
   const emptied = new Set(draft.emptied);
   roots = clean(roots, emptied);
   if (equalContent(roots, draft.roots)) return draft;
-  return { ...draft, roots, history:[...draft.history.slice(0,draft.cursor+1),copy(roots)], commands:[...draft.commands.slice(0,draft.cursor),command], cursor:draft.cursor+1, emptied:[...emptied], emptyHistory:[...draft.emptyHistory.slice(0,draft.cursor+1),[...emptied]] };
+  return { ...draft, roots, history:[...draft.history.slice(0,draft.cursor+1),copy(roots)], commands:[...draft.commands.slice(0,draft.cursor),recordedCommand], cursor:draft.cursor+1, emptied:[...emptied], emptyHistory:[...draft.emptyHistory.slice(0,draft.cursor+1),[...emptied]] };
 }
 export function stepStructure(draft: StructureDraft, direction: number): StructureDraft {
   const cursor = Math.max(0,Math.min(draft.history.length-1,draft.cursor+direction));
@@ -398,6 +426,9 @@ function structureVersion(model: ClipArrangement, draft: StructureDraft, timed: 
 
 /** Materialize occurrence changes without mutating the shared baseline. */
 function materialize(draft: StructureDraft, scope: 'local'|'all', preview = false): { lane: ClipLane; children: ContentItem[]; shared: boolean; placements: NonNullable<Clip['transposePlacements']>; pathRules: Map<string, {before:string[];after:string[]}[]>; occurrences: {from:OccurrenceTarget;to:OccurrenceTarget}[]; previewPaths: {before:string[];after:string[]}[] } {
+  if (scope === 'all' && draft.commands.slice(0, draft.cursor).some(c => c.kind === 'ungroup' && c.selectedPassOnly)) {
+    fail('Ungrouping this transposition depends on the selected repetition. Save only this occurrence.');
+  }
   const lane = copy(draft.basis), changes = new Map<string,string>(); let shared=false;
   const linkedCopies=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate')?new Map<string,string>():null;
   const pathRules = new Map<string, {before:string[];after:string[]}[]>();
