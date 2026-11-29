@@ -1,5 +1,5 @@
 import { usePerformanceEditorState } from "./PerformanceEditorState";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { performanceDeviceNameCopy } from "../../lib/performanceDeviceNameCopy";
 import {
   performanceDeviceDisplayName, validatePerformanceDeviceName,
@@ -8,6 +8,7 @@ import {
 import type { GuiLanguage, SequencerState } from "../../types";
 
 interface Props {
+  children?: ReactNode;
   kind: PerformanceDeviceKind;
   device: { id: string; name: string };
   fallback: string;
@@ -16,18 +17,20 @@ interface Props {
   onRename: RenamePerformanceDevice;
 }
 
-export function PerformanceDeviceName({ kind, device, fallback, sequencer, guiLanguage, onRename }: Props) {
+export function PerformanceDeviceName({ kind, device, fallback, sequencer, guiLanguage, onRename, children }: Props) {
   const copy = performanceDeviceNameCopy[guiLanguage];
+  const editLabel = children ? copy.renameTrack : copy.edit;
   const name = performanceDeviceDisplayName(device.name, fallback);
-  const [editing, setEditing] = usePerformanceEditorState(`device:${device.id}`, `nameEditing:${kind}`, false);
-  const [draft, setDraft] = usePerformanceEditorState(`device:${device.id}`, `nameDraft:${kind}`, device.name);
-  const [saveError, setSaveError] = usePerformanceEditorState<PerformanceDeviceNameError | null>(`device:${device.id}`, `nameError:${kind}`, null);
+  const editorKey = children ? `arranger:${kind}` : kind;
+  const [editing, setEditing] = usePerformanceEditorState(`device:${device.id}`, `nameEditing:${editorKey}`, false);
+  const [draft, setDraft] = usePerformanceEditorState(`device:${device.id}`, `nameDraft:${editorKey}`, device.name);
+  const [saveError, setSaveError] = usePerformanceEditorState<PerformanceDeviceNameError | null>(`device:${device.id}`, `nameError:${editorKey}`, null);
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const inputId = useId();
   const errorId = `${inputId}-error`;
-  const validation = validatePerformanceDeviceName(sequencer, kind, device.id, draft);
-  const error = validation.ok ? saveError : validation.error;
+  const validation = editing && validatePerformanceDeviceName(sequencer, kind, device.id, draft);
+  const error = validation && !validation.ok ? validation.error : saveError;
 
   const previousEditing = useRef(editing);
   const focusFrame = useRef<number | null>(null);
@@ -46,7 +49,7 @@ export function PerformanceDeviceName({ kind, device, fallback, sequencer, guiLa
     focusFrame.current = requestAnimationFrame(() => { focusFrame.current = null; buttonRef.current?.focus(); });
   };
   const save = () => {
-    if (!validation.ok) return;
+    if (!validation || !validation.ok) return;
     const result = onRename(kind, device.id, draft);
     if (result.ok) close();
     else setSaveError(result.error);
@@ -56,9 +59,9 @@ export function PerformanceDeviceName({ kind, device, fallback, sequencer, guiLa
   return (
     <div className="min-w-0 max-w-full text-xs text-slate-200">
       <div hidden={editing} className={`${editing ? "hidden" : "flex"} min-w-0 items-center gap-1.5`}>
-        <span className="min-w-0 break-words font-semibold [overflow-wrap:anywhere]">{name}</span>
-        <button ref={buttonRef} type="button" className={buttonClass} title={copy.edit}
-          aria-label={`${copy.edit}: ${name}`} onClick={() => {
+        {children ?? <span className="min-w-0 break-words font-semibold [overflow-wrap:anywhere]">{name}</span>}
+        <button ref={buttonRef} type="button" className={children ? "shrink-0 rounded p-0.5 text-slate-400 hover:text-cyan-300 focus-visible:outline-accent" : buttonClass} title={editLabel}
+          aria-label={`${editLabel}: ${name}`} onClick={() => {
             setDraft(device.name); setSaveError(null); setEditing(true);
           }}>
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">

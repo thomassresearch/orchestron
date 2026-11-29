@@ -10,6 +10,10 @@ Each lane header shows the assigned rack instrument beside its channel, such as 
 
 ![Track channel dropdowns, named patterns and the Add track control below the lanes](../../screenshots/arranger-track-channels.png)
 
+Click the pencil beside a track title to rename it. Enter a name such as **Bassline** and press **Enter** to save, or **Escape** to cancel. The device uses the same name throughout the performance.
+
+![Arranger track renamed Bassline with its pencil button](../../screenshots/arranger-track-name.png)
+
 Click a track name to see the patterns and groups inside its clips. A faint cyan band extends from the track name across the timeline. Click another track name to move the highlight there, or click the expanded track name again to collapse it and clear the highlight.
 
 ![A faint cyan band across the expanded track header and timeline](../../screenshots/arranger-expanded-track.png)
@@ -23,6 +27,10 @@ The top-right **?** opens help specifically for this clip workflow in the select
 ![Clip arranger integrated help](../../screenshots/clip-arranger-integrated-help.png)
 
 ## Arrange fixed windows
+
+Right-click a clip header, pick an **Outline colour**, then choose **Apply colour**. Select several clips first to colour them together. Patterns, groups and supergroups keep their own colours. Choose **Reset** to restore the default outline. The arranger’s **Save** and **Undo** controls include outline changes.
+
+![Clip outline colour and controls in the arranger context menu](../../screenshots/arranger-clip-outline.png)
 
 Click or right-click a clip header to select its whole window. The continuous outer outline shows the target. Right-click anywhere inside the window and choose **Duplicate clip** or **Delete clip**. The copy takes the first later gap on the same track that fits its length, extending Song end when needed. Its crop, loop settings and transposition travel with it, and its patterns stay linked. Deleting a window leaves a gap and preserves trailing silence.
 

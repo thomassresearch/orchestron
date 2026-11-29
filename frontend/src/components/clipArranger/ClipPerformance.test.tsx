@@ -29,6 +29,19 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
 
+it("renames a track from its pencil while keeping expansion on the title button", () => {
+  const { container } = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const header = within(container.querySelector<HTMLElement>("[data-clip-lane] > div")!);
+  fireEvent.click(header.getByRole("button", { name: /^Rename track:/ }));
+  const input = header.getByRole("textbox", { name: "Device name" });
+  fireEvent.change(input, { target: { value: "Bassline" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  const title = header.getByRole("button", { name: /Bassline/, expanded: false });
+  expect(useAppStore.getState().sequencer.tracks[0].name).toBe("Bassline");
+  fireEvent.click(title);
+  expect(title.getAttribute("aria-expanded")).toBe("true");
+});
+
 it.each(["Enter", "blur"])("retains a Position draft across playback ticks and commits once on %s", action => {
   const seek = vi.fn();
   render(<ClipPerformance language="english" renderEditor={() => null} onSeek={seek} />);

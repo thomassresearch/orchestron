@@ -47,7 +47,7 @@ it.each(["local", "all"] as const)("edits points inside the clip, saves %s scope
   openClipEditor(target, scope);
   expect(useAppStore.getState().sequencerEditRevision).toBe(initialRevision);
   const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
-  const svg = view.container.querySelector('[data-expanded="true"] svg')!;
+  const svg = view.container.querySelector('[data-expanded="true"] [data-clip-timeline] svg')!;
   expect(svg).toBeTruthy();
   fireEvent.pointerDown(svg.querySelector("rect")!, { button: 0, clientX: 480, clientY: 15 });
   expect(screen.getByText("Curve points: 3/10")).toBeTruthy();
@@ -91,7 +91,7 @@ it("rescales point coordinates inside the clip while a longer duration is still 
   const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
   const length = clip.length / 20160;
   fireEvent.change(screen.getByRole("spinbutton", { name: "Curve duration · master beats" }), { target: { value: String(length * 2) } });
-  const svg = view.container.querySelector('[data-expanded="true"] svg')!;
+  const svg = view.container.querySelector('[data-expanded="true"] [data-clip-timeline] svg')!;
   fireEvent.pointerDown(svg.querySelector("rect")!, { button: 0, clientX: 480, clientY: 15 });
   const s = useAppStore.getState(), def = s.clipDrafts[s.clipEditingKey!].definition;
   if (def.kind !== "pattern" || def.source !== "controller") throw Error("Expected controller");
@@ -105,7 +105,7 @@ it("keeps an edited curve visible on the collapsed controller lane until Cancel 
   const clip = lane.clips[0];
   const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
   const track = (id: string) => view.container.querySelector<HTMLElement>(`[data-clip-lane="${id}"]`)!;
-  const displayedPath = () => track(lane.id).querySelector("svg path")!.getAttribute("d");
+  const displayedPath = () => track(lane.id).querySelector("[data-clip-timeline] svg path")!.getAttribute("d");
   const savedPath = displayedPath();
   const target = { laneId: lane.id, clipId: clip.id, path: [clip.children[0].id], pass: 0 };
   act(() => openClipEditor(target, "all"));

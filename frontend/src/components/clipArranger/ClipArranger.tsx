@@ -1,3 +1,4 @@
+import { PerformanceDeviceName } from "../sequencer/PerformanceDeviceName";
 import { mergeClips, splitClip } from "../../lib/clipArranger/clipWindows";
 import { useRulerLoop } from "./useRulerLoop";
 import { sequencerTransportSubunitsPerStep } from "../../lib/sequencer";
@@ -244,6 +245,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const grid = useMemo(() => timelineGrid(Q, beatsPerBar, zoom, fromTick, toTick), [beatsPerBar, zoom, fromTick, toTick]);
   const labelsEdit = editCopy(language);
   const [clipMenu, setClipMenu] = useState<{ laneId: string; clipId: string; x: number; y: number } | null>(null);
+  const [outlineColor, setOutlineColor] = useState("#fbbf24");
   const [cut, setCut] = useState<{ laneId: string; clipId: string; initial: number; revision: number } | null>(null);
   useEffect(() => { setCut(null); setClipMenu(null); }, [generation, model.revision]);
   useEffect(() => { setCut(null); }, [selected?.clipId, selected?.laneId]);
@@ -443,7 +445,24 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   };
   const showClipMenu = (lane: ClipLane, clip: Clip, x: number, y: number) => {
     if (!rangeIds.has(clip.id)) selectHeader(lane, clip);
+    setOutlineColor(clip.outlineColor ?? "#fbbf24");
     setClipMenu({ laneId: lane.id, clipId: clip.id, x, y });
+  };
+  const applyOutlineColor = (color?: string) => {
+    if (!clipMenu) return;
+    const targets = gestureIds(clipMenu.clipId);
+    const parts = new Set<string>();
+    for (const windows of windowsByLane.values()) {
+      for (const window of windows) {
+        if (targets.has(window.clip.id)) window.parts.forEach(part => parts.add(part.id));
+      }
+    }
+    attempt(() => ({ ...model, revision: model.revision + 1,
+      lanes: model.lanes.map(lane => ({ ...lane, clips: lane.clips.map(clip =>
+        parts.has(clip.id) ? { ...clip, outlineColor: color } : clip) }))
+    }), labelsEdit.outlineColor);
+    focusHeader(clipMenu.clipId);
+    setClipMenu(null);
   };
   const duplicateWindow = (lane: ClipLane, clip: Clip) => {
     setClipMenu(null);
@@ -744,9 +763,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const timing = timings[lane.id], localBeat = localBeatTicks(timing);
           const localGrid = detailed && timing && (localBeat !== Q || timing.meterNumerator !== beatsPerBar || timing.meterDenominator !== sequencer.timing.meterDenominator || timing.beatRateNumerator !== timing.beatRateDenominator)
             ? timelineGrid(localBeat, timing.meterNumerator, zoom, fromTick, toTick, timing.stepsPerBeat) : null;
-          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-expanded={detailed} style={{ height: detailed ? expandedHeight + (localGrid ? 18 : 0) : undefined, minHeight: shell && fitTracks && !detailed ? undefined : 48 }}>
+          const titleButton = <button className="truncate text-left text-xs font-semibold text-slate-200" aria-expanded={detailed} aria-description={instrument} onClick={() => { structure.cancelDrag(); setExpanded(detailed ? null : lane.id); if (shell) { structure.clearSelection(); select({ laneId: lane.id }); } }}>{detailed ? "▾" : "▸"} {track?.name ?? lane.id}{impact?.has(lane.id) && <span className="text-amber-300" aria-label={c.unsaved}> ✎</span>}</button>;
+          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-expanded={detailed} style={{ minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) : shell && fitTracks ? undefined : 48 }}>
             <div style={{ width: laneHeaderWidth }} className={`sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-slate-700 px-2 py-1 ${detailed ? "bg-cyan-950" : "bg-slate-950"}`}>
-              <button className="truncate text-left text-xs font-semibold text-slate-200" aria-expanded={detailed} aria-description={instrument} onClick={() => { structure.cancelDrag(); setExpanded(detailed ? null : lane.id); if (shell) { structure.clearSelection(); select({ laneId: lane.id }); } }}>{detailed ? "▾" : "▸"} {track?.name ?? lane.id}{impact?.has(lane.id) && <span className="text-amber-300" aria-label={c.unsaved}> ✎</span>}</button>
+              {track ? <PerformanceDeviceName kind={sourceKeys[lane.source]} device={track} fallback={lane.id}
+                sequencer={sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice}>
+                {titleButton}
+              </PerformanceDeviceName> : titleButton}
               <div data-track-routing className="flex min-w-0 items-center gap-1">
                 <ArrangeTrackRouting id={lane.id} kind={lane.source} language={language} />
                 {instrument && <div className="truncate text-[11px] leading-tight text-slate-300" title={instrument}>{instrument}</div>}
@@ -786,7 +809,8 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   } }} />);
                 return <div key={whole.id} className={compound ? "arranger-compound" : "contents"}
                   data-arranger-clip={compound ? whole.id : undefined} data-selected-window={compound && highlighted || undefined}
-                  style={compound ? {left: windowStart * unit, width: Math.max(2, (window.end - whole.start + rightTrim - leftTrim) * unit),
+                  data-colored-window={compound && !!whole.outlineColor || undefined}
+                  style={compound ? {borderColor: whole.outlineColor, left: windowStart * unit, width: Math.max(2, (window.end - whole.start + rightTrim - leftTrim) * unit),
                     height: detailed ? expandedHeight - 14 : 40} : undefined}
                   {...(compound ? dragHandlers : {})} onContextMenuCapture={compound ? e => {
                     if (highlighted || (e.target as Element).closest("[data-clip-header]")) {
@@ -862,7 +886,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   if (at && !("index" in at.hit)) return { laneId: lane.id, clipId: clip.id, pass: at.pass, path: at.hit.path, loopIteration: at.loopIteration };
                   return firstVisibleTarget(lane, clip, timings[lane.id]);
                 };
-                return <div key={clip.id} data-arranger-clip={compound ? undefined : clip.id} data-window-part={compound ? clip.id : undefined} data-selected-window={!compound && highlighted || undefined} data-arranger-grab-body={grabClip || undefined} {...dragHandlers} data-arrangement-edited={impact?.get(lane.id)?.clips.has(clip.id) || undefined}
+                return <div key={clip.id} data-arranger-clip={compound ? undefined : clip.id} data-window-part={compound ? clip.id : undefined} data-colored-window={!compound && !!clip.outlineColor || undefined} data-selected-window={!compound && highlighted || undefined} data-arranger-grab-body={grabClip || undefined} {...dragHandlers} data-arrangement-edited={impact?.get(lane.id)?.clips.has(clip.id) || undefined}
                   onContextMenuCapture={e => {
                     if (!compound && (highlighted || e.target === e.currentTarget || (e.target as Element).closest('[data-clip-header]'))) {
                       e.preventDefault(); e.stopPropagation(); showClipMenu(lane, clip, e.clientX, e.clientY);
@@ -871,7 +895,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   onPointerDownCapture={event => {
                     if (!shell && !rangeIds.has(whole.id) && !event.shiftKey && event.button === 0) select({ laneId: lane.id, clipId: clip.id });
                     if (grabClip) startDrag(event, lane, clip, "move");
-                  }} onClickCapture={e => { if (!e.shiftKey && (!shell || !(e.target as Element).closest("button, [role=separator]"))) select({ laneId: lane.id, clipId: clip.id }); }} className={`absolute isolate top-1 overflow-hidden rounded border ${!compound && highlighted ? "border-cyan-300 ring-1 ring-cyan-900" : "border-slate-500"} bg-slate-900/90`} style={{ left: (left - (compound ? windowStart : 0)) * unit, width: Math.max(2, length * unit), height: detailed ? expandedHeight - 14 : 40 }}>
+                  }} onClickCapture={e => { if (!e.shiftKey && (!shell || !(e.target as Element).closest("button, [role=separator]"))) select({ laneId: lane.id, clipId: clip.id }); }} className={`absolute isolate top-1 overflow-hidden rounded border ${!compound && highlighted ? "border-cyan-300 ring-1 ring-cyan-900" : "border-slate-500"} bg-slate-900/90`} style={{ borderColor: compound ? undefined : clip.outlineColor, left: (left - (compound ? windowStart : 0)) * unit, width: Math.max(2, length * unit), height: detailed ? expandedHeight - 14 : 40 }}>
                   <button className="relative z-10 block h-4 w-full cursor-grab active:cursor-grabbing truncate bg-slate-800/90 px-2 text-left text-[10px] font-semibold text-slate-200 touch-none" title={`${title} · ${grabClip ? c.grabClip : c.boundary}`} data-clip-header={!compound || undefined} aria-pressed={highlighted} onKeyDown={e => handleHeaderKey(e, lane, whole)} tabIndex={compound ? -1 : undefined} aria-hidden={compound || undefined} onClick={e => selectHeader(lane, clip, e.shiftKey)}
                     onDoubleClick={event => {
                       const target = headerTarget(event);
@@ -927,7 +951,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();items[(index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
       }
-    }} style={{ left: Math.max(4, Math.min(clipMenu.x, window.innerWidth - 188)), top: Math.max(4, Math.min(clipMenu.y, window.innerHeight - 160)) }}>
+    }} style={{ left: Math.max(4, Math.min(clipMenu.x, window.innerWidth - 224)), top: Math.max(4, Math.min(clipMenu.y, window.innerHeight - 225)) }}>
       <strong>{multiple ? rangeIds.size + " · " + labelsEdit.selectedClips : labelsEdit.clip + " · " + clipDisplayName(selectedLane, selectedClip)}</strong>
       {multiple ? <>{range.length > 1 && <button role="menuitem" className={clipButtonClass("edit")}
         onClick={() => finishWindowEdit(selectedLane, base => mergeClips(base, selectedLane.id, range.map(w => w.clip.id), timings))}>{labelsEdit.merge}</button>}
@@ -942,6 +966,14 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const initial = tick > selectedWindow.clip.start && tick < selectedWindow.end ? tick : (selectedWindow.clip.start + selectedWindow.end) / 2;
           setClipMenu(null); setCut({ laneId: selectedLane.id, clipId: selectedWindow.clip.id, initial, revision: model.revision });
         }}>{labelsEdit.split}</button></>}
+      <label className="flex items-center justify-between gap-2 border-t border-slate-600 pt-1">
+        {labelsEdit.outlineColor}
+        <input type="color" value={outlineColor} onChange={event => setOutlineColor(event.target.value)} />
+      </label>
+      <div className="flex gap-1">
+        <button role="menuitem" className={clipButtonClass("edit")} onClick={() => applyOutlineColor(outlineColor)}>{labelsEdit.applyColor}</button>
+        <button role="menuitem" className={clipButtonClass("edit")} onClick={() => applyOutlineColor()}>{labelsEdit.resetColor}</button>
+      </div>
     </div>}
     {!shell && structure.toolbar}
     <WorkspacePanel name="inspector">

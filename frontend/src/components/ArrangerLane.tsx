@@ -1,3 +1,5 @@
+import { PerformanceDeviceName } from "./sequencer/PerformanceDeviceName";
+import { sourceKeys } from "../lib/clipArranger/migration";
 import { ArrangeTrackRouting } from "./sequencer/ArrangeTrackRouting";
 import type { ArrangerActionCode } from "../store/arrangerHistory";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
@@ -174,8 +176,11 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
     <div className="grid grid-cols-[204px_minmax(0,1fr)] gap-2">
       <div className="min-w-0">
         <div className="arranger-lane-heading flex min-w-0 flex-col items-start gap-0.5">
-          <button ref={laneButton} onBlur={() => setMissingPhrase(false)} className="max-w-full truncate text-left text-xs font-semibold text-slate-100" title={lane.title} aria-expanded={expanded} aria-description={lane.instrument}
+          <PerformanceDeviceName kind={sourceKeys[lane.kind]} device={{ id: lane.id, name: lane.title }} fallback={lane.title}
+            sequencer={props.sequencer} guiLanguage={props.guiLanguage} onRename={useAppStore.getState().renamePerformanceDevice}>
+            <button ref={laneButton} onBlur={() => setMissingPhrase(false)} className="max-w-full truncate text-left text-xs font-semibold text-slate-100" title={lane.title} aria-expanded={expanded} aria-description={lane.instrument}
             onClick={() => { if (props.sharedTransport) select(); setExpanded(!expanded); cancelDrag(); closeMenu(); }}><span aria-hidden>{expanded ? "▾" : "▸"}</span> {lane.title}</button>
+          </PerformanceDeviceName>
           <div className="max-w-full truncate text-[11px] leading-tight text-slate-300" title={lane.instrument}>{lane.instrument}</div>
           {props.sharedTransport ? <ArrangeTrackRouting id={lane.id} kind={lane.kind} language={props.guiLanguage} /> : <div className="text-[10px] text-slate-400">{lane.subtitle}</div>}
           <LaneOutputButtons id={lane.id} language={props.guiLanguage} />
