@@ -1,3 +1,4 @@
+import { isProjectArchivePreview, ProjectArchiveImportDialog, type ProjectArchiveImport } from "./components/sequencer/ProjectArchiveImportDialog";
 import { arrangementPlayback } from "./store/arrangementEdits";
 import { useStructureDraft } from "./lib/clipArranger/structureStore";
 import { DraftResolutionDialog } from "./components/clipArranger/DraftResolutionDialog";
@@ -350,6 +351,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const [activeOpcodeDocumentation, setActiveOpcodeDocumentation] = useState<string | null>(null);
   const [sequencerError, setSequencerError] = useState<string | null>(null);
   const { controls: csdExportControls, request: requestCsdExportOptions, close: closeCsdExportOptions } = useCsdExportOptionsDialog();
+  const [projectImport, setProjectImport] = useState<ProjectArchiveImport | null>(null);
   const csdExportInProgress = useRef(false);
   const [instrumentPatchIoError, setInstrumentPatchIoError] = useState<string | null>(null);
   const [newFromTemplateDialogOpen, setNewFromTemplateDialogOpen] = useState(false);
@@ -1272,6 +1274,11 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     (file: File) => {
       void (async () => {
         const parsed = await api.expandImportBundle(file, true);
+        if (isProjectArchivePreview(parsed)) {
+          const folders = await api.listProjectFolders();
+          setProjectImport({ file, preview: parsed, folders, initialFolder: folders.includes(saveFolder) ? saveFolder : "" });
+          return;
+        }
         const exported = parsePerformanceExportPayload(parsed);
 
         if (!exported) {
@@ -2063,6 +2070,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
       )}
 
       {csdExportControls && <CsdExportOptionsDialog {...csdExportControls} guiLanguage={guiLanguage} onClose={closeCsdExportOptions} />}
+
+      {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => setProjectImport(null)} report={setSequencerError} />}
 
       <ImportDialogs
         importDialogCopy={importDialogCopy}

@@ -49,6 +49,7 @@ Use **Export** for an editable backup or to share a complete performance. Use **
 | Action | Use it for | Result |
 | --- | --- | --- |
 | Export | Backup, sharing or later editing in Orchestron | A native `.orch.json` or `.orch.zip` bundle |
+| History → Export with history | Transfer the saved working copy and all its branches | One `.orch.project.zip` archive |
 | Export CSD (MIDI) | Offline rendering with a separate MIDI score | A ZIP containing CSD, MIDI, assets and rendering instructions |
 | Export CSD (SCORE) | Offline rendering with notes and controllers in the Csound score | A ZIP containing CSD, assets, rendering instructions and any warnings |
 
@@ -64,6 +65,17 @@ When instruments use uploaded audio samples, SoundFonts or analysis files, Orche
 instances, and include both the original uploads and the audio prepared for playback.
 
 DX7 rack instances retain their original SysEx cartridges in native performance bundles. Both CSD exports include the original `.syx` files for every loaded slot on exported instances, including inactive slots. Identical cartridges share a file. The package README lists the assignments. The orchestra embeds the voices used for playback. The asset-folder choice also applies to DX7 cartridges.
+
+## Transfer a project with its history
+
+1. Open the saved project. If you want current edits in its working copy, choose **Save Performance** first.
+2. In **Project → History**, choose **Export with history**. The ZIP includes the last saved working copy, every named checkpoint, their instrument definitions, and the audio files those snapshots use. You can export while viewing any branch.
+3. On the destination installation, stop the instruments, open **Project → Import** and select the ZIP. Choose a **Destination folder** and **Import as new project**. To create a folder first, use **Project → New folder**.
+4. The imported working copy opens. In **History**, you can load any earlier checkpoint and branch from it. **Branch from here** follows the working copy’s saved position in the tree.
+
+Each import creates an independent project. If the folder already contains a performance with the same name, the imported working copy gets a copy suffix.
+
+![Importing a saved working copy and its versions into a selected folder](../../screenshots/perform-project-archive-import.png)
 
 ## Import a performance
 

@@ -132,6 +132,11 @@ export const api = {
     requestBlob("/bundles/export/patch", { method: "POST", body: JSON.stringify(payload) }),
   exportPerformanceBundle: (payload: Record<string, unknown>) =>
     requestBlob("/bundles/export/performance", { method: "POST", body: JSON.stringify(payload) }),
+  exportProject: (id: string) => requestBlob(`/bundles/export/project/${encodeURIComponent(id)}`),
+  importProject: (file: File, folder: string) =>
+    request<{ id: string; name: string; folder: string }>(`/bundles/import/project?folder=${encodeURIComponent(folder)}`, {
+      method: "POST", headers: { "Content-Type": "application/zip" }, body: file
+    }),
   exportPerformanceCsdBundle: (payload: Record<string, unknown>) =>
     requestBlob("/bundles/export/performance-csd", { method: "POST", body: JSON.stringify(payload) }),
   commitImportBundle: async (file: File, plan: import("../lib/bundleImportExport").BundleImportPlan): Promise<{ patches: Patch[]; performance: Performance | null }> => {

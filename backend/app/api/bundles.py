@@ -16,6 +16,8 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
+from backend.app.services import project_archive
+from backend.app.storage.project_folders import FolderPath
 from backend.app.services.bundle_import_service import BundleImportPlan, apply_import_plan, import_definitions
 
 from backend.app.api.deps import get_container
@@ -64,6 +66,8 @@ def _normalize_import_payload(parsed: object, container: AppContainer) -> object
     # drop malformed or duplicate entries and then remap the wrong instrument.
     import_definitions(parsed)
     if isinstance(parsed, dict):
+        if parsed.get("format") == project_archive.FORMAT:
+            raise ValueError("A project with history requires the complete ZIP archive.")
         _strip_patch_engine_settings(parsed)
         if parsed.get("format") == "orchestron.performance":
             parsed = normalize_master_bundle(parsed, repository_lookup(container.patch_repository))
@@ -140,6 +144,34 @@ async def commit_import_bundle(request: Request, container: AppContainer = Depen
         raise HTTPException(status_code=400, detail=str(err)) from err
     finally:
         await form.close()
+
+
+@router.get("/export/project/{project_id}")
+def export_project(project_id: str, container: AppContainer = Depends(get_container)) -> Response:
+    output = SpooledTemporaryFile(max_size=_IMPORT_READ_CHUNK_BYTES)
+    try:
+        project_archive.write_archive(container, project_id, output)
+        return _archive_response(output)
+    except ValueError as err:
+        output.close()
+        raise HTTPException(422, str(err)) from err
+    except Exception:
+        output.close()
+        raise
+
+
+@router.post("/import/project", status_code=201)
+async def import_project(request: Request, folder: FolderPath, container: AppContainer = Depends(get_container)):
+    limit = container.settings.bundle_import_max_bytes
+    _reject_declared_oversized_import(content_length=request.headers.get("content-length"), max_size=limit)
+    try:
+        with await _read_limited_import_body(request=request, max_size=limit) as source:
+            return await run_in_threadpool(_expand_zip_import_payload, payload_file=source, container=container,
+                                           project_folder=folder)
+    except (ImportBundleTooLargeError, GenAudioAssetQuotaExceededError) as err:
+        raise HTTPException(413, str(err)) from err
+    except (ValueError, RecursionError) as err:
+        raise HTTPException(400, str(err)) from err
 
 
 @router.post("/export/patch")
@@ -350,7 +382,8 @@ def _expand_import_payload(
 
 
 def _expand_zip_import_payload(
-    *, payload_file: BinaryIO, container: AppContainer, preview: bool = False, asset_names: set[str] | None = None
+    *, payload_file: BinaryIO, container: AppContainer, preview: bool = False, asset_names: set[str] | None = None,
+    project_folder: str | None = None,
 ) -> object:
     payload_file.seek(0)
     try:
@@ -383,6 +416,37 @@ def _expand_zip_import_payload(
             raise ValueError("Import ZIP JSON file must be UTF-8 encoded.") from err
         except json.JSONDecodeError as err:
             raise ValueError(f"Import ZIP JSON could not be parsed: {err.msg}") from err
+
+        if isinstance(parsed, dict) and parsed.get("format") == project_archive.FORMAT:
+            manifest = project_archive.ProjectManifest.model_validate(parsed)
+            members = member_by_normalized_name
+            expected = {project_archive.MANIFEST, project_archive.WORKING}
+            expected.update(project_archive.version_member(i) for i in range(len(manifest.versions)))
+            names = {path[6:] for path in members if path.startswith("audio/")}
+            if set(members) != expected | {f"audio/{name}" for name in names}:
+                raise ValueError("Project ZIP has missing or unexpected members.")
+            for name in names:
+                container.gen_asset_service.resolve_audio_path(name)
+            max_json = container.settings.bundle_import_json_max_bytes
+            if any(members[path].file_size > max_json for path in expected):
+                raise ImportBundleTooLargeError("A project snapshot exceeds the JSON size limit.")
+            if project_folder is None:
+                if not preview:
+                    raise ValueError("Choose a destination folder to import a project with history.")
+                return {"format": manifest.format, "name": manifest.working.name, "versionCount": len(manifest.versions)}
+
+            def read_config(path):
+                raw = _read_zip_member_bytes(archive=archive, member=members[path], max_size=max_json,
+                                             too_large_message="Project snapshot exceeds the JSON size limit.")
+                return json.loads(raw.decode("utf-8"))
+
+            with container.gen_asset_service.import_batch(names):
+                _assert_zip_audio_members_fit_quota(container=container, member_by_normalized_name=members, referenced_names=names)
+                for name in sorted(names):
+                    _import_zip_audio_member(container=container, archive=archive, member=members[f"audio/{name}"], stored_name=name)
+                return project_archive.import_snapshots(container, manifest, read_config, project_folder, names)
+        if project_folder is not None:
+            raise ValueError("Expected a project archive with version history.")
 
         parsed = _normalize_import_payload(parsed, container)
         referenced_names = collect_referenced_gen_audio_stored_names_from_payload(parsed)

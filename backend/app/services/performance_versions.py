@@ -2,7 +2,7 @@
 
 import json
 from hashlib import sha256
-from uuid import NAMESPACE_URL, uuid4, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import HTTPException
 from sqlalchemy import select, text
@@ -16,7 +16,7 @@ from backend.app.storage.db import PatchRecord, PerformanceRecord, PerformanceVe
 from backend.app.storage.repositories.contracts import ensure_utc
 
 
-def _patch_definition(patch: PatchRecord) -> dict:
+def patch_definition(patch: PatchRecord) -> dict:
     return {
         "sourcePatchId": patch.id,
         "name": patch.name,
@@ -90,7 +90,7 @@ def create_version(container: AppContainer, request: VersionCreateRequest) -> Ve
                 patch = db.get(PatchRecord, patch_id)
                 if patch is None:
                     raise HTTPException(422, f"Missing rack patch '{patch_id}'")
-                definitions[patch_id] = _patch_definition(patch)
+                definitions[patch_id] = patch_definition(patch)
         config = {**config, "patchDefinitions": list(definitions.values())}
         config.pop("versionBase", None)
         service._validate_config(config)
@@ -134,17 +134,24 @@ def create_version(container: AppContainer, request: VersionCreateRequest) -> Ve
         return _summary(version)
 
 
-def _restore_patch(db, definition):
+def restore_version_patch(db, definition, *, import_missing=False):
     source = definition["sourcePatchId"]
     current = db.get(PatchRecord, source)
-    if current is not None and _patch_definition(current) == definition:
+    if current is not None and patch_definition(current) == definition:
         return source
     # Reuse an exact historical copy on subsequent loads, even after the original was edited.
     digest = sha256(json.dumps(definition, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     name = f"{definition['name'][:108]} (v. {digest[:8]})"
     candidate = str(uuid5(NAMESPACE_URL, f"orchestron:version-patch:{digest}"))
+    if current is None and import_missing:
+        # Portable imports keep ordinary UUIDs and instrument names on a fresh installation.
+        try:
+            candidate = str(UUID(source))
+        except ValueError:
+            candidate = str(uuid5(NAMESPACE_URL, f"orchestron:import-patch:{digest}"))
+        name = definition["name"]
     while (existing := db.get(PatchRecord, candidate)) is not None:
-        if _patch_definition(existing) == {**definition, "sourcePatchId": candidate, "name": name}:
+        if patch_definition(existing) == {**definition, "sourcePatchId": candidate, "name": name}:
             return candidate
         candidate = str(uuid5(NAMESPACE_URL, candidate))
     now = utcnow()
@@ -173,7 +180,7 @@ def load_version(container: AppContainer, project_id: str, version_id: str) -> P
             raise HTTPException(404, "Version not found")
         config = json.loads(row.config_json)
         # The catalog now supplies the exact restored definitions to the normal project loader.
-        mapping = {d["sourcePatchId"]: _restore_patch(db, d) for d in config.pop("patchDefinitions")}
+        mapping = {d["sourcePatchId"]: restore_version_patch(db, d) for d in config.pop("patchDefinitions")}
         for binding in config.get("instruments", []):
             if binding.get("patchId") in mapping:
                 binding["patchId"] = mapping[binding["patchId"]]

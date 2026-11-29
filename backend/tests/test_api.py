@@ -12024,3 +12024,18 @@ def test_project_folders_move_the_complete_history_and_scope_the_load_list(tmp_p
         for version in versions[1:]:
             loaded = reopened.post(f"{url}/{project}/versions/{version['id']}/load").json()
             assert (loaded["description"], loaded["folder"]) == (version["label"], "Live/November")
+
+
+def test_project_archive_without_checkpoints_can_be_restored_to_root(tmp_path):
+    with _client(tmp_path) as client:
+        created = client.post("/api/performances", json={"name": "Solo", "config": {"instruments": []}}).json()
+        archive = client.get(f"/api/bundles/export/project/{created['id']}")
+        assert archive.status_code == 200 and archive.headers["content-type"] == "application/zip"
+        assert client.get("/api/bundles/export/project/missing").status_code == 404
+        assert client.post("/api/bundles/import/project?folder=missing", content=archive.content).status_code == 404
+        assert client.post("/api/bundles/import/project?folder=../x", content=archive.content).status_code == 422
+        restored = client.post("/api/bundles/import/project?folder=", content=archive.content)
+        assert restored.status_code == 201, restored.text
+        project = restored.json()
+        assert project["folder"] == "" and project["name"] == "Solo (copy)"
+        assert client.get(f"/api/performances/{project['id']}/versions").json() == []
