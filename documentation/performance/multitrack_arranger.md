@@ -137,6 +137,10 @@ Arpeggiator **Play edit** waits for incoming notes or a chord on its input chann
 
 ![Drummer editor highlighting the current step during Play edit](../../screenshots/clip-arranger-edit-playback.png)
 
+Drag left or right on the numbered ruler above the tracks to loop any passage, including part of a pattern or a gap between clips. The amber highlight previews both boundaries. Release the mouse to turn on **Loop** for all tracks. Drag again to replace the range, or turn off **Loop** to clear it. A single click on the ruler still moves the playhead.
+
+![An amber range on the position ruler starts and ends inside a clip, with Loop active in the song transport](../../screenshots/arranger-ruler-loop.png)
+
 Click a pattern, or click the first pattern and Shift-click the last, then turn on **Loop** in the playback controls. All tracks repeat that time range, including rests between the patterns. The amber ruler shows the loop boundaries. You can select patterns inside a group or span adjacent repetitions at the top level of a clip. A trimmed clip loops only the visible part of a pattern.
 
 ![The amber loop range spans the two selected patterns across a clip repetition](../../screenshots/arranger-selected-pattern-loop.png)

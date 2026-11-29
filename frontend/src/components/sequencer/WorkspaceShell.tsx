@@ -62,7 +62,7 @@ function SongPositionControls({ language, onSeek, onTempo }: {
   }, [sequencer, structure, ticksPerStep]);
   const secondsPerBeat = sequencerBeatDurationSeconds(bpm);
   const timeLabel = arrangeCopy(language).songTime;
-  return <><button type="button" aria-pressed={target ? !!range : !!songLoop} title={target ? c[target.label] : c.loopSong}
+  return <><button type="button" aria-pressed={target ? !!range : !!songLoop} title={target ? (range ? c.clearLoop : c[target.label]) : c.loopSong}
     onClick={() => {
       if (!target) useAppStore.getState().setSequencerArrangerSongLoopEnabled(!songLoop);
       else onSeek(range ? null : target.range);

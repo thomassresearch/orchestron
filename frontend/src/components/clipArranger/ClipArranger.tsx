@@ -1,4 +1,6 @@
 import { mergeClips, splitClip } from "../../lib/clipArranger/clipWindows";
+import { useRulerLoop } from "./useRulerLoop";
+import { sequencerTransportSubunitsPerStep } from "../../lib/sequencer";
 import { useClipMarquee } from "./useClipMarquee";
 import { ClipCutSelector } from "./ClipCutSelector";
 import { remapMusicalTarget } from "../../lib/clipArranger/structuralDraftResolution";
@@ -161,6 +163,9 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const timelineWidth = viewportWidth - laneHeaderWidth;
   const songEnd = projected?.end ?? model.end;
   const unit = zoom / Q;
+  const rulerLoop = useRulerLoop(unit, songEnd, onLoopChange, () => { suppressClipClick.current = true; });
+  const rulerRange = rulerLoop.preview ?? sequencer.arrangerLoopSelection;
+  const pixelsPerStep = sequencerTransportSubunitsPerStep() * unit;
   const width = Math.max(timelineWidth, (songEnd / Q + 4) * zoom,
     // Reversing a move beyond Song end must leave the current viewport in bounds.
     canScroll ? scroll + timelineWidth : 0,
@@ -227,13 +232,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   }, [zoom, width, timelineWidth, viewport, retainScroll]);
   useLayoutEffect(() => {
     const node = viewport.current;
-    if (canScroll || marquee.preview || !following || !node?.clientWidth || performance.now() < resumeFollowAt.current) return;
+    if (rulerLoop.gesture.current || canScroll || marquee.preview || !following || !node?.clientWidth || performance.now() < resumeFollowAt.current) return;
     const left = followPlayheadOffset(position * unit, songEnd * unit, timelineWidth);
     if (Math.abs(node.scrollLeft - left) < 0.5) return;
     node.scrollLeft = left;
     setScroll(node.scrollLeft);
     retainScroll();
-  }, [canScroll, marquee.preview, following, position, unit, songEnd, timelineWidth, viewport, retainScroll]);
+  }, [rulerLoop.gesture, canScroll, marquee.preview, following, position, unit, songEnd, timelineWidth, viewport, retainScroll]);
   const beatsPerBar = sequencer.timing.meterNumerator;
   const fromTick = Math.max(0, scroll / unit), toTick = Math.min(width, scroll + timelineWidth) / unit;
   const grid = useMemo(() => timelineGrid(Q, beatsPerBar, zoom, fromTick, toTick), [beatsPerBar, zoom, fromTick, toTick]);
@@ -690,7 +695,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     {onHelpRequest && <HelpIconButton guiLanguage={language} onClick={() => onHelpRequest("sequencer_clip_arranger")} />}
     <div className={`mb-3 flex flex-wrap items-center gap-2 ${onHelpRequest ? "pr-8" : ""}`}><h2 className="mr-auto text-sm font-semibold text-cyan-100">{c.title}</h2>{transport}
       {!shell && onSeek && <label className="text-xs text-slate-400">{c.position} <PositionInput key={generation} className={clipInput} beats={position / Q} onSeek={onSeek} /></label>}
-      {loopTarget && onLoopChange && <button className={clipButton + (sequencer.arrangerLoopSelection ? " !border-amber-300 !bg-amber-300 !text-slate-950 ring-2 ring-amber-300" : "")} aria-pressed={!!sequencer.arrangerLoopSelection} title={c[loopTarget.label]} onClick={() => onLoopChange(sequencer.arrangerLoopSelection ? null : loopTarget.range)}>{c.loop}</button>}
+      {loopTarget && onLoopChange && <button className={clipButton + (sequencer.arrangerLoopSelection ? " !border-amber-300 !bg-amber-300 !text-slate-950 ring-2 ring-amber-300" : "")} aria-pressed={!!sequencer.arrangerLoopSelection} title={sequencer.arrangerLoopSelection ? c.clearLoop : c[loopTarget.label]} onClick={() => onLoopChange(sequencer.arrangerLoopSelection ? null : loopTarget.range)}>{c.loop}</button>}
       <label className="flex items-center gap-2 text-xs text-slate-400">{c.zoom}<input aria-label={c.zoom} type="range" min="0" max="100" value={sliderValue} onChange={e => changeZoom(Number(e.target.value))} /></label>
       <ArrangerFollowPlayhead language={language} checked={followPlayhead} onChange={setFollowPlayhead} />
       {shell && <button className={clipButton} aria-pressed={fitTracks} onClick={() => setFitTracks(!fitTracks)}>{shellCopy[language].fit}</button>}
@@ -701,6 +706,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     </div>
     <div style={shell ? { "--tracks": Math.max(1, model.lanes.length), "--beat-width": zoom + "px", "--header-width": laneHeaderWidth + "px" } as CSSProperties : undefined} data-arranger-viewport tabIndex={-1} onKeyDown={e => {
       if (e.key === "Escape") {
+        rulerLoop.cancel();
         marquee.cancel();
         if (dragRef.current) { suppressClipClick.current = true; dragRef.current = null; setDrag(null); }
       }
@@ -720,7 +726,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       if (destination) setExpanded(destination);
     }} onPointerUp={e => { marquee.end(e); structure.pointerUp(e); }} onPointerCancel={e => { marquee.lost(e); structure.cancelDrag(); }} onLostPointerCapture={e => { marquee.lost(e); if (e.target === e.currentTarget) structure.lostCapture(); }} ref={viewport} className="overflow-x-auto" onScroll={e => { retainScroll(); setScroll(e.currentTarget.scrollLeft); }}>
       <div ref={marquee.canvas} style={{ position: "relative", width: width + laneHeaderWidth, minWidth: "100%", paddingBottom: 16 }}>
-        <div data-arranger-ruler style={{ marginLeft: laneHeaderWidth }} className="relative h-6 cursor-crosshair overflow-hidden border-b border-slate-800" aria-hidden onClick={e => onSeek?.(Math.max(0, Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left) / zoom * 4) * 2))}>{sequencer.arrangerLoopSelection && <span className="pointer-events-none absolute inset-y-0 border-x border-amber-300 bg-amber-400/20" style={{ left: sequencer.arrangerLoopSelection.startStep * 2520 * unit, width: (sequencer.arrangerLoopSelection.endStep - sequencer.arrangerLoopSelection.startStep) * 2520 * unit }} />}{grid.filter(mark => mark.label).map(mark => <span key={mark.tick} className={"arranger-grid-label " + mark.level} style={{ left: mark.tick * unit }}>{mark.label}</span>)}</div>
+        <div data-arranger-ruler {...rulerLoop.handlers} title={c.rulerHint} style={{ marginLeft: laneHeaderWidth }}
+          className="relative h-6 touch-none select-none cursor-crosshair overflow-hidden border-b border-slate-800" aria-hidden
+          onClick={e => onSeek?.(Math.max(0, Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left) / zoom * 4) * 2))}>
+          {rulerRange && <span className="pointer-events-none absolute inset-y-0 border-x border-amber-300 bg-amber-400/20"
+            style={{ left: rulerRange.startStep * pixelsPerStep, width: (rulerRange.endStep - rulerRange.startStep) * pixelsPerStep }} />}
+          {grid.filter(mark => mark.label).map(mark => <span key={mark.tick} className={"arranger-grid-label " + mark.level} style={{ left: mark.tick * unit }}>{mark.label}</span>)}
+        </div>
         <div aria-hidden className="arranger-grid-lines" style={{ left: laneHeaderWidth }}>{grid.map(mark => <i key={mark.tick} data-level={mark.level} style={{ left: mark.tick * unit }} />)}</div>
         {displayModel.lanes.map(trackLane => {
           const lane = trackLane;
