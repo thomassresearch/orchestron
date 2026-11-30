@@ -25,7 +25,7 @@
 .ws-commandbar { margin-inline-start: auto; }
 .ws-head { position: relative; }
 .ws-rack-menu { position: absolute; top: 100%; right: 0; left: 0; z-index: 32; max-height: 42dvh; overflow: auto; background: #101d30; box-shadow: 0 6px 16px #040911b3; }
-.ws-commandbar button, .ws-project-controls button, .ws-project > summary, .ws-transport > button, .ws-back, .ws-dock > header button, .ws-inspector > header button {
+.ws-commandbar button, .ws-project-controls button:where(:not(dialog *)), .ws-project > summary, .ws-transport > button, .ws-back, .ws-dock > header button, .ws-inspector > header button {
   padding: 3px 8px; line-height: 1.35; background: #182537; border-radius: 4px; border: 1px solid #405269; color: #e0e8ef; cursor: pointer;
 }
 .ws-shell :is(button, summary, input, select, [tabindex]):focus-visible { outline: 2px solid #76d9ff; outline-offset: 1px; }
@@ -101,7 +101,7 @@
   .ws-control-band { gap: 4px 10px; padding: 4px; }
   .ws-commandbar, .ws-project-controls, .ws-transport { gap: 3px 5px; font-size: .72rem; }
   .ws-commandbar { margin-inline-start: 0; }
-  .ws-commandbar button, .ws-project-controls button, .ws-project > summary { padding-inline: 5px; }
+  .ws-commandbar button, .ws-project-controls button:where(:not(dialog *)), .ws-project > summary { padding-inline: 5px; }
   .ws-transport > div { gap: 3px; }
   .ws-number { width: 3.5em; }
   .ws-mix-pages { padding-block: 2px; }
@@ -534,7 +534,6 @@
   .folder-destination { grid-column: 1 / -1; }
 }
 
-.version-delete-confirm { display: flex; flex: 1 0 100%; align-items: center; flex-wrap: wrap; gap: .45rem; padding: .4rem; border: 1px solid #84635d; border-radius: .3rem; }
 
 .version-clips { margin-top: .5rem; padding: .6rem; border: 1px solid #405269; border-radius: 5px; background: #101c2b; }
 .version-clip-list { max-height: 22dvh; overflow: auto; margin-block: .5rem; }

@@ -53,7 +53,7 @@ export function AssetUploadCard({
         {asset ? (
           <button
             type="button"
-            onClick={() => { if (confirmDelete(clearLabel, asset.original_name)) onClearAsset(); }}
+            onClick={() => confirmDelete(clearLabel, asset.original_name, onClearAsset)}
             className="rounded-md border border-rose-500/50 bg-rose-950/30 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-900/30"
           >
             {clearLabel}

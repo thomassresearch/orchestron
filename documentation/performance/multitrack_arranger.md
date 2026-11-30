@@ -245,7 +245,9 @@ Expanded tracks keep the cyan **+** insertion buttons fully visible with 21 × 1
 
 ![Larger insertion and transposition buttons without changing content-box sizes](../../screenshots/clip-arranger-content-controls.png)
 
-![Add content opened at an empty clip position](../../screenshots/clip-arranger-empty-insertion.png)
+In **Add content**, patterns appear in green, groups in rose and supergroups in violet. The symbols match the expanded clip. Each container shows its immediate children and rests in playback order, with widths proportional to their duration.
+
+![Pattern, group and supergroup previews in Add content](../../screenshots/clip-content-picker.png)
 
 Right-click a pattern, group or supergroup and choose **Duplicate** to append a linked occurrence at the clip root, immediately after its last musical item. Consecutive sibling selections retain their order and internal rests. Trailing silence is used first; unused silence remains. The clip grows only when needed, and neighboring clips stay in place. **Ungroup** appears only when all selected items are groups or supergroups. Rest-only and cross-repetition selections cannot be duplicated.
 
@@ -258,6 +260,10 @@ Drag a box or contiguous selection to a quarter-beat position. Moves within a cl
 Use **Remove selected**, the matching context-menu action, or Delete/Backspace while a box is focused to remove patterns, rests or containers. The same actions work inside groups and supergroups. Removing content closes its position within the container but does not shrink the clip window; unused pattern definitions remain available. Empty containers disappear. Removing an entire clip’s content leaves a timeline gap; removing one loop pass locally preserves its other passes. The first change to shared structure asks for scope before entering the draft; the shared Save then uses that choice.
 
 ![Remove selected in the expanded arranger](../../screenshots/clip-arranger-remove-content.png)
+
+The confirmation shows how many items you selected. Choose **Remove selected** to apply the edit, or press **Escape** to keep them.
+
+![Arranger confirmation with Cancel and Remove selected](../../screenshots/arranger-confirm-removal.png)
 
 Use arranger **Play** to hear a duplicate where it was added. Drag a pattern and release it to hear it at the new position, or nudge it with Left/Right. You can make these edits while the song plays. Playback follows the chosen edit scope and the draft’s Undo/Redo. If a proposed change overlaps another clip, the arranger plays the saved structure while you correct the draft.
 

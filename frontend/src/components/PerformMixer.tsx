@@ -143,9 +143,11 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
     return [...result.values()];
   }, [graph, byId, mixer.sends]);
   const removeRoutes = (routes: AudioRoute[]) => {
-    if (!routes.length || !confirmDelete(t("remove"), routingName(routes[0].sourceId) + " → " + routingName(routes[0].targetId) + " (" + routes.length + ")")) return;
-    const ids = new Set(routes.map((r) => r.id));
-    applyGraph({ ...graph, routes: graph.routes.filter((r) => !ids.has(r.id)) });
+    if (!routes.length) return;
+    confirmDelete(t("remove"), routingName(routes[0].sourceId) + " → " + routingName(routes[0].targetId) + " (" + routes.length + ")", () => {
+      const ids = new Set(routes.map((r) => r.id));
+      applyGraph({ ...graph, routes: graph.routes.filter((r) => !ids.has(r.id)) });
+    });
   };
   const check = useCallback(async () => {
     const request: RoutingValidation = { graph, mixer, bindings, patches, diagnostics: [], error: null, checking: true };
@@ -233,7 +235,7 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
         <div className="flex items-center gap-1">
           <button className="min-w-0 flex-1 truncate text-left" title={name(processorId)} onClick={() => open(processorId)}>{name(processorId)}</button>
           <button disabled={running || !chain || !i} className={button} onClick={() => chain && moveInsert(owner, chain, i, i - 1)}>↑</button>
-          <button disabled={running} className={button} onClick={() => { if (confirmDelete(t("removeInsert"), name(processorId))) useAppStore.getState().removeSequencerInstrument(processorId); }}>×</button>
+          <button disabled={running} className={button} onClick={() => confirmDelete(t("removeInsert"), name(processorId), () => useAppStore.getState().removeSequencerInstrument(processorId))}>×</button>
         </div>
         {patch?.always_on && <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
           <InsertBypass id={processorId} name={name(processorId)} patch={patch} language={language} showStatus />

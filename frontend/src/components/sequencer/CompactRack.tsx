@@ -45,9 +45,11 @@ export function CompactRack({ language, onNavigate, onOpenControls }: {
       return;
     }
     const instrument = state.sequencerInstruments.find(item => item.id === id);
-    if (!instrument || !confirmDelete(labels.removeInstrument, byId.get(instrument.patchId)?.name ?? id)) return;
-    state.removeSequencerInstrument(id);
-    setWarning("");
+    if (!instrument) return;
+    confirmDelete(labels.removeInstrument, byId.get(instrument.patchId)?.name ?? id, () => {
+      state.removeSequencerInstrument(id);
+      setWarning("");
+    });
   };
   return <div className="ws-compact-rack">
     <div className="ws-rack-selection">

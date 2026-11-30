@@ -58,8 +58,8 @@ async page => {
   await page.waitForFunction(() => window.__workspaceTest.store.getState().activeSessionState !== "running");
   await button("Keyboard").click();
   await button("Inspector").click();
-  page.once("dialog", dialog => dialog.accept());
   await button("Remove device", page.getByRole("complementary", { name: "Inspector" })).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove device", exact: true }).click();
   await restored.waitFor({ state: "detached" });
   await page.getByRole("region", { name: "Keyboard", exact: true }).waitFor();
   return { manualSourceRestored: true, playingPad: 4, clipLanesIntact: true };

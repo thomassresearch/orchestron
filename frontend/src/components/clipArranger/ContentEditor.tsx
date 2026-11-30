@@ -6,6 +6,7 @@ import { sourceKeys } from "../../lib/clipArranger/migration";
 import { defaultArpeggiator, defaultControllerSequencerPad, defaultDrummerSequencerPads, defaultSequencerPads } from "../../store/appStoreModel";
 import { clipInput } from "./ClipArranger";
 import { clipButton, clipButtonClass } from "./buttonStyles";
+import { contentColors, contentSymbols } from "./contentAppearance";
 import { clipCopy } from "./copy";
 
 export function newStructurePattern(lane: ClipLane, sequencer: SequencerState, language: GuiLanguage): PatternDefinition {
@@ -42,7 +43,7 @@ export function ContentEditor({ lane, nodes, path, name, level, sequencer, langu
       </div>
     </div>)}
     <div className="flex flex-wrap items-center gap-2">
-      <label>{c.addContent} <select className={`${clipInput} !w-48`} value="" onChange={e=>{const definition=valid.find(d=>d.id===e.target.value);if(definition)insert(definition);}}><option value="">—</option>{valid.map(d=><option key={d.id} value={d.id}>{d.name} · {c[d.kind]}</option>)}</select></label>
+      <label>{c.addContent} <select className={`${clipInput} !w-48`} value="" onChange={e=>{const definition=valid.find(d=>d.id===e.target.value);if(definition)insert(definition);}}><option value="">—</option>{valid.map(d=><option key={d.id} value={d.id} className={contentColors[d.kind]}>{contentSymbols[d.kind]} {d.name} · {c[d.kind]}</option>)}</select></label>
       <button className={clipButtonClass("add")} onClick={()=>insert(newStructurePattern(lane,sequencer,language))}>{c.newPattern}</button>
       <button className={clipButtonClass("add")} onClick={()=>onCommand({kind:'rest',target:{path,index:nodes.length},ticks:20160})}>{c.rest} +1</button>
       {level==='supergroup'&&<button disabled={!selected.length} className={clipButtonClass("add")} onClick={()=>onCommand({kind:'group',parent:path,ids:selected,level:'group',name:`${c.group} ${lane.definitions.filter(d=>d.kind==='group').length+1}`})}>{c.group}</button>}

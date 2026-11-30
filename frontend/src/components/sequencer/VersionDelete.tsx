@@ -1,3 +1,4 @@
+import { clipButton, clipButtonClass } from "../clipArranger/buttonStyles";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -53,11 +54,11 @@ export function VersionDelete({ version, language, disabled, byParent, refresh }
   return <>
     <button type="button" aria-label={remove + " · " + version.label} title={remove} disabled={disabled || pending} onClick={preview}><Trash2 size={14} /></button>
     {confirm && <WorkspaceDialog title={remove + " · " + version.label} onClose={() => { if (!pending) setConfirm(null); }}>
-      <div className="version-delete-confirm">
-        {confirm.length > 0 && <span>{descendants} · {confirm.length}</span>}
-        <button type="button" disabled={pending} onClick={() => setConfirm(null)}>{cancel}</button>
-        <button type="button" disabled={disabled || pending} onClick={() => void apply("reroot")}>{confirm.length ? keep : remove}</button>
-        {confirm.length > 0 && <button type="button" disabled={disabled || pending} onClick={() => void apply("subtree")}>{prune}</button>}
+      {confirm.length > 0 && <p className="text-slate-300">{descendants} · {confirm.length}</p>}
+      <div className="mt-5 flex flex-wrap justify-end gap-3 border-t border-slate-700 pt-3">
+        <button type="button" autoFocus className={clipButton} disabled={pending} onClick={() => setConfirm(null)}>{cancel}</button>
+        <button type="button" className={clipButtonClass("remove")} disabled={disabled || pending} onClick={() => void apply("reroot")}>{confirm.length ? keep : remove}</button>
+        {confirm.length > 0 && <button type="button" className={clipButtonClass("remove")} disabled={disabled || pending} onClick={() => void apply("subtree")}>{prune}</button>}
       </div>
     </WorkspaceDialog>}
     {error && <span role="alert" className="version-name-error">{error}</span>}

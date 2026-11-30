@@ -36,12 +36,13 @@ async page => {
     }
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const name = await inspector.getByRole("heading", {level:3}).innerText();
-    let prompt;
-    page.once("dialog", async dialog => { prompt = dialog.message(); await dialog.dismiss(); });
+    const dialog = page.getByRole("dialog", {name:"Remove track", exact:true});
     await remove.click();
-    if (!prompt?.includes(name) || (await order()).length !== ids.length) throw Error("Cancel did not preserve the named track");
-    page.once("dialog", dialog => dialog.accept());
+    if (!(await dialog.innerText()).includes(name)) throw Error("Missing track name");
+    await dialog.getByRole("button", {name:"Cancel"}).click();
+    if ((await order()).length !== ids.length) throw Error("Cancel did not preserve the named track");
     await remove.click();
+    await dialog.getByRole("button", {name:"Remove track"}).click();
     await page.waitForFunction(id => !Array.from(document.querySelectorAll("[data-clip-lane]")).some(el => el.dataset.clipLane === id), initial);
   }
 }

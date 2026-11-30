@@ -20,7 +20,7 @@ import { reviewStructureDraft, useStructureDraft } from '../../lib/clipArranger/
 import type { GuiLanguage, SequencerState } from '../../types';
 import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, hasStructureEdits, applyStructure, duplicatePattern, structureDefinitionChanges, isExpandedStructure, sameStructureOccurrence, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
 import type { ClipArrangement, LaneTiming, OccurrenceTarget } from '../../lib/clipArranger/model';
-import { ClipError, contentLength } from '../../lib/clipArranger/model';
+import { ClipError, contentLength, QUARTER_TICKS } from '../../lib/clipArranger/model';
 import { useAppStore } from '../../store/useAppStore';
 import { hasChangedClipDrafts, occurrenceEditIntent } from '../../lib/clipArranger/draftResolution';
 import { songPatternEdits } from '../../lib/clipArranger/songDrafts';
@@ -28,6 +28,7 @@ import { definitionAt } from '../../lib/clipArranger/operations';
 import { draftKey } from '../../lib/clipArranger/editorAdapter';
 import { rebaseStructure, remapMusicalTarget, remapStructureCommand, targetsOtherVariationPass } from '../../lib/clipArranger/structuralDraftResolution';
 import { openClipEditor } from '../../store/clipActions';
+import { contentColors, contentSymbols } from "./contentAppearance";
 import { PatternPreview } from './PatternPreview';
 import { clipInput } from "./ClipArranger";
 import { clipButton, clipButtonClass } from "./buttonStyles";
@@ -130,7 +131,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    else guardEdit(requested, target => guardPattern(target, scope, proceed));
  };
  const run=(command:StructureCommand,f=focus)=>{
-  if(command.kind === 'remove' && !confirmDelete(t.remove, command.ids.length)) return;
+  if (command.kind === 'remove') return confirmDelete(t.remove, command.ids.length, () => applyCommand(command,f));
   applyCommand(command,f);
  };
  const applyCommand=(command:StructureCommand,f=focus)=>{
@@ -447,8 +448,35 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    {impact&&<p>{sc.effects}: {impact.definitions.map(d=>d.name).join(', ')||c.content} · {scope==='local'?1:affectedClipIds(relationships.get(draft.laneId),impact.definitions).length||1} {sc.clips}</p>}
   </EditScopeControls>:null;
  const preview=useMemo(()=>reviewStructureDraft(model,draft,timings),[model,draft,timings]);
+ const parent = picker?.path.length ? structureChildren(roots, picker.path.slice(0,-1)).find(n => n.id === picker.path[picker.path.length-1]) : undefined;
+ const pickerDefinitions = useMemo(() => {
+   if (!picker || !source) return;
+   return new Map(source.definitions.map(definition => [
+     definition.id, { definition, ticks: contentLength(source, [{id: 'preview', definitionId: definition.id}], timings[source.id]) }
+   ] as const));
+ }, [picker, source, timings]);
  const modal=<dialog ref={dialog} aria-label={t.add} onCancel={e=>{e.preventDefault();setPicker(null);}} className="max-h-[80vh] w-[min(95vw,620px)] overflow-auto rounded-xl border border-slate-600 bg-slate-900 p-4 text-sm text-slate-200 backdrop:bg-black/70">
- {picker&&source?<>{picker.ticks!==undefined&&<p className="mb-2 text-cyan-200">{t.insert}: {picker.ticks/20160} {c.beats} · {containerLabel(picker.path)}</p>}<input aria-label={t.search} placeholder={t.search} className={`${clipInput} !w-full`} value={query} onChange={e=>setQuery(e.target.value)}/>{source.definitions.filter(d=>{const parent=picker.path.length?structureChildren(roots,picker.path.slice(0,-1)).find(n=>n.id===picker.path[picker.path.length-1]):null;return !parent||d.kind==='pattern'||parent.definition?.kind==='supergroup'&&d.kind==='group';}).filter(d=>d.name.toLowerCase().includes(query.toLowerCase())).map(d=><div key={d.id} className="my-2 rounded border border-slate-700 p-2"><span>{d.name} · {c[d.kind]} · {contentLength(source,[{id:'preview',definitionId:d.id}],timings[source.id])/20160} {c.beats}</span>{d.kind==='pattern'&&<PatternPreview definition={d} timing={timings[source.id]} controllerMode={sequencer.controllerSequencers.find(t=>t.id===source.id)?.controllerMode}/>}<button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:d,variation:false});setPicker(null);}}>{c.addContent}</button><button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:d,variation:true});setPicker(null);}}>{c.copy}</button></div>)}<button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:newStructurePattern(source,sequencer,language),variation:false});setPicker(null);}}>{c.newPattern}</button><button className={clipButtonClass("add")} onClick={()=>{run({kind:'rest',target:picker,ticks:20160});setPicker(null);}}>{c.rest} +1</button><button className={clipButton} onClick={()=>setPicker(null)}>{c.cancel}</button></>:null}</dialog>;
+ {picker&&source?<>{picker.ticks!==undefined&&<p className="mb-2 text-cyan-200">{t.insert}: {picker.ticks/20160} {c.beats} · {containerLabel(picker.path)}</p>}<input aria-label={t.search} placeholder={t.search} className={`${clipInput} !w-full`} value={query} onChange={e=>setQuery(e.target.value)}/>
+ {pickerDefinitions && Array.from(pickerDefinitions.values()).filter(({definition}) =>
+   (!parent || definition.kind === 'pattern' || parent.definition?.kind === 'supergroup' && definition.kind === 'group') &&
+   definition.name.toLowerCase().includes(query.toLowerCase())
+ ).map(({definition, ticks}) => <div key={definition.id} className={`my-2 rounded border p-2 ${contentColors[definition.kind]}`}>
+   <div><span aria-hidden="true">{contentSymbols[definition.kind]} </span>{definition.name} · {c[definition.kind]} · {ticks / QUARTER_TICKS} {c.beats}</div>
+   {definition.kind === 'pattern'
+     ? <PatternPreview definition={definition} timing={timings[source.id]} controllerMode={sequencer.controllerSequencers.find(track=>track.id===source.id)?.controllerMode}/>
+     : <div className="my-1 flex overflow-hidden">{definition.children.map(item => {
+         const child = 'definitionId' in item ? pickerDefinitions.get(item.definitionId) : undefined;
+         const kind = child?.definition.kind ?? 'rest';
+         const label = child ? `${child.definition.name} · ${c[kind]}` : c.rest;
+         return <span key={item.id} title={label} className={`min-w-0 truncate rounded border text-[10px] ${contentColors[kind]}`}
+           style={{flex: `${'restTicks' in item ? item.restTicks : child?.ticks ?? 0} 1 0%`}}>
+           {child && <span aria-hidden="true">{contentSymbols[child.definition.kind]} </span>}{child?.definition.name ?? c.rest}
+         </span>;
+       })}</div>}
+   <button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition,variation:false});setPicker(null);}}>{c.addContent}</button>
+   <button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition,variation:true});setPicker(null);}}>{c.copy}</button>
+ </div>)}
+ <button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:newStructurePattern(source,sequencer,language),variation:false});setPicker(null);}}>{c.newPattern}</button><button className={clipButtonClass("add")} onClick={()=>{run({kind:'rest',target:picker,ticks:20160});setPicker(null);}}>{c.rest} +1</button><button className={clipButton} onClick={()=>setPicker(null)}>{c.cancel}</button></>:null}</dialog>;
  const selectedDefinition=selectionSize===1&&!spansPasses?selectedNodes[0]?.definition:undefined;
  const selectedTarget=selectedDefinition&&focus&&selection?{laneId:focus.laneId,clipId:focus.clipId,pass:focus.pass,path:[...selection.parent,selectedNodes[0].id], ...(focus.loopIteration !== undefined && {loopIteration:focus.loopIteration})}:undefined;
  const selectedRelationship=selectedDefinition&&focus?relationships.get(focus.laneId)?.get(selectedDefinition.id):undefined;

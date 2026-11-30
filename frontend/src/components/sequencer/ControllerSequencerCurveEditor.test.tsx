@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { confirmDelete } from "../../lib/confirmDelete";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -118,10 +119,9 @@ it("maps viewport clicks and drags into a long cropped pattern and updates after
   fireEvent.pointerMove(middle, { pointerId: 1, clientX: 672, clientY: 47 });
   expect(change).toHaveBeenLastCalledWith("middle", .6, 80);
   fireEvent.pointerUp(middle, { pointerId: 1 });
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const confirm = vi.mocked(confirmDelete).mockClear();
   fireEvent.doubleClick(middle);
   expect(confirm).not.toHaveBeenCalled();
-  confirm.mockRestore();
   expect(remove).toHaveBeenCalledWith("middle");
   view.rerender(editor([.5, 1]));
   fireEvent.pointerDown(view.container.querySelector("svg rect")!, { button: 0, clientX: 240, clientY: 63 });

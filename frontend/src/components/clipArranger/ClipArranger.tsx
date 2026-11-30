@@ -46,6 +46,7 @@ import { clipWindows, windowRange, resolveClip, occurrenceLoop, sourcePassAt, lo
 import { definitionAt, clipDisplayName, addClip, convertLaneCycle, editClipWindows, resolvedWindowIds, duplicateClip, fitClip, updateClip, setOccurrenceMode, type WindowGesture } from "../../lib/clipArranger/operations";
 import { arrangementTimings, sourceKeys } from "../../lib/clipArranger/migration";
 import { SectionTools } from "./SectionTools";
+import { contentColors, contentSymbols } from "./contentAppearance";
 import { PatternPreview } from "./PatternPreview";
 import { clipCopy } from "./copy";
 import { EditorDetails, usePerformanceEditorState, useRetainedScroll } from "../sequencer/PerformanceEditorState";
@@ -335,10 +336,6 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const gestureIds = (id: string) => multiple && rangeIds.has(id) ? rangeIds : new Set([id]);
   const editWindows = (ids: Set<string>, mode: WindowGesture, delta = 0) => {
     // Left trims change the first part's source offset, which pending transposition edits depend on.
-    if (mode === "delete") {
-      const target = ids.size === 1 ? model.lanes.flatMap(lane => lane.clips).find(clip => ids.has(clip.id)) : undefined;
-      if (!confirmDelete(ids.size > 1 ? labelsEdit.removeSelected : c.remove, target?.name || ids.size)) return;
-    }
     const resolve = mode === "delete" || mode === "left" && Object.values(useAppStore.getState().clipDrafts)
       .some(draft => ids.has(draft.target.clipId) && draft.transposeEdits?.length);
     if (!resolve) return attempt(() => editClipWindows(model, ids, mode, delta, timings), c.edit);
@@ -354,6 +351,10 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       }
       setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const removeWindows = (ids: Set<string>) => {
+    const target = ids.size === 1 ? model.lanes.flatMap(lane => lane.clips).find(clip => ids.has(clip.id)) : undefined;
+    confirmDelete(ids.size > 1 ? labelsEdit.removeSelected : c.remove, target?.name || ids.size, () => editWindows(ids, "delete"));
   };
   const selectedTrack = selectedLane && sequencer[sourceKeys[selectedLane.source]].find(track => track.id === selectedLane.id);
   const loopStart = sequencer.arrangerLoopSelection?.startStep, loopEnd = sequencer.arrangerLoopSelection?.endStep;
@@ -436,7 +437,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const handleHeaderKey = (e: React.KeyboardEvent<HTMLButtonElement>, lane: ClipLane, clip: Clip) => {
     if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
-      editWindows(gestureIds(clip.id), "delete");
+      removeWindows(gestureIds(clip.id));
     } else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
       e.preventDefault();
       const rect = e.currentTarget.getBoundingClientRect();
@@ -644,7 +645,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         event.stopPropagation();
         open(lane, clip, itemPath, pass, true, loopIteration, repeatOffset);
       } : undefined;
-      const color = !def ? "border-slate-600 bg-slate-900 text-slate-400" : def.kind === "pattern" ? "border-emerald-700 bg-emerald-950/70 text-emerald-200" : def.kind === "group" ? "border-rose-700 bg-rose-950/40 text-rose-200" : "border-violet-600 bg-violet-950/40 text-violet-200";
+      const color = contentColors[def?.kind ?? "rest"];
       const target = { laneId: lane.id, clipId: clip.id, pass, parent: path, repeatOffset, loopIteration };
       const boundCurve = sequencer.controllerSequencers.some(t => t.id === lane.id && t.automationTarget && t.controllerMode === "curve");
       const visibleLeft = Math.max(0, scroll - laneHeaderWidth - origin - left, clip.start * unit - origin - left);
@@ -681,7 +682,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           onKeyDown={e => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
             e.preventDefault(); const rect = e.currentTarget.getBoundingClientRect();
             contentMenu(lane, clip, pass, itemPath, rect.left, rect.bottom, repeatOffset, loopIteration); return;
-          } if (!e.shiftKey && ["ArrowLeft","ArrowRight"].includes(e.key)) {e.preventDefault();e.stopPropagation();structure.nudge(target,item.id,(e.key==="ArrowLeft"?-1:1)*Q/4);} if (["Delete", "Backspace"].includes(e.key)) { e.preventDefault(); e.stopPropagation(); structure.remove(target, item.id); } if (e.shiftKey && ["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); const next = structure.extendSelection(target,item.id,e.key === "ArrowLeft" ? -1 : 1); if(next)focusStructureOccurrence(lane,clip,next.focus.pass,[...next.focus.parent,next.id],next.focus.repeatOffset); } if (e.key === "Enter" && def) { e.stopPropagation(); open(lane, clip, itemPath, pass, true, loopIteration, repeatOffset); } }}>{def ? `${def.kind === "pattern" ? "♪" : def.kind === "group" ? "▣" : "▤"} ${editedName ?? def.name}` : c.rest}</button>
+          } if (!e.shiftKey && ["ArrowLeft","ArrowRight"].includes(e.key)) {e.preventDefault();e.stopPropagation();structure.nudge(target,item.id,(e.key==="ArrowLeft"?-1:1)*Q/4);} if (["Delete", "Backspace"].includes(e.key)) { e.preventDefault(); e.stopPropagation(); structure.remove(target, item.id); } if (e.shiftKey && ["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); const next = structure.extendSelection(target,item.id,e.key === "ArrowLeft" ? -1 : 1); if(next)focusStructureOccurrence(lane,clip,next.focus.pass,[...next.focus.parent,next.id],next.focus.repeatOffset); } if (e.key === "Enter" && def) { e.stopPropagation(); open(lane, clip, itemPath, pass, true, loopIteration, repeatOffset); } }}>{def ? `${contentSymbols[def.kind]} ${editedName ?? def.name}` : c.rest}</button>
         {def && ['sequencer','score','arpeggiator'].includes(lane.source) && headerRight>headerLeft && <LaneTransposeBadge target={occurrence} name={def.name} index={loopIteration ?? logicalRepeatIndex(lane,clip,itemPath,pass)} offset={offset!} width={Math.max(0,headerRight-headerLeft-(itemIndex===items.length-1?46:23))} language={language} onOpen={openTranspose}/>}
         {itemIndex===items.length-1 && structure.boundary(target, items.length)}</div>
         {def?.kind==='pattern' && (['left','right'] as const).map(edge=><div key={edge} role="separator" aria-label={`${c.length}: ${def.name} ${edge==='left'?t.leftEdge:t.rightEdge}`} aria-orientation="vertical" tabIndex={0} className={`absolute bottom-0 top-5 z-20 w-2 cursor-ew-resize ${edge==='left'?'left-0':'right-0'} hover:bg-cyan-300/50 focus:bg-cyan-300/50`} onPointerDown={e=>structure.resizeDown(e,target,item.id,edge)} onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();e.stopPropagation();structure.resize(target,item.id,edge,(e.key==='ArrowLeft'?-1:1)*localBeatTicks(timings[lane.id]));}}}/>)}
@@ -734,7 +735,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const removeLaneAction = selectedLane && onRemoveLane && (
     <div className="arranger-remove-actions">
       <button className={clipButtonClass("remove")} onClick={() => {
-        if (window.confirm(labels.confirmRemoveTrack(selectedTrack?.name ?? selectedLane.id))) onRemoveLane(selectedLane.id);
+        confirmDelete(c.removeTrack, selectedTrack?.name, () => onRemoveLane(selectedLane.id), labels.confirmRemoveTrack(selectedTrack?.name ?? selectedLane.id));
       }}>{c.removeTrack}</button>
     </div>
   );
@@ -763,7 +764,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         if (dragRef.current) { suppressClipClick.current = true; dragRef.current = null; setDrag(null); }
       }
       if (e.target === e.currentTarget && selectedClip && (e.key === "Delete" || e.key === "Backspace")) {
-        e.preventDefault(); editWindows(gestureIds(selectedClip.id), "delete");
+        e.preventDefault(); removeWindows(gestureIds(selectedClip.id));
       }
     }} onPointerDownCapture={() => { suppressClipClick.current = false; structure.startPointer(); }} onClickCapture={e => {
       const dragged = suppressClipClick.current && e.detail > 0;
@@ -1025,14 +1026,14 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         <button role="menuitem" className={clipButtonClass("edit")} onClick={() => applyOutlineColor()}>{labelsEdit.resetColor}</button>
       </div>
       <div className="arranger-remove-actions">
-        <button role="menuitem" className={clipButtonClass("remove")} onClick={() => editWindows(multiple ? rangeIds : gestureIds(clipMenu.clipId), "delete")}>
+        <button role="menuitem" className={clipButtonClass("remove")} onClick={() => removeWindows(multiple ? rangeIds : gestureIds(clipMenu.clipId))}>
           {multiple ? labelsEdit.removeSelected : labelsEdit.remove}
         </button>
       </div>
     </div>}
     {!shell && <>{structure.toolbar}{structure.inspectorControls}</>}
     <WorkspacePanel name="inspector">
-      {multiple && <div className="flex items-center gap-3 py-2 text-xs"><span>{rangeIds.size} · {labelsEdit.selectedClips}</span><button className={clipButtonClass("remove")} onClick={() => editWindows(rangeIds, "delete")}>{labelsEdit.removeSelected}</button></div>}
+      {multiple && <div className="flex items-center gap-3 py-2 text-xs"><span>{rangeIds.size} · {labelsEdit.selectedClips}</span><button className={clipButtonClass("remove")} onClick={() => removeWindows(rangeIds)}>{labelsEdit.removeSelected}</button></div>}
       {shell && selectedLane && !selectedClip && !multiple && <div className="ws-track-properties"><h3>{selectedTrack?.name}</h3>
         {selectedInstrument && <p>{selectedInstrument}</p>}
       </div>}
@@ -1099,7 +1100,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       {selectedLane.cycleTicks !== null && <span>{c.localLoop}: {selectedLane.cycleTicks / Q} {c.beats} <button className={clipButtonClass("edit")} onClick={() => attempt(() => convertLaneCycle(flushArrangementEditors().model, selectedLane.id, timings), c.convertCycle)}>{c.convertCycle}</button></span>}
       <EditorDetails owner="arranger" field="clipContents" className="w-full" summary={c.content}>{() => <div className="flex flex-wrap gap-2">{(selectedWindow?.parts ?? [selectedClip]).flatMap(part => part.children.map(item => <button key={item.id} className={clipButton} onClick={e => selectContent(selectedLane, part, selectedOccurrence?.clipId === part.id ? selectedOccurrence.pass : firstVisibleTarget(selectedLane, part, selectedTiming)?.pass ?? 0, [], item.id, e.shiftKey)}>{"definitionId" in item ? selectedLane.definitions.find(d => d.id === item.definitionId)?.name : c.rest}</button>))}</div>}</EditorDetails>
       <div className="arranger-remove-actions">
-        <button className={clipButtonClass("remove")} onClick={() => editWindows(gestureIds(selectedWindow!.clip.id), "delete")}>{c.remove}</button>
+        <button className={clipButtonClass("remove")} onClick={() => removeWindows(gestureIds(selectedWindow!.clip.id))}>{c.remove}</button>
       </div>
       {removeLaneAction}
     </div>}

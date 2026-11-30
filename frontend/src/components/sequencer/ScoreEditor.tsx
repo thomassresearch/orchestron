@@ -209,7 +209,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
         const added = chord.notes.filter(pitch => !pad.notes.some(n => n.pitch === pitch && n.startTicks === property.startTicks && n.durationTicks === property.durationTicks)).map(pitch => ({ ...property, pitch, id: crypto.randomUUID() }));
         onCommit({ ...pad, notes: [...pad.notes, ...added] }); setSelected([property.id, ...added.map(n => n.id)]);
       }}><option value="">—</option>{(["diatonic", "chromatic"] as const).map(group => <optgroup key={group} label={group === "diatonic" ? c.inScale : c.outScale}>{chordOptions.filter(o => o.group === group).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>)}</select></label>
-      <button className={button} onClick={() => { if (!confirmDelete(c.delete, scorePitchLabel(property.pitch))) return; onCommit({ ...pad, notes: pad.notes.filter(n => n.id !== property.id) }); setPropertyId(null); }}>{c.delete}</button>
+      <button className={button} onClick={() => { confirmDelete(c.delete, scorePitchLabel(property.pitch), () => { onCommit({ ...pad, notes: pad.notes.filter(n => n.id !== property.id) }); setPropertyId(null); }); }}>{c.delete}</button>
       <button className={button} aria-label={c.close} onClick={() => setPropertyId(null)}>×</button>
     </div>}
     <div ref={scroll} className="ws-score-grid relative h-[360px] overflow-auto rounded border border-slate-700 bg-slate-950" onScroll={e => {
@@ -225,7 +225,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
             if ((e.target as Element).closest("[data-keyboard]")) return;
             if (e.key === "Escape") { cancel(); setPropertyId(null); }
             if (e.key === "F10" && e.shiftKey && selected[0]) { e.preventDefault(); setPropertyId(selected[0]); }
-            if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (!selectedSet.size || !confirmDelete(c.delete, selectedSet.size)) return; onCommit({ ...pad, notes: pad.notes.filter(n => !selectedSet.has(n.id)) }); }
+            if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (selectedSet.size) confirmDelete(c.delete, selectedSet.size, () => onCommit({ ...pad, notes: pad.notes.filter(n => !selectedSet.has(n.id)) })); }
             if (e.metaKey || e.ctrlKey) {
               if (e.key.toLowerCase() === "c") { e.preventDefault(); copy(); }
               if (e.key.toLowerCase() === "v") { e.preventDefault(); paste(); }

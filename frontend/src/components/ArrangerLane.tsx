@@ -76,9 +76,12 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
   const cancelDrag = () => { drag.current = null; setPreview(null); endArrangementDrag(); };
   const closeMenu = () => setMenu(null);
   const attempt = (action: ArrangerActionCode, edit: () => PadLoopPatternState, nextSelection: number[] = [], copyPad?: { from: number; to: number }) => {
-    if ((action === "remove" || action === "closeGap") && !confirmDelete(c[action], lane.title)) return false;
     try { commit(edit(), action, copyPad); setError(""); setSelection(nextSelection); closeMenu(); return true; }
     catch (cause) { setError(cause instanceof Error && cause.message === "Occupied destination." ? c.collision : c.blocked); return false; }
+  };
+  const removeItems = (items: number[], closeGap = false) => {
+    const action = closeGap ? "closeGap" : "remove";
+    confirmDelete(c[action], lane.title, () => attempt(action, () => removeArrangementItems(lane.pattern, items, duration, closeGap)));
   };
   useEffect(() => () => { drag.current = null; endArrangementDrag(); }, []);
   useEffect(() => { drag.current = null; setPreview(null); setMenu(null); endArrangementDrag(); }, [restoreRevision]);
@@ -195,7 +198,7 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
           onContextMenu={event => { if (event.target === event.currentTarget) showMenu(event, undefined, indexes); }}
           onKeyDown={event => {
             if ((event.target as HTMLElement).closest("button,input,select")) return;
-            if (["Delete", "Backspace"].includes(event.key)) { event.preventDefault(); attempt(event.shiftKey ? "closeGap" : "remove", () => removeArrangementItems(lane.pattern, indexes, duration, event.shiftKey)); }
+            if (["Delete", "Backspace"].includes(event.key)) { event.preventDefault(); removeItems(indexes, event.shiftKey); }
             if (event.key === "Escape") { cancelDrag(); closeMenu(); }
             if (event.target === event.currentTarget && (event.key === "ContextMenu" || event.shiftKey && event.key === "F10")) showMenu(event, undefined, indexes);
           }}
@@ -260,20 +263,19 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
             if (attempt("ungroup", () => ungroupPadLoopItemsInContainer(lane.pattern, { kind: "root" }, menu.indexes))) setOrigin(ref);
           }}>{props.copy.contextMenuUngroup}</button>
           <button role="menuitem" className={menuButton} disabled={!menu.indexes.some(i => lane.pattern.rootSequence[i]?.type !== "pause")} onClick={() => attempt("remove", () => removeArrangementItems(lane.pattern, menu.indexes, duration))}>{c.remove}</button>
-          <button role="menuitem" className={menuButton} disabled={!menu.indexes.length} onClick={() => attempt("closeGap", () => removeArrangementItems(lane.pattern, menu.indexes, duration, true))}>{c.closeGap}</button>
+          <button role="menuitem" className={menuButton} disabled={!menu.indexes.length} onClick={() => removeItems(menu.indexes, true)}>{c.closeGap}</button>
           {menu.item?.type === "pause" && <button role="menuitem" className={menuButton} disabled={spans.filter(span => span.indexes.some(i => menu.indexes.includes(i))).length !== 1} onClick={() => { const span = spans.find(s => s.indexes.includes(menu.indexes[0])); setRestDuration(String(span?.duration ?? 1)); setPanel("rest"); }}>{c.duration}…</button>}
         </>}
         {musicalMenu && <><button role="menuitem" className={menuButton} onClick={() => { setColor(lane.pattern.definitionColors?.[definitionColorKey(menu.item!)] ?? swatches[0]); setPanel("color"); }}>{c.setColor}</button>
           <button role="menuitem" className={menuButton} disabled={!lane.pattern.definitionColors?.[definitionColorKey(menu.item!)]} onClick={() => attempt("color", () => setDefinitionColor(lane.pattern, menu.item!), indexes)}>{c.resetColor}</button></>}
         {menu.palette && menuRef && <>
-          <button role="menuitem" className={menuButton} disabled={deletionUses(menuRef).length > 0} onClick={() => {
-            if (!confirmDelete(c.removeDefinition, menuRef.id)) return;
+          <button role="menuitem" className={menuButton} disabled={deletionUses(menuRef).length > 0} onClick={() => confirmDelete(c.removeDefinition, menuRef.id, () => {
             let nextDrafts = workspaceDrafts;
             if (attempt("deleteDefinition", () => { const result = deleteWorkspaceDefinition(lane.pattern, workspaceDrafts, menuRef); nextDrafts = result.drafts; return result.pattern; })) {
               setWorkspaceDrafts(nextDrafts);
               setWorkspaceDefinition(current => current?.kind === menuRef.kind && current.id === menuRef.id ? null : current);
             }
-          }}>{c.removeDefinition}</button>
+          })}>{c.removeDefinition}</button>
           {!deletionUses(menuRef).length && <p className="px-2 py-1 text-slate-400">{patternWorkspaceCopy(props.guiLanguage).deleteHint}</p>}
           {deletionUses(menuRef).length > 0 && <p className="px-2 py-1 text-slate-400">{c.used}: {deletionUses(menuRef).join(", ")}</p>}
         </>}

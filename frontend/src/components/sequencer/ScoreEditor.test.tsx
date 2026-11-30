@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { confirmDelete } from "../../lib/confirmDelete";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -268,14 +269,13 @@ it("retains selection, clipboard and zoom across collapse, and scopes keyboard c
   fireEvent.keyDown(document.body, { key: "Delete" }); expect(commit).not.toHaveBeenCalled();
   fireEvent.keyDown(svg(), { key: "F10", shiftKey: true }); expect(screen.getByRole("group", { name: "Note properties" })).toBeTruthy();
   fireEvent.keyDown(svg(), { key: "v", ctrlKey: true }); expect(commit.mock.calls[commit.mock.calls.length - 1][0].notes).toHaveLength(2);
-  const prompt = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const prompt = vi.mocked(confirmDelete).mockClear().mockImplementationOnce(() => {});
   const beforeDelete = commit.mock.calls.length;
   fireEvent.keyDown(svg(), { key: "Delete" });
   expect(commit).toHaveBeenCalledTimes(beforeDelete);
   fireEvent.keyDown(svg(), { key: "Delete" });
   expect(prompt).toHaveBeenCalledTimes(2);
   expect(commit.mock.calls[commit.mock.calls.length - 1][0].notes).toHaveLength(1);
-  prompt.mockRestore();
 });
 
 it("bounds SVG grid and note work for a 10000-note, 8192-beat score", () => {

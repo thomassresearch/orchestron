@@ -167,14 +167,16 @@ export function Dx7BankRack({binding, language, running, definitions, patchRevis
   }
 
   function remove() {
-    if (!banks[slot] || !confirmDelete(t.remove, banks[slot].name)) return;
-    const next = {...banks};
-    delete next[slot];
-    const state = useAppStore.getState();
-    setSaved(false);
-    if (!state.applyDx7Banks(binding, state.performanceWorkspaceGeneration, next)) { setError(t.stale); return; }
-    if (selectedBank === slot && bank) setValue(binding.id, bank.node_id, null);
-    setError("");
+    if (!banks[slot]) return;
+    confirmDelete(t.remove, banks[slot].name, () => {
+      const next = {...banks};
+      delete next[slot];
+      const state = useAppStore.getState();
+      setSaved(false);
+      if (!state.applyDx7Banks(binding, state.performanceWorkspaceGeneration, next)) { setError(t.stale); return; }
+      if (selectedBank === slot && bank) setValue(binding.id, bank.node_id, null);
+      setError("");
+    });
   }
 
   return <fieldset className="dx7-rack rounded border border-slate-500/70 px-2 pb-2 text-xs text-slate-300">

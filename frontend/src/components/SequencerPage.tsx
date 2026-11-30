@@ -1486,7 +1486,7 @@ function RackBody({ context, showProject, selectable = false }: { context: Retur
           )}
           <button
             type="button"
-            onClick={() => { if (confirmDelete(ui.remove, name)) onRemoveInstrument(binding.id); }}
+            onClick={() => confirmDelete(ui.remove, name, () => onRemoveInstrument(binding.id))}
             disabled={instrumentsRunning}
             className={`${rackAssignmentButtonClass} justify-self-end border-rose-500/60 bg-rose-500/15 px-2 text-rose-200 hover:bg-rose-500/25`}
           >
@@ -1762,14 +1762,14 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </button>
               <button
                 type="button"
-                onClick={() => { if (confirmDelete(ui.clearSteps, track.name)) onSequencerTrackClearSteps(track.id); }}
+                onClick={() => confirmDelete(ui.clearSteps, track.name, () => onSequencerTrackClearSteps(track.id))}
                 className="ml-2 rounded-md border border-slate-500/70 bg-slate-800/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-400 hover:bg-slate-700"
               >
                 {ui.clearSteps}
               </button>
               <button hidden={singlePattern}
                 type="button"
-                onClick={() => { if (confirmDelete(ui.remove, track.name)) onRemoveSequencerTrack(track.id); }}
+                onClick={() => confirmDelete(ui.remove, track.name, () => onRemoveSequencerTrack(track.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -2576,7 +2576,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </button>
               <button
                 type="button"
-                onClick={() => { if (confirmDelete(ui.clearSteps, track.name)) onDrummerSequencerTrackClearSteps(track.id); }}
+                onClick={() => confirmDelete(ui.clearSteps, track.name, () => onDrummerSequencerTrackClearSteps(track.id))}
                 className="ml-2 rounded-md border border-slate-500/70 bg-slate-800/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-400 hover:bg-slate-700"
               >
                 {ui.clearSteps}
@@ -2590,7 +2590,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </button>
               <button hidden={singlePattern}
                 type="button"
-                onClick={() => { if (confirmDelete(ui.remove, track.name)) onRemoveDrummerSequencerTrack(track.id); }}
+                onClick={() => confirmDelete(ui.remove, track.name, () => onRemoveDrummerSequencerTrack(track.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -2749,7 +2749,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
                         />
                         <button
                           type="button"
-                          onClick={() => { if (confirmDelete(ui.remove, rowIndex + 1)) onDrummerSequencerRowRemove(track.id, row.id); }}
+                          onClick={() => confirmDelete(ui.remove, rowIndex + 1, () => onDrummerSequencerRowRemove(track.id, row.id))}
                           disabled={track.rows.length <= 1}
                           className="rounded border border-slate-700 bg-slate-900 px-0.5 py-0.5 text-[9px] text-slate-300 transition hover:border-rose-400 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-40"
                           title={ui.remove}
@@ -2974,7 +2974,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               </button>
               <button
                 type="button"
-                onClick={() => { if (confirmDelete(ui.clearSteps, controllerSequencer.name)) onControllerSequencerClearSteps(controllerSequencer.id); }}
+                onClick={() => confirmDelete(ui.clearSteps, controllerSequencer.name, () => onControllerSequencerClearSteps(controllerSequencer.id))}
                 className="rounded-md border border-slate-500/70 bg-slate-800/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-400 hover:bg-slate-700"
               >
                 {ui.clearSteps}
@@ -2983,7 +2983,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
                 onChange={(channels) => onControllerSequencerTargetChannelsChange(controllerSequencer.id, channels)} />}
               <button hidden={singlePattern}
                 type="button"
-                onClick={() => { if (confirmDelete(ui.remove, controllerSequencer.name)) onRemoveControllerSequencer(controllerSequencer.id); }}
+                onClick={() => confirmDelete(ui.remove, controllerSequencer.name, () => onRemoveControllerSequencer(controllerSequencer.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -3277,7 +3277,7 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
               </button>
               <button hidden={!!sequencer.clipArrangement}
                 type="button"
-                onClick={() => { if (confirmDelete(ui.remove, roll.name)) onRemovePianoRoll(roll.id); }}
+                onClick={() => confirmDelete(ui.remove, roll.name, () => onRemovePianoRoll(roll.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -3451,7 +3451,7 @@ function MidiControllersBody({ context, live }: { context: ReturnType<typeof use
               </button>
               <button
                 type="button"
-                onClick={() => { if (confirmDelete(ui.remove, controller.name)) onRemoveMidiController(controller.id); }}
+                onClick={() => confirmDelete(ui.remove, controller.name, () => onRemoveMidiController(controller.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >

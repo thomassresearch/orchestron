@@ -37,8 +37,8 @@ async page => {
   await page.keyboard.press('Shift+F10');
   await page.getByRole('menuitem',{name:'Delete clip'}).waitFor();
   await page.keyboard.press('Escape');
-  page.once("dialog", dialog => dialog.accept());
   await page.keyboard.press('Delete');
+  await page.getByRole("dialog").getByRole("button", { name: "Remove clip", exact: true }).click();
   await tracks.nth(1).locator('.arranger-old-window').waitFor();
   assert((await counts()).slice(0,2).join() === '1,1','Unsaved edits leaked into performance');
   await page.locator('[data-arranger-viewport]').evaluate(el=>{el.scrollLeft=0});

@@ -1,3 +1,4 @@
+import { confirmDelete } from "../../lib/confirmDelete";
 import { structureSaveButton } from './scope.testHelpers';
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
@@ -43,12 +44,11 @@ it("deletes the focused occurrence after moving focus away from the selected cli
   fireEvent.click(document.querySelector("[data-clip-header]")!);
   const second = patterns()[1];
   second.focus();
-  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  const confirm = vi.mocked(confirmDelete).mockClear().mockImplementationOnce(() => {});
   fireEvent.keyDown(second, { key: "Delete" });
   expect(useStructureDraft.getState().draft).toBeNull();
   fireEvent.keyDown(second, { key: "Delete" });
   expect(confirm).toHaveBeenCalledTimes(2);
-  confirm.mockRestore();
   await save();
   expect(lane().clips).toHaveLength(1);
   expect(lane().clips[0].children.filter(item => "definitionId" in item).map(item => item.definitionId))

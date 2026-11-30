@@ -125,7 +125,7 @@ function NumberListEditor({
             />
             <button
               type="button"
-              onClick={() => { if (confirmDelete(removeRowTitle, index + 1)) onChange(values.filter((_, rowIndex) => rowIndex !== index)); }}
+              onClick={() => confirmDelete(removeRowTitle, index + 1, () => onChange(values.filter((_, rowIndex) => rowIndex !== index)))}
               className="rounded-md border border-rose-500/50 bg-rose-950/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-900/30"
               disabled={values.length <= 1}
               title={values.length <= 1 ? keepOneTitle : removeRowTitle}
@@ -205,7 +205,7 @@ function NumericPairListEditor({
           <button
             type="button"
             disabled={rows.length <= 1}
-            onClick={() => { if (confirmDelete(removeRowTitle, index + 1)) onDeleteRow(index); }}
+            onClick={() => confirmDelete(removeRowTitle, index + 1, () => onDeleteRow(index))}
             title={rows.length <= 1 ? keepOneTitle : removeRowTitle}
             className="rounded-md border border-rose-500/50 bg-rose-950/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-900/30 disabled:opacity-40"
           >
@@ -460,11 +460,10 @@ function Gen19RoutineFields({ copy, draft, setDraft }: {
             title={rows.length <= 1 ? copy.keepAtLeastOneEntry : copy.removeRow}
             aria-label={`${copy.removeRow} ${index + 1}`}
             onClick={() => {
-              if (!confirmDelete(copy.removeRow, index + 1)) return;
-              setDraft((current) => ({
+              confirmDelete(copy.removeRow, index + 1, () => setDraft((current) => ({
                 ...current,
                 gen19Partials: current.gen19Partials?.filter((_, rowIndex) => rowIndex !== index) ?? null
-              }));
+              })));
             }}
             className="rounded-md border border-rose-700/70 px-2 py-1.5 text-xs text-rose-200 disabled:opacity-40"
           >{copy.deleteShort}</button>

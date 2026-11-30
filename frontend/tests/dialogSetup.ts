@@ -1,8 +1,11 @@
+import { vi } from "vitest";
+
 if (typeof HTMLDialogElement !== "undefined" && !HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 }
 
-// jsdom does not implement native browser prompts. Existing edit tests exercise acceptance.
-// Cancellation tests override the answer before invoking the same user action.
-if (typeof window !== "undefined") window.confirm = () => true;
+// Edit tests exercise the accepted action unless they explicitly test the dialog.
+vi.mock("../src/lib/confirmDelete", () => ({
+  confirmDelete: vi.fn((_action: string, _target: unknown, apply: () => void) => apply())
+}));

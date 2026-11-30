@@ -55,8 +55,8 @@ async page => {
   const [blocked, blockedPeer] = await bounds();
   check(blocked.width === grown.width && blockedPeer.width === grownPeer.width && await count() === 6,
     "A rejected resize must keep the previous layout and selection");
-  page.once("dialog", dialog => dialog.accept());
   await page.keyboard.press("Delete");
+  await page.getByRole("dialog").getByRole("button", { name: "Delete selected clips", exact: true }).click();
   check(await clip(0, 0).count() === 0 && await clip(2, 1).count() === 0 && await clip(0, 2).count() === 1,
     "Delete must remove all selected clips and preserve the neighbor");
   const edits = page.getByRole("group", { name: "Arrangement changes" });
@@ -75,8 +75,8 @@ async page => {
   await rectangle();
   await page.mouse.up();
   await clip(2, 1).locator("[data-clip-header]").click({ button: "right" });
-  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("menuitem", { name: "Delete selected clips" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete selected clips", exact: true }).click();
   check(await clip(0, 0).count() === 0 && await clip(2, 1).count() === 0, "Context delete lost the selection");
   await edits.getByRole("button", { name: "Save", exact: true }).click();
   const counts = () => page.evaluate(() => window.__clipTest.store.getState().sequencer.clipArrangement.lanes.map(l => l.clips.length));

@@ -51,8 +51,8 @@ async page => {
   const cards = rack.locator("[data-rack-instance]");
   await cards.last().focus();
   await page.keyboard.press("Shift+F10");
-  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("menuitem", { name: "Remove instrument" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove instrument", exact: true }).click();
   check(await cards.count() === 2, "Unused instrument was not removed");
   await cards.first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove instrument" }).click();

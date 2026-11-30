@@ -126,7 +126,7 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
   });
   const split = (indexes = selection) => editItems(splitWorkspaceItems(pattern, items, indexes));
   const remove = (indexes = selection) => {
-    if (indexes.length && confirmDelete(c.remove, indexes.length)) editItems(items.filter((_, i) => !indexes.includes(i)));
+    if (indexes.length) confirmDelete(c.remove, indexes.length, () => editItems(items.filter((_, i) => !indexes.includes(i))));
   };
   const deleteUses = (ref: DefinitionRef) => definitionUses(pattern, ref);
   const showMenu = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, index?: number, ref?: DefinitionRef) => {
@@ -238,7 +238,7 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
         <button role="menuitem" className={menuButton} onClick={() => remove(menu.indexes)}>{c.remove}</button>
       </>}
       {menu.ref && menu.palette && <>
-        <button role="menuitem" className={menuButton} disabled={deleteUses(menu.ref).length > 0} onClick={() => attempt(() => { const ref = menu.ref!; if (!confirmDelete(c.delete, ref.id)) return; const result = deleteWorkspaceDefinition(pattern, drafts, ref); onPatternChange(result.pattern); setDrafts(result.drafts); if (active && refKey(active) === refKey(ref)) open(null); })}>{c.delete}</button>
+        <button role="menuitem" className={menuButton} disabled={deleteUses(menu.ref).length > 0} onClick={() => confirmDelete(c.delete, menu.ref!.id, () => attempt(() => { const ref = menu.ref!; const result = deleteWorkspaceDefinition(pattern, drafts, ref); onPatternChange(result.pattern); setDrafts(result.drafts); if (active && refKey(active) === refKey(ref)) open(null); }))}>{c.delete}</button>
         {!deleteUses(menu.ref).length && <p className="p-2 text-slate-400">{c.deleteHint}</p>}
         {deleteUses(menu.ref).length > 0 && <p className="p-2 text-slate-400">{a.used}: {deleteUses(menu.ref).map(use => use === "Arrangement" ? a.arrangement : use).join(", ")}</p>}
       </>}

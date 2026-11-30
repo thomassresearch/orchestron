@@ -143,7 +143,7 @@ export function SampleMapEditor({ binding, capable, label, language, running }: 
           </div>
           <button type="button" className={action} onClick={() => choose(String(row.note), true)}
             aria-label={`${copy.replace}: ${row.note}`} disabled={readOnly || !capable}>{copy.replace}</button>
-          <button type="button" className={action} onClick={() => { if (confirmDelete(copy.remove, midiNoteLabel(row.note, false))) mutate(entries.filter(entry => entry.note !== row.note)); }}
+          <button type="button" className={action} onClick={() => confirmDelete(copy.remove, midiNoteLabel(row.note, false), () => mutate(entries.filter(entry => entry.note !== row.note)))}
             aria-label={`${copy.remove}: ${row.note}`} disabled={readOnly}>{copy.remove}</button>
         </li>;
       })}
@@ -162,7 +162,7 @@ export function SampleMapEditor({ binding, capable, label, language, running }: 
         }}>{preview.stopping ? auditionCopy(language).stopping : preview.playing ? copy.stopPreview : copy.preview}</button>
       </>}
       {entries.length > 0 && <button type="button" className={action} disabled={readOnly}
-        onClick={() => { if (confirmDelete(copy.clear, entries.length) && mutate(undefined)) select(null); }}>{copy.clear}</button>}
+        onClick={() => confirmDelete(copy.clear, entries.length, () => { if (mutate(undefined)) select(null); })}>{copy.clear}</button>}
     </div>
     {busy && <div role="status" className="flex flex-wrap items-center gap-2 text-cyan-200">
       {copy.busy}<button type="button" className={action} onClick={() => { upload.current?.abort(); setBusy(false); }}>{copy.cancel}</button>
