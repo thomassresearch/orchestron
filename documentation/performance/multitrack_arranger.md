@@ -28,7 +28,7 @@ The top-right **?** opens help specifically for this clip workflow in the select
 
 ## Arrange fixed windows
 
-Right-click a clip header, pick an **Outline colour**, then choose **Apply colour**. Select several clips first to colour them together. Patterns, groups and supergroups keep their own colours. Choose **Reset** to restore the default outline. The arranger’s **Save** and **Undo** controls include outline changes.
+Right-click a clip header, pick an **Clip colour**, then choose **Apply colour**. The same colour lightly tints the background behind the clip contents. Select several clips first to colour them together. Patterns, groups and supergroups keep their own colours. Choose **Reset** to restore the default outline and background. The arranger’s **Save** and **Undo** controls include outline changes.
 
 ![Clip outline colour and controls in the arranger context menu](../../screenshots/arranger-clip-outline.png)
 

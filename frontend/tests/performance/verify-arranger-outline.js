@@ -9,11 +9,12 @@ async page => {
   const before = JSON.stringify(await contentColours());
   if (before === "[]") throw Error("Expected expanded clip contents");
   await header.click({ button: "right" });
-  await page.getByLabel("Outline colour").fill("#fb923c");
+  await page.getByLabel("Clip colour").fill("#fb923c");
   await page.getByRole("menuitem", { name: "Apply colour" }).click();
   const border = () => clip.evaluate(node => getComputedStyle(node).borderColor);
-  if (await border() !== "rgb(251, 146, 60)" || JSON.stringify(await contentColours()) !== before)
-    throw Error("Colour must affect the outer clip border only");
+  const tinted = () => clip.evaluate(node => getComputedStyle(node).backgroundImage.includes("rgba(251, 146, 60, 0.2)"));
+  if (!await tinted() || await border() !== "rgb(251, 146, 60)" || JSON.stringify(await contentColours()) !== before)
+    throw Error("Expected a tinted clip background, a matching outline and the original content colours");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await header.click({ button: "right", position: { x: 90, y: 8 } });
   await page.getByRole("menuitem", { name: "Reset" }).waitFor();
@@ -23,11 +24,11 @@ async page => {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Reload saved performance" }).click();
   await header.waitFor();
-  if (await border() !== "rgb(251, 146, 60)") throw Error("Saved clip lost its colour");
+  if (!await tinted() || await border() !== "rgb(251, 146, 60)") throw Error("Saved clip lost its colour");
   await header.focus();
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Reset" }).click();
-  if (await border() === "rgb(251, 146, 60)") throw Error("Reset retained the custom colour");
+  if (await tinted() || await border() === "rgb(251, 146, 60)") throw Error("Reset retained the custom colour");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  if (await border() !== "rgb(251, 146, 60)") throw Error("Undo did not restore the colour");
+  if (!await tinted() || await border() !== "rgb(251, 146, 60)") throw Error("Undo did not restore the colour");
 }

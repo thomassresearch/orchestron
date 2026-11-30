@@ -23,6 +23,24 @@
 [data-selected-window=true] { outline: 2px solid #67e8f9; outline-offset: -2px; }
 .arranger-compound { position: absolute; top: .25rem; isolation: isolate; overflow: hidden; border: 1px solid #64748b; border-radius: .25rem; background: #0f172a; }
 [data-arranger-clip][data-colored-window] { border-width: 2px; }
+[data-colored-window], [data-colored-window] > [data-clip-header] {
+  background-image: linear-gradient(var(--clip-tint), var(--clip-tint));
+}
+.arranger-compound[data-colored-window] > [data-window-part] { background-color: transparent; }
+/* Give translucent content its usual slate backdrop while the clip around it is tinted. */
+[data-colored-window] [data-clip-content] [role=group] { background-color: #0f172a; }
+[data-colored-window] [data-clip-tree] > [data-structure-node] {
+  isolation: isolate;
+  background-image: linear-gradient(#0f172a, #0f172a);
+}
+[data-colored-window] [data-clip-tree] > [data-structure-node]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: inherit;
+  pointer-events: none;
+}
 [data-colored-window][data-selected-window=true] { outline-offset: 0; }
 .arranger-compound-header { position: absolute; inset: 0 0 auto; z-index: 12; height: 1rem; width: 100%; overflow: hidden; padding-inline: .5rem; text-align: left; background: #1e293b; color: #e2e8f0; font-size: 10px; font-weight: 600; touch-action: none; cursor: grab; }
 .arranger-compound > [data-window-part] { top: 0; border: none; border-radius: 0; }

@@ -795,6 +795,9 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 if (!moving && (window.end * unit <= scroll - laneHeaderWidth || window.clip.start * unit >= scroll + renderAhead)) return null;
                 const compound = window.parts.length > 1;
                 const whole = window.clip;
+                const colourStyle = whole.outlineColor
+                  ? { borderColor: whole.outlineColor, "--clip-tint": whole.outlineColor + "33" } as CSSProperties
+                  : undefined;
                 const highlighted = previewIds ? previewIds.has(whole.id) : !hasContentSelection && (selectedWindow?.clip.id === whole.id || rangeIds.has(whole.id));
                 const moveDelta = moving?.mode === "move" ? moving.delta : 0;
                 const leftTrim = moving?.mode === "left" ? moving.delta : 0;
@@ -810,7 +813,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 return <div key={whole.id} className={compound ? "arranger-compound" : "contents"}
                   data-arranger-clip={compound ? whole.id : undefined} data-selected-window={compound && highlighted || undefined}
                   data-colored-window={compound && !!whole.outlineColor || undefined}
-                  style={compound ? {borderColor: whole.outlineColor, left: windowStart * unit, width: Math.max(2, (window.end - whole.start + rightTrim - leftTrim) * unit),
+                  style={compound ? {...colourStyle, left: windowStart * unit, width: Math.max(2, (window.end - whole.start + rightTrim - leftTrim) * unit),
                     height: detailed ? expandedHeight - 14 : 40} : undefined}
                   {...(compound ? dragHandlers : {})} onContextMenuCapture={compound ? e => {
                     if (highlighted || (e.target as Element).closest("[data-clip-header]")) {
@@ -895,7 +898,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   onPointerDownCapture={event => {
                     if (!shell && !rangeIds.has(whole.id) && !event.shiftKey && event.button === 0) select({ laneId: lane.id, clipId: clip.id });
                     if (grabClip) startDrag(event, lane, clip, "move");
-                  }} onClickCapture={e => { if (!e.shiftKey && (!shell || !(e.target as Element).closest("button, [role=separator]"))) select({ laneId: lane.id, clipId: clip.id }); }} className={`absolute isolate top-1 overflow-hidden rounded border ${!compound && highlighted ? "border-cyan-300 ring-1 ring-cyan-900" : "border-slate-500"} bg-slate-900/90`} style={{ borderColor: compound ? undefined : clip.outlineColor, left: (left - (compound ? windowStart : 0)) * unit, width: Math.max(2, length * unit), height: detailed ? expandedHeight - 14 : 40 }}>
+                  }} onClickCapture={e => { if (!e.shiftKey && (!shell || !(e.target as Element).closest("button, [role=separator]"))) select({ laneId: lane.id, clipId: clip.id }); }} className={`absolute isolate top-1 overflow-hidden rounded border ${!compound && highlighted ? "border-cyan-300 ring-1 ring-cyan-900" : "border-slate-500"} bg-slate-900/90`} style={{ ...(compound ? undefined : colourStyle), left: (left - (compound ? windowStart : 0)) * unit, width: Math.max(2, length * unit), height: detailed ? expandedHeight - 14 : 40 }}>
                   <button className="relative z-10 block h-4 w-full cursor-grab active:cursor-grabbing truncate bg-slate-800/90 px-2 text-left text-[10px] font-semibold text-slate-200 touch-none" title={`${title} · ${grabClip ? c.grabClip : c.boundary}`} data-clip-header={!compound || undefined} aria-pressed={highlighted} onKeyDown={e => handleHeaderKey(e, lane, whole)} tabIndex={compound ? -1 : undefined} aria-hidden={compound || undefined} onClick={e => selectHeader(lane, clip, e.shiftKey)}
                     onDoubleClick={event => {
                       const target = headerTarget(event);
@@ -921,7 +924,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                       const parent = tail?.path.slice(0, -1) ?? [];
                       const origin = (clip.start + left) * unit;
                       return <div key={iteration} data-occurrence-repeat={tail ? iteration : undefined} className={`absolute top-0 ${iteration > 0 ? "border-l border-dashed border-slate-400" : ""}`} style={{ left: left * unit, width: (tail ? period : editingStructure && pass === editingStructure.pass ? draftDuration : duration) * unit }}>
-                      {detailed ? <><span className="block h-4 px-1 text-[9px] text-slate-500">{tail ? c.loop : c.content} · {tail ? iteration + 1 : (clip.repeatIndexBase ?? 0) + pass + 1}</span><div className="relative">{tree(lane, { ...source, length }, tail?.siblings ?? source.children, parent, pass, parent.length, origin, repeatOffset, tail?.item.id, scopedLoop?.path, iteration)}</div></>
+                      {detailed ? <><span className="block h-4 px-1 text-[9px] text-slate-500">{tail ? c.loop : c.content} · {tail ? iteration + 1 : (clip.repeatIndexBase ?? 0) + pass + 1}</span><div data-clip-tree className="relative">{tree(lane, { ...source, length }, tail?.siblings ?? source.children, parent, pass, parent.length, origin, repeatOffset, tail?.item.id, scopedLoop?.path, iteration)}</div></>
                         : <CompactContent linkedDefinitionId={structure.selectedTarget?.laneId === lane.id ? structure.selectedDefinition?.id : undefined} loopPath={scopedLoop?.path} iteration={iteration} editedNames={editedNames} changedDefinitions={impact?.get(lane.id)?.definitions} songEdits={songEdits} pass={pass} lane={lane} clip={clip} items={tail ? [tail.item] : clip.children} parent={parent} windowStart={-left * unit} sequencer={sequencer} unit={unit} from={scroll - origin} to={scroll + viewportWidth - laneHeaderWidth - origin} language={language} onTranspose={openTranspose} onOpen={path => open(lane, clip, path, pass, true, itemFocus(path).loopIteration, repeatOffset)}
                           onDragPattern={(event, path) => structure.pointerDown(event, itemFocus(path), path[path.length - 1])}
                           onMenu={(path, x, y) => contentMenu(lane, clip, pass, path, x, y, repeatOffset, itemFocus(path).loopIteration)}
