@@ -1,6 +1,7 @@
 import { equalContent } from "./comparison";
 import { sameArrangement, useArrangementEdits } from "./editSession";
 import type { AppStore } from "../../store/appStoreTypes";
+import { hasStructureEdits } from './structure';
 import { useStructureDraft } from './structureStore';
 import { create } from "zustand";
 import type { ClipArrangement, DefinitionDraft } from "./model";
@@ -10,7 +11,9 @@ export function hasChangedClipDrafts(model: ClipArrangement | undefined, drafts:
   return !!model && Object.values(drafts).some(draft => {
     if (draft.provisionalDuplicate) return false;
     const original = model.lanes.find(l => l.id === draft.target.laneId)?.definitions.find(d => d.id === draft.definition.id);
-    return (draft.editIntent?.scope === "local" && !!draft.editIntent.variationNameEdited) || !!draft.transposeEdits?.length || !!draft.additions?.length || !equalContent(original, draft.definition);
+    const intent = draft.editIntent;
+    const variation = intent?.scope === "local" && draft.definition.kind === "pattern" && (intent.createVariation || intent.variationNameEdited);
+    return variation || !!draft.transposeEdits?.length || !!draft.additions?.length || !equalContent(original, draft.definition);
   });
 }
 
@@ -22,7 +25,7 @@ export function occurrenceEditIntent(model: ClipArrangement, draft: DefinitionDr
 export const useClipResolution = create<{ pending: { resolve: (accepted: boolean) => void } | null }>(() => ({ pending: null }));
 export function resolveClipDrafts(model: ClipArrangement | undefined, drafts: Record<string, DefinitionDraft>): Promise<boolean> {
   const session = useArrangementEdits.getState().session;
-  if ((!session || sameArrangement(session.basis, session.model)) && !useStructureDraft.getState().draft?.cursor && !hasChangedClipDrafts(session?.model ?? model, drafts)) return Promise.resolve(true);
+  if ((!session || sameArrangement(session.basis, session.model)) && !hasStructureEdits(useStructureDraft.getState().draft) && !hasChangedClipDrafts(session?.model ?? model, drafts)) return Promise.resolve(true);
   if (useClipResolution.getState().pending) return Promise.resolve(false);
   return new Promise(resolve => useClipResolution.setState({ pending: { resolve: accepted => { useClipResolution.setState({ pending: null }); resolve(accepted); } } }));
 }

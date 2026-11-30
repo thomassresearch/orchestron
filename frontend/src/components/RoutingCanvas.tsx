@@ -3,9 +3,10 @@ import { createPortal } from "react-dom";
 import { audioCopy } from "../lib/audioCopy";
 import { MASTER, previewAudioFeedback } from "../lib/audioRouting";
 import {
-  acceptsSocket, cablePath, cardWidth, connectSockets, firstSocketY, OUTPUT, routingCanvas, rowHeight, socketPoint, withRoutingEdit,
+  acceptsSocket, connectSockets, railHeight, OUTPUT, routingCanvas, socketPoint, withRoutingEdit,
   type Cable, type CableGesture, type Point, type Socket
 } from "../lib/routingCanvas";
+import { cableCurve, routingCablePaths } from "../lib/routingCablePaths";
 import type { AudioDiagnostic, AudioGraph, AudioRoute, GuiLanguage, MixerState, PatchListItem, SequencerInstrumentBinding } from "../types";
 import { useAppStore } from "../store/useAppStore";
 import { Gain } from "./MixerStripControls";
@@ -51,8 +52,14 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
   const loopRoutes = new Set(loops.flatMap(d => d.routeIds ?? []));
   const loopNodes = new Set(loops.flatMap(d => d.instanceIds ?? []));
   const filter = onlyFeedback && loops.length > 0;
+  const cables = filter ? model.cables.filter(c => c.routes.some(r => loopRoutes.has(r.id))) : model.cables;
+  if (filter) for (const cable of cables) {
+    loopNodes.add(cable.source.node);
+    loopNodes.add(cable.target.node);
+  }
   const visible = filter ? new Map([...model.nodes].filter(([id]) => loopNodes.has(id))) : model.nodes;
-  const cards = [...visible.values()].map(n => ({ ...positions[n.id] ?? n, height: n.height }));
+  const paths = useMemo(() => routingCablePaths(cables, visible, positions), [cables, visible, positions]);
+  const cableKinds = new Set(cables.map(c => c.implicit ? "automatic" : c.routes[0].kind));
   const viewport = useRoutingViewport(visible, positions);
   const filteredIds = filter ? JSON.stringify([...visible.keys()]) : "";
   useEffect(() => {
@@ -88,6 +95,8 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
     return number ? name(id) + " · " + SEQUENCER_UI_COPY[language].patch(number) : name(id);
   };
   const at = (s: Socket) => socketPoint(model.nodes.get(s.node)!, s, positions[s.node]);
+  const previewPath = (s: Socket, end: Point, edge?: Socket["edge"]) =>
+    cableCurve(at(s), end, s.edge, edge ?? ({left: "right", right: "left", top: "bottom", bottom: "top"} as const)[s.edge]);
   const selectedCable = model.cables.find(c => c.implicit ? c.key === selection : c.routes.some(r => r.id === selection));
   const inspected = model.nodes.get(nodeId && !model.nodes.get(nodeId)?.binding && nodeId !== MASTER ? nodeId : selected);
   const selectedChannel = selectedCable?.routes.find(r => r.id && r.id === channelId);
@@ -234,11 +243,11 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
       drag.current.moved = point;
       setDraft({id, point, generation:drag.current.generation});
     } else if (gesture && wire.current) {
-      const a = at(gesture.socket), b = viewport.point({ x: e.clientX, y: e.clientY });
-      wire.current.setAttribute("d", gesture.socket.side === "out" ? cablePath(a, b) : cablePath(b, a));
+      const b = viewport.point({ x: e.clientX, y: e.clientY });
+      wire.current.setAttribute("d", previewPath(gesture.socket, b));
     }
   }
-  function socket(s: Socket, i: number) {
+  function socket(s: Socket) {
     const eligible = gesture && acceptsSocket(gesture, s);
     const status = s.missing ? "error" : faults.get(s.node)?.some(d =>
       d.direction === (s.stage === "input" ? "input" : "output") && d.ports?.some(p => s.ports.includes(p))) ? "warning" : undefined;
@@ -247,9 +256,12 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
     const group = defaultGroup ? t(s.side === "out" ? "stereoOutput" : "stereoInput") : s.label;
     const label = stagePort ? t(stageLabel(s)) + (exact ? " · " + s.label : "") : group;
     const full = [name(s.node), t(stageLabel(s)), s.label, s.ports.join(" / ")].join(" · ");
-    return <button key={JSON.stringify([s.stage, s.ports])} type="button" className={'rc-socket ' + s.side} data-stage={s.stage}
+    const node = model.nodes.get(s.node)!;
+    const p = socketPoint(node, s, {x: 0, y: 0});
+    const rail = s.edge === "top" || s.edge === "bottom";
+    return <button key={JSON.stringify([s.stage, s.ports])} type="button" className={'rc-socket ' + s.side} data-stage={s.stage} data-edge={s.edge}
       data-ports={JSON.stringify(s.ports)} data-compatible={eligible || undefined} data-status={status} aria-label={full} title={full}
-      disabled={running || s.missing} style={{ top: firstSocketY + i * rowHeight }}
+      disabled={running || s.missing} style={rail ? {left: p.x, width: node.width / node.edges[s.edge].length - 4} : {top: p.y}}
       onClick={e => activate(s,e.currentTarget)} onPointerEnter={() => { if (gesture && gesture.socket !== s) setHover(s); }} onPointerLeave={() => setHover(null)}
       onFocus={() => { if (gesture) setHover(s); }} onBlur={() => setHover(null)}>{label}</button>;
   }
@@ -278,7 +290,11 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
         {issueCount > 0 && <span className="rc-issue-count" id={reportId + "-count"} data-status={hasError ? "error" : "warning"}>
           <span className="sr-only">{t("diagnostics")} </span>{issueCount}</span>}</button>
       {repairMaster && <button type="button" disabled={running} onClick={repairMaster}>{t("repairMaster")}</button>}
-      <div className="rc-navigation"><button type="button" aria-label={t("zoomOut")} onClick={() => viewport.zoom(.8)}>−</button>
+      <div className="rc-navigation"><button type="button" onClick={() => {
+        setDraft(null); drag.current = null;
+        useAppStore.setState({ routingLayout: {} });
+        requestAnimationFrame(() => viewport.fit());
+      }}>{t("autoLayout")}</button><button type="button" aria-label={t("zoomOut")} onClick={() => viewport.zoom(.8)}>−</button>
         <button type="button" aria-label={t("zoomIn")} onClick={() => viewport.zoom(1.25)}>+</button>
         <button type="button" onClick={() => viewport.fit()}>{t("fit")}</button></div>
     </div>
@@ -300,28 +316,26 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
     <div className="rc-viewport" ref={viewport.host} aria-label={t("diagram")} onPointerMove={move}
       onPointerUp={e => finishDrag(e,true)} onPointerCancel={e => {finishDrag(e,false); cancel();}}>
       {viewport.plane && createPortal(<>
-        <svg className="rc-wires" aria-label={t("routing")}>{model.cables.map(c => {
+        <svg className="rc-wires" aria-label={t("routing")}>{cables.map(c => {
           const kind = c.routes[0].kind, ids = c.routes.map(r => r.id), cyclic = ids.filter(id => loopRoutes.has(id));
-          if (filter && !cyclic.length) return null;
-          const a = at(c.source), b = at(c.target);
-          const d = cablePath(a, b, c.lane, cards);
+          const d = paths.get(c.key);
           const label = [name(c.source.node) + " → " + name(c.target.node), t(c.implicit ? "automatic" : kindLabel(kind)),
             c.routes.map(r => r.sourcePort + " → " + r.targetPort).join(", ")].join(" · ");
           return <g key={c.key} data-cable-kind={kind} data-implicit={c.implicit || undefined} data-route-ids={JSON.stringify(c.implicit ? [] : ids)}
             data-feedback-routes={cyclic.length ? cyclic.join(" ") : undefined} data-status={cyclic.length || ids.some(id => broken.has(id) || previewRoutes.has(id)) ? "error" : undefined}
             data-selected={selectedCable === c || undefined} role="button" tabIndex={0} aria-label={label} onPointerDown={e => e.stopPropagation()}
             onClick={e => inspect(c, e.currentTarget, e.detail ? {x:e.clientX,y:e.clientY} : undefined)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inspect(c,e.currentTarget); } }}>
-            <title>{label}</title><path className="rc-hit" d={d}/><path className="rc-line" d={d}/>
+            <title>{label}</title><path className="rc-underlay" d={d}/><path className="rc-hit" d={d}/><path className="rc-line" d={d}/>
           </g>;
         })}{gesture && <path className="rc-preview" ref={wire} data-status={preview.length || (hover && !acceptsSocket(gesture, hover)) ? "error" : undefined}
-          d={hover ? (gesture.socket.side === "out" ? cablePath(at(gesture.socket), at(hover)) : cablePath(at(hover), at(gesture.socket))) : undefined} />}</svg>
+          d={hover ? previewPath(gesture.socket, at(hover), hover.edge) : undefined} />}</svg>
         {[...visible.values()].map(n => {
           const p = positions[n.id] ?? n, messages = faults.get(n.id) ?? [];
           const status = (!n.patch && n.id !== OUTPUT) || previewNodes.has(n.id) || messages.some(d => d.severity === "error") ? "error" : messages.length ? "warning" : undefined;
           const owner = graph.insertOwners[n.id];
           return <article key={n.id} className="rc-node" data-routing-node={n.id} data-status={status} data-selected={!selectedCable && inspected?.id === n.id || undefined}
             data-role={n.id === MASTER ? "master" : n.id === OUTPUT ? "output" : owner ? "insert" : n.patch?.always_on ? "return" : "instrument"}
-            style={{ left: p.x, top: p.y, width: cardWidth, height: n.height }} onPointerDown={e => e.stopPropagation()}>
+            style={{ left: p.x, top: p.y, width: n.width, height: n.height, paddingTop: n.edges.top.length ? railHeight : 0 }} onPointerDown={e => e.stopPropagation()}>
             <button type="button" className="rc-title" aria-description={t("moveCardHint")} title={[name(n.id), t("moveCardHint"), n.id, owner && t("inserts") + " · " + name(owner), ...messages.map(diagnosticText)].filter(Boolean).join("\n")}
               onClick={() => {
                 if (hasStrip(n.id)) select(n.id);
@@ -359,7 +373,9 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
     </div>
     <div className="rc-status" aria-live="polite">
       {gesture ? <><span>{preview.length ? t("feedbackBadge") : hover && !acceptsSocket(gesture, hover) ? t("mismatch") : t("placeCable")} · {previewMapping || name(gesture.socket.node) + " · " + gesture.socket.ports.join(" / ")}</span><button onClick={cancel}>{t("cancel")} (Esc)</button></> : <span>{running ? t("structural") : t("connectHint")}</span>}
-      <span className="rc-legend"><i/> {t("automatic")} <i className="rc-insert-key"/> {t("inserts")}</span>
+      <span className="rc-legend">{(["main", "send", "insert", "custom", "automatic"] as const).filter(kind => cableKinds.has(kind)).map(kind =>
+        <span key={kind} data-legend-kind={kind}><i aria-hidden="true"/>{t(kind === "automatic" ? kind : kindLabel(kind))}</span>
+      )}</span>
     </div>
     {validationError && !reportOpen && <div className="rc-validation" role="status">{t("diagnostics")} · {validationError}</div>}
     {selectedCable && routeKind ? <div className="rc-inspect">

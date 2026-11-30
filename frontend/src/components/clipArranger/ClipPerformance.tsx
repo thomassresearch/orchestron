@@ -28,6 +28,7 @@ import type { ClipArrangement, DefinitionDraft, SourceKind } from "../../lib/cli
 import { contentLength, resolveContent, patternDuration, QUARTER_TICKS } from "../../lib/clipArranger/model";
 import { clipEditorPlaybackView } from "../../lib/clipArranger/editorAdapter";
 import { useAppStore } from "../../store/useAppStore";
+import { hasStructureEdits } from "../../lib/clipArranger/structure";
 import { renameClipPattern, openClipEditor, setClipEditIntent, removeClipLane } from "../../store/clipActions";
 import { ClipArranger, type ClipArrangerProps } from "./ClipArranger";
 import { clipButton, clipButtonClass } from "./buttonStyles";
@@ -152,7 +153,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
   const proposal = useMemo(() => {
     try {
       if (session && !equalContent(session.basis, authored.clipArrangement)) return { model: session.model, error: editCopy(language).stale };
-      if (!session && !structure.draft?.cursor && !hasChangedClipDrafts(model, drafts)) return { model, error: "" };
+      if (!session && !hasStructureEdits(structure.draft) && !hasChangedClipDrafts(model, drafts)) return { model, error: "" };
       return { model: resolveArrangement({ model, drafts, structure: structure.draft, editor: key }).model, error: "" };
     } catch (error) { return { model, error: error instanceof Error ? error.message : String(error) }; }
   }, [model, drafts, structure.draft, key, session?.basis, sequencer]);
@@ -160,7 +161,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
   const impact = useMemo(() => {
     const result = arrangementImpact(basis, proposal.model, timings);
     if (proposal.error) {
-      if (structure.draft?.cursor) markPendingClip(result, model, structure.draft, structure.draft.editIntent?.scope === "all");
+      if (hasStructureEdits(structure.draft)) markPendingClip(result, model, structure.draft, structure.draft.editIntent?.scope === "all");
       Object.values(drafts).forEach(d => {
         if (hasChangedClipDrafts(model, {d})) markPendingClip(result, model, d.target, d.editIntent?.scope === "all");
       });
@@ -218,7 +219,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
     if (!draft || !lane) return !shell && <p className="px-3 py-2 text-xs text-slate-500">{c.select}</p>;
     const actions = <>
       {active.current && <span role="status" className="text-cyan-200">{statuses[active.current.id]?.workspace_queued ? c.auditionQueued : c.auditioning}</span>}
-      <span className="text-amber-200">{(impact.get(lane.id)?.clips.has(draft.target.clipId) || (separatePattern ? dirty : structure.draft?.cursor)) ? c.unsaved : c.saved}</span>
+      <span className="text-amber-200">{(impact.get(lane.id)?.clips.has(draft.target.clipId) || (separatePattern ? dirty : hasStructureEdits(structure.draft))) ? c.unsaved : c.saved}</span>
       <button className={clipButtonClass(active.current ? "edit" : "add")} disabled={!active.current && (!scope || (draft.definition.kind!=="pattern"&&!container))} onClick={() => { void (async () => {
         if (active.current) { await stopEdit(); return; }
         const gesture = crypto.randomUUID();

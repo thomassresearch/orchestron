@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent } from "react";
 import { audioCopy } from "../lib/audioCopy";
-import type { RoutingNode } from "../lib/routingCanvas";
+import { railHeight, type RoutingNode } from "../lib/routingCanvas";
 import type { AudioGraph, GuiLanguage } from "../types";
 
 type Props = {
@@ -30,7 +30,7 @@ export function RoutingInsertList({ node, graph, language, running, label, add, 
     const from = node.inserts.indexOf(d.id), to = at > from ? at - 1 : at;
     if (from >= 0 && from !== to) move(node.id, node.inserts, from, to);
   }
-  return <div ref={list} className="rc-insert-list" aria-label={t("processOrder")} onPointerCancel={end}>
+  return <div ref={list} className="rc-insert-list" style={{ bottom: node.edges.bottom.length ? railHeight : 1 }} aria-label={t("processOrder")} onPointerCancel={end}>
     {node.inserts.map((id, i) => <div key={id} className="rc-insert-row" data-insert-id={id}
       data-drop={drag.current?.graph === graph && !running ? marker === i ? "before" : marker === node.inserts.length && marker === i+1 ? "after" : undefined : undefined}>
       <button type="button" className="rc-grip" disabled={running || !node.serial || node.inserts.length < 2}

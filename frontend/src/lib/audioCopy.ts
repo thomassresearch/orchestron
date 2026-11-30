@@ -18,6 +18,7 @@ const rows = {
   cancel: ["Cancel", "Abbrechen", "Annuler", "Cancelar"],
   moveCardHint: ["Move with the arrow keys. Hold Shift for fine movement.", "Mit den Pfeiltasten verschieben. Für feine Schritte die Umschalttaste halten.", "Déplacez la carte avec les flèches. Maintenez Maj pour un réglage fin.", "Mueve la tarjeta con las flechas. Mantén Mayús para un ajuste fino."],
   exactPorts: ["Individual ports", "Einzelne Anschlüsse", "Ports individuels", "Puertos individuales"],
+  autoLayout: ["Auto layout", "Automatisch anordnen", "Disposition automatique", "Distribuir automáticamente"],
   fit: ["Fit graph", "Graph einpassen", "Ajuster le graphe", "Ajustar grafo"],
   zoomIn: ["Zoom in", "Vergrößern", "Agrandir", "Acercar"],
   zoomOut: ["Zoom out", "Verkleinern", "Réduire", "Alejar"],

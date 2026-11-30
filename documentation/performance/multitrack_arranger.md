@@ -148,7 +148,11 @@ You can also right-click a pattern name or its preview and choose **Rename patte
 
 ![Editing scope for the second pass of a looping bass pattern](../../screenshots/arranger-pattern-scope.png)
 
-Double-click the original pass of a loop to edit its linked definition directly. Saving updates all linked uses. Double-click a later pass to choose **Edit linked pattern** for every use or **Create variation here** for that pass alone. Double-clicking the clip header opens the top-level item at the clicked beat. The [pattern editing guide](pattern_pads_and_pad_looper.md#edit-and-save) owns the scope, save and draft rules. A variation within a loop can split its window into before, edited and after parts while preserving the song's timing.
+Double-click the original pass of a loop to edit its linked definition directly. Saving updates all linked uses. Double-click a later pass to choose **Edit linked pattern** for every use or **Create variation here** for that pass alone. You can also select the repeat and choose **Create variation here** from its context menu or the Inspector. The change count appears in the header and **Save** becomes available immediately. Save to give the occurrence its own definition with the same contents. **Undo** restores the linked repeat.
+
+![A bass repeat selected for a variation, with the arranger change count and Save button active](../../screenshots/arranger-pending-variation.png)
+
+Double-clicking the clip header opens the top-level item at the clicked beat. The [pattern editing guide](pattern_pads_and_pad_looper.md#edit-and-save) owns the scope, save and draft rules. A variation within a loop can split its window into before, edited and after parts while preserving the song's timing.
 
 
 ## Play and jam

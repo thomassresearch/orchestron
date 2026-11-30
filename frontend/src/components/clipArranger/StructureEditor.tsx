@@ -17,7 +17,7 @@ import { newStructurePattern } from "./ContentEditor";
 import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { reviewStructureDraft, useStructureDraft } from '../../lib/clipArranger/structureStore';
 import type { GuiLanguage, SequencerState } from '../../types';
-import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, applyStructure, duplicatePattern, structureDefinitionChanges, isExpandedStructure, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
+import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, hasStructureEdits, applyStructure, duplicatePattern, structureDefinitionChanges, isExpandedStructure, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
 import type { ClipArrangement, LaneTiming, OccurrenceTarget } from '../../lib/clipArranger/model';
 import { ClipError, contentLength } from '../../lib/clipArranger/model';
 import { useAppStore } from '../../store/useAppStore';
@@ -25,7 +25,7 @@ import { hasChangedClipDrafts, occurrenceEditIntent } from '../../lib/clipArrang
 import { songPatternEdits } from '../../lib/clipArranger/songDrafts';
 import { definitionAt } from '../../lib/clipArranger/operations';
 import { draftKey } from '../../lib/clipArranger/editorAdapter';
-import { rebaseStructure, remapMusicalTarget, remapStructureCommand } from '../../lib/clipArranger/structuralDraftResolution';
+import { rebaseStructure, remapMusicalTarget, remapStructureCommand, targetsOtherVariationPass } from '../../lib/clipArranger/structuralDraftResolution';
 import { openClipEditor } from '../../store/clipActions';
 import { PatternPreview } from './PatternPreview';
 import { clipInput } from "./ClipArranger";
@@ -61,7 +61,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  const guard=(action:(model?:ClipArrangement,draft?:StructureDraft,paths?:{before:string[];after:string[]}[])=>void)=>{
    try {
      const current=useStructureDraft.getState().draft;
-     if(current?.cursor){const result=flushArrangementEditors();action(result.model,current,result.review.result?.previewPaths);}
+     if(hasStructureEdits(current)){const result=flushArrangementEditors();action(result.model,current,result.review.result?.previewPaths);}
      else {useStructureDraft.setState({draft:null});action();}
    } catch(e){setError(e instanceof Error ? e.message : String(e));}
  };
@@ -69,7 +69,13 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   if(draft?.editorTarget&&draftKey({target:requested})===draftKey({target:draft.editorTarget})){action(requested);return;}
   guard((saved,structural,paths)=>{
   try {
+   if (saved && structural && targetsOtherVariationPass(structural, requested)) {
+    action(remapMusicalTarget(model, saved, requested, timings)); return;
+   }
    if(saved&&structural&&requested.laneId===structural.laneId&&requested.clipId===structural.clipId&&requested.pass===structural.pass){
+    if (structural.editIntent?.scope === 'local' && structural.editorTarget?.loopIteration !== undefined) {
+     if (requested.loopIteration !== undefined) requested = {...requested, loopIteration: 0};
+    }
     if(isExpandedStructure(structural)){
      const mapped=paths?.find(p=>equal(p.before,requested.path));
      if(!mapped)throw Error(t.containerRemoved);
@@ -411,7 +417,9 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  const chooseStructureScope=(scope:EditScope,variationName?:string)=>{
   const current=useStructureDraft.getState().draft;
   if(!current)return;
-  useStructureDraft.setState({draft:{...current,editIntent:{...current.editIntent,scope,explicit:true,...(variationName!==undefined?{variationName}:{})}}});
+  const editIntent = { ...current.editIntent, scope, explicit: true, createVariation: !!containerEditing && scope === 'local',
+    ...(variationName !== undefined && {variationName}) };
+  useStructureDraft.setState({ draft: {...current, editIntent} });
  };
  const acceptPendingScope=(scope:EditScope)=>{
   if(!pendingScope)return;

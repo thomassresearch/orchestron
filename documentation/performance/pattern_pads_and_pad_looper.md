@@ -29,7 +29,7 @@ Groups and supergroups are reusable definitions. **Ungroup** opens one level and
 
 Double-click a pattern, group or supergroup to edit it. The breadcrumb identifies the selected occurrence. Musical and structural edits share one arrangement-wide Save and Cancel.
 
-Double-click the original loop pass to edit the linked pattern, group or supergroup directly. On a later pass, choose **Edit linked** to update every use or **Create variation here** to change only that occurrence. Separate placements of a shared definition also offer this choice. **Change scope** keeps the current draft, and Save applies the selected scope. The first structural action that changes shared definitions also waits for a scope choice. Cancel keeps the draft and selection.
+Double-click the original loop pass to edit the linked pattern, group or supergroup directly. On a later pass, choose **Edit linked** to update every use or **Create variation here** to change only that occurrence. Choosing **Create variation here** marks the arrangement as changed immediately. You can press **Save** with the original notes or children intact. **Undo** restores the link to the original. Separate placements of a shared definition also offer this choice. **Change scope** keeps the current draft, and Save applies the selected scope. The first structural action that changes shared definitions also waits for a scope choice. Cancel keeps the draft and selection.
 
 ![Choosing linked or local scope for a repeated pattern](../../screenshots/arranger-pattern-scope.png)
 

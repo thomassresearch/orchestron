@@ -1,7 +1,7 @@
 import { equalContent } from "./comparison";
 import { create } from 'zustand';
 import { newClipId, type ClipArrangement, type LaneTiming, type DefinitionDraft, type PatternDefinition } from './model';
-import { applyStructure, duplicatePattern, prepareStructure, type StructureDraft } from './structure';
+import { applyStructure, hasStructureEdits, duplicatePattern, prepareStructure, type StructureDraft } from './structure';
 /** Session-only; deliberately excluded from performance and app-state serializers. */
 export const useStructureDraft = create<{draft:StructureDraft|null}>(()=>({draft:null}));
 
@@ -39,7 +39,7 @@ const reviews = new WeakMap<StructureDraft, { model: ClipArrangement; timingKey:
 
 /** Share validated windows and generated IDs between the inspector, runtime requests and Save. */
 export function reviewStructureDraft(model: ClipArrangement, draft: StructureDraft | null, timings: LaneTiming): StructureReview {
-  if (!draft?.cursor || !draft.editIntent?.scope) return emptyReview;
+  if (!hasStructureEdits(draft) || !draft.editIntent?.scope) return emptyReview;
   const timingKey = JSON.stringify(timings);
   const cached = reviews.get(draft);
   if (cached?.model === model && cached.timingKey === timingKey) return cached.review;

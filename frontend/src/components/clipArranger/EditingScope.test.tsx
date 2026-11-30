@@ -1,5 +1,7 @@
 import { arrangementHistoryStep, saveArrangementEdits } from "../../store/arrangementEdits";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
+import { transposePlans } from "../../lib/clipArranger/transposeModel";
+import { offsetAt } from "../../lib/clipArranger/transposition";
 import { applyStructure } from "../../lib/clipArranger/structure";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -7,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
 import { useStructureDraft } from '../../lib/clipArranger/structureStore';
 import { migrateClipArrangement } from '../../lib/clipArranger/migration';
-import { QUARTER_TICKS as Q } from '../../lib/clipArranger/model';
+import { resolveClip, QUARTER_TICKS as Q } from '../../lib/clipArranger/model';
 import { clipHistoryStep, openClipEditor, renameClipPattern, saveClipDraftWithIntent, setClipEditIntent } from '../../store/clipActions';
 import { ClipPerformance } from './ClipPerformance';
 import { WorkspacePanels } from '../sequencer/WorkspacePanels';
@@ -227,11 +229,12 @@ it('opens the original loop pass directly and saves its edit to the linked defin
   expect(lane.clips.map(c => c.id)).toEqual(['loop', 'other']);
   expect(lane.definitions.filter(d => d.name.startsWith('Phrase'))).toEqual([phrase]);
 });
-it('asks again when starting a fresh edit of a previously opened loop repetition', () => {
+it('asks again after canceling the pending variation of a loop repetition', async () => {
   show();
   fireEvent.doubleClick(patterns()[1]);
   fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
-  fireEvent.click(editor().getByRole('button', { name: 'Close editor' }));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })));
+  expect(patterns()).toHaveLength(5);
   fireEvent.doubleClick(patterns()[1]);
   expect(editor().getByRole('button', { name: 'Create variation here' })).toBeTruthy();
   expect(editor().queryByRole('button', { name: 'Change note' })).toBeNull();
@@ -244,7 +247,7 @@ it.each(['doubleClick','keyboard'] as const)('asks before editing shared content
   expect(editor().getByText(/isolated into before/)).toBeTruthy();
   fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
   expect(editor().getByRole('button', { name: 'Change note' })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Save" }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole("button", { name: "Save" }).hasAttribute('disabled')).toBe(false);
   expect(model()).toBe(before);
 });
 it.each(['local','all'] as const)('saves the established %s scope without another dialog and undoes atomically', async scope => {
@@ -283,14 +286,88 @@ it('restores the same dirty draft when a second editor command constructs the oc
   expect(reopened.clipDrafts[key].definition).toBe(changed.definition);
   expect(reopened.clipDrafts[key].editIntent?.scope).toBe('local');
 });
-it.each(['toolbar','context menu'] as const)('opens a named local variation directly from the %s', async entry => {
-  show(); fireEvent.click(patterns()[1]);
-  if(entry==='context menu')fireEvent.contextMenu(patterns()[1]);
-  fireEvent.click(screen.getByRole(entry==='context menu'?'menuitem':'button',{name:'Create variation here'}));
-  expect((editor().getByRole('textbox',{name:'Variation name'}) as HTMLInputElement).value).toBe('Phrase variation 1');
-  fireEvent.click(editor().getByRole('button',{name:'Change note'}));
-  await act(async()=>fireEvent.click(screen.getByRole("button", { name: "Save" })));
-  expect(model().lanes[0].definitions.some(d=>d.name==='Phrase variation 1')).toBe(true);
+it.each(["pattern", "group", "supergroup"] as const)("saves an identical %s variation on just one generated repeat and restores its link on Undo", async kind => {
+  const original = model(), lane = original.lanes[0], clip = lane.clips[0], phrase = lane.definitions[0];
+  original.version = 6;
+  clip.mode = "once";
+  const source = kind === "pattern" ? phrase : {
+    id: "container", kind, name: "Section", revision: 0, children: clip.children
+  };
+  if (source !== phrase) lane.definitions.push(source);
+  clip.children = [{ id: "intro-rest", restTicks: Q }, { id: "tail", definitionId: source.id, mode: "loop" }];
+  const zero = { diatonicSteps: 0, chromaticSemitones: 0 };
+  clip.transposePlacements = [{ path: ["tail"], plan: { base: zero, repetitions: [] },
+    loopPlan: { base: zero, repetitions: [{ index: 1, offset: { ...zero, chromaticSemitones: 3 } }] } }];
+  const before = structuredClone(original);
+  show();
+  const repeated = screen.getAllByTitle(`${kind}: ${source.name}`)[1];
+  fireEvent.click(repeated);
+  fireEvent.contextMenu(repeated);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Create variation here" }));
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  expect(button("Save").disabled).toBe(false);
+  expect(button("Save").closest("[data-pending=true]")).toBeTruthy();
+  expect(model()).toEqual(before);
+  fireEvent.click(button("Undo"));
+  expect(button("Save").disabled).toBe(true);
+  fireEvent.click(button("Redo"));
+  await act(async () => fireEvent.click(button("Save")));
+  expect(button("Save").disabled).toBe(true);
+  const saved = model().lanes[0];
+  const variation = saved.definitions.find(d => d.name === `${source.name} variation 1`)!;
+  expect(variation.id).not.toBe(source.id);
+  if ("payload" in source) expect(variation).toMatchObject({ payload: source.payload });
+  else expect(variation).toMatchObject({ children: source.children.map(child => ({
+    ...child, id: expect.any(String)
+  })) });
+  expect(saved.clips.slice(0, 3).map(c => [c.start / Q, c.length / Q])).toEqual([[0,5],[5,4],[9,7]]);
+  expect(saved.clips.slice(0, 3).map(c => c.children[1])).toMatchObject([
+    { definitionId: source.id }, { definitionId: variation.id }, { definitionId: source.id }
+  ]);
+  const rendered = (l: typeof lane) => l.clips.flatMap(c => resolveClip(l, c, c.start, c.start + c.length).map(s => [
+    s.start, s.length, s.sourceOffset,
+    s.definition && transposePlans(l, c, s.path, s.loopIteration).map(plan => offsetAt(plan, 0))
+  ]));
+  expect(rendered(saved)).toEqual(rendered(before.lanes[0]));
+  expect(saved.clips[3]).toEqual(before.lanes[0].clips[1]);
+  fireEvent.click(button("Undo"));
+  expect(model().lanes).toEqual(before.lanes);
+  fireEvent.click(button("Redo"));
+  expect(model().lanes[0]).toEqual(saved);
+});
+
+it("keeps the original pass linked when opening it after staging a group variation", async () => {
+  const lane = model().lanes[0], clip = lane.clips[0];
+  lane.definitions.push({ id: "group", name: "Intro", kind: "group", revision: 0, children: clip.children });
+  clip.children = [{ id: "section", definitionId: "group" }];
+  const before = structuredClone(model());
+  show();
+  const groups = () => screen.getAllByTitle("group: Intro");
+  fireEvent.doubleClick(groups()[1]);
+  fireEvent.click(editor().getByRole("button", { name: "Create variation here" }));
+  fireEvent.doubleClick(groups()[0]);
+  const state = useAppStore.getState();
+  expect(state.clipDrafts[state.clipEditingKey!].definition.id).toBe("group");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  const saved = model().lanes[0];
+  const variation = saved.definitions.find(d => d.name === "Intro variation 1")!;
+  expect(saved.clips.slice(0, 3).map(c => c.children[0])).toMatchObject([
+    { definitionId: "group" }, { definitionId: variation.id }, { definitionId: "group" }
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(model().lanes).toEqual(before.lanes);
+});
+
+it("creates a variation from the toolbar without editing a whole-clip loop pass", async () => {
+  show();
+  const before = model().lanes;
+  fireEvent.click(patterns()[1]);
+  fireEvent.click(screen.getByRole("button", { name: "Create variation here" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  const lane = model().lanes[0], variation = lane.definitions.find(d => d.name === "Phrase variation 1")!;
+  expect(lane.clips.find(c => c.start === 4 * Q)?.children[0]).toMatchObject({definitionId: variation.id});
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(model().lanes).toEqual(before);
 });
 it('updates independent content in place and rejects stale inferred scope', () => {
   const l=model().lanes[0]; l.clips=[{...l.clips[0],mode:'once',length:4*Q}];

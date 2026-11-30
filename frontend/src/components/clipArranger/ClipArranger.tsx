@@ -38,7 +38,7 @@ import { logicalRepeatIndex, transposePlans } from "../../lib/clipArranger/trans
 import { AutomationGenerator } from "./AutomationControls";
 import { automationCopy } from "./automationCopy";
 import type { useStructureEditor } from "./StructureEditor";
-import { beginStructure, structurePreview, structureClip, isExpandedStructure, structureDisplayGeometry } from "../../lib/clipArranger/structure";
+import { hasStructureEdits, beginStructure, structurePreview, structureClip, isExpandedStructure, structureDisplayGeometry } from "../../lib/clipArranger/structure";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { GuiLanguage, HelpDocId, SequencerState } from "../../types";
 import { clipWindows, windowRange, resolveClip, occurrenceLoop, sourcePassAt, localBeatTicks, patternDuration, contentLength, definitionMap, newClipId, QUARTER_TICKS as Q, type Clip, type ClipArrangement, type ClipLane, type ContentItem, type OccurrenceTarget, type PatternTiming } from "../../lib/clipArranger/model";
@@ -508,7 +508,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   };
   const draftName = namedDefinition?.kind === "pattern" && nameKey
     ? editedNames?.get(nameKey) ?? projected?.lanes.find(l => l.id === selectedLane?.id)?.definitions.find(d => d.id === namedDefinition.id)?.name
-    : containerDraft?.cursor && nameScope === "local" ? containerDraft.editIntent?.variationName?.trim() : undefined;
+    : hasStructureEdits(containerDraft) && nameScope === "local" ? containerDraft.editIntent?.variationName?.trim() : undefined;
   const selectedPass = selectedOccurrence && `${labels.pass} ${(selectedOccurrence.loopIteration ?? (selectedClip?.repeatIndexBase ?? 0) + selectedOccurrence.pass) + 1}`;
   const openTranspose = (requested:OccurrenceTarget,trigger:HTMLButtonElement) => {
     structure.cancelDrag();

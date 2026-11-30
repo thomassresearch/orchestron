@@ -6,13 +6,15 @@ export const OUTPUT = "$output";
 export const cardWidth = 204;
 export const rowHeight = 28;
 export const firstSocketY = 83;
+export const railHeight = 28;
+export type SocketEdge = "left" | "right" | "top" | "bottom";
 export type Point = { x: number; y: number };
 export type Socket = {
-  node: string; side: "in" | "out"; stage: "input" | "strip" | "raw"; ports: string[]; label: string; missing: boolean;
+  node: string; edge: SocketEdge; side: "in" | "out"; stage: "input" | "strip" | "raw"; ports: string[]; label: string; missing: boolean;
 };
 export type RoutingNode = Point & {
   id: string; patch?: PatchListItem; binding?: SequencerInstrumentBinding; number: number;
-  inputs: Socket[]; outputs: Socket[]; height: number; inserts: string[]; serial: boolean;
+  inputs: Socket[]; outputs: Socket[]; height: number; width: number; edges: Record<SocketEdge, Socket[]>; inserts: string[]; serial: boolean;
 };
 export type Cable = { key: string; source: Socket; target: Socket; routes: AudioRoute[]; implicit: boolean; lane: number };
 
@@ -20,7 +22,7 @@ export function routingCanvas(bindings: SequencerInstrumentBinding[], patches: P
   const library = new Map(patches.map(p => [p.id, p]));
   const nodes = new Map<string, RoutingNode>();
   function addNode(id: string, patch?: PatchListItem, binding?: SequencerInstrumentBinding, number = 0) {
-    if (!nodes.has(id)) nodes.set(id, { id, patch, binding, number, inputs: [], outputs: [], inserts: [], serial: true, x: 0, y: 0, height: 0 });
+    if (!nodes.has(id)) nodes.set(id, { id, patch, binding, number, inputs: [], outputs: [], inserts: [], serial: true, width: cardWidth, edges: {left: [], right: [], top: [], bottom: []}, x: 0, y: 0, height: 0 });
   }
   bindings.forEach((b, i) => addNode(b.id, library.get(b.patchId), b, i + 1));
   addNode(MASTER, masterEndpoint);
@@ -40,7 +42,7 @@ export function routingCanvas(bindings: SequencerInstrumentBinding[], patches: P
 
   const sockets = new Map<string, Socket>();
   function socket(node: RoutingNode, side: Socket["side"], stage: Socket["stage"], ports: string[], label: string, missing = false) {
-    const s = { node: node.id, side, stage, ports, label, missing };
+    const s: Socket = { edge: side === "out" ? "right" : "left", node: node.id, side, stage, ports, label, missing };
     (side === "in" ? node.inputs : node.outputs).push(s);
     for (const port of ports) sockets.set(portKey(node.id, side, stage, port), s);
     return s;
@@ -91,7 +93,7 @@ export function routingCanvas(bindings: SequencerInstrumentBinding[], patches: P
       const path = JSON.stringify(endpoints);
       const index = lanes.get(path) ?? 0;
       lanes.set(path, index + 1);
-      const lane = Math.min(6, Math.ceil(index / 2)) * (index % 2 ? 1 : -1);
+      const lane = Math.ceil(index / 2) * (index % 2 ? 1 : -1);
       cable = { key, source, target, routes: [], implicit, lane };
       cables.set(key, cable);
     }
@@ -107,64 +109,126 @@ export function routingCanvas(bindings: SequencerInstrumentBinding[], patches: P
       }
     }
   }
-  const columns: RoutingNode[][] = [[], [], [], []];
   for (const node of nodes.values()) {
-    const column = node.id === OUTPUT ? 3 : node.id === MASTER ? 2 : node.inputs.some(s => s.stage === "input") ? 1 : 0;
-    node.height = firstSocketY + 20 + (Math.max(1, node.inputs.length, node.outputs.length) - 1) * rowHeight;
     if (node.binding || node.id === MASTER) {
       const chain = editableInsertChain(graph, bindings, patches, node.id);
       node.serial = chain !== null;
       node.inserts = chain ?? Object.keys(graph.insertOwners).filter(id => graph.insertOwners[id] === node.id);
-      node.height += 28 + node.inserts.length * 26;
     }
-    columns[column].push(node);
   }
-  const pinned = [...nodes.values()].filter(n => Object.prototype.hasOwnProperty.call(layout, n.id));
-  for (const n of pinned) Object.assign(n, layout[n.id]);
-  pinned.sort((a, b) => a.y - b.y);
-  columns.filter(col => col.length).forEach((column, i) => {
-    let top = column === columns[1] && columns[0].length ? 170 : 24;
-    for (const node of column) {
-      if (Object.prototype.hasOwnProperty.call(layout, node.id)) continue;
-      node.x = 24 + i * (cardWidth + 86);
-      for (const obstacle of pinned) {
-        if (Math.abs(obstacle.x - node.x) < cardWidth + 12 && top < obstacle.y + obstacle.height + 12 && top + node.height + 12 > obstacle.y) {
-          top = obstacle.y + obstacle.height + 46;
-        }
-      }
-      node.y = top;
-      top += node.height + 46;
+
+  // Keep the ordinary signal path on the sides. Only the two ends of a verified
+  // serial chain use the facing edges between an owner and its processors.
+  for (const cable of cables.values()) {
+    const { source, target } = cable;
+    if (cable.routes[0].kind !== "insert") continue;
+    const from = nodes.get(source.node)!, to = nodes.get(target.node)!;
+    if (from.serial && source.stage === "raw" && from.inserts[0] === to.id) {
+      source.edge = "bottom";
+      target.edge = "top";
+    } else if (to.serial && target.stage === "strip" && to.inserts[to.inserts.length - 1] === from.id) {
+      source.edge = "top";
+      target.edge = "bottom";
     }
-  });
+  }
+  for (const node of nodes.values()) {
+    // Feed jacks precede returns on both facing edges, including individual channels.
+    for (const socket of [...node.inputs, ...node.outputs]) node.edges[socket.edge].push(socket);
+    node.edges.bottom.sort((a, b) => Number(b.stage === "raw") - Number(a.stage === "raw"));
+    const { top, bottom, left, right } = node.edges;
+    node.width = Math.max(cardWidth, 94 * Math.max(top.length, bottom.length));
+    node.height = (top.length ? railHeight : 0) + (Math.max(left.length, right.length) ? firstSocketY + 20 +
+      (Math.max(left.length, right.length) - 1) * rowHeight : 65) + (bottom.length ? railHeight : 0);
+    if (node.binding || node.id === MASTER) node.height += 28 + node.inserts.length * 26;
+  }
+
+  placeCards(nodes, layout, [...cables.values()]);
   return { nodes, cables: [...cables.values()] };
 }
 
-export function socketPoint(node: RoutingNode, socket: Socket, position: Point = node): Point {
-  const output = socket.side === "out";
-  const index = (output ? node.outputs : node.inputs).indexOf(socket);
-  return { x: position.x + (output ? cardWidth : 0), y: position.y + firstSocketY + index * rowHeight };
-}
+type CardGroup = { node: RoutingNode; width: number; height: number; children: CardGroup[] };
 
-export function cablePath(a: Point, b: Point, lane = 0, cards: (Point & { height: number })[] = []) {
-  const bend = Math.max(35, Math.min(120, Math.abs(b.x - a.x) / 2));
-  if (b.x <= a.x) {
-    const below = Math.max(a.y, b.y) + 64 + lane * 10;
-    return `M ${a.x} ${a.y} C ${a.x + bend} ${a.y}, ${a.x + bend} ${below}, ${a.x} ${below} L ${b.x} ${below} C ${b.x - bend} ${below}, ${b.x - bend} ${b.y}, ${b.x} ${b.y}`;
+function placeCards(nodes: Map<string, RoutingNode>, layout: Record<string, Point>, cables: Cable[]) {
+  const gap = 64;
+  const grouped = new Set<string>();
+  const owned = new Set([...nodes.values()].filter(n => n.serial).flatMap(n => n.inserts));
+  function group(node: RoutingNode): CardGroup {
+    grouped.add(node.id);
+    const children: CardGroup[] = [];
+    for (const id of node.serial ? node.inserts : []) {
+      if (!grouped.has(id)) children.push(group(nodes.get(id)!));
+    }
+    const rowWidth = children.reduce((sum, child) => sum + child.width + gap, -gap);
+    return { node, children, width: Math.max(node.width, rowWidth),
+      height: node.height + (children.length ? gap + Math.max(...children.map(child => child.height)) : 0) };
   }
-  // A dry route can cross an entire return column. Keep it clear of those cards and their sockets.
-  if (b.x - a.x > cardWidth) {
-    const between = cards.filter(n => n.x > a.x + 12 && n.x + cardWidth < b.x - 12);
-    if (between.some(n => n.y < Math.max(a.y, b.y) + 10 && n.y + n.height > Math.min(a.y, b.y) - 10)) {
-      const above = Math.min(...between.map(n => n.y)) - 20 - Math.abs(lane) * 5;
-      const below = Math.max(...between.map(n => n.y + n.height)) + 20 + Math.abs(lane) * 5;
-      const y = Math.abs(a.y - above) + Math.abs(b.y - above) <= Math.abs(a.y - below) + Math.abs(b.y - below) ? above : below;
-      const left = Math.min(...between.map(n => n.x)) - 12;
-      const right = Math.max(...between.map(n => n.x + cardWidth)) + 12;
-      const x1 = (a.x + left) / 2, x2 = (right + b.x) / 2;
-      return `M ${a.x} ${a.y} C ${x1} ${a.y}, ${x1} ${y}, ${left} ${y} L ${right} ${y} C ${x2} ${y}, ${x2} ${b.y}, ${b.x} ${b.y}`;
+  const columns: CardGroup[][] = [[], [], [], []];
+  function addRoot(node: RoutingNode) {
+    const column = node.id === OUTPUT ? 3 : node.id === MASTER ? 2 : node.inputs.some(s => s.stage === "input") ? 1 : 0;
+    columns[column].push(group(node));
+  }
+  for (const n of nodes.values()) if (!owned.has(n.id)) addRoot(n);
+  for (const n of nodes.values()) if (!grouped.has(n.id)) addRoot(n);
+
+  const incoming = new Map<string, Set<string>>();
+  for (const {source, target, routes} of cables) {
+    if (routes[0].kind === "insert") continue;
+    if (!incoming.has(target.node)) incoming.set(target.node, new Set());
+    incoming.get(target.node)!.add(source.node);
+  }
+  const positioned = new Set<string>();
+  const pinned = [...nodes.values()].filter(n => Object.prototype.hasOwnProperty.call(layout, n.id));
+  for (const n of pinned) Object.assign(n, layout[n.id]);
+  const placed = [...pinned].sort((a, b) => a.y - b.y);
+  function place(g: CardGroup, left: number, top: number) {
+    const n = g.node;
+    if (!Object.prototype.hasOwnProperty.call(layout, n.id)) {
+      n.x = left + (g.width - n.width) / 2;
+      n.y = top;
+      for (const other of placed) {
+        if (n.x < other.x + other.width + 12 && n.x + n.width + 12 > other.x &&
+            n.y < other.y + other.height + 12 && n.y + n.height + 12 > other.y) n.y = other.y + other.height + gap;
+      }
+      if (pinned.length) {
+        placed.push(n);
+        placed.sort((a, b) => a.y - b.y);
+      }
+    }
+    positioned.add(n.id);
+    const rowWidth = g.children.reduce((sum, child) => sum + child.width + gap, -gap);
+    let x = n.x + (n.width - rowWidth) / 2;
+    for (const child of g.children) {
+      place(child, x, n.y + n.height + gap);
+      x += child.width + gap;
     }
   }
-  return `M ${a.x} ${a.y} C ${a.x + bend} ${a.y + lane * 18}, ${b.x - bend} ${b.y + lane * 18}, ${b.x} ${b.y}`;
+  let x = 24;
+  for (const column of columns.filter(c => c.length)) {
+    const width = Math.max(...column.map(g => g.width));
+    let y = 24;
+    const aligned = column.map(g => {
+      const sources = [...incoming.get(g.node.id) ?? []].filter(id => positioned.has(id));
+      const targetY = sources.length ? sources.reduce((total, id) => total + nodes.get(id)!.y, 0) / sources.length : 24;
+      return {g, targetY};
+    }).sort((a, b) => a.targetY - b.targetY);
+    for (const {g, targetY} of aligned) {
+      y = Math.max(y, targetY);
+      place(g, x + (width - g.width) / 2, y);
+      y += g.height + gap;
+    }
+    x += width + 100;
+  }
+}
+
+export function socketPoint(node: RoutingNode, socket: Socket, position: Point = node): Point {
+  const edge = node.edges[socket.edge];
+  const index = edge.indexOf(socket);
+  if (socket.edge === "top" || socket.edge === "bottom") {
+    return { x: position.x + node.width * (index + 0.5) / edge.length,
+      y: position.y + (socket.edge === "bottom" ? node.height : 0) };
+  }
+  return { x: position.x + (socket.edge === "right" ? node.width : 0),
+    y: position.y + (node.edges.top.length ? railHeight : 0) + firstSocketY + index * rowHeight };
 }
 
 export type CableGesture =

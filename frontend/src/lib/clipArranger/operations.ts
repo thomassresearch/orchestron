@@ -1,5 +1,6 @@
 import { contentFingerprint } from "./comparison";
-import { ClipError, clipWindows, contentLength, definitionMap, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ContentItem, type Definition, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from "./model";
+import { ClipError, clipWindows, occurrenceLoop, contentLength, definitionMap, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ContentItem, type Definition, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from "./model";
+import { offsetAt } from "./transposition";
 import { remapPlacementChildren } from './transposeEdits';
 
 type IdFactory = () => string;
@@ -259,20 +260,30 @@ export function directLinks(lane: ClipLane, definitionId: string): number {
 }
 
 /** Keep exactly one generated source pass editable; preserve the original window coverage. */
-function isolatePass(lane: ClipLane, clip: Clip, pass: number, timing: LaneTiming[string], id: IdFactory): Clip {
+export function isolatePass(lane: ClipLane, clip: Clip, target: OccurrenceTarget, timing: LaneTiming[string], id: IdFactory): Clip {
   const duration = contentLength(lane, clip.children, timing);
+  const scoped = target.loopIteration !== undefined && occurrenceLoop(lane, clip, timing);
+  const pass = scoped ? target.loopIteration! : target.pass;
   if (!Number.isSafeInteger(pass) || pass < 0 || !duration) throw new ClipError("invalid", "Invalid repeat pass.");
-  if (clip.mode === "once") {
+  if (clip.mode === "once" && !scoped) {
     if (pass !== 0) throw new ClipError("missing", "That pass is not present.");
     return clip;
   }
-  const start = Math.max(clip.start, clip.start - clip.offset + pass * duration);
-  const end = Math.min(clip.start + clip.length, clip.start - clip.offset + (pass + 1) * duration);
+  const period = duration - (scoped ? scoped.start : 0);
+  const origin = clip.start - clip.offset + pass * period;
+  const start = Math.max(clip.start, origin + (scoped && pass > 0 ? scoped.start : 0));
+  const end = Math.min(clip.start + clip.length, origin + duration);
   if (end <= start) throw new ClipError("missing", "That pass is not present.");
   const parts: Clip[] = [];
   if (start > clip.start) parts.push({ ...freshClip(clip, id), ...(clip.windowGroupId && {windowGroupId: clip.windowGroupId}), id: id(), length: start - clip.start });
-  const selected = { ...clip, start, length: end - start, offset: (clip.offset + start - clip.start) % duration, mode: "once" as const,
-    ...(lane.transposeProfiles || clip.repeatIndexBase !== undefined || clip.transposePlacements ? { repeatIndexBase: (clip.repeatIndexBase ?? 0) + pass } : {}) };
+  const selected = { ...clip, start, length: end - start, offset: start - origin, mode: "once" as const,
+    ...(lane.transposeProfiles || clip.repeatIndexBase !== undefined || clip.transposePlacements ? { repeatIndexBase: (clip.repeatIndexBase ?? 0) + target.pass } : {}) };
+  if (scoped && pass > 0 && selected.transposePlacements) {
+    selected.transposePlacements = selected.transposePlacements.map(placement =>
+      placement.loopPlan && scoped.path.every((id, i) => id === placement.path[i])
+        ? { ...placement, loopPlan: { base: offsetAt(placement.loopPlan, pass), repetitions: [] } }
+        : placement);
+  }
   parts.push(selected);
   if (end < clip.start + clip.length) parts.push({ ...freshClip(clip, id), ...(clip.windowGroupId && {windowGroupId: clip.windowGroupId}), id: id(), start: end, length: clip.start + clip.length - end,
     offset: clip.offset + end - clip.start });
@@ -290,7 +301,7 @@ export function saveDraft(model: ClipArrangement, draft: DefinitionDraft, scope:
   replacement.revision = previous.revision + 1;
   if (scope === "all") lane.definitions[lane.definitions.findIndex(d => d.id === previous.id)] = replacement;
   else {
-    const clip = isolatePass(lane, clipFor(lane, draft.target.clipId), draft.target.pass, timings[lane.id], id);
+    const clip = isolatePass(lane, clipFor(lane, draft.target.clipId), draft.target, timings[lane.id], id);
     if (next.version >= 3) clip.repeatIndexBase = (clipFor(laneFor(model, lane.id), draft.target.clipId).repeatIndexBase ?? 0) + draft.target.pass;
     replacement.id = id(); replacement.revision = 0;
     if (replacement.transposeProfileId) {

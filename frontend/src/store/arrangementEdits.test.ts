@@ -57,9 +57,11 @@ it("previews one cross-track batch, cancels it, saves it, and replays the exact 
   edit();
   expect(authored()).toBe(before);
   expect(state().buildSequencerConfigSnapshot().sequencer.clipArrangement).toEqual(before);
-  for(let i=0;i<5;i++) arrangementHistoryStep(false);
+  // Duplicate, create variation, edit its notes, move, edit linked notes, delete.
+  expect(useArrangementEdits.getState().session?.past).toHaveLength(6);
+  for(let i=0;i<6;i++) arrangementHistoryStep(false);
   expect(preview()).toEqual(before);
-  for(let i=0;i<5;i++) arrangementHistoryStep(true);
+  for(let i=0;i<6;i++) arrangementHistoryStep(true);
   expect(preview().lanes[1].clips).toHaveLength(1);
   cancelArrangementEdits(); expect(history()).toBe(originalHistory); expect(preview()).toBe(before);
   const id=edit(), expected=preview();

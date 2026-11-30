@@ -1,4 +1,5 @@
 import { contentFingerprint, equalContent } from "./comparison";
+import { isolatePass } from "./operations";
 import type { EditIntent } from "./relationships";
 import { nodeTicks, placeAt, resizeNode } from './timedStructure';
 import { sumPlans, offsetAt, TRANSPOSE_LIMITS, type OffsetPlan } from "./transposition";
@@ -26,6 +27,9 @@ export type StructureCommand =
   | { kind: 'remove'; parent: string[]; ids: string[] }
   | { kind: 'ungroup'; parent: string[]; ids: string[]; selectedPassOnly?: boolean };
 export type StructureDraft = { editorTarget?: OccurrenceTarget; editIntent?: EditIntent; laneId: string; clipId: string; pass: number; basis: ClipLane; roots: StructureNode[]; history: StructureNode[][]; commands: StructureCommand[]; cursor: number; emptied: string[]; emptyHistory: string[][]; followingPassClipIds?: string[]; expanded?: {at:number;sourcePass:number;contentTicks:number;offset:number;repeatIndexBase:number} };
+export function hasStructureEdits(draft: StructureDraft | null | undefined): draft is StructureDraft {
+  return !!draft && (!!draft.cursor || !!draft.editorTarget && draft.editIntent?.scope === 'local' && !!draft.editIntent.createVariation);
+}
 const copy = <T,>(value: T): T => structuredClone(value);
 const fail = (message: string): never => { throw new ClipError('invalid', message); };
 function expand(lane: ClipLane, items: ContentItem[], clip?: Clip, path: string[] = []): StructureNode[] {
@@ -464,10 +468,11 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
       }
     }
     if (def.kind!=='pattern') def.children=visit(n.children!);
-    const changed = !original || !equalContent(def, original);
+    const localTarget = scope === 'local' && draft.editIntent?.scope === 'local' && !!draft.editorTarget && equalContent(n.originalPath, draft.editorTarget.path);
+    const changed = !original || !equalContent(def, original) || (localTarget && draft.editIntent?.createVariation);
     if (!changed) return contentReference(n, def.id);
     // The proposed local name never mutates the shared definition or the draft tree.
-    if (scope==='local' && draft.editIntent?.scope==='local' && draft.editorTarget && JSON.stringify(n.originalPath)===JSON.stringify(draft.editorTarget.path) && draft.editIntent.variationName?.trim()) def.name=draft.editIntent.variationName.trim();
+    if (localTarget && draft.editIntent?.variationName?.trim()) def.name=draft.editIntent.variationName.trim();
     if (original) shared=true;
     if (scope==='all' && original && !n.duplicate) {
       const signature=contentFingerprint(def.kind==='pattern'?def:{...def,children:def.children.map(i=>'definitionId' in i?{definitionId:i.definitionId,mode:i.mode,transpose:i.transpose,repeatIndex:i.repeatIndex}:{restTicks:i.restTicks})});
@@ -478,7 +483,15 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
     } else {
       const signature=linkedCopies ? contentFingerprint(def) : "",linkedId=linkedCopies?.get(signature);
       if(linkedId)return contentReference(n, linkedId);
-      if (original) { def.id=newClipId(); def.revision=0; }
+      if (original) {
+        def.id=newClipId(); def.revision=0;
+        if (localTarget && def.transposeProfileId) {
+          const profile = lane.transposeProfiles!.find(p => p.id === def.transposeProfileId)!;
+          const fork = { ...copy(profile), id: newClipId(), revision: 0 };
+          lane.transposeProfiles!.push(fork);
+          def.transposeProfileId = fork.id;
+        }
+      }
       linkedCopies?.set(signature,def.id);
       if (!preview && def.kind!=='pattern') def.children=def.children.map(i=>({...i,id:newClipId()}));
       if (!lane.definitions.some(d=>d.id===def.id)) lane.definitions.push(def);
@@ -544,6 +557,25 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
   const current = currentStructureDraft(model, draft);
   if (!current) throw new ClipError('conflict','The track changed. Discard this structure draft and reopen it.');
   draft = current;
+  // A loop owned by a child repeats only the tail of its clip. Keep adjacent passes
+  // on the original definitions before applying changes to the selected container.
+  if (scope === 'local' && draft.editorTarget?.loopIteration !== undefined) {
+    const basis = copy(draft.basis);
+    const selected = isolatePass(basis, basis.clips.find(c => c.id === draft.clipId)!, draft.editorTarget, timings[basis.id], newClipId);
+    const roots = copy(draft.roots);
+    for (const placement of selected.transposePlacements ?? []) {
+      if (placement.loopPlan) {
+        let nodes = roots;
+        for (const id of placement.path) {
+          const node = nodes.find(n => n.id === id);
+          if (!node) break;
+          if (id === placement.path[placement.path.length - 1]) node.loopPlan = placement.loopPlan;
+          nodes = node.children ?? [];
+        }
+      }
+    }
+    draft = { ...draft, basis, roots };
+  }
   const timed=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'||c.kind==='timed'||c.kind==='resizeRest'||('target' in c&&c.target.ticks!==undefined));
   const materialized=materialize(draft,scope); const lane=materialized.lane, shared=materialized.shared||draft.emptied.length>0; let children=materialized.children;
   if(scope==='all' && draft.emptied.length){

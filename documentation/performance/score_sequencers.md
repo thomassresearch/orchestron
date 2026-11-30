@@ -107,7 +107,7 @@ Score patterns are edited directly from their clips in the [multitrack arranger]
 3. For an empty clip, use its inline **+** / **Add content**, then **New pattern** to insert a Score pattern. Existing definitions can also be adopted as linked patterns.
 4. Double-click the nested pattern box, or focus its name and press **Enter**. The Score sequencer opens in context with the clip breadcrumb and draft controls.
 5. Hold piano keys to try pitches and double-click to collect quarter notes; then move and resize notes. The **?** opens the same multilingual help.
-6. Use **Play edit** to audition the pattern. The original loop pass opens the linked score directly. On a repetition, choose **Edit linked pattern** or **Create variation here**. The chosen scope remains visible, and Save applies it without another scope question. A local save creates a variation only when content changed. The shared arranger **Save** commits Score edits together with changes on other tracks.
+6. Use **Play edit** to audition the pattern. The original loop pass opens the linked score directly. On a repetition, choose **Edit linked pattern** or **Create variation here**. The chosen scope remains visible, and Save applies it without another scope question. You can save the variation immediately, even with identical notes. The shared arranger **Save** commits Score edits together with changes on other tracks.
 
 Pattern length and the clip window are independent. Saving musical edits keeps
 the clip boundaries; use **Fit clip to content** when the clip should match its

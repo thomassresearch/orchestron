@@ -139,7 +139,9 @@ Open **Mix → Routing**. Each card is one rack instance. Its rack number, MIDI 
 3. Stereo sockets connect both channels in their declared order. Turn on **Individual ports** to wire a single channel, cross left and right, or connect an auxiliary output to a particular inlet. **Custom routing** also exposes the **Before inserts** output and **Insert return** input.
 4. Select a cable to inspect its exact channels and processing stages. **Reconnect source** or **Reconnect destination** moves that end while retaining the send’s settings. **Remove** deletes the selected connection. For a single-channel repair, enable **Individual ports** first and select that channel’s cable.
 
-![Ambient Wavetable Cloud with a Stereo Chorus insert and a send to Stereo Delay. The selected send shows its gain, tap and stereo channel mapping.](../../screenshots/perform-routing-canvas.png)
+Choose **Auto layout** to replace manual card positions and fit the signal path on screen. Serial inserts sit below their strip in processing order. Follow the purple feed down to the first effect, across the chain and back up from the last effect. Main and Send cables use separate lanes around intervening cards.
+
+![The lead guitar feeds Tube Overdrive through two facing jacks. Separate Main and Send cables connect the guitars to Master and Reverb Effect.](../../screenshots/perform-routing-sunlit-strings.png)
 
 A dashed cable shows an automatic direct output. A patch with a direct output can reach the speakers independently on each channel. An explicit main route redirects that channel. Sends and custom routes can run alongside the main route. Select a send to adjust its gain or pre/post tap while listening.
 

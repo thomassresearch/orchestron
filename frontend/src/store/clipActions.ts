@@ -4,7 +4,7 @@ import { stageArrangement, withTrackSetup } from "./arrangementEdits";
 import { definitionRelationships, effectiveScope, uniqueVariationName, type EditScope } from "../lib/clipArranger/relationships";
 import { scopeCopy } from "../lib/clipArranger/scopeCopy";
 import { hasChangedClipDrafts, occurrenceEditIntent } from "../lib/clipArranger/draftResolution";
-import { applyStructure, beginStructure, duplicatePattern, currentStructureDraft } from '../lib/clipArranger/structure';
+import { applyStructure, hasStructureEdits, beginStructure, duplicatePattern, currentStructureDraft } from '../lib/clipArranger/structure';
 import { useAppStore } from "./useAppStore";
 import { arrangementTimings, migrateClipArrangement, sourceKeys } from "../lib/clipArranger/migration";
 import { contentLength, validateArrangement, type ClipArrangement, type Definition, type OccurrenceTarget } from "../lib/clipArranger/model";
@@ -39,7 +39,7 @@ export function openClipTransposition(target: OccurrenceTarget) {
   const existing = state.clipDrafts[key];
   // A closed, clean inspector may predate a shared edit or undo in another clip.
   // Refresh that snapshot while preserving unfinished musical/transposition work.
-  if (!existing || (!existing.transposeEdits?.length && !existing.additions?.length && existing.baseFingerprint === contentFingerprint(existing.definition))) {
+  if (!existing || (!existing.editIntent?.createVariation && !existing.transposeEdits?.length && !existing.additions?.length && existing.baseFingerprint === contentFingerprint(existing.definition))) {
     useAppStore.setState({ clipDrafts: { ...state.clipDrafts, [key]: { ...beginDraft(model,target), editIntent: existing?.editIntent } } });
   }
 }
@@ -68,16 +68,18 @@ export function openClipEditor(target: OccurrenceTarget, scope?: EditScope) {
   const clip = lane.clips.find(c => c.id === target.clipId)!;
   const loopPass = clip.mode === "loop" ? (clip.repeatIndexBase ?? 0) + target.pass : undefined;
   const relationship = definitionRelationships(lane, arrangementTimings(state.sequencer)[lane.id]).get(draft.definition.id);
-  let editIntent = scope !== undefined ? { ...draft.editIntent, scope, explicit: true }
+  let editIntent = scope !== undefined ? { ...draft.editIntent, scope, explicit: true, createVariation: scope === "local" }
     : occurrenceEditIntent(model, draft, state.clipEditingKey === key, relationship, loopPass);
   editIntent = { ...editIntent, variationName: editIntent.variationName ?? uniqueVariationName(lane, draft.definition.name, scopeCopy(state.guiLanguage).variationSuffix) };
   if (draft.definition.kind !== 'pattern') {
     const existing = useStructureDraft.getState().draft;
     const matches = existing?.laneId === target.laneId && existing.clipId === target.clipId && existing.pass === target.pass;
-    if (existing?.cursor && !matches) throw Error('Resolve the current structure before editing another container.');
+    if (hasStructureEdits(existing) && !matches) throw Error('Resolve the current structure before editing another container.');
     const structure = matches ? existing : beginStructure(model, target.laneId, target.clipId, target.pass);
-    if (scope === undefined && structure.editIntent && (loopPass === undefined || state.clipEditingKey === key || structure.cursor || hasChangedClipDrafts(model, { draft }))) editIntent = structure.editIntent;
+    if (scope === undefined && structure.editIntent && (loopPass === undefined || state.clipEditingKey === key || hasStructureEdits(structure) || hasChangedClipDrafts(model, { draft }))) editIntent = structure.editIntent;
     useStructureDraft.setState({ draft: { ...structure, editIntent, editorTarget: target } });
+    // The structure draft owns the container fork and its undo history.
+    editIntent = { ...editIntent, createVariation: false };
   }
   useAppStore.setState({ clipEditingKey: key, clipDrafts: { ...state.clipDrafts, [key]: { ...draft, editIntent } } });
 }
@@ -87,9 +89,9 @@ export function setClipEditIntent(scope: EditScope, variationName?: string, reso
   const draft = state.clipDrafts[key];
   const lane = workingArrangement(state.sequencer)?.lanes.find(l => l.id === draft.target.laneId);
   const name = variationName ?? draft.editIntent?.variationName ?? (lane ? uniqueVariationName(lane, draft.definition.name, scopeCopy(state.guiLanguage).variationSuffix) : undefined);
-  useAppStore.setState({ clipDrafts: { ...state.clipDrafts, [key]: { ...draft, editIntent: { ...draft.editIntent, scope, explicit: true, variationName: name } } } });
+  useAppStore.setState({ clipDrafts: { ...state.clipDrafts, [key]: { ...draft, editIntent: { ...draft.editIntent, scope, explicit: true, createVariation: scope === "local", variationName: name } } } });
 }
-/** A typed variation name is a real edit. Merely choosing local scope is not. */
+/** Keep the local variation name separate from the linked definition. */
 export function renameClipPattern(name: string) {
   const state = useAppStore.getState(), key = state.clipEditingKey;
   const draft = key && state.clipDrafts[key];

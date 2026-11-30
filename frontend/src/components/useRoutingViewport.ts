@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { AreaPlugin } from "rete-area-plugin";
 import { GraphZoom } from "./GraphZoom";
-import { cardWidth, type Point, type RoutingNode } from "../lib/routingCanvas";
+import type { Point, RoutingNode } from "../lib/routingCanvas";
 import { usePerformanceEditorState } from "./sequencer/PerformanceEditorState";
 
 type Transform = Point & { k: number };
@@ -19,8 +19,11 @@ export function useRoutingViewport(nodes: Map<string, RoutingNode>, positions: R
     if (!viewport || !host.current?.clientWidth) return;
     const { nodes, positions } = geometry.current;
     const bounds = [...nodes.values()].map(n => ({ ...n, ...positions[n.id] }));
-    const left = Math.min(...bounds.map(n => n.x)) - 94, top = Math.min(...bounds.map(n => n.y)) - 12;
-    const right = Math.max(...bounds.map(n => n.x + cardWidth)) + 94, bottom = Math.max(...bounds.map(n => n.y + n.height)) + 64;
+    const wires = viewport.area.content.holder.querySelector<SVGSVGElement>(".rc-wires")?.getBBox?.();
+    const left = Math.min(wires?.x ?? Infinity, ...bounds.map(n => n.x)) - 24;
+    const top = Math.min(wires?.y ?? Infinity, ...bounds.map(n => n.y)) - 24;
+    const right = Math.max(wires ? wires.x + wires.width : -Infinity, ...bounds.map(n => n.x + n.width)) + 24;
+    const bottom = Math.max(wires ? wires.y + wires.height : -Infinity, ...bounds.map(n => n.y + n.height)) + 24;
     const scale = Math.max(initialFit ? .7 : .001, Math.min(1.15, (host.current.clientWidth - 50) / (right - left), (host.current.clientHeight - 50) / (bottom - top)));
     void viewport.area.zoom(scale).then(() => {
       if (view.current !== viewport || !host.current) return;
@@ -58,7 +61,7 @@ export function useRoutingViewport(nodes: Map<string, RoutingNode>, positions: R
     const viewport = view.current;
     if (!viewport || !host.current) return;
     const p = positions[n.id] ?? n, k = Math.max(.8, viewport.area.transform.k);
-    const x = (host.current.clientWidth - cardWidth * k) / 2 - p.x * k;
+    const x = (host.current.clientWidth - n.width * k) / 2 - p.x * k;
     const y = (host.current.clientHeight - n.height * k) / 2 - p.y * k;
     void viewport.area.zoom(k).then(() => { if (view.current === viewport) void viewport.area.translate(x, y); });
   }

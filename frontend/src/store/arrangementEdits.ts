@@ -1,5 +1,5 @@
 import { contentFingerprint, equalContent } from "../lib/clipArranger/comparison";
-import { currentStructureDraft } from "../lib/clipArranger/structure";
+import { hasStructureEdits, currentStructureDraft } from "../lib/clipArranger/structure";
 import { useAppStore } from "./useAppStore";
 import type { AppStore } from "./appStoreTypes";
 import { sameArrangement, useArrangementEdits, workingArrangement, workingSequencer, type EditFrame } from "../lib/clipArranger/editSession";
@@ -9,7 +9,7 @@ import { beginDraft, emptyClipHistory, recordClipEdit, replayClipEdit, saveDraft
 import { reviewStructureDraft, useStructureDraft } from "../lib/clipArranger/structureStore";
 import type { StructureDraft } from "../lib/clipArranger/structure";
 import { hasChangedClipDrafts } from "../lib/clipArranger/draftResolution";
-import { remapMusicalTarget } from "../lib/clipArranger/structuralDraftResolution";
+import { remapMusicalTarget, targetsOtherVariationPass } from "../lib/clipArranger/structuralDraftResolution";
 import { draftKey } from "../lib/clipArranger/editorAdapter";
 import { saveTransposeEdits, transposeFingerprint } from "../lib/clipArranger/transposeEdits";
 import { definitionRelationships, effectiveScope } from "../lib/clipArranger/relationships";
@@ -39,15 +39,18 @@ export function observeMusicalEdit(state: AppStore, previous: AppStore) {
   const model = workingArrangement(state.sequencer);
   for (const [key, draft] of Object.entries(state.clipDrafts)) {
     const old = previous.clipDrafts[key];
+    if (!old && draft.definition.kind === "pattern" && draft.editIntent?.createVariation && !draft.provisionalDuplicate) {
+      record(frame(previous)); return;
+    }
     if (!old || old === draft || draft.provisionalDuplicate || old.target !== draft.target) continue;
-    if ((draft.definition !== old.definition || draft.transposeEdits !== old.transposeEdits || draft.editIntent !== old.editIntent || draft.additions !== old.additions)
+    if ((draft.definition !== old.definition || draft.transposeEdits !== old.transposeEdits || !equalContent(draft.editIntent, old.editIntent) || draft.additions !== old.additions)
       && (hasChangedClipDrafts(model, { draft }) || hasChangedClipDrafts(model, { draft: old }))) {
       record(frame(previous)); return;
     }
   }
 }
 export function observeStructuralEdit(next: StructureDraft | null, old: StructureDraft | null) {
-  if (!restoring && next?.cursor && (next.roots !== old?.roots || next.editIntent !== old?.editIntent)) record(frame(useAppStore.getState(), old));
+  if (!restoring && next && (hasStructureEdits(next) || hasStructureEdits(old)) && (next.roots !== old?.roots || !equalContent(next.editIntent, old?.editIntent))) record(frame(useAppStore.getState(), old));
 }
 function atomic(action: () => void) {
   const previous = restoring;
@@ -87,15 +90,24 @@ export function resolveArrangement(current: EditFrame, state = useAppStore.getSt
   const targets = new Map(Object.entries(current.drafts).map(([key, draft]) => [key, draft.target]));
   const structure = current.structure;
   const review = reviewStructureDraft(model, structure, timings);
-  if (structure?.cursor) {
+  if (hasStructureEdits(structure)) {
     if (!review.result) throw Error(review.error || "Choose the structural editing scope.");
     model = review.result.model;
+    const isolatedIteration = structure.editIntent?.scope === "local" ? structure.editorTarget?.loopIteration : undefined;
     for (const [key, target] of targets) {
+      if (targetsOtherVariationPass(structure, target)) {
+        targets.set(key, remapMusicalTarget(current.model, model, target, timings));
+        continue;
+      }
       const mapped = review.result.occurrences.find(item => draftKey({ target: item.from }) === key)?.to;
       if (mapped) targets.set(key, mapped);
       else if (target.clipId === structure.clipId && target.pass === structure.pass && review.result.previewPaths.length) {
         const path = review.result.previewPaths.find(p => JSON.stringify(p.before) === JSON.stringify(target.path))?.after;
-        if (path) targets.set(key, { ...target, path, pass: model.lanes.find(l => l.id === target.laneId)?.clips.find(c => c.id === target.clipId)?.mode === "once" ? 0 : target.pass });
+        if (path) {
+          const clip = model.lanes.find(l => l.id === target.laneId)?.clips.find(c => c.id === target.clipId);
+          targets.set(key, { ...target, path, pass: clip?.mode === "once" ? 0 : target.pass,
+            ...(target.loopIteration !== undefined && isolatedIteration !== undefined && {loopIteration: 0}) });
+        }
       }
     }
   }
@@ -140,7 +152,7 @@ function cleanEditors(current: EditFrame, model: ClipArrangement, targets: Map<s
     const target = targets.get(key) ?? old.target;
     try {
       const next = beginDraft(model, target), newKey = draftKey(next);
-      next.editIntent = next.definition.id !== old.definition.id ? { scope: "all", explicit: true } : old.editIntent && { ...old.editIntent, variationNameEdited: false };
+      next.editIntent = next.definition.id !== old.definition.id ? { scope: "all", explicit: true } : old.editIntent && { ...old.editIntent, variationNameEdited: false, createVariation: false };
       drafts[newKey] = next;
       if (current.editor === key) editor = newKey;
     } catch { /* Deleted content has no editor. */ }
@@ -235,7 +247,7 @@ export function arrangementHistoryStep(redo: boolean) {
 export function arrangementPlayback(sequencer: SequencerState, drafts: EditFrame["drafts"], audition: DefinitionDraft | null, structure: StructureDraft | null) {
   const state = useAppStore.getState(), working = workingSequencer(sequencer), model = working.clipArrangement;
   let song = working;
-  if (model && (structure?.cursor || hasChangedClipDrafts(model, drafts))) {
+  if (model && (hasStructureEdits(structure) || hasChangedClipDrafts(model, drafts))) {
     try {
       const resolved = resolveArrangement({ model, structure, drafts, editor: null }, { ...state, sequencer: working });
       song = { ...working, clipArrangement: resolved.model };
@@ -256,7 +268,7 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
   const frames = [frame(state), ...session.past, ...session.future];
   for (const id of affected) {
     if (frames.some(f => f.model.lanes.findIndex(l => l.id === id) !== basis.lanes.findIndex(l => l.id === id) ||
-      f.structure?.cursor && f.structure.laneId === id ||
+      hasStructureEdits(f.structure) && f.structure.laneId === id ||
       Object.values(f.drafts).some(d => d.target.laneId === id && hasChangedClipDrafts(f.model, { d })) ||
       !equalContent(f.model.lanes.find(l => l.id === id), basis.lanes.find(l => l.id === id)))) {
       const track = Object.values(sourceKeys).flatMap(k => state.sequencer[k].map(t => ({ id: t.id, name: t.name }))).find(t => t.id === id);

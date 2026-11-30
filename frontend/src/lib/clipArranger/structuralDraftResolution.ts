@@ -1,10 +1,18 @@
 import { equalContent } from "./comparison";
-import { contentLength, type ClipArrangement, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from './model';
+import { contentLength, occurrenceLoop, type ClipArrangement, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from './model';
 import { beginDraft, definitionAt } from './operations';
 import { draftKey } from './editorAdapter';
 import { hasChangedClipDrafts } from './draftResolution';
 import { transposeFingerprint } from './transposeEdits';
 import { applyStructure, beginStructure, stepStructure, structureChildren, type StructureCommand, type StructureDraft, type StructureNode } from './structure';
+
+/** An editor on another repeat still belongs to the linked part of the split window. */
+export function targetsOtherVariationPass(draft: StructureDraft, target: OccurrenceTarget) {
+  const editor = draft.editorTarget;
+  if (!editor || draft.editIntent?.scope !== 'local' || target.clipId !== editor.clipId) return false;
+  return editor.loopIteration !== undefined ? (target.loopIteration ?? 0) !== editor.loopIteration
+    : !draft.cursor && draft.editIntent.createVariation && target.pass !== editor.pass;
+}
 
 /** Musical saves preserve sibling order, but local forks/splits can change occurrence IDs. */
 export function remapMusicalTarget(before: ClipArrangement, after: ClipArrangement, target: OccurrenceTarget, timings: LaneTiming): OccurrenceTarget {
@@ -12,9 +20,13 @@ export function remapMusicalTarget(before: ClipArrangement, after: ClipArrangeme
   const newLane = after.lanes.find(l => l.id === target.laneId)!;
   const oldClip = oldLane.clips.find(c => c.id === target.clipId)!;
   const duration = contentLength(oldLane, oldClip.children, timings[oldLane.id]);
-  const anchor = oldClip.mode === 'once' ? oldClip.start : Math.max(oldClip.start, oldClip.start - oldClip.offset + target.pass * duration);
+  const scoped = occurrenceLoop(oldLane, oldClip, timings[oldLane.id]);
+  const iteration = target.loopIteration ?? 0;
+  const sourceStart = scoped && iteration > 0 ? scoped.start + iteration * (duration - scoped.start) : target.pass * duration;
+  const anchor = Math.max(oldClip.start, oldClip.start - oldClip.offset + sourceStart);
   let clip = newLane.clips.find(c => c.id === target.clipId);
-  const split = oldClip.mode === 'loop' && clip?.mode === 'once';
+  const split = oldClip.mode === 'loop' && clip?.mode === 'once' ||
+    !!scoped && !!clip && (clip.start !== oldClip.start || clip.length < oldClip.length || clip.offset !== oldClip.offset);
   if (split) clip = newLane.clips.find(c => c.start <= anchor && c.start + c.length > anchor);
   if (!clip) throw Error('The edited occurrence no longer exists.');
   const pass = clip.mode === 'once' ? 0 : split
@@ -29,7 +41,8 @@ export function remapMusicalTarget(before: ClipArrangement, after: ClipArrangeme
     newItems = newDef.kind === 'pattern' ? [] : newDef.children;
     return newItem.id;
   });
-  return { ...target, clipId: clip.id, pass, path };
+  return { ...target, clipId: clip.id, pass, path,
+    ...(split && scoped && clip.id === oldClip.id && target.loopIteration !== undefined && {loopIteration: 0}) };
 }
 
 export function remapStructureCommand(command: StructureCommand, before: StructureNode[], after: StructureNode[]): StructureCommand {
