@@ -1,3 +1,4 @@
+import { confirmDelete } from "../lib/confirmDelete";
 import { useRackSelection } from "./sequencer/useRackSelection";
 import { EditorDetails, EditorScope, RetainedScroll, usePerformanceEditorState } from "./sequencer/PerformanceEditorState";
 import { RoutingCanvas } from "./RoutingCanvas";
@@ -142,6 +143,7 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
     return [...result.values()];
   }, [graph, byId, mixer.sends]);
   const removeRoutes = (routes: AudioRoute[]) => {
+    if (!routes.length || !confirmDelete(t("remove"), routingName(routes[0].sourceId) + " → " + routingName(routes[0].targetId) + " (" + routes.length + ")")) return;
     const ids = new Set(routes.map((r) => r.id));
     applyGraph({ ...graph, routes: graph.routes.filter((r) => !ids.has(r.id)) });
   };
@@ -204,14 +206,21 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
       setError(null);
     } catch { setError(t("insertChannels")); }
   };
-  const throughMaster = async (id: string) => {
-    try {
-      const masterId = useAppStore.getState().ensureMaster();
-      const current = useAppStore.getState(); const ports = mainPorts(byId.get(id), "output");
-      const inputs = mainPorts(masterEndpoint, "input");
-      if (ports.length !== 2 || inputs.length !== 2 || id === masterId) throw new Error(t("mapping"));
-      applyGraph({ ...current.audioGraph, routes: [...current.audioGraph.routes.filter((r) => !(r.sourceId === id && r.kind === "main")), ...ports.map((sourcePort, i) => newRoute({ sourceId: id, sourcePort, targetId: masterId, targetPort: inputs[i], kind: "main", sourceStage: "strip", targetStage: "input" }))] });
-    } catch (e) { setError(String(e)); }
+  const throughMaster = (id: string) => {
+    const current = useAppStore.getState();
+    if (current.activeSessionState === "running") return;
+    const graph = current.audioGraph;
+    if (graph.masterId && graph.masterId !== MASTER) { setError(t("repairMaster")); return; }
+    const outputs = mainPorts(byId.get(id), "output");
+    const inputs = mainPorts(masterEndpoint, "input");
+    if (id === MASTER || outputs.length !== 2 || inputs.length !== 2) { setError(t("mapping")); return; }
+    const retained = graph.routes.filter(route => route.sourceId !== id || route.kind !== "main");
+    if (retained.length + outputs.length > 1024) { setError(t("routeLimit")); return; }
+    const mainRoutes = outputs.map((sourcePort, i) => newRoute({
+      sourceId: id, sourcePort, sourceStage: "strip", targetId: MASTER, targetPort: inputs[i], targetStage: "input", kind: "main"
+    }));
+    applyGraph({ ...graph, masterId: MASTER, routes: [...retained, ...mainRoutes] });
+    setError(null);
   };
   const insertRows = (owner: string, ancestors: string[] = []): ReactNode => {
     if (ancestors.includes(owner)) return null;
@@ -224,7 +233,7 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
         <div className="flex items-center gap-1">
           <button className="min-w-0 flex-1 truncate text-left" title={name(processorId)} onClick={() => open(processorId)}>{name(processorId)}</button>
           <button disabled={running || !chain || !i} className={button} onClick={() => chain && moveInsert(owner, chain, i, i - 1)}>↑</button>
-          <button disabled={running} className={button} onClick={() => useAppStore.getState().removeSequencerInstrument(processorId)}>×</button>
+          <button disabled={running} className={button} onClick={() => { if (confirmDelete(t("removeInsert"), name(processorId))) useAppStore.getState().removeSequencerInstrument(processorId); }}>×</button>
         </div>
         {patch?.always_on && <div className="mt-1 flex flex-wrap items-center justify-between gap-1">
           <InsertBypass id={processorId} name={name(processorId)} patch={patch} language={language} showStatus />
@@ -258,7 +267,7 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
       {groups.filter((rs) => rs[0].sourceId === id && rs[0].kind === "send").map((routes) => <div key={routes[0].id} data-feedback-routes={affected(routes) ? routes.filter(r => feedbackRoutes.has(r.id)).map(r => r.id).join(" ") : undefined} className={`mt-2 border-t pt-2 ${affected(routes) ? "border-rose-500 bg-rose-950/30" : "border-slate-700"}`}>{affected(routes) && feedbackBadge}<span className="text-xs">{t("send")} → {name(routes[0].targetId)}</span><Gain language={language} value={mixer.sends[routes[0].id]?.gainDb ?? null} max={6} label={t("gain")} onChange={(gainDb) => setSend(routes.map((r) => r.id), { gainDb })} onFinal={flush} /><select className={`${field} mt-1 w-full`} value={mixer.sends[routes[0].id]?.tap ?? "post"} onChange={(e) => { setSend(routes.map((r) => r.id), { tap: e.target.value as "pre" | "post" }); flush(); }}><option value="pre">{t("pre")}</option><option value="post">{t("post")}</option></select></div>)}
       <EditorDetails owner={owner} field="additional" className="mt-2 text-[10px]" summary={<>{t("additional")}</>}>{() => <>{patch?.audio_interface?.groups.filter((g) => g.direction === "output").map((g) => <div key={g.id}>{g.name}: {g.ports.join(" / ")}</div>)}<div>{outputPorts(patch).join(" / ")}</div></>}</EditorDetails>
       {!master && <button className={`${button} mt-2`} onClick={() => { select(id); open(id); }}>{t("edit")}</button>}
-      {!master && <button disabled={running} className={`${button} mt-1`} onClick={() => void throughMaster(id)}>{t("routeMaster")}</button>}
+      {!master && <button disabled={running} className={`${button} mt-1`} onClick={() => throughMaster(id)}>{t("routeMaster")}</button>}
     </>;
     const stripProps = {
       "data-mixer-strip": id, "data-selected": ids.includes(id) || undefined,
@@ -317,7 +326,7 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
           ...Object.entries(mixer.strips).filter(([, strip]) => strip.mute || strip.gainDb === null).map(([id]) => ({ code: "silent", severity: "warning" as const, instanceId: id, message: t("silent") }))]}
         diagnosticText={diagnosticText} nodeActions={id => <>
           {byId.get(id) && <>{id !== MASTER && <><button onClick={() => open(id)}>{t("edit")}</button>
-            <button disabled={running} onClick={() => void throughMaster(id)}>{t("routeMaster")}</button></>}
+            <button disabled={running} onClick={() => throughMaster(id)}>{t("routeMaster")}</button></>}
             {graph.insertOwners[id] && <InsertBypass id={id} name={name(id)} patch={byId.get(id)} language={language} showStatus />}
           </>}
           {localDiagnostics.some(d => d.code === "invalid_insert_owner" && d.instanceId === id) && <button disabled={running} onClick={() => {

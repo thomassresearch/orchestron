@@ -558,3 +558,26 @@ it('adds a four-beat clip, adopts a linked pattern, opens its editor and saves a
  expect(committed.definitions).toEqual(old.definitions);
  expect(useAppStore.getState().sequencer.clipHistory?.entries).toHaveLength(1);
 });
+
+it("keeps Stop edit available to retry the same audition after a rejected stop", async () => {
+  const lane = useAppStore.getState().sequencer.clipArrangement!.lanes[0], clip = lane.clips[0];
+  const supergroup = lane.definitions.find(d => d.kind === "supergroup")!;
+  const group = lane.definitions.find(d => d.kind === "group")!;
+  if (supergroup.kind === "pattern" || group.kind === "pattern") throw Error("Expected containers");
+  openClipEditor({ laneId: lane.id, clipId: clip.id, pass: 0,
+    path: [clip.children[0].id, supergroup.children[0].id, group.children[0].id] }, "all");
+  const audition = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Release failed")).mockResolvedValue(undefined);
+  render(<PerformanceAuditionContext.Provider value={audition}><ClipPerformance language="english" renderEditor={() => null} /></PerformanceAuditionContext.Provider>);
+  const click = async (name: string) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
+  await click("Play edit");
+  const draft = useAppStore.getState().clipAuditionDraft;
+  expect(draft).toBeTruthy();
+  await click("Stop edit");
+  expect(screen.getByRole("alert").textContent).toContain("Release failed");
+  expect(useAppStore.getState().clipAuditionDraft).toBe(draft);
+  await click("Stop edit");
+  const gestureId = audition.mock.calls[0][1].gestureId;
+  expect(audition.mock.calls.slice(1)).toEqual(Array(2).fill([lane.id, { action: "workspace_end", gestureId }]));
+  expect(useAppStore.getState().clipAuditionDraft).toBeNull();
+  expect(screen.getByRole("button", { name: "Play edit" })).toBeTruthy();
+});

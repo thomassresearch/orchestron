@@ -1,6 +1,7 @@
 import { captureClips } from "../../lib/clipArranger/clipboard";
 import { setClipClipboard } from "../../store/clipClipboard";
 import { useAppStore } from "../../store/useAppStore";
+import { confirmDelete } from "../../lib/confirmDelete";
 import { arrangementForCopy, flushArrangementEditors } from "../../store/arrangementEdits";
 import { useState } from "react";
 import type { ClipArrangement, LaneTiming } from "../../lib/clipArranger/model";
@@ -30,7 +31,7 @@ export function SectionTools({ model, timings, selectedLane, language, onChange 
         setClipClipboard(captureClips(working, useAppStore.getState().sequencer, copyClipRange(working, lanes, start * 20160, length * 20160)), { section: true });
       })}>{c.copySection}</button>
       <button disabled={!lanes.length} className={clipButtonClass("add")} onClick={() => prepare(working => editTime(working, lanes, start * 20160, length * 20160, "insert", timings), c.insertTime)}>{c.insertTime}</button>
-      <button disabled={!lanes.length} className={clipButtonClass("remove")} onClick={() => prepare(working => editTime(working, lanes, start * 20160, length * 20160, "close", timings), c.closeTime)}>{c.closeTime}</button>
+      <button disabled={!lanes.length} className={clipButtonClass("remove")} onClick={() => { if (confirmDelete(c.closeTime, start + "–" + (start + length) + " " + c.beats)) prepare(working => editTime(working, lanes, start * 20160, length * 20160, "close", timings), c.closeTime); }}>{c.closeTime}</button>
     </div>
     {error && <p role="alert" className="text-rose-300">{error}</p>}
   </details>;

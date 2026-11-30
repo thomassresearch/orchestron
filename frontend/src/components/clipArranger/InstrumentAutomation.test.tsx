@@ -120,3 +120,28 @@ it("keeps an edited curve visible on the collapsed controller lane until Cancel 
   expect(useAppStore.getState().sequencerEditRevision).toBeGreaterThan(revision);
   expect(useAppStore.getState().sequencer.clipArrangement).toBe(seq.clipArrangement);
 });
+
+it("edits the second automation repetition inline and previews its local curve on the compact track", () => {
+  const seq = structuredClone(useAppStore.getState().sequencer), model = seq.clipArrangement!;
+  const lane = model.lanes[1], clip = lane.clips[0], item = clip.children[0];
+  if (!("definitionId" in item)) throw Error("Expected an automation placement");
+  model.version = 6;
+  item.mode = "loop";
+  clip.mode = "once";
+  clip.length *= 2;
+  model.end = Math.max(model.end, clip.start + clip.length);
+  useAppStore.setState({ sequencer: seq });
+  openClipEditor({ laneId: lane.id, clipId: clip.id, path: [item.id], pass: 0, loopIteration: 1 }, "local");
+  const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const track = view.container.querySelector<HTMLElement>(`[data-clip-lane="${lane.id}"]`)!;
+  const repeat = () => track.querySelector('[data-occurrence-repeat="1"]')!;
+  const editor = repeat().querySelector("svg:has(circle)")!;
+  expect(editor).toBeTruthy();
+  expect(track.querySelectorAll("svg:has(circle)")).toHaveLength(1);
+  fireEvent.pointerDown(editor.querySelector("rect")!, { button: 0, clientX: 480, clientY: 12 });
+  expect(screen.getByText("Curve points: 3/10")).toBeTruthy();
+  fireEvent.click(within(track).getByRole("button", { name: /^▾ / }));
+  const paths = track.querySelectorAll("[data-clip-content] svg[role=img] path");
+  expect(paths).toHaveLength(2);
+  expect(paths[0].getAttribute("d")).not.toBe(paths[1].getAttribute("d"));
+});

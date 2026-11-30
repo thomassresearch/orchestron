@@ -566,3 +566,15 @@ it("connects custom before-insert and strip-return sockets without changing inse
     ["custom", "raw", "strip", "left", "left"], ["custom", "raw", "strip", "right", "right"],
   ]);
 });
+
+it.each([true, false])("limits Route through Master to the selected strip (compatible: %s)", compatible => {
+  const patch = compatible ? source : { ...source, id: "mono", audio_interface: undefined, has_direct_output: false, audio_outlet_names: ["out"] };
+  useAppStore.setState({ patches: compatible ? [source] : [source, patch],
+    sequencerInstruments: [bindings[0], { ...bindings[0], id: "selected", patchId: patch.id, midiChannel: 2 }] });
+  const { action } = routingFixture();
+  action('[data-routing-node="selected"] .rc-title');
+  fireEvent.click(screen.getByRole("button", { name: "Route through Master" }));
+  expect(useAppStore.getState().audioGraph.routes.map(r => [r.sourceId, r.targetId, r.targetPort]))
+    .toEqual(compatible ? [["selected", "$master", "left"], ["selected", "$master", "right"]] : []);
+  if (!compatible) expect(screen.getByRole("alert")).toBeTruthy();
+});

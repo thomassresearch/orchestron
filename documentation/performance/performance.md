@@ -36,7 +36,7 @@ Each checkpoint keeps the song, rack, mix, instrument definitions and referenced
 
 Click the trash button beside **Load** to delete a checkpoint. For a version with descendants, **Delete and keep branches** moves its immediate children to its parent. If you remove a top-level version, each child becomes a top-level version. **Delete with all descendants** permanently removes the selected version and every version below it. The confirmation shows how many descendants are affected. Your working arrangement stays available even if you delete every checkpoint.
 
-![Choosing whether to keep both branches of Original take](../../screenshots/perform-delete-version.png)
+![Version deletion dialog offering Cancel, Delete and keep branches, and Delete with all descendants for Original take](../../screenshots/perform-delete-version.png)
 
 ## Chapter Contents
 

@@ -1,116 +1,54 @@
 # Development checks
 
-Run the complete local quality gate with:
+Run these commands from the repository root. The [Makefile](Makefile) defines the
+targets and the [frontend scripts](frontend/package.json) define the browser checks.
 
-```bash
-make check
-```
+| Change or check | Command |
+| --- | --- |
+| Full local code gate | `make check` runs backend lint, backend tests and frontend checks. |
+| Backend lint | `make backend-check` |
+| Backend tests | `make backend-test` |
+| Frontend lint, Vitest, TypeScript and production build | `make frontend-check` |
+| Frontend tests or build alone | `make frontend-test` or `make frontend-build` |
+| Manual structure, links and documentation hook tests | `make docs-check` |
+| Markdown edits | Check relative links and fragments in the edited files and run `git diff --check`. |
 
-The gate runs the backend Ruff correctness checks and tests, followed by the
-frontend ESLint checks, Vitest suite, TypeScript compilation, and production
-Vite build. The individual targets are:
+For instrument or example changes also verify the raw drumkit template and run the
+frontend and Docker build checks in the [agent guide](AGENTS.md#working-rules).
 
-```bash
-make backend-check
-make backend-test
-make frontend-check
-make frontend-test
-make frontend-build
-```
+## Playback CI and benchmarks
 
-Runtime performance baselines can be refreshed with:
+The [playback workflow](.github/workflows/backend-playback.yml) runs the Python and
+Cython sequencer implementations on Linux and macOS. It checks the native Csound 6
+binding before testing. The [CI test runner](backend/tools/run_playback_tests.py)
+runs each backend test module in a fresh process because native Csound state can
+survive engine cleanup. Trance Gate stress cases run in separate processes as well.
+Failed or crashed processes fail the suite.
 
-```bash
-make benchmark-runtime
-```
+| Measurement | Command |
+| --- | --- |
+| Browser render, pad boundaries and sparse Score sequencing | `make benchmark-runtime` |
+| Cold, cached and one-pad preparation using the TB303 fixture | `uv run --extra dev python -m backend.tools.benchmark_sequencer_preparation` |
+| Native playback comparison and fingerprints | `make benchmark-playback` |
+| Native single-sample control-period render loop | `make benchmark-render-loop` |
 
-## Refactoring baseline
+Compare timing on the same machine with the same engine, fixtures and settings.
+Run benchmarks separately from builds and tests. The August 2026 same-machine
+refactor measurements below are historical context. They were diagnostic runs.
 
-Baseline recorded on 2026-08-03 before the architecture refactor:
+| Refactor point | Median render/audio ratio, 128 tracks | Median simultaneous pad boundary, 128 tracks |
+| --- | ---: | ---: |
+| Before refactoring | 0.010 | 0.485 ms |
+| After caching sync-master IDs | 0.010 | 0.451 ms |
+| After UI and session-service extraction | 0.009 | 0.435 ms |
+| After store and runtime-service extraction | 0.009 | 0.441 ms |
 
-- Backend tests: 259 passing.
-- Frontend tests: 5 passing in one test file.
-- Browser-clock median render/audio ratios for 16, 64, and 128 tracks:
-  `0.002`, `0.005`, and `0.010`.
-- Simultaneous pad-boundary medians for 16, 64, and 128 tracks:
-  `0.066 ms`, `0.240 ms`, and `0.485 ms`.
-- Highest observed 128-track boundary sample: `0.590 ms`.
-
-Performance benchmarks are initially diagnostic rather than hard CI gates.
-Machine-to-machine variance should be measured before selecting thresholds.
-
-After the first refactoring tranche on the same machine:
-
-- Backend tests: 265 passing.
-- Frontend tests: 14 passing across three test files.
-- Browser-clock median render/audio ratios for 16, 64, and 128 tracks:
-  `0.002`, `0.006`, and `0.010` (effectively unchanged).
-- Simultaneous pad-boundary medians for 16, 64, and 128 tracks:
-  `0.058 ms`, `0.219 ms`, and `0.451 ms`.
-- Highest observed 128-track boundary sample: `0.482 ms`.
-
-The boundary improvement comes from compiling the set of sync-master track IDs
-once when the sequencer configuration is built. The live boundary loop no
-longer rescans every track for synchronization when no sync relationships are
-configured. Treat the measured 7–12% median improvement as indicative until it
-has been repeated across machines.
-
-After the second refactoring tranche on the same machine:
-
-- Backend tests: 269 passing.
-- Frontend tests: 17 passing across four test files.
-- `App.tsx` decreased from 3,128 to 2,728 lines after its localized copy catalog
-  was extracted.
-- `SequencerPage.tsx` decreased from 6,970 to 4,738 lines after localized copy,
-  controller controls, curve editing, piano-roll rendering, and related pure
-  helpers were extracted.
-- `SessionService` decreased from 2,036 to 1,949 lines after browser-clock lease
-  state and validation policies were extracted.
-- Browser-clock median render/audio ratios for 16, 64, and 128 tracks:
-  `0.002`, `0.005`, and `0.009`.
-- Simultaneous pad-boundary medians for 16, 64, and 128 tracks:
-  `0.057 ms`, `0.215 ms`, and `0.435 ms`.
-- Highest observed 128-track boundary sample: `0.450 ms`.
-
-This tranche is primarily structural. The benchmark results remain within the
-expected run-to-run range while the production frontend bundle remains
-effectively unchanged.
-
-After the third refactoring tranche on the same machine:
-
-- Backend tests: 284 passing.
-- Frontend tests: 22 passing across six test files.
-- `useAppStore.ts` decreased from 7,439 to 1,067 lines. Persisted-state/model
-  helpers and the sequencer, performance-control, and transport action groups
-  now live in focused store modules behind the unchanged Zustand hook.
-- `App.tsx` decreased from 2,728 to 2,442 lines after pure application
-  orchestration helpers were extracted.
-- `SequencerPage.tsx` decreased from 4,738 to 3,457 lines after the pad-loop
-  editor and page contracts were extracted.
-- `SessionService` decreased from 1,949 to 1,603 lines. Admission control,
-  connection ownership, Host MIDI bridge state/decoding, browser-clock
-  calculations, and performance runtime construction now live behind focused
-  coordinators while `SessionService` remains the locking and side-effect
-  facade.
-- `backend/tests/test_api.py` decreased from 9,333 to 6,202 lines after session
-  lifecycle and sequencer API coverage moved to dedicated test modules with
-  shared API test support.
-- Browser-clock median render/audio ratios for 16, 64, and 128 tracks:
-  `0.002`, `0.005`, and `0.009`.
-- Simultaneous pad-boundary medians for 16, 64, and 128 tracks:
-  `0.062 ms`, `0.220 ms`, and `0.441 ms`.
-- Highest observed 128-track boundary sample: `0.574 ms`.
-
-This tranche changes module ownership without changing REST, WebSocket,
-persisted-state, or UI contracts. Runtime measurements and production bundle
-sizes remain in the range recorded before the structural split.
+See [compiled playback](BACKEND.md#compiled-sequencer-playback) for implementation
+selection, build modes and parity checks.
 
 ## Refactoring rules
 
-- Preserve REST, WebSocket, persisted-state, and export contracts unless a
-  dedicated behavior-change task explicitly updates them.
-- Keep structural moves separate from algorithm changes.
-- Add characterization tests before splitting a high-connectivity module.
-- Do not combine mass formatting or dependency upgrades with a refactor.
-- Keep user-visible labels synchronized across English, German, French, and
-  Spanish.
+- Preserve REST, WebSocket, persisted-state and export contracts across structural moves.
+- Separate moves from algorithm changes, mass formatting and dependency upgrades.
+- Add characterization tests before splitting a module with many callers.
+- Keep user-visible labels synchronized across English, German, French and Spanish.

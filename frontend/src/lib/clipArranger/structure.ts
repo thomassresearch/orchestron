@@ -4,7 +4,7 @@ import type { EditIntent } from "./relationships";
 import { nodeTicks, placeAt, resizeNode } from './timedStructure';
 import { sumPlans, offsetAt, TRANSPOSE_LIMITS, type OffsetPlan } from "./transposition";
 import { remapPlacementChildren } from "./transposeEdits";
-import { CLIP_LIMITS, ClipError, resolveContent, contentLength, definitionMap, newClipId, validateArrangement, type ClipArrangement, type Clip, type ClipLane, type ContentItem, type Definition, type LaneTiming, type OccurrenceTarget, type PatternDefinition } from './model';
+import { CLIP_LIMITS, ClipError, occurrenceLoopOwner, resolveContent, contentLength, definitionMap, newClipId, validateArrangement, type ClipArrangement, type Clip, type ClipLane, type ContentItem, type Definition, type LaneTiming, type OccurrenceTarget, type PatternDefinition } from './model';
 
 /** Nodes represent occurrences, including repeated uses of the same definition. */
 export type StructureNode = { id: string; duplicate?: boolean; mode?: Clip["mode"]; repeatIndex?: number; originalPass?: number; definition?: Definition; restTicks?: number; children?: StructureNode[]; transpose?: OffsetPlan; placement?: OffsetPlan; loopPlan?: OffsetPlan; originalPath?: string[]; variationOf?: string };
@@ -46,10 +46,17 @@ function expand(lane: ClipLane, items: ContentItem[], clip?: Clip, path: string[
     };
   });
 }
-export function beginStructure(model: ClipArrangement, laneId: string, clipId: string, pass: number): StructureDraft {
+export function sameStructureOccurrence(draft: StructureDraft, target: Pick<OccurrenceTarget, 'laneId' | 'clipId' | 'pass' | 'loopIteration'>) {
+  return draft.laneId === target.laneId && draft.clipId === target.clipId && draft.pass === target.pass
+    && draft.editorTarget?.loopIteration === target.loopIteration;
+}
+
+export function beginStructure(model: ClipArrangement, laneId: string, clipId: string, pass: number, loopIteration?: number): StructureDraft {
   const lane = model.lanes.find(l => l.id === laneId)!, clip = lane.clips.find(c => c.id === clipId)!;
   const roots = expand(lane, clip.children, clip);
-  return { laneId, clipId, pass, basis: copy(lane), roots, history: [copy(roots)], commands: [], cursor: 0, emptied: [], emptyHistory: [[]] };
+  const owner = loopIteration !== undefined ? occurrenceLoopOwner(lane, clip) : undefined;
+  const editorTarget = owner && { laneId, clipId, pass, path: owner.path, loopIteration };
+  return { laneId, clipId, pass, editorTarget, basis: copy(lane), roots, history: [copy(roots)], commands: [], cursor: 0, emptied: [], emptyHistory: [[]] };
 }
 /** Rebase onto current lane data only when the draft still owns the same clip content
  * and definitions. Include adopted content and Undo/Redo snapshots in its dependencies. */

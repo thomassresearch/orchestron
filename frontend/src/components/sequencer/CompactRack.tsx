@@ -1,3 +1,4 @@
+import { confirmDelete } from "../../lib/confirmDelete";
 import { useState } from "react";
 import { arrangeCopy } from "../clipArranger/arrangeCopy";
 import { ArrangerContextMenu, type ArrangerMenuTarget } from "./ArrangerContextMenu";
@@ -43,6 +44,8 @@ export function CompactRack({ language, onNavigate, onOpenControls }: {
       setWarning(`${labels.usedBy}: ${users.join(", ")}`);
       return;
     }
+    const instrument = state.sequencerInstruments.find(item => item.id === id);
+    if (!instrument || !confirmDelete(labels.removeInstrument, byId.get(instrument.patchId)?.name ?? id)) return;
     state.removeSequencerInstrument(id);
     setWarning("");
   };

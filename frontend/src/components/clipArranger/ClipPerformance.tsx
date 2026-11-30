@@ -83,14 +83,23 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
   const auditionRef = useRef(audition); auditionRef.current = audition;
   const statuses = useAppStore(s => s.performanceAuditions);
   const songPosition = useAppStore(s => s.sequencerRuntime.arrangerTransportSubunit);
-  const active = useRef<{ id: string; gesture: string; key: string; last: DefinitionDraft } | null>(null);
+  const active = useRef<{ id: string; gesture: string; key: string; last: DefinitionDraft; stopping?: Promise<void> } | null>(null);
   const [auditioning, setAuditioning] = useState(false);
   const stopEdit = async () => {
-    const previous = active.current; active.current = null; setAuditioning(false);
+    const previous = active.current;
     if (!previous) return;
+    if (previous.stopping) return previous.stopping;
     const owned = useAppStore.getState().clipAuditionDraft;
-    await audition?.(previous.id, { action: "workspace_end", gestureId: previous.gesture });
-    if (!active.current && owned && useAppStore.getState().clipAuditionDraft === owned) useAppStore.setState({ clipAuditionDraft: null });
+    previous.stopping = (async () => {
+      await audition?.(previous.id, { action: "workspace_end", gestureId: previous.gesture });
+      if (active.current !== previous) return;
+      active.current = null;
+      setAuditioning(false);
+      setError(null);
+      if (useAppStore.getState().clipAuditionDraft === owned) useAppStore.setState({ clipAuditionDraft: null });
+    })();
+    try { await previous.stopping; }
+    finally { delete previous.stopping; }
   };
   useEffect(() => {
     if (active.current && (shell || active.current.last.provisionalDuplicate) && active.current.key !== key) void stopEdit().catch(e => setError(String(e)));
@@ -106,7 +115,11 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
     const previous = active.current;
     if (!previous) return;
     active.current = null;
-    void auditionRef.current?.(previous.id, { action: "workspace_end", gestureId: previous.gesture });
+    const release = () => auditionRef.current?.(previous.id, { action: "workspace_end", gestureId: previous.gesture });
+    // Share a pending stop. If it failed during unmount, release once more on behalf of the departing editor.
+    void (previous.stopping ? previous.stopping.catch(release) : release())?.catch(() => {
+      // The runtime controller reports the failure after this editor unmounts.
+    });
     useAppStore.setState({ clipAuditionDraft: null });
   }, []);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +131,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
     if (equalContent(previous.definition, editing.definition)) return;
     const snapshot = { ...editing, transposeEdits: previous.transposeEdits };
     const timer = setTimeout(() => {
-      if (active.current !== current) return;
+      if (active.current !== current || current.stopping) return;
       current.last = snapshot;
       useAppStore.setState({ clipAuditionDraft: snapshot });
       void audition?.(current.id, { action: "workspace_start", gestureId: current.gesture, clipDraft: snapshot }).catch(e => setError(String(e)));
@@ -221,7 +234,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
       {active.current && <span role="status" className="text-cyan-200">{statuses[active.current.id]?.workspace_queued ? c.auditionQueued : c.auditioning}</span>}
       <span className="text-amber-200">{(impact.get(lane.id)?.clips.has(draft.target.clipId) || (separatePattern ? dirty : hasStructureEdits(structure.draft))) ? c.unsaved : c.saved}</span>
       <button className={clipButtonClass(active.current ? "edit" : "add")} disabled={!active.current && (!scope || (draft.definition.kind!=="pattern"&&!container))} onClick={() => { void (async () => {
-        if (active.current) { await stopEdit(); return; }
+        if (active.current) { await stopEdit().catch(e => setError(String(e))); return; }
         const gesture = crypto.randomUUID();
         let played=draft;
         if(draft.definition.kind!=="pattern"&&structure.draft){
@@ -248,7 +261,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
     </>;
     const surface = !scope ? null : <>
       {draft.definition.kind === "pattern" ? <ClipEditorTargetContext.Provider key={shell ? key : undefined} value={shell ? key : null}><ClipEditingContext.Provider value>{renderEditor(draft.definition.source, lane.id, clipEditorPlaybackView(playback, draft, auditionDraft, songEdits))}</ClipEditingContext.Provider></ClipEditorTargetContext.Provider>
-        : container?.children ? <ContentEditor showName={scope!=='local'} lane={lane} nodes={container.children} path={draft.target.path} name={container.definition!.name} level={draft.definition.kind} sequencer={sequencer} language={language} onCommand={command=>structure.run(command,{laneId:lane.id,clipId:draft.target.clipId,pass:draft.target.pass,parent:draft.target.path})}/> : <p>{t.containerRemoved}</p>}
+        : container?.children ? <ContentEditor showName={scope!=='local'} lane={lane} nodes={container.children} path={draft.target.path} name={container.definition!.name} level={draft.definition.kind} sequencer={sequencer} language={language} onCommand={command=>structure.run(command,{laneId:lane.id,clipId:draft.target.clipId,pass:draft.target.pass,loopIteration:draft.target.loopIteration,parent:draft.target.path})}/> : <p>{t.containerRemoved}</p>}
     </>;
     if (!shell) return <section className="mt-2 rounded-xl border border-cyan-800 bg-slate-950/80 p-3" aria-label={c.path}>
       <header className="mb-3 flex flex-wrap items-center gap-2 text-xs"><span className="mr-auto text-cyan-100">{breadcrumb}</span>{actions}</header>

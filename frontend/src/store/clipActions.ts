@@ -4,7 +4,7 @@ import { stageArrangement, withTrackSetup } from "./arrangementEdits";
 import { definitionRelationships, effectiveScope, uniqueVariationName, type EditScope } from "../lib/clipArranger/relationships";
 import { scopeCopy } from "../lib/clipArranger/scopeCopy";
 import { hasChangedClipDrafts, occurrenceEditIntent } from "../lib/clipArranger/draftResolution";
-import { applyStructure, hasStructureEdits, beginStructure, duplicatePattern, currentStructureDraft } from '../lib/clipArranger/structure';
+import { applyStructure, hasStructureEdits, sameStructureOccurrence, beginStructure, duplicatePattern, currentStructureDraft } from '../lib/clipArranger/structure';
 import { useAppStore } from "./useAppStore";
 import { arrangementTimings, migrateClipArrangement, sourceKeys } from "../lib/clipArranger/migration";
 import { contentLength, validateArrangement, type ClipArrangement, type Definition, type OccurrenceTarget } from "../lib/clipArranger/model";
@@ -73,7 +73,7 @@ export function openClipEditor(target: OccurrenceTarget, scope?: EditScope) {
   editIntent = { ...editIntent, variationName: editIntent.variationName ?? uniqueVariationName(lane, draft.definition.name, scopeCopy(state.guiLanguage).variationSuffix) };
   if (draft.definition.kind !== 'pattern') {
     const existing = useStructureDraft.getState().draft;
-    const matches = existing?.laneId === target.laneId && existing.clipId === target.clipId && existing.pass === target.pass;
+    const matches = existing && sameStructureOccurrence(existing, target);
     if (hasStructureEdits(existing) && !matches) throw Error('Resolve the current structure before editing another container.');
     const structure = matches ? existing : beginStructure(model, target.laneId, target.clipId, target.pass);
     if (scope === undefined && structure.editIntent && (loopPass === undefined || state.clipEditingKey === key || hasStructureEdits(structure) || hasChangedClipDrafts(model, { draft }))) editIntent = structure.editIntent;

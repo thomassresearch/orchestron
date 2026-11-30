@@ -172,3 +172,32 @@ it.each(['once', 'loop'] as const)('preserves preceding whole passes when a late
   expect(resolveClip(saved.lanes[0], ending, 24*Q, 32*Q).map(s => s.definition?.id))
     .toEqual(mode === 'loop' ? ['variation','variation'] : []);
 });
+
+it.each([0, 1])('deletes only ending occurrence %i and restores it with committed Undo', async iteration => {
+  useAppStore.setState(useAppStore.getInitialState(), true);
+  useStructureDraft.setState({ draft: null });
+  const state = defaultSequencerState();
+  state.scoreTracks = structuredClone(fixture.sequencer.scoreTracks) as typeof state.scoreTracks;
+  const original = structuredClone(fixture.sequencer.clipArrangement) as ClipArrangement;
+  const target = { laneId: 'bass', clipId: 'ending', path: ['variation-use'], pass: 0 };
+  state.clipArrangement = setOccurrenceMode(original, target, 'loop', {}).model;
+  useAppStore.setState({ sequencer: state });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  render(<ClipPerformance language="english" renderEditor={() => null} />);
+  fireEvent.click(screen.getByRole('button', { name: '▸ Bass' }));
+  fireEvent.scroll(document.querySelector('[data-arranger-viewport]')!, { target: { scrollLeft: 1200 } });
+  const ending = document.querySelector('[data-window-part="ending"]')!;
+  const title = '[title="pattern: Bassline variation"]';
+  const repetitions = ending.querySelectorAll(title);
+  expect(repetitions).toHaveLength(2);
+  fireEvent.keyDown(repetitions[iteration], { key: 'Delete' });
+  expect(ending.querySelectorAll(title)).toHaveLength(1);
+  expect(Boolean(ending.querySelector(`[data-occurrence-repeat="1"] ${title}`))).toBe(iteration === 0);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+  const lane = useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+  const endingNotes = lane.clips.flatMap(c => resolveClip(lane, c, 48 * Q, 64 * Q))
+    .filter(event => event.definition).map(event => [event.start / Q, event.definition!.id]);
+  expect(endingNotes).toEqual([[48, 'original'], [iteration === 0 ? 60 : 56, 'variation']]);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(useAppStore.getState().sequencer.clipArrangement).toEqual(state.clipArrangement);
+});

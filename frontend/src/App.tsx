@@ -1435,13 +1435,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
       return;
     }
 
-    if (plan.itemLabels.length > 1) {
-      setDeleteSelectionDialog(plan);
-      return;
-    }
-
-    applyDeleteSelectionPlan(plan);
-  }, [appCopy, applyDeleteSelectionPlan, currentPatch.graph, opcodes, selectedCount, selection, guiLanguage]);
+    setDeleteSelectionDialog(plan);
+  }, [appCopy, currentPatch.graph, opcodes, selectedCount, selection, guiLanguage]);
 
   const design = instrumentDesignCopy(guiLanguage);
   const patchActions = PATCH_TOOLBAR_COPY[guiLanguage];

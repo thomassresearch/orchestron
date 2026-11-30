@@ -1,3 +1,4 @@
+import { confirmDelete } from "../lib/confirmDelete";
 import { useRef, type ChangeEvent, type JSX } from "react";
 
 import type { GenAudioAssetRef } from "../lib/genNodeConfig";
@@ -52,7 +53,7 @@ export function AssetUploadCard({
         {asset ? (
           <button
             type="button"
-            onClick={onClearAsset}
+            onClick={() => { if (confirmDelete(clearLabel, asset.original_name)) onClearAsset(); }}
             className="rounded-md border border-rose-500/50 bg-rose-950/30 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-900/30"
           >
             {clearLabel}

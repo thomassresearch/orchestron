@@ -12,7 +12,7 @@ Drag a clip header to move its window and its edges to trim it. Hold the right t
 
 Right-click a clip header, pick an **Clip colour** and choose **Apply colour**. The clip background takes a light tint. Patterns and groups keep their own colours. Click the clip header to select the whole window. Right-click anywhere inside it for **Duplicate clip** or **Delete clip**. Duplicate uses the next gap that fits on the same track. Click a pattern or group to select its contents. Right-click within a selected range to keep the range.
 
-Drag from empty track space to draw a rectangle across tracks. Drag a selected header to move all selected clips on their tracks, or drag an outer edge to resize them by the same amount. Delete or Backspace removes the selection and leaves gaps. Undo reverses the whole gesture.
+Drag from empty track space to draw a rectangle across tracks. Drag a selected header to move all selected clips on their tracks, or drag an outer edge to resize them by the same amount. Press Delete or Backspace and confirm to remove the selected clips and leave gaps. Undo reverses the whole gesture.
 
 Shift-click another clip header on the same track, then right-click a selected header and choose **Merge clips**. Gaps become rests. For one clip, choose **Split clip…**, drag the scissors or press Left/Right, then choose **Cut** or **Cancel**. Each confirmed edit supports Undo.
 
@@ -55,7 +55,7 @@ Den Clip-Kopf ziehen, um sein Fenster zu verschieben; die Ränder ziehen, um es 
 
 Wähle per Rechtsklick auf den Clip-Kopf eine **Clip-Farbe** und dann **Farbe anwenden**. Der Clip-Hintergrund wird leicht getönt. Pattern und Gruppen behalten ihre Farben. Klicke auf den Clip-Kopf, um das ganze Fenster auszuwählen. Ein Rechtsklick im Fenster öffnet **Clip duplizieren** und **Clip löschen**. Die Kopie kommt in die nächste passende Lücke derselben Spur. Klicke auf ein Pattern oder eine Gruppe, um den Inhalt auszuwählen. Ein Rechtsklick im markierten Bereich behält die Auswahl bei.
 
-Ziehe von einer freien Stelle im Spurbereich ein Rechteck über mehrere Spuren. Ziehe einen ausgewählten Clip-Kopf, um alle ausgewählten Clips auf ihren Spuren zu verschieben. Ziehe einen Außenrand, um alle um denselben Betrag zu verlängern oder zu kürzen. Entf oder Rückschritt löscht die Auswahl und lässt Lücken. Rückgängig nimmt den gesamten Schritt zurück.
+Ziehe von einer freien Stelle im Spurbereich ein Rechteck über mehrere Spuren. Ziehe einen ausgewählten Clip-Kopf, um alle ausgewählten Clips auf ihren Spuren zu verschieben. Ziehe einen Außenrand, um alle um denselben Betrag zu verlängern oder zu kürzen. Entf oder Rückschritt löscht die Auswahl nach Bestätigung und lässt Lücken. Rückgängig nimmt den gesamten Schritt zurück.
 
 Klicke mit Umschalt auf einen weiteren Clip-Kopf derselben Spur. Wähle per Rechtsklick **Clips zusammenführen**. Lücken werden zu Pausen. Wähle für einen einzelnen Clip **Clip teilen…**, ziehe die Schere oder verwende die Pfeiltasten und wähle **Teilen** oder **Abbrechen**. Jeder bestätigte Schritt lässt sich rückgängig machen.
 
@@ -98,7 +98,7 @@ Glissez l’en-tête d’un clip pour déplacer sa fenêtre et ses bords pour la
 
 Faites un clic droit sur l’en-tête du clip, choisissez une **Couleur du clip**, puis **Appliquer**. Le fond du clip prend une teinte légère. Les motifs et les groupes conservent leurs couleurs. Cliquez sur l’en-tête du clip pour sélectionner toute la fenêtre. Un clic droit dans celle-ci propose **Dupliquer le clip** et **Supprimer le clip**. La copie occupe le prochain espace libre assez grand sur la piste. Cliquez sur un motif ou un groupe pour sélectionner son contenu. Un clic droit dans une plage sélectionnée conserve cette plage.
 
-Depuis un espace vide, tracez un rectangle sur plusieurs pistes. Faites glisser un en-tête sélectionné pour déplacer tous les clips sélectionnés sur leurs pistes, ou un bord extérieur pour ajuster leur durée de la même valeur. Suppr ou Retour arrière efface la sélection et laisse des silences. Annuler rétablit tous les clips en une fois.
+Depuis un espace vide, tracez un rectangle sur plusieurs pistes. Faites glisser un en-tête sélectionné pour déplacer tous les clips sélectionnés sur leurs pistes, ou un bord extérieur pour ajuster leur durée de la même valeur. Suppr ou Retour arrière efface la sélection après confirmation et laisse des silences. Annuler rétablit tous les clips en une fois.
 
 Avec Maj, cliquez sur un autre en-tête de la même piste. Faites un clic droit sur la sélection et choisissez **Fusionner les clips**. Les intervalles deviennent des silences. Pour un clip, choisissez **Scinder le clip…**, déplacez les ciseaux à la souris ou avec les flèches, puis choisissez **Couper** ou **Annuler**. Chaque modification confirmée peut être annulée.
 
@@ -141,7 +141,7 @@ Arrastra la cabecera de un clip para mover su ventana y sus bordes para recortar
 
 Haz clic derecho en la cabecera, elige un **Color del clip** y pulsa **Aplicar color**. El fondo del clip toma un tono suave. Los patrones y grupos conservan sus colores. Haz clic en la cabecera del clip para seleccionar toda la ventana. Un clic derecho dentro de ella ofrece **Duplicar clip** y **Eliminar clip**. La copia ocupa el siguiente hueco suficiente en la misma pista. Haz clic en un patrón o grupo para seleccionar su contenido. Un clic derecho dentro de un rango seleccionado conserva el rango.
 
-Arrastra desde un espacio vacío para trazar un rectángulo sobre varias pistas. Arrastra una cabecera seleccionada para mover todos los clips seleccionados en sus pistas, o un borde exterior para ajustar sus duraciones por igual. Supr o Retroceso elimina la selección y deja huecos. Deshacer revierte toda la operación.
+Arrastra desde un espacio vacío para trazar un rectángulo sobre varias pistas. Arrastra una cabecera seleccionada para mover todos los clips seleccionados en sus pistas, o un borde exterior para ajustar sus duraciones por igual. Supr o Retroceso elimina la selección tras confirmarla y deja huecos. Deshacer revierte toda la operación.
 
 Con Mayús, haz clic en otra cabecera de la misma pista. Haz clic derecho en la selección y elige **Fusionar clips**. Los huecos se convierten en silencios. Para un clip, elige **Dividir clip…**, mueve las tijeras con el ratón o las flechas y elige **Cortar** o **Cancelar**. Puedes deshacer cada edición confirmada.
 

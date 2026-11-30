@@ -36,6 +36,10 @@ function chunkName(id: string): string | undefined {
     return "drumkit-template";
   }
 
+  if (/\/src\/components\/sequencer\/[^/]+Copy\.ts$/.test(id)) {
+    return "sequencer-translations";
+  }
+
   if (matchesAnyPattern(id, DOCS_SHARED_PATTERNS)) {
     return "docs-shared";
   }

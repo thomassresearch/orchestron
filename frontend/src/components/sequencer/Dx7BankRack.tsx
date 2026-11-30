@@ -1,3 +1,4 @@
+import { confirmDelete } from "../../lib/confirmDelete";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronRight, Search, Trash2, Upload } from "lucide-react";
 import factory from "../../../../backend/app/data/dx7-presets.json";
@@ -166,6 +167,7 @@ export function Dx7BankRack({binding, language, running, definitions, patchRevis
   }
 
   function remove() {
+    if (!banks[slot] || !confirmDelete(t.remove, banks[slot].name)) return;
     const next = {...banks};
     delete next[slot];
     const state = useAppStore.getState();

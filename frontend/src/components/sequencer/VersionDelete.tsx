@@ -1,3 +1,4 @@
+import { WorkspaceDialog } from "./WorkspaceDialog";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { GuiLanguage, PerformanceVersion } from "../../types";
@@ -51,13 +52,14 @@ export function VersionDelete({ version, language, disabled, byParent, refresh }
   }
   return <>
     <button type="button" aria-label={remove + " · " + version.label} title={remove} disabled={disabled || pending} onClick={preview}><Trash2 size={14} /></button>
-    {confirm && <div className="version-delete-confirm" role="group" aria-label={remove}>
-      <strong>{remove} «{version.label}»?</strong>
-      {confirm.length > 0 && <span>{descendants} · {confirm.length}</span>}
-      <button type="button" disabled={pending} onClick={() => setConfirm(null)}>{cancel}</button>
-      <button type="button" disabled={disabled || pending} onClick={() => void apply("reroot")}>{confirm.length ? keep : remove}</button>
-      {confirm.length > 0 && <button type="button" disabled={disabled || pending} onClick={() => void apply("subtree")}>{prune}</button>}
-    </div>}
+    {confirm && <WorkspaceDialog title={remove + " · " + version.label} onClose={() => { if (!pending) setConfirm(null); }}>
+      <div className="version-delete-confirm">
+        {confirm.length > 0 && <span>{descendants} · {confirm.length}</span>}
+        <button type="button" disabled={pending} onClick={() => setConfirm(null)}>{cancel}</button>
+        <button type="button" disabled={disabled || pending} onClick={() => void apply("reroot")}>{confirm.length ? keep : remove}</button>
+        {confirm.length > 0 && <button type="button" disabled={disabled || pending} onClick={() => void apply("subtree")}>{prune}</button>}
+      </div>
+    </WorkspaceDialog>}
     {error && <span role="alert" className="version-name-error">{error}</span>}
   </>;
 }

@@ -1,3 +1,4 @@
+import { confirmDelete } from "../../lib/confirmDelete";
 import { equalContent as equal } from "../../lib/clipArranger/comparison";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
 import { flushArrangementEditors } from "../../store/arrangementEdits";
@@ -17,7 +18,7 @@ import { newStructurePattern } from "./ContentEditor";
 import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { reviewStructureDraft, useStructureDraft } from '../../lib/clipArranger/structureStore';
 import type { GuiLanguage, SequencerState } from '../../types';
-import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, hasStructureEdits, applyStructure, duplicatePattern, structureDefinitionChanges, isExpandedStructure, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
+import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, hasStructureEdits, applyStructure, duplicatePattern, structureDefinitionChanges, isExpandedStructure, sameStructureOccurrence, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
 import type { ClipArrangement, LaneTiming, OccurrenceTarget } from '../../lib/clipArranger/model';
 import { ClipError, contentLength } from '../../lib/clipArranger/model';
 import { useAppStore } from '../../store/useAppStore';
@@ -92,8 +93,8 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  };
  const target=(f:StructureFocus)=>{
   const draft=useStructureDraft.getState().draft;
-  if(draft && (draft.laneId!==f.laneId||draft.clipId!==f.clipId||draft.pass!==f.pass)) throw Error('Save or discard the current structure first.');
-  return draft??beginStructure(workingArrangement(useAppStore.getState().sequencer)!,f.laneId,f.clipId,f.pass);
+  if(draft && !sameStructureOccurrence(draft, f)) throw Error('Save or discard the current structure first.');
+  return draft??beginStructure(workingArrangement(useAppStore.getState().sequencer)!,f.laneId,f.clipId,f.pass,f.loopIteration);
  };
  const dirtyKeys=(keys:string[])=>{
   const state=useAppStore.getState();
@@ -129,18 +130,22 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    else guardEdit(requested, target => guardPattern(target, scope, proceed));
  };
  const run=(command:StructureCommand,f=focus)=>{
+  if(command.kind === 'remove' && !confirmDelete(t.remove, command.ids.length)) return;
+  applyCommand(command,f);
+ };
+ const applyCommand=(command:StructureCommand,f=focus)=>{
   if(!f)return;setMenu(null);
   try {
    const base=target(f),state=useAppStore.getState();
    const conflicting=dirtyKeys(Object.keys(state.clipDrafts).filter(key=>state.clipDrafts[key].target.laneId===f.laneId));
    if(conflicting.length){
     resolveMusical(conflicting[0],(before,after)=>{
-     if(before===after){run(command,f);return;}
+     if(before===after){applyCommand(command,f);return;}
      if(command.kind==='duplicate'&&before.lanes.find(l=>l.id===f.laneId)?.clips.find(c=>c.id===f.clipId)?.mode==='loop'&&after.lanes.find(l=>l.id===f.laneId)?.clips.find(c=>c.id===f.clipId)?.mode!=='loop'){setSelection(null);setError(t.selectionChanged);return;}
      const next=useStructureDraft.getState().draft??rebaseStructure(base,after,timings);
      useStructureDraft.setState({draft:next});
      const mapped=remapStructureCommand({kind:'rest',target:{path:f.parent,index:0},ticks:1},base.roots,next.roots);
-     if(mapped.kind==='rest')run(remapStructureCommand(command,base.roots,next.roots),{...f,laneId:next.laneId,clipId:next.clipId,pass:next.pass,parent:mapped.target.path});
+     if(mapped.kind==='rest')applyCommand(remapStructureCommand(command,base.roots,next.roots),{...f,laneId:next.laneId,clipId:next.clipId,pass:next.pass,parent:mapped.target.path});
     });return;
    }
    let next=applyStructure(base,command,timings,workingArrangement(state.sequencer)!);
@@ -187,7 +192,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    setSelectionRevision(current.revision);setFocus(f);setSelection({parent:f.parent,ids,anchor,anchorPass,tip:{pass:f.pass,id}});onSelected?.();setError(null);
   }catch(e){setError(String(e));}};
   const current=useStructureDraft.getState().draft;
-  if(current&&(current.laneId!==f.laneId||current.clipId!==f.clipId||current.pass!==f.pass))guard(action);else action();
+  if(current&&!sameStructureOccurrence(current, f))guard(action);else action();
  };
  const extendSelection=(f:StructureFocus,id:string,direction:number)=>{
   const current=draft?structurePreview(model,draft,timings):model;
@@ -202,7 +207,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   const next=nodes[index];if(!next)return;
   const nextFocus={...f,pass};select(nextFocus,next.id,true);return {focus:nextFocus,id:next.id};
  };
- const add=(f:StructureFocus,index:number,ticks?:number)=>{const action=()=>{setFocus(f);setPicker({path:f.parent,index,ticks});setQuery('');};if(draft&&(draft.laneId!==f.laneId||draft.clipId!==f.clipId||draft.pass!==f.pass))guard(action);else action();};
+ const add=(f:StructureFocus,index:number,ticks?:number)=>{const action=()=>{setFocus(f);setPicker({path:f.parent,index,ticks});setQuery('');};if(draft&&!sameStructureOccurrence(draft, f))guard(action);else action();};
  const cancelDrag=()=>{resizing.current=null;setResizeFeedback(null);setPreviewDraft(null);drag.current=null;suppressClick.current=false;setDrop(null);setGhost(null);setMenu(null);if(scrollFrame.current!==null)cancelAnimationFrame(scrollFrame.current);scrollFrame.current=null;};
  useEffect(()=>()=>{if(scrollFrame.current!==null)cancelAnimationFrame(scrollFrame.current);},[]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')cancelDrag();};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);

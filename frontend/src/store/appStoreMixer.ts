@@ -70,7 +70,7 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
     setMixerSend: (ids, update) => {
       const state = get();
       const sends = { ...state.mixer.sends };
-      for (const id of ids) sends[id] = { ...(sends[id] ?? { gainDb: 0, tap: "post" }), ...update };
+      for (const id of ids) sends[id] = { ...(sends[id] ?? { gainDb: null, tap: "post" }), ...update };
       set({ mixer: { ...state.mixer, sends } });
       schedule();
     },

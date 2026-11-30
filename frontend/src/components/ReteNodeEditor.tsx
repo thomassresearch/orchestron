@@ -1,3 +1,4 @@
+import { confirmDelete } from "../lib/confirmDelete";
 import { Dx7VoiceEditor } from "./Dx7VoiceEditor";
 import { dx7Copy } from "../lib/dx7Copy";
 import { inputFormulasByNode, nodeInputPresentation } from "../lib/graphInputPresentation";
@@ -1972,7 +1973,7 @@ export function ReteNodeEditor({
                   <div className="mt-2">
                     <button
                       type="button"
-                      onClick={deleteFormulaSelection}
+                      onClick={() => { if (confirmDelete(copy.deleteSelection)) deleteFormulaSelection(); }}
                       className="rounded-md border border-rose-500/60 bg-rose-950/40 px-3 py-1 text-xs font-semibold uppercase tracking-[0.12em] text-rose-200 transition hover:bg-rose-900/40"
                     >
                       {copy.deleteSelection}

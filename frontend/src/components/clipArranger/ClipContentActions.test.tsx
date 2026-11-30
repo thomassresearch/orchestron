@@ -43,7 +43,12 @@ it("deletes the focused occurrence after moving focus away from the selected cli
   fireEvent.click(document.querySelector("[data-clip-header]")!);
   const second = patterns()[1];
   second.focus();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   fireEvent.keyDown(second, { key: "Delete" });
+  expect(useStructureDraft.getState().draft).toBeNull();
+  fireEvent.keyDown(second, { key: "Delete" });
+  expect(confirm).toHaveBeenCalledTimes(2);
+  confirm.mockRestore();
   await save();
   expect(lane().clips).toHaveLength(1);
   expect(lane().clips[0].children.filter(item => "definitionId" in item).map(item => item.definitionId))

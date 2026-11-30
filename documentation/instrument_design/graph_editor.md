@@ -98,10 +98,7 @@ The graph editor overlay includes a trash/delete button (top-right of the graph 
 - Disabled when nothing is selected
 - Enabled when at least one node or connection is selected
 
-Deletion flow:
-
-- If one item is selected, deletion can happen directly.
-- If multiple items are selected, Orchestron opens a confirmation dialog listing all affected items (nodes and connections) before deletion.
+Choose **Delete** to review the affected nodes and connections, even for a single item. Confirm to remove them, or cancel to keep the graph as it is.
 
 <p align="center">
   <img src="../../screenshots/instrument_graph_delete_selection_dialog.png" alt="Delete selection confirmation dialog" width="760" style="max-width: 100%; height: auto;" />

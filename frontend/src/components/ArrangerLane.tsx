@@ -1,3 +1,4 @@
+import { confirmDelete } from "../lib/confirmDelete";
 import { PerformanceDeviceName } from "./sequencer/PerformanceDeviceName";
 import { sourceKeys } from "../lib/clipArranger/migration";
 import { ArrangeTrackRouting } from "./sequencer/ArrangeTrackRouting";
@@ -75,6 +76,7 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
   const cancelDrag = () => { drag.current = null; setPreview(null); endArrangementDrag(); };
   const closeMenu = () => setMenu(null);
   const attempt = (action: ArrangerActionCode, edit: () => PadLoopPatternState, nextSelection: number[] = [], copyPad?: { from: number; to: number }) => {
+    if ((action === "remove" || action === "closeGap") && !confirmDelete(c[action], lane.title)) return false;
     try { commit(edit(), action, copyPad); setError(""); setSelection(nextSelection); closeMenu(); return true; }
     catch (cause) { setError(cause instanceof Error && cause.message === "Occupied destination." ? c.collision : c.blocked); return false; }
   };
@@ -265,6 +267,7 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
           <button role="menuitem" className={menuButton} disabled={!lane.pattern.definitionColors?.[definitionColorKey(menu.item!)]} onClick={() => attempt("color", () => setDefinitionColor(lane.pattern, menu.item!), indexes)}>{c.resetColor}</button></>}
         {menu.palette && menuRef && <>
           <button role="menuitem" className={menuButton} disabled={deletionUses(menuRef).length > 0} onClick={() => {
+            if (!confirmDelete(c.removeDefinition, menuRef.id)) return;
             let nextDrafts = workspaceDrafts;
             if (attempt("deleteDefinition", () => { const result = deleteWorkspaceDefinition(lane.pattern, workspaceDrafts, menuRef); nextDrafts = result.drafts; return result.pattern; })) {
               setWorkspaceDrafts(nextDrafts);

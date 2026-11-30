@@ -1,3 +1,4 @@
+import { confirmDelete } from "../../lib/confirmDelete";
 import { PatternSettings } from "./PatternEditor";
 import { ClipEditingContext, useSinglePatternEditor } from "../clipArranger/context";
 import { transportStartButtonClass, transportStopButtonClass } from "./transportButtonStyles";
@@ -69,7 +70,7 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
     <PatternSettings>
     <header className="flex flex-wrap items-center gap-2">{name}<span role="status" className="rounded-full border border-cyan-900 px-2 py-1 text-xs text-cyan-100">{hasTarget ? c[state] : c.missing}</span>
       <button hidden={singlePattern} type="button" className={devicePlaying ? transportStopButtonClass : transportStartButtonClass} onClick={() => onEnabled(!devicePlaying)}>{devicePlaying ? ui.stop : ui.start}</button>
-      <button hidden={singlePattern} className={`${button} ml-auto text-rose-200`} disabled={!canRemove} onClick={onRemove}>{ui.remove}</button>{help}</header>
+      <button hidden={singlePattern} className={`${button} ml-auto text-rose-200`} disabled={!canRemove} onClick={() => { if (confirmDelete(ui.remove, arp.name)) onRemove(); }}>{ui.remove}</button>{help}</header>
     <div className="grid gap-3 xl:grid-cols-[minmax(320px,420px)_minmax(0,1fr)]">
     <div className="min-w-0 space-y-2">
     <div className="grid gap-2 sm:grid-cols-2">
@@ -126,7 +127,7 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
         return <div key={i} className={`relative flex h-32 min-w-0 flex-col rounded border-2 border-slate-700 ${stepIndex === i ? "outline outline-2 outline-offset-1 outline-cyan-200" : ""} ${playingPad === editingPad && arp.enabled && runtime?.state === "playing" && arp.stepIndex === i ? "bg-cyan-900/70" : "bg-slate-900"}`}>
         {borderBackground ? <span aria-hidden="true" className="pointer-events-none absolute -inset-0.5 rounded-[inherit] p-0.5" style={{ background: borderBackground, mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)", maskComposite: "exclude" }} /> : null}
         <button className="flex min-h-0 min-w-0 flex-1 flex-col justify-between rounded-sm p-1 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white" aria-label={`${c.step} ${i + 1}: ${c[s.kind]}`} aria-describedby={description ? `${previewId}-${i}` : undefined} title={description} aria-pressed={stepIndex === i} onClick={() => setSelection(i)} onDoubleClick={() => updatePad({ steps: pad.steps.map((entry, j) => j === i ? { ...entry, kind: entry.kind === "rest" ? "next" : "rest" } : entry) })}
-          onKeyDown={e => { const kinds: Record<string, ArpeggiatorStep["kind"]> = { " ": s.kind === "rest" ? "next" : "rest", Delete: "rest", Backspace: "rest", t: "tie", c: "chord", n: "next" }; if (e.key in kinds) { e.preventDefault(); setSelection(i); updatePad({ steps: pad.steps.map((entry, j) => j === i ? { ...entry, kind: kinds[e.key] } : entry) }); } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const next = (i + (e.key === "ArrowRight" ? 1 : -1) + pad.steps.length) % pad.steps.length; setSelection(next); gridRef.current?.querySelectorAll("button")[next]?.focus(); } }}>
+          onKeyDown={e => { const kinds: Record<string, ArpeggiatorStep["kind"]> = { " ": s.kind === "rest" ? "next" : "rest", Delete: "rest", Backspace: "rest", t: "tie", c: "chord", n: "next" }; if (e.key in kinds) { e.preventDefault(); if (["Delete", "Backspace"].includes(e.key) && !confirmDelete(ui.remove, c.step + " " + (i + 1))) return; setSelection(i); updatePad({ steps: pad.steps.map((entry, j) => j === i ? { ...entry, kind: kinds[e.key] } : entry) }); } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const next = (i + (e.key === "ArrowRight" ? 1 : -1) + pad.steps.length) % pad.steps.length; setSelection(next); gridRef.current?.querySelectorAll("button")[next]?.focus(); } }}>
           <span className="text-slate-400">{i + 1}</span><span>{s.kind === "next" ? "↑" : s.kind === "position" ? s.notePosition : s.kind === "rest" ? "·" : s.kind === "tie" ? "—" : "≡"}</span>
           <span className="w-full truncate text-center text-[18px] leading-6 text-cyan-200">{noteLabels}</span></button>
         {description ? <span id={`${previewId}-${i}`} className="sr-only">{description}</span> : null}
