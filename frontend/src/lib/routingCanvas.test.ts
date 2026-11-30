@@ -60,3 +60,49 @@ it("gives overlapping Main and Send detours distinct, selectable runs, including
   expect(runs[2] - runs[1]).toBeGreaterThanOrEqual(16);
   expect(model.nodes.get("keys")).toMatchObject(layout.keys);
 });
+
+it.each([false, true])("keeps preview, saved positions and signal order in sync as a chain turns corners (individual ports %s)", exact => {
+  const graph = wireInsertChain(emptyAudioGraph(), bindings, patches, "keys", ["delay", "filter", "nested"]);
+  const layout = {
+    keys: {x: 480, y: 60}, delay: {x: 20, y: 60},
+    filter: {x: 20, y: 390}, nested: {x: 480, y: 390}
+  };
+  const automatic = routingCanvas(bindings, patches, graph, {}, exact, false);
+  const preview = automatic.withPositions(layout);
+  const saved = routingCanvas(bindings, patches, graph, {}, exact, false, layout);
+  const expected = {
+    keys: ["left", "right"], delay: ["bottom", "top"],
+    filter: ["right", "left"], nested: ["top", "bottom"]
+  };
+  for (const model of [preview, saved]) {
+    const insert = model.cables.filter(c => c.routes[0].kind === "insert");
+    expect(insert.flatMap(c => c.routes)).toEqual(graph.routes);
+    const paths = routingCablePaths(model.cables, model.nodes, {});
+    for (const c of insert) {
+      expect([c.source.edge, c.target.edge]).toEqual(expected[c.source.node as keyof typeof expected]);
+      const node = model.nodes.get(c.source.node)!;
+      expect(node).toMatchObject(layout[c.source.node as keyof typeof layout]);
+      const socket = socketPoint(node, c.source);
+      expect(paths.get(c.key)).toMatch(new RegExp('^M ' + socket.x + ' ' + socket.y + ' '));
+    }
+  }
+  expect(automatic.cables.find(c => c.source.stage === "raw")!.source.edge).toBe("bottom");
+});
+
+it.each([["left", -350], ["right", 350]] as const)("keeps a side-by-side feed and return in matching order on the %s", (edge, x) => {
+  const graph = wireInsertChain(emptyAudioGraph(), bindings, patches, "keys", ["delay"]);
+  const model = routingCanvas(bindings, patches, graph, {}, true, false, {keys: {x: 0, y: 0}, delay: {x, y: 0}});
+  const source = model.nodes.get("keys")!, effect = model.nodes.get("delay")!;
+  const levels = model.cables.filter(c => c.routes[0].kind === "insert").map(c => {
+    const feed = c.source.node === source.id;
+    const ownerJack = feed ? c.source : c.target, effectJack = feed ? c.target : c.source;
+    expect(ownerJack.edge).toBe(edge);
+    expect(effectJack.edge).toBe(edge === "left" ? "right" : "left");
+    return [socketPoint(source, ownerJack).y, socketPoint(effect, effectJack).y];
+  });
+  expect(levels).toHaveLength(4);
+  for (let i = 1; i < levels.length; i++) {
+    expect(levels[i][0]).toBeGreaterThan(levels[i - 1][0]);
+    expect(levels[i][1]).toBeGreaterThan(levels[i - 1][1]);
+  }
+});

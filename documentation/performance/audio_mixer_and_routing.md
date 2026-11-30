@@ -85,6 +85,10 @@ Press **Escape** to close an insert menu and return to the control that opened i
 
 ![The effect picker opened from a purple cable in the Glass Keys insert chain, with the search field focused.](../../screenshots/perform-routing-insert-chain.png)
 
+To lay out a chain by hand, drag each effect by its heading. Place the next effect to the right and its input faces left. Stack it below the preceding effect and its input moves to the top. The output at the other end of the purple cable turns to meet it. You can reverse either direction or turn a corner. The numbered insert list on the strip sets the processing order. **Save Performance** remembers your card positions.
+
+![Guitar insert chain with a downward connection from Tube Overdrive to Stereo Chorus, a rightward connection to Stereo Delay and an upward return to the guitar.](../../screenshots/perform-routing-insert-positions.png)
+
 To nest an effect, click **＋ Add insert** on the processor’s own card. Rack patch numbers distinguish copies of the same effect. Bypass is also available during playback.
 
 For a custom-wired chain, edit individual connections in the graph. Removing an insert from a custom chain preserves connections between the surviving instances. Removing an entire instrument from the rack also removes its dedicated inserts, their connections and their mixer settings.

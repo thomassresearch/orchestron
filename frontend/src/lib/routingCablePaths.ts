@@ -88,6 +88,8 @@ export function routingCablePaths(cables: Cable[], nodes: Map<string, RoutingNod
     let path = null;
     if (from === "right" && to === "left") {
       path = facingPath(a, b, cards, horizontalTracks, false);
+    } else if (from === "left" && to === "right") {
+      path = facingPath(b, a, cards, horizontalTracks, false, true);
     } else if (from === "bottom" && to === "top") {
       path = facingPath(transpose(a), transpose(b), transposed, verticalTracks, true);
     } else if (from === "top" && to === "bottom") {

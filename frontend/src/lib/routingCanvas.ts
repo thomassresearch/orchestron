@@ -8,9 +8,10 @@ export const rowHeight = 28;
 export const firstSocketY = 83;
 export const railHeight = 28;
 export type SocketEdge = "left" | "right" | "top" | "bottom";
+export const oppositeEdge: Record<SocketEdge, SocketEdge> = {left: "right", right: "left", top: "bottom", bottom: "top"};
 export type Point = { x: number; y: number };
 export type Socket = {
-  node: string; edge: SocketEdge; side: "in" | "out"; stage: "input" | "strip" | "raw"; ports: string[]; label: string; missing: boolean;
+  node: string; edge: SocketEdge; side: "in" | "out"; stage: "input" | "strip" | "raw"; ports: string[]; label: string; missing: boolean; serialInsert?: boolean;
 };
 export type RoutingNode = Point & {
   id: string; patch?: PatchListItem; binding?: SequencerInstrumentBinding; number: number;
@@ -117,33 +118,95 @@ export function routingCanvas(bindings: SequencerInstrumentBinding[], patches: P
     }
   }
 
-  // Keep the ordinary signal path on the sides. Only the two ends of a verified
-  // serial chain use the facing edges between an owner and its processors.
-  for (const cable of cables.values()) {
-    const { source, target } = cable;
-    if (cable.routes[0].kind !== "insert") continue;
-    const from = nodes.get(source.node)!, to = nodes.get(target.node)!;
-    if (from.serial && source.stage === "raw" && from.inserts[0] === to.id) {
+  const connections = [...cables.values()];
+  const serialCables = connections.filter(cable => {
+    const route = cable.routes[0];
+    if (route.kind !== "insert") return false;
+    const owner = route.sourceStage === "raw" ? route.sourceId : graph.insertOwners[route.sourceId];
+    const strip = nodes.get(owner);
+    if (!strip?.serial || !strip.inserts.length) return false;
+    if (route.sourceStage === "raw") return route.targetStage === "input" && strip.inserts[0] === route.targetId;
+    const index = strip.inserts.indexOf(route.sourceId);
+    if (index < 0) return false;
+    return route.targetStage === "strip"
+      ? route.targetId === owner && index + 1 === strip.inserts.length
+      : strip.inserts[index + 1] === route.targetId;
+  });
+  for (const {source, target} of serialCables) {
+    source.serialInsert = true;
+    target.serialInsert = true;
+    if (source.stage === "raw") {
       source.edge = "bottom";
       target.edge = "top";
-    } else if (to.serial && target.stage === "strip" && to.inserts[to.inserts.length - 1] === from.id) {
+    } else if (target.stage === "strip") {
       source.edge = "top";
       target.edge = "bottom";
     }
   }
-  for (const node of nodes.values()) {
-    // Feed jacks precede returns on both facing edges, including individual channels.
-    for (const socket of [...node.inputs, ...node.outputs]) node.edges[socket.edge].push(socket);
-    node.edges.bottom.sort((a, b) => Number(b.stage === "raw") - Number(a.stage === "raw"));
-    const { top, bottom, left, right } = node.edges;
-    node.width = Math.max(cardWidth, 94 * Math.max(top.length, bottom.length));
-    node.height = (top.length ? railHeight : 0) + (Math.max(left.length, right.length) ? firstSocketY + 20 +
-      (Math.max(left.length, right.length) - 1) * rowHeight : 65) + (bottom.length ? railHeight : 0);
-    if (node.binding || node.id === MASTER) node.height += 28 + node.inserts.length * 26;
-  }
+  for (const node of nodes.values()) measureCard(node);
+  placeCards(nodes, layout, connections);
 
-  placeCards(nodes, layout, [...cables.values()]);
-  return { nodes, cables: [...cables.values()] };
+  // Use the same reference rectangles for a drag preview and its saved position.
+  // Changing socket sides can resize a card, especially in individual-port view.
+  function withPositions(positions: Record<string, Point>) {
+    const movedSockets = new Map<Socket, Socket>();
+    const resized = new Set<string>();
+    function face(socket: Socket, edge: SocketEdge) {
+      if (edge === socket.edge) return;
+      movedSockets.set(socket, {...socket, edge});
+      resized.add(socket.node);
+    }
+    for (const {source, target} of serialCables) {
+      if (!positions[source.node] && !positions[target.node]) continue;
+      const from = nodes.get(source.node)!, to = nodes.get(target.node)!;
+      const edge = facingEdge(from, positions[from.id] ?? from, to, positions[to.id] ?? to, source.edge);
+      face(source, edge);
+      face(target, oppositeEdge[edge]);
+    }
+    const updated = new Map(nodes);
+    const socket = (s: Socket) => movedSockets.get(s) ?? s;
+    for (const node of nodes.values()) {
+      const point = positions[node.id] ?? node;
+      if (resized.has(node.id)) {
+        const copy = {...node, x: point.x, y: point.y, inputs: node.inputs.map(socket), outputs: node.outputs.map(socket)};
+        measureCard(copy);
+        updated.set(node.id, copy);
+      } else if (point.x !== node.x || point.y !== node.y) {
+        updated.set(node.id, {...node, ...point});
+      }
+    }
+    const cables = resized.size ? connections.map(c => ({...c, source: socket(c.source), target: socket(c.target)})) : connections;
+    return {nodes: updated, cables};
+  }
+  return {...withPositions(layout), withPositions};
+}
+
+// When both directions are clear, retain the chain's natural feed/return or
+// inter-processor axis. Near a corner, compare distances in card-sized units.
+function facingEdge(from: RoutingNode, a: Point, to: RoutingNode, b: Point, preferred: SocketEdge): SocketEdge {
+  const dx = b.x + to.width / 2 - a.x - from.width / 2;
+  const dy = b.y + to.height / 2 - a.y - from.height / 2;
+  const x = Math.abs(dx) / ((from.width + to.width) / 2);
+  const y = Math.abs(dy) / ((from.height + to.height) / 2);
+  const vertical = (x >= 1 && y >= 1) || x === y
+    ? preferred === "top" || preferred === "bottom" : y > x;
+  if (dx === 0 && dy === 0) return preferred;
+  return vertical ? (dy > 0 ? "bottom" : "top") : (dx > 0 ? "right" : "left");
+}
+
+function measureCard(node: RoutingNode) {
+  node.edges = {left: [], right: [], top: [], bottom: []};
+  // Keep each owner's feed before its return on any shared edge, matching the
+  // processor's input/output order even when the chain runs right to left.
+  const sockets = [...node.inputs.filter(s => s.stage !== "strip"), ...node.outputs, ...node.inputs.filter(s => s.stage === "strip")];
+  for (const socket of sockets) node.edges[socket.edge].push(socket);
+  const {top, bottom, left, right} = node.edges;
+  node.width = Math.max(cardWidth, 94 * Math.max(top.length, bottom.length));
+  const rows = Math.max(left.length, right.length);
+  node.height = rows ? firstSocketY + 20 + (rows - 1) * rowHeight : 65;
+  if (top.length) node.height += railHeight;
+  if (bottom.length) node.height += railHeight;
+  if (node.binding || node.id === MASTER) node.height += 28 + node.inserts.length * 26;
 }
 
 type CardGroup = { node: RoutingNode; width: number; height: number; children: CardGroup[] };

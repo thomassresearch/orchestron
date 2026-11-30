@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { audioCopy } from "../lib/audioCopy";
 import { MASTER, previewAudioFeedback } from "../lib/audioRouting";
 import {
-  acceptsSocket, connectSockets, railHeight, OUTPUT, routingCanvas, socketPoint, withRoutingEdit,
+  acceptsSocket, connectSockets, oppositeEdge, railHeight, OUTPUT, routingCanvas, socketPoint, withRoutingEdit,
   type Cable, type CableGesture, type Point, type Socket
 } from "../lib/routingCanvas";
 import { cableCurve, routingCablePaths } from "../lib/routingCablePaths";
@@ -44,10 +44,11 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
   const sends = mixer.sends;
   const [stages, setStages] = usePerformanceEditorState("mixer", "routingStages", false);
   const layout = useAppStore(s => s.routingLayout);
-  const model = useMemo(() => routingCanvas(bindings, patches, graph, sends, exact, stages, layout), [bindings, patches, graph, sends, exact, stages, layout]);
+  const placed = useMemo(() => routingCanvas(bindings, patches, graph, sends, exact, stages, layout), [bindings, patches, graph, sends, exact, stages, layout]);
   const generation = useAppStore(s => s.performanceWorkspaceGeneration);
   const [draft, setDraft] = useState<{id: string; point: Point; generation: number} | null>(null);
-  const positions = draft?.generation === generation ? {...layout, [draft.id]:draft.point} : layout;
+  const positions = useMemo(() => draft?.generation === generation ? {...layout, [draft.id]: draft.point} : layout, [draft, generation, layout]);
+  const model = useMemo(() => positions === layout ? placed : placed.withPositions(positions), [placed, layout, positions]);
   const loops = diagnostics.filter(d => d.code === "feedback");
   const loopRoutes = new Set(loops.flatMap(d => d.routeIds ?? []));
   const loopNodes = new Set(loops.flatMap(d => d.instanceIds ?? []));
@@ -96,7 +97,7 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
   };
   const at = (s: Socket) => socketPoint(model.nodes.get(s.node)!, s, positions[s.node]);
   const previewPath = (s: Socket, end: Point, edge?: Socket["edge"]) =>
-    cableCurve(at(s), end, s.edge, edge ?? ({left: "right", right: "left", top: "bottom", bottom: "top"} as const)[s.edge]);
+    cableCurve(at(s), end, s.edge, edge ?? oppositeEdge[s.edge]);
   const selectedCable = model.cables.find(c => c.implicit ? c.key === selection : c.routes.some(r => r.id === selection));
   const inspected = model.nodes.get(nodeId && !model.nodes.get(nodeId)?.binding && nodeId !== MASTER ? nodeId : selected);
   const selectedChannel = selectedCable?.routes.find(r => r.id && r.id === channelId);
@@ -260,7 +261,7 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
     const p = socketPoint(node, s, {x: 0, y: 0});
     const rail = s.edge === "top" || s.edge === "bottom";
     return <button key={JSON.stringify([s.stage, s.ports])} type="button" className={'rc-socket ' + s.side} data-stage={s.stage} data-edge={s.edge}
-      data-ports={JSON.stringify(s.ports)} data-compatible={eligible || undefined} data-status={status} aria-label={full} title={full}
+      data-ports={JSON.stringify(s.ports)} data-insert-jack={s.serialInsert} data-compatible={eligible || undefined} data-status={status} aria-label={full} title={full}
       disabled={running || s.missing} style={rail ? {left: p.x, width: node.width / node.edges[s.edge].length - 4} : {top: p.y}}
       onClick={e => activate(s,e.currentTarget)} onPointerEnter={() => { if (gesture && gesture.socket !== s) setHover(s); }} onPointerLeave={() => setHover(null)}
       onFocus={() => { if (gesture) setHover(s); }} onBlur={() => setHover(null)}>{label}</button>;

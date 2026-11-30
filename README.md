@@ -45,7 +45,7 @@ At the start of the song, the pad and Master meters are already moving while the
 
 ### Perform · Routing
 
-In *Sunlit Strings*, two instances of the same physical guitar model play a duet. Choose **Auto layout** to place Tube Overdrive below the lead guitar. Follow the two purple cables down to the insert and back to the strip. Both guitars send to one reverb. Select a cable to see its left/right mapping and adjust the send gain. To change a connection during playback, choose **Stop to edit routing** beside **Instrument controls**.
+In *Sunlit Strings*, two instances of the same physical guitar model play a duet. Choose **Auto layout** to place Tube Overdrive below the lead guitar. Follow the two purple cables down to the insert and back to the strip. Drag additional insert cards beside or above one another. Their jacks turn toward the neighboring effect. Both guitars send to one reverb. Select a cable to see its left/right mapping and adjust the send gain. To change a connection during playback, choose **Stop to edit routing** beside **Instrument controls**.
 
 ![Sunlit Strings routing graph, with two guitars, a Tube Overdrive insert, a shared reverb and the selected pre-fader send feeding the reverb](screenshots/perform-routing-sunlit-strings.png)
 

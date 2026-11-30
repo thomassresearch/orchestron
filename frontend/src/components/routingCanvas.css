@@ -83,7 +83,7 @@
 .rc-socket[data-edge=top]::before { top: 0; }
 .rc-socket[data-edge=bottom]::before { top: auto; bottom: 0; }
 .rc-node:has(.rc-socket[data-edge=top]) .rc-fx-menu { top: 51px; }
-.rc-socket[data-stage=raw]::before, .rc-socket.in[data-stage=strip]::before { border-color: #af99e9; }
+.rc-socket[data-insert-jack]::before, .rc-socket[data-stage=raw]::before, .rc-socket.in[data-stage=strip]::before { border-color: #af99e9; }
 .rc-socket[data-status=warning]::before { border-color: #e6b258; }
 .rc-socket[data-status=error]::before { border-color: #ff7684; }
 .rc-socket[data-compatible], .rc-socket:focus-visible { background: #2d4758; color: white; border-radius: 5px; }
