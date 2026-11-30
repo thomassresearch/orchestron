@@ -466,3 +466,28 @@ def test_partition_plan_tracks_note_maps_and_blocks_ambiguous_sample_tables(medi
     sampler.patch.graph.nodes.append(NodeInstance(id="native_table_id", opcode="const_i", params={"value": "p7"}))
     blocked = compiler.analyze_realtime_graph(targets, graph)
     assert "sample_local_score_reference" in {reason.code for reason in blocked.blockers}
+
+
+def test_host_all_sound_off_cuts_only_host_samples(tmp_path):
+    from backend.tests.api_test_support import _client, _create_running_session
+    from backend.app.services.host_midi_bridge_registry import session_midi_request_from_bytes
+    with _client(tmp_path) as client:
+        session = _create_running_session(client)
+        service = client.app.state.container.session_service
+        runtime = service._sessions[session]
+        runtime.compile_artifact.manifest["sampleBindings"] = {1: {}}
+        voices = SampleVoices({1: (1, {36: (0, 1, 4800)})}, 48000, 1)
+        scheduler = runtime.worker._midi_scheduler
+        owner = "host_bridge:keys"
+        async def deliver(message, source, sample):
+            await service._queue_session_midi_event(runtime, session_midi_request_from_bytes(message),
+                                                    source=source, target_engine_sample=sample)
+            events = scheduler.drain_block(block_start_sample=sample, block_end_sample=sample + 1)
+            cut = []
+            voices.dispatch(events, sample, lambda voice: None, cut.append)
+            return [voice.source for voice in cut]
+        for source in (owner, "manual"):
+            client.portal.call(deliver, [0x90, 36, 100], source, 0)
+        assert client.portal.call(deliver, [0xb0, 123, 0], owner, 1) == []
+        assert client.portal.call(deliver, [0xb0, 120, 0], owner, 2) == [owner]
+        assert all(v.cut is None for v in voices.active.values() if v.source == "manual")

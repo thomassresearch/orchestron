@@ -1,6 +1,26 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import PurePosixPath
+
+from fastapi import HTTPException
+
+
+@contextmanager
+def persist_asset_references(store, payload):
+    """Keep discovered assets alive until the surrounding database write commits."""
+    names = collect_referenced_gen_audio_stored_names_from_payload(payload)
+    if not names:
+        yield
+        return
+    with store.protect_references():
+        try:
+            for name in names:
+                if not store.resolve_audio_path(name).is_file():
+                    raise ValueError(f"Referenced audio asset '{name}' is missing.")
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        yield
 
 
 def collect_referenced_gen_audio_stored_names_from_payload(raw: object) -> set[str]:

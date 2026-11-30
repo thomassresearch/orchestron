@@ -14,7 +14,7 @@ from backend.app.engine.performance_controllers import PerformanceControllers
 from backend.app.engine.browser_audio_pcm import (
     DEFAULT_BROWSER_AUDIO_SAMPLE_RATE,
     create_csound_spout_copier,
-    resample_stereo_block_linear,
+    StreamingStereoResampler,
 )
 from backend.app.engine.ctcsound_loader import load_ctcsound_module
 from backend.app.engine.midi_scheduler import EngineMidiOutputAdapter, EngineMidiScheduler
@@ -58,6 +58,7 @@ class CsoundWorker:
         self._runtime_nchnls = 0
         self._runtime_ksmps = 0
         self._render_sample_cursor = 0
+        self._resampler = StreamingStereoResampler()
         self._pcm_render_buffer: Any | None = None
         self._host_midi_enabled = False
         self._host_midi_buffer = bytearray()
@@ -154,6 +155,7 @@ class CsoundWorker:
                 self._stop_ctcsound()
             with self._mixer_lock:
                 self._control_pending.clear()
+            self._resampler = StreamingStereoResampler()
             self._running = True
             try:
                 if self._backend == "ctcsound":
@@ -203,6 +205,9 @@ class CsoundWorker:
         self._midi_scheduler.release_sources({f"lane:{identity}" for identity in identities},
                                             sample=self.render_sample_cursor, force_samples=force_samples)
 
+    def release_midi_source(self, source: str) -> None:
+        self._midi_scheduler.release_sources({source}, sample=self.render_sample_cursor)
+
     def cancel_sample_sources(self, sources, sample=None) -> None:
         self._midi_scheduler.cancel_sample_sources(sources, self.render_sample_cursor if sample is None else sample)
 
@@ -245,25 +250,18 @@ class CsoundWorker:
         )
         return success
 
-    def panic(self) -> str:
-        with self._lock:
-            if self._backend == "ctcsound" and self._csound is not None:
-                try:
-                    self._midi_scheduler.panic_samples(self._render_sample_cursor)
-                    # Best-effort panic: turn off currently active instrument instances.
-                    if self._sample_voices is None:
-                        self._csound.inputMessage("turnoff2 1, 0, 1")
-                    else:
-                        for channel in range(16):
-                            for cc in (64, 120, 123):
-                                self._midi_scheduler.enqueue(bytes((0xb0 + channel, cc, 0)), source="panic",
-                                                             target_engine_sample=self._render_sample_cursor)
-                    return "panic sent"
-                except Exception:
-                    logger.exception("Failed to send panic message to CSound")
-                    return "panic failed"
+    def _panic_at_boundary(self) -> None:
+        sample = self.render_sample_cursor
+        self._midi_scheduler.reset()
+        self._midi_scheduler.set_engine_sample_rate(self.runtime_sample_rate)
+        self._midi_scheduler.panic_samples(sample)
+        for channel in range(16):
+            for controller in (64, 120, 123):
+                self._midi_scheduler.enqueue([0xb0 + channel, controller, 0], source="panic", target_engine_sample=sample)
 
-            return "panic ignored (mock backend)"
+    def panic(self) -> str:
+        self.run_at_render_boundary(self._panic_at_boundary)
+        return "panic sent"
 
     def _start_ctcsound(self, csd: str, midi_input: str, rtmidi_module: str) -> EngineStartResult:
         return self._start_ctcsound_browser_clock(csd, midi_input, rtmidi_module)
@@ -472,12 +470,7 @@ class CsoundWorker:
                 with self._lock:
                     self._render_sample_cursor = block_end_sample
 
-            if source_sr != target_sample_rate:
-                merged = resample_stereo_block_linear(
-                    merged,
-                    source_sample_rate=source_sr,
-                    target_sample_rate=target_sample_rate,
-                )
+            merged = self._resampler.process(merged, source_sample_rate=source_sr, target_sample_rate=target_sample_rate)
 
             pcm = np.ascontiguousarray(merged.astype(np.float32, copy=False))
             with self._lock:
@@ -519,8 +512,9 @@ class CsoundWorker:
             with self._lock:
                 self._render_sample_cursor = block_start_sample + source_ksmps
         sample_end = self._render_sample_cursor
-        target_frames = max(1, int(round((block_count * source_ksmps) * (target_sample_rate / source_sr))))
-        pcm = np.zeros((target_frames, 2), dtype=np.float32)
+        silence = np.zeros((sample_end - sample_start, 2), dtype=np.float32)
+        pcm = self._resampler.process(silence, source_sample_rate=source_sr, target_sample_rate=target_sample_rate)
+        target_frames = len(pcm)
         return EngineRenderResult(
             engine_sample_start=sample_start,
             engine_sample_end=sample_end,

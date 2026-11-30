@@ -126,6 +126,7 @@ def delete_version(container: AppContainer, project_id: str, version_id: str, mo
             else:
                 config.pop("versionBase")
             project.config_json = dump_compact_json(config)
+            project.updated_at = utcnow()
             store_project(db, project_id, project.folder, previous=project.folder)
         return {"removed": ids, "parent": parent}
 

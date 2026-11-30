@@ -34,6 +34,7 @@ class EngineMidiScheduler:
         self._sequence = 0
         self._overflow_count = 0
         self._engine_sample_rate = 0
+        self._pedals: dict[int, set[str]] = {}
         self.sample_channels: frozenset[int] = frozenset()
 
     @property
@@ -55,6 +56,7 @@ class EngineMidiScheduler:
             self._events.clear()
             self._next_event_sample = None
             self.lane_output.reset_notes()
+            self._pedals.clear()
             self._sequence = 0
             self._overflow_count = 0
             self._engine_sample_rate = 0
@@ -144,6 +146,16 @@ class EngineMidiScheduler:
                 if event.sample_cancel is not None or event.sample_panic:
                     drained.append(event)
                 elif self.lane_output.allows(event.source, event.message):
+                    if event.message[0] & 0xf0 == 0xb0:
+                        channel, cc, value = event.message[0] & 15, event.message[1], event.message[2]
+                        if cc == 64:
+                            owner = event.sample_source or event.source
+                            if value >= 64:
+                                self._pedals.setdefault(channel, set()).add(owner)
+                            else:
+                                self._pedals.pop(channel, None)
+                        elif cc == 121:
+                            self._pedals.pop(channel, None)
                     drained.append(event)
                     drained.extend([event] * self.lane_output.take_deferred_releases(event.message))
             self._next_event_sample = self._events[0].target_engine_sample if self._events else None
@@ -152,11 +164,18 @@ class EngineMidiScheduler:
     def release_sources(self, sources: set[str], *, sample: int, force_samples: bool = True) -> None:
         """Discard replaced material, then release delivered voices with source ownership."""
         with self._lock:
-            self._events = [event for event in self._events if event.source not in sources]
+            self._events = [event for event in self._events if event.source not in sources and event.sample_source not in sources]
             heapq.heapify(self._events)
             if force_samples:
                 self._cancel_samples_locked(frozenset(sources), sample)
-            for source, message in self.lane_output.source_releases(sources):
+            releases = self.lane_output.source_releases(sources)
+            for channel, owners in list(self._pedals.items()):
+                removed = owners.intersection(sources)
+                owners.difference_update(removed)
+                if removed and not owners:
+                    self._pedals.pop(channel)
+                    releases.append((next(iter(removed)), [0xb0 + channel, 64, 0]))
+            for source, message in releases:
                 self._sequence += 1
                 heapq.heappush(self._events, EngineMidiEvent(sample, self._sequence, source, bytes(message)))
             self._next_event_sample = self._events[0].target_engine_sample if self._events else None

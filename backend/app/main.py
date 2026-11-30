@@ -65,6 +65,7 @@ def _build_container(settings: Settings, *, renderer_options=None) -> AppContain
     )
     patch_service = PatchService(
         repository=patch_repository,
+        gen_asset_service=gen_asset_service,
         max_graph_bytes=settings.patch_graph_max_bytes,
         max_ui_layout_bytes=settings.patch_ui_layout_max_bytes,
         max_string_bytes=settings.persisted_json_string_max_bytes,

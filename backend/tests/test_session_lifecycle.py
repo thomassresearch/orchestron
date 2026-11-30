@@ -9,7 +9,7 @@ from fastapi import HTTPException
 import pytest
 
 from backend.app.models.session import BrowserClockClaimControllerRequest
-from backend.tests.api_test_support import _client, _create_running_session
+from backend.tests.api_test_support import _BrowserClockRenderDriver, _client, _create_running_session
 
 
 def claim():
@@ -108,3 +108,107 @@ def test_library_and_compile_work_leave_audio_event_loop_available(tmp_path, mon
         finally:
             release.set()
         assert pending.result(timeout=5).status_code == 200
+
+
+@pytest.mark.parametrize("control", ["mixer", "controller"])
+def test_idle_rack_lookup_allows_other_session_to_render(tmp_path, monkeypatch, control):
+    from backend.tests.csound_test_support import load_patch_fixture
+    with _client(tmp_path) as client, ThreadPoolExecutor(2) as pool:
+        playing = _create_running_session(client)
+        patch = client.post("/api/patches", json=load_patch_fixture("performance_controller_midi").model_dump(mode="json", by_alias=True)).json()
+        idle = client.post("/api/sessions", json={"audio_graph": {"masterId": "$master"},
+            "instruments": [{"id": "one", "patch_id": patch["id"], "midi_channel": 1}]}).json()["session_id"]
+        service = client.app.state.container.session_service
+        resolver = service._instrument_resolver
+        original = resolver.compile_target
+        entered, release = threading.Event(), threading.Event()
+        calls = 0
+        def lookup(assignment):
+            nonlocal calls
+            calls += 1
+            if calls == (1 if control == "mixer" else 2):
+                entered.set()
+                assert release.wait(5)
+            return original(assignment)
+        monkeypatch.setattr(resolver, "compile_target", lookup)
+        path, data = ("mixer", {}) if control == "mixer" else ("instruments/one/performance-controllers", {"values": {"setting": 0.6}})
+        with _BrowserClockRenderDriver(client, playing) as audio:
+            pending = pool.submit(client.put, f"/api/sessions/{idle}/{path}", json=data)
+            try:
+                assert entered.wait(5)
+                chunk = pool.submit(audio.pump_once).result(timeout=2)
+                assert chunk["target_frame_count"] > 0 and not pending.done()
+            finally:
+                release.set()
+            assert pending.result(timeout=5).status_code == 200
+
+
+def test_failed_delete_can_be_retried_and_concurrent_deletes_wait(tmp_path, monkeypatch):
+    with _client(tmp_path, session_max_active=1) as client:
+        session_id = _create_running_session(client)
+        service = client.app.state.container.session_service
+        stop = service._stop_worker
+        async def scenario():
+            entered, release = asyncio.Event(), asyncio.Event()
+            attempts = 0
+            async def flaky(runtime):
+                nonlocal attempts
+                attempts += 1
+                if attempts == 1:
+                    raise RuntimeError("temporary stop failure")
+                entered.set()
+                await release.wait()
+                return await stop(runtime)
+            monkeypatch.setattr(service, "_stop_worker", flaky)
+            with pytest.raises(RuntimeError, match="temporary stop"):
+                await service.delete_session(session_id)
+            first = asyncio.create_task(service.delete_session(session_id))
+            await asyncio.wait_for(entered.wait(), 2)
+            second = asyncio.create_task(service.delete_session(session_id))
+            await asyncio.sleep(0)
+            assert not second.done()
+            first.cancel()
+            release.set()
+            await second
+            assert attempts == 2 and session_id not in service._sessions
+        client.portal.call(scenario)
+        assert _create_running_session(client) != session_id
+
+
+@pytest.mark.parametrize("action", ["unplug", "inventory", "rebind"])
+def test_host_input_cleanup_releases_delivered_and_queued_midi(tmp_path, action):
+    from backend.app.models.session import (BindMidiInputRequest, HostMidiDeviceInventoryRequest, HostMidiEventsRequest,
+                                          HostMidiRegisterRequest, SessionArpeggiatorConfig)
+    with _client(tmp_path) as client:
+        session = _create_running_session(client)
+        service = client.app.state.container.session_service
+        runtime = service._sessions[session]
+        async def scenario():
+            await service.register_host_midi_bridge("ws", HostMidiRegisterRequest(type="register_host", host_id="host"))
+            inventory = HostMidiDeviceInventoryRequest(type="device_inventory", devices=[dict(id="keys", name="Keys",
+                selector="keys", host_id="host", backend="host_bridge", timestamp_quality="authoritative")])
+            await service.host_midi_device_inventory("ws", inventory)
+            await service.bind_midi_input(session, BindMidiInputRequest(midi_input="keys"))
+            router = runtime.midi_router
+            router.configure([SessionArpeggiatorConfig(arpeggiator_id="arp", enabled=True, input_channel=2,
+                target_channel=3, playback_mode="live", processing_mode="bypass")], tempo_bpm=120)
+            async def host(messages):
+                await service.host_midi_events("ws", HostMidiEventsRequest(type="midi_events", events=[
+                    {"device_id": "keys", "midi": message} for message in messages]))
+            await host([[0x90, 60, 100], [0xb0, 64, 127], [0x91, 64, 100], [0xb1, 64, 127]])
+            router.route_message([0x91, 70, 100], source="manual", target_engine_sample=0)
+            router.advance_render_block(block_start_sample=0, block_end_sample=1, sample_rate=48000)
+            scheduler = runtime.worker._midi_scheduler
+            assert len(scheduler.drain_block(block_start_sample=0, block_end_sample=1)) == 5
+            await host([[0x90, 61, 100], [0x91, 65, 100], [0xb0, 64, 0]])
+            if action == "unplug":
+                await service.release_host_midi_bridge("ws")
+            elif action == "inventory":
+                await service.host_midi_device_inventory("ws", inventory.model_copy(update={"devices": []}))
+            else:
+                await service.bind_midi_input(session, BindMidiInputRequest(midi_input="internal:loopback"))
+            router.advance_render_block(block_start_sample=1, block_end_sample=2, sample_rate=48000)
+            messages = [tuple(e.message) for e in scheduler.drain_block(block_start_sample=1, block_end_sample=2)]
+            assert set(messages) == {(0x80, 60, 0), (0x82, 64, 0), (0xb0, 64, 0), (0xb2, 64, 0)}
+            assert router.status()[0].held_notes == [70]
+        client.portal.call(scenario)

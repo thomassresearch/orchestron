@@ -650,3 +650,26 @@ def test_workspace_edits_apply_while_speaker_is_still_waiting_for_live_cycle():
     p.router.audition(temporary("preview_end", 2, gesture="speaker"))
     assert p.router.status()[0].active_pad == 1
     assert p.router._states["arp"].audition_origin == 1
+
+
+@pytest.mark.parametrize("overlay", [False, True])
+def test_fractional_audition_deadline_makes_forward_progress(monkeypatch, overlay):
+    p = Playback(playback_mode="live", launch_quantize="bar")
+    p.router.configure([p.config], tempo_bpm=130)
+    p.note()
+    p.advance(12000)
+    p.router.audition(temporary(sequence=(1,)))
+    if overlay:
+        p.router.audition(temporary("preview_start", sequence=(2,), gesture="speaker"))
+    original = p.router._inputs
+    visited = set()
+
+    def check_progress(sample):
+        assert sample not in visited, f"render stalled at sample {sample}"
+        visited.add(sample)
+        original(sample)
+
+    monkeypatch.setattr(p.router, "_inputs", check_progress)
+    p.advance(88617, block=100000)
+    assert p.router.status()[0].active_pad == (2 if overlay else 1)
+    assert 88616 in visited

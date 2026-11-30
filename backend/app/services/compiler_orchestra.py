@@ -91,6 +91,7 @@ class OrchestraEmitter:
         instrument_lines: list[str] = []
         global_header_lines: list[str] = []
         sfload_global_requests: list[SfloadGlobalRequest] = []
+        global_names: set[str] = set()
         sampler = has_sample_player(patch)
         dx7 = any(n.opcode == "fm_dx7" for n in patch.graph.nodes)
         dx7_pool = dx7 and any(n.opcode == "maxalloc" for n in patch.graph.nodes)
@@ -126,7 +127,7 @@ class OrchestraEmitter:
                     # variable and formula references become K-rate.
                     output = output.model_copy(update={"signal_type": SignalType.CONTROL})
                 if compiled.spec.name == "sfload":
-                    output_vars[(node_id, output.id)] = self._allocate_global_var_name(global_scope_key, node_id, output)
+                    output_vars[(node_id, output.id)] = self._allocate_global_var_name(global_scope_key, node_id, output, global_names)
                 else:
                     output_vars[(node_id, output.id)] = self._allocate_var_name(rate_counters, node_id, output)
                 output_signal_types[(node_id, output.id)] = output.signal_type
@@ -1329,11 +1330,17 @@ class OrchestraEmitter:
         return f"{prefix}_{safe_node}_{safe_port}_{counters[prefix]}"
 
     @staticmethod
-    def _allocate_global_var_name(scope_key: str, node_id: str, port: PortSpec) -> str:
+    def _allocate_global_var_name(scope_key: str, node_id: str, port: PortSpec, used: set[str]) -> str:
         safe_scope = re.sub(r"[^A-Za-z0-9_]", "_", scope_key)
         safe_node = re.sub(r"[^A-Za-z0-9_]", "_", node_id)
         safe_port = re.sub(r"[^A-Za-z0-9_]", "_", port.id)
-        return f"g{port.signal_type.value}_{safe_scope}_{safe_node}_{safe_port}"
+        name = f"g{port.signal_type.value}_{safe_scope}_{safe_node}_{safe_port}"
+        if name in used:
+            # All base names end in the opcode port ID; the allocation index
+            # also distinguishes three or more IDs with identical safe spelling.
+            name = f"{name}_{len(used)}"
+        used.add(name)
+        return name
 
 
 def wrap_csd(

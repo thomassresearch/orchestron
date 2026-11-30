@@ -9,7 +9,7 @@ import pytest
 
 from backend.app.engine.csound_worker import CsoundWorker
 from backend.app.engine.ctcsound_loader import load_ctcsound_module
-from backend.app.engine.browser_audio_pcm import resample_stereo_block_linear
+from backend.app.engine.browser_audio_pcm import StreamingStereoResampler
 
 
 def test_controls_queued_during_drain_are_applied_at_following_boundary(monkeypatch):
@@ -747,6 +747,7 @@ def test_browser_clock_reuses_pcm_storage_without_overwriting_returned_audio(
     worker._runtime_sr = 48_000
     worker._runtime_nchnls = channels
     worker._runtime_ksmps = 16
+    resampler = StreamingStereoResampler()
     previous_results = []
     cursor = 0
     storage = None
@@ -756,7 +757,7 @@ def test_browser_clock_reuses_pcm_storage_without_overwriting_returned_audio(
         result = worker.render_blocks(block_count=blocks, target_sample_rate=target_sample_rate)
         expected = np.repeat(np.arange(first_call, first_call + blocks, dtype=np.float32), 16)
         expected = np.column_stack((expected, expected + (0 if channels == 1 else 1 / 8)))
-        expected = resample_stereo_block_linear(
+        expected = resampler.process(
             expected, source_sample_rate=48_000, target_sample_rate=target_sample_rate
         )
         previous_results.append((result, expected))
@@ -925,3 +926,23 @@ def test_performance_and_mixer_controls_share_render_queue_without_losing_pendin
     worker._apply_control_channels(Channels())
     assert "stale" not in observed
     worker.stop()
+
+
+def test_native_panic_releases_sounding_instrument_and_discards_future_attack(monkeypatch):
+    monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+    worker = CsoundWorker()
+    if worker.backend != "ctcsound":
+        pytest.skip("Native Csound unavailable")
+    csd = (Path(__file__).parent / "fixtures/csound/midi_sample_probe.csd").read_text()
+    worker.start(csd.replace("massign 1, 1", "massign 1, 2").replace("instr 1", "instr 2"), "internal:loopback", "null")
+    try:
+        worker.queue_control_channels({"gain": 1})
+        for sample in (0, 128):
+            worker.enqueue_timestamped_midi([0x90, 60, 100], source="manual", target_engine_sample=sample)
+        def render(size):
+            return np.frombuffer(worker.render_blocks(block_count=size, target_sample_rate=48000).pcm_f32le, dtype=np.float32)
+        assert render(16).max() > 0
+        worker.panic()
+        assert not render(256)[-128:].any()
+    finally:
+        worker.stop()

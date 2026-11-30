@@ -85,25 +85,39 @@ def normalize_csound_spout_to_stereo(spout: Any, *, source_channels: int, out: A
     return np.zeros((0, 2), dtype=np.float32)
 
 
+class StreamingStereoResampler:
+    """Linear interpolation on one rational sample clock across render requests."""
+
+    def __init__(self):
+        self.rates = None
+        self.remainder = 0
+        self.previous = None
+
+    def process(self, block, *, source_sample_rate, target_sample_rate):
+        import numpy as np
+
+        rates = (source_sample_rate, target_sample_rate)
+        if self.rates != rates:
+            self.rates, self.remainder, self.previous = rates, 0, None
+        if source_sample_rate == target_sample_rate or not len(block):
+            return np.ascontiguousarray(block, dtype=np.float32)
+
+        # Index 0 is the last frame of the previous request. The last output
+        # can use the final input frame without looking into the next request.
+        previous = self.previous if self.previous is not None else block[0]
+        history = np.vstack((previous, block))
+        self.previous = block[-1].copy()
+        phase = self.remainder
+        count, self.remainder = divmod(phase + len(block) * target_sample_rate, source_sample_rate)
+        numerators = np.arange(1, count + 1, dtype=np.int64) * source_sample_rate - phase
+        indices, fractions = np.divmod(numerators, target_sample_rate)
+        left = history[indices].astype(np.float64)
+        right = history[np.minimum(indices + 1, len(block))].astype(np.float64)
+        return (left + (right - left) * (fractions / target_sample_rate)[:, None]).astype(np.float32)
+
+
 def resample_stereo_block_linear(block: Any, *, source_sample_rate: int, target_sample_rate: int) -> Any:
-    import numpy as np  # type: ignore
-
-    in_samples = int(block.shape[0])
-    if in_samples == 0:
-        return block
-    if in_samples == 1 or source_sample_rate == target_sample_rate:
-        return np.ascontiguousarray(block, dtype=np.float32)
-
-    ratio = target_sample_rate / source_sample_rate
-    out_samples = max(1, int(round(in_samples * ratio)))
-    if out_samples == in_samples:
-        return np.ascontiguousarray(block, dtype=np.float32)
-
-    src_x = np.arange(in_samples, dtype=np.float64)
-    dst_x = np.linspace(0.0, float(in_samples - 1), num=out_samples, endpoint=True, dtype=np.float64)
-    left = np.interp(dst_x, src_x, block[:, 0].astype(np.float64, copy=False)).astype(np.float32)
-    right = np.interp(dst_x, src_x, block[:, 1].astype(np.float64, copy=False)).astype(np.float32)
-    return np.stack([left, right], axis=1)
+    return StreamingStereoResampler().process(block, source_sample_rate=source_sample_rate, target_sample_rate=target_sample_rate)
 
 
 def csound_spout_to_pcm_block(

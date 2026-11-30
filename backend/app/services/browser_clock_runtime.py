@@ -23,7 +23,7 @@ class BrowserClockRuntimeCoordinator:
     ) -> tuple[list[dict[str, int]], list[dict[str, object]]]:
         del engine_sample_rate
         source_frames = max(1, int(engine_sample_end) - int(engine_sample_start))
-        target_frames = max(1, int(target_frame_count))
+        target_frames = max(0, int(target_frame_count))
 
         def target_offset(engine_sample: int) -> int:
             source_offset = max(0, min(source_frames, int(engine_sample) - int(engine_sample_start)))

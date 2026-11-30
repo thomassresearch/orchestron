@@ -49,6 +49,11 @@ class MidiSourceContext:
     scale_root: SequencerScaleRoot | None = None
     mode: SequencerMode | None = None
     sample_owner: str | None = None
+    external_source: str | None = None
+
+    @property
+    def physical_source(self) -> str:
+        return self.external_source or self.source_id or "input"
 
 
 @dataclass(slots=True)
@@ -210,6 +215,10 @@ class PerformanceMidiRouter:
     def _sample_for(self, beat: Fraction) -> int:
         return self._anchor_sample + round((beat - self._anchor_beat) * self._sample_rate * 60 / self._tempo_bpm)
 
+    def _audition_sample_for(self, beat: Fraction) -> int:
+        # Auditions become due at the first sample whose beat reaches the deadline.
+        return self._anchor_sample + math.ceil((beat - self._anchor_beat) * self._sample_rate * 60 / self._tempo_bpm)
+
     @staticmethod
     def _rate(pad: ArpeggiatorPadConfig) -> Fraction:
         return Fraction(_RATE_BEATS[pad.rate]).limit_denominator(96)
@@ -260,6 +269,15 @@ class PerformanceMidiRouter:
                     if not config.enabled and state.source_playing is None and not state.audition_sequence:
                         state.anchor_beat = None
                         state.step_index = state.note_index = state.phrase_offset = 0
+                    if len(config.pads) < len(old.pads):
+                        self._retire_removed_pads(state, len(config.pads))
+                    old_rate = state.pad.rate
+                    lost_pad = state.active_pad >= len(config.pads)
+                    if lost_pad:
+                        self._release(state, self._sample)
+                        state.active_pad = config.active_pad
+                        state.anchor_beat = None
+                        state.manual_override = False
                     state.config = config
                     state.clip_schedule, state.transpose_maps, state.audition_schedule = prepared[config.arpeggiator_id]
                     if old.playback_mode != config.playback_mode:
@@ -271,7 +289,9 @@ class PerformanceMidiRouter:
                         state.anchor_beat = None
                     if old.hold_mode != config.hold_mode:
                         state.held_notes = {note.note: note for note in state.physical_notes.values()}
-                    if old.pads[state.active_pad].rate != state.pad.rate and state.anchor_beat is not None:
+                    if lost_pad and self._running(state):
+                        self._locate(state, self._beat(self._sample), reset=True)
+                    if not lost_pad and old_rate != state.pad.rate and state.anchor_beat is not None:
                         phrase_position = state.step_index - state.phrase_offset
                         state.step_index = self._index_at_or_after(state, self._beat(self._sample))
                         state.phrase_offset = state.step_index - phrase_position
@@ -430,6 +450,26 @@ class PerformanceMidiRouter:
             "audition_sequence", "audition_origin", "audition_pending", "audition_stopped", "clip_context", "pending_clip_context",
             "manual_override", "active_pad", "anchor_beat", "queued_pad", "queued_beat",
             "step_index", "note_index", "phrase_offset", "last_restart")}
+
+    def _retire_removed_pads(self, state, count: int) -> None:
+        beat = self._beat(self._sample)
+        layers = [self._override_fields(state), *(s["fields"] for s in (state.preview, state.workspace) if s)]
+        if any(self._references_removed_pad(layer, count) for layer in layers):
+            self._cancel_overrides(state, beat, self._sample)
+        # A latched audition lives below the temporary layers.
+        pending = state.audition_pending
+        if any(index >= count for index in state.audition_sequence):
+            state.audition_pending = ("return", (), beat)
+            self._apply_audition(state, beat, self._sample)
+        state.audition_pending = pending if pending and all(index < count for index in pending[1]) else None
+        if state.queued_pad is not None and state.queued_pad >= count:
+            state.queued_pad = state.queued_beat = None
+
+    @staticmethod
+    def _references_removed_pad(fields, count):
+        pending = fields["audition_pending"]
+        pads = (fields["active_pad"], fields["queued_pad"], *fields["audition_sequence"], *(pending[1] if pending else ()))
+        return any(index is not None and index >= count for index in pads)
 
     def _snapshot(self, state, request):
         return {"running": self._running(state), "applied": False, "sample_owner": state.sample_audition_owner, "fields": self._override_fields(state),
@@ -633,6 +673,8 @@ class PerformanceMidiRouter:
             state = self._states.get(arpeggiator_id)
             if state is None:
                 raise ValueError("Arpeggiator does not exist")
+            if command.command == "launch" and command.pad_index >= len(state.config.pads):
+                raise ValueError("Launch pad is not configured.")
             sample = self._current_engine_sample()
             beat = self._beat(sample)
             self._cancel_overrides(state, beat, sample)
@@ -942,6 +984,33 @@ class PerformanceMidiRouter:
         value = self._max_future_samples
         return None if value is None else max(0, int(value() if callable(value) else value))
 
+    def release_external_source(self, source: str, sample: int) -> None:
+        with self._lock:
+            self._pending_inputs = [e for e in self._pending_inputs
+                                    if not e.source_context or e.source_context.external_source != source]
+            heapq.heapify(self._pending_inputs)
+            for state in self._states.values():
+                state.physical_notes = {key: note for key, note in state.physical_notes.items() if key[0] != source}
+                removed_notes = {key for key, held in state.held_notes.items()
+                                 if held.source_context and held.source_context.external_source == source}
+                for pitch in removed_notes:
+                    del state.held_notes[pitch]
+                for held in state.physical_notes.values():
+                    if held.note in removed_notes:
+                        state.held_notes[held.note] = held
+                voices = {voice for voice, feeder in state.sample_feeders.items() if feeder == source}
+                for pitch, voice in list(state.active_notes.items()):
+                    if voice in voices:
+                        self._off(state, pitch, sample)
+                if voices:
+                    state.outputs = [event for event in state.outputs if event[-1] not in voices]
+                    heapq.heapify(state.outputs)
+                    for voice in voices:
+                        state.voice_ends.pop(voice, None)
+                        state.voice_sources.pop(voice, None)
+                        state.sample_feeders.pop(voice, None)
+            self._status_dirty = True
+
     def discard_future_lane_inputs(self, identities: list[str]) -> None:
         with self._lock:
             now = self._current_engine_sample()
@@ -968,7 +1037,7 @@ class PerformanceMidiRouter:
             # release can share one sample; retain their order to avoid latching it.
             def input_order(event: PendingInputEvent):
                 status = event.message[0] & 0xf0
-                source = event.source_context.source_id if event.source_context else "input"
+                source = event.source_context.physical_source if event.source_context else "input"
                 was_held = (source or "input", event.message[1]) in state.physical_notes
                 is_release = status == 0x80 or status == 0x90 and event.message[2] == 0
                 priority = 0 if is_release and was_held else 1
@@ -982,12 +1051,15 @@ class PerformanceMidiRouter:
                 if self.lane_output and not self.lane_output.allows(source, event.message, stage=f"input:{key}"):
                     continue
                 status, note, velocity = event.message[0] & 0xf0, event.message[1], event.message[2]
-                source = event.source_context.source_id if event.source_context else "input"
+                source = event.source_context.physical_source if event.source_context else "input"
                 physical_key = (source or "input", note)
                 if status == 0xb0 and note in {120, 123}:
                     if note == 120 and context and context.sample_owner:
                         self.cancel_sample_sources({context.sample_owner}, sample)
-                    self._clear(state, sample)
+                    if note == 120 and context and context.external_source:
+                        self.release_external_source(context.external_source, sample)
+                    else:
+                        self._clear(state, sample)
                     continue
                 is_on = status == 0x90 and velocity > 0
                 is_off = status == 0x80 or status == 0x90 and velocity == 0
@@ -1015,7 +1087,8 @@ class PerformanceMidiRouter:
                     elif is_off:
                         self._off(state, note, sample)
                     elif status == 0xb0:
-                        self._emit([0xb0 + state.config.target_channel - 1, note, velocity], sample, state)
+                        self._emit([0xb0 + state.config.target_channel - 1, note, velocity], sample, state,
+                                   controller_owner=context.external_source if context else None)
             if state.config.hold_mode == "off":
                 state.held_notes = {entry.note: entry for entry in state.physical_notes.values()}
             if not state.held_notes and state.config.processing_mode != "bypass":
@@ -1055,11 +1128,11 @@ class PerformanceMidiRouter:
                     candidates.append(max(block_start_sample, self._source_song_events[0][0]))
                 for state in self._states.values():
                     if state.audition_pending:
-                        candidates.append(max(self._sample, self._sample_for(state.audition_pending[2])))
+                        candidates.append(max(self._sample, self._audition_sample_for(state.audition_pending[2])))
                     if state.preview and not state.preview["applied"] and state.workspace:
                         pending = state.preview["fields"]["audition_pending"]
                         if pending:
-                            candidates.append(max(self._sample, self._sample_for(pending[2])))
+                            candidates.append(max(self._sample, self._audition_sample_for(pending[2])))
                     if state.outputs:
                         candidates.append(max(block_start_sample, state.outputs[0][0]))
                     if not self._running(state):
@@ -1332,7 +1405,7 @@ class PerformanceMidiRouter:
             elif state.active_notes.get(note) == voice and state.voice_ends.get(voice) == at:
                 self._off(state, note, max(at, sample))
 
-    def _emit(self, message: list[int], sample: int, state: ArpeggiatorRuntimeState, *, voice=None) -> None:
+    def _emit(self, message: list[int], sample: int, state: ArpeggiatorRuntimeState, *, voice=None, controller_owner=None) -> None:
         source = f"lane:{state.config.arpeggiator_id}"
         owner = state.sample_audition_owner
         feeder = state.sample_feeders.get(voice)
@@ -1341,7 +1414,7 @@ class PerformanceMidiRouter:
         if feeder:
             owner = (owner or source) + "\x01" + feeder
         self._enqueue_timestamped_midi(message, source=source, target_engine_sample=max(0, sample),
-                                      **({"sample_source": owner} if owner and self._cancel_sample_sources else {}))
+                                      **({"sample_source": controller_owner or owner} if controller_owner or owner and self._cancel_sample_sources else {}))
 
     def _release(self, state: ArpeggiatorRuntimeState, sample: int) -> None:
         for note in list(state.active_notes):

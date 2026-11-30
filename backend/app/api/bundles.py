@@ -16,6 +16,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
+from backend.app.services.persisted_json_limits import dump_compact_json
 from backend.app.services import project_archive
 from backend.app.storage.project_folders import FolderPath
 from backend.app.services.bundle_import_service import BundleImportPlan, apply_import_plan, import_definitions
@@ -318,15 +319,26 @@ def _build_export_response(
     json_entry_name: str,
     container: AppContainer,
 ) -> Response:
-    json_bytes = json.dumps(payload, ensure_ascii=True, indent=2).encode("utf-8")
+    settings = container.settings
+    try:
+        json_bytes = dump_compact_json(payload).encode("utf-8")
+    except ValueError as err:
+        raise HTTPException(422, "Bundle must contain valid UTF-8 JSON.") from err
+    if len(json_bytes) > settings.bundle_import_json_max_bytes:
+        raise HTTPException(413, "Bundle JSON exceeds the import size limit.")
     stored_names = sorted(collect_referenced_gen_audio_stored_names_from_payload(payload))
     if not stored_names:
+        if len(json_bytes) > settings.bundle_import_max_bytes:
+            raise HTTPException(413, "Bundle exceeds the import file size limit.")
         return Response(
             content=json_bytes,
             media_type="application/json",
             headers={"X-Orchestron-Export-Format": "json"},
         )
 
+    if len(stored_names) + 1 > settings.bundle_import_zip_max_members:
+        raise HTTPException(413, "Bundle exceeds the import member limit.")
+    total_size = len(json_bytes)
     archive_buffer = SpooledTemporaryFile(max_size=1024 * 1024)
     try:
         with zipfile.ZipFile(archive_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
@@ -335,7 +347,13 @@ def _build_export_response(
                 source_path = container.gen_asset_service.resolve_audio_path(stored_name)
                 if not source_path.exists():
                     raise ValueError(f"Referenced GEN audio asset '{stored_name}' does not exist on the backend.")
+                size = source_path.stat().st_size
+                total_size += size
+                if size > container.gen_asset_service.max_audio_asset_bytes or total_size > settings.bundle_import_zip_max_uncompressed_bytes:
+                    raise HTTPException(413, "Bundle exceeds the uncompressed import size limit.")
                 archive.write(source_path, f"audio/{stored_name}")
+        if archive_buffer.tell() > settings.bundle_import_max_bytes:
+            raise HTTPException(413, "Bundle exceeds the import file size limit.")
     except ValueError as err:
         archive_buffer.close()
         raise HTTPException(status_code=400, detail=str(err)) from err

@@ -6,6 +6,7 @@ import json
 import time
 from uuid import uuid4
 
+from anyio import CancelScope
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
@@ -549,5 +550,5 @@ async def host_midi_bridge(websocket: WebSocket) -> None:
     except WebSocketDisconnect:
         pass
     finally:
-        with contextlib.suppress(HTTPException):
+        with CancelScope(shield=True), contextlib.suppress(HTTPException):
             await container.session_service.release_host_midi_bridge(connection_id)

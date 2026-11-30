@@ -365,17 +365,7 @@ class ParallelCsoundRenderer(CsoundWorker):
         if not self._parallel:
             return super().panic()
 
-        def apply():
-            self._midi_scheduler.reset()
-            self._midi_scheduler.set_engine_sample_rate(self.runtime_sample_rate)
-            self._midi_scheduler.panic_samples(self.render_sample_cursor)
-            # Full ordered broadcast reaches every local note assignment and the
-            # scoped legato panic listeners, independent of instrument numbers.
-            for channel in range(16):
-                for control in (64, 120, 123):
-                    self.enqueue_timestamped_midi([0xB0 + channel, control, 0], source="panic")
-
-        self.run_at_render_boundary(apply)
+        self.run_at_render_boundary(self._panic_at_boundary)
         return "panic queued"
 
     def render_blocks(self, *, block_count, target_sample_rate, before_block=None, expected_generation=None):

@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 
+from backend.app.services.gen_asset_references import persist_asset_references
+
 from backend.app.models.app_state import AppStateDocument, AppStateResponse, AppStateUpdateRequest
 from backend.app.services.persisted_json_limits import (
     DEFAULT_APP_STATE_MAX_BYTES,
@@ -60,13 +62,14 @@ class AppStateService:
         from backend.app.services.gen_asset_references import sample_manifest_from_payload
         from backend.app.services.sample_asset_service import verify_sample_assets
 
-        assets = sample_manifest_from_payload(state)
-        if assets:
-            try:
-                verify_sample_assets(assets, self._gen_asset_service)
-            except ValueError as err:
-                raise HTTPException(status_code=422, detail=str(err)) from err
-        persisted = self._repository.upsert(document)
+        with persist_asset_references(self._gen_asset_service, state):
+            assets = sample_manifest_from_payload(state)
+            if assets:
+                try:
+                    verify_sample_assets(assets, self._gen_asset_service)
+                except ValueError as err:
+                    raise HTTPException(status_code=422, detail=str(err)) from err
+            persisted = self._repository.upsert(document)
         return AppStateResponse.model_construct(state=persisted.state, updated_at=persisted.updated_at)
 
     def _normalize_state(self, state: dict) -> dict:

@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 
+from backend.app.services.gen_asset_references import persist_asset_references
+
 from backend.app.models.performance import (
     PerformanceCreateRequest,
     PerformanceDocument,
@@ -52,8 +54,9 @@ class PerformanceService:
             created_at=now,
             updated_at=now,
         )
-        self.verify_samples(document.config)
-        self._repository.create(document)
+        with persist_asset_references(self._gen_asset_service, document.config):
+            self.verify_samples(document.config)
+            self._repository.create(document)
         return PerformanceResponse.model_validate(document.model_dump())
 
     def get_performance(self, performance_id: str) -> PerformanceResponse:
@@ -82,12 +85,13 @@ class PerformanceService:
         )
 
         self._validate_config(updated.config)
-        self.verify_samples(updated.config)
-        if request.expected_updated_at is not None:
-            if not self._repository.update_if_current(performance_id, updated, request.expected_updated_at, folder=request.folder):
-                raise HTTPException(status_code=409, detail="Performance changed since it was opened. Reload before committing.")
-            return PerformanceResponse.model_validate(updated.model_dump())
-        persisted = self._repository.update(performance_id, updated, folder=request.folder)
+        with persist_asset_references(self._gen_asset_service, updated.config):
+            self.verify_samples(updated.config)
+            if request.expected_updated_at is not None:
+                if not self._repository.update_if_current(performance_id, updated, request.expected_updated_at, folder=request.folder):
+                    raise HTTPException(status_code=409, detail="Performance changed since it was opened. Reload before committing.")
+                return PerformanceResponse.model_validate(updated.model_dump())
+            persisted = self._repository.update(performance_id, updated, folder=request.folder)
         if not persisted:
             raise HTTPException(status_code=404, detail=f"Performance '{performance_id}' not found")
 

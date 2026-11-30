@@ -19,7 +19,7 @@ from typing import Callable
 import numpy as np
 from pydantic import Field
 
-from backend.app.engine.browser_audio_pcm import resample_stereo_block_linear
+from backend.app.engine.browser_audio_pcm import StreamingStereoResampler
 from backend.app.engine.csound_process import run_csound_process
 from backend.app.engine.realtime_renderer import EngineRenderResult
 from backend.app.engine.sample_voices import parse_bindings
@@ -227,6 +227,7 @@ class PartitionRenderCoordinator:
                 self._sequence = self._revision = self._next_meter_sample = 0
                 self._meter_frames.clear()
                 self._float32_mode = None
+                self._resampler = StreamingStereoResampler()
                 self.last_meters = {}
             deadline = time.monotonic() + self.policy.startup_timeout_seconds
             try:
@@ -440,7 +441,7 @@ class PartitionRenderCoordinator:
                     bits = pcm.view(np.uint32)
                     magnitude = bits & 0x7fffffff
                     bits[(magnitude > 0) & (magnitude < 0x00800000)] &= 0x80000000
-                pcm = resample_stereo_block_linear(pcm, source_sample_rate=self._format.sample_rate,
+                pcm = self._resampler.process(pcm, source_sample_rate=self._format.sample_rate,
                                                    target_sample_rate=target_sample_rate)
                 if target_sample_rate != self._format.sample_rate and self._float32_mode & 1:
                     # Interpolation may create new float32 subnormals. Match the

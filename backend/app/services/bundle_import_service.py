@@ -72,6 +72,7 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
         patches = PatchRepository(transaction)
         patch_service = PatchService(
             patches,
+            gen_asset_service=container.gen_asset_service,
             max_graph_bytes=settings.patch_graph_max_bytes,
             max_ui_layout_bytes=settings.patch_ui_layout_max_bytes,
             max_string_bytes=settings.persisted_json_string_max_bytes,

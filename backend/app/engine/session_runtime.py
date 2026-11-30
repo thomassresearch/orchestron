@@ -45,10 +45,12 @@ class RuntimeSession:
     configuration_lock: Any = field(default_factory=threading.Lock)
     lifecycle_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     closing: bool = False
+    cleanup_task: asyncio.Task[None] | None = None
     stopping: bool = False
     stop_requests: int = 0
     lifecycle_generation: int = 0
     failure_pending: bool = False
+    host_midi_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     live_midi_activity: LiveMidiActivity = field(default_factory=LiveMidiActivity)
 
     @property
