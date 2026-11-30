@@ -148,6 +148,13 @@ function cleanEditors(current: EditFrame, model: ClipArrangement, targets: Map<s
   return { clipDrafts: drafts, clipEditingKey: editor };
 }
 
+/** Capture pending musical and structural edits without publishing an editor transition. */
+export function arrangementForCopy() {
+  const state = useAppStore.getState();
+  assertCurrentBasis(state);
+  return resolveArrangement(frame(state), state).model;
+}
+
 /** Finish a sub-editor into the same working transaction when another target needs its result. */
 export function flushArrangementEditors() {
   const state = useAppStore.getState(), current = frame(state);

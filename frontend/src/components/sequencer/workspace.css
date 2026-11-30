@@ -535,3 +535,11 @@
 }
 
 .version-delete-confirm { display: flex; flex: 1 0 100%; align-items: center; flex-wrap: wrap; gap: .45rem; padding: .4rem; border: 1px solid #84635d; border-radius: .3rem; }
+
+.version-clips { margin-top: .5rem; padding: .6rem; border: 1px solid #405269; border-radius: 5px; background: #101c2b; }
+.version-clip-list { max-height: 22dvh; overflow: auto; margin-block: .5rem; }
+.version-clip-list fieldset { margin-block: .35rem; }
+.version-clip-list legend { color: #8dd3db; }
+.version-clip-list label, .version-clips footer { display: flex; align-items: center; gap: .5rem; }
+.version-clip-list input[type=checkbox] { width: auto; }
+.version-clip-list small { color: #9aaec0; }

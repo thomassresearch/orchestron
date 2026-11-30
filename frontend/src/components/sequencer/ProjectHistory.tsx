@@ -1,3 +1,5 @@
+import { VersionClips } from "./VersionClips";
+import { clipboardCopy } from "../clipArranger/clipboardCopy";
 import { VersionDelete } from "./VersionDelete";
 import { useEffect, useState } from "react";
 import { VersionLabelEditor } from "./VersionLabelEditor";
@@ -24,6 +26,7 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
   const current = useAppStore(s => s.currentVersionId);
   const busy = useAppStore(s => s.loading || s.sampleUploads > 0);
   const named = useAppStore(s => !!s.performanceName.trim());
+  const [browsing, setBrowsing] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [createError, setCreateError] = useState("");
   const [label, setLabel] = useState("");
@@ -67,6 +70,7 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
     return () => { active = false; };
   }, [projectId, current, attempt]);
 
+  const browsed = versions?.find(v => v.id === browsing && v.performance_id === projectId);
   const byParent = new Map<string | null, PerformanceVersion[]>();
   for (const version of versions ?? []) {
     const siblings = byParent.get(version.parent_id) ?? [];
@@ -93,6 +97,7 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
         {v.id === parent && <span className="version-base">{text.base}</span>}
         <time dateTime={v.created_at}>{dateFormat.format(new Date(v.created_at))}</time>
         <button type="button" disabled={busy || running} aria-label={`${text.load} · ${v.label}`} onClick={() => load(v.id)}>{text.load}</button>
+        <button type="button" aria-label={`${clipboardCopy[language].browse} · ${v.label}`} aria-expanded={browsing === v.id} onClick={() => setBrowsing(browsing === v.id ? null : v.id)}>{clipboardCopy[language].browse}</button>
         <VersionDelete version={v} language={language} disabled={busy} byParent={byParent} refresh={() => setAttempt(i => i + 1)} />
       </div>
       {branches(v.id)}
@@ -109,6 +114,7 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
     {error ? <p role="alert">{error} <button type="button" onClick={() => setAttempt(i => i+1)}>{text.retry}</button></p>
       : versions?.length ? <div className="version-tree">{branches(null)}</div>
       : <p>{projectId && versions === null ? text.loading : text.empty}</p>}
+    {browsed && <VersionClips key={browsed.id} version={browsed} language={language} loading={text.loading} close={() => setBrowsing(null)} />}
     <form onSubmit={async e => {
       e.preventDefault();
       setCreateError("");

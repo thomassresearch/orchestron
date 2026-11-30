@@ -25,6 +25,11 @@ def test_restoring_changed_patches_reuses_exact_copies_and_retains_version_asset
         _run_asset_gc(container=container)
         assert asset.read_bytes() == b"stored test asset"
 
+        catalog = client.get("/api/patches").json()
+        source = versions.version_clip_source(container, version.performance_id, version.id)
+        assert set(source) == {"version", "sequencer"}
+        assert client.get("/api/patches").json() == catalog
+
         def restored_patch():
             data = versions.load_version(container, version.performance_id, version.id)
             return client.get("/api/patches/" + data.config["instruments"][0]["patchId"]).json()

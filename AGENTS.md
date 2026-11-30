@@ -154,6 +154,8 @@ it measures cold, cached, and one-pad preparation using the versioned TB303 test
   Preserve drafts, selections, clipboard, zoom, and scroll on expansion. Collapse closes menus,
   cancels drags, and releases held notes. Temporary editor state resets on New/Load/Import;
   collapse preferences survive view switches until reload and are not performance data.
+  The whole-clip clipboard survives loads within one performance. Crossing a workspace or track boundary
+  copies the captured definitions and preserves sharing within the paste. See [clip transfer](documentation/performance/multitrack_arranger.md#copy-clips-between-versions).
 
 ### Exports and limits
 

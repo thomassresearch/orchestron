@@ -208,6 +208,8 @@ export const api = {
   saveVersion: (payload: { folder?: string; performance_id: string | null; parent_id: string | null; label: string;
     name: string; description: string; config: SequencerConfigSnapshot }) =>
     request<PerformanceVersion>("/performances/versions", { method: "POST", body: JSON.stringify(payload) }),
+  versionClips: (projectId: string, versionId: string) =>
+    request<Pick<SequencerConfigSnapshot, "version" | "sequencer">>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/clips`),
   loadVersion: (projectId: string, versionId: string) =>
     request<Performance>(`/performances/${projectId}/versions/${versionId}/load`, { method: "POST" }),
   createPatch: (payload: {

@@ -29,6 +29,8 @@ That pluck has a part called *Lantern reflections*. Read down the timeline to se
 
 Drag a rectangle from empty track space to select clips across tracks. Drag a selected header to move them together, drag an outer edge to resize them, or press **Delete** to leave gaps.
 
+Recover a chorus or drum fill from an earlier take with **Project → History → Browse clips**. Select the clips, then paste them into the open arrangement. Copies from a checkpoint keep their own patterns. [Copy clips between versions](documentation/performance/multitrack_arranger.md#copy-clips-between-versions)
+
 Drag across the position ruler above the arranger tracks to loop any passage. Release to enable **Loop**, and turn it off to clear the range. To repeat several clips across all tracks, click the first clip header, Shift-click the last on the same track, and turn on **Loop** in the playback controls. Playback includes any gaps between the clips.
 
 To play along, open **Keyboard** and click the MIDI channel and instrument name beside the piano roll name. Choose the instrument you want to play from the channel list. The keyboard follows the tonic and mode of playing patterns, so Db and Db minor agree when both use Aeolian. [Piano roll controls](documentation/performance/piano_rolls.md#piano-roll-controls)

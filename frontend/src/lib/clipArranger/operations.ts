@@ -395,12 +395,12 @@ export function copyClipRange(model: ClipArrangement, laneIds: string[], start: 
     return { id: identity, clips: copyClipWindows(slices, id) };
   }) };
 }
-export function pasteClipRange(model: ClipArrangement, section: ClipSection, at: number, mode: "overwrite" | "insert", timings: LaneTiming, id: IdFactory = newClipId): ClipArrangement {
+export function pasteClipRange(model: ClipArrangement, section: ClipSection, at: number, mode: "place" | "overwrite" | "insert", timings: LaneTiming, id: IdFactory = newClipId): ClipArrangement {
   exactTick(at);
   const next = mode === "insert" ? editTime(model, section.lanes.map(l => l.id), at, section.length, "insert", timings, id) : clone(model);
   for (const copied of section.lanes) {
     const lane = laneFor(next, copied.id);
-    if (lane.cycleTicks !== null) throw new ClipError("invalid", "Convert the repeating legacy cycle before pasting song time.");
+    if (mode !== "place" && lane.cycleTicks !== null) throw new ClipError("invalid", "Convert the repeating legacy cycle before pasting song time.");
     if (mode === "overwrite") lane.clips = lane.clips.flatMap(clip => {
       if (clip.start + clip.length <= at || clip.start >= at + section.length) return [clip];
       return [sliceWindow(clip, 0, at, id), sliceWindow(clip, at + section.length, next.end, id)].filter((c): c is Clip => c !== null);

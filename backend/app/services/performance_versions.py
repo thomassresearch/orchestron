@@ -252,6 +252,21 @@ def restore_version_patch(db, definition, *, import_missing=False):
     return candidate
 
 
+def version_clip_source(container: AppContainer, project_id: str, version_id: str) -> dict:
+    """Read authored sequencer data without restoring historical library instruments."""
+    version = PerformanceVersionRecord
+    with container.database.session() as db:
+        raw = db.scalar(select(version.config_json).where(version.performance_id == project_id, version.id == version_id))
+    if raw is None:
+        raise HTTPException(404, "Version not found")
+    config = json.loads(raw)
+    sequencer = config.get("sequencer") or {}
+    if not isinstance(sequencer, dict):
+        raise HTTPException(422, "Invalid checkpoint sequencer")
+    sequencer.pop("clipHistory", None)
+    return {"version": config.get("version", 1), "sequencer": sequencer}
+
+
 def load_version(container: AppContainer, project_id: str, version_id: str) -> PerformanceResponse:
     with container.database.session() as db:
         db.execute(text("BEGIN IMMEDIATE"))

@@ -12026,8 +12026,10 @@ def test_performance_versions_branch_and_keep_the_working_copy(tmp_path):
         assert [(v["label"], v["parent_id"]) for v in versions] == [
             ("Original", None), ("Studio mix", root["id"]), ("Live mix", root["id"])]
         assert client.post(f"{url}/versions/{versions[1]['id']}/load").json()["description"] == "Studio mix"
+        assert client.get(f"{url}/versions/{root['id']}/clips").json()["sequencer"] == working_copy["config"].get("sequencer", {})
         assert client.get(url).json() == working_copy
         other = client.post("/api/performances", json=payload).json()["id"]
+        assert client.get(f"/api/performances/{other}/versions/{root['id']}/clips").status_code == 404
         assert client.post(f"/api/performances/{other}/versions/{root['id']}/load").status_code == 404
         assert client.post("/api/performances/versions", json={
             **payload, "performance_id": other, "parent_id": root["id"], "label": "Wrong parent"}).status_code == 422

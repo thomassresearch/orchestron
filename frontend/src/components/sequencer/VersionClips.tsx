@@ -1,0 +1,58 @@
+import { useEffect, useState } from "react";
+import { api } from "../../api/client";
+import { captureClips, selectedClipSection } from "../../lib/clipArranger/clipboard";
+import { migrateClipArrangement, sourceKeys } from "../../lib/clipArranger/migration";
+import { clipWindows, QUARTER_TICKS, type ClipArrangement } from "../../lib/clipArranger/model";
+import { clipDisplayName } from "../../lib/clipArranger/operations";
+import { migrateSequencerTiming } from "../../lib/sequencerTimingMigration";
+import { normalizeSequencerState } from "../../store/appStoreModel";
+import { setClipClipboard } from "../../store/clipClipboard";
+import type { GuiLanguage, PerformanceVersion, SequencerState, SequencerConfigSnapshot } from "../../types";
+import { clipboardCopy } from "../clipArranger/clipboardCopy";
+import { clipCopy } from "../clipArranger/copy";
+
+export function VersionClips({ version, language, loading, close }: {
+  version: PerformanceVersion; language: GuiLanguage; loading: string; close: () => void;
+}) {
+  const t = clipboardCopy[language];
+  const [source, setSource] = useState<{ state: SequencerState; model: ClipArrangement | null }>();
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState(new Set<string>());
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.versionClips(version.performance_id, version.id).then(raw => {
+      if (!active) return;
+      const snapshot = migrateSequencerTiming(raw) as Pick<SequencerConfigSnapshot, "sequencer">;
+      const state = normalizeSequencerState(snapshot.sequencer);
+      const model = state.clipArrangement ?? migrateClipArrangement(state).model;
+      setSource({ state, model });
+    }).catch(cause => { if (active) setError(String(cause)); });
+    return () => { active = false; };
+  }, [version.performance_id, version.id]);
+  return <section className="version-clips" aria-label={t.browse}>
+    <header><strong>{t.browse} · {version.label}</strong><button type="button" onClick={close}>{t.close}</button></header>
+    {error && <p role="alert">{error}</p>}
+    {!error && !source && <p role="status">{loading}</p>}
+    {source && <>{!source.model?.lanes.some(l => l.clips.length) ? <p>{t.empty}</p> :
+      <div className="version-clip-list">{source.model.lanes.filter(l => l.clips.length).map(lane => <fieldset key={lane.id}>
+        <legend>{source.state[sourceKeys[lane.source]].find(track => track.id === lane.id)?.name}</legend>
+        {clipWindows(lane).map(({ clip }) => <label key={clip.id}>
+          <input type="checkbox" checked={selected.has(clip.id)} onChange={e => {
+            const next = new Set(selected);
+            if (e.target.checked) next.add(clip.id); else next.delete(clip.id);
+            setSelected(next); setCopied(false);
+          }} />
+          {clipDisplayName(lane, clip)} <small>{clip.start / QUARTER_TICKS} · {clipCopy(language).beats}</small>
+        </label>)}
+      </fieldset>)}</div>}
+      <footer><button type="button" disabled={!selected.size} onClick={() => {
+        try {
+          const section = selectedClipSection(source.model!, selected);
+          setClipClipboard(captureClips(source.model!, source.state, section), { checkpoint: version.label });
+          setError(""); setCopied(true);
+        } catch (cause) { setError(String(cause)); }
+      }}>{t.copy} ({selected.size})</button>{copied && <span role="status">{t.copied}</span>}</footer>
+    </>}
+  </section>;
+}

@@ -40,6 +40,8 @@ Save Performance, autosave and export use the committed arrangement. New, Load a
 
 ### Sections, pitch and lane controls
 
+Right-click selected clip headers and choose **Copy clips**, or choose **Browse clips** beside a checkpoint in Project history. Set **Paste at** in master beats. **Paste clips** uses free space. Insert and overwrite affect the whole copied span. Copies on the original track can stay linked. Checkpoint copies share patterns within the pasted material. Use **Destination track** to choose a compatible track, then arranger **Save** to keep the edit.
+
 Section operations join the pending arrangement edits. The last 25 saved edits are available after reloading.
 
 Use **↕** to transpose patterns, groups or supergroups without changing their notes. Shared repetition settings and local placement offsets can combine; review the scope before saving. Ungrouping one repetition keeps each child’s sounding pitch. The ↕ badge shows the inspector’s effective offset. Lane Mute/Solo is temporary, independent of Mixer Mute/Solo, and excluded from saved performances.`,
@@ -80,6 +82,8 @@ Die erste direkte Strukturaktion wartet bei gemeinsam genutzten Definitionen auf
 Performance-Speicherung, Autosave und Export verwenden das gespeicherte Arrangement. Neu, Laden und Importieren fragen vor dem Ersetzen eines Entwurfs nach.
 
 ### Abschnitte, Tonhöhe und Spurregler
+
+Wähle per Rechtsklick auf die markierten Clip-Köpfe **Clips kopieren** oder im Versionsverlauf **Clips durchsuchen**. Gib bei **Einfügen bei** den Master-Schlag an. **Clips einfügen** nutzt freien Platz. Verschieben und Überschreiben betreffen die gesamte kopierte Zeitspanne. Auf der ursprünglichen Spur können Pattern verknüpft bleiben. Kopien aus einer Version teilen Pattern innerhalb des eingefügten Materials. Wähle bei **Zielspur** eine kompatible Spur und bestätige die Änderung mit **Speichern** im Arranger.
 
 Abschnittsänderungen gehören zum aktuellen Entwurf. Die letzten 25 gespeicherten Bearbeitungen bleiben nach dem Laden verfügbar.
 
@@ -122,6 +126,8 @@ La bibliothèque, la sauvegarde automatique et l’export utilisent l’arrangem
 
 ### Sections, hauteur et commandes de piste
 
+Ouvrez le menu contextuel des en-têtes sélectionnés et choisissez **Copier les clips**, ou utilisez **Parcourir les clips** dans l’historique du projet. Indiquez le temps de départ dans **Coller à**. **Coller les clips** utilise l’espace libre. Insérer ou remplacer affecte toute la durée copiée. Les motifs peuvent rester liés sur la piste d’origine. Les clips d’une version partagent leurs motifs entre les copies collées ensemble. Choisissez une **Piste de destination** compatible puis enregistrez dans l’arrangeur.
+
 Les opérations sur les sections rejoignent les modifications en cours. Les 25 dernières opérations enregistrées restent disponibles après rechargement.
 
 Utilisez **↕** pour transposer motifs, groupes ou supergroupes sans modifier leurs notes. Les réglages de répétition partagés et les décalages locaux peuvent s’additionner ; vérifiez la portée avant d’enregistrer. Dégrouper une seule répétition conserve la hauteur de chaque motif. Le bouton ↕ affiche le décalage effectif indiqué dans l’inspecteur. Muet/Solo de piste est temporaire, indépendant du mixeur et exclu des performances enregistrées.`,
@@ -162,6 +168,8 @@ La primera acción estructural directa espera un alcance si modifica definicione
 La biblioteca, el autoguardado y la exportación utilizan el arreglo confirmado. Nuevo, Cargar e Importar piden confirmación antes de sustituir los cambios pendientes.
 
 ### Secciones, altura y controles de pista
+
+Haz clic derecho en las cabeceras seleccionadas y elige **Copiar clips**, o abre **Explorar clips** en el historial del proyecto. Indica el pulso de destino en **Pegar en**. **Pegar clips** usa el espacio libre. Insertar o sobrescribir afecta a todo el intervalo copiado. Los patrones pueden seguir vinculados en la pista original. Los clips de una versión comparten patrones entre las copias pegadas juntas. Elige una **Pista de destino** compatible y guarda el cambio en el arreglador.
 
 Las operaciones con secciones se incorporan a los cambios pendientes. Las últimas 25 operaciones guardadas siguen disponibles al volver a cargar.
 

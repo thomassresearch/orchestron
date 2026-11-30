@@ -92,6 +92,24 @@ Arrange **Play** previews valid edits together. You can edit a copy, move it, cl
 
 ![A duplicated Verse and a deleted drum clip, with Save highlighted in the arranger toolbar](../../screenshots/arranger-edit-session.png)
 
+## Copy clips between versions
+
+Open the performance or version you want to edit. In **Project → History**, choose **Browse clips** beside the take that contains the music. Select one or more clips and choose **Copy clips**. You can browse any branch while keeping your current edits open. To copy from the timeline instead, select clip headers, then right-click a selected header and choose **Copy clips**.
+
+![Two bass clips selected from Acoustic chorus while Live mix is the current branch](../../screenshots/checkpoint-clip-browser.png)
+
+Close the Project menu. In the paste controls below the timeline, enter the first destination beat in **Paste at** (0 is the beginning). The clips keep their spacing, crops, loops and transposition.
+
+- **Paste clips** places the selected windows into free space. A collision leaves your draft available to edit.
+- **Paste and insert** opens time for the whole copied span on the destination tracks.
+- **Paste and overwrite** replaces that span on those tracks, including gaps between copied clips.
+
+On the original track in the open arrangement, copies share their patterns by default. Clear **Link patterns on the original track** for independent copies. Copies from a checkpoint or another track receive independent definitions. If the verse and chorus you copy use the same pattern, both pasted clips share one new copy of that pattern.
+
+**Destination track** initially matches each original track. Choose another track of the same device type if the original has been removed or you want another instrument to play the part. Each source needs its own destination. Beat length and step subdivision must match. Drum hits map by key. Controller modes and assignments must be compatible. The destination supplies the sound, mix and tempo.
+
+Use arranger **Play** to hear the result, **Undo** to reverse the paste or **Save** to commit your pending edits. **Save Version** then creates a child of the loaded checkpoint. You can also copy whole clips first and load another version of the same performance before pasting. Loading a different performance clears the clipboard.
+
 ## Temporary lane mute and solo
 
 Use **Mute** to silence a track or **Solo** to hear it on its own. These controls leave the track's clock and place in the song unchanged. Several tracks can be soloed together; an explicit mute still silences its track. Drum rows are controlled together.

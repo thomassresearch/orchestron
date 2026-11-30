@@ -1,3 +1,7 @@
+import { captureClips, selectedClipSection } from "../../lib/clipArranger/clipboard";
+import { setClipClipboard } from "../../store/clipClipboard";
+import { clipboardCopy } from "./clipboardCopy";
+import { ClipPaste } from "./ClipPaste";
 import { PerformanceDeviceName } from "../sequencer/PerformanceDeviceName";
 import { mergeClips, splitClip } from "../../lib/clipArranger/clipWindows";
 import { useRulerLoop } from "./useRulerLoop";
@@ -6,7 +10,7 @@ import { useClipMarquee } from "./useClipMarquee";
 import { ClipCutSelector } from "./ClipCutSelector";
 import { remapMusicalTarget } from "../../lib/clipArranger/structuralDraftResolution";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
-import { flushArrangementEditors, stageClipWindowEdit } from "../../store/arrangementEdits";
+import { arrangementForCopy, flushArrangementEditors, stageClipWindowEdit } from "../../store/arrangementEdits";
 import type { LaneChanges } from "../../lib/clipArranger/editImpact";
 import { timelineGrid } from "../../lib/clipArranger/timelineGrid";
 import { editCopy } from "../../lib/clipArranger/editCopy";
@@ -968,8 +972,18 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();items[(index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
       }
-    }} style={{ left: Math.max(4, Math.min(clipMenu.x, window.innerWidth - 224)), top: Math.max(4, Math.min(clipMenu.y, window.innerHeight - 225)) }}>
+    }} style={{ left: Math.max(4, Math.min(clipMenu.x, window.innerWidth - 224)), top: Math.max(4, Math.min(clipMenu.y, window.innerHeight - 255)) }}>
       <strong>{multiple ? rangeIds.size + " · " + labelsEdit.selectedClips : labelsEdit.clip + " · " + clipDisplayName(selectedLane, selectedClip)}</strong>
+      <button role="menuitem" className={clipButtonClass("add")} onClick={() => {
+        try {
+          const base = arrangementForCopy();
+          const ids = resolvedWindowIds(model, base, gestureIds(clipMenu.clipId), "delete");
+          const section = selectedClipSection(base, ids);
+          setClipClipboard(captureClips(base, sequencer, section));
+          setError(null);
+        } catch (cause) { setError(String(cause)); }
+        setClipMenu(null);
+      }}>{clipboardCopy[language].copy}</button>
       {multiple ? <>{range.length > 1 && <button role="menuitem" className={clipButtonClass("edit")}
         onClick={() => finishWindowEdit(selectedLane, base => mergeClips(base, selectedLane.id, range.map(w => w.clip.id), timings))}>{labelsEdit.merge}</button>}
       <button role="menuitem" className={clipButtonClass("remove")} onClick={() => editWindows(rangeIds, "delete")}>{labelsEdit.removeSelected}</button></> : <>
@@ -1064,6 +1078,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     </div>}
     </WorkspacePanel>
     {shell && structure.toolbar}
+    <ClipPaste model={model} sequencer={sequencer} language={language} />
     <SectionTools model={model} timings={timings} selectedLane={selectedLane?.id} language={language} onChange={onChange} />
     {!shell && !model.lanes.length && <p className="py-8 text-center text-sm text-slate-500">{c.empty}</p>}
     {error && <p role="alert" className="mt-2 text-xs text-rose-300">{c.error}: {error}</p>}
