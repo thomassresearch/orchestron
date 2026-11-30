@@ -59,3 +59,12 @@
   background-color: rgb(34 211 238 / .16);
 }
 .arranger-marquee { position: absolute; z-index: 18; pointer-events: none; border: 1px solid #67e8f9; background: rgb(34 211 238 / .16); }
+
+.arranger-remove-actions {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  margin-top: .75rem;
+  border-top: 1px solid #475569;
+  padding-top: .75rem;
+}

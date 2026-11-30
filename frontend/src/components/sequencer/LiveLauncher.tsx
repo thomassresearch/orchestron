@@ -9,6 +9,7 @@ import { laneMidiLabel } from "../../lib/midiControllerChannels";
 import { copyScorePad, removeScoreTrack } from "../../store/scoreActions";
 import { useAppStore } from "../../store/useAppStore";
 import type { GuiLanguage, SequencerState } from "../../types";
+import { clipButtonClass } from "../clipArranger/buttonStyles";
 import { clipCopy } from "../clipArranger/copy";
 import { LivePadEditorContext } from "../clipArranger/context";
 import { arpeggiatorCopy } from "./arpeggiatorCopy";
@@ -254,8 +255,12 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
           : "playbackMode" in selected.track && selected.track.playbackMode === "live" ? <p>{source.source} · {a.live}</p>
           : <PlaybackSourceToggle language={language} arrangement={selected.track.padLoopEnabled} hasArrangement={!!selected.track.padLoopPattern.rootSequence.length} onChange={value => changeSource(selected.kind, selected.track.id, value)} />}
         <p className="ws-live-pad-detail">{a.editing} · {selectedPadLabel}</p>
-        {!selectedLane && <button type="button" disabled={!canRemove && selected.kind !== "score"}
-          onClick={() => removeDevice[selected.kind](selected.track.id)}>{c("remove")}</button>}
+        {!selectedLane && <div className="arranger-remove-actions">
+          <button type="button" className={clipButtonClass("remove")} disabled={!canRemove && selected.kind !== "score"}
+            onClick={() => {
+              if (window.confirm(`${c("remove")} · ${selected.track.name}?`)) removeDevice[selected.kind](selected.track.id);
+            }}>{c("remove")}</button>
+        </div>}
       </WorkspacePanel>
       {layout.dock === "editor" && <WorkspacePanel name="editor"><PatternEditor key={selected.track.id + ":" + editing(selected)} language={language}
         title={selected.track.name + " / " + selectedPadLabel} owner={`device:${selected.track.id}`} scrollField={`padEditor:${editing(selected)}`}

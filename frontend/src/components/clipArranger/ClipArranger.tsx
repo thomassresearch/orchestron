@@ -703,25 +703,34 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   };
   const selectedInstrument = selectedTrack && instrumentName?.(selectedTrack);
   const laneActions = selectedLane && (
-      <div className={shell ? "ws-lane-actions" : "contents"}>
+    <div className={shell ? "ws-lane-actions" : "flex w-full flex-col items-start gap-2"}>
       {shell && selectedClip && selectedTrack && <strong>{selectedTrack.name}</strong>}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid w-full grid-cols-2 gap-1.5">
         {([-1, 1] as const).map(direction => {
           const index = model.lanes.indexOf(selectedLane);
           const destination = index + direction;
           return <button key={direction} className={clipButton} disabled={destination < 0 || destination >= model.lanes.length}
-            onClick={() => attempt(() => {
-              const lanes = [...model.lanes];
-              [lanes[index], lanes[destination]] = [lanes[destination], lanes[index]];
-              return { ...model, revision: model.revision + 1, lanes };
-            }, c.edit)}>
+            onClick={() => {
+              const moved = attempt(() => {
+                const lanes = [...model.lanes];
+                [lanes[index], lanes[destination]] = [lanes[destination], lanes[index]];
+                return { ...model, revision: model.revision + 1, lanes };
+              }, c.edit);
+              if (moved) structure.keepSelectionAt(moved.revision);
+            }}>
             <span aria-hidden="true">{direction < 0 ? "↑" : "↓"}</span> {direction < 0 ? labels.moveTrackUp : labels.moveTrackDown}
           </button>;
         })}
       </div>
       {selectedClip && <AutomationGenerator laneId={selectedLane.id} clipId={selectedClip.id} language={language} />}
-      {onRemoveLane && <button className={clipButtonClass("remove")} onClick={() => onRemoveLane(selectedLane.id)}>{c.removeTrack}</button>}
-      </div>
+    </div>
+  );
+  const removeLaneAction = selectedLane && onRemoveLane && (
+    <div className="arranger-remove-actions">
+      <button className={clipButtonClass("remove")} onClick={() => {
+        if (window.confirm(labels.confirmRemoveTrack(selectedTrack?.name ?? selectedLane.id))) onRemoveLane(selectedLane.id);
+      }}>{c.removeTrack}</button>
+    </div>
   );
   return <section data-clip-performance data-workspace-arranger={shell ? "" : undefined} data-fit-tracks={shell && fitTracks || undefined} className="relative mt-4 min-w-0 rounded-xl border border-slate-700 bg-slate-950/85 p-3" aria-label={c.title}>
     {shell && <WorkspacePanel name="editorCommand"><button aria-pressed={!!editingTarget && !shell.editorHidden} onClick={() => {
@@ -972,7 +981,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();items[(index + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
       }
-    }} style={{ left: Math.max(4, Math.min(clipMenu.x, window.innerWidth - 224)), top: Math.max(4, Math.min(clipMenu.y, window.innerHeight - 255)) }}>
+    }} style={{ left: Math.max(4, Math.min(clipMenu.x, window.innerWidth - 224)), top: Math.max(4, Math.min(clipMenu.y, window.innerHeight - 285)) }}>
       <strong>{multiple ? rangeIds.size + " · " + labelsEdit.selectedClips : labelsEdit.clip + " · " + clipDisplayName(selectedLane, selectedClip)}</strong>
       <button role="menuitem" className={clipButtonClass("add")} onClick={() => {
         try {
@@ -984,11 +993,9 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         } catch (cause) { setError(String(cause)); }
         setClipMenu(null);
       }}>{clipboardCopy[language].copy}</button>
-      {multiple ? <>{range.length > 1 && <button role="menuitem" className={clipButtonClass("edit")}
-        onClick={() => finishWindowEdit(selectedLane, base => mergeClips(base, selectedLane.id, range.map(w => w.clip.id), timings))}>{labelsEdit.merge}</button>}
-      <button role="menuitem" className={clipButtonClass("remove")} onClick={() => editWindows(rangeIds, "delete")}>{labelsEdit.removeSelected}</button></> : <>
+      {multiple ? range.length > 1 && <button role="menuitem" className={clipButtonClass("edit")}
+        onClick={() => finishWindowEdit(selectedLane, base => mergeClips(base, selectedLane.id, range.map(w => w.clip.id), timings))}>{labelsEdit.merge}</button> : <>
       <button role="menuitem" className={clipButtonClass("add")} onClick={() => duplicateWindow(selectedLane, selectedClip)}>{labelsEdit.duplicate}</button>
-      <button role="menuitem" className={clipButtonClass("remove")} onClick={() => editWindows(gestureIds(selectedWindow!.clip.id), "delete")}>{labelsEdit.remove}</button>
       <button role="menuitem" className={clipButtonClass("edit")} disabled={!selectedWindow || selectedWindow.end - selectedWindow.clip.start <= 1}
         onClick={() => {
           if (!selectedWindow) return;
@@ -1005,6 +1012,11 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         <button role="menuitem" className={clipButtonClass("edit")} onClick={() => applyOutlineColor(outlineColor)}>{labelsEdit.applyColor}</button>
         <button role="menuitem" className={clipButtonClass("edit")} onClick={() => applyOutlineColor()}>{labelsEdit.resetColor}</button>
       </div>
+      <div className="arranger-remove-actions">
+        <button role="menuitem" className={clipButtonClass("remove")} onClick={() => editWindows(multiple ? rangeIds : gestureIds(clipMenu.clipId), "delete")}>
+          {multiple ? labelsEdit.removeSelected : labelsEdit.remove}
+        </button>
+      </div>
     </div>}
     {!shell && <>{structure.toolbar}{structure.inspectorControls}</>}
     <WorkspacePanel name="inspector">
@@ -1012,7 +1024,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       {shell && selectedLane && !selectedClip && !multiple && <div className="ws-track-properties"><h3>{selectedTrack?.name}</h3>
         {selectedInstrument && <p>{selectedInstrument}</p>}
       </div>}
-      {shell && selectedLane && !selectedClip && laneActions}
+      {shell && selectedLane && !selectedClip && <>{laneActions}{removeLaneAction}</>}
       {selectedClip && selectedLane && !multiple && <div data-clip-properties className="mt-3 flex flex-wrap items-end gap-3 border-t border-slate-700 pt-3 text-xs text-slate-400">
       <div className="ws-clip-heading">
         <InspectorName key={JSON.stringify([selectedLane.id, selectedClip.id])} label={labels.clipName} renameLabel={labels.renameClip}
@@ -1022,6 +1034,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           }} />
         {shell && selectedInstrument && <span title={selectedInstrument}>{selectedInstrument}</span>}
       </div>
+      {laneActions}
       {shell && namedDefinition && selectedOccurrence && <InspectorName key={nameKey}
         {...nameLabels[namedDefinition.kind]} name={draftName || namedDefinition.name} scope={nameScope} detail={selectedPass}
         chooseScope={(choose, cancel) => <EditScopeDialog language={language} onCancel={cancel}>
@@ -1071,10 +1084,12 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         });
       }}><option value="once">{c.once}</option><option value="loop">{c.loop}</option></select></label>
       <button className={clipButtonClass("edit")} onClick={() => attempt(() => fitClip(flushArrangementEditors().model, selectedLane.id, selectedClip.id, timings), c.fit)}>{c.fit}</button></>}
-      <button className={clipButtonClass("remove")} onClick={() => editWindows(gestureIds(selectedWindow!.clip.id), "delete")}>{c.remove}</button>
       {selectedLane.cycleTicks !== null && <span>{c.localLoop}: {selectedLane.cycleTicks / Q} {c.beats} <button className={clipButtonClass("edit")} onClick={() => attempt(() => convertLaneCycle(flushArrangementEditors().model, selectedLane.id, timings), c.convertCycle)}>{c.convertCycle}</button></span>}
       <EditorDetails owner="arranger" field="clipContents" className="w-full" summary={c.content}>{() => <div className="flex flex-wrap gap-2">{(selectedWindow?.parts ?? [selectedClip]).flatMap(part => part.children.map(item => <button key={item.id} className={clipButton} onClick={e => selectContent(selectedLane, part, selectedOccurrence?.clipId === part.id ? selectedOccurrence.pass : firstVisibleTarget(selectedLane, part, selectedTiming)?.pass ?? 0, [], item.id, e.shiftKey)}>{"definitionId" in item ? selectedLane.definitions.find(d => d.id === item.definitionId)?.name : c.rest}</button>))}</div>}</EditorDetails>
-      {laneActions}
+      <div className="arranger-remove-actions">
+        <button className={clipButtonClass("remove")} onClick={() => editWindows(gestureIds(selectedWindow!.clip.id), "delete")}>{c.remove}</button>
+      </div>
+      {removeLaneAction}
     </div>}
     </WorkspacePanel>
     {shell && structure.toolbar}

@@ -63,14 +63,16 @@ export function ArrangeEditControls({ language, impact, endChanged, changed, err
     };
   }, []);
   const count = [...impact.values()].reduce((n, lane) => n + lane.clips.size, 0);
+  const summary = count ? `${count} ${count === 1 ? t.oneClip : t.clips} · ${impact.size} ${impact.size === 1 ? t.oneTrack : t.tracks}` : endChanged ? c.songEnd : t.changes;
   return <span className="arranger-edit-controls" data-pending={changed || undefined} role="group" aria-label={t.changes}>
     <button className={clipButtonClass("edit")} disabled={!undo} onClick={() => step(false)}>{c.undo}</button>
     <button className={clipButtonClass("edit")} disabled={!redo} onClick={() => step(true)}>{c.redo}</button>
     <button className={`${clipButtonClass("save")} arranger-save`} disabled={!changed || !!error} onClick={() => void apply(true)}>{c.save}</button>
-    <button className={clipButtonClass("remove")} disabled={!session && !changed} onClick={() => void apply(false)}>{c.cancel}</button>
-    {changed && <button className="arranger-change-summary" onClick={() => setReview(true)} title={t.changes}>
-      ✎ {count ? `${count} ${count === 1 ? t.oneClip : t.clips} · ${impact.size} ${impact.size === 1 ? t.oneTrack : t.tracks}` : endChanged ? c.songEnd : t.changes}
-    </button>}
+    <button className={`arranger-change-summary ${changed ? "" : "invisible"}`} disabled={!changed}
+      onClick={() => setReview(true)} title={`${t.changes} · ${summary}`}>✎ {summary}</button>
+    <span className="ms-1 border-s border-slate-600 ps-2">
+      <button className={clipButtonClass("remove")} disabled={!session && !changed} onClick={() => void apply(false)}>{c.cancel}</button>
+    </span>
     {review && <WorkspaceDialog title={t.changes} onClose={() => setReview(false)}>
       {(failure || error) && <p role="alert">{failure || error}</p>}
       {endChanged && <p>{c.songEnd}</p>}

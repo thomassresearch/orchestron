@@ -108,6 +108,8 @@ For a legacy performance, double-click a pad occurrence to edit that physical pa
 
 Open **Live** and find the device you want to play. The MIDI channel sits beside its name, with the assigned rack instrument underneath. The compact launcher keeps both in view above the keyboard. Arpeggiators show input → output. Controller devices list their target channels, or **MIDI 1–16** for all channels. Open the **Inspector** to read a long instrument list.
 
+For a device without an arranger lane, **Remove device** appears below the divider in the Inspector. Check the device name in the confirmation before removing it.
+
 Each arranger track has a pad for every saved pattern, including variations and patterns inside groups. The pad shows its Arrange name. A numbered pattern used alone in a uniquely named clip can show the clip title. Scroll a row with its arrows or swipe sideways to reach later patterns. Each instrument keeps its own scroll position. Tab moves between pads and Enter selects one.
 
 **Selected** shows the pattern ready to launch. **Playing** follows the audible pattern. **Queued** shows the pattern that will take over at the next boundary.

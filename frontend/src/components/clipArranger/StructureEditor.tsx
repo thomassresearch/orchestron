@@ -457,12 +457,14 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
      guardEdit(selectedTarget, target=>guardPattern(target, undefined, onRenamePattern));
    }}>{arrangeCopy(language).renamePattern}</button>}
    {editButtons(true)}
-   <button role="menuitem" className={clipButtonClass("remove")} disabled={!selection || spansPasses} onClick={() => remove()}>{t.remove}</button>
    <button role="menuitem" disabled={!canGroup("group")} className={clipButtonClass("add")} onClick={() => group("group")}>{c.group}</button>
    <button role="menuitem" disabled={!canGroup("supergroup")} className={clipButtonClass("add")} onClick={() => group("supergroup")}>{c.supergroup}</button>
    {canUngroup && <button role="menuitem" className={clipButtonClass("edit")} onClick={() => selection && run({kind:"ungroup", parent:selection.parent, ids:selection.ids})}>{c.ungroup}</button>}
    <button role="menuitem" className={clipButtonClass("add")} disabled={!canDuplicate} onClick={duplicate}>{t.duplicate}</button>
    <button role="menuitem" className={clipButtonClass("add")} onClick={() => { setMenu(null); if (focus) add(focus,items.length); }}>{c.addContent}</button>
+   <div className="arranger-remove-actions">
+     <button role="menuitem" className={clipButtonClass("remove")} disabled={!selection || spansPasses} onClick={() => remove()}>{t.remove}</button>
+   </div>
  </div>;
  const inspectorControls = <>
   {focus && <div className="flex w-full flex-wrap items-center gap-2 text-xs text-slate-200">
@@ -470,7 +472,6 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    {selection && editButtons()}
    <button className={clipButtonClass("add")} onClick={()=>add(focus,items.length)}>{t.add}</button>
    {selection && <>
-    <button disabled={spansPasses} className={clipButtonClass("remove")} onClick={()=>remove()}>{t.remove}</button>
     <button disabled={!canGroup('group')} className={clipButtonClass("add")} onClick={()=>group('group')}>{c.group}</button>
     <button disabled={!canGroup('supergroup')} className={clipButtonClass("add")} onClick={()=>group('supergroup')}>{c.supergroup}</button>
     {canUngroup && <button className={clipButtonClass("edit")} onClick={()=>run({kind:'ungroup',parent:selection.parent,ids:selection.ids})}>{c.ungroup}</button>}
@@ -485,6 +486,9 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
       {destinations.map((dest,index)=><option key={JSON.stringify(dest.path)} value={index}>{dest.label}</option>)}
      </select>
     </div>
+   <div className="arranger-remove-actions">
+      <button disabled={spansPasses} className={clipButtonClass("remove")} onClick={()=>remove()}>{t.remove}</button>
+   </div>
    </>}
   </div>}
  </>;

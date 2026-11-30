@@ -107,3 +107,5 @@
 .rc-issue { width: 100%; color: #f0c173 !important; }
 .rc-issue[data-status=error] { color: #ff9ba4 !important; }
 .rc-validation { padding: 6px 10px; border-top: 1px solid #794756; color: #ffadba; overflow-wrap: anywhere; }
+
+.rc-remove-action { display: grid; margin-top: 8px; padding-top: 8px; border-top: 1px solid #475569; color: #fecdd3; }

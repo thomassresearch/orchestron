@@ -84,7 +84,9 @@ export function RoutingJackMenu({ menu, nodes, patches, language, exact, running
       </>}
       <InsertBypass id={id} name={label(id)} patch={nodes.get(id)?.patch} language={language} showStatus/>
       {item(t("edit"), () => {close(); edit(id);})}
-      {item(t("removeInsert"), () => {useAppStore.getState().removeSequencerInstrument(id); close();}, running)}
+      <div className="rc-remove-action">
+        {item(t("removeInsert"), () => {useAppStore.getState().removeSequencerInstrument(id); close();}, running)}
+      </div>
     </>;
   } else {
     const s = menu.socket;

@@ -32,12 +32,14 @@ export function ContentEditor({ lane, nodes, path, name, level, sequencer, langu
   const insert = (definition: PatternDefinition | ClipLane["definitions"][number]) => onCommand({kind:'insert',target:{path,index:nodes.length},definition,variation:false});
   return <div className="w-full space-y-2 text-xs text-slate-300">
     {showName && <label>{c.name} <input key={name} className={clipInput} defaultValue={name} onBlur={e=>{if(e.target.value!==name)onCommand({kind:'rename',path,name:e.target.value});}} /></label>}
-    {nodes.map((node, index) => <div key={node.id} className="flex items-center gap-2 rounded border border-slate-700 p-2">
+    {nodes.map((node, index) => <div key={node.id} className="flex flex-wrap items-center gap-2 rounded border border-slate-700 p-2">
       <input type="checkbox" aria-label={`${c.choose}: ${node.definition?.name ?? c.rest} ${index + 1}`} checked={selected.includes(node.id)} onChange={e => setSelected(e.target.checked ? [...selected,node.id] : selected.filter(id=>id!==node.id))}/>
       <span className="mr-auto">{node.definition ? `${c[node.definition.kind]} · ${node.definition.name}` : `${c.rest} · ${(node.restTicks??0)/20160}`}</span>
       {([-1,1] as const).map(direction=><button key={direction} className={clipButton} aria-label={direction<0?c.up:c.down} disabled={index+direction<0||index+direction>=nodes.length} onClick={()=>onCommand({kind:'move',parent:path,ids:[node.id],target:{path,index:direction<0?index-1:index+2}})}>{direction<0?'←':'→'}</button>)}
       {node.children&&<button className={clipButtonClass("edit")} onClick={()=>onCommand({kind:'ungroup',parent:path,ids:[node.id]})}>{c.ungroup}</button>}
-      <button className={clipButtonClass("remove")} onClick={()=>onCommand({kind:'remove',parent:path,ids:[node.id]})}>{c.removeContent}</button>
+      <div className="arranger-remove-actions">
+        <button className={clipButtonClass("remove")} onClick={()=>onCommand({kind:'remove',parent:path,ids:[node.id]})}>{c.removeContent}</button>
+      </div>
     </div>)}
     <div className="flex flex-wrap items-center gap-2">
       <label>{c.addContent} <select className={`${clipInput} !w-48`} value="" onChange={e=>{const definition=valid.find(d=>d.id===e.target.value);if(definition)insert(definition);}}><option value="">—</option>{valid.map(d=><option key={d.id} value={d.id}>{d.name} · {c[d.kind]}</option>)}</select></label>

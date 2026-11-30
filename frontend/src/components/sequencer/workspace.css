@@ -65,7 +65,7 @@
 .ws-inspector[data-drawer] { position: absolute; top: 0; right: 0; bottom: 0; width: min(22rem,90%); z-index: 31; box-shadow: -8px 0 32px #040911b3; }
 .ws-inspector-scroll h3 { font-weight: 600; color: #c8ebf0; }
 .ws-inspector-scroll p { margin: 4px 0; color: #acbacc; }
-.ws-inspector-scroll > div > div { margin-top: 0; border-top: 0; }
+.ws-inspector-scroll > div > div:not(.arranger-remove-actions) { margin-top: 0; border-top: 0; }
 .ws-divider { display: grid; place-items: center; background: #1b293a; cursor: ns-resize; touch-action: none; user-select: none; z-index: 1; }
 .ws-divider span { background: #8496a8; width: 42px; height: 3px; border-radius: 4px; }
 .ws-divider:is(:hover,:focus-visible,[data-dragging]) { background: #244c5b; }
@@ -113,7 +113,7 @@
 .ws-inspector [data-clip-properties] { align-content: start; gap: 10px; }
 .ws-inspector [data-clip-properties] > label { flex: 1 1 115px; }
 .ws-inspector [data-clip-properties] > label input { width: 100%; }
-.ws-lane-actions { order: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; border-top: 1px solid #344358; padding-top: 10px; }
+.ws-lane-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; border-top: 1px solid #344358; padding-top: 10px; }
 .ws-lane-actions strong { flex: 0 0 100%; color: #c4d7e4; }
 @media (max-width: 540px) {
   .ws-project-controls { width: 100%; }
@@ -492,7 +492,7 @@
 .arranger-edit-controls[data-pending] { border-color: #98703a; background: #382d21; }
 .arranger-edit-controls .arranger-save:enabled { background: #f8c76e; border-color: #ffda93; color: #30200c; }
 .arranger-edit-controls .arranger-save:enabled:hover { background: #ffda93; }
-.arranger-edit-controls .arranger-change-summary { color: #f8c76e; }
+.arranger-edit-controls .arranger-change-summary { width: 14ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f8c76e; }
 [data-arrangement-edited=true] { box-shadow: inset 0 -2px #edb65c; }
 .arranger-old-window { position: absolute; top: 4px; pointer-events: none; border: 1px dashed #aa814c; border-radius: 4px; background: repeating-linear-gradient(135deg,transparent 0 6px,#bc914524 6px 8px); }
 

@@ -136,6 +136,10 @@ Melodic and Score clips use compact Note maps. Drums use step dots with a fixed 
 
 Click a clip header to see its name beside the instrument in the Inspector. Its pencil renames the clip. **Move track up** and **Move track down** change the order of entire tracks in the arranger.
 
+You can click the same arrow repeatedly until the track reaches the top or bottom. To delete a track and its clips, choose **Remove track** below the divider and confirm the track name. Removing a track clears arranger undo history.
+
+![Track inspector with the two move buttons above a divider and Remove track below it](../../screenshots/arranger-track-actions.png)
+
 ![Inspector with Verse selected, Audit Synth beside its name, and track-order buttons for Warm Lead](../../screenshots/arranger-inspector-clip.png)
 
 Select a pattern, group or supergroup inside the clip to show its content actions. **Move earlier** and **Move later** shift the selection by one place among its siblings. **Move selection to end of…** appends it to the clip, group or supergroup you choose.
