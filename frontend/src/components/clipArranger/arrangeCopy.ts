@@ -4,21 +4,25 @@ import { scopeCopy } from "../../lib/clipArranger/scopeCopy";
 
 const labels = {
   english: {
+    moveTrackUp: "Move track up", moveTrackDown: "Move track down",
     clipName: "Clip name", renameClip: "Rename clip",
     groupName: "Group name", renameGroup: "Rename group", supergroupName: "Supergroup name", renameSupergroup: "Rename supergroup",
     renamePattern: "Rename pattern", patternName: "Pattern name", cancelEdits: "Cancel edits", discardEdits: "Discard edits", keepEditing: "Keep editing", closeQuestion: "Save changes to this pattern?", loopDetails: "Loop details", removeInstrument: "Remove instrument", usedBy: "Used by these tracks",
     settings: "Settings", barBeat: "Bar and beat", songTime: "Playhead time / total song length", pattern: "Save pattern here", structure: "Save structure here", linkedPattern: "Save linked pattern", linkedStructure: "Save linked structure", use: "use", uses: "uses", pass: "Pass", editPad: "Edit pad in Live", starter: "Create playable instrument" },
   german: {
+    moveTrackUp: "Spur nach oben", moveTrackDown: "Spur nach unten",
     clipName: "Clipname", renameClip: "Clip umbenennen",
     groupName: "Gruppenname", renameGroup: "Gruppe umbenennen", supergroupName: "Supergruppenname", renameSupergroup: "Supergruppe umbenennen",
     renamePattern: "Pattern umbenennen", patternName: "Patternname", cancelEdits: "Bearbeitung abbrechen", discardEdits: "Änderungen verwerfen", keepEditing: "Weiter bearbeiten", closeQuestion: "Änderungen an diesem Pattern speichern?", loopDetails: "Schleifendetails", removeInstrument: "Instrument entfernen", usedBy: "Von diesen Spuren verwendet",
     settings: "Einstellungen", barBeat: "Takt und Schlag", songTime: "Zeitposition / gesamte Songdauer", pattern: "Pattern hier speichern", structure: "Struktur hier speichern", linkedPattern: "Verknüpftes Pattern speichern", linkedStructure: "Verknüpfte Struktur speichern", use: "Verwendung", uses: "Verwendungen", pass: "Durchlauf", editPad: "Pad in Live bearbeiten", starter: "Spielbares Instrument erstellen" },
   french: {
+    moveTrackUp: "Monter la piste", moveTrackDown: "Descendre la piste",
     clipName: "Nom du clip", renameClip: "Renommer le clip",
     groupName: "Nom du groupe", renameGroup: "Renommer le groupe", supergroupName: "Nom du supergroupe", renameSupergroup: "Renommer le supergroupe",
     renamePattern: "Renommer le motif", patternName: "Nom du motif", cancelEdits: "Annuler les modifications", discardEdits: "Abandonner les modifications", keepEditing: "Continuer à modifier", closeQuestion: "Enregistrer les modifications de ce motif ?", loopDetails: "Détails de la boucle", removeInstrument: "Retirer l’instrument", usedBy: "Utilisé par ces pistes",
     settings: "Réglages", barBeat: "Mesure et temps", songTime: "Position de lecture / durée totale du morceau", pattern: "Enregistrer le motif ici", structure: "Enregistrer la structure ici", linkedPattern: "Enregistrer le motif lié", linkedStructure: "Enregistrer la structure liée", use: "utilisation", uses: "utilisations", pass: "Passage", editPad: "Modifier le pad dans Live", starter: "Créer un instrument jouable" },
   spanish: {
+    moveTrackUp: "Subir pista", moveTrackDown: "Bajar pista",
     clipName: "Nombre del clip", renameClip: "Renombrar clip",
     groupName: "Nombre del grupo", renameGroup: "Renombrar grupo", supergroupName: "Nombre del supergrupo", renameSupergroup: "Renombrar supergrupo",
     renamePattern: "Renombrar patrón", patternName: "Nombre del patrón", cancelEdits: "Cancelar cambios", discardEdits: "Descartar cambios", keepEditing: "Seguir editando", closeQuestion: "¿Guardar los cambios en este patrón?", loopDetails: "Detalles del bucle", removeInstrument: "Quitar instrumento", usedBy: "Utilizado por estas pistas",

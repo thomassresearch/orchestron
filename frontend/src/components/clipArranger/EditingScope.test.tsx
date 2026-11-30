@@ -44,6 +44,11 @@ function showInspector() {
 
 it.each(["clip", "pattern"] as const)("cancels the Inspector %s name on Escape and saves one history entry on blur", kind => {
   const inspector = showInspector(), before = model();
+  expect(inspector.queryByRole("button", { name: "Rename pattern" })).toBeNull();
+  if (kind === "pattern") {
+    fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
+    fireEvent.click(patterns()[0]);
+  }
   const pencil = () => inspector.getByRole("button", { name: `Rename ${kind}` });
   const input = () => inspector.getByRole("textbox", { name: kind === "clip" ? "Clip name" : "Pattern name" });
   fireEvent.click(pencil());
@@ -78,6 +83,13 @@ it.each(["group", "supergroup"] as const)("renames a selected %s below the clip 
   const inspector = showInspector();
   fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
   fireEvent.click(screen.getAllByTitle(`${kind}: Intro`)[1]);
+  const header = document.querySelector<HTMLButtonElement>('[data-arranger-clip="loop"] [data-clip-header]')!;
+  fireEvent.click(header);
+  expect(inspector.getByRole("button", { name: "Rename clip" })).toBeTruthy();
+  expect(inspector.queryByRole("button", { name: `Rename ${kind}` })).toBeNull();
+  expect(inspector.queryByRole("combobox", { name: /Move selection/ })).toBeNull();
+  fireEvent.click(screen.getAllByTitle(`${kind}: Intro`)[1]);
+  expect(inspector.getByRole("combobox", { name: /Move selection/ }).hasAttribute("disabled")).toBe(true);
   const pencil = () => inspector.getByRole("button", { name: `Rename ${kind}` });
   const label = kind === "group" ? "Group name" : "Supergroup name";
   expect(inspector.queryByRole("textbox", { name: label })).toBeNull();

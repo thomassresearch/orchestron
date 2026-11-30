@@ -50,7 +50,7 @@ export function InspectorName({ label, renameLabel, name, detail, scope = "all",
       <button ref={button} type="button" aria-label={renameLabel} aria-describedby={valueId} title={renameLabel}
         className="flex max-w-full items-center gap-1.5 rounded text-left font-medium text-cyan-200 hover:text-cyan-100 focus-visible:outline focus-visible:outline-cyan-300"
         onClick={() => { cancel.current = false; setEditing(scope); }}>
-        <span id={valueId} className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
+        <span id={valueId} title={name} className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
         <span aria-hidden="true" className="shrink-0 text-sm">✎</span>
       </button>}
     {editing === null && chooseScope?.(setEditing, () => setEditing(undefined))}

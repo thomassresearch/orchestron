@@ -42,7 +42,7 @@ it.each(([{source:'sequencer'},{source:'score'},{source:'drummer'},{source:'cont
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
  expect(useAppStore.getState().sequencer.clipArrangement!.lanes.find(l=>l.id===lane.id)!.clips[0].children).toHaveLength(1);
  const reordered=screen.getAllByRole('button').filter(b=>b.title.startsWith('pattern:'));
- fireEvent.click(reordered[1]);fireEvent.click(screen.getByRole('button',{name:'←'}));
+ fireEvent.click(reordered[1]);fireEvent.click(screen.getByRole('button',{name:'Move earlier'}));
  chooseStructureScope(scope);fireEvent.click(structureSaveButton());
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
  const saved=structuredClone(useAppStore.getState().sequencer.clipArrangement);

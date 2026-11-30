@@ -386,11 +386,25 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    run({kind:'groupRepetitions',range:{first:point(selection.range.first),last:point(selection.range.last)},level,name},focus);
   }else run({kind:'group',parent:selection.parent,ids:selection.ids,level,name});
  };
- const moveBy=(direction:number)=>{if(!selection||spansPasses)return;const indexes=selection.ids.map(id=>items.findIndex(n=>n.id===id));run({kind:'move',parent:selection.parent,ids:selection.ids,target:{path:selection.parent,index:direction<0?Math.max(0,Math.min(...indexes)-1):Math.min(items.length,Math.max(...indexes)+2)}});};
+ const firstSelected = selectedNodes.length ? items.indexOf(selectedNodes[0]) : -1;
+ const afterSelected = firstSelected + selectedNodes.length;
+ const moveTo = (path:string[], index:number) => {
+  if (selection && !spansPasses) run({kind:'move',parent:selection.parent,ids:selection.ids,target:{path,index}});
+ };
  const destinations:{path:string[];label:string;length:number}[]=[];
- const visit=(nodes:StructureNode[],path:string[],label:string)=>{destinations.push({path,label,length:nodes.length});for(const n of nodes)if(n.children)visit(n.children,[...path,n.id],`${label} / ${n.definition!.name}`);};visit(roots,[],'Clip');
+ const visit = (nodes:StructureNode[], path:string[], label:string) => {
+  const sameParent = equal(path, selection?.parent);
+  if (!sameParent || afterSelected < nodes.length) destinations.push({path,label,length:nodes.length});
+  for (const [index, node] of nodes.entries()) {
+   if (!node.children || (sameParent && selection?.ids.includes(node.id))) continue;
+   if (selectedNodes.some(item => item.definition?.kind === 'supergroup' ||
+     (item.definition?.kind === 'group' && node.definition?.kind !== 'supergroup'))) continue;
+   visit(node.children, [...path,node.id], `${label} / ${index + 1}. ${node.definition!.name}`);
+  }
+ };
+ if (selection && !spansPasses && firstSelected >= 0) visit(roots, [], c.window);
  const containerLabel=(path:string[])=>{
-  let nodes=roots;const names=['Clip'];
+  let nodes=roots;const names=[c.window];
   for(const id of path){const node=nodes.find(n=>n.id===id);if(!node)break;names.push(node.definition?.name??c.rest);nodes=node.children??[];}
   return names.join(' / ');
  };
@@ -442,8 +456,32 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    <button role="menuitem" className={clipButtonClass("add")} disabled={!canDuplicate} onClick={duplicate}>{t.duplicate}</button>
    <button role="menuitem" className={clipButtonClass("add")} onClick={() => { setMenu(null); if (focus) add(focus,items.length); }}>{c.addContent}</button>
  </div>;
- const toolbar=<>{drop&&ghost&&<div aria-hidden className="pointer-events-none fixed z-50 h-16 border-l-2 border-cyan-300" style={{left:drop.screenX??ghost.x-12,top:drop.screenY??ghost.y-12}}/>}{resizeFeedback&&<p role="status" className="text-cyan-300">{resizeFeedback}</p>}{ghost&&<div className="pointer-events-none fixed z-50 rounded border border-cyan-300 bg-slate-900 px-3 py-2 text-xs text-cyan-100" style={{left:ghost.x,top:ghost.y}}>{ghost.count} · {c.content}</div>}{contextMenu}<WorkspacePanel name="inspector"><div className="my-2 flex flex-wrap items-center gap-2 text-xs text-slate-200">{focus&&<>{editButtons()}{selectedDefinition&&<span>{selectedDefinition.name} · <RelationshipSummary relationship={selectedRelationship} language={language}/></span>}<button className={clipButtonClass("add")} onClick={()=>add(focus,items.length)}>{t.add}</button><button disabled={!selection||spansPasses} className={clipButtonClass("remove")} onClick={()=>remove()}>{t.remove}</button><button disabled={!canGroup('group')} className={clipButtonClass("add")} onClick={()=>group('group')}>{c.group}</button><button disabled={!canGroup('supergroup')} className={clipButtonClass("add")} onClick={()=>group('supergroup')}>{c.supergroup}</button>{canUngroup&&<button className={clipButtonClass("edit")} onClick={()=>selection&&!spansPasses&&run({kind:'ungroup',parent:selection.parent,ids:selection.ids})}>{c.ungroup}</button>}<button disabled={!selection||spansPasses} className={clipButton} onClick={()=>moveBy(-1)}>←</button><button disabled={!selection||spansPasses} className={clipButton} onClick={()=>moveBy(1)}>→</button><select disabled={spansPasses} aria-label={t.move} className={clipInput} value="" onChange={e=>{const dest=destinations[Number(e.target.value)];if(selection)run({kind:'move',parent:selection.parent,ids:selection.ids,target:{path:dest.path,index:dest.length}});}}><option value="">{t.move}</option>{destinations.map((d,i)=><option key={i} value={i}>{d.label}</option>)}</select></>}</div>{!containerEditing&&scopeControls}</WorkspacePanel>{error&&error!==preview.error&&<p role="alert" className="text-rose-300">{error}</p>}{drop&&<p className="text-cyan-300">{t.insert} {drop.target.ticks!==undefined?`${drop.target.ticks/20160} ${c.beats}`:drop.target.index+1} · {containerLabel(drop.target.path)}</p>}{preview.error&&<p role="alert" className="text-rose-300">{preview.error}</p>}{preview.result&&draft&&<p className="text-xs text-slate-400">{sc.effects}: {preview.result.model.lanes.find(l=>l.id===draft.laneId)?.clips.filter(cl=>!equal(cl,draft.basis.clips.find(old=>old.id===cl.id))||scope==='all'&&affectedClipIds(relationships.get(draft.laneId),impact?.definitions??[]).includes(cl.id)).map(cl=>`${cl.name} (${cl.start/20160}–${(cl.start+cl.length)/20160})`).join(", ")}</p>}<WorkspacePanel name="dialogs">{modal}{scopeModal}</WorkspacePanel></>;
- return {scopeControls,selectedDefinition,selectedTarget,selectedMode:selectedNodes[0]?.mode,relationships,startPointer:()=>{suppressClick.current=false;},consumeGestureClick:()=>{const suppressed=suppressClick.current;suppressClick.current=false;return suppressed;},add,nudge,resize,resizeDown,dragDestinationLane,draft,previewDraft,selection,focus,select,isSelected,extendSelection,clearSelection:()=>{setFocus(null);setSelection(null);cancelDrag();},guard,guardEdit,guardPattern,openEditor,remove,run,contextMenu:(f:StructureFocus,id:string,x:number,y:number,onSelected:()=>void)=>{
+ const inspectorControls = <>
+  {focus && <div className="flex w-full flex-wrap items-center gap-2 text-xs text-slate-200">
+   {selectedDefinition && <div className="w-full text-slate-400"><RelationshipSummary relationship={selectedRelationship} language={language}/></div>}
+   {selection && editButtons()}
+   <button className={clipButtonClass("add")} onClick={()=>add(focus,items.length)}>{t.add}</button>
+   {selection && <>
+    <button disabled={spansPasses} className={clipButtonClass("remove")} onClick={()=>remove()}>{t.remove}</button>
+    <button disabled={!canGroup('group')} className={clipButtonClass("add")} onClick={()=>group('group')}>{c.group}</button>
+    <button disabled={!canGroup('supergroup')} className={clipButtonClass("add")} onClick={()=>group('supergroup')}>{c.supergroup}</button>
+    {canUngroup && <button className={clipButtonClass("edit")} onClick={()=>run({kind:'ungroup',parent:selection.parent,ids:selection.ids})}>{c.ungroup}</button>}
+    <div className="flex w-full flex-wrap items-center gap-2">
+     <button disabled={spansPasses || firstSelected <= 0} className={clipButton} onClick={()=>moveTo(selection.parent, firstSelected-1)}><span aria-hidden="true">←</span> {t.earlier}</button>
+     <button disabled={spansPasses || firstSelected < 0 || afterSelected >= items.length} className={clipButton} onClick={()=>moveTo(selection.parent, afterSelected+1)}>{t.later} <span aria-hidden="true">→</span></button>
+     <select disabled={!destinations.length} aria-label={t.move} className={`${clipInput} !w-auto max-w-full disabled:opacity-50`} value="" onChange={event=>{
+      const dest=destinations[Number(event.currentTarget.value)];
+      if (dest) moveTo(dest.path,dest.length);
+     }}>
+      <option value="" disabled>{t.move}</option>
+      {destinations.map((dest,index)=><option key={JSON.stringify(dest.path)} value={index}>{dest.label}</option>)}
+     </select>
+    </div>
+   </>}
+  </div>}
+ </>;
+ const toolbar=<>{drop&&ghost&&<div aria-hidden className="pointer-events-none fixed z-50 h-16 border-l-2 border-cyan-300" style={{left:drop.screenX??ghost.x-12,top:drop.screenY??ghost.y-12}}/>}{resizeFeedback&&<p role="status" className="text-cyan-300">{resizeFeedback}</p>}{ghost&&<div className="pointer-events-none fixed z-50 rounded border border-cyan-300 bg-slate-900 px-3 py-2 text-xs text-cyan-100" style={{left:ghost.x,top:ghost.y}}>{ghost.count} · {c.content}</div>}{contextMenu}{!containerEditing && scopeControls && <WorkspacePanel name="inspector">{scopeControls}</WorkspacePanel>}{error&&error!==preview.error&&<p role="alert" className="text-rose-300">{error}</p>}{drop&&<p className="text-cyan-300">{t.insert} {drop.target.ticks!==undefined?`${drop.target.ticks/20160} ${c.beats}`:drop.target.index+1} · {containerLabel(drop.target.path)}</p>}{preview.error&&<p role="alert" className="text-rose-300">{preview.error}</p>}{preview.result&&draft&&<p className="text-xs text-slate-400">{sc.effects}: {preview.result.model.lanes.find(l=>l.id===draft.laneId)?.clips.filter(cl=>!equal(cl,draft.basis.clips.find(old=>old.id===cl.id))||scope==='all'&&affectedClipIds(relationships.get(draft.laneId),impact?.definitions??[]).includes(cl.id)).map(cl=>`${cl.name} (${cl.start/20160}–${(cl.start+cl.length)/20160})`).join(", ")}</p>}<WorkspacePanel name="dialogs">{modal}{scopeModal}</WorkspacePanel></>;
+ return {inspectorControls,scopeControls,selectedDefinition,selectedTarget,selectedMode:selectedNodes[0]?.mode,relationships,startPointer:()=>{suppressClick.current=false;},consumeGestureClick:()=>{const suppressed=suppressClick.current;suppressClick.current=false;return suppressed;},add,nudge,resize,resizeDown,dragDestinationLane,draft,previewDraft,selection,focus,select,isSelected,extendSelection,clearSelection:()=>{setFocus(null);setSelection(null);cancelDrag();},guard,guardEdit,guardPattern,openEditor,remove,run,contextMenu:(f:StructureFocus,id:string,x:number,y:number,onSelected:()=>void)=>{
    const show=()=>{onSelected();setMenu({x,y});};
    const hit = [...f.parent, id];
    const depth = selection?.parent.length ?? hit.length;

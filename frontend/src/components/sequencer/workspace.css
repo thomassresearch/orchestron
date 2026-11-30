@@ -120,7 +120,14 @@
   .ws-title { max-width: none; }
 }
 
-.ws-track-properties { display: grid; gap: 8px; padding: 5px 0 12px; }
+.ws-track-properties, .ws-clip-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.ws-track-properties { padding: 5px 0 8px; }
+.ws-clip-heading { width: 100%; align-items: end; }
+.ws-clip-heading > div { width: auto; }
+.ws-clip-heading > div button { font-size: .95rem; }
+.ws-clip-heading > span { margin-bottom: 1px; padding-left: 8px; border-left: 1px solid #475970; color: #acbacc; }
+.ws-clip-heading > span, .ws-clip-heading button > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-clip-heading > span, .ws-track-properties > p { min-width: 0; }
 .ws-track-properties h3 { font-size: .95rem; }
 .ws-channel-trigger, .ws-channel-label { display: inline-block; position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 .69rem/1.35 monospace; vertical-align: middle; }
 .ws-channel-trigger { flex-shrink: 0; max-width: 75%; padding: 2px 5px; color: #b3eff5; background: #162f3c; border: 1px solid #488391; border-radius: 4px; cursor: pointer; }

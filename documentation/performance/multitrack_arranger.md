@@ -116,7 +116,13 @@ Press **Play** to hear musical edits at their position in the arrangement. You c
 
 Melodic and Score clips use compact Note maps. Drums use step dots with a fixed velocity gradient. Arpeggiators show parameters, because their pitches depend on incoming chords. Controller Step Mode uses bars; Curve Mode uses the real interpolation. Selecting a curve pattern also opens the production curve editor inside its expanded lane, sharing the same draft as the full editor. Drag, click and double-click retain their usual behavior; the point list offers numeric position and value editing, including independent endpoint values.
 
-Select a pattern, group or supergroup in the timeline. The Inspector shows two pencils. **Clip name** changes the name of the clip window. The pencil below it changes the name of the selected pattern, group or supergroup. If prompted, choose whether to edit all linked uses or create a variation here. Type the new name and press Enter or Tab, or click elsewhere, to stage it. Esc cancels typing. Click **Save** in the arranger toolbar to keep the change.
+Click a clip header to see its name beside the instrument in the Inspector. Its pencil renames the clip. **Move track up** and **Move track down** change the order of entire tracks in the arranger.
+
+![Inspector with Verse selected, Audit Synth beside its name, and track-order buttons for Warm Lead](../../screenshots/arranger-inspector-clip.png)
+
+Select a pattern, group or supergroup inside the clip to show its content actions. **Move earlier** and **Move later** shift the selection by one place among its siblings. **Move selection to end of…** appends it to the clip, group or supergroup you choose.
+
+With one item selected, the Inspector shows two pencils. **Clip name** changes the name of the clip window. The pencil below it changes the name of the selected pattern, group or supergroup. If prompted, choose whether to edit all linked uses or create a variation here. Type the new name and press Enter or Tab, or click elsewhere, to stage it. Esc cancels typing. Click **Save** in the arranger toolbar to keep the change.
 
 ![Inspector showing separate pencils for the clip name and the selected group name](../../screenshots/arranger-inspector-names.png)
 

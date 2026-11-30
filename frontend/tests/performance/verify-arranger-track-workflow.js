@@ -10,6 +10,7 @@ async page => {
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const name = inspector.getByRole("textbox", { name: "Pattern name", exact: true });
   const patternPencil = button("Rename pattern", inspector);
+  const selectLastPattern = () => page.locator("[data-arranger-clip]").last().getByRole("img").first().click();
   const editorName = editor.getByRole("textbox", { name: "Pattern name", exact: true });
   const rack = page.locator(".ws-compact-rack");
   const choosePatch = async patch => {
@@ -25,6 +26,7 @@ async page => {
     check(!await editor.count(), "Creating a track opened the editor");
     await channel.selectOption("add");
     await choosePatch(patch);
+    await selectLastPattern();
     await patternPencil.click();
     await name.fill(pattern);
     await name.press("Tab");
@@ -68,6 +70,7 @@ async page => {
   if (!await editorName.isVisible()) await button("Settings", editor).click();
   check(await editorName.inputValue() === "Discard this", "Closing the editor lost the staged name");
   await button("Cancel").click();
+  await selectLastPattern();
   await patternPencil.click();
   await name.fill("Canceled name");
   await name.press("Escape");
