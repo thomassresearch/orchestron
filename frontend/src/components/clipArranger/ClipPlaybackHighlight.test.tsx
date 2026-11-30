@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../../backend/tests/fixtures/performances/device_names.json";
 import { api } from "../../api/client";
@@ -111,7 +111,9 @@ const editorCases: { source: SourceKind; mode?: "step" | "curve" }[] = [
   { source: "controller", mode: "step" }, { source: "controller", mode: "curve" }, { source: "arpeggiator" }
 ];
 it.each(editorCases.flatMap(editor => (["local", "all"] as const).map(scope => ({ ...editor, scope }))))(
-  "plays and animates $source $mode before and after $scope save and reload", async ({ source, mode, scope }) => {
+  "plays and animates $source $mode before and after $scope save and reload",
+  // Each case exercises the full editor three times: during the draft, after Save, and after reload.
+  { timeout: 15_000 }, async ({ source, mode, scope }) => {
     // Drive animation frames explicitly, including score's imperative SVG playhead.
     let nextFrame = 0;
     const frames = new Map<number, FrameRequestCallback>();
@@ -177,8 +179,7 @@ it.each(editorCases.flatMap(editor => (["local", "all"] as const).map(scope => (
       } else tick(0, false);
     });
     const mounted = render(<PerformanceAuditionContext.Provider value={audition}><Page /></PerformanceAuditionContext.Provider>);
-    const indicator = () => {
-      const editor = screen.getByRole("region", { name: "Editing" });
+    const indicator = (editor: HTMLElement) => {
       if (source === "score") {
         const x = editor.querySelector('line[stroke="#f8fafc"]')?.getAttribute("x1");
         return x && Number(x) >= 64 ? x : null;
@@ -192,13 +193,16 @@ it.each(editorCases.flatMap(editor => (["local", "all"] as const).map(scope => (
     const checkPlayback = async () => {
       const before = useAppStore.getState().sequencer;
       const revision = useAppStore.getState().sequencerEditRevision;
-      expect(indicator()).toBeNull();
-      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Play edit" })));
+      const editor = screen.getByRole("region", { name: "Editing" });
+      const transport = within(editor.querySelector("header")!);
+      expect(indicator(editor)).toBeNull();
+      await act(async () => fireEvent.click(transport.getByRole("button", { name: "Play edit" })));
       expect(screen.queryAllByRole("alert").map(e => e.textContent)).toEqual([]);
       act(frame);
-      const first = indicator(); expect(first).not.toBeNull();
+      const first = indicator(editor); expect(first).not.toBeNull();
       act(() => { tick(2); frame(); });
-      expect(indicator()).not.toBeNull(); expect(indicator()).not.toBe(first);
+      const second = indicator(editor);
+      expect(second).not.toBeNull(); expect(second).not.toBe(first);
       if (source === "arpeggiator") {
         const status = useAppStore.getState().sequencerRuntime.arpeggiatorStatusById[lane.id];
         const report = (change: Partial<NonNullable<typeof status.status>>) => useAppStore.setState(s => ({
@@ -207,20 +211,21 @@ it.each(editorCases.flatMap(editor => (["local", "all"] as const).map(scope => (
           } }
         }));
         act(() => report({ state: "waiting_notes", held_notes: [] }));
-        expect(indicator()).toBeNull();
+        expect(indicator(editor)).toBeNull();
         act(() => report({ active_pad: 1 })); // A different definition must not light this editor.
-        expect(indicator()).toBeNull();
+        expect(indicator(editor)).toBeNull();
         act(() => tick(2));
-        expect(indicator()).not.toBeNull();
+        expect(indicator(editor)).not.toBeNull();
       }
-      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Stop edit" })));
+      await act(async () => fireEvent.click(transport.getByRole("button", { name: "Stop edit" })));
       act(frame);
-      expect(indicator()).toBeNull();
+      expect(indicator(editor)).toBeNull();
       expect(useAppStore.getState().sequencer).toBe(before);
       expect(useAppStore.getState().sequencerEditRevision).toBe(revision);
     };
     await checkPlayback();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+    const changes = within(screen.getByRole("group", { name: "Arrangement changes" }));
+    await act(async () => fireEvent.click(changes.getByRole("button", { name: "Save" })));
     act(open);
     await checkPlayback();
     const snapshot = useAppStore.getState().buildSequencerConfigSnapshot();

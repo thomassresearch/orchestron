@@ -17,6 +17,8 @@ import { editCopy } from "../lib/clipArranger/editCopy";
 import type { SequencerState } from "../types";
 import { clipSongPlayback, songDraftPlayback, previewIdFactory } from "../lib/clipArranger/songDrafts";
 
+// Draft keys are serialized targets. Track the displayed occurrence alongside open editors.
+const displayedOccurrenceKey = "displayed";
 let restoring = false;
 let gesture: EventTarget | null = null;
 let recordedGesture: EventTarget | null = null;
@@ -84,10 +86,11 @@ export function stageArrangement(model: ClipArrangement) {
 
 
 /** Resolve into private models first, so a failed gesture or Save publishes no partial work. */
-export function resolveArrangement(current: EditFrame, state = useAppStore.getState()) {
+export function resolveArrangement(current: EditFrame, state = useAppStore.getState(), displayed?: OccurrenceTarget) {
   const timings = arrangementTimings(state.sequencer);
   let model = current.model;
   const targets = new Map(Object.entries(current.drafts).map(([key, draft]) => [key, draft.target]));
+  if (displayed) targets.set(displayedOccurrenceKey, displayed);
   const structure = current.structure;
   const review = reviewStructureDraft(model, structure, timings);
   if (hasStructureEdits(structure)) {
@@ -95,7 +98,8 @@ export function resolveArrangement(current: EditFrame, state = useAppStore.getSt
     model = review.result.model;
     const isolatedIteration = structure.editIntent?.scope === "local" ? structure.editorTarget?.loopIteration : undefined;
     for (const [key, target] of targets) {
-      if (targetsOtherVariationPass(structure, target)) {
+      if (targetsOtherVariationPass(structure, target) || key === displayedOccurrenceKey && target.clipId === structure.clipId &&
+          target.pass !== structure.pass && structure.editIntent?.scope === "local") {
         targets.set(key, remapMusicalTarget(current.model, model, target, timings));
         continue;
       }
@@ -167,6 +171,14 @@ export function arrangementForCopy() {
   return resolveArrangement(frame(state), state).model;
 }
 
+/** Match the picker to the same pending music and structure that the edit will use. */
+export function inspectArrangementOccurrence(target: OccurrenceTarget) {
+  const state = useAppStore.getState();
+  assertCurrentBasis(state);
+  const resolved = resolveArrangement(frame(state), state, target);
+  return { model: resolved.model, target: resolved.targets.get(displayedOccurrenceKey)! };
+}
+
 /** Finish a sub-editor into the same working transaction when another target needs its result. */
 export function flushArrangementEditors() {
   const state = useAppStore.getState(), current = frame(state);
@@ -185,10 +197,32 @@ export function flushArrangementEditors() {
 export function stageClipWindowEdit(action: (model: ClipArrangement) => { model: ClipArrangement; selected?: undefined }): void;
 export function stageClipWindowEdit(action: (model: ClipArrangement) => { model: ClipArrangement; selected: string }): string;
 export function stageClipWindowEdit(action: (model: ClipArrangement) => { model: ClipArrangement; selected?: string }) {
+  return stageResolvedEdit(resolved => action(resolved.model));
+}
+
+export function stageOccurrenceEdit(target: OccurrenceTarget, edit: (model: ClipArrangement, target: OccurrenceTarget) => ClipArrangement) {
+  const timings = arrangementTimings(useAppStore.getState().sequencer);
+  stageResolvedEdit(resolved => {
+    const selected = resolved.targets.get(displayedOccurrenceKey)!;
+    const model = edit(resolved.model, selected);
+    if (model !== resolved.model) for (const [key, location] of resolved.targets) {
+      if (key === displayedOccurrenceKey || location.laneId !== selected.laneId || location.clipId !== selected.clipId) continue;
+      // A child editor inside an outgoing container belongs to the removed child path.
+      const inside = location.pass === selected.pass &&
+        (selected.loopIteration === undefined || location.loopIteration === selected.loopIteration) && selected.path.length < location.path.length &&
+        selected.path.every((id, i) => location.path[i] === id);
+      if (!inside) resolved.targets.set(key, remapMusicalTarget(resolved.model, model, location, timings));
+    }
+    return { model };
+  }, target);
+}
+
+function stageResolvedEdit(action: (resolved: ReturnType<typeof resolveArrangement>) => { model: ClipArrangement; selected?: string }, target?: OccurrenceTarget) {
   const state = useAppStore.getState(), current = frame(state);
   assertCurrentBasis(state);
-  const resolved = resolveArrangement(current, state);
-  const result = action(resolved.model);
+  const resolved = resolveArrangement(current, state, target);
+  const result = action(resolved);
+  if (target && result.model === resolved.model) return;
   validateArrangement(result.model, arrangementTimings(state.sequencer));
   record(current, result.model);
   atomic(() => {

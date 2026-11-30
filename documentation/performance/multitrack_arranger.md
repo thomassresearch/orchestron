@@ -34,13 +34,26 @@ Right-click a clip header, pick an **Clip colour**, then choose **Apply colour**
 
 Click or right-click a clip header to select its whole window. The continuous outer outline shows the target. Right-click anywhere inside the window and choose **Duplicate clip** or **Delete clip**. The copy takes the first later gap on the same track that fits its length, extending Song end when needed. Its crop, loop settings and transposition travel with it, and its patterns stay linked. Deleting a window leaves a gap and preserves trailing silence.
 
+To move a single clip to another track of the same sequencer type, drag its header onto free space in that track. Drag straight up or down to keep the start beat. Drag diagonally to shift the start in quarter-master-beat steps. The outline previews the drop. A red outline explains a blocked drop. Release to move the clip, or press Escape to cancel. One **Undo** returns it to its original track and beat.
+
+The destination track plays the clip with its own instrument. Patterns and groups used by the moved clip become independent of the source track. Score tracks can use different grids and beat rates when the notes and pattern lengths can be represented exactly. Other sequencers use the same timing, drum-key and controller checks as [Copy clips](#copy-clips-between-versions).
+
+![A Score clip being dragged vertically onto the second Score track at the same start beat](../../screenshots/arranger-cross-track-move.png)
+
+Hold **Option** (Mac) or **Alt** (Windows/Linux) before dragging a clip header to copy it into free space. A vertical drop onto a compatible track keeps the start beat. The plus sign on the preview marks the copy. On the same track, the two clips share their patterns. On another track, the copy has independent patterns and uses the destination instrument. One **Undo** removes the copy.
+
+![Copy preview on the destination Score track with the original clip visible above](../../screenshots/arranger-drag-copy.png)
+
 To select whole clips across tracks, drag from empty track space in any direction. Every clip the rectangle touches gets a cyan outline. Release the mouse to keep the selection, or press Escape while dragging to cancel.
 
 - Drag any selected clip header left or right to move the clips together. Each clip keeps its track and its spacing from the others.
+- Hold **Option** (Mac) or **Alt** (Windows/Linux) before dragging a selected header to copy the whole selection. Each copy stays on its original track and shares its patterns. Gaps between copies can contain other clips. If any copy would overlap a clip, the entire drop is blocked. One **Undo** removes the copies together.
 - Drag the left or right outer edge of a selected clip to resize the same edge on every selected clip by the same number of beats. Zoom in if the handles are hidden. If an edit would overlap clips on a track or produce an invalid length or source offset, the whole selection stays in place.
 - Press **Delete** or **Backspace**, or right-click a selected clip and choose **Delete selected clips**. The clips leave gaps on their tracks. One **Undo** reverses the whole gesture.
 
 ![Six clips on three tracks outlined as the selection rectangle crosses them](../../screenshots/arranger-rectangle-selection.png)
+
+![Six copy previews in the free spaces on three tracks](../../screenshots/arranger-selection-copy.png)
 
 To **merge clips**, click the first clip header, then Shift-click the last header on the same track. Every clip between the two is selected, in either direction. Right-click any selected header and choose **Merge clips**. The merged window takes the first clip’s name and spans the entire selection. Gaps become rests. Patterns keep their links, and cropped or looping passages keep their source timing and transposition.
 
@@ -80,7 +93,15 @@ To repeat a whole phrase across the rest of its window, delete its trailing rest
 
 Open **Content** for the selected clip to adopt existing definitions, create a new pattern, add a rest, reorder children, or select adjacent children for Group/Supergroup. Grouping retains reusable definitions. Ungroup opens one level. Removing an occurrence retains its definition. Groups and supergroups have their own contextual child editor.
 
-**Sections** copies a range of all tracks or the selected track. Pasting, inserting or closing time stages the result on the timeline. The track-order arrows also stage their changes. Adding or removing a track and generating automation set up devices immediately. If pending edits involve a track you want to remove, use the arranger’s **Save** or **Cancel** first.
+Drag across the ruler to select a passage, then right-click the highlighted range. Under **Affected tracks**, choose **All tracks** or one named track. **Copy section** captures the exact range, including silence and the portion of each clip between the boundaries. **Close time** removes the range from the affected tracks and shifts later material earlier after you confirm. With the range focused, Enter or Space also opens these commands.
+
+![Selected ruler range with Copy section and Close time on one track](../../screenshots/arranger-ruler-range-menu.png)
+
+To insert time at the playhead, hover over the vertical line until it highlights, then right-click. You can also click its triangular handle on the ruler. Enter the length in master beats and choose **Insert time**. **All tracks** is selected by default. Clear it to affect just the track where you opened the menu, or the selected track when using the ruler handle.
+
+![Insert time at the playhead with a two-beat duration](../../screenshots/arranger-playhead-insert.png)
+
+Pasting, inserting or closing time stages the result on the timeline. The track-order arrows also stage their changes. Adding or removing a track and generating automation set up devices immediately. If pending edits involve a track you want to remove, use the arranger’s **Save** or **Cancel** first.
 
 When you edit a pattern or clip, an amber border highlights the **Undo / Redo / Save / Cancel** strip in the arranger toolbar. **Save** fills with amber when you can commit the edits.
 
@@ -98,11 +119,13 @@ Open the performance or version you want to edit. In **Project → History**, ch
 
 ![Two bass clips selected from Acoustic chorus while Live mix is the current branch](../../screenshots/checkpoint-clip-browser.png)
 
-Close the Project menu. In the paste controls below the timeline, enter the first destination beat in **Paste at** (0 is the beginning). The clips keep their spacing, crops, loops and transposition.
+Close the Project menu and click the ruler at the destination beat. Right-click the vertical playhead or click its triangular handle to open the paste commands. The clips keep their spacing, crops, loops and transposition. You can paste the same clipboard contents again at another beat.
 
 - **Paste clips** places the selected windows into free space. A collision leaves your draft available to edit.
 - **Paste and insert** opens time for the whole copied span on the destination tracks.
 - **Paste and overwrite** replaces that span on those tracks, including gaps between copied clips.
+
+![Playhead menu with a copied section ready to insert or overwrite](../../screenshots/arranger-playhead-paste.png)
 
 On the original track in the open arrangement, copies share their patterns by default. Clear **Link patterns on the original track** for independent copies. Copies from a checkpoint or another track receive independent definitions. If the verse and chorus you copy use the same pattern, both pasted clips share one new copy of that pattern.
 
@@ -261,7 +284,7 @@ Use **Remove selected**, the matching context-menu action, or Delete/Backspace w
 
 ![Remove selected in the expanded arranger](../../screenshots/clip-arranger-remove-content.png)
 
-The confirmation shows how many items you selected. Choose **Remove selected** to apply the edit, or press **Escape** to keep them.
+For one item, the confirmation shows its type and name. A rest shows its duration in master beats. For a range, the confirmation shows the number of selected items. Choose **Remove selected** to apply the edit, or press **Escape** to keep the selection.
 
 ![Arranger confirmation with Cancel and Remove selected](../../screenshots/arranger-confirm-removal.png)
 
@@ -292,6 +315,12 @@ A local edit can fork shared parents or split a loop. The inspector follows the 
 
 Container **Play edit** loops the structure as it was when you started the audition. Stop and restart **Play edit** to refresh that loop. If the song is playing, **Stop edit** returns the lane to its current position in the arrangement, including pending structural edits.
 
+## Replace an occurrence
+
+Right-click a pattern, group or supergroup and choose **Replace with…**. The picker shows content from the same track with exactly the same duration that fits at that position. Search by name and choose **Replace** beside the content you want. The replacement uses the existing definition and keeps the position and offset of the selected placement. Other uses of the outgoing definition keep their music. Use **Undo** to reverse the swap or arranger **Save** to keep it.
+
+![Replacement picker showing same-length alternatives for the selected phrase](../../screenshots/arranger-replace-occurrence.png)
+
 ## Transpose clips without changing notes
 
 Click the transposition badge on a pattern, group or supergroup in the expanded arranger lane. This opens **Transpose in arranger** for that occurrence without opening or replacing the musical editor. Compact lanes also offer badges on their pattern previews; expand the lane to edit a group or supergroup directly. The existing **Transpose** controls in the detail editor remain available.
@@ -299,6 +328,12 @@ Click the transposition badge on a pattern, group or supergroup in the expanded 
 Transposition buttons always show a larger **↕** symbol with an indigo outline and background. Active buttons also show the effective signed offset when space permits: **D** means diatonic steps and **C** means chromatic semitones. Enclosing offsets are included, so each pattern shows its complete total. Hover or focus a button to identify the occurrence and its effective offset. Narrow active buttons retain their brighter indigo highlight. Click any button to add or change a transposition, including on a generated repetition.
 
 ![Effective transposition badges on patterns, groups and supergroups in the arranger lane](../../screenshots/clip-transposition-lane.png)
+
+To write the sounding pitches into a melodic or Score pattern, right-click its **↕** handle and choose **Apply transposition**. With the handle focused, **Shift+F10** opens the same menu. The selected occurrence gets an independent pattern, and its effective offset returns to zero. For example, applying three semitones to **Theme** creates **Theme trans +3**. A **D** in the suffix marks diatonic steps. You can edit the new notes immediately and keep the change with arranger **Save**.
+
+The copy uses the combined offsets for the selected repetition, including enclosing groups. Notes beyond MIDI range drop out as they do during playback. If a melodic step cannot reproduce the resulting chord or strum exactly, the editor keeps the original phrase and explains why.
+
+![Apply transposition on the selected pattern’s transposition handle](../../screenshots/arranger-apply-transposition.png)
 
 Choose **Diatonic steps** to move through each pattern’s configured scale and mode, or **Semitones** for chromatic movement. Negative values move down. Switching the displayed component preserves the other value. All pattern, group and supergroup contributions add; diatonic steps apply first, then semitones. Notes outside MIDI 0–127 after the complete transform are silent. The musical editor continues to show the original notes; timeline Note maps show the sounding pitches.
 

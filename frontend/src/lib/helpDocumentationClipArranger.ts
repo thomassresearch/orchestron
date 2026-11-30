@@ -12,7 +12,9 @@ Drag a clip header to move its window and its edges to trim it. Hold the right t
 
 Right-click a clip header, pick an **Clip colour** and choose **Apply colour**. The clip background takes a light tint. Patterns and groups keep their own colours. Click the clip header to select the whole window. Right-click anywhere inside it for **Duplicate clip** or **Delete clip**. Duplicate uses the next gap that fits on the same track. Click a pattern or group to select its contents. Right-click within a selected range to keep the range.
 
-Drag from empty track space to draw a rectangle across tracks. Drag a selected header to move all selected clips on their tracks, or drag an outer edge to resize them by the same amount. Press Delete or Backspace and confirm to remove the selected clips and leave gaps. Undo reverses the whole gesture.
+Drag a single clip header onto free space on another track of the same sequencer type. Drag straight up or down to keep the start beat. The destination outline turns red if the drop is blocked. One Undo returns the clip to its original track. Hold **Option** (Mac) or **Alt** (Windows/Linux) before dragging a header to copy the clip into free space. Copies on the same track share patterns. Copies on another compatible track have independent patterns and use its instrument.
+
+Drag from empty track space to draw a rectangle across tracks. Drag a selected header to move all selected clips on their tracks, or drag an outer edge to resize them by the same amount. Press Delete or Backspace and confirm to remove the selected clips and leave gaps. Undo reverses the whole gesture. Hold Option (Mac) or Alt (Windows/Linux) before dragging a selected header to copy the selection on its tracks. Right-click the highlighted playhead to insert time at that beat.
 
 Shift-click another clip header on the same track, then right-click a selected header and choose **Merge clips**. Gaps become rests. For one clip, choose **Split clip…**, drag the scissors or press Left/Right, then choose **Cut** or **Cancel**. Each confirmed edit supports Undo.
 
@@ -40,9 +42,11 @@ Save Performance, autosave and export use the committed arrangement. New, Load a
 
 ### Sections, pitch and lane controls
 
-Right-click selected clip headers and choose **Copy clips**, or choose **Browse clips** beside a checkpoint in Project history. Set **Paste at** in master beats. **Paste clips** uses free space. Insert and overwrite affect the whole copied span. Copies on the original track can stay linked. Checkpoint copies share patterns within the pasted material. Use **Destination track** to choose a compatible track, then arranger **Save** to keep the edit.
+Right-click selected clip headers and choose **Copy clips**, or choose **Browse clips** beside a checkpoint in Project history. To copy a time range, drag across the ruler and right-click the highlight. Choose **Copy section** or **Close time** for all tracks or one track. Set the playhead at the destination and right-click its line or click its handle to paste. **Paste clips** uses free space. Insert and overwrite affect the whole copied span. Copies on the original track can stay linked. Checkpoint copies share patterns within the pasted material. Use **Destination track** to choose a compatible track, then arranger **Save** to keep the edit.
 
 Section operations join the pending arrangement edits. The last 25 saved edits are available after reloading.
+
+Right-click **↕** on a melodic or Score pattern and choose **Apply transposition** to write its sounding pitches into an independent pattern with a signed trans suffix. Right-click a pattern, group or supergroup and choose **Replace with…** to use compatible content of the same length from that track.
 
 Use **↕** to transpose patterns, groups or supergroups without changing their notes. Shared repetition settings and local placement offsets can combine; review the scope before saving. Ungrouping one repetition keeps each child’s sounding pitch. The ↕ badge shows the inspector’s effective offset. Lane Mute/Solo is temporary, independent of Mixer Mute/Solo, and excluded from saved performances.`,
   german: `## Clips und wiederverwendbare Inhalte anordnen
@@ -55,7 +59,9 @@ Den Clip-Kopf ziehen, um sein Fenster zu verschieben; die Ränder ziehen, um es 
 
 Wähle per Rechtsklick auf den Clip-Kopf eine **Clip-Farbe** und dann **Farbe anwenden**. Der Clip-Hintergrund wird leicht getönt. Pattern und Gruppen behalten ihre Farben. Klicke auf den Clip-Kopf, um das ganze Fenster auszuwählen. Ein Rechtsklick im Fenster öffnet **Clip duplizieren** und **Clip löschen**. Die Kopie kommt in die nächste passende Lücke derselben Spur. Klicke auf ein Pattern oder eine Gruppe, um den Inhalt auszuwählen. Ein Rechtsklick im markierten Bereich behält die Auswahl bei.
 
-Ziehe von einer freien Stelle im Spurbereich ein Rechteck über mehrere Spuren. Ziehe einen ausgewählten Clip-Kopf, um alle ausgewählten Clips auf ihren Spuren zu verschieben. Ziehe einen Außenrand, um alle um denselben Betrag zu verlängern oder zu kürzen. Entf oder Rückschritt löscht die Auswahl nach Bestätigung und lässt Lücken. Rückgängig nimmt den gesamten Schritt zurück.
+Ziehe einen einzelnen Clip am Kopf auf eine freie Stelle einer anderen Spur desselben Sequenzertyps. Wenn du senkrecht ziehst, bleibt der Startschlag erhalten. Ein roter Rahmen zeigt ein gesperrtes Ziel. Einmal Rückgängig bringt den Clip auf seine ursprüngliche Spur zurück. Halte vor dem Ziehen des Clip-Kopfs die **Wahltaste** (Mac) oder **Alt** (Windows/Linux) gedrückt, um den Clip an eine freie Stelle zu kopieren. Auf derselben Spur bleiben die Pattern verknüpft. Auf einer anderen kompatiblen Spur sind die Pattern unabhängig und erklingen mit deren Instrument.
+
+Ziehe von einer freien Stelle im Spurbereich ein Rechteck über mehrere Spuren. Ziehe einen ausgewählten Clip-Kopf, um alle ausgewählten Clips auf ihren Spuren zu verschieben. Ziehe einen Außenrand, um alle um denselben Betrag zu verlängern oder zu kürzen. Entf oder Rückschritt löscht die Auswahl nach Bestätigung und lässt Lücken. Rückgängig nimmt den gesamten Schritt zurück. Halte beim Ziehen eines ausgewählten Clip-Kopfs die Wahltaste (Mac) oder Alt (Windows/Linux) gedrückt, um die Auswahl auf ihren Spuren zu kopieren. Klicke mit der rechten Maustaste auf die hervorgehobene Abspiellinie, um dort Zeit einzufügen.
 
 Klicke mit Umschalt auf einen weiteren Clip-Kopf derselben Spur. Wähle per Rechtsklick **Clips zusammenführen**. Lücken werden zu Pausen. Wähle für einen einzelnen Clip **Clip teilen…**, ziehe die Schere oder verwende die Pfeiltasten und wähle **Teilen** oder **Abbrechen**. Jeder bestätigte Schritt lässt sich rückgängig machen.
 
@@ -83,9 +89,11 @@ Performance-Speicherung, Autosave und Export verwenden das gespeicherte Arrangem
 
 ### Abschnitte, Tonhöhe und Spurregler
 
-Wähle per Rechtsklick auf die markierten Clip-Köpfe **Clips kopieren** oder im Versionsverlauf **Clips durchsuchen**. Gib bei **Einfügen bei** den Master-Schlag an. **Clips einfügen** nutzt freien Platz. Verschieben und Überschreiben betreffen die gesamte kopierte Zeitspanne. Auf der ursprünglichen Spur können Pattern verknüpft bleiben. Kopien aus einer Version teilen Pattern innerhalb des eingefügten Materials. Wähle bei **Zielspur** eine kompatible Spur und bestätige die Änderung mit **Speichern** im Arranger.
+Wähle per Rechtsklick auf die markierten Clip-Köpfe **Clips kopieren** oder im Versionsverlauf **Clips durchsuchen**. Ziehe einen Bereich auf dem Zeitlineal auf und klicke mit der rechten Maustaste in die Markierung. Wähle **Abschnitt kopieren** oder **Zeit schließen** für alle Spuren oder eine Spur. Setze den Abspielkopf an die Zielposition. Zum Einfügen öffnest du sein Menü per Rechtsklick auf die Linie oder per Klick auf den Griff. **Clips einfügen** nutzt freien Platz. Verschieben und Überschreiben betreffen die gesamte kopierte Zeitspanne. Auf der ursprünglichen Spur können Pattern verknüpft bleiben. Kopien aus einer Version teilen Pattern innerhalb des eingefügten Materials. Wähle bei **Zielspur** eine kompatible Spur und bestätige die Änderung mit **Speichern** im Arranger.
 
 Abschnittsänderungen gehören zum aktuellen Entwurf. Die letzten 25 gespeicherten Bearbeitungen bleiben nach dem Laden verfügbar.
+
+Klicke mit der rechten Maustaste auf **↕** bei einem Melodie- oder Score-Pattern. **Transposition anwenden** schreibt die klingenden Tonhöhen in ein eigenständiges Pattern mit einem trans-Zusatz im Namen. Über **Ersetzen durch…** im Kontextmenü eines Patterns, einer Gruppe oder einer Supergruppe kannst du einen passenden Inhalt derselben Spur und Länge wählen.
 
 Mit **↕** Patterns, Gruppen oder Supergruppen transponieren, ohne ihre Noten zu ändern. Gemeinsame Wiederholungseinstellungen und lokale Platzierungsversätze können sich addieren; vor dem Speichern den Geltungsbereich prüfen. Beim Auflösen einer einzelnen Wiederholung behält jedes enthaltene Pattern seine klingende Tonhöhe. Die Anzeige ↕ zeigt den effektiven Versatz aus dem Inspektor. Spur-Stumm/Solo ist temporär, unabhängig vom Mischpult und wird nicht mit der Performance gespeichert.`,
   french: `## Organiser les clips et les contenus réutilisables
@@ -98,7 +106,9 @@ Glissez l’en-tête d’un clip pour déplacer sa fenêtre et ses bords pour la
 
 Faites un clic droit sur l’en-tête du clip, choisissez une **Couleur du clip**, puis **Appliquer**. Le fond du clip prend une teinte légère. Les motifs et les groupes conservent leurs couleurs. Cliquez sur l’en-tête du clip pour sélectionner toute la fenêtre. Un clic droit dans celle-ci propose **Dupliquer le clip** et **Supprimer le clip**. La copie occupe le prochain espace libre assez grand sur la piste. Cliquez sur un motif ou un groupe pour sélectionner son contenu. Un clic droit dans une plage sélectionnée conserve cette plage.
 
-Depuis un espace vide, tracez un rectangle sur plusieurs pistes. Faites glisser un en-tête sélectionné pour déplacer tous les clips sélectionnés sur leurs pistes, ou un bord extérieur pour ajuster leur durée de la même valeur. Suppr ou Retour arrière efface la sélection après confirmation et laisse des silences. Annuler rétablit tous les clips en une fois.
+Faites glisser un seul clip par son en-tête vers un espace libre sur une piste du même type de séquenceur. Un déplacement vertical conserve le temps de départ. Un cadre rouge signale une destination impossible. Annuler ramène le clip sur sa piste d’origine en une seule fois. Maintenez **Option** (Mac) ou **Alt** (Windows/Linux) avant de faire glisser l’en-tête pour copier le clip vers un espace libre. Sur la même piste, les motifs restent liés. Sur une autre piste compatible, la copie possède ses propres motifs et utilise l’instrument de destination.
+
+Depuis un espace vide, tracez un rectangle sur plusieurs pistes. Faites glisser un en-tête sélectionné pour déplacer tous les clips sélectionnés sur leurs pistes, ou un bord extérieur pour ajuster leur durée de la même valeur. Suppr ou Retour arrière efface la sélection après confirmation et laisse des silences. Annuler rétablit tous les clips en une fois. Maintenez Option (Mac) ou Alt (Windows/Linux) avant de faire glisser un en-tête sélectionné pour copier la sélection sur ses pistes. Faites un clic droit sur la tête de lecture en surbrillance pour insérer du temps à cet endroit.
 
 Avec Maj, cliquez sur un autre en-tête de la même piste. Faites un clic droit sur la sélection et choisissez **Fusionner les clips**. Les intervalles deviennent des silences. Pour un clip, choisissez **Scinder le clip…**, déplacez les ciseaux à la souris ou avec les flèches, puis choisissez **Couper** ou **Annuler**. Chaque modification confirmée peut être annulée.
 
@@ -126,9 +136,11 @@ La bibliothèque, la sauvegarde automatique et l’export utilisent l’arrangem
 
 ### Sections, hauteur et commandes de piste
 
-Ouvrez le menu contextuel des en-têtes sélectionnés et choisissez **Copier les clips**, ou utilisez **Parcourir les clips** dans l’historique du projet. Indiquez le temps de départ dans **Coller à**. **Coller les clips** utilise l’espace libre. Insérer ou remplacer affecte toute la durée copiée. Les motifs peuvent rester liés sur la piste d’origine. Les clips d’une version partagent leurs motifs entre les copies collées ensemble. Choisissez une **Piste de destination** compatible puis enregistrez dans l’arrangeur.
+Ouvrez le menu contextuel des en-têtes sélectionnés et choisissez **Copier les clips**, ou utilisez **Parcourir les clips** dans l’historique du projet. Faites glisser le pointeur sur la règle puis faites un clic droit sur la plage sélectionnée. Choisissez **Copier la section** ou **Fermer le temps** pour toutes les pistes ou une seule. Placez la tête de lecture à destination, puis faites un clic droit sur sa ligne ou cliquez sur sa poignée pour coller. **Coller les clips** utilise l’espace libre. Insérer ou remplacer affecte toute la durée copiée. Les motifs peuvent rester liés sur la piste d’origine. Les clips d’une version partagent leurs motifs entre les copies collées ensemble. Choisissez une **Piste de destination** compatible puis enregistrez dans l’arrangeur.
 
 Les opérations sur les sections rejoignent les modifications en cours. Les 25 dernières opérations enregistrées restent disponibles après rechargement.
+
+Faites un clic droit sur **↕** dans un motif mélodique ou de partition. **Appliquer la transposition** inscrit les hauteurs entendues dans un motif indépendant dont le nom porte le suffixe trans et le décalage signé. Dans le menu d’un motif, d’un groupe ou d’un supergroupe, **Remplacer par…** propose les contenus compatibles de même durée sur cette piste.
 
 Utilisez **↕** pour transposer motifs, groupes ou supergroupes sans modifier leurs notes. Les réglages de répétition partagés et les décalages locaux peuvent s’additionner ; vérifiez la portée avant d’enregistrer. Dégrouper une seule répétition conserve la hauteur de chaque motif. Le bouton ↕ affiche le décalage effectif indiqué dans l’inspecteur. Muet/Solo de piste est temporaire, indépendant du mixeur et exclu des performances enregistrées.`,
   spanish: `## Organizar clips y contenido reutilizable
@@ -141,7 +153,9 @@ Arrastra la cabecera de un clip para mover su ventana y sus bordes para recortar
 
 Haz clic derecho en la cabecera, elige un **Color del clip** y pulsa **Aplicar color**. El fondo del clip toma un tono suave. Los patrones y grupos conservan sus colores. Haz clic en la cabecera del clip para seleccionar toda la ventana. Un clic derecho dentro de ella ofrece **Duplicar clip** y **Eliminar clip**. La copia ocupa el siguiente hueco suficiente en la misma pista. Haz clic en un patrón o grupo para seleccionar su contenido. Un clic derecho dentro de un rango seleccionado conserva el rango.
 
-Arrastra desde un espacio vacío para trazar un rectángulo sobre varias pistas. Arrastra una cabecera seleccionada para mover todos los clips seleccionados en sus pistas, o un borde exterior para ajustar sus duraciones por igual. Supr o Retroceso elimina la selección tras confirmarla y deja huecos. Deshacer revierte toda la operación.
+Arrastra un solo clip por su cabecera a un espacio libre en otra pista del mismo tipo de secuenciador. Un arrastre vertical conserva el pulso inicial. Un contorno rojo indica que no se puede soltar el clip ahí. Deshacer lo devuelve a su pista original en un solo paso. Mantén pulsada **Opción** (Mac) o **Alt** (Windows/Linux) antes de arrastrar la cabecera para copiar el clip a un espacio libre. En la misma pista, los patrones siguen vinculados. En otra pista compatible, la copia tiene patrones independientes y usa el instrumento de destino.
+
+Arrastra desde un espacio vacío para trazar un rectángulo sobre varias pistas. Arrastra una cabecera seleccionada para mover todos los clips seleccionados en sus pistas, o un borde exterior para ajustar sus duraciones por igual. Supr o Retroceso elimina la selección tras confirmarla y deja huecos. Deshacer revierte toda la operación. Mantén pulsada Opción (Mac) o Alt (Windows/Linux) antes de arrastrar una cabecera seleccionada para copiar la selección en sus pistas. Haz clic derecho en el cursor de reproducción resaltado para insertar tiempo en ese punto.
 
 Con Mayús, haz clic en otra cabecera de la misma pista. Haz clic derecho en la selección y elige **Fusionar clips**. Los huecos se convierten en silencios. Para un clip, elige **Dividir clip…**, mueve las tijeras con el ratón o las flechas y elige **Cortar** o **Cancelar**. Puedes deshacer cada edición confirmada.
 
@@ -169,9 +183,11 @@ La biblioteca, el autoguardado y la exportación utilizan el arreglo confirmado.
 
 ### Secciones, altura y controles de pista
 
-Haz clic derecho en las cabeceras seleccionadas y elige **Copiar clips**, o abre **Explorar clips** en el historial del proyecto. Indica el pulso de destino en **Pegar en**. **Pegar clips** usa el espacio libre. Insertar o sobrescribir afecta a todo el intervalo copiado. Los patrones pueden seguir vinculados en la pista original. Los clips de una versión comparten patrones entre las copias pegadas juntas. Elige una **Pista de destino** compatible y guarda el cambio en el arreglador.
+Haz clic derecho en las cabeceras seleccionadas y elige **Copiar clips**, o abre **Explorar clips** en el historial del proyecto. Arrastra sobre la regla y haz clic derecho en el intervalo resaltado. Elige **Copiar sección** o **Cerrar tiempo** para todas las pistas o una sola. Sitúa el cursor de reproducción en el destino y haz clic derecho en su línea o pulsa su tirador para pegar. **Pegar clips** usa el espacio libre. Insertar o sobrescribir afecta a todo el intervalo copiado. Los patrones pueden seguir vinculados en la pista original. Los clips de una versión comparten patrones entre las copias pegadas juntas. Elige una **Pista de destino** compatible y guarda el cambio en el arreglador.
 
 Las operaciones con secciones se incorporan a los cambios pendientes. Las últimas 25 operaciones guardadas siguen disponibles al volver a cargar.
+
+Haz clic derecho en **↕** en un patrón melódico o de partitura. **Aplicar transposición** escribe las alturas que suenan en un patrón independiente con el sufijo trans y el desplazamiento con signo. En el menú de un patrón, grupo o supergrupo, **Reemplazar por…** muestra contenido compatible de la misma duración en esa pista.
 
 Usa **↕** para transponer patrones, grupos o supergrupos sin cambiar sus notas. Los ajustes compartidos de repetición y los desplazamientos locales pueden sumarse; revisa el alcance antes de guardar. Al desagrupar una sola repetición, cada patrón conserva su altura. El botón ↕ muestra el desplazamiento efectivo del inspector. Silencio/Solo de pista es temporal, independiente del mezclador y no se guarda con la interpretación.`
 };

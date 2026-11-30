@@ -14,7 +14,8 @@ import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot } from "../.
 import { buildSequencerPlaybackRange } from "../../appOrchestration";
 import { useStructureDraft } from "../../lib/clipArranger/structureStore";
 import { clipHistoryStep } from "../../store/clipActions";
-import { QUARTER_TICKS } from "../../lib/clipArranger/model";
+import { QUARTER_TICKS, resolveContent } from "../../lib/clipArranger/model";
+import { definitionAt } from "../../lib/clipArranger/operations";
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
@@ -213,7 +214,7 @@ it("deselects nested content on ruler clicks without discarding its open editor"
   render(<ClipPerformance language="english" renderEditor={() => null} onSeek={seek}
     onLoopChange={value => useAppStore.getState().setSequencerArrangerLoopSelection(value)} />);
   fireEvent.click(screen.getAllByRole("button", { name: "▤ S" })[0]);
-  fireEvent.click(document.querySelector("[data-arranger-viewport] [aria-hidden]")!);
+  fireEvent.click(document.querySelector("[data-arranger-ruler]")!);
   expect(seek).toHaveBeenCalledOnce();
   expect(screen.queryByRole("button", { name: "Remove clip" })).toBeNull();
   expect(screen.getByRole("region", { name: "Editing" })).toBeTruthy();
@@ -557,6 +558,53 @@ it('adds a four-beat clip, adopts a linked pattern, opens its editor and saves a
  expect(committed.clips.find(c => c.id === clip.id)?.children).toEqual([{id:expect.any(String), definitionId:pattern.id}]);
  expect(committed.definitions).toEqual(old.definitions);
  expect(useAppStore.getState().sequencer.clipHistory?.entries).toHaveLength(1);
+});
+
+it("creates a transposed group variation inside a supergroup variation in a new end clip", () => {
+  const initial = useAppStore.getState().sequencer.clipArrangement!;
+  const source = initial.lanes[0];
+  source.cycleTicks = null;
+  initial.version = 6;
+  source.transposeProfiles = [{ id: "group-pitch", revision: 0,
+    plan: { base: { diatonicSteps: 0, chromaticSemitones: 2 }, repetitions: [] } }];
+  source.definitions.find(definition => definition.kind === "group")!.transposeProfileId = "group-pitch";
+  const before = structuredClone(initial);
+  render(<ClipPerformance language="english" renderEditor={() => null} />);
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
+  fireEvent.click(screen.getAllByRole("button", { name: /Add clip:/ })[0]);
+  const clips = workingArrangement(useAppStore.getState().sequencer)!.lanes[0].clips;
+  const added = clips[clips.length - 1];
+  expect(added.start).toBe(before.end);
+  const clip = within(document.querySelector<HTMLElement>(`[data-arranger-clip="${added.id}"]`)!);
+  fireEvent.click(clip.getByRole("button", { name: "Add content" }));
+  const picker = within(screen.getByRole("dialog", { name: "Add content" }));
+  fireEvent.change(picker.getByRole("textbox"), { target: { value: "S" } });
+  fireEvent.click(picker.getByRole("button", { name: "Create variation" }));
+  const group = clip.getByTitle("group: G");
+  fireEvent.click(group);
+  fireEvent.contextMenu(group);
+  const variation = screen.getByRole<HTMLButtonElement>("menuitem", { name: "Create variation here" });
+  expect(variation.disabled).toBe(false);
+  fireEvent.click(variation);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(clip.getByRole("button", { name: /Transpose: G variation 1 .*\+2 Semitones/ })).toBeTruthy();
+  expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const snapshot = useAppStore.getState().buildSequencerConfigSnapshot();
+  act(() => useAppStore.getState().applySequencerConfigSnapshot(JSON.parse(JSON.stringify(snapshot))));
+  const saved = useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+  expect(saved.definitions).toEqual(expect.arrayContaining(before.lanes[0].definitions));
+  expect(saved.clips.slice(0, -1)).toEqual(before.lanes[0].clips);
+  const savedClip = saved.clips.find(c => c.id === added.id)!;
+  const leaves = resolveContent(saved, savedClip.children);
+  const originalLeaves = resolveContent(source, source.clips[0].children);
+  expect(leaves).toMatchObject(originalLeaves.map(({ definition, start, length }) => ({ definition, start, length })));
+  const fork = definitionAt(saved, { laneId: saved.id, clipId: added.id, pass: 0, path: leaves[0].path.slice(0, -1) });
+  expect(fork).toMatchObject({ kind: "group", name: "G variation 1" });
+  expect(fork.transposeProfileId).not.toBe("group-pitch");
+  expect(saved.transposeProfiles?.find(p => p.id === fork.transposeProfileId)?.plan).toEqual(source.transposeProfiles[0].plan);
+  act(() => clipHistoryStep(false));
+  expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual(before.lanes);
 });
 
 it("keeps Stop edit available to retry the same audition after a rejected stop", async () => {

@@ -1,7 +1,8 @@
 import { confirmDelete } from "../../lib/confirmDelete";
 import { equalContent as equal } from "../../lib/clipArranger/comparison";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
-import { flushArrangementEditors } from "../../store/arrangementEdits";
+import { applyOccurrenceTransposition, fitsOccurrence, replaceOccurrence, UnrepresentableStepChord } from "../../lib/clipArranger/occurrenceEdits";
+import { flushArrangementEditors, inspectArrangementOccurrence, stageOccurrenceEdit } from "../../store/arrangementEdits";
 import { arrangementTimings } from "../../lib/clipArranger/migration";
 import type { StructureFocus } from "../../lib/clipArranger/structure";
 import { arrangeCopy } from "./arrangeCopy";
@@ -19,7 +20,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent } f
 import { reviewStructureDraft, useStructureDraft } from '../../lib/clipArranger/structureStore';
 import type { GuiLanguage, SequencerState } from '../../types';
 import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, hasStructureEdits, applyStructure, duplicatePattern, structureDefinitionChanges, isExpandedStructure, sameStructureOccurrence, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
-import type { ClipArrangement, LaneTiming, OccurrenceTarget } from '../../lib/clipArranger/model';
+import type { ClipArrangement, ClipLane, Definition, LaneTiming, OccurrenceTarget } from '../../lib/clipArranger/model';
 import { ClipError, contentLength, QUARTER_TICKS } from '../../lib/clipArranger/model';
 import { useAppStore } from '../../store/useAppStore';
 import { hasChangedClipDrafts, occurrenceEditIntent } from '../../lib/clipArranger/draftResolution';
@@ -34,7 +35,11 @@ import { clipInput } from "./ClipArranger";
 import { clipButton, clipButtonClass } from "./buttonStyles";
 import { clipCopy } from './copy';
 
-export function useStructureEditor(model:ClipArrangement, sequencer:SequencerState, timings:LaneTiming, language:GuiLanguage, unit:number, onRenamePattern:(target:OccurrenceTarget)=>void) {
+type ContentPicker = ContainerTarget & { replace?: {
+  target: OccurrenceTarget; lane: ClipLane; parentKind?: Definition["kind"]; id: string; ticks: number; name: string;
+} };
+
+export function useStructureEditor(model:ClipArrangement, sequencer:SequencerState, timings:LaneTiming, language:GuiLanguage, unit:number, editedNames:ReadonlyMap<string,string>, onRenamePattern:(target:OccurrenceTarget)=>void) {
  const shell = useContext(WorkspacePanels);
  const draft=useStructureDraft(s=>s.draft), c=clipCopy(language), t=structureCopy(language), sc=scopeCopy(language);
  const scope=draft?.editIntent?.scope??'local';
@@ -44,7 +49,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  const [focus,setFocus]=usePerformanceEditorState<StructureFocus|null>("arranger","structureFocus",null);
  const [selection,setSelection]=usePerformanceEditorState<StructureSelection|null>("arranger","structureSelection",null);
  const [selectionRevision,setSelectionRevision]=usePerformanceEditorState("arranger","structureSelectionRevision",model.revision);
- const [picker,setPicker]=useState<ContainerTarget|null>(null),[query,setQuery]=useState('');
+ const [picker,setPicker]=useState<ContentPicker|null>(null),[query,setQuery]=useState('');
  const [menu,setMenu]=useState<{x:number;y:number}|null>(null),[ghost,setGhost]=useState<{x:number;y:number;count:number}|null>(null);
  const [resizeFeedback,setResizeFeedback]=useState<string|null>(null);
  const [previewDraft,setPreviewDraft]=useState<StructureDraft|null>(null);
@@ -131,8 +136,26 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    else guardEdit(requested, target => guardPattern(target, scope, proceed));
  };
  const run=(command:StructureCommand,f=focus)=>{
-  if (command.kind === 'remove') return confirmDelete(t.remove, command.ids.length, () => applyCommand(command,f));
-  applyCommand(command,f);
+  if (command.kind !== "remove") return applyCommand(command,f);
+  if (!f || !command.ids.length) return;
+  let description = arrangeCopy(language).selectedItems(command.ids.length);
+  if (command.ids.length === 1) {
+    try {
+      const id = command.ids[0];
+      const item = structureChildren(target(f).roots, command.parent).find(node => node.id === id);
+      if (!item) throw Error(t.selectionChanged);
+      if (item.definition) {
+        const key = draftKey({ target: { ...f, path: [...command.parent, id] } });
+        description = `${c[item.definition.kind]} “${editedNames.get(key) ?? item.definition.name}”`;
+      } else {
+        description = `${c.rest} · ${(item.restTicks ?? 0) / QUARTER_TICKS} ${c.beats}`;
+      }
+    } catch (cause) {
+      setError(String(cause));
+      return;
+    }
+  }
+  confirmDelete(t.remove, undefined, () => applyCommand(command,f), description);
  };
  const applyCommand=(command:StructureCommand,f=focus)=>{
   if(!f)return;setMenu(null);
@@ -448,24 +471,52 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    {impact&&<p>{sc.effects}: {impact.definitions.map(d=>d.name).join(', ')||c.content} · {scope==='local'?1:affectedClipIds(relationships.get(draft.laneId),impact.definitions).length||1} {sc.clips}</p>}
   </EditScopeControls>:null;
  const preview=useMemo(()=>reviewStructureDraft(model,draft,timings),[model,draft,timings]);
- const parent = picker?.path.length ? structureChildren(roots, picker.path.slice(0,-1)).find(n => n.id === picker.path[picker.path.length-1]) : undefined;
+ const editOccurrence = (requested: OccurrenceTarget, edit: (base: ClipArrangement, target: OccurrenceTarget) => ClipArrangement) => {
+   try {
+     stageOccurrenceEdit(requested, edit);
+     setSelection(null);
+     setError(null);
+   } catch (error) {
+     setError(error instanceof UnrepresentableStepChord ? t.chordError : String(error));
+   }
+ };
+ const applyTranspose = (target: OccurrenceTarget) =>
+   editOccurrence(target, (base, resolved) => applyOccurrenceTransposition(base, resolved, timings));
+ const openReplacement = (requested: OccurrenceTarget) => {
+   setMenu(null);
+   try {
+     const resolved = inspectArrangementOccurrence(requested), { target } = resolved;
+     const lane = resolved.model.lanes.find(l => l.id === target.laneId)!;
+     const definition = definitionAt(lane, target), path = target.path.slice(0, -1);
+     const ticks = contentLength(lane, [{ id: "duration", definitionId: definition.id }], timings[lane.id]);
+     const parentKind = path.length ? definitionAt(lane, { ...target, path }).kind : undefined;
+     setPicker({ path, index: 0, replace: { target: requested, lane, parentKind, id: definition.id, name: definition.name, ticks } });
+     setQuery("");
+     setError(null);
+   } catch (error) { setError(String(error)); }
+ };
+ const pickerLane = picker?.replace?.lane ?? source;
+ const parentKind = picker?.replace ? picker.replace.parentKind : picker?.path.length
+   ? structureChildren(roots, picker.path.slice(0,-1)).find(n => n.id === picker.path[picker.path.length-1])?.definition?.kind : undefined;
  const pickerDefinitions = useMemo(() => {
-   if (!picker || !source) return;
-   return new Map(source.definitions.map(definition => [
-     definition.id, { definition, ticks: contentLength(source, [{id: 'preview', definitionId: definition.id}], timings[source.id]) }
+   if (!picker || !pickerLane) return;
+   return new Map(pickerLane.definitions.map(definition => [
+     definition.id, { definition, ticks: contentLength(pickerLane, [{id: 'preview', definitionId: definition.id}], timings[pickerLane.id]) }
    ] as const));
- }, [picker, source, timings]);
- const modal=<dialog ref={dialog} aria-label={t.add} onCancel={e=>{e.preventDefault();setPicker(null);}} className="max-h-[80vh] w-[min(95vw,620px)] overflow-auto rounded-xl border border-slate-600 bg-slate-900 p-4 text-sm text-slate-200 backdrop:bg-black/70">
- {picker&&source?<>{picker.ticks!==undefined&&<p className="mb-2 text-cyan-200">{t.insert}: {picker.ticks/20160} {c.beats} · {containerLabel(picker.path)}</p>}<input aria-label={t.search} placeholder={t.search} className={`${clipInput} !w-full`} value={query} onChange={e=>setQuery(e.target.value)}/>
- {pickerDefinitions && Array.from(pickerDefinitions.values()).filter(({definition}) =>
-   (!parent || definition.kind === 'pattern' || parent.definition?.kind === 'supergroup' && definition.kind === 'group') &&
+ }, [picker, pickerLane, timings]);
+ const choices = Array.from(pickerDefinitions?.values() ?? []).filter(({definition, ticks}) =>
+   fitsOccurrence(definition, parentKind, ticks, picker?.replace) &&
    definition.name.toLowerCase().includes(query.toLowerCase())
- ).map(({definition, ticks}) => <div key={definition.id} className={`my-2 rounded border p-2 ${contentColors[definition.kind]}`}>
+ );
+ const modal=<dialog ref={dialog} aria-label={picker?.replace ? t.replaceWith : t.add} onCancel={e=>{e.preventDefault();setPicker(null);}} className="max-h-[80vh] w-[min(95vw,620px)] overflow-auto rounded-xl border border-slate-600 bg-slate-900 p-4 text-sm text-slate-200 backdrop:bg-black/70">
+ {picker&&pickerLane?<>{picker.replace && <h3 className="mb-2 font-semibold">{picker.replace.name} · {picker.replace.ticks / QUARTER_TICKS} {c.beats}</h3>}{picker.ticks!==undefined&&<p className="mb-2 text-cyan-200">{t.insert}: {picker.ticks/20160} {c.beats} · {containerLabel(picker.path)}</p>}<input aria-label={t.search} placeholder={t.search} className={`${clipInput} !w-full`} value={query} onChange={e=>setQuery(e.target.value)}/>
+ {picker.replace && !choices.length && <p className="my-3 text-slate-300">{t.noMatches}</p>}
+ {choices.map(({definition, ticks}) => <div key={definition.id} className={`my-2 rounded border p-2 ${contentColors[definition.kind]}`}>
    <div><span aria-hidden="true">{contentSymbols[definition.kind]} </span>{definition.name} · {c[definition.kind]} · {ticks / QUARTER_TICKS} {c.beats}</div>
    {definition.kind === 'pattern'
-     ? <PatternPreview definition={definition} timing={timings[source.id]} controllerMode={sequencer.controllerSequencers.find(track=>track.id===source.id)?.controllerMode}/>
+     ? <PatternPreview definition={definition} timing={timings[pickerLane.id]} controllerMode={sequencer.controllerSequencers.find(track=>track.id===pickerLane.id)?.controllerMode}/>
      : <div className="my-1 flex overflow-hidden">{definition.children.map(item => {
-         const child = 'definitionId' in item ? pickerDefinitions.get(item.definitionId) : undefined;
+         const child = 'definitionId' in item ? pickerDefinitions?.get(item.definitionId) : undefined;
          const kind = child?.definition.kind ?? 'rest';
          const label = child ? `${child.definition.name} · ${c[kind]}` : c.rest;
          return <span key={item.id} title={label} className={`min-w-0 truncate rounded border text-[10px] ${contentColors[kind]}`}
@@ -473,13 +524,30 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
            {child && <span aria-hidden="true">{contentSymbols[child.definition.kind]} </span>}{child?.definition.name ?? c.rest}
          </span>;
        })}</div>}
-   <button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition,variation:false});setPicker(null);}}>{c.addContent}</button>
-   <button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition,variation:true});setPicker(null);}}>{c.copy}</button>
+   {picker.replace ? <button className={clipButtonClass("edit")} aria-label={`${t.replace} · ${definition.name}`} onClick={() => {
+     editOccurrence(picker.replace!.target, (base, target) => replaceOccurrence(base, target, definition.id, timings));
+     setPicker(null);
+   }}>{t.replace}</button> : <><button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition,variation:false});setPicker(null);}}>{c.addContent}</button>
+   <button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition,variation:true});setPicker(null);}}>{c.copy}</button></>}
  </div>)}
- <button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:newStructurePattern(source,sequencer,language),variation:false});setPicker(null);}}>{c.newPattern}</button><button className={clipButtonClass("add")} onClick={()=>{run({kind:'rest',target:picker,ticks:20160});setPicker(null);}}>{c.rest} +1</button><button className={clipButton} onClick={()=>setPicker(null)}>{c.cancel}</button></>:null}</dialog>;
+ {!picker.replace && <><button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:newStructurePattern(pickerLane,sequencer,language),variation:false});setPicker(null);}}>{c.newPattern}</button><button className={clipButtonClass("add")} onClick={()=>{run({kind:'rest',target:picker,ticks:20160});setPicker(null);}}>{c.rest} +1</button></>}<button className={clipButton} onClick={()=>setPicker(null)}>{c.cancel}</button></>:null}</dialog>;
  const selectedDefinition=selectionSize===1&&!spansPasses?selectedNodes[0]?.definition:undefined;
  const selectedTarget=selectedDefinition&&focus&&selection?{laneId:focus.laneId,clipId:focus.clipId,pass:focus.pass,path:[...selection.parent,selectedNodes[0].id], ...(focus.loopIteration !== undefined && {loopIteration:focus.loopIteration})}:undefined;
- const selectedRelationship=selectedDefinition&&focus?relationships.get(focus.laneId)?.get(selectedDefinition.id):undefined;
+ const selectedRelationship = useMemo(() => {
+   if (!selectedDefinition || !focus || !selection) return;
+   // The pending insertion can be the second use of a previously independent group.
+   const result = preview.result;
+   if (result && draft?.cursor && sameStructureOccurrence(draft, focus)) {
+     const path = [...selection.parent, selection.ids[0]];
+     const mapped = result.previewPaths.find(pair => equal(pair.before, path));
+     const lane = result.model.lanes.find(l => l.id === focus.laneId);
+     if (mapped && lane) {
+       const placed = definitionAt(lane, { ...focus, path: mapped.after });
+       return definitionRelationships(lane, timings[lane.id]).get(placed.id);
+     }
+   }
+   return relationships.get(focus.laneId)?.get(selectedDefinition.id);
+ }, [selectedDefinition, focus, selection, preview, draft, timings, relationships]);
  const editSelected=(scope:EditScope)=>{if(selectedTarget)openEditor(selectedTarget,scope,ready=>openClipEditor(ready,scope));setMenu(null);};
  const editButtons=(menu=false)=><><button role={menu?"menuitem":undefined} disabled={!selectedDefinition} className={clipButtonClass('edit')} onClick={()=>editSelected('all')}>{selectedDefinition?sc[selectedDefinition.kind]:c.edit}{selectedRelationship?` (${selectedRelationship.occurrences})`:''}</button><button role={menu?"menuitem":undefined} disabled={!selectedDefinition||!selectedRelationship?.shared} className={clipButtonClass('add')} onClick={()=>editSelected('local')}>{sc.variation}</button></>;
  const contextMenu = menu && <div role="menu" className="fixed z-50 flex flex-wrap gap-2 overflow-y-auto rounded border border-slate-500 bg-slate-900 p-2"
@@ -489,6 +557,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
      setMenu(null);
      guardEdit(selectedTarget, target=>guardPattern(target, undefined, onRenamePattern));
    }}>{arrangeCopy(language).renamePattern}</button>}
+   {selectedTarget && <button role="menuitem" className={clipButtonClass("edit")} onClick={() => openReplacement(selectedTarget)}>{t.replaceWith}</button>}
    {editButtons(true)}
    <button role="menuitem" disabled={!canGroup("group")} className={clipButtonClass("add")} onClick={() => group("group")}>{c.group}</button>
    <button role="menuitem" disabled={!canGroup("supergroup")} className={clipButtonClass("add")} onClick={() => group("supergroup")}>{c.supergroup}</button>
@@ -526,7 +595,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   </div>}
  </>;
  const toolbar=<>{drop&&ghost&&<div aria-hidden className="pointer-events-none fixed z-50 h-16 border-l-2 border-cyan-300" style={{left:drop.screenX??ghost.x-12,top:drop.screenY??ghost.y-12}}/>}{resizeFeedback&&<p role="status" className="text-cyan-300">{resizeFeedback}</p>}{ghost&&<div className="pointer-events-none fixed z-50 rounded border border-cyan-300 bg-slate-900 px-3 py-2 text-xs text-cyan-100" style={{left:ghost.x,top:ghost.y}}>{ghost.count} · {c.content}</div>}{contextMenu}{!containerEditing && scopeControls && <WorkspacePanel name="inspector">{scopeControls}</WorkspacePanel>}{error&&error!==preview.error&&<p role="alert" className="text-rose-300">{error}</p>}{drop&&<p className="text-cyan-300">{t.insert} {drop.target.ticks!==undefined?`${drop.target.ticks/20160} ${c.beats}`:drop.target.index+1} · {containerLabel(drop.target.path)}</p>}{preview.error&&<p role="alert" className="text-rose-300">{preview.error}</p>}{preview.result&&draft&&<p className="text-xs text-slate-400">{sc.effects}: {preview.result.model.lanes.find(l=>l.id===draft.laneId)?.clips.filter(cl=>!equal(cl,draft.basis.clips.find(old=>old.id===cl.id))||scope==='all'&&affectedClipIds(relationships.get(draft.laneId),impact?.definitions??[]).includes(cl.id)).map(cl=>`${cl.name} (${cl.start/20160}–${(cl.start+cl.length)/20160})`).join(", ")}</p>}<WorkspacePanel name="dialogs">{modal}{scopeModal}</WorkspacePanel></>;
- return {inspectorControls,scopeControls,selectedDefinition,selectedTarget,selectedMode:selectedNodes[0]?.mode,relationships,startPointer:()=>{suppressClick.current=false;},consumeGestureClick:()=>{const suppressed=suppressClick.current;suppressClick.current=false;return suppressed;},add,nudge,resize,resizeDown,dragDestinationLane,draft,previewDraft,selection,focus,select,isSelected,extendSelection,clearSelection:()=>{setFocus(null);setSelection(null);cancelDrag();},guard,guardEdit,guardPattern,openEditor,remove,run,contextMenu:(f:StructureFocus,id:string,x:number,y:number,onSelected:()=>void)=>{
+ return {applyTranspose,inspectorControls,scopeControls,selectedDefinition,selectedRelationship,selectedTarget,selectedMode:selectedNodes[0]?.mode,relationships,startPointer:()=>{suppressClick.current=false;},consumeGestureClick:()=>{const suppressed=suppressClick.current;suppressClick.current=false;return suppressed;},add,nudge,resize,resizeDown,dragDestinationLane,draft,previewDraft,selection,focus,select,isSelected,extendSelection,clearSelection:()=>{setFocus(null);setSelection(null);cancelDrag();},guard,guardEdit,guardPattern,openEditor,remove,run,contextMenu:(f:StructureFocus,id:string,x:number,y:number,onSelected:()=>void)=>{
    const show=()=>{onSelected();setMenu({x,y});};
    const hit = [...f.parent, id];
    const depth = selection?.parent.length ?? hit.length;

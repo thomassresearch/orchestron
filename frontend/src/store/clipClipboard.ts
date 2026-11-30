@@ -9,10 +9,10 @@ type ClipboardEntry = {
   section: boolean;
 };
 
-export const useClipClipboard = create<{ entry: ClipboardEntry | null }>(() => ({ entry: null }));
+export const useClipClipboard = create<{ entry: ClipboardEntry | null; linked: boolean; mapping: Map<string, string> }>(() => ({ entry: null, linked: true, mapping: new Map() }));
 
 export function setClipClipboard(content: ClipboardEntry["content"], options: { checkpoint?: string; section?: boolean } = {}) {
-  useClipClipboard.setState({ entry: { content, checkpoint: options.checkpoint, section: !!options.section,
+  useClipClipboard.setState({ linked: true, mapping: new Map(), entry: { content, checkpoint: options.checkpoint, section: !!options.section,
     generation: useAppStore.getState().performanceWorkspaceGeneration } });
 }
 

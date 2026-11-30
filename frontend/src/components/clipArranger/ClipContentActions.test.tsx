@@ -47,12 +47,25 @@ it("deletes the focused occurrence after moving focus away from the selected cli
   const confirm = vi.mocked(confirmDelete).mockClear().mockImplementationOnce(() => {});
   fireEvent.keyDown(second, { key: "Delete" });
   expect(useStructureDraft.getState().draft).toBeNull();
+  expect(confirm.mock.lastCall?.[3]).toBe("Pattern “Other pattern”");
   fireEvent.keyDown(second, { key: "Delete" });
   expect(confirm).toHaveBeenCalledTimes(2);
   await save();
   expect(lane().clips).toHaveLength(1);
   expect(lane().clips[0].children.filter(item => "definitionId" in item).map(item => item.definitionId))
     .toEqual([original.id]);
+});
+
+it("counts selected occurrences even when both use the same pattern", () => {
+  const clip = lane().clips[0];
+  clip.children = [clip.children[0], { ...clip.children[0], id: "another-use" }];
+  show();
+  const [first, second] = patterns();
+  fireEvent.click(first);
+  fireEvent.click(second, {shiftKey:true});
+  const confirm = vi.mocked(confirmDelete).mockImplementationOnce(() => {});
+  fireEvent.keyDown(second, {key:"Delete"});
+  expect(confirm.mock.lastCall?.[3]).toBe("2 selected items");
 });
 
 it.each(["rest", "pattern"])("deletes a %s then loops the remaining linked pattern in one saved batch", kind => {

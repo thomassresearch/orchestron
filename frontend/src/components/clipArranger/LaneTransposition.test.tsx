@@ -192,3 +192,24 @@ it('refreshes a closed clean inspector after a shared musical edit',async()=>{
  expect(screen.queryByRole('dialog',{name:'Transpose in arranger'})).toBeNull();
  expect(badge(target()).getAttribute('aria-label')).toContain('Updated motif');
 });
+
+it('applies the pending offset from the compact badge and saves an independent pattern in one undoable batch', async () => {
+  show(false);
+  const original = useAppStore.getState().sequencer.clipArrangement!;
+  fireEvent.click(badge(target()));
+  fireEvent.change(panel().getByRole('spinbutton'), {target:{value:'5'}});
+  fireEvent.click(panel().getByRole('button', {name:'Close'}));
+  fireEvent.keyDown(badge(target()), {key:'F10', shiftKey:true});
+  fireEvent.click(screen.getByRole('menuitem', {name:'Apply transposition'}));
+  expect(useAppStore.getState().sequencer.clipArrangement).toBe(original);
+  await act(async () => fireEvent.click(screen.getByRole('button', {name:'Save'})));
+  const saved = useAppStore.getState().sequencer.clipArrangement!;
+  const lane = saved.lanes[0], clip = lane.clips.find(c => c.id === 'a')!;
+  const leaf = resolveContent(lane, clip.children)[0];
+  expect(leaf.definition?.name).toBe('Motif trans +6D +24');
+  expect(badge(target(leaf.path, 0)).dataset.transposeActive).toBe('false');
+  act(() => clipHistoryStep(false));
+  expect(useAppStore.getState().sequencer.clipArrangement).toEqual(original);
+  act(() => clipHistoryStep(true));
+  expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
+});

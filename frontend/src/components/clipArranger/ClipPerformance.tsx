@@ -106,7 +106,16 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
   }, [key]);
   const [renameKey, setRenameKey] = useState<string | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
-  const structure=useStructureEditor(model,sequencer,timings,language,zoom/QUARTER_TICKS,target => {
+  const editedNames = useMemo(() => {
+    const names = new Map<string,string>();
+    for (const [location, d] of Object.entries(drafts)) {
+      if (d.provisionalDuplicate || hasChangedClipDrafts(model, {d})) {
+        names.set(location, (d.editIntent?.scope === "local" && d.editIntent.variationName?.trim()) || d.definition.name);
+      }
+    }
+    return names;
+  }, [model, drafts]);
+  const structure=useStructureEditor(model,sequencer,timings,language,zoom/QUARTER_TICKS,editedNames,target => {
     openClipEditor(target);
     shell?.revealEditor();
     setRenameKey(draftKey({target}));
@@ -181,15 +190,6 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
     }
     return result;
   }, [basis, proposal, timings, model, structure.draft, drafts]);
-  const editedNames = useMemo(() => {
-    const names = new Map<string,string>();
-    for (const [location, d] of Object.entries(drafts)) {
-      if (d.provisionalDuplicate || hasChangedClipDrafts(model, {d})) {
-        names.set(location, (d.editIntent?.scope === "local" && d.editIntent.variationName?.trim()) || d.definition.name);
-      }
-    }
-    return names;
-  }, [model, drafts]);
   const changed = useMemo(() => !!proposal.error || !sameArrangement(basis, proposal.model), [basis, proposal]);
   const containerRoots=useMemo(()=>{
     if(!draft||draft.definition.kind==='pattern'||!model.lanes.find(l=>l.id===draft.target.laneId)?.clips.some(c=>c.id===draft.target.clipId))return null;

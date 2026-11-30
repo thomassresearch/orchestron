@@ -22,7 +22,7 @@ async page => {
     await page.mouse.down();
     await page.mouse.move(to, y, { steps: 6 });
     if (await range()) throw Error("Preview committed before release");
-    await ruler.locator("span.border-amber-300").waitFor();
+    await ruler.locator("[data-ruler-range]").waitFor();
     await page.mouse.up();
     const result = await range();
     if (result?.startStep !== step(start) || result.endStep !== step(end)) throw Error("Incorrect ruler loop boundaries");
@@ -32,7 +32,7 @@ async page => {
       await page.getByRole("region", { name: "Arrange", exact: true }).screenshot({ path: "screenshots/arranger-ruler-loop.png" });
     }
     await loop.click();
-    if (await range() || await ruler.locator("span.border-amber-300").count()) throw Error("Disabling Loop left a range");
+    if (await range() || await ruler.locator("[data-ruler-range]").count()) throw Error("Disabling Loop left a range");
   }
   // The click following a drag preserves the clip selection as the next loop target.
   if (await loop.getAttribute("title") !== "Loop selected clip") throw Error("Ruler drag deselected the clip");

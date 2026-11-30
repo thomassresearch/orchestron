@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { defaultControllerSequencer, defaultDrummerSequencerTrack, defaultSequencerState } from "../../store/appStoreModel";
-import { captureClips, pasteCapturedClips, selectedClipSection, TransferError } from "./clipboard";
+import { captureClips, pasteCapturedClips, prepareSelectionCopy, prepareClipTransfer, selectedClipSection, TransferError } from "./clipboard";
+import { defaultScoreTrack } from "../scoreSequencer";
 import { migrateClipArrangement } from "./migration";
 import { QUARTER_TICKS as Q, type ClipArrangement } from "./model";
 import { emptyOffsetPlan } from "./transposition";
@@ -62,6 +63,98 @@ it("keeps local links and forks content when redirected onto another track", () 
   const moved = pasteCapturedClips(model, state, copied, 20*Q, "insert", true, new Map([[lane.id, "another"]]));
   expect(moved.lanes[0]).toEqual(lane);
   expect(moved.lanes[1].definitions).toHaveLength(model.lanes[1].definitions.length+2);
+});
+
+it("moves a joined window atomically with its crops, shared pattern and placement transposition", () => {
+  const { model, state, lane } = song(), original = structuredClone(model);
+  const move = prepareClipTransfer(model, state, new Set([lane.clips[0].id]), "another");
+  expect(move.issueAt(0)).toBe("occupied");
+  expect(() => move.place(0)).toThrow(TransferError);
+  const next = move.place(20 * Q).model;
+  const [first, second] = next.lanes[1].clips.slice(-2);
+  expect(next.lanes[0].clips.map(c => c.id)).toEqual(["later"]);
+  expect(next.lanes[0].definitions).toEqual(lane.definitions);
+  expect([first.id, second.id]).toEqual(lane.clips.slice(0, 2).map(c => c.id));
+  expect([first.start, second.start, first.offset, second.offset]).toEqual([20*Q, 22*Q, Q, 3*Q]);
+  expect(first.windowGroupId).toBe(second.windowGroupId);
+  const imported = next.lanes[1].definitions;
+  const group = imported[imported.length - 1];
+  if (group.kind === "pattern") throw Error("Expected the transferred group");
+  for (const part of [first, second]) {
+    expect(part.children[0]).toMatchObject({ definitionId: group.id });
+    expect(part.transposePlacements?.[0].path).toEqual([part.children[0].id, group.children[0].id]);
+  }
+  expect(model).toEqual(original);
+});
+
+it("copies selected windows on several tracks, checking each interval including joined clips", () => {
+  const { model, state, lane } = song();
+  const other = model.lanes[1];
+  other.clips[0].start = 3 * Q;
+  other.clips[0].length = Q;
+  const ids = new Set([lane.clips[0].id, "later", other.clips[0].id]);
+  const placement = prepareSelectionCopy(model, state, ids);
+  // The first copy fits at beat 6 only until its second part reaches the later clip.
+  expect(placement.issueAt(6 * Q)).toBe("occupied");
+  expect(() => placement.place(6 * Q)).toThrow(TransferError);
+  // The original at beat 8 fits exactly between the two new windows.
+  const { model: next, selection } = placement.place(4 * Q);
+  expect(selection).toHaveLength(3);
+  expect(selection.some(hit => ids.has(hit.clipId))).toBe(false);
+  expect(next.lanes[0].clips.map(c => c.start / Q)).toEqual([0, 2, 4, 6, 8, 12]);
+  expect(next.lanes[1].clips.map(c => c.start / Q)).toEqual([3, 7]);
+  expect(next.lanes.map(l => l.definitions)).toEqual(model.lanes.map(l => l.definitions));
+});
+
+it.each([false, true])("drag-copies a joined window and its transposition (cross-track %s)", crossTrack => {
+  const { model, state, lane } = song();
+  const target = crossTrack ? model.lanes[1] : lane;
+  const transfer = prepareClipTransfer(model, state, new Set([lane.clips[0].id]), target.id, true);
+  expect(transfer.issueAt(0)).toBe("occupied");
+  const result = transfer.place(20 * Q);
+  const dest = result.model.lanes.find(l => l.id === target.id)!;
+  const [a, b] = dest.clips.slice(-2);
+  expect(result.model.lanes[0].clips.slice(0, lane.clips.length)).toEqual(lane.clips);
+  expect(a.id).toBe(result.selected);
+  expect(a.id).not.toBe(lane.clips[0].id);
+  expect(a.windowGroupId).toBe(b.windowGroupId);
+  expect(a.windowGroupId).not.toBe("join");
+  expect(a.continuityId).not.toBe("cut");
+  expect([a.start, b.start, a.offset, b.offset]).toEqual([20*Q, 22*Q, Q, 3*Q]);
+  const child = a.children[0];
+  if (!("definitionId" in child)) throw Error("Expected a group");
+  expect(child.definitionId === "group").toBe(!crossTrack);
+  const group = dest.definitions.find(d => d.id === child.definitionId);
+  if (group?.kind !== "group") throw Error("Expected a group definition");
+  expect(a.transposePlacements?.[0].path).toEqual([child.id, group.children[0].id]);
+});
+
+it("preserves Score note timing across grids and rates, including notes beyond the crop", () => {
+  const state = defaultSequencerState();
+  state.tracks = [];
+  state.scoreTracks = [1, 2].map(index => defaultScoreTrack(index, state.timing));
+  const [piano, strings] = state.scoreTracks;
+  for (const track of state.scoreTracks) {
+    track.padLoopEnabled = true; track.padLoopRepeat = false;
+    track.padLoopPattern.rootSequence = [{ type: "pad", padIndex: 0 }];
+  }
+  piano.pads[0].notes = [{ id: "late", pitch: 72, velocity: 92, startTicks: 7*Q + 1, durationTicks: Q/2 }];
+  strings.timing = { ...piano.timing, stepsPerBeat: 8, beatRateNumerator: 2 };
+  const model = migrateClipArrangement(state).model!;
+  const [source, dest] = model.lanes;
+  dest.clips = [];
+  const clip = source.clips[0];
+  Object.assign(clip, { start: 2*Q, length: 3*Q, offset: Q, mode: "loop" });
+  const next = prepareClipTransfer(model, state, new Set([clip.id]), dest.id).place(0).model;
+  expect(next.lanes[0].clips).toHaveLength(0);
+  expect(next.lanes[1].clips[0]).toMatchObject({ id: clip.id, start: 2*Q, length: 3*Q, offset: Q, mode: "loop" });
+  const beats = piano.pads[0].lengthBeats * 2;
+  const imported = next.lanes[1].definitions;
+  expect(imported[imported.length - 1]).toMatchObject({ payload: { lengthBeats: beats, stepCount: beats * 8,
+    notes: [{ ...piano.pads[0].notes[0], startTicks: (7*Q+1)*2, durationTicks: Q }] } });
+  strings.timing = { ...strings.timing, beatRateNumerator: 1, beatRateDenominator: 2 };
+  expect(() => prepareClipTransfer(model, state, new Set([clip.id]), dest.id)).toThrow(TransferError);
+  expect(source.clips).toEqual([clip]);
 });
 
 it("leaves the destination intact on a collision, missing track or incompatible grid", () => {

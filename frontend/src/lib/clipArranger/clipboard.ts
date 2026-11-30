@@ -1,8 +1,9 @@
-import type { SequencerState } from "../../types";
+import type { ScorePadState, SequencerState, SequencerTimingConfig } from "../../types";
+import { SCORE_MAX_BEATS, SCORE_TICKS_PER_QUARTER } from "../scoreSequencer";
 import { equalContent } from "./comparison";
 import { arrangementTimings, sourceKeys } from "./migration";
-import { clipWindows, definitionMap, localBeatTicks, newClipId, type Clip, type ClipArrangement, type ClipLane, type ContentItem } from "./model";
-import { laneFor, pasteClipRange, type ClipSection } from "./operations";
+import { clipWindows, definitionMap, localBeatTicks, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ContentItem } from "./model";
+import { copyClipWindows, clipFor, laneFor, pasteClipRange, type ClipSection } from "./operations";
 
 function trackContext(state: SequencerState, lane: ClipLane) {
   const track = state[sourceKeys[lane.source]].find(t => t.id === lane.id);
@@ -62,14 +63,34 @@ export function captureClips(model: ClipArrangement, state: SequencerState, sect
 
 type Captured = ReturnType<typeof captureClips>;
 type ClipboardLane = Captured["lanes"][number];
-export type TransferIssue = "track" | "timing" | "controller" | "drums";
+export type TransferIssue = "track" | "timing" | "controller" | "drums" | "typeMismatch" | "scoreTiming" | "occupied" | "cycle";
 export class TransferError extends Error {
   constructor(public issue: TransferIssue, public track: string) { super(track); }
 }
 
-function importDefinitions(source: ClipboardLane, lane: ClipLane, state: SequencerState): Clip[] {
+type ScoreMoveTiming = { from: SequencerTimingConfig; to: SequencerTimingConfig };
+
+function retimeScore(pad: ScorePadState, { from, to }: ScoreMoveTiming, track: string) {
+  const beats = pad.lengthBeats * localBeatTicks(from) / localBeatTicks(to);
+  if (!Number.isInteger(beats) || beats < 1 || beats > SCORE_MAX_BEATS) throw new TransferError("scoreTiming", track);
+  pad.lengthBeats = beats;
+  pad.stepCount = beats * to.stepsPerBeat;
+  // Score notes use local quarter-note ticks. Preserve time on the master clock, including hidden notes.
+  const numerator = from.beatRateDenominator * to.beatRateNumerator;
+  const denominator = from.beatRateNumerator * to.beatRateDenominator;
+  if (numerator === denominator) return;
+  const limit = SCORE_MAX_BEATS * SCORE_TICKS_PER_QUARTER;
+  for (const note of pad.notes) {
+    note.startTicks = note.startTicks * numerator / denominator;
+    note.durationTicks = note.durationTicks * numerator / denominator;
+    if (!Number.isInteger(note.startTicks) || !Number.isInteger(note.durationTicks) ||
+      note.startTicks >= limit || note.durationTicks > limit) throw new TransferError("scoreTiming", track);
+  }
+}
+
+function importDefinitions(source: ClipboardLane, lane: ClipLane, state: SequencerState, scoreTiming?: ScoreMoveTiming): Clip[] {
   const from = source.context, to = trackContext(state, lane);
-  if (from.beatTicks !== to.beatTicks || from.stepsPerBeat !== to.stepsPerBeat) throw new TransferError("timing", from.name);
+  if (!scoreTiming && (from.beatTicks !== to.beatTicks || from.stepsPerBeat !== to.stepsPerBeat)) throw new TransferError("timing", from.name);
   if (from.controllerMode !== to.controllerMode || from.controllerNumber !== to.controllerNumber ||
     !equalContent(from.automation, to.automation)) throw new TransferError("controller", from.name);
 
@@ -90,6 +111,7 @@ function importDefinitions(source: ClipboardLane, lane: ClipLane, state: Sequenc
     definition.revision = 0;
     if (definition.transposeProfileId) definition.transposeProfileId = fresh(definition.transposeProfileId);
     if (definition.kind !== "pattern") definition.children = children(definition.children);
+    else if (definition.source === "score" && scoreTiming) retimeScore(definition.payload, scoreTiming, to.name);
     else if (definition.source === "arpeggiator" && definition.presetId) {
       const originalPreset = source.presets.find(p => p.id === definition.presetId);
       const targetPreset = state.arpeggiatorPresets.find(p => p.id === definition.presetId);
@@ -111,6 +133,70 @@ function importDefinitions(source: ClipboardLane, lane: ClipLane, state: Sequenc
   }
   return source.clips.map(clip => ({ ...clip, children: children(clip.children),
     ...(clip.transposePlacements && { transposePlacements: clip.transposePlacements.map(p => ({ ...p, path: p.path.map(fresh) })) }) }));
+}
+
+/** Copy selected windows on their own lanes. Empty space between windows stays available. */
+export function prepareSelectionCopy(model: ClipArrangement, state: SequencerState, ids: ReadonlySet<string>) {
+  const section = selectedClipSection(model, ids);
+  const lanes = section.lanes.map(entry => ({ lane: laneFor(model, entry.id), clips: entry.clips }));
+  const first = lanes[0];
+  const start = clipFor(first.lane, first.clips[0].id).start - first.clips[0].start;
+  function issueAt(delta: number) {
+    for (const { lane, clips } of lanes) {
+      for (const clip of clips) {
+        const left = start + delta + clip.start, right = left + clip.length;
+        if (lane.cycleTicks !== null && right > lane.cycleTicks) return "cycle";
+        if (lane.clips.some(other => other.start < right && left < other.start + other.length)) return "occupied";
+      }
+    }
+  }
+  function place(delta: number) {
+    const issue = issueAt(delta);
+    if (issue) throw new TransferError(issue, first.lane.id);
+    const next = pasteClipRange(model, section, start + delta, "place", arrangementTimings(state));
+    const selection = lanes.flatMap(({ lane }) => {
+      const existing = new Set(lane.clips.map(c => c.id));
+      return clipWindows(laneFor(next, lane.id)).filter(w => !existing.has(w.clip.id)).map(w => ({ laneId: lane.id, clipId: w.clip.id }));
+    });
+    return { model: next, selection };
+  }
+  return { issueAt, place };
+}
+
+/** Import the window's content once per destination. Pointer movement only checks its new interval. */
+export function prepareClipTransfer(model: ClipArrangement, state: SequencerState, ids: ReadonlySet<string>, destinationId: string, copy = false) {
+  const section = selectedClipSection(model, ids);
+  const source = laneFor(model, section.lanes[0].id), target = laneFor(model, destinationId);
+  const name = trackContext(state, target).name;
+  if (section.lanes.length !== 1 || (source === target && !copy) || source.source !== target.source) throw new TransferError("typeMismatch", name);
+  const destination = { ...target, definitions: [...target.definitions],
+    ...(target.transposeProfiles && { transposeProfiles: [...target.transposeProfiles] }) };
+  const timings = arrangementTimings(state);
+  const scoreTiming = source.source === "score" ? { from: timings[source.id]!, to: timings[target.id]! } : undefined;
+  const originals = source === target ? section.lanes[0].clips : importDefinitions(captureClips(model, state, section).lanes[0], destination, state, scoreTiming);
+  const parts = copy ? copyClipWindows(originals, newClipId) : originals;
+  const partIds = new Set(parts.map(part => part.id));
+  const selected = parts[0].id;
+  const start = clipFor(source, originals[0].id).start;
+  function issueAt(delta: number) {
+    const left = start + delta, end = left + section.length;
+    if (target.cycleTicks !== null && end > target.cycleTicks) return "cycle";
+    if (target.clips.some(clip => clip.start < end && left < clip.start + clip.length)) return "occupied";
+  }
+  function place(delta: number) {
+    const issue = issueAt(delta);
+    if (issue) throw new TransferError(issue, name);
+    const moved = parts.map(part => ({ ...part, start: start + delta + part.start }));
+    const lanes = model.lanes.map(lane => {
+      if (!copy && lane === source) return { ...lane, clips: lane.clips.filter(part => !partIds.has(part.id)) };
+      if (lane === target) return { ...destination, clips: [...target.clips, ...moved].sort((a, b) => a.start - b.start) };
+      return lane;
+    });
+    const next = { ...model, revision: model.revision + 1, end: Math.max(model.end, start + delta + section.length), lanes };
+    validateArrangement(next, timings);
+    return { model: next, selected };
+  }
+  return { issueAt, place };
 }
 
 export function pasteCapturedClips(model: ClipArrangement, state: SequencerState, captured: Captured, at: number,

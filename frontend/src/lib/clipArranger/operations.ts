@@ -62,35 +62,25 @@ export function updateClip(model: ClipArrangement, laneId: string, clipId: strin
   next.end = Math.max(next.end, clip.start + clip.length);
   return finish(next, timings);
 }
-/** A mode belongs to this placement. Fork shared ancestors before editing a nested reference. */
-export function setOccurrenceMode(model: ClipArrangement, target: OccurrenceTarget, mode: Clip["mode"], timings: LaneTiming) {
-  const next = clone(model), lane = laneFor(next, target.laneId), clip = clipFor(lane, target.clipId);
-  if (!target.path.length || !Number.isSafeInteger(target.pass) || target.pass < 0) {
-    throw new ClipError("missing", "Select a pattern, group or supergroup.");
-  }
-  const timing = timings[lane.id];
-  const cycle = contentLength(lane, clip.children, timing);
-  const first = clip.mode === "loop" ? Math.floor(clip.offset / cycle) : 0;
-  const last = clip.mode === "loop" ? Math.floor((clip.offset + clip.length - 1) / cycle) : 0;
-  if (target.pass < first || target.pass > last) throw new ClipError("missing", "The selected repetition changed.");
+/** Called on a private lane. Fork shared ancestors and move their full-path offsets with them. */
+export function writableOccurrence(lane: ClipLane, clip: Clip, target: OccurrenceTarget, forceCopy = false) {
   const path: string[] = [];
   let items = clip.children;
   // A lone root owns the legacy window mode. Inside a mixed window the last
   // branch can take over the unused time, unless an enclosing item owns it.
-  let replacesWindowLoop = clip.mode === "loop" && (items.length > 1 || target.path.length === 1);
+  let trailing = items.length > 1 || target.path.length === 1;
   for (let depth = 0; depth < target.path.length; depth++) {
     const item = items.find(i => i.id === target.path[depth]);
     if (!item || !("definitionId" in item)) throw new ClipError("missing", "The selected occurrence changed.");
-    replacesWindowLoop &&= item === items[items.length - 1];
+    trailing &&= item === items[items.length - 1];
     path.push(item.id);
     if (depth === target.path.length - 1) {
-      item.mode = mode;
-      break;
+      return { item, path, trailing };
     }
-    replacesWindowLoop &&= item.mode !== "loop";
+    trailing &&= item.mode !== "loop";
     let parent = lane.definitions.find(d => d.id === item.definitionId)!;
     if (parent.kind === "pattern") throw new ClipError("missing", "The selected container changed.");
-    if (directLinks(lane, parent.id) > 1 || clip.mode === "loop" && target.pass > 0) {
+    if (directLinks(lane, parent.id) > 1 || forceCopy) {
       const copy = { ...clone(parent), id: newClipId(), revision: 0, children: freshChildren(parent.children, newClipId) };
       const ids = new Map(parent.children.map((child, index) => [child.id, copy.children[index].id]));
       for (const placement of clip.transposePlacements ?? []) {
@@ -105,7 +95,23 @@ export function setOccurrenceMode(model: ClipArrangement, target: OccurrenceTarg
     } else parent.revision++;
     items = parent.children;
   }
-  if (replacesWindowLoop) {
+  throw new ClipError("missing", "Select a pattern, group or supergroup.");
+}
+
+/** A mode belongs to this placement. Fork shared ancestors before editing a nested reference. */
+export function setOccurrenceMode(model: ClipArrangement, target: OccurrenceTarget, mode: Clip["mode"], timings: LaneTiming) {
+  const next = clone(model), lane = laneFor(next, target.laneId), clip = clipFor(lane, target.clipId);
+  if (!target.path.length || !Number.isSafeInteger(target.pass) || target.pass < 0) {
+    throw new ClipError("missing", "Select a pattern, group or supergroup.");
+  }
+  const timing = timings[lane.id];
+  const cycle = contentLength(lane, clip.children, timing);
+  const first = clip.mode === "loop" ? Math.floor(clip.offset / cycle) : 0;
+  const last = clip.mode === "loop" ? Math.floor((clip.offset + clip.length - 1) / cycle) : 0;
+  if (target.pass < first || target.pass > last) throw new ClipError("missing", "The selected repetition changed.");
+  const { item, path, trailing } = writableOccurrence(lane, clip, target, clip.mode === "loop" && target.pass > 0);
+  item.mode = mode;
+  if (clip.mode === "loop" && trailing) {
     const pass = target.pass;
     const elapsed = Math.max(0, pass * cycle - clip.offset);
     if (elapsed > 0) {
