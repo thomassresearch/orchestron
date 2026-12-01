@@ -17,9 +17,10 @@ export function useArrangeControlRoutes(active: boolean) {
     for (const key of Object.values(sourceKeys)) {
       for (const track of sequencer[key]) {
         if (clipLanes ? !clipLanes.has(track.id) : "playbackMode" in track && track.playbackMode === "live") continue;
+        const owner = sequencer.clipArrangement?.lanes.find(l => l.id === track.id)?.instrumentId;
         const target = "automationTarget" in track ? track.automationTarget : undefined;
         const outputs = deviceRackChannels(track, arpOutputs);
-        const instruments = bindings.filter(b => target ? b.id === target.instrumentId
+        const instruments = bindings.filter(b => owner ? b.id === owner : target ? b.id === target.instrumentId
           : outputs.includes(b.midiChannel) && !library.get(b.patchId)?.always_on);
         routes.set(track.id, { name: track.name, ids: instruments.map(b => b.id),
           enabled: instruments.some(b => library.get(b.patchId)?.performance_controllers?.some(control => !control.error)) });

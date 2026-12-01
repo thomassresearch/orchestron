@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "vitest";
 import { useAppStore } from "./useAppStore";
-import { openClipEditor, updateClipDraft } from "./clipActions";
+import { addInstrumentLane, openClipEditor, removeClipLane, updateClipDraft } from "./clipActions";
 import { applyOccurrenceTransposition, replaceOccurrence } from "../lib/clipArranger/occurrenceEdits";
 import { applyStructure, beginStructure } from "../lib/clipArranger/structure";
 import { inspectArrangementOccurrence, stageOccurrenceEdit, arrangementHistoryStep, arrangementPlayback, cancelArrangementEdits, flushArrangementEditors, saveArrangementEdits, stageArrangement, stageClipWindowEdit, withTrackSetup } from "./arrangementEdits";
@@ -125,6 +125,24 @@ it("blocks conflicting device removal while permitting an unrelated setup action
   expect(()=>withTrackSetup([lane.id],()=>{})).toThrow(/Save or Cancel/);
   expect(withTrackSetup(["unused"],()=>"ok")).toBe("ok");
   expect(working()).toBe(result.model);
+});
+
+it("keeps a sibling's staged notes while adding and deleting another instrument lane", () => {
+  const lane = working().lanes[0], clip = lane.clips[0];
+  const binding = { id: "piano", patchId: "patch", level: 10, midiChannel: 1, effectRoutes: [], effectSourceIds: [] };
+  useAppStore.setState({ sequencerInstruments: [binding] });
+  note(target(lane.id, clip), "all", 81);
+  const editor = state().clipEditingKey!, draft = state().clipDrafts[editor];
+  const id = addInstrumentLane("score", binding.id)!;
+  expect(working().lanes.some(l => l.id === id)).toBe(true);
+  expect(() => removeClipLane(lane.id)).toThrow(/Save or Cancel/);
+  removeClipLane(id);
+  expect(working().lanes.some(l => l.id === id)).toBe(false);
+  expect(state().clipDrafts[editor]).toBe(draft);
+  saveArrangementEdits();
+  const saved = authored().lanes.find(l => l.id === lane.id)!;
+  expect(definitionAt(saved, target(lane.id, clip))).toMatchObject({payload: {steps: expect.arrayContaining([expect.objectContaining({note: 81})])}});
+  expect(history()?.entries).toHaveLength(3);
 });
 
 it("puts a cropped looping copy in the first fitting gap with independent placement offsets",()=>{

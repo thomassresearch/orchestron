@@ -58,6 +58,7 @@ def transaction(path, operation, mutate, *, expected=None, dry_run=False, histor
 
     # The command dispatcher holds the lock across the whole read/HTTP/write cycle.
     session = load_edit_session(path)
+    song_history.prepare_instrument_lanes(session["config"])
     before = deepcopy(session)
     revision = session.get("editRevision", 0)
     if expected is not None and expected != revision:
@@ -78,7 +79,7 @@ def transaction(path, operation, mutate, *, expected=None, dry_run=False, histor
     if changed:
         if history and prior_model is not None:
             model(config)["revision"] = prior_model["revision"] + 1
-            warning = song_history.record(config, prior_model, operation)
+            warning = song_history.record(config, prior_model, operation, before["config"])
             if warning:
                 warnings.append(warning)
         validate(config)

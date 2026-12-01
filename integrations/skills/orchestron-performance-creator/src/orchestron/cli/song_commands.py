@@ -15,7 +15,7 @@ from ..song_model import (
     integer,
     lane_for,
     model,
-    source_for,
+    remove_lane,
     ticks,
 )
 from ..song_authoring import put_lane, put_definition, put_clip, edit_occurrence, migrate
@@ -46,8 +46,8 @@ def capabilities(args, ctx):
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
                 "version": "0.4.0",
-                "performanceVersions": list(range(1, 31)),
-                "clipVersions": [1, 2, 3, 4, 5, 6],
+                "performanceVersions": list(range(1, 32)),
+                "clipVersions": [1, 2, 3, 4, 5, 6, 7],
                 "historyVersion": 2,
                 "quarterTicks": QUARTER,
                 "commands": [
@@ -131,8 +131,7 @@ def dispatch(config, session, operation):
     if op in ("lanes.remove", "clips.remove", "patterns.remove", "groups.remove"):
         lane = lane_for(config, lane_id)
         if op == "lanes.remove":
-            model(config)["lanes"].remove(lane)
-            config["sequencer"][KEYS[lane["source"]]].remove(source_for(config, lane))
+            remove_lane(config, lane)
             return {"removedId": lane_id, "summary": "Removed source lane; independent automation retained."}
         key = "clips" if op == "clips.remove" else "definitions"
         item = find(lane[key], operation["id"])

@@ -88,8 +88,11 @@ export function clipRuntimeView(state: SequencerState, previews?: LivePreviews):
     const key = sourceKeys[lane.source];
     const definitions = lane.definitions.filter((d): d is PatternDefinition => d.kind === "pattern");
     const pads = definitions.map(d => d.payload);
+    const device = state[key].find(track => track.id === lane.id);
+    // An empty schedule is silent, but its runtime device still requires an active pad.
+    if (!pads.length && device?.pads[0]) pads.push(device.pads[0]);
     const index = previews?.get(lane.id)?.padIndex;
-    const physicalPad = index === undefined ? undefined : state[key].find(track => track.id === lane.id)?.pads[index];
+    const physicalPad = index === undefined ? undefined : device?.pads[index];
     if (physicalPad) {
       (next.livePreviewSlots ??= {})[lane.id] = pads.length;
       pads.push(physicalPad);

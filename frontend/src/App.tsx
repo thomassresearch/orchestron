@@ -4,6 +4,7 @@ import { useStructureDraft } from "./lib/clipArranger/structureStore";
 import { DraftResolutionDialog } from "./components/clipArranger/DraftResolutionDialog";
 import { registerAutomationRuntime } from "./lib/clipArranger/automationRuntime";
 import { confirmReplacement } from "./lib/clipArranger/draftResolution";
+import { instrumentPlaybackState } from "./lib/clipArranger/instrumentLanes";
 import { withPadAudition, clipRuntimeView, attachClipSchedules } from "./lib/clipArranger/runtime";
 import { ScoreTransportContext } from "./components/sequencer/ScoreTransportContext";
 import { scoreTrackConfig } from "./lib/scoreSequencer";
@@ -416,7 +417,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
       const compilation = mode === "runtime" && !("clipAuditionContext" in authored)
         ? arrangementPlayback(authored, clipDrafts, clipAuditionDraft, useStructureDraft.getState().draft).state : authored;
       const previews = mode === "runtime" ? previewGestures.current : undefined;
-      const resolvedState = withPadAudition(clipRuntimeView(compilation, previews), mode === "runtime" ? useAppStore.getState().padAudition : null);
+      const resolvedState = withPadAudition(instrumentPlaybackState(clipRuntimeView(compilation, previews), useAppStore.getState().sequencerInstruments), mode === "runtime" ? useAppStore.getState().padAudition : null);
       const transportStepCount = transportStepCountFromPerformanceSequencers(
         resolvedState.timing,
         resolvedState.tracks,

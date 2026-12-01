@@ -30,8 +30,11 @@ export function ArrangeEditControls({ language, impact, endChanged, changed, err
     } catch (e) { setFailure(String(e)); setReview(true); }
     finally { busy.current = false; }
   }
-  const undo = session ? !!session.past.length : !!sequencer.clipHistory?.cursor;
-  const redo = session ? !!session.future.length : !!sequencer.clipHistory && sequencer.clipHistory.cursor < sequencer.clipHistory.entries.length;
+  const running = useAppStore(s => s.activeSessionState === "running");
+  const history = sequencer.clipHistory;
+  const blocked = (forward: boolean) => !!(running && history?.entries[history.cursor - (forward ? 0 : 1)]?.deviceChange);
+  const undo = session ? !!session.past.length : !!history?.cursor && !blocked(false);
+  const redo = session ? !!session.future.length : !!sequencer.clipHistory && sequencer.clipHistory.cursor < sequencer.clipHistory.entries.length && !blocked(true);
   function step(forward: boolean) {
     try { arrangementHistoryStep(forward); setFailure(""); }
     catch (e) { setFailure(String(e)); setReview(true); }

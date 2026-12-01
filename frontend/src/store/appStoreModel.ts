@@ -2,6 +2,7 @@ import { readAutomationTarget } from "../lib/clipArranger/automation";
 import { isClipArrangerEnabled } from "../lib/clipArranger/feature";
 import { readClipHistory } from "../lib/clipArranger/operations";
 import { clipHistoryForPersistence } from "../lib/clipArranger/history";
+import { prepareInstrumentLaneGroups } from "../lib/clipArranger/rackLaneRouting";
 import { sourceKeys } from "../lib/clipArranger/migration";
 import { validateArrangement } from "../lib/clipArranger/model";
 import { arrangementTimings } from "../lib/clipArranger/migration";
@@ -129,6 +130,7 @@ export const APP_STATE_VERSION = 4 as const;
 
 export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[]) {
   const clipVersion = sequencer.clipArrangement?.version ?? 0;
+  if (clipVersion === 7 || sequencer.clipHistory?.entries.some(entry => entry.deviceChange)) return { performance: 31, recovery: 13 } as const;
   if (clipVersion === 6) return { performance: 30, recovery: 12 } as const;
   if (instruments.some(b => b.dx7Banks)) return { performance: 29, recovery: 11 } as const;
   if (clipVersion === 5) return { performance: 28, recovery: 10 } as const;
@@ -2208,7 +2210,18 @@ export function normalizeSequencerState(raw: unknown): SequencerState {
       if (!result[sourceKeys[lane.source]].some(track => track.id === lane.id)) throw new Error("Missing clip source lane.");
       Object.assign(result, { [sourceKeys[lane.source]]: result[sourceKeys[lane.source]].map(track => track.id === lane.id ? { ...track, padLoopEnabled: true } : track) });
     }
-    result.clipHistory = readClipHistory(sequencer.clipHistory, result.clipArrangement!, arrangementTimings(result));
+    result.clipHistory = readClipHistory(sequencer.clipHistory, result.clipArrangement!, arrangementTimings(result), result, change => {
+      const normalizer = { score: normalizeScoreTrack, sequencer: normalizeSequencerTrackWithTiming, drummer: normalizeDrummerSequencerTrack }[change.source];
+      const device = normalizer(change.device, change.index + 1, timing);
+      // An empty legacy loop is intentional on a clip device. The generic reader seeds pad 1.
+      const loop = change.device.padLoopPattern;
+      if (Array.isArray(loop?.rootSequence) && !loop.rootSequence.length &&
+          !loop.groups?.length && !loop.superGroups?.length && change.device.padLoopSequence?.length === 0) {
+        device.padLoopPattern = { rootSequence: [], groups: [], superGroups: [] };
+        device.padLoopSequence = [];
+      }
+      return device;
+    });
   }
   else if (result.controllerSequencers.some(t => t.automationTarget)) throw new Error("Instrument automation requires a clip arrangement.");
   return result;
@@ -2459,9 +2472,10 @@ export function sequencerSnapshotForPersistence(sequencer: SequencerState): Sequ
 }
 
 export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppState {
+  const sequencer = prepareInstrumentLaneGroups(state.sequencer, state.sequencerInstruments);
   return {
     ...(hasSampleMaps(state.sequencerInstruments) ? { sampleAssets: sampleManifest(state.sequencerInstruments) } : {}),
-    version: authoredFormatVersions(state.sequencer, state.sequencerInstruments).recovery,
+    version: authoredFormatVersions(sequencer, state.sequencerInstruments).recovery,
     ...(Object.keys(state.routingLayout).length ? { routingLayout: readRoutingLayout(state.routingLayout, state.sequencerInstruments, state.audioGraph) } : {}),
     arrangerHistory: structuredClone(state.arrangerHistory),
     activePage: normalizeAppPage(state.activePage),
@@ -2485,7 +2499,7 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
       }
     })),
     activeInstrumentTabId: state.activeInstrumentTabId,
-    sequencer: sequencerSnapshotForPersistence(state.sequencer),
+    sequencer: sequencerSnapshotForPersistence(sequencer),
     sequencerInstruments: cleanBindings(state.sequencerInstruments),
     audioGraph: state.audioGraph,
     mixer: state.mixer,
@@ -2977,7 +2991,7 @@ export function nextAvailableControllerSequencerNumber(controllerSequencers: Con
 }
 
 export function buildSequencerConfigSnapshot(
-  sequencer: SequencerState,
+  authored: SequencerState,
   instruments: SequencerInstrumentBinding[],
   audioGraph: AudioGraph = emptyAudioGraph(),
   mixer: MixerState = emptyMixer(),
@@ -2985,6 +2999,7 @@ export function buildSequencerConfigSnapshot(
   routingLayout: RoutingLayout = {},
   engineConfig: EngineConfig = normalizeEngineConfig(undefined)
 ): SequencerConfigSnapshot {
+  const sequencer = prepareInstrumentLaneGroups(authored, instruments);
   const clipLanes = new Set(sequencer.clipArrangement?.lanes.map(lane => lane.id));
   const timing = normalizeSequencerTiming(sequencer.timing);
   const transportStepCount = transportStepCountForPerformanceTracks(
@@ -3230,14 +3245,15 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31
   ) {
     throw new Error("Unsupported sequencer config version.");
   }
 
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
-  if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30)) throw new Error("This clip arrangement requires a newer performance format.");
+  if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30 || clipVersion === 7 && payload.version < 31)) throw new Error("This clip arrangement requires a newer performance format.");
   const sequencer = normalizeSequencerState(payload.sequencer);
+  if (payload.version < 31 && sequencer.clipHistory?.entries.some(entry => entry.deviceChange)) throw Error("Instrument lane history requires performance version 31.");
   const instrumentsRaw = Array.isArray(payload.instruments) ? payload.instruments : [];
   if (payload.version < 29 && instrumentsRaw.some(entry => entry?.dx7Banks)) throw new Error("DX7 banks require performance version 29.");
   if (payload.version < 27 && (payload.sampleAssets !== undefined || instrumentsRaw.some(entry => entry?.sampleMap !== undefined))) {
@@ -3293,12 +3309,13 @@ export function parseSequencerConfigSnapshot(
   }
 
   const audio = migrateAudio(instruments, availablePatches, Number(payload.version) >= 11 ? payload.audioGraph as AudioGraph : undefined, payload.mixer as MixerState | undefined);
+  const playable = sequencerInstrumentsForPerformablePatches(instruments, availablePatches);
   return {
     engineConfig: normalizeEngineConfig(payload.engineConfig as Partial<EngineConfig> | undefined),
     ...readArrangerHistory(payload.arrangerHistory, sequencer),
     routingLayout: readRoutingLayout(payload.routingLayout, instruments, audio.audioGraph),
-    sequencer,
-    instruments: sequencerInstrumentsForPerformablePatches(instruments, availablePatches),
+    sequencer: prepareInstrumentLaneGroups(sequencer, playable),
+    instruments: playable,
     ...audio
   };
 }

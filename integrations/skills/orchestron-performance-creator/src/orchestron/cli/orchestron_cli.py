@@ -20,6 +20,7 @@ from urllib import error, parse, request
 from contextlib import nullcontext
 
 from orchestron import sample_player
+from orchestron.clip_arrangement import has_lane_history
 
 if __name__ == "__main__":
     # Keep exception classes identical when portable helpers import the entry point.
@@ -1956,7 +1957,7 @@ def normalize_performance_config(
     config: dict[str, Any],
     patches: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 31):
+    if config.get("version", 1) not in range(1, 32):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
@@ -1966,7 +1967,9 @@ def normalize_performance_config(
     config.setdefault("engineConfig", {})
     if not normalize_samples(config):
         clips = config.get("sequencer", {}).get("clipArrangement")
-        config["version"] = CURRENT_CONFIG_VERSION if clips is None else {2: 24, 3: 25, 4: 26, 5: 28, 6: 30}.get(clips.get("version"), 23)
+        config["version"] = CURRENT_CONFIG_VERSION if clips is None else {2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31}.get(clips.get("version"), 23)
+    if has_lane_history(config):
+        config["version"] = 31
     if any(i.get("dx7Banks") for i in config.get("instruments", [])):
         config["version"] = max(config.get("version", 0), 29)
     graph = config.setdefault("audioGraph", {"routes": [], "masterId": "$master", "insertOwners": {}})
@@ -2066,6 +2069,8 @@ def normalize_performance_config(
         normalize_arpeggiator(arp)
     for preset in sequencer.get("arpeggiatorPresets", []):
         preset["settings"] = normalize_arpeggiator_pad(preset.get("settings", {}))
+    from orchestron.song_history import prepare_instrument_lanes
+    prepare_instrument_lanes(config)
     return config
 
 
@@ -4831,6 +4836,8 @@ def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
     result = mutator(config)
     if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
         normalize_samples(config, enforce_version=False)
+    if has_lane_history(config):
+        config["version"] = 31
     if any(i.get("dx7Banks") for i in config.get("instruments", [])):
         config["version"] = max(config.get("version", 0), 29)
     if before.get("sequencer", {}).get("clipArrangement") is not None:

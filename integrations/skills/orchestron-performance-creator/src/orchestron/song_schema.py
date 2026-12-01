@@ -106,6 +106,7 @@ LANE = object_schema(
         "source": {"enum": ["sequencer", "drummer", "score", "controller", "arpeggiator"]},
         "name": ID,
         "channel": {"type": "integer", "minimum": 1, "maximum": 16},
+        "instrumentId": ID,
         "timing": {"type": "object"},
         "settings": {"type": "object"},
         "automationTarget": object_schema(

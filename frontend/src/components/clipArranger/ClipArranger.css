@@ -80,3 +80,5 @@
   background: #67e8f9; cursor: context-menu;
 }
 .arranger-playhead-handle:is(:hover, :focus-visible) { background: white; }
+
+[data-child-lane] > :first-child { border-left: 3px solid #397084; padding-left: 0.75rem; }

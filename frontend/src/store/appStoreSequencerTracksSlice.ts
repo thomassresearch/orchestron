@@ -1,3 +1,5 @@
+import { withTrackSetup } from "./arrangementEdits";
+import { reconcileRackLanes } from "../lib/clipArranger/rackLaneRouting";
 import { readRoutingLayout } from "../lib/routingLayout";
 import { sampleCopy } from "../lib/sampleCopy";
 import { audioCopy } from "../lib/audioCopy";
@@ -226,7 +228,8 @@ export function createSequencerTrackStoreActions(
       const state = get();
       if (!state.sequencerInstruments.some(binding => binding.id === bindingId)) return;
       const next = removeRackInstrument(state.audioGraph, state.mixer, state.sequencerInstruments, state.patches, bindingId);
-      set({
+      withTrackSetup([], () => set({
+        sequencer: reconcileRackLanes(state.sequencer, state.sequencerInstruments, next.bindings),
         dx7BankEdits: Object.fromEntries(Object.entries(state.dx7BankEdits).filter(([id]) => id !== bindingId)),
         routingLayout: readRoutingLayout(state.routingLayout, next.bindings, next.audioGraph),
         audioGraph: next.audioGraph,
@@ -235,7 +238,7 @@ export function createSequencerTrackStoreActions(
           next.bindings,
           performablePatches(state.patches)
         )
-      });
+      }));
     },
 
     moveSequencerInstrument: (sourceId, targetId, position = "before") => {
@@ -251,37 +254,39 @@ export function createSequencerTrackStoreActions(
       const state = get();
       const availablePatches = performablePatches(state.patches);
       const patch = availablePatches.find((candidate) => candidate.id === patchId);
-      set({
+      const bindings = normalizeEffectRoutesForBindings(
+        state.sequencerInstruments.map((binding) =>
+          binding.id === bindingId
+            ? {
+                ...binding,
+                patchId,
+                dx7Banks: binding.patchId === patchId ? binding.dx7Banks : undefined,
+                sampleMap: binding.patchId === patchId ? binding.sampleMap : undefined,
+                sampleAssets: binding.patchId === patchId ? binding.sampleAssets : undefined,
+                performanceControllerValues: binding.patchId === patchId ? binding.performanceControllerValues : {},
+                performanceControllerMidiCCs: binding.patchId === patchId ? binding.performanceControllerMidiCCs : {},
+                performanceControllerNotice: false,
+                midiChannel:
+                  patch?.always_on === true
+                    ? 0
+                    : binding.midiChannel > 0
+                      ? binding.midiChannel
+                      : nextAvailableMidiChannel(state.sequencerInstruments),
+                effectSourceIds: patch?.always_on === true ? binding.effectSourceIds : [],
+                effectRoutes: patch?.always_on === true ? binding.effectRoutes : []
+              }
+            : binding
+        ),
+        availablePatches
+      );
+      withTrackSetup([], () => set({
         dx7BankEdits: state.sequencerInstruments.some(row => row.id === bindingId && row.patchId !== patchId)
           ? Object.fromEntries(Object.entries(state.dx7BankEdits).filter(([id]) => id !== bindingId)) : state.dx7BankEdits,
-        sequencerInstruments: normalizeEffectRoutesForBindings(
-          state.sequencerInstruments.map((binding) =>
-            binding.id === bindingId
-              ? {
-                  ...binding,
-                  patchId,
-                  dx7Banks: binding.patchId === patchId ? binding.dx7Banks : undefined,
-                  sampleMap: binding.patchId === patchId ? binding.sampleMap : undefined,
-                  sampleAssets: binding.patchId === patchId ? binding.sampleAssets : undefined,
-                  performanceControllerValues: binding.patchId === patchId ? binding.performanceControllerValues : {},
-                  performanceControllerMidiCCs: binding.patchId === patchId ? binding.performanceControllerMidiCCs : {},
-                  performanceControllerNotice: false,
-                  midiChannel:
-                    patch?.always_on === true
-                      ? 0
-                      : binding.midiChannel > 0
-                        ? binding.midiChannel
-                        : nextAvailableMidiChannel(state.sequencerInstruments),
-                  effectSourceIds: patch?.always_on === true ? binding.effectSourceIds : [],
-                  effectRoutes: patch?.always_on === true ? binding.effectRoutes : []
-                }
-              : binding
-          ),
-          availablePatches
-        ),
+        sequencerInstruments: bindings,
+        sequencer: reconcileRackLanes(state.sequencer, state.sequencerInstruments, bindings),
         ...(state.sequencerInstruments.some(b => b.id === bindingId && b.patchId !== patchId && b.sampleMap?.entries.length) ?
           { error: sampleCopy(state.guiLanguage).cleared } : {})
-      });
+      }));
       if (patch?.audio_interface?.guided && patch.audio_interface.role === "instrument" && !get().audioGraph.routes.some((r) => r.sourceId === bindingId)) {
         try { get().ensureMaster(); }
         catch (e) { set({ error: e instanceof Error ? e.message : "Master routing failed" }); }
@@ -306,12 +311,8 @@ export function createSequencerTrackStoreActions(
         return;
       }
 
-      set({
-        sequencerInstruments: state.sequencerInstruments.map((binding) =>
-          binding.id === bindingId ? { ...binding, midiChannel: normalizedChannel } : binding
-        ),
-        error: null
-      });
+      const bindings = state.sequencerInstruments.map(binding => binding.id === bindingId ? { ...binding, midiChannel: normalizedChannel } : binding);
+      withTrackSetup([], () => set({ sequencerInstruments: bindings, sequencer: reconcileRackLanes(state.sequencer, state.sequencerInstruments, bindings), error: null }));
     },
 
     updateSequencerInstrumentLevel: (bindingId, level) => get().setMixerStrip(bindingId, { gainDb: legacyGainDb(level) }),

@@ -251,3 +251,76 @@ it('attaches song and audition schedules to CLI drum rows with more than eight c
     expect(t.audition_schedule?.clips[0].content[0].pad).toBe(12);
   }
 });
+
+it("keeps a child's complete device, earlier edits and sync references through deletion, reload and Undo", async () => {
+  const { addInstrumentLane, clipHistoryStep, commitClipArrangement } = await import("./clipActions");
+  const { instrumentRows, instrumentPlaybackState } = await import("../lib/clipArranger/instrumentLanes");
+  const { authoredFormatVersions } = await import("./appStoreModel");
+  const state = () => useAppStore.getState();
+  const binding = {id:"piano", patchId:"patch", midiChannel:1, level:10, effectRoutes:[], effectSourceIds:[]};
+  useAppStore.setState({sequencerInstruments:[binding]});
+  const original = state().sequencer.clipArrangement!;
+  commitClipArrangement({...original, end: original.end + 20160, revision: original.revision + 1}, "Longer song");
+  const id = addInstrumentLane("score", binding.id)!;
+  const model = state().sequencer.clipArrangement!;
+  const child = model.lanes.find(l => l.id === id)!;
+  expect(child.clips).toEqual([]);
+  expect(instrumentRows(model.lanes, state().sequencer, [binding]).find(row => row.instrument)?.lanes.map(l => l.id)).toContain(id);
+  const pattern = child.definitions[0];
+  const clip = {id:"piano-notes", name:"Chords", length:20160, start:0, offset:0, mode:"once" as const,
+    children:[{id:"notes-use", definitionId:pattern.id}]};
+  commitClipArrangement({...model, lanes:model.lanes.map(l => l === child ? {...l, clips:[clip]} : l)}, "Add chords");
+  useAppStore.setState({sequencer:{...state().sequencer, tracks:state().sequencer.tracks.map(t=>({...t, syncToTrackId:id}))}});
+  const device = state().sequencer.scoreTracks.find(t=>t.id===id);
+  removeClipLane(id);
+  expect(state().sequencer.tracks[0].syncToTrackId).toBeNull();
+  expect(state().sequencer.clipHistory!.entries.map(e=>e.label)).toEqual(["Longer song","Add instrument lane","Add chords","Remove instrument lane"]);
+  const snapshot = buildSequencerConfigSnapshot(state().sequencer, [binding]);
+  expect(snapshot.version).toBe(31);
+  expect(authoredFormatVersions(state().sequencer,[binding]).recovery).toBe(13);
+  const {sequencer} = parseSequencerConfigSnapshot(snapshot, [], null);
+  useAppStore.setState({sequencer, activeSessionState:"running"});
+  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  expect(addInstrumentLane("drummer", binding.id)).toBeUndefined();
+  useAppStore.setState({activeSessionState:"idle"});
+  clipHistoryStep(false);
+  expect(state().sequencer.clipArrangement!.lanes.find(l=>l.id===id)?.clips).toEqual([clip]);
+  expect(state().sequencer.scoreTracks.find(t=>t.id===id)).toEqual(device);
+  expect(state().sequencer.tracks[0].syncToTrackId).toBe(id);
+  clipHistoryStep(true);
+  expect(state().sequencer.scoreTracks.some(t=>t.id===id)).toBe(false);
+  clipHistoryStep(false);
+  state().updateSequencerInstrumentChannel(binding.id, 5);
+  expect(state().sequencer.scoreTracks.find(t=>t.id===id)?.midiChannel).toBe(5);
+  state().removeSequencerInstrument(binding.id);
+  const replacement = {...binding,id:"new-piano",midiChannel:5};
+  expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.some(t=>t.id===id)).toBe(false);
+  expect(state().sequencer.clipArrangement!.lanes.find(l=>l.id===id)?.clips).toEqual([clip]);
+  const {assignInstrumentLane} = await import("./clipActions");
+  useAppStore.setState({sequencerInstruments:[replacement]});
+  assignInstrumentLane(id, replacement.id);
+  expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.find(t=>t.id===id)?.midiChannel).toBe(5);
+});
+
+it("keeps legacy arpeggiator inputs and ambiguous instrument channels as standalone arranger lanes", async () => {
+  const { instrumentRows } = await import("../lib/clipArranger/instrumentLanes");
+  const state = useAppStore.getState().sequencer, lanes = state.clipArrangement!.lanes;
+  const owner = {id:"one",patchId:"p",level:10,midiChannel:state.tracks[0].midiChannel,effectRoutes:[],effectSourceIds:[]};
+  expect(instrumentRows(lanes,state,[owner,{...owner,id:"two"}])[0].instrument).toBeUndefined();
+  const arp = {...state.arpeggiators[0], inputChannel:owner.midiChannel};
+  expect(instrumentRows(lanes,{...state,arpeggiators:[arp]},[owner])[0].instrument).toBeUndefined();
+  expect(instrumentRows([],state,[owner])).toEqual([{instrument:owner,lanes:[]}]);
+});
+
+it("saves an older song's unambiguous parallel lanes with stable ownership on first save", () => {
+  const state = useAppStore.getState().sequencer;
+  const [first] = state.tracks;
+  const binding = {id: "piano", patchId: "patch", midiChannel: first.midiChannel, level: 10, effectRoutes: [], effectSourceIds: []};
+  const seq = {...state, tracks: [first, {...structuredClone(first), id: "countermelody"}]};
+  seq.clipArrangement = migrateClipArrangement(seq).model!;
+  const snapshot = buildSequencerConfigSnapshot(seq, [binding]);
+  expect(snapshot.version).toBe(31);
+  const restored = parseSequencerConfigSnapshot(snapshot, [], null).sequencer;
+  expect(restored.clipArrangement!.lanes.map(l => [l.id, l.instrumentId])).toEqual([[first.id, "piano"], ["countermelody", "piano"]]);
+  expect(buildSequencerConfigSnapshot(state, [binding]).version).toBeLessThan(31);
+});

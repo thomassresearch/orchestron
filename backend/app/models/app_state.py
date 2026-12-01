@@ -18,7 +18,7 @@ class AppStateUpdateRequest(BaseModel):
     @field_validator("state")
     @classmethod
     def validate_scores(cls, value):
-        return validate_authored_samples(validate_authored_clips(validate_authored_scores(normalize_project_engine(value))), recovery=True)
+        return validate_authored_samples(validate_authored_clips(validate_authored_scores(normalize_project_engine(value)), recovery=True), recovery=True)
 
 
 class AppStateResponse(BaseModel):

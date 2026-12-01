@@ -36,8 +36,8 @@ async page => {
     });
   });
   const region = page.getByRole("region", { name: "Multitrack arranger" });
-  const rows = region.locator("[data-clip-lane]");
-  const source = rows.nth(0), target = rows.nth(1);
+  const source = region.locator('[data-clip-lane="score-0"]'), target = region.locator('[data-clip-lane="score-1"]');
+  const melodic = region.locator('[data-clip-lane]:not([data-clip-lane="score-0"]):not([data-clip-lane="score-1"])');
   const clip = region.locator('[data-arranger-clip="theme"]');
   const header = clip.locator("[data-clip-header]");
   const controls = page.getByRole("group", { name: "Arrangement changes" });
@@ -75,8 +75,8 @@ async page => {
     await copy.waitFor({ state: "detached" });
     if (await undo.isEnabled()) throw Error("The copy took more than one undo step");
   }
-  await dragTo(rows.nth(2));
-  await rows.nth(2).getByText("Choose a track of the same sequencer type.").waitFor();
+  await dragTo(melodic);
+  await melodic.getByText("Choose a track of the same sequencer type.").waitFor();
   await page.mouse.up();
   await checkOriginal();
   await dragTo(target, 7);

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -10,6 +10,7 @@ import re
 from time import perf_counter as _monotonic_seconds
 import zipfile
 
+from backend.app.engine.lane_output import LaneOutputGate
 from backend.app.models.export import (
     ExportedPatchDefinition,
     OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS,
@@ -27,7 +28,7 @@ from backend.app.services.gen_asset_service import GenAssetService
 from backend.app.services.adsyn_analysis import validate_adsyn_analysis
 from backend.app.services.arpeggiator_runtime import PerformanceMidiRouter
 from backend.app.services.sequencer_runtime import SessionSequencerRuntime
-from backend.app.services.performance_export_selection import select_performance_csd_instruments
+from backend.app.services.performance_export_selection import resolve_export_lane_channels, select_performance_csd_instruments
 from backend.app.services.performance_controller_service import controller_definitions, controller_midi_value
 from backend.app.services.master_migration import normalize_master_bundle
 from backend.app.services.performance_export_compaction import compact_score_macros, controller_note_filters
@@ -56,6 +57,7 @@ class CapturedMidiEvent:
     message: bytes
     sequence: int
     source: str = ""
+    sample_source: str | None = None
 
 
 @dataclass(slots=True)
@@ -100,7 +102,7 @@ class _MidiCaptureService:
         self._sequence = 0
         self.sample_cancels = sample_cancels
 
-    def _append_event(self, *, time_seconds: float, message: list[int], source: str = "") -> None:
+    def _append_event(self, *, time_seconds: float, message: list[int], source: str = "", sample_source: str | None = None) -> None:
         if len(self.events) >= self._max_events:
             self.event_budget_exceeded = True
             return
@@ -112,6 +114,7 @@ class _MidiCaptureService:
                 message=bytes(int(value) & 0xFF for value in message),
                 sequence=sequence,
                 source=source,
+                sample_source=sample_source,
             )
         )
 
@@ -152,7 +155,7 @@ class _MidiCaptureService:
             event_time = max(0.0, int(target_engine_sample) / float(OFFLINE_RENDER_SR))
         else:
             event_time = self.current_time_seconds + max(0.0, float(delivery_delay_seconds or 0.0))
-        self._append_event(time_seconds=event_time, message=message, source=sample_source or source)
+        self._append_event(time_seconds=event_time, message=message, source=source, sample_source=sample_source)
         return not self.event_budget_exceeded
 
     def cancel_sample_sources(self, sources, sample=None):
@@ -196,6 +199,7 @@ class PerformanceExportService:
         from backend.app.services.sample_asset_service import verify_sample_assets
         from backend.app.services.compiler_sample_player import has_sample_player
         self.validate_sample_capabilities(request.performance_export)
+        request = resolve_export_lane_channels(request)
         request = request.model_copy(update={"performance_export": select_performance_csd_instruments(request)})
         sample_assets = request.performance_export.performance.config.sample_assets
         verify_sample_assets(sample_assets, self._gen_asset_service)
@@ -435,7 +439,7 @@ class PerformanceExportService:
                 for source in event:
                     cancel_deadlines[source] = min(at, cancel_deadlines.get(source, at))
             elif event.message[0] & 0xf0 == 0x90 and any(
-                cancel_deadlines.get(source, at + 1) <= at for source in sample_owner_keys(event.source)
+                cancel_deadlines.get(source, at + 1) <= at for source in sample_owner_keys(event.sample_source or event.source)
             ):
                 continue
             delivered.append((at, sequence, event))
@@ -443,8 +447,8 @@ class PerformanceExportService:
             if isinstance(event, frozenset):
                 voices.cancel(at, sources=event)
             elif event.message[0] & 0xf0 == 0xb0:
-                voices.cancel(at, sources=frozenset((event.source,)), channel=(event.message[0] & 15) + 1)
-            elif at < end and (voice := voices.attack(event.message, event.source, at)) is not None:
+                voices.cancel(at, sources=frozenset((event.sample_source or event.source,)), channel=(event.message[0] & 15) + 1)
+            elif at < end and (voice := voices.attack(event.message, event.sample_source or event.source, at)) is not None:
                 attacks.append(voice)
         render_end = max(end, max((voice.end for voice in attacks), default=0))
         lines = [(voice.start / rate, "i " + " ".join(str(field) if isinstance(field, int) else f"{field:.12f}"
@@ -869,10 +873,27 @@ class PerformanceExportService:
                         capture._append_event(
                             time_seconds=scheduled_time,
                             message=runtime._note_off_message(track.midi_channel, note),
+                            source=f"lane:{track_id}",
                         )
                         capture.raise_if_event_budget_exceeded()
 
-        return capture.events
+        # Live delivery retains a shared pitch until its last lane releases it.
+        # Scheduled attacks and releases can arrive from different producers out of time order.
+        config = request.sequencer_config
+        channels = Counter(t.midi_channel for t in [*config.tracks, *config.score_tracks])
+        channels.update(a.target_channel for a in config.arpeggiators)
+        shared = {channel for channel, count in channels.items() if count > 1}
+        if not shared:
+            return capture.events
+        gate = LaneOutputGate()
+        delivered = []
+        for event in sorted(capture.events, key=lambda e: (e.time_seconds, e.sequence)):
+            if (event.message[0] & 15) + 1 not in shared:
+                delivered.append(event)
+            elif gate.allows(event.source, event.message):
+                delivered.append(event)
+                delivered.extend([event] * gate.take_deferred_releases(event.message))
+        return delivered
 
     @staticmethod
     def _append_initial_midi_controller_events(

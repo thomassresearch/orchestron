@@ -6,7 +6,7 @@ import json
 import math
 from uuid import uuid4
 
-from .clip_arrangement import KEYS
+from .clip_arrangement import KEYS, has_lane_history, instrument_lane_channel
 from .clip_transposition import validate_transpositions
 
 QUARTER = 20160
@@ -103,6 +103,15 @@ def lane_for(config, lane_id):
 
 def source_for(config, lane):
     return find(config["sequencer"].get(KEYS[lane["source"]], []), lane["id"], "laneId")
+
+
+def remove_lane(config, lane):
+    sequencer = config["sequencer"]
+    sequencer[KEYS[lane["source"]]].remove(source_for(config, lane))
+    model(config)["lanes"].remove(lane)
+    for track in sequencer.get("tracks", []):
+        if track.get("syncToTrackId") == lane["id"]:
+            track["syncToTrackId"] = None
 
 
 def beat_ticks(config, lane):
@@ -422,14 +431,17 @@ def validate_source(track, source):
 def validate(config):
     m = model(config)
     if (
-        config.get("version") not in (23, 24, 25, 26, 27, 28, 29, 30)
+        config.get("version") not in (23, 24, 25, 26, 27, 28, 29, 30, 31)
         or type(m.get("version")) is not int
-        or m["version"] not in (1, 2, 3, 4, 5, 6)
-        or m["version"] == 6 and config["version"] != 30
-        or m["version"] == 5 and config["version"] not in (28, 29, 30)
+        or m["version"] not in (1, 2, 3, 4, 5, 6, 7)
+        or m["version"] == 7 and config["version"] != 31
+        or m["version"] == 6 and config["version"] < 30
+        or m["version"] == 5 and config["version"] not in (28, 29, 30, 31)
         or config["version"] < m["version"] + 22
     ):
         fail("Unsupported or incompatible performance/clip version.", "version")
+    if config["version"] < 31 and has_lane_history(config):
+        fail("Instrument lane history requires performance v31.", "version")
     integer(m.get("revision"))
     integer(m.get("end"), 1)
     if not isinstance(m.get("lanes"), list) or len(m["lanes"]) > 72:
@@ -447,6 +459,7 @@ def validate(config):
         if lane.get("source") not in KEYS:
             fail("Unknown source kind.", lane["id"])
         track = source_for(config, lane)
+        instrument_lane_channel(lane, m["version"], config.get("instruments", []))
         validate_source(track, lane["source"])
         beat_ticks(config, lane)
         if lane.get("cycleTicks") is not None:
@@ -551,7 +564,7 @@ def validate(config):
 def upgrade(config, version=1):
     m = model(config)
     m["version"] = max(m["version"], version)
-    config["version"] = max(config.get("version", 22), 30 if m["version"] == 6 else 28 if m["version"] == 5 else 22 + m["version"])
+    config["version"] = max(config.get("version", 22), 31 if m["version"] == 7 else 30 if m["version"] == 6 else 28 if m["version"] == 5 else 22 + m["version"])
 
 
 def empty_clip_config(tempo=120):

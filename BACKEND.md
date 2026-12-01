@@ -1158,13 +1158,14 @@ and [sequencer tests](backend/tests/test_api_sequencer.py), alongside the
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–30 and recovery readers
-accept v1–12. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–31 and recovery readers
+accept v1–13. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Instrument lane bindings or reversible child device history | 31 | 13 |
 | Clip model v6, per-occurrence playback modes | 30 | 12 |
 | DX7 cartridges | 29 | 11 |
 | Clip model v5, joined windows and cuts | 28 | 10 |
@@ -1385,6 +1386,8 @@ Clip model v6 allows a `mode` on pattern, group and supergroup references. In a 
 window the outermost looped reference on the final child path fills the available time.
 Runtime schedule v3 records `loop_start` in ticks so seeking into the tail avoids
 iterating over prior repetitions. Scoped repeats retain pitch from the enclosing pass.
+
+Clip model v7 permits Melodic, Score and Drummer lanes to reference a rack instance through `instrumentId`. Resolve the instance’s current channel at preparation and export. Missing owners suspend note output. Each child retains its own device ID and schedule. An arranger history entry can carry a reversible `deviceChange` for the source device, its position and incoming sync references. Instrument lane setup and replay of these entries require a stopped engine.
 
 ### Instrument automation (performance v24, app state v6, clip model v2)
 

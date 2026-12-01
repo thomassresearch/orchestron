@@ -4,6 +4,9 @@ from fractions import Fraction
 from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
+# Indexed by authored clip version, starting at v1.
+PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31)
+RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13)
 
 
 def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
@@ -12,27 +15,26 @@ def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
     return value
 
 
-def validate_authored_clips(document):
+def validate_authored_clips(document, *, recovery=False):
     sequencer = document.get("sequencer", {}) if isinstance(document, dict) else {}
     if not isinstance(sequencer, dict) or "clipArrangement" not in sequencer:
         if isinstance(sequencer, dict) and any(isinstance(t, dict) and t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])):
             raise ValueError("Instrument automation requires a clip arrangement.")
         return document
-    if document.get("version") not in (5, 6, 7, 8, 9, 10, 11, 12, 23, 24, 25, 26, 27, 28, 29, 30):
-        raise ValueError("Clip arrangements require performance v23–30 or app state v5–12.")
+    formats = RECOVERY_FORMATS if recovery else PERFORMANCE_FORMATS
+    version = document.get("version")
     model = sequencer["clipArrangement"]
-    if not isinstance(model, dict) or model.get("version") not in (1, 2, 3, 4, 5, 6):
+    clip_version = model.get("version") if isinstance(model, dict) else None
+    if type(clip_version) is not int or not 1 <= clip_version <= len(formats):
         raise ValueError("Unsupported clip arrangement version.")
-    if model["version"] >= 2 and document.get("version") not in (6, 7, 8, 9, 10, 11, 12, 24, 25, 26, 27, 28, 29, 30):
-        raise ValueError("Instrument automation requires performance v24 or app state v6.")
-    if model["version"] >= 3 and document.get("version") not in (7, 8, 9, 10, 11, 12, 25, 26, 27, 28, 29, 30):
-        raise ValueError("Clip transposition requires performance v25 or app state v7.")
-    if model["version"] == 4 and document.get("version") not in (8, 9, 10, 11, 12, 26, 27, 28, 29, 30):
-        raise ValueError("Content repetition indices require performance v26 or app state v8.")
-    if model["version"] == 5 and document.get("version") not in (10, 11, 12, 28, 29, 30):
-        raise ValueError("Clip joins and cuts require performance v28 or app state v10.")
-    if model["version"] == 6 and document.get("version") not in (12, 30):
-        raise ValueError("Occurrence playback modes require performance v30 or app state v12.")
+    if type(version) is not int or not formats[clip_version - 1] <= version <= formats[-1]:
+        kind = "app state" if recovery else "performance"
+        raise ValueError(f"Clip arrangement v{clip_version} requires {kind} v{formats[clip_version - 1]}–{formats[-1]}.")
+    history = sequencer.get("clipHistory")
+    entries = history.get("entries") if isinstance(history, dict) else None
+    lane_history = isinstance(entries, list) and any(isinstance(e, dict) and "deviceChange" in e for e in entries)
+    if lane_history and version < formats[6]:
+        raise ValueError("Instrument lanes require performance v31 or app state v13.")
     _integer(model.get("revision"))
     end = _integer(model.get("end"), 1)
     lanes = model.get("lanes")
@@ -62,6 +64,10 @@ def validate_authored_clips(document):
         track = next((t for t in tracks if t.get("id") == lane["id"]), None)
         if track is None:
             raise ValueError("Missing clip source lane.")
+        if "instrumentId" in lane:
+            owner = lane["instrumentId"]
+            if model["version"] < 7 or source not in ("sequencer", "drummer", "score") or not isinstance(owner, str) or not 1 <= len(owner) <= 128:
+                raise ValueError("Invalid instrument lane binding.")
         target = track.get("automationTarget")
         if target is not None:
             from backend.app.models.session import AutomationTarget

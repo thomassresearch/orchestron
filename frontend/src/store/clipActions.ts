@@ -1,3 +1,9 @@
+import { bindInstrumentLanes } from "../lib/clipArranger/rackLaneRouting";
+import { applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
+import { replayArrangement } from "../lib/clipArranger/history";
+import { defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreModel";
+import { defaultScoreTrack } from "../lib/scoreSequencer";
+import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
 import { contentFingerprint } from "../lib/clipArranger/comparison";
 import { workingArrangement } from "../lib/clipArranger/editSession";
 import { stageArrangement, withTrackSetup } from "./arrangementEdits";
@@ -8,7 +14,7 @@ import { applyStructure, hasStructureEdits, sameStructureOccurrence, beginStruct
 import { useAppStore } from "./useAppStore";
 import { arrangementTimings, migrateClipArrangement, sourceKeys } from "../lib/clipArranger/migration";
 import { contentLength, validateArrangement, type ClipArrangement, type Definition, type OccurrenceTarget } from "../lib/clipArranger/model";
-import { beginDraft, emptyClipHistory, recordClipEdit, replayClipEdit, saveDraft } from "../lib/clipArranger/operations";
+import { beginDraft, emptyClipHistory, recordClipEdit, saveDraft } from "../lib/clipArranger/operations";
 import { draftKey } from "../lib/clipArranger/editorAdapter";
 import { rebaseStructure, remapMusicalTarget, retainMusicalDrafts } from "../lib/clipArranger/structuralDraftResolution";
 import { editDuplicatePattern, useStructureDraft } from "../lib/clipArranger/structureStore";
@@ -185,10 +191,10 @@ function commitDefinitionEdit(model: ClipArrangement, next: ClipArrangement, key
 export function clipHistoryStep(forward: boolean) {
   const state = useAppStore.getState(), model = state.sequencer.clipArrangement;
   if (!model) return;
-  const next = replayClipEdit(state.sequencer.clipHistory ?? emptyClipHistory(), model, forward, arrangementTimings(state.sequencer));
+  const sequencer = replayArrangement(state.sequencer, forward, state.activeSessionState === "running", state.sequencerInstruments);
   const structural=useStructureDraft.getState().draft;
-  if(structural)useStructureDraft.setState({draft:currentStructureDraft(next.model,structural) ?? structural});
-  useAppStore.setState({ sequencer: { ...state.sequencer, clipArrangement: next.model, clipHistory: next.history }, sequencerEditRevision: state.sequencerEditRevision + 1 });
+  if(structural)useStructureDraft.setState({draft:currentStructureDraft(sequencer.clipArrangement!,structural) ?? structural});
+  useAppStore.setState({ sequencer, sequencerEditRevision: state.sequencerEditRevision + 1 });
 }
 
 /** Keep source creation atomic with its first clip; existing factories own musical defaults. */
@@ -215,28 +221,96 @@ function createClipLane(source: import("../lib/clipArranger/model").SourceKind, 
     lane.clips = [{ id: crypto.randomUUID(), name: first.name, start: 0,
       length: contentLength(lane, [{ id: "length", definitionId: first.id }], arrangementTimings(current.sequencer)[lane.id]),
       offset: 0, mode: "loop", children: [{ id: crypto.randomUUID(), definitionId: first.id }] }];
-    useAppStore.setState({ sequencer: { ...current.sequencer, [key]: current.sequencer[key].map(t => t.id === track.id ? { ...t, padLoopEnabled: true, padLoopRepeat: false, ...(source === "arpeggiator" ? { playbackMode: "arranger" } : {}) } : t) } });
-    commitClipArrangement({ ...before.sequencer.clipArrangement, revision: before.sequencer.clipArrangement.revision + 1, end: Math.max(before.sequencer.clipArrangement.end, lane.clips[0].length), lanes: [...before.sequencer.clipArrangement.lanes, lane] }, "Add track");
-    // Source topology cannot be replayed by clip-only history snapshots.
-    useAppStore.setState(s => ({ sequencer: { ...s.sequencer, clipHistory: emptyClipHistory() } }));
+    const owner = laneInstrument(lane, current.sequencer, current.sequencerInstruments);
+    if (owner && current.activeSessionState === "running") throw Error("Stop the engine before changing instrument lanes.");
+    const base = owner ? bindInstrumentLanes(current.sequencer, current.sequencerInstruments, new Set([owner.id])) : current.sequencer;
+    const model = base.clipArrangement!;
+    if (owner) lane.instrumentId = owner.id;
+    const next = { ...model, version: owner ? 7 as const : model.version, revision: model.revision + 1,
+      end: Math.max(model.end, lane.clips[0].length), lanes: [...model.lanes, lane] };
+    const device = isolated[key][0];
+    const devices = base[key].map(t => t.id === track.id ? device : t);
+    const change = owner && isNoteSource(source) && "midiChannel" in device
+      ? { action: "add" as const, source, device, index: devices.indexOf(device), syncIds: [] } : undefined;
+    validateArrangement(next, arrangementTimings(base));
+    useAppStore.setState({ sequencer: { ...base, [key]: devices, clipArrangement: next,
+      clipHistory: change ? recordClipEdit(base.clipHistory ?? emptyClipHistory(), model, next, "Add instrument lane", arrangementTimings(base), change) : emptyClipHistory() },
+      sequencerEditRevision: current.sequencerEditRevision + 1 });
     return { laneId: lane.id, clipId: lane.clips[0].id, path: [lane.clips[0].children[0].id], pass: 0 };
   } catch (error) { useAppStore.setState({ sequencer: before.sequencer }); throw error; }
 }
 
-/** Device topology sits outside clip history, as with the compatibility arranger. */
+export function addInstrumentLane(source: NoteSource, instrumentId: string) {
+  return withTrackSetup([], () => {
+    const state = useAppStore.getState();
+    const owner = state.sequencerInstruments.find(b => b.id === instrumentId && b.midiChannel > 0);
+    if (!state.sequencer.clipArrangement || !owner || state.activeSessionState === "running") return;
+    const base = bindInstrumentLanes(state.sequencer, state.sequencerInstruments, new Set([instrumentId]));
+    const model = base.clipArrangement!;
+    const devices = state.sequencer[sourceKeys[source]], n = devices.length + 1;
+    const device = source === "score" ? defaultScoreTrack(n, state.sequencer.timing)
+      : source === "drummer" ? defaultDrummerSequencerTrack(n, owner.midiChannel, state.sequencer.timing)
+      : defaultSequencerTrack(n, owner.midiChannel, state.sequencer.timing);
+    device.id = crypto.randomUUID();
+    device.name = nextPerformanceDeviceName(state.sequencer, { score: "Score", drummer: "Drummer Sequencer", sequencer: "Melodic Sequencer" }[source], n);
+    device.midiChannel = owner.midiChannel;
+    device.padLoopEnabled = true;
+    device.padLoopRepeat = false;
+    const change: LaneDeviceChange = { action: "add", source, index: devices.length, device, syncIds: [] };
+    const sequencer = applyLaneDevice(base, change, true);
+    const first = { id: crypto.randomUUID(), name: "#1", kind: "pattern", revision: 0, source,
+      payload: structuredClone(device.pads[0]) } as import("../lib/clipArranger/model").PatternDefinition;
+    const lane = { id: device.id, source, instrumentId, cycleTicks: null, definitions: [first], clips: [] };
+    const next: ClipArrangement = { ...model, version: 7, revision: model.revision + 1, lanes: [...model.lanes, lane] };
+    validateArrangement(next, arrangementTimings(sequencer));
+    useAppStore.setState({ sequencer: { ...sequencer, clipArrangement: next, clipHistory: recordClipEdit(
+      sequencer.clipHistory ?? emptyClipHistory(), model, next, "Add instrument lane", arrangementTimings(sequencer), change) },
+      sequencerEditRevision: state.sequencerEditRevision + 1 });
+    return device.id;
+  });
+}
+
 export function removeClipLane(laneId: string) {
   withTrackSetup([laneId], () => removeClipSource(laneId));
 }
 function removeClipSource(laneId: string) {
-  const state = useAppStore.getState(), model = state.sequencer.clipArrangement;
-  const lane = model?.lanes.find(l => l.id === laneId);
-  if (!model || !lane) return;
+  const state = useAppStore.getState();
+  const lane = state.sequencer.clipArrangement?.lanes.find(l => l.id === laneId);
+  if (!lane) return;
+  const child = lane.instrumentId ?? laneInstrument(lane, state.sequencer, state.sequencerInstruments)?.id;
+  const base = child ? bindInstrumentLanes(state.sequencer, state.sequencerInstruments, new Set([child])) : state.sequencer;
+  const model = base.clipArrangement!;
+  if (child && state.activeSessionState === "running") return;
   const key = sourceKeys[lane.source];
   const sequencer = { ...state.sequencer, [key]: state.sequencer[key].filter(t => t.id !== laneId),
     clipArrangement: { ...model, revision: model.revision + 1, lanes: model.lanes.filter(l => l.id !== laneId) }, clipHistory: emptyClipHistory() };
   sequencer.tracks = sequencer.tracks.map(track => track.syncToTrackId === laneId ? { ...track, syncToTrackId: null } : track);
+  if (child && isNoteSource(lane.source)) {
+    const devices = state.sequencer[sourceKeys[lane.source]], index = devices.findIndex(t => t.id === laneId);
+    if (index < 0) throw Error("Missing lane device.");
+    sequencer.clipArrangement.version = 7;
+    sequencer.clipHistory = recordClipEdit(base.clipHistory ?? emptyClipHistory(), model, sequencer.clipArrangement,
+      "Remove instrument lane", arrangementTimings(state.sequencer), { action: "delete", source: lane.source,
+        device: devices[index], index, syncIds: state.sequencer.tracks.filter(t => t.syncToTrackId === laneId).map(t => t.id) });
+  }
   validateArrangement(sequencer.clipArrangement, arrangementTimings(sequencer));
   useAppStore.setState({ sequencer, sequencerEditRevision: state.sequencerEditRevision + 1,
     clipDrafts: Object.fromEntries(Object.entries(state.clipDrafts).filter(([, d]) => d.target.laneId !== laneId)),
     clipEditingKey: state.clipEditingKey && state.clipDrafts[state.clipEditingKey]?.target.laneId === laneId ? null : state.clipEditingKey });
+}
+
+export function assignInstrumentLane(laneId: string, instrumentId: string) {
+  withTrackSetup([laneId], () => {
+    const state = useAppStore.getState(), model = state.sequencer.clipArrangement;
+    const lane = model?.lanes.find(l => l.id === laneId);
+    const owner = state.sequencerInstruments.find(b => b.id === instrumentId && b.midiChannel > 0);
+    if (!model || !owner || !lane || !isNoteSource(lane.source) || state.activeSessionState === "running") return;
+    const key = sourceKeys[lane.source];
+    const next = { ...model, version: 7 as const, revision: model.revision + 1,
+      lanes: model.lanes.map(l => l.id === laneId ? { ...l, instrumentId } : l) };
+    useAppStore.setState({ sequencer: { ...state.sequencer, clipArrangement: next,
+      [key]: state.sequencer[key].map(t => t.id === laneId ? { ...t, midiChannel: owner.midiChannel } : t),
+      clipHistory: recordClipEdit(state.sequencer.clipHistory ?? emptyClipHistory(), model, next, "Assign instrument lane") },
+      sequencerEditRevision: state.sequencerEditRevision + 1 });
+  });
 }

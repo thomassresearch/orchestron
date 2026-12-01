@@ -26,6 +26,7 @@ export function mappedControls(binding: SequencerInstrumentBinding, patches: Pat
 export function automationCandidates(state: SequencerState, laneId: string, bindings: SequencerInstrumentBinding[], patches: PatchListItem[]) {
   const lane = state.clipArrangement?.lanes.find(l => l.id === laneId);
   if (!lane || lane.source === "controller") return [];
+  if (lane.instrumentId) return bindings.filter(b => b.id === lane.instrumentId && mappedControls(b, patches).length);
   const track = state[sourceKeys[lane.source]].find(t => t.id === laneId);
   let channel = track && ("targetChannel" in track ? track.targetChannel : "midiChannel" in track ? track.midiChannel : null);
   const arp = state.arpeggiators.find(a => a.inputChannel === channel && a.enabled && a.processingMode !== "mute");

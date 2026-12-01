@@ -10,6 +10,14 @@ Each lane header shows the assigned rack instrument beside its channel, such as 
 
 ![Track channel dropdowns, named patterns and the Add track control below the lanes](../../screenshots/arranger-track-channels.png)
 
+Each playable rack instrument also has an **Add lane** control. With the engine stopped, use it to add a Melodic, Score or Drummer sequencer. The new timeline is empty, ready for a clip at the first beat. A single lane shares its instrument’s row. Adding a second lane reveals an instrument header with the lanes underneath. Each lane has its own timing, editor, Mute, Solo and audition.
+
+![Studio Piano with overlapping melody and Score clips and an empty third lane](../../screenshots/arranger-parallel-instrument-lanes.png)
+
+Clips on different lanes can play at the same time through the same mixer strip. When two lanes hold the same pitch, it stays held until both release it. Drag a clip vertically between compatible lanes to keep its start beat, including between instruments. The receiving instrument plays it. Hold Alt/Option to copy.
+
+With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If the instrument is removed, its lanes show **Unassigned instrument** and stay silent until you choose another instrument.
+
 Click the pencil beside a track title to rename it. Enter a name such as **Bassline** and press **Enter** to save, or **Escape** to cancel. The device uses the same name throughout the performance.
 
 ![Arranger track renamed Bassline with its pencil button](../../screenshots/arranger-track-name.png)
@@ -157,9 +165,9 @@ Press **Play** to hear musical edits at their position in the arrangement. You c
 
 Melodic and Score clips use compact Note maps. Drums use step dots with a fixed velocity gradient. Arpeggiators show parameters, because their pitches depend on incoming chords. Controller Step Mode uses bars; Curve Mode uses the real interpolation. Selecting a curve pattern also opens the production curve editor inside its expanded lane, sharing the same draft as the full editor. Drag, click and double-click retain their usual behavior; the point list offers numeric position and value editing, including independent endpoint values.
 
-Click a clip header to see its name beside the instrument in the Inspector. Its pencil renames the clip. **Move track up** and **Move track down** change the order of entire tracks in the arranger.
+Click a clip header to see its name beside the instrument in the Inspector. Its pencil renames the clip. Use **Move track up** and **Move track down** to reorder sibling lanes. At the edge of an instrument group, the arrow moves the group past its neighbor. You can click the arrow repeatedly to move farther.
 
-You can click the same arrow repeatedly until the track reaches the top or bottom. To delete a track and its clips, choose **Remove track** below the divider and confirm the track name. Removing a track clears arranger undo history.
+To delete a track and its clips, choose **Remove track** below the divider and confirm the track name. Removing a standalone track clears arranger undo history. Instrument lane changes have their own Undo entries.
 
 ![Track inspector with the two move buttons above a divider and Remove track below it](../../screenshots/arranger-track-actions.png)
 

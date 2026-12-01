@@ -131,7 +131,7 @@ export function setOccurrenceMode(model: ClipArrangement, target: OccurrenceTarg
     clip.mode = "once";
     target = { ...target, pass: 0 };
   }
-  next.version = 6;
+  if (next.version < 6) next.version = 6;
   return { model: finish(next, timings), target: { ...target, path } };
 }
 
@@ -423,7 +423,7 @@ export function pasteClipRange(model: ClipArrangement, section: ClipSection, at:
       return [sliceWindow(clip, 0, at, id), sliceWindow(clip, at + section.length, next.end, id)].filter((c): c is Clip => c !== null);
     });
     const pasted = copyClipWindows(copied.clips, id);
-    if (pasted.some(clip => clip.children.some(item => "mode" in item))) next.version = 6;
+    if (next.version < 6 && pasted.some(clip => clip.children.some(item => "mode" in item))) next.version = 6;
     if (next.version < 5 && pasted.some(clip => clip.windowGroupId || clip.continuityId)) next.version = 5;
     lane.clips.push(...pasted.map(clip => ({ ...clip, start: at + clip.start })));
     lane.clips.sort((a, b) => a.start - b.start);

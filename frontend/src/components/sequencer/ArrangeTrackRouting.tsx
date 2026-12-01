@@ -1,3 +1,5 @@
+import { assignInstrumentLane } from "../../store/clipActions";
+import { instrumentLaneCopy } from "../clipArranger/InstrumentLaneMenu";
 import { memo, useState } from "react";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 import { RackAddDialog } from "./RackAddDialog";
@@ -21,8 +23,8 @@ export function focusTrackChannel(id: string) {
   });
 }
 
-export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind, language }: {
-  id: string; kind: SourceKind; language: GuiLanguage;
+export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind, language, instrumentId }: {
+  id: string; kind: SourceKind; language: GuiLanguage; instrumentId?: string;
 }) {
   const track = useAppStore(s => s.sequencer[sourceKeys[kind]].find(t => t.id === id));
   const patches = useAppStore(s => s.patches);
@@ -58,10 +60,26 @@ export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind,
     if (!added) return;
     if (freeChannel && freeChannel !== added.midiChannel) before.updateSequencerInstrumentChannel(added.id, freeChannel);
     const destination = freeChannel ?? added.midiChannel;
-    assign(destination);
+    if (instrumentId !== undefined) assignInstrumentLane(id, added.id);
+    else assign(destination);
   };
   const optionLabel = (ch: number) => midiChannelOptionLabel(ch, bindings, patches, arpeggiators);
   const browser = open === "add" && <RackAddDialog language={language} playableOnly onAdd={add} onClose={() => setOpen(null)} />;
+  if (instrumentId !== undefined) {
+    const owner = bindings.find(b => b.id === instrumentId && b.midiChannel > 0);
+    return <><select className="ws-channel-trigger" style={owner ? {maxWidth: "5rem"} : undefined} data-track-channel={id} aria-label={ui.midiChannel + " · " + track.name}
+      disabled={running} value={owner?.id ?? ""} onChange={e => {
+        if (e.target.value === "__add_instrument__") return setOpen("add");
+        try { assignInstrumentLane(id, e.target.value); }
+        catch (error) { useAppStore.setState({ error: String(error) }); }
+      }}>
+      {!owner && <option value="">{instrumentLaneCopy[language].unassigned}</option>}
+      {bindings.filter(b => b.midiChannel > 0).map(b => <option key={b.id} value={b.id}>
+        {b.id === owner?.id ? channelLabel(b.midiChannel) : optionLabel(b.midiChannel)}
+      </option>)}
+      <option value="__add_instrument__">＋ {ui.addInstrument}…</option>
+    </select>{browser}</>;
+  }
   if ("targetChannels" in track) {
     const automation = track.automationTarget;
     const binding = automation && bindings.find(row => row.id === automation.instrumentId);

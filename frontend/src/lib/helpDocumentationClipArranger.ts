@@ -4,6 +4,8 @@ import type { GuiLanguage } from "../types";
 export const clipArrangerHelp: Record<GuiLanguage, string> = {
   english: `## Arrange clips and reusable content
 
+With the engine stopped, use **Add lane** on an instrument to layer Melodic, Score and Drummer clips. Each lane has its own editor, Mute and Solo. Drag clips to a compatible lane on either instrument. Undo restores a deleted child lane. Removing the instrument keeps its lanes silent until you reassign them.
+
 The lane header shows the assigned rack instrument below the track name, alongside its MIDI information and controls. Select the lane and open the Inspector to read long instrument names in full. Controller lanes list their target channels. Arpeggiators show input → output. Click the channel badge, such as **CH01 ▾**, to choose a channel or add a sound by category. The **+** in Compact rack adds a sound directly. Right-click a rack instrument to remove it. A warning lists any tracks using it. Select a nested occurrence, then press **Editor** or Enter. The breadcrumb shows the repetition you are editing.
 
 Choose **Add track** for a Melodic, Score, Drummer, Controller or Arpeggiator lane. The **Add track** control sits below the lanes. The new track focuses its channel and its editor stays closed. Click the track name to expand it. Use the pencil beside the track name to rename it. A faint cyan band marks the expanded track across the timeline. Double-click empty timeline space or use the track **+** to create an empty four-beat clip; its inline **+** adds patterns, groups, supergroups or rests.
@@ -50,6 +52,8 @@ Right-click **↕** on a melodic or Score pattern and choose **Apply transpositi
 
 Use **↕** to transpose patterns, groups or supergroups without changing their notes. Shared repetition settings and local placement offsets can combine; review the scope before saving. Ungrouping one repetition keeps each child’s sounding pitch. The ↕ badge shows the inspector’s effective offset. Lane Mute/Solo is temporary, independent of Mixer Mute/Solo, and excluded from saved performances.`,
   german: `## Clips und wiederverwendbare Inhalte anordnen
+
+Bei gestoppter Audio-Engine kannst du über **Spur hinzufügen** am Instrument Melodie-, Score- und Schlagzeugspuren übereinanderlegen. Jede Spur hat einen eigenen Editor, Mute und Solo. Ziehe Clips auf eine passende Spur desselben oder eines anderen Instruments. Rückgängig stellt gelöschte Unterspuren wieder her. Nach Entfernen des Instruments bleiben sie bis zur Neuzuweisung stumm.
 
 Unter dem Spurnamen steht das zugewiesene Rack-Instrument. MIDI-Kanal und Spurbedienelemente bleiben im Spurkopf sichtbar. Wähle die Spur und öffne den Inspektor, um lange Instrumentennamen vollständig zu lesen. Controller-Spuren zeigen ihre Zielkanäle, Arpeggiatoren den Eingang → Ausgang. Klicke auf **CH01 ▾** im Spurkopf, um den Kanal zu wählen oder ein Instrument nach Kategorie hinzuzufügen. Das **+** im kompakten Rack fügt ein Instrument direkt hinzu. Das Kontextmenü entfernt ein Instrument oder zeigt die Spuren, die es verwenden. Wähle ein verschachteltes Vorkommen und drücke **Editor** oder die Eingabetaste. Der Pfad zeigt den bearbeiteten Durchlauf.
 
@@ -98,6 +102,8 @@ Klicke mit der rechten Maustaste auf **↕** bei einem Melodie- oder Score-Patte
 Mit **↕** Patterns, Gruppen oder Supergruppen transponieren, ohne ihre Noten zu ändern. Gemeinsame Wiederholungseinstellungen und lokale Platzierungsversätze können sich addieren; vor dem Speichern den Geltungsbereich prüfen. Beim Auflösen einer einzelnen Wiederholung behält jedes enthaltene Pattern seine klingende Tonhöhe. Die Anzeige ↕ zeigt den effektiven Versatz aus dem Inspektor. Spur-Stumm/Solo ist temporär, unabhängig vom Mischpult und wird nicht mit der Performance gespeichert.`,
   french: `## Organiser les clips et les contenus réutilisables
 
+Moteur arrêté, choisissez **Ajouter une piste** sur un instrument pour superposer des clips mélodiques, de partition ou de batterie. Chaque piste possède son éditeur et ses commandes Muet et Solo. Glissez un clip vers une piste compatible de cet instrument ou d’un autre. Annuler restaure une piste supprimée. Si vous retirez l’instrument, ses pistes restent silencieuses jusqu’à leur réaffectation.
+
 Le nom de l’instrument du rack figure sous le nom de la piste. Le canal MIDI et les commandes restent visibles dans l’en-tête. Sélectionnez la piste et ouvrez l’Inspecteur pour lire les noms d’instruments en entier. Les pistes de contrôleur affichent leurs canaux cibles et les arpégiateurs indiquent entrée → sortie. Cliquez sur **CH01 ▾** dans l’en-tête pour choisir un canal ou ajouter un instrument par catégorie. Le **+** du rack compact ajoute un instrument. Son menu contextuel permet de le retirer ou affiche les pistes qui l’utilisent. Sélectionnez une occurrence imbriquée puis activez **Éditeur** ou appuyez sur Entrée. Le chemin indique le passage en cours de modification.
 
 Choisissez **Ajouter une piste** mélodique, de partition, de batterie, de contrôleur ou d’arpégiateur. Le **+** sous les pistes place le focus sur le canal de la nouvelle piste. L’éditeur reste fermé. Cliquez sur le nom de la piste pour la déplier. Cliquez sur le crayon à côté du nom pour renommer la piste. Une discrète bande cyan marque la piste dépliée sur toute la chronologie. Double-cliquez dans une zone vide de la chronologie ou utilisez le **+** de la piste pour créer un clip vide de quatre temps ; son **+** interne ajoute motifs, groupes, supergroupes ou silences.
@@ -144,6 +150,8 @@ Faites un clic droit sur **↕** dans un motif mélodique ou de partition. **App
 
 Utilisez **↕** pour transposer motifs, groupes ou supergroupes sans modifier leurs notes. Les réglages de répétition partagés et les décalages locaux peuvent s’additionner ; vérifiez la portée avant d’enregistrer. Dégrouper une seule répétition conserve la hauteur de chaque motif. Le bouton ↕ affiche le décalage effectif indiqué dans l’inspecteur. Muet/Solo de piste est temporaire, indépendant du mixeur et exclu des performances enregistrées.`,
   spanish: `## Organizar clips y contenido reutilizable
+
+Con el motor detenido, usa **Añadir pista** en el instrumento para superponer clips melódicos, de partitura y de batería. Cada pista tiene su propio editor y controles de silencio y solo. Arrastra clips a una pista compatible del mismo instrumento o de otro. Deshacer recupera una pista eliminada. Al retirar el instrumento, sus pistas quedan en silencio hasta que las reasignes.
 
 El instrumento del rack aparece junto al canal de la pista. El canal MIDI y los controles siguen visibles en la cabecera. Selecciona la pista y abre el Inspector para leer los nombres completos de los instrumentos. Las pistas de controlador indican sus canales de destino y los arpegiadores muestran entrada → salida. Pulsa **CH01 ▾** en la cabecera para elegir un canal o añadir un instrumento por categoría. El **+** del rack compacto añade un instrumento. Su menú contextual permite quitarlo o muestra las pistas que lo usan. Selecciona una aparición anidada y pulsa **Editor** o Intro. La ruta muestra la pasada que estás editando.
 

@@ -432,3 +432,36 @@ def test_scoped_bass_loop_restarts_on_the_variation_until_the_chorus(independent
     attacks = [(at, msg[1]) for at, msg in notes(capture) if msg[0] == 0x90]
     pitches = [48, 51, 57, 55] if independent_pitch else [48, 52, 52, 55]
     assert attacks == list(zip([beat * samples_per_beat for beat in (48, 56, 60, 64)], pitches, strict=True))
+
+
+def test_moving_shared_instrument_clip_during_playback_preserves_sibling_sustain_and_seek():
+    from backend.app.models.session import SessionSequencerConfigRequest
+    from backend.tests.test_score_sequencer import runtime_for, note
+    from backend.tests.test_sequencer_note_timing import advance, notes
+
+    def wire(identity, start, length, pad_beats=4):
+        return {"end": 8*Q, "clips": [{"id": identity, "start": start, "length": length,
+                "content": [{"pad": 0, "length": pad_beats*Q}]}]}
+
+    engine, output, config = runtime_for([note("sustain", 48, duration=4*Q)], pad_loop_enabled=True,
+                                        clip_schedule=wire("chords", 0, 4*Q, 16))
+    payload = config.model_dump()
+    empty = {"end": 8*Q, "clips": []}
+    phrase = wire("phrase", Q, Q)
+    payload["tracks"] = [{"track_id": id_, "midi_channel": 1, "length_beats": 4,
+                          "pad_loop_enabled": True, "clip_schedule": schedule,
+                          "pads": [{"pad_index": 0, "length_beats": 4, "steps": [72, None, None, None]}]}
+                         for id_, schedule in [("melody-a", phrase), ("melody-b", empty)]]
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    advance(engine, output, 1000)
+    payload["tracks"][0]["clip_schedule"] = empty
+    payload["tracks"][1]["clip_schedule"] = phrase
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    advance(engine, output, 13500)
+    assert [(t, m[0]) for t, m in notes(output) if m[1] == 48] == [(0, 144), (13440, 128)]
+    assert [(t, m[0]) for t, m in notes(output) if m[1] == 72] == [(3360, 144), (4200, 128)]
+    output.events.clear()
+    with engine._lock:
+        engine._seek_absolute_subunit_locked(Q + Q//2)
+    advance(engine, output, 22700)
+    assert [(m[0], m[1]) for _, m in notes(output) if m[1] == 48] == [(144, 48), (128, 48)]

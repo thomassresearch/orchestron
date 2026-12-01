@@ -1,3 +1,4 @@
+import { replayArrangement } from "../lib/clipArranger/history";
 import { contentFingerprint, equalContent } from "../lib/clipArranger/comparison";
 import { hasStructureEdits, currentStructureDraft } from "../lib/clipArranger/structure";
 import { useAppStore } from "./useAppStore";
@@ -5,7 +6,7 @@ import type { AppStore } from "./appStoreTypes";
 import { sameArrangement, useArrangementEdits, workingArrangement, workingSequencer, type EditFrame } from "../lib/clipArranger/editSession";
 import { arrangementTimings, sourceKeys } from "../lib/clipArranger/migration";
 import { validateArrangement, type ClipArrangement, type DefinitionDraft, type OccurrenceTarget } from "../lib/clipArranger/model";
-import { beginDraft, emptyClipHistory, recordClipEdit, replayClipEdit, saveDraft } from "../lib/clipArranger/operations";
+import { beginDraft, emptyClipHistory, recordClipEdit, saveDraft } from "../lib/clipArranger/operations";
 import { reviewStructureDraft, useStructureDraft } from "../lib/clipArranger/structureStore";
 import type { StructureDraft } from "../lib/clipArranger/structure";
 import { hasChangedClipDrafts } from "../lib/clipArranger/draftResolution";
@@ -258,12 +259,11 @@ export function arrangementHistoryStep(redo: boolean) {
   endArrangementGesture();
   const state = useAppStore.getState(), session = useArrangementEdits.getState().session;
   if (!session) {
-    const model = state.sequencer.clipArrangement!;
-    const next = replayClipEdit(state.sequencer.clipHistory ?? emptyClipHistory(), model, redo, arrangementTimings(state.sequencer));
-    if (next.model !== model) atomic(() => {
+    const sequencer = replayArrangement(state.sequencer, redo, state.activeSessionState === "running", state.sequencerInstruments);
+    if (sequencer !== state.sequencer) atomic(() => {
       useStructureDraft.setState({ draft: null });
-      useAppStore.setState({ sequencer: { ...state.sequencer, clipArrangement: next.model, clipHistory: next.history },
-        ...cleanEditors(frame(state), next.model, new Map()), sequencerEditRevision: state.sequencerEditRevision + 1 });
+      useAppStore.setState({ sequencer, ...cleanEditors(frame(state), sequencer.clipArrangement!, new Map()),
+        sequencerEditRevision: state.sequencerEditRevision + 1 });
     });
     return;
   }
@@ -314,7 +314,11 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
   function rebase(model: ClipArrangement) {
     if (model === basis) return next;
     const surviving = new Set(next.lanes.map(l => l.id));
-    const lanes = model.lanes.filter(l => surviving.has(l.id)).map(lane => affected.includes(lane.id) ? next.lanes.find(l => l.id === lane.id)! : lane);
+    const lanes = model.lanes.filter(l => surviving.has(l.id)).map(lane => {
+      const committed = next.lanes.find(l => l.id === lane.id)!;
+      if (affected.includes(lane.id)) return committed;
+      return committed.instrumentId === lane.instrumentId ? lane : { ...lane, instrumentId: committed.instrumentId };
+    });
     for (const [i, lane] of next.lanes.entries()) if (!lanes.some(l => l.id === lane.id)) {
       const preceding = next.lanes[i - 1];
       lanes.splice(preceding ? lanes.findIndex(l => l.id === preceding.id) + 1 : 0, 0, lane);

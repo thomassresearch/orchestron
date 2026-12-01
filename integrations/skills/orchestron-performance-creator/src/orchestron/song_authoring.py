@@ -66,7 +66,7 @@ def put_lane(config, spec):
     from .cli import orchestron_cli as cli
 
     fields(
-        spec, {"id", "source", "name", "channel", "timing", "settings", "automationTarget"}, {"id", "source"}, "lane"
+        spec, {"id", "source", "name", "channel", "timing", "settings", "automationTarget", "instrumentId"}, {"id", "source"}, "lane"
     )
     identity(spec["id"])
     if spec["source"] not in KEYS:
@@ -174,6 +174,16 @@ def put_lane(config, spec):
             if source == "controller"
             else "midiChannel"
         ] = [channel] if source == "controller" else channel
+    if "instrumentId" in spec:
+        owner_id = identity(spec["instrumentId"], "lane.instrumentId")
+        owner = next((b for b in config.get("instruments", []) if b.get("id") == owner_id), None)
+        if source not in ("sequencer", "score", "drummer") or not owner or not owner.get("midiChannel"):
+            fail("Choose a playable rack instrument for a note sequencer.", "lane.instrumentId")
+        if "channel" in spec and channel != owner["midiChannel"]:
+            fail("The lane channel must match its instrument.", "lane.channel")
+        lane["instrumentId"] = owner_id
+        track["midiChannel"] = owner["midiChannel"]
+        upgrade(config, 7)
     if "timing" in spec or not existing:
         track["timing"] = merge(track.get("timing", timing), spec.get("timing", {}))
     settings = spec.get("settings", {})

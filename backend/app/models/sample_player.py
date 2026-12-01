@@ -122,7 +122,7 @@ def validate_authored_samples(value, *, recovery: bool = False):
     version = value.get("version")
     minimum_sample_version = 9 if recovery else 27
     dx7_version = minimum_sample_version + 2
-    maximum = minimum_sample_version + 3
+    maximum = minimum_sample_version + 4
     if version is not None and (type(version) is not int or not 1 <= version <= maximum):
         raise ValueError("Unsupported application state or performance version.")
     # Recovery flattens the current rack into the app-state snapshot.

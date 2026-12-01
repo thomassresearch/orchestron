@@ -1,3 +1,6 @@
+import { instrumentRows } from "../../lib/clipArranger/instrumentLanes";
+import { addInstrumentLane } from "../../store/clipActions";
+import { InstrumentLaneMenu, instrumentLaneCopy } from "./InstrumentLaneMenu";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { captureClips, prepareSelectionCopy, prepareClipTransfer, selectedClipSection, TransferError } from "../../lib/clipArranger/clipboard";
 import { setClipClipboard } from "../../store/clipClipboard";
@@ -150,6 +153,10 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         }) };
     }) };
   }, [model, projected, displayDraft, timings]);
+  const bindings = useAppStore(s => s.sequencerInstruments);
+  const patches = useAppStore(s => s.patches);
+  const engineRunning = useAppStore(s => s.activeSessionState === "running");
+  const rows = useMemo(() => instrumentRows(displayModel.lanes, sequencer, bindings), [displayModel.lanes, sequencer, bindings]);
   const shell = useContext(WorkspacePanels);
   const [fitTracks, setFitTracks] = usePerformanceEditorState("arranger", "fitTracks", false);
   const [followPlayhead, setFollowPlayhead] = usePerformanceEditorState("arranger", "followPlayhead", false);
@@ -826,19 +833,27 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     if (requestClose && editingTarget) requestClose(create);
     else create();
   };
-  const selectedInstrument = selectedTrack && instrumentName?.(selectedTrack);
+  const selectedOwner = selectedLane && rows.find(row => row.lanes.some(l => l.id === selectedLane.id))?.instrument;
+  const selectedInstrument = selectedOwner ? patches.find(p => p.id === selectedOwner.patchId)?.name ?? selectedOwner.patchId
+    : selectedLane?.instrumentId ? instrumentLaneCopy[language].unassigned : selectedTrack && instrumentName?.(selectedTrack);
   const laneActions = selectedLane && (
     <div className={shell ? "ws-lane-actions" : "flex w-full flex-col items-start gap-2"}>
       {shell && selectedClip && selectedTrack && <strong>{selectedTrack.name}</strong>}
       <div className="grid w-full grid-cols-2 gap-1.5">
         {([-1, 1] as const).map(direction => {
-          const index = model.lanes.indexOf(selectedLane);
-          const destination = index + direction;
-          return <button key={direction} className={clipButton} disabled={destination < 0 || destination >= model.lanes.length}
+          const groups = rows.filter(r => r.lanes.length).map(r => r.lanes.map(l => l.id));
+          const group = groups.findIndex(ids => ids.includes(selectedLane.id));
+          const siblings = groups[group];
+          const index = siblings.indexOf(selectedLane.id);
+          const within = index + direction >= 0 && index + direction < siblings.length;
+          const adjacent = group + direction;
+          return <button key={direction} className={clipButton} disabled={!within && (adjacent < 0 || adjacent >= groups.length)}
             onClick={() => {
               const moved = attempt(() => {
-                const lanes = [...model.lanes];
-                [lanes[index], lanes[destination]] = [lanes[destination], lanes[index]];
+                if (within) [siblings[index], siblings[index + direction]] = [siblings[index + direction], siblings[index]];
+                else [groups[group], groups[adjacent]] = [groups[adjacent], groups[group]];
+                const byId = new Map(model.lanes.map(l => [l.id, l]));
+                const lanes = groups.flat().map(id => byId.get(id)!);
                 return { ...model, revision: model.revision + 1, lanes };
               }, c.edit);
               if (moved) structure.keepSelectionAt(moved.revision);
@@ -852,7 +867,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   );
   const removeLaneAction = selectedLane && onRemoveLane && (
     <div className="arranger-remove-actions">
-      <button className={clipButtonClass("remove")} onClick={() => {
+      <button className={clipButtonClass("remove")} disabled={engineRunning && !!(selectedOwner || selectedLane.instrumentId)} onClick={() => {
         confirmDelete(c.removeTrack, selectedTrack?.name, () => onRemoveLane(selectedLane.id), labels.confirmRemoveTrack(selectedTrack?.name ?? selectedLane.id));
       }}>{c.removeTrack}</button>
     </div>
@@ -875,7 +890,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       <label>{c.songEnd} · {c.beats} <input className={clipInput} aria-label={c.songEnd} type="number" min={lastClipEnd / Q} step="0.25" key={songEnd} defaultValue={songEnd / Q} onBlur={e => { const end = Number(e.target.value) * Q; if (end !== songEnd) setSongEnd(end); }} /></label>
       <button className={clipButtonClass("edit")} disabled={songEnd === lastClipEnd} onClick={() => setSongEnd(lastClipEnd)}>{c.fitSong}</button>
     </div>
-    <div style={shell ? { "--tracks": Math.max(1, model.lanes.length), "--beat-width": zoom + "px", "--header-width": laneHeaderWidth + "px" } as CSSProperties : undefined} data-arranger-viewport tabIndex={-1} onKeyDown={e => {
+    <div style={shell ? { "--tracks": Math.max(1, rows.reduce((count, r) => count + (r.lanes.length || 1), 0)), "--beat-width": zoom + "px", "--header-width": laneHeaderWidth + "px" } as CSSProperties : undefined} data-arranger-viewport tabIndex={-1} onKeyDown={e => {
       if (e.key === "Escape") {
         rulerLoop.cancel();
         marquee.cancel();
@@ -930,10 +945,25 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
             }} onContextMenu={e => { e.preventDefault(); e.currentTarget.click(); }} />
         </div>
         <div aria-hidden className="arranger-grid-lines" style={{ left: laneHeaderWidth }}>{grid.map(mark => <i key={mark.tick} data-level={mark.level} style={{ left: mark.tick * unit }} />)}</div>
-        {displayModel.lanes.map(trackLane => {
+        {rows.flatMap(row => {
+          const owner = row.instrument;
+          const ownerName = patches.find(p => p.id === owner?.patchId)?.name ?? owner?.patchId ?? "";
+          const menu = owner && <InstrumentLaneMenu name={ownerName} language={language} compact={row.lanes.length === 1} disabled={engineRunning} add={source => {
+            try {
+              const id = addInstrumentLane(source, owner.id);
+              if (id) { select({ laneId: id }); setError(null); }
+            } catch (e) { setError(String(e)); }
+          }} />;
+          const header = owner && row.lanes.length !== 1
+            ? <div key={"instrument:" + owner.id} data-instrument-header={owner.id} className="border-b border-slate-700 bg-slate-900">
+                <div className="sticky left-0 flex w-fit max-w-full items-center gap-3 px-2 py-1">
+                  <strong className="min-w-0 flex-1 truncate text-xs" title={ownerName}>{ownerName}</strong>{menu}
+                </div>
+              </div> : null;
+          return [header, ...row.lanes.map(trackLane => {
           const lane = trackLane;
           const track = sequencer[sourceKeys[lane.source]].find(t => t.id === lane.id);
-          const instrument = track && instrumentName?.(track);
+          const instrument = owner ? ownerName : lane.instrumentId ? instrumentLaneCopy[language].unassigned : track && instrumentName?.(track);
           const detailed = expanded === lane.id;
           const expandedHeight = track && "automationTarget" in track && track.automationTarget && track.controllerMode === "curve"
             ? lane.clips.some(cl => cl.children.some(item => "definitionId" in item && lane.definitions.find(d => d.id === item.definitionId)?.kind !== "pattern")) ? 198 : 154 : 152;
@@ -941,15 +971,16 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const localGrid = detailed && timing && (localBeat !== Q || timing.meterNumerator !== beatsPerBar || timing.meterDenominator !== sequencer.timing.meterDenominator || timing.beatRateNumerator !== timing.beatRateDenominator)
             ? timelineGrid(localBeat, timing.meterNumerator, zoom, fromTick, toTick, timing.stepsPerBeat) : null;
           const titleButton = <button className="truncate text-left text-xs font-semibold text-slate-200" aria-expanded={detailed} aria-description={instrument} onClick={() => { structure.cancelDrag(); setExpanded(detailed ? null : lane.id); if (shell) { structure.clearSelection(); select({ laneId: lane.id }); } }}>{detailed ? "▾" : "▸"} {track?.name ?? lane.id}{impact?.has(lane.id) && <span className="text-amber-300" aria-label={c.unsaved}> ✎</span>}</button>;
-          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-expanded={detailed} style={{ minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) : shell && fitTracks ? undefined : 48 }}>
+          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-instrument-id={owner?.id} data-child-lane={!!owner && row.lanes.length > 1 || undefined} data-expanded={detailed} style={{ minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) : shell && fitTracks ? undefined : 48 }}>
             <div style={{ width: laneHeaderWidth }} className={`sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-slate-700 px-2 py-1 ${detailed ? "bg-cyan-950" : "bg-slate-950"}`}>
               {track ? <PerformanceDeviceName kind={sourceKeys[lane.source]} device={track} fallback={lane.id}
                 sequencer={sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice}>
                 {titleButton}
               </PerformanceDeviceName> : titleButton}
               <div data-track-routing className="flex min-w-0 items-center gap-1">
-                <ArrangeTrackRouting id={lane.id} kind={lane.source} language={language} />
+                <ArrangeTrackRouting id={lane.id} kind={lane.source} language={language} instrumentId={lane.instrumentId} />
                 {instrument && <div className="truncate text-[11px] leading-tight text-slate-300" title={instrument}>{instrument}</div>}
+                {owner && row.lanes.length === 1 && menu}
               </div>
               <div className="text-[10px] text-slate-400">{c[lane.source === "sequencer" ? "melodic" : lane.source]} {track && "automationSuspended" in track && track.automationSuspended && <span title={automationCopy(language).suspended} aria-label={automationCopy(language).suspended} className="text-amber-300">⚠</span>}</div>
               <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">{laneControls?.(lane.id)}<button className={`ml-auto rounded border px-2 text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${clipButtonTone.add}`} aria-label={`${c.add}: ${track?.name}`} onClick={() => { createEmpty(lane,Math.max(0,...lane.clips.map(cl=>cl.start+cl.length))); }}>+</button></div>
@@ -1137,6 +1168,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   onCut={at => finishWindowEdit(lane, base => splitClip(base, lane.id, cut.clipId, at, timings))} />}
             </div>
           </div>{detailed && inlineEditor?.laneId === lane.id && <div data-clip-inline-editor className="sticky left-0 p-2" style={{ width: Math.min(viewportWidth, 1200) }}>{inlineEditor.content}</div>}</div>;
+          })];
         })}
         {marquee.preview && <div aria-hidden className="arranger-marquee" style={marquee.preview.box} />}
         {onAddLane && <div className="sticky left-0 w-fit px-2 pt-2"><AddArrangeTrack language={language} add={addTrack} /></div>}

@@ -12333,3 +12333,107 @@ def test_soundfont_nodes_with_colliding_identifiers_keep_separate_handles(tmp_pa
         assert len(set(handles)) == len(handles) == 2
         players = [line for line in lines if " sfinstr3 " in line]
         assert len(players) == 2 and all(handle in line.split(", ") for handle, line in zip(handles, players))
+
+
+def test_instrument_clip_lanes_round_trip_and_reject_invalid_ownership(tmp_path):
+    from copy import deepcopy
+
+    config = _clip_score_config()
+    model = config["sequencer"]["clipArrangement"]
+    config["version"], model["version"] = 31, 7
+    lane = model["lanes"][0]
+    lane["instrumentId"] = "removed-piano"
+    # A missing owner is a supported saved state. Its music stays editable.
+    history = {"version": 2, "cursor": 1, "basis": deepcopy(model), "entries": [{
+        "label": "Add instrument lane",
+        "changes": [{"kind": "splice", "path": ["lanes"], "index": 0, "before": [], "after": [deepcopy(lane)]}],
+        "deviceChange": {"action": "add", "source": "score", "device": config["sequencer"]["scoreTracks"][0],
+                         "index": 0, "syncIds": []}}]}
+    config["sequencer"]["clipHistory"] = history
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Parallel lanes", "config": config})
+        assert saved.status_code == 201, saved.text
+        url = f'/api/performances/{saved.json()["id"]}'
+        assert client.get(url).json()["config"] == config
+        state = {"version": 13, "sequencer": config["sequencer"]}
+        assert client.put("/api/app-state", json={"state": state}).status_code == 200
+        assert client.get("/api/app-state").json()["state"] == state
+        bundle = {"format": "orchestron.performance", "version": 1, "performance":
+            {"name": "Parallel lanes", "description": "", "config": config}, "patch_definitions": []}
+        exported = client.post("/api/bundles/export/performance", json=bundle)
+        assert exported.status_code == 200, exported.text
+        restored = client.post("/api/bundles/import/expand", content=exported.content,
+            headers={"X-File-Name": "lanes.orch.json", "Content-Type": "application/json"})
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["performance"]["config"] == config
+        for version, clip_version, instrument in [(30, 7, "piano"), (13, 7, "piano"), (31, 6, "piano"), (31, 7, "")]:
+            bad = deepcopy(config)
+            bad["version"] = version
+            bad["sequencer"]["clipArrangement"]["version"] = clip_version
+            bad["sequencer"]["clipArrangement"]["lanes"][0]["instrumentId"] = instrument
+            assert client.put(url, json={"config": bad}).status_code == 422
+        assert client.get(url).json()["config"] == config
+
+
+@pytest.mark.parametrize("event_source", ["midiFile", "score"])
+def test_parallel_note_schedules_match_live_attacks_and_releases_in_export(tmp_path, event_source):
+    from collections import Counter
+    from copy import deepcopy
+    from backend.app.engine.midi_scheduler import EngineMidiScheduler
+    from backend.app.models.session import SessionSequencerConfigRequest
+    from backend.app.services.arpeggiator_runtime import PerformanceMidiRouter
+    from backend.app.services.sequencer_runtime import SessionSequencerRuntime
+    from backend.tests.test_sequencer_note_timing import Capture, advance
+
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = event_source
+    q = 20160
+
+    def device(name, music):
+        return {"track_id": name, "midi_channel": 1, "length_beats": 4, "pad_loop_enabled": True,
+                "clip_schedule": {"end": 4*q, "clips": [{"id": name, "start": 0, "length": 4*q,
+                "content": [{"pad": 0, "length": 4*q}]}]}, "pads": [{"pad_index": 0, "length_beats": 4, **music}]}
+
+    config = {"tracks": [device("melodic", {"steps": [64, None, 48, None]})],
+              "score_tracks": [device("score", {"notes": [{"id": "sustain", "pitch": 48, "velocity": 96,
+                              "start_ticks": 0, "duration_ticks": q}]})], "playback_end_step": 32}
+    payload["sequencerConfig"] = config
+    capture = Capture()
+    scheduler = EngineMidiScheduler()
+    def enqueue(message, *, source, delivery_delay_seconds=None, **kwargs):
+        sample = capture.sample + round((delivery_delay_seconds or 0) * 6720)
+        return scheduler.enqueue(message, source=source, target_engine_sample=sample)[0]
+
+    router = PerformanceMidiRouter(enqueue_timestamped_midi=enqueue, current_engine_sample=lambda: capture.sample, output_name="test")
+    runtime = SessionSequencerRuntime("parallel", router, "internal:loopback", (1,), lambda *_: None, clock_mode="render_driven")
+    runtime.configure(SessionSequencerConfigRequest.model_validate(config))
+    runtime.start()
+    advance(runtime, capture, 4000)
+    events = scheduler.drain_block(block_start_sample=0, block_end_sample=4000)
+    live = Counter((e.target_engine_sample / 6720, e.message[1], e.message[0] == 144) for e in events if e.message[0] in (128, 144))
+    assert live == Counter([(0, 64, True), (0, 48, True), (.125, 64, False), (.25, 48, True),
+                            (.5, 48, False), (.5, 48, False)])
+    # A separately supplied schedule with a stale channel still follows the saved rack owner.
+    authored = _clip_score_config()["sequencer"]
+    authored["scoreTracks"][0].update(id="score", midiChannel=7)
+    authored["clipArrangement"].update(version=7)
+    authored["clipArrangement"]["lanes"][0].update(id="score", instrumentId="piano")
+    rack = payload["performanceExport"]["performance"]["config"]
+    rack.update(version=31, sequencer=authored)
+    rack["instruments"][0]["id"] = "piano"
+    payload["sequencerConfig"] = deepcopy(config)
+    payload["sequencerConfig"]["score_tracks"][0]["midi_channel"] = 7
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 200, response.text
+        with zipfile.ZipFile(BytesIO(response.content)) as archive:
+            if event_source == "midiFile":
+                messages = _midi_messages_with_absolute_ticks(archive.read("Offline_Export/Offline_Export.mid"))
+                exported = Counter((tick / 960, msg.note, msg.type == "note_on") for tick, msg in messages
+                                   if msg.type in ("note_on", "note_off"))
+            else:
+                csd = archive.read("Offline_Export/Offline_Export.csd").decode()
+                score = [list(map(float, line.split()[2:])) for line in csd.splitlines() if line.startswith("i 1 ")]
+                exported = Counter((at, int(note), True) for at, _, note, _ in score)
+                exported.update((at + duration, int(note), False) for at, duration, note, _ in score)
+            assert exported == live

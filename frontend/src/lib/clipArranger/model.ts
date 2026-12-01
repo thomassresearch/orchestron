@@ -21,17 +21,18 @@ export type ContainerDefinition = DefinitionIdentity & { kind: "group" | "superg
 export type Definition = PatternDefinition | ContainerDefinition;
 export type Clip = { id: string; name: string; nameIsExplicit?: true; outlineColor?: string; windowGroupId?: string; continuityId?: string; start: number; length: number; offset: number; mode: "once" | "loop"; children: ContentItem[]; repeatIndexBase?: number; transposePlacements?: { path: string[]; plan: OffsetPlan; loopPlan?: OffsetPlan }[] };
 export type ClipLane = {
+  instrumentId?: string;
   id: string; source: SourceKind; transposeProfiles?: TransposeProfile[]; definitions: Definition[]; clips: Clip[];
   /** Legacy repeating lanes repeat their authored cycle, independently of song looping. */
   cycleTicks: number | null;
 };
-export type ClipArrangement = { version: 1 | 2 | 3 | 4 | 5 | 6; revision: number; end: number; lanes: ClipLane[] };
+export type ClipArrangement = { version: 1 | 2 | 3 | 4 | 5 | 6 | 7; revision: number; end: number; lanes: ClipLane[] };
 export type OccurrenceTarget = { laneId: string; clipId: string; path: string[]; pass: number; loopIteration?: number };
 export type DefinitionDraft = { provisionalDuplicate?: boolean; editIntent?: EditIntent; target: OccurrenceTarget; baseRevision: number; baseFingerprint?: string; definition: Definition; additions?: Definition[]; transposeEdits?: import("./transposeEdits").TransposeEdit[]; auditionContext?: { lane: ClipLane; patterns: Record<string, PatternDefinition> } };
 export type ClipHistoryChange =
   | { kind: "replace"; path: (string | number)[]; before?: unknown; after?: unknown }
   | { kind: "splice"; path: (string | number)[]; index: number; before: unknown[]; after: unknown[] };
-export type ClipHistoryEntry = { label: string; changes: ClipHistoryChange[] };
+export type ClipHistoryEntry = { deviceChange?: import("./instrumentLanes").LaneDeviceChange; label: string; changes: ClipHistoryChange[] };
 /** One current-state basis detects external edits; entries contain only reversible changes. */
 export type ClipHistory = { version: 2; cursor: number; basis: ClipArrangement | null; entries: ClipHistoryEntry[] };
 export type PatternTiming = SequencerTimingConfig & { controllerMode?: "curve" | "step"; automation?: boolean };
@@ -136,7 +137,7 @@ export function resolveClip(lane: ClipLane, clip: Clip, from: number, to: number
 
 /** No JSON normalization here: malformed authored content must not be silently discarded. */
 export function validateArrangement(arrangement: ClipArrangement, timings: LaneTiming = {}, auditionLaneId?: string): void {
-  if (![1, 2, 3, 4, 5, 6].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
+  if (![1, 2, 3, 4, 5, 6, 7].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
   exactTick(arrangement.end, true);
   if (arrangement.lanes.length > CLIP_LIMITS.lanes) throw new ClipError("limit", "Too many lanes.");
   const identities = new Set<string>();
@@ -147,6 +148,8 @@ export function validateArrangement(arrangement: ClipArrangement, timings: LaneT
   validateTranspositions(arrangement, identity);
   for (const lane of arrangement.lanes) {
     identity(lane.id);
+    if (lane.instrumentId !== undefined && (arrangement.version < 7 || !["sequencer", "score", "drummer"].includes(lane.source) ||
+      typeof lane.instrumentId !== "string" || !lane.instrumentId.length || lane.instrumentId.length > 128)) throw new ClipError("invalid", "Invalid instrument lane binding.");
     if (!["sequencer", "score", "drummer", "controller", "arpeggiator"].includes(lane.source)) throw new ClipError("invalid", "Unknown source type.");
     if (lane.definitions.length > CLIP_LIMITS.definitions * (lane.id === auditionLaneId ? 2 : 1) || lane.clips.length > CLIP_LIMITS.clips) throw new ClipError("limit", "Lane resource limit exceeded.");
     if (lane.cycleTicks !== null) exactTick(lane.cycleTicks, true);

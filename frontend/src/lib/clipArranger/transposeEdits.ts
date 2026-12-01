@@ -56,7 +56,7 @@ export function saveTransposeEdits(model: ClipArrangement, target: OccurrenceTar
         placement = { path: [...target.path], plan: emptyOffsetPlan() };
         clip.transposePlacements.push(placement);
       }
-      if (edit.scope === 'loop') { next.version = 6; placement.loopPlan = plan; }
+      if (edit.scope === 'loop') { next.version = next.version < 6 ? 6 : next.version; placement.loopPlan = plan; }
       else placement.plan = plan;
     }
   }

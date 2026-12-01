@@ -39,6 +39,7 @@ import { NoteTimingControl, noteTimingCopy, timingDescription } from "./sequence
 import { normalizeTimingOffset } from "../lib/sequencer";
 import { ArpeggiatorEditor } from "./sequencer/ArpeggiatorEditor";
 import { MidiChannelSelector } from "./sequencer/MidiChannelSelector";
+import { ArrangeTrackRouting } from "./sequencer/ArrangeTrackRouting";
 import { useAppStore } from "../store/useAppStore";
 import { useSongPlaybackState } from "../hooks/useSongPlaybackState";
 import { pianoRollFollowingTheories } from "../lib/pianoRollFollowing";
@@ -1670,6 +1671,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
   return <>
     <div className="space-y-3">
       {sequencer.tracks.map((track, trackIndex) => {
+        const instrumentId = authored.clipArrangement?.lanes.find(l => l.id === track.id)?.instrumentId;
         const noteOptions = buildSequencerNoteOptions(track.scaleRoot, track.mode);
         const noteOptionsByNote = new Map(noteOptions.map((option) => [option.note, option]));
         const tonicPitchClass = (() => {
@@ -1782,14 +1784,14 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                 <div className="flex flex-wrap items-end gap-2">
                   <label className="flex flex-col gap-1">
                     <span className={controlLabelClass}>{ui.midiChannel}</span>
-                    <input
+                    {instrumentId ? <ArrangeTrackRouting id={track.id} kind="sequencer" language={guiLanguage} instrumentId={instrumentId} /> : <input
                       type="number"
                       min={1}
                       max={16}
                       value={track.midiChannel}
                       onChange={(event) => onSequencerTrackChannelChange(track.id, Number(event.target.value))}
                       className={`${controlFieldClass} w-24`}
-                    />
+                    />}
                   </label>
 
                   <label className="flex min-w-[170px] flex-1 flex-col gap-1">
@@ -2532,6 +2534,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
   return <>
     <div className="space-y-3">
       {sequencer.drummerTracks.map((track, trackIndex) => {
+        const instrumentId = authored.clipArrangement?.lanes.find(l => l.id === track.id)?.instrumentId;
         const stepIndices = Array.from({ length: track.stepCount }, (_, index) => index);
         const absoluteTransportSubunit = sequencer.isPlaying
           ? sequencerTransportSubunit
@@ -2602,14 +2605,14 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
               <div className="flex flex-wrap items-end gap-2">
               <label className="flex flex-col gap-1">
                 <span className={controlLabelClass}>{ui.midiChannel}</span>
-                <input
+                {instrumentId ? <ArrangeTrackRouting id={track.id} kind="drummer" language={guiLanguage} instrumentId={instrumentId} /> : <input
                   type="number"
                   min={1}
                   max={16}
                   value={track.midiChannel}
                   onChange={(event) => onDrummerSequencerTrackChannelChange(track.id, Number(event.target.value))}
                   className={`${controlFieldClass} w-24`}
-                />
+                />}
               </label>
 
               <SequencerTimingControls id={track.id} timing={track.timing} lengthBeats={track.lengthBeats} pads={track.pads} language={guiLanguage}
