@@ -231,13 +231,28 @@ def project_clips(config):
     return result, schedules, model["end"]
 
 
-def attach_schedules(wire, schedules, end):
+def attach_schedules(wire, schedules, end, config=None):
+    config = config or {}
+    lanes = config.get("sequencer", {}).get("clipArrangement", {}).get("lanes", [])
+    explicit = {lane["id"]: lane["instrumentId"] for lane in lanes
+                if lane.get("instrumentId")}
+    # Older single-lane songs identify their rack instrument by an unambiguous direct channel.
+    channels = {}
+    for binding in config.get("instruments", []):
+        channel = binding.get("midiChannel")
+        channels[channel] = binding.get("id") if channel not in channels else None
+    for arp in wire["arpeggiators"]:
+        channels.pop(arp["input_channel"], None)
     for key in ("tracks", "score_tracks", "controller_tracks", "arpeggiators"):
         for track in wire[key]:
             identity = track.get("track_id", track.get("arpeggiator_id"))
             if identity.startswith("drumrow:"):
                 identity = next((key for key in sorted(schedules, key=len, reverse=True) if identity.startswith("drumrow:" + key + ":")), identity)
             if identity in schedules:
+                if key in ("tracks", "score_tracks"):
+                    owner = explicit.get(identity) or channels.get(track["midi_channel"])
+                    if owner:
+                        track["instrument_id"] = owner
                 track["clip_schedule"] = schedules[identity]
                 if key != "arpeggiators":
                     track.update(pad_loop_enabled=True, pad_loop_sequence=[], queued_pad=None)

@@ -1,3 +1,5 @@
+import { laneInstrument } from "./instrumentLanes";
+import type { SequencerInstrumentBinding } from "../../types";
 import { scheduleContributions, logicalRepeatIndex, transposePlans } from "./transposeModel";
 import type { OffsetPlan } from "./transposition";
 import { offsetAt } from './transposition';
@@ -123,11 +125,16 @@ export function withPadAudition(state: AuditionState, preview: import("../markov
     padAuditionContext: { laneId: deviceId, schedule } };
 }
 
-export function attachClipSchedules<T extends import("../../types").SessionSequencerConfigRequest>(state: SequencerState, config: T): T {
+export function attachClipSchedules<T extends import("../../types").SessionSequencerConfigRequest>(state: SequencerState, config: T, bindings: SequencerInstrumentBinding[] = []): T {
   const model = state.clipArrangement;
   const padAudition = (state as AuditionState).padAuditionContext;
   if (!model && !padAudition) return config;
   const schedules = new Map((model?.lanes ?? []).map(lane => [lane.id, runtimeSchedule(state, lane)]));
+  const owners = new Map(model?.lanes.map(l => [l.id, laneInstrument(l, state, bindings)?.id]));
+  const ownership = (id: string) => {
+    const owner = owners.get(parseDrummerRowRuntimeTrackId(id)?.drummerTrackId ?? id);
+    return owner ? { instrument_id: owner } : {};
+  };
   const scheduleFor = (id: string) => schedules.get(id) ?? schedules.get(parseDrummerRowRuntimeTrackId(id)?.drummerTrackId ?? "");
   const audition = (state as AuditionState).clipAuditionContext;
   const auditionFor = (id: string) => {
@@ -139,8 +146,8 @@ export function attachClipSchedules<T extends import("../../types").SessionSeque
   };
   return { ...config,
     playback_end_step: !model || state.arrangerLoopSelection ? config.playback_end_step : Math.ceil(model.end / 2520),
-    tracks: config.tracks.map(track => ({ ...track, ...auditionFor(track.track_id), ...(scheduleFor(track.track_id) ? { clip_schedule: scheduleFor(track.track_id), pad_loop_sequence: [] } : {}) })),
-    score_tracks: config.score_tracks?.map(track => ({ ...track, ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
+    tracks: config.tracks.map(track => ({ ...track, ...ownership(track.track_id), ...auditionFor(track.track_id), ...(scheduleFor(track.track_id) ? { clip_schedule: scheduleFor(track.track_id), pad_loop_sequence: [] } : {}) })),
+    score_tracks: config.score_tracks?.map(track => ({ ...track, ...ownership(track.track_id), ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
     controller_tracks: config.controller_tracks.map(track => ({ ...track, ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
     arpeggiators: config.arpeggiators?.map(track => ({ ...track, ...auditionFor(track.arpeggiator_id), ...(schedules.has(track.arpeggiator_id) ? { clip_schedule: schedules.get(track.arpeggiator_id), pad_loop_sequence: [] } : {}) })) };
 }

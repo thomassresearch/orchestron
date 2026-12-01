@@ -1,4 +1,5 @@
 import { withTrackSetup } from "./arrangementEdits";
+import { noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { reconcileRackLanes } from "../lib/clipArranger/rackLaneRouting";
 import { readRoutingLayout } from "../lib/routingLayout";
 import { sampleCopy } from "../lib/sampleCopy";
@@ -481,8 +482,9 @@ export function createSequencerTrackStoreActions(
     },
 
     setSequencerTrackMidiChannel: (trackId, channel) => {
+      const { sequencer, sequencerInstruments } = get();
+      if (noteLaneOwnerId(trackId, sequencer, sequencerInstruments)) return;
       const normalizedChannel = clampInt(channel, 1, 16);
-      const sequencer = get().sequencer;
       set({
         sequencer: {
           ...sequencer,
@@ -1478,8 +1480,9 @@ export function createSequencerTrackStoreActions(
     },
 
     setDrummerSequencerTrackMidiChannel: (trackId, channel) => {
+      const { sequencer, sequencerInstruments } = get();
+      if (noteLaneOwnerId(trackId, sequencer, sequencerInstruments)) return;
       const normalizedChannel = clampInt(channel, 1, 16);
-      const sequencer = get().sequencer;
       set({
         sequencer: {
           ...sequencer,

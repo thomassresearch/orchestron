@@ -134,7 +134,7 @@ export type ViewNavigation = (view: PerformView, target?: { id: string; pad: num
 function useKeyboardCompanionTap(keyboardOpen: boolean) {
   const tap = useRef<{ id: number; button: HTMLButtonElement; x: number; y: number } | null>(null);
   const handled = useRef<HTMLButtonElement | null>(null);
-  const commands = "[data-perform-view], [data-mix-page], .ws-help, [data-rack-choice], [data-lane-controllers], [data-mix-detail], [data-mix-toggle], .ws-rack-links button, .ws-mix-tools button, .ws-commandbar button, .ws-project-controls button";
+  const commands = "[data-perform-view], [data-mix-page], .ws-help, [data-rack-choice], [data-lane-controllers], [data-instrument-controllers], [data-mix-detail], [data-mix-toggle], .ws-rack-links button, .ws-mix-tools button, .ws-commandbar button, .ws-project-controls button";
   return {
     onPointerDownCapture(event: PointerEvent<HTMLElement>) {
       handled.current = null;

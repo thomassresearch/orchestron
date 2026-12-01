@@ -586,7 +586,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
         arpeggiators: buildBackendArpeggiatorConfigs(compilation, previews).map((arp, index) => ({
           ...arp, enabled: exportMode && arp.playback_mode === "arranger" ? resolvedState.arpeggiators[index].padLoopEnabled : arp.enabled
         }))
-      });
+      }, useAppStore.getState().sequencerInstruments);
     },
     [appCopy.errors]
   );

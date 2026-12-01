@@ -21,22 +21,33 @@ export function laneInstrument(lane: ClipLane, state: SequencerState, bindings: 
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+export function noteLaneOwnerId(id: string, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  const lane = state.clipArrangement?.lanes.find(l => l.id === id);
+  return lane && (lane.instrumentId ?? laneInstrument(lane, state, bindings)?.id);
+}
+
 export function instrumentRows(lanes: ClipLane[], state: SequencerState, bindings: SequencerInstrumentBinding[]) {
-  type Row = { instrument?: SequencerInstrumentBinding; lanes: ClipLane[] };
+  type Row = { ownerId?: string; instrument?: SequencerInstrumentBinding; lanes: ClipLane[]; automation: ClipLane[] };
   const rows: Row[] = [], groups = new Map<string, Row>();
-  for (const lane of lanes) {
-    const instrument = laneInstrument(lane, state, bindings);
-    const group = instrument && groups.get(instrument.id);
-    if (group) group.lanes.push(lane);
-    else {
-      const row = { instrument, lanes: [lane] };
+  const instruments = new Map(bindings.filter(b => b.midiChannel > 0).map(b => [b.id, b]));
+  const automationOwners = new Map(state.controllerSequencers.map(t => [t.id, t.automationTarget?.instrumentId]));
+  function group(ownerId: string) {
+    let row = groups.get(ownerId);
+    if (!row) {
+      row = { ownerId, instrument: instruments.get(ownerId), lanes: [], automation: [] };
       rows.push(row);
-      if (instrument) groups.set(instrument.id, row);
+      groups.set(ownerId, row);
     }
+    return row;
   }
-  for (const instrument of bindings) {
-    if (instrument.midiChannel > 0 && !groups.has(instrument.id)) rows.push({ instrument, lanes: [] });
+  for (const lane of lanes) {
+    const target = lane.source === "controller" && automationOwners.get(lane.id);
+    const owner = lane.instrumentId ?? laneInstrument(lane, state, bindings)?.id;
+    if (target) group(target).automation.push(lane);
+    else if (owner) group(owner).lanes.push(lane);
+    else rows.push({ lanes: [lane], automation: [] });
   }
+  for (const id of instruments.keys()) group(id);
   return rows;
 }
 

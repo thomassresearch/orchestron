@@ -140,12 +140,19 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
   } catch { return emptyClipHistory(); }
 }
 
+export function requiresStoppedEngine(entry?: ClipHistoryEntry) {
+  if (!entry) return false;
+  if (entry.deviceChange) return true;
+  const lanes = entry.changes.filter(change => change.path[0] === "lanes");
+  return lanes.length > 0 && lanes.every(change => change.path.length === 3 && change.path[2] === "instrumentId");
+}
+
 /** Apply the arranger and its affected device in the same store update. */
 export function replayArrangement(state: SequencerState, forward: boolean, running: boolean, bindings: SequencerInstrumentBinding[]) {
   const model = state.clipArrangement!, history = state.clipHistory ?? emptyClipHistory();
   const entry = history.entries[forward ? history.cursor : history.cursor - 1];
   const change = entry?.deviceChange;
-  if (change && running) throw Error("Stop the engine before changing instrument lanes.");
+  if (running && requiresStoppedEngine(entry)) throw Error("Stop the engine before changing instrument lanes.");
   const next = replayClipEdit(history, model, forward, arrangementTimings(state));
   if (next.model === model) return state;
   const devices = change ? applyLaneDevice(state, change, forward) : state;

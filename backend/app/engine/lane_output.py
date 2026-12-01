@@ -15,6 +15,8 @@ def lane_id(track_id: str) -> str:
 class LaneRouting:
     channels: tuple[int, ...]
     input_channel: int | None = None
+    instrument: str | None = None
+    automation_owner: str | None = None
 
 
 class LaneOutputGate:
@@ -29,8 +31,9 @@ class LaneOutputGate:
         self._deferred_releases: dict[tuple[int, int], int] = {}
 
     def configure(self, config: Any) -> None:
-        routing = {lane_id(t.track_id): LaneRouting((t.midi_channel,)) for t in [*config.tracks, *getattr(config, "score_tracks", [])]}
-        routing.update({t.track_id: LaneRouting(tuple(t.target_channels or ())) for t in config.controller_tracks})
+        routing = {lane_id(t.track_id): LaneRouting((t.midi_channel,), instrument=getattr(t, "instrument_id", None)) for t in [*config.tracks, *getattr(config, "score_tracks", [])]}
+        routing.update({t.track_id: LaneRouting(tuple(t.target_channels or ()),
+                        automation_owner=getattr(getattr(t, "automation_target", None), "instrument_id", None)) for t in config.controller_tracks})
         self.routing = routing
         self.configure_arpeggiators(config.arpeggiators)
 
@@ -61,6 +64,8 @@ class LaneOutputGate:
         for key, route in self.routing.items():
             if route.input_channel is not None and any(route.input_channel in self.routing[k].channels for k in allowed):
                 allowed.add(key)
+        owners = {self.routing[k].instrument for k in solos if self.routing[k].instrument}
+        allowed.update(k for k, route in self.routing.items() if route.automation_owner in owners)
         self.blocked = frozenset(key for key in self.routing
                                 if self.controls.get(key, {}).get("mute") or solos and key not in allowed)
 

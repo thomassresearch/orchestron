@@ -924,6 +924,7 @@ export interface SessionControllerSequencerPadConfig {
 }
 
 export interface SessionSequencerTrackConfig {
+  instrument_id?: string;
   live_preview_pad?: number;
   audition_schedule?: import("../lib/clipArranger/runtime").RuntimeClipSchedule;
   clip_schedule?: import("../lib/clipArranger/runtime").RuntimeClipSchedule;

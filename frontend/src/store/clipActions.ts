@@ -1,6 +1,8 @@
 import { bindInstrumentLanes } from "../lib/clipArranger/rackLaneRouting";
-import { applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
-import { replayArrangement } from "../lib/clipArranger/history";
+import { alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
+import { AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
+import { chooseAutomationMerge } from "../lib/clipArranger/automationMerge";
+import { mapClipHistory, replayArrangement } from "../lib/clipArranger/history";
 import { defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreModel";
 import { defaultScoreTrack } from "../lib/scoreSequencer";
 import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
@@ -299,18 +301,41 @@ function removeClipSource(laneId: string) {
     clipEditingKey: state.clipEditingKey && state.clipDrafts[state.clipEditingKey]?.target.laneId === laneId ? null : state.clipEditingKey });
 }
 
-export function assignInstrumentLane(laneId: string, instrumentId: string) {
-  withTrackSetup([laneId], () => {
-    const state = useAppStore.getState(), model = state.sequencer.clipArrangement;
-    const lane = model?.lanes.find(l => l.id === laneId);
-    const owner = state.sequencerInstruments.find(b => b.id === instrumentId && b.midiChannel > 0);
-    if (!model || !owner || !lane || !isNoteSource(lane.source) || state.activeSessionState === "running") return;
-    const key = sourceKeys[lane.source];
-    const next = { ...model, version: 7 as const, revision: model.revision + 1,
-      lanes: model.lanes.map(l => l.id === laneId ? { ...l, instrumentId } : l) };
-    useAppStore.setState({ sequencer: { ...state.sequencer, clipArrangement: next,
-      [key]: state.sequencer[key].map(t => t.id === laneId ? { ...t, midiChannel: owner.midiChannel } : t),
-      clipHistory: recordClipEdit(state.sequencer.clipHistory ?? emptyClipHistory(), model, next, "Assign instrument lane") },
-      sequencerEditRevision: state.sequencerEditRevision + 1 });
-  });
+/** Restore an orphaned rack group, including automation identified by controller node IDs. */
+export async function assignInstrumentGroup(previousId: string, instrumentId: string) {
+  const initial = useAppStore.getState();
+  const choices: Record<string, string> = {};
+  while (true) {
+    const state = useAppStore.getState(), seq = state.sequencer, model = seq.clipArrangement;
+    if (state.activeSessionState === "running" || !model || seq !== initial.sequencer ||
+        state.sequencerInstruments !== initial.sequencerInstruments || state.patches !== initial.patches ||
+        state.sequencerInstruments.some(b => b.id === previousId && b.midiChannel > 0) ||
+        !state.sequencerInstruments.some(b => b.id === instrumentId && b.midiChannel > 0)) return;
+    const changes = (snapshot: ClipArrangement): ClipArrangement => ({ ...snapshot, revision: snapshot.revision + 1, lanes: snapshot.lanes.map(l =>
+      l.instrumentId === previousId ? { ...l, instrumentId } : l) });
+    const affected = [...model.lanes.filter(l => l.instrumentId === previousId).map(l => l.id),
+      ...seq.controllerSequencers.filter(t => t.automationTarget && [previousId, instrumentId].includes(t.automationTarget.instrumentId)).map(t => t.id)];
+    try {
+      withTrackSetup(affected, () => {
+        const assigned = changes(model);
+        const controllers = seq.controllerSequencers.map(t => t.automationTarget?.instrumentId === previousId
+          ? { ...t, automationTarget: { ...t.automationTarget, instrumentId } } : t);
+        const movingAutomation = controllers.some((t, i) => t !== seq.controllerSequencers[i]);
+        // Controller targets live on rack-bound devices. Carry the whole group through previous
+        // musical history so replay cannot split its curves from its notes.
+        const clipHistory = movingAutomation ? mapClipHistory(seq.clipHistory, model, changes)
+          : recordClipEdit(seq.clipHistory ?? emptyClipHistory(), model, assigned, "Assign instrument");
+        const routed = alignInstrumentLaneChannels({ ...seq, controllerSequencers: controllers,
+          clipArrangement: assigned, clipHistory }, state.sequencerInstruments);
+        const next = movingAutomation ? reconcileAutomation(routed, state.sequencerInstruments, state.patches, choices) : routed;
+        useAppStore.setState({ sequencer: next, sequencerEditRevision: state.sequencerEditRevision + 1 });
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof AutomationMergeConflict)) throw error;
+      const keep = await chooseAutomationMerge(error);
+      if (!keep) return;
+      choices[error.key] = keep;
+    }
+  }
 }

@@ -10660,8 +10660,9 @@ def test_running_song_applies_and_reverts_automation_to_new_notes_without_restar
         base = f"/api/sessions/{session}"
         assert client.post(base + "/compile").status_code == 200
         config = automation_wire(16 * 20160)
-        config["tracks"] = [{"track_id": "notes", "midi_channel": 1, "pad_loop_enabled": True, "pad_loop_repeat": True,
+        config["tracks"] = [{"track_id": "notes", "instrument_id": "one", "midi_channel": 1, "pad_loop_enabled": True, "pad_loop_repeat": True,
             "pad_loop_sequence": [0], "pads": [{"pad_index": 0, "length_beats": 4, "steps": [60] * 16}]}]
+        config["lane_output"] = {"revision": 1, "lanes": {"notes": {"solo": True}}}
         points = config["controller_tracks"][0]["pads"][0]["keypoints"]
         for point in points:
             point["value"] = 24

@@ -39,7 +39,7 @@ import { NoteTimingControl, noteTimingCopy, timingDescription } from "./sequence
 import { normalizeTimingOffset } from "../lib/sequencer";
 import { ArpeggiatorEditor } from "./sequencer/ArpeggiatorEditor";
 import { MidiChannelSelector } from "./sequencer/MidiChannelSelector";
-import { ArrangeTrackRouting } from "./sequencer/ArrangeTrackRouting";
+import { noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { useAppStore } from "../store/useAppStore";
 import { useSongPlaybackState } from "../hooks/useSongPlaybackState";
 import { pianoRollFollowingTheories } from "../lib/pianoRollFollowing";
@@ -1018,7 +1018,7 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
         </div>}
 
         {showArrange && (sequencer.clipArrangement ? <ClipPerformance language={guiLanguage} instrumentName={instrumentName} onHelpRequest={onHelpRequest}
-          laneControls={id => <LaneOutputButtons id={id} language={guiLanguage} />}
+          laneControls={id => <LaneOutputButtons id={id} language={guiLanguage} showControllers={false} />}
           position={(sequencer.cycle * sequencer.stepCount + sequencer.playhead) * sequencerTransportSubunitsPerStep()} onSeek={step => onSequencerArrangerLoopSelectionChange(sequencer.arrangerLoopSelection, step)}
           onLoopChange={onSequencerArrangerLoopSelectionChange}
           transport={!view && <ClipTransport language={guiLanguage} copy={arrangerCopy} onPlay={handleStartAll} onPause={handleStopAll} onStop={handleStopAllAndResetTransport} onRewind={onSequencerCycleRewind} onForward={onSequencerCycleForward} />}
@@ -1671,7 +1671,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
   return <>
     <div className="space-y-3">
       {sequencer.tracks.map((track, trackIndex) => {
-        const instrumentId = authored.clipArrangement?.lanes.find(l => l.id === track.id)?.instrumentId;
+        const instrumentId = noteLaneOwnerId(track.id, authored, context.instrumentBindings);
         const noteOptions = buildSequencerNoteOptions(track.scaleRoot, track.mode);
         const noteOptionsByNote = new Map(noteOptions.map((option) => [option.note, option]));
         const tonicPitchClass = (() => {
@@ -1782,17 +1782,17 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
             <div className="mb-2 grid gap-2 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start">
               <div className="grid gap-2">
                 <div className="flex flex-wrap items-end gap-2">
-                  <label className="flex flex-col gap-1">
+                  {!instrumentId && <label className="flex flex-col gap-1">
                     <span className={controlLabelClass}>{ui.midiChannel}</span>
-                    {instrumentId ? <ArrangeTrackRouting id={track.id} kind="sequencer" language={guiLanguage} instrumentId={instrumentId} /> : <input
+                    <input
                       type="number"
                       min={1}
                       max={16}
                       value={track.midiChannel}
                       onChange={(event) => onSequencerTrackChannelChange(track.id, Number(event.target.value))}
                       className={`${controlFieldClass} w-24`}
-                    />}
-                  </label>
+                    />
+                  </label>}
 
                   <label className="flex min-w-[170px] flex-1 flex-col gap-1">
                     <span className={controlLabelClass}>{ui.syncToSequencer}</span>
@@ -2534,7 +2534,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
   return <>
     <div className="space-y-3">
       {sequencer.drummerTracks.map((track, trackIndex) => {
-        const instrumentId = authored.clipArrangement?.lanes.find(l => l.id === track.id)?.instrumentId;
+        const instrumentId = noteLaneOwnerId(track.id, authored, context.instrumentBindings);
         const stepIndices = Array.from({ length: track.stepCount }, (_, index) => index);
         const absoluteTransportSubunit = sequencer.isPlaying
           ? sequencerTransportSubunit
@@ -2603,17 +2603,17 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
 
             <div className="mb-2 grid gap-3 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start">
               <div className="flex flex-wrap items-end gap-2">
-              <label className="flex flex-col gap-1">
+              {!instrumentId && <label className="flex flex-col gap-1">
                 <span className={controlLabelClass}>{ui.midiChannel}</span>
-                {instrumentId ? <ArrangeTrackRouting id={track.id} kind="drummer" language={guiLanguage} instrumentId={instrumentId} /> : <input
+                <input
                   type="number"
                   min={1}
                   max={16}
                   value={track.midiChannel}
                   onChange={(event) => onDrummerSequencerTrackChannelChange(track.id, Number(event.target.value))}
                   className={`${controlFieldClass} w-24`}
-                />}
-              </label>
+                />
+              </label>}
 
               <SequencerTimingControls id={track.id} timing={track.timing} lengthBeats={track.lengthBeats} pads={track.pads} language={guiLanguage}
                 onMeterNumerator={value => onDrummerSequencerTrackMeterNumeratorChange(track.id, value)}
@@ -2982,7 +2982,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               >
                 {ui.clearSteps}
               </button>
-              {controllerSequencer.automationTarget ? <span className="text-xs text-teal-200">MIDI {controllerSequencer.targetChannels[0]} · CC {controllerSequencer.controllerNumber} 🔒</span> : <MidiChannelSelector channels={controllerSequencer.targetChannels} ui={ui}
+              {!controllerSequencer.automationTarget && <MidiChannelSelector channels={controllerSequencer.targetChannels} ui={ui}
                 onChange={(channels) => onControllerSequencerTargetChannelsChange(controllerSequencer.id, channels)} />}
               <button hidden={singlePattern}
                 type="button"

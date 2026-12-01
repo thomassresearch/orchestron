@@ -1367,10 +1367,10 @@ useAppStore.subscribe((state, previous) => {
   }
 });
 
-reconcileLaneOutput(useAppStore.getState().sequencer);
+reconcileLaneOutput(useAppStore.getState().sequencer, false, useAppStore.getState().sequencerInstruments);
 useAppStore.subscribe((state, previous) => {
-  if (state.sequencer !== previous.sequencer || state.performanceWorkspaceGeneration !== previous.performanceWorkspaceGeneration) {
-    reconcileLaneOutput(state.sequencer, state.performanceWorkspaceGeneration !== previous.performanceWorkspaceGeneration);
+  if (state.sequencer !== previous.sequencer || state.sequencerInstruments !== previous.sequencerInstruments || state.performanceWorkspaceGeneration !== previous.performanceWorkspaceGeneration) {
+    reconcileLaneOutput(state.sequencer, state.performanceWorkspaceGeneration !== previous.performanceWorkspaceGeneration, state.sequencerInstruments);
   }
 });
 

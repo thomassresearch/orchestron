@@ -1,4 +1,5 @@
 import type { ScoreTrackState } from "../types";
+import { noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { nextAvailablePerformanceChannel } from "./appStoreModel";
 import { defaultScoreTrack, validateScoreTracks } from "../lib/scoreSequencer";
 import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
@@ -12,7 +13,9 @@ export function updateScoreTrack(id: string, update: (track: ScoreTrackState) =>
     if (t.id !== id) return t;
     const next = update(t);
     const pad = next.pads[next.activePad];
-    return { ...next, lengthBeats: pad.lengthBeats, stepCount: pad.lengthBeats * next.timing.stepsPerBeat,
+    const midiChannel = next.midiChannel !== t.midiChannel && noteLaneOwnerId(id, state.sequencer, state.sequencerInstruments)
+      ? t.midiChannel : next.midiChannel;
+    return { ...next, midiChannel, lengthBeats: pad.lengthBeats, stepCount: pad.lengthBeats * next.timing.stepsPerBeat,
       scaleRoot: pad.scaleRoot, scaleType: pad.scaleType, mode: pad.mode };
   });
   validateScoreTracks(scoreTracks);

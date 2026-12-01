@@ -2,7 +2,10 @@
 async page => {
   const button = (name, root = page) => root.getByRole("button", { name, exact: true });
   const rack = page.locator(".ws-compact-rack");
-  const controllers = id => page.locator(`[data-lane-controllers="${id}"]`);
+  const controllers = async id => {
+    const owner = await page.locator(`[data-clip-lane="${id}"]`).evaluateAll(rows => rows[0]?.dataset.instrumentId);
+    return owner ? page.locator(`[data-instrument-controllers="${owner}"]`) : page.locator(`[data-lane-controllers="${id}"]`);
+  };
   const dock = page.locator(".ws-dock");
   const pick = id => rack.locator(`[data-rack-instance="${id}"]`);
   const check = (ok, message) => { if (!ok) throw Error(message); };
@@ -45,7 +48,7 @@ async page => {
   await pick("routed").click();
   await pick("direct").click({ modifiers: ["Shift"] });
   const before = await snapshot();
-  check(await controllers("manual").isDisabled(), "A lane with no published controls offers Controllers");
+  check(await (await controllers("manual")).isDisabled(), "A lane with no published controls offers Controllers");
   check(await page.locator(".ws-inspector [data-mix-detail]").count() === 0, "Inspector still offers instrument controls");
   await button("Instrument controls (2)", rack).click();
   await expectCards("routed", insert, "direct");
@@ -62,10 +65,9 @@ async page => {
     return JSON.stringify([s.clipEditingKey, s.clipDrafts, s.sequencerEditingPads.phrase]);
   });
   const originalDraft = await draft();
-  await controllers("phrase").click();
+  await (await controllers("phrase")).click();
   await expectCards("routed", insert);
   check(await page.locator(".ws-overview").isVisible() && await button("Arrange").getAttribute("aria-pressed") === "true", "Lane controls hid the timeline");
-  if (clipBased) await page.screenshot({ path: "screenshots/perform-arrange-instrument-controls.png" });
   check(await snapshot() === before, "Opening controls or an unsaved variation changed the authored configuration");
   const value = dock.locator(`[data-mix-detail-instance="${insert}"]`).getByRole("spinbutton").first();
   const originalValue = await value.inputValue();
@@ -80,7 +82,7 @@ async page => {
       await button("Play edit", dock).click();
       await page.waitForFunction(() => window.__workspaceTest.store.getState().performanceAuditions.phrase?.workspace_active);
       const session = await page.evaluate(() => window.__workspaceTest.store.getState().activeSessionId);
-      await controllers("phrase").click();
+      await (await controllers("phrase")).click();
       const effect = dock.locator(`[data-mix-detail-instance="${insert}"]`);
       const bypass = effect.getByRole("button", { name: /Bypass$/ });
       await bypass.click();
@@ -96,7 +98,7 @@ async page => {
       if (await button("Stop Instruments").count()) await button("Stop Instruments").click();
     }
   }
-  await controllers("phrase").click();
+  await (await controllers("phrase")).click();
   await button("Mix").click();
   check(await dock.count() === 0, "Arrange controls replaced the Mix layout");
   await button("Arrange").click();
@@ -120,9 +122,9 @@ async page => {
     s.updateArpeggiator(arp.id, { targetChannel: 1 });
     s.setSequencerTrackMidiChannel("manual", arp.inputChannel);
   });
-  await controllers("manual").click();
+  await (await controllers("manual")).click();
   await expectCards("routed", insert);
-  await controllers("manual").click();
+  await (await controllers("manual")).click();
   const controller = await page.evaluate(async () => {
     const store = window.__workspaceTest.store, s = store.getState();
     if (s.sequencer.clipArrangement) {
@@ -133,7 +135,7 @@ async page => {
     store.getState().setControllerSequencerTargetChannels(track.id, [1, 2]);
     return track.id;
   });
-  await controllers(controller).click();
+  await (await controllers(controller)).click();
   await expectCards("routed", insert, "direct");
   let target = controller;
   if (clipBased) {
@@ -144,17 +146,13 @@ async page => {
       generateAutomation("phrase", "phrase-1", "routed");
       return window.__workspaceTest.store.getState().sequencer.controllerSequencers.find(t => t.automationTarget?.instrumentId === "routed").id;
     });
-    await controllers(target).click();
+    await (await controllers(target)).click();
     await expectCards("routed", insert);
   }
   await page.setViewportSize({ width: 640, height: 360 });
   await page.locator(".ws-panes[data-split]").waitFor();
   check(await page.locator(".ws-overview").isVisible() && await dock.isVisible(), "Short screen lost the split");
-  await page.waitForFunction(id => {
-    const lane = document.querySelector(`[data-lane-controllers="${CSS.escape(id)}"]`);
-    const box = lane.getBoundingClientRect();
-    return lane.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-  }, target);
+  await (await controllers(target)).click({ trial: true });
   check(await page.evaluate(() => document.documentElement.scrollHeight === innerHeight &&
     document.documentElement.scrollWidth === innerWidth && !scrollX && !scrollY), "Perform scrolls at page level");
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -165,7 +163,8 @@ async page => {
       s.updateSequencerInstrumentChannel("direct", 1);
     });
   } else await page.evaluate(id => window.__workspaceTest.store.getState().setControllerSequencerTargetChannels(id, [16]), controller);
-  check(await controllers(target).isDisabled(), "A lane without a playable controller opens unrelated instruments");
+  if (clipBased) check(!await page.locator('[data-instrument-controllers="routed"]').count(), "Removed instrument kept its controls");
+  else check(await (await controllers(target)).isDisabled(), "A lane without a playable controller opens unrelated instruments");
   check(await dock.locator("[data-mix-detail-instance]").count() === 0, "Stale instrument controls are visible");
   return { clipBased, draftRestored: true, shortSplit: [640, 360] };
 }

@@ -34,7 +34,7 @@ export function AutomationDuration({ language }: { language: GuiLanguage }) {
     <span>{c.points}: {draft.definition.payload.keypoints.length}/10</span>
     <label>{c.duration} <input aria-label={c.duration} className={clipInput} type="number" min={1 / 20160} max={1000000} step={.25} value={ticks / 20160} onChange={e => setAutomationCurveDuration(Math.round(Number(e.target.value) * 20160))} /></label>
     <button className={clipButtonClass("edit")} disabled={!clip} onClick={() => { if (clip) setAutomationCurveDuration(clip.length); }}>{c.fit}</button>
-    <span>{c.locked} · MIDI {track.targetChannels[0]} · CC {track.controllerNumber}</span>
+    <span>{c.locked} · CC {track.controllerNumber}</span>
     {track.automationSuspended && <span role="status" className="text-amber-300">{c.suspended}</span>}
   </div>;
 }

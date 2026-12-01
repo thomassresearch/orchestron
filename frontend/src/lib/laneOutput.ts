@@ -1,23 +1,29 @@
+import { laneInstrument } from "./clipArranger/instrumentLanes";
+import type { SequencerInstrumentBinding } from "../types";
 import { create } from "zustand";
 import { parseDrummerRowRuntimeTrackId } from "./sequencerRuntime";
 import type { SequencerState, SessionLaneOutputRequest, SessionSequencerConfigRequest, SessionSequencerStatus } from "../types";
 
 type Control = { mute: boolean; solo: boolean };
-type Route = { channels: number[]; input?: number };
+type Route = { channels: number[]; input?: number; instrument?: string; automationOwner?: string };
 type Sender = (request: SessionLaneOutputRequest) => Promise<SessionSequencerStatus>;
 const off: Control = { mute: false, solo: false };
 let sender: Sender | null = null;
 let epoch = 0;
 export const useLaneOutput = create<{ lanes: Record<string, Control>; routes: Record<string, Route>; revision: number; error: string | null }>(() => ({ lanes: {}, routes: {}, revision: 0, error: null }));
 
-export function reconcileLaneOutput(sequencer: SequencerState, reset = false) {
+export function reconcileLaneOutput(sequencer: SequencerState, reset = false, bindings: SequencerInstrumentBinding[] = []) {
   const routes: Record<string, Route> = Object.fromEntries([
     ...sequencer.scoreTracks.map(t => [t.id, { channels: [t.midiChannel] }]),
     ...sequencer.tracks.map(t => [t.id, { channels: [t.midiChannel] }]),
     ...sequencer.drummerTracks.map(t => [t.id, { channels: [t.midiChannel] }]),
-    ...sequencer.controllerSequencers.map(t => [t.id, { channels: t.targetChannels }]),
+    ...sequencer.controllerSequencers.map(t => [t.id, { channels: t.targetChannels, automationOwner: t.automationTarget?.instrumentId }]),
     ...sequencer.arpeggiators.filter(t => t.playbackMode === "arranger").map(t => [t.id, { channels: [t.targetChannel], input: t.inputChannel }])
   ]);
+  for (const lane of sequencer.clipArrangement?.lanes ?? []) {
+    const owner = laneInstrument(lane, sequencer, bindings);
+    if (owner && routes[lane.id]) routes[lane.id].instrument = owner.id;
+  }
   const state = useLaneOutput.getState();
   const lanes = reset ? {} : Object.fromEntries(Object.entries(state.lanes).filter(([id]) => id in routes));
   const changed = reset || JSON.stringify(lanes) !== JSON.stringify(state.lanes);
@@ -41,7 +47,8 @@ export function laneOutputSuppressed(id: string, lanes: Record<string, Control>,
     if (input !== undefined) for (const [other, route] of Object.entries(routes)) if (route.channels.includes(input)) allowed.add(other);
   }
   for (const [key, route] of Object.entries(routes)) if (route.input !== undefined && [...allowed].some(other => routes[other]?.channels.includes(route.input!))) allowed.add(key);
-  return !allowed.has(id);
+  const owner = routes[id]?.automationOwner;
+  return !allowed.has(id) && !(owner && solos.some(key => routes[key].instrument === owner));
 }
 
 export function laneOutputRequest(): SessionLaneOutputRequest {

@@ -14,6 +14,7 @@ export function tracksUsingRackInstrument(sequencer: SequencerState, bindings: S
       const lane = sequencer.clipArrangement?.lanes.find(l => l.id === track.id);
       if (lane && (lane.instrumentId || laneInstrument(lane, sequencer, bindings))) continue;
       const automation = "automationTarget" in track && track.automationTarget;
+      if (automation && lane) continue;
       if (automation ? removed.has(automation.instrumentId) : deviceRackChannels(track, arpOutputs).some(ch => channels.has(ch))) users.push(track.name);
     }
   }

@@ -102,10 +102,13 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
   const stagedChanges = useMemo(() => !!staged && !sameArrangement(staged.basis, staged.model), [staged?.basis, staged?.model]);
   const committed = useAppStore(s => s.sequencer.clipArrangement);
   const model = staged?.model ?? committed;
-  const [controlsTarget, setControlsTarget] = usePerformanceEditorState<{ laneId: string } | "rack" | null>("arranger", "controlsTarget", null);
+  const [controlsTarget, setControlsTarget] = usePerformanceEditorState<{ laneId: string } | { instrumentId: string } | "rack" | null>("arranger", "controlsTarget", null);
   const routes = useArrangeControlRoutes(view === "arrange");
-  const controlsLaneId = typeof controlsTarget === "object" ? controlsTarget?.laneId : undefined;
-  const controlLane = controlsLaneId ? routes.get(controlsLaneId) : undefined;
+  const target = typeof controlsTarget === "object" ? controlsTarget : null;
+  const controlsKind = target && "instrumentId" in target ? "instrument" : "lane";
+  const controlsId = target && ("instrumentId" in target ? target.instrumentId : target.laneId);
+  const controlLane = controlsId ? routes[controlsKind].get(controlsId) : undefined;
+  const controlsAttribute = `data-${controlsKind}-controllers`;
   const controlsIds = view !== "arrange" ? null : controlsTarget === "rack" && ids.length ? ids : controlLane?.enabled ? controlLane.ids : null;
   useEffect(() => {
     if (view === "arrange" && controlsTarget && !controlsIds) setControlsTarget(null);
@@ -180,13 +183,13 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
   useLayoutEffect(() => {
     if (!compactControls || single) return;
     const overview = main.current?.querySelector<HTMLElement>(".ws-overview");
-    const id = controlsLaneId ?? selected?.laneId;
-    const button = overview?.querySelector<HTMLElement>(id ? `[data-lane-controllers="${CSS.escape(id)}"]` : "[data-lane-controllers]");
+    const id = controlsId ?? selected?.laneId;
+    const button = overview?.querySelector<HTMLElement>(id ? `[${controlsAttribute}="${CSS.escape(id)}"]` : "[data-lane-controllers]");
     if (!overview || !button) return;
     const previous = overview.scrollTop;
     button.scrollIntoView({ block: "nearest", inline: "nearest" });
     return () => { overview.scrollTop = previous; };
-  }, [compactControls, single, controlsLaneId, selected?.laneId]);
+  }, [compactControls, single, controlsId, controlsAttribute, selected?.laneId]);
   const [launcherHost, setLauncherHost] = useState<HTMLDivElement | null>(null);
   const [mixControls, setMixControls] = useState<HTMLDivElement | null>(null);
   const [editorHost, setEditorHost] = useState<HTMLDivElement | null>(null);
@@ -243,8 +246,8 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
     requestAnimationFrame(() => {
       const frame = work.current?.closest(".ws-shell");
       let source = commandHost?.querySelector("button");
-      if (controlsIds && !editorDock) source = controlsLaneId
-        ? frame?.querySelector<HTMLButtonElement>(`[data-lane-controllers="${CSS.escape(controlsLaneId)}"]`) : rackTrigger.current;
+      if (controlsIds && !editorDock) source = controlsId
+        ? frame?.querySelector<HTMLButtonElement>(`[${controlsAttribute}="${CSS.escape(controlsId)}"]`) : rackTrigger.current;
       if (view === "live") source = frame?.querySelector<HTMLButtonElement>("[data-selected] [data-pad-editor-toggle]");
       if (view === "mix") source = frame?.querySelector<HTMLButtonElement>(`.ws-mix-tools [data-mix-detail="${dock}"]`);
       (source ?? trigger.current)?.focus({ preventScroll: true });
@@ -257,14 +260,14 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
   </>;
   const context = { slots: { mixControls, launcher: launcherHost, editor: editorHost, inspector: inspectorHost, editorCommand: commandHost, dialogs: document.body },
     patternClose, paneActions: patternDock && !compactArrangeEditor ? paneActions : null,
-    laneControllers: (id: string) => {
-      const route = routes.get(id);
+    laneControllers: (id: string, kind: "lane" | "instrument" = "lane") => {
+      const route = routes[kind].get(id);
       if (!route) return null;
-      const pressed = !!controlsIds && controlsLaneId === id;
-      return <button type="button" data-lane-controllers={id} aria-pressed={pressed} aria-controls={dockId}
+      const pressed = !!controlsIds && controlsId === id && controlsKind === kind;
+      return <button type="button" data-lane-controllers={kind === "lane" ? id : undefined} data-instrument-controllers={kind === "instrument" ? id : undefined} aria-pressed={pressed} aria-controls={dockId}
         className="ws-lane-controllers" disabled={!route.enabled}
         title={route.enabled ? copy("openControls") : route.ids.length ? copy("noControls") : copy("noDestination")}
-        onClick={() => { setControlsTarget(pressed ? null : { laneId: id }); setOverviewClipKey(null); change({ drawerOpen: false }); }}>
+        onClick={() => { setControlsTarget(pressed ? null : kind === "instrument" ? { instrumentId: id } : { laneId: id }); setOverviewClipKey(null); change({ drawerOpen: false }); }}>
         {copy("controllers")}
       </button>;
     },
@@ -322,7 +325,7 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
           {editorDock === "editor" && view !== "mix" ? <div className="ws-clip-editor-host" hidden={!!controlsIds} ref={setEditorHost} /> : editorDock && <RetainedScroll key={view + editorDock + detailOwner} hidden={!!controlsIds} className="ws-dock-scroll" owner={detailOwner} field={editorDock + "Scroll"}>
             <div ref={setEditorHost} />
           </RetainedScroll>}
-          {controlsIds && <RetainedScroll key={controlsLaneId ?? "rackControls"} owner={controlsLaneId ? `device:${controlsLaneId}` : "rack"} field="instrumentControlsScroll" className="ws-dock-scroll ws-arrange-instrument-controls">
+          {controlsIds && <RetainedScroll key={controlsId ?? "rackControls"} owner={controlsId ? controlsKind === "instrument" ? `binding:${controlsId}` : `device:${controlsId}` : "rack"} field="instrumentControlsScroll" className="ws-dock-scroll ws-arrange-instrument-controls">
             <InstrumentControls ids={controlsIds} language={language} />
           </RetainedScroll>}
         </section>}

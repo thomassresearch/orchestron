@@ -23,6 +23,15 @@ export function mappedControls(binding: SequencerInstrumentBinding, patches: Pat
     binding.performanceControllerMidiCCs![d.node_id] >= 1 && binding.performanceControllerMidiCCs![d.node_id] <= 50);
 }
 
+export function mappedControlGroups(binding: SequencerInstrumentBinding, patches: PatchListItem[]) {
+  const groups = new Map<number, PerformanceControllerDefinition[]>();
+  for (const control of mappedControls(binding, patches)) {
+    const cc = binding.performanceControllerMidiCCs![control.node_id];
+    groups.set(cc, [...groups.get(cc) ?? [], control]);
+  }
+  return groups;
+}
+
 export function automationCandidates(state: SequencerState, laneId: string, bindings: SequencerInstrumentBinding[], patches: PatchListItem[]) {
   const lane = state.clipArrangement?.lanes.find(l => l.id === laneId);
   if (!lane || lane.source === "controller") return [];

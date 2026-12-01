@@ -56,8 +56,8 @@ async page => {
   check(await cards.count() === 2, "Unused instrument was not removed");
   await cards.first().click({ button: "right" });
   await page.getByRole("menuitem", { name: "Remove instrument" }).click();
-  await rack.getByRole("alert").waitFor();
-  check(await cards.count() === 2, "Used instrument was removed");
+  await page.getByRole("dialog").getByRole("button", {name:"Cancel", exact:true}).click();
+  check(await cards.count() === 2, "Cancel removed the instrument");
   await button("Add Instrument", rack).click();
   await button("Cancel", page.getByRole("dialog")).click();
   // Verify both menu entry points and clear the warning before capturing the overview.
@@ -88,7 +88,6 @@ async page => {
   });
   check(await state(() => window.__workspaceTest.store.getState().sequencer.clipArrangement.lanes[1].definitions[0].name === "Walking bassline"), "Pattern rename did not survive reload");
   if (!await rack.count()) await button("Compact rack").click();
-  await page.locator(".ws-workspace").screenshot({ path: "screenshots/arranger-track-channels.png" });
   await last.locator("button").first().click();
   const length = inspector.getByRole("spinbutton", { name: /Length/ });
   await length.fill("12");
@@ -108,9 +107,10 @@ async page => {
   await button("Save").click();
   check(await state(() => window.__workspaceTest.store.getState().sequencer.clipArrangement.lanes[1].definitions.some(d=>d.name==="Bass turnaround")), "Rename-only local variation was not saved");
   await page.getByRole("button",{name:"Back to overview",exact:true}).click();
-  const destination = page.locator("select[data-track-channel]").last();
-  await destination.selectOption("1");
-  check(await state(() => window.__workspaceTest.store.getState().sequencerInstruments.length === 2), "Choosing an existing instrument duplicated it");
+  const destination = page.locator("select[data-instrument-channel]").last();
+  check(await destination.locator('option[value="1"]').isDisabled(), "The other instrument already owns channel 1");
+  await destination.selectOption("4");
+  check(await state(() => window.__workspaceTest.store.getState().sequencer.tracks[1].midiChannel === 4), "The bass lane did not follow its instrument");
   await destination.selectOption("2");
   await state(() => {
     const s = window.__workspaceTest.store.getState();

@@ -9,9 +9,15 @@ export function useArrangeControlRoutes(active: boolean) {
   const bindings = useAppStore(s => active ? s.sequencerInstruments : null);
   const patches = useAppStore(s => active ? s.patches : null);
   return useMemo(() => {
-    const routes = new Map<string, { name: string; ids: string[]; enabled: boolean }>();
+    type Route = { name: string; ids: string[]; enabled: boolean };
+    const routes = { lane: new Map<string, Route>(), instrument: new Map<string, Route>() };
     if (!sequencer || !bindings || !patches) return routes;
     const library = new Map(patches.map(p => [p.id, p]));
+    for (const binding of bindings) {
+      const patch = library.get(binding.patchId);
+      if (binding.midiChannel > 0) routes.instrument.set(binding.id, { name: patch?.name ?? binding.patchId,
+        ids: [binding.id], enabled: !!patch?.performance_controllers?.some(control => !control.error) });
+    }
     const arpOutputs = new Map(sequencer.arpeggiators.map(a => [a.inputChannel, a.targetChannel]));
     const clipLanes = sequencer.clipArrangement && new Set(sequencer.clipArrangement.lanes.map(lane => lane.id));
     for (const key of Object.values(sourceKeys)) {
@@ -22,7 +28,7 @@ export function useArrangeControlRoutes(active: boolean) {
         const outputs = deviceRackChannels(track, arpOutputs);
         const instruments = bindings.filter(b => owner ? b.id === owner : target ? b.id === target.instrumentId
           : outputs.includes(b.midiChannel) && !library.get(b.patchId)?.always_on);
-        routes.set(track.id, { name: track.name, ids: instruments.map(b => b.id),
+        routes.lane.set(track.id, { name: track.name, ids: instruments.map(b => b.id),
           enabled: instruments.some(b => library.get(b.patchId)?.performance_controllers?.some(control => !control.error)) });
       }
     }

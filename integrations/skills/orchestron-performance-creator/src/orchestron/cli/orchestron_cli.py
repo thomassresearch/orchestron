@@ -4225,7 +4225,7 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
     if config.get("sequencer", {}).get("clipArrangement") is not None:
         from orchestron.clip_arrangement import project_clips, attach_schedules
         projected, schedules, end = project_clips(config)
-        return attach_schedules(build_runtime_config(projected, clip_projection=True), schedules, end)
+        return attach_schedules(build_runtime_config(projected, clip_projection=True), schedules, end, config)
     sequencer = ensure_sequencer(config)
     timing = sequencer.get("timing") or default_timing()
     score_tracks = [score_track_runtime(track) for track in (sequencer["scoreTracks"] if clip_projection else normalize_score_tracks(sequencer["scoreTracks"], timing))]

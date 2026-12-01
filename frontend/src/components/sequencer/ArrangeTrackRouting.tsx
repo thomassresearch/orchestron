@@ -1,5 +1,3 @@
-import { assignInstrumentLane } from "../../store/clipActions";
-import { instrumentLaneCopy } from "../clipArranger/InstrumentLaneMenu";
 import { memo, useState } from "react";
 import { WorkspaceDialog } from "./WorkspaceDialog";
 import { RackAddDialog } from "./RackAddDialog";
@@ -17,14 +15,34 @@ import { SEQUENCER_UI_COPY } from "./sequencerUiCopy";
 
 export function focusTrackChannel(id: string) {
   requestAnimationFrame(() => {
-    const control = document.querySelector<HTMLElement>(`[data-track-channel="${CSS.escape(id)}"]`);
+    const lane = document.querySelector<HTMLElement>(`[data-clip-lane="${CSS.escape(id)}"]`);
+    const owner = lane?.dataset.instrumentId;
+    const control = owner ? document.querySelector<HTMLElement>(`[data-instrument-channel="${CSS.escape(owner)}"]`) :
+      document.querySelector<HTMLElement>(`[data-track-channel="${CSS.escape(id)}"]`);
     control?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     control?.focus();
   });
 }
 
-export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind, language, instrumentId }: {
-  id: string; kind: SourceKind; language: GuiLanguage; instrumentId?: string;
+export function addArrangeInstrument(patchId: string, language: GuiLanguage) {
+  const before = useAppStore.getState();
+  if (before.activeSessionState === "running") return;
+  const freeChannel = before.sequencer.arpeggiators.length ? MIDI_CHANNELS.find(ch =>
+    !before.sequencer.arpeggiators.some(a => a.inputChannel === ch) && !before.sequencerInstruments.some(b => b.midiChannel === ch)
+  ) : undefined;
+  if (before.sequencer.arpeggiators.length && !freeChannel) {
+    useAppStore.setState({ error: sampleCopy(language).noChannel });
+    return;
+  }
+  const addedId = before.addSequencerInstrument(patchId);
+  const added = useAppStore.getState().sequencerInstruments.find(b => b.id === addedId);
+  if (!added) return;
+  if (freeChannel && freeChannel !== added.midiChannel) before.updateSequencerInstrumentChannel(added.id, freeChannel);
+  return useAppStore.getState().sequencerInstruments.find(b => b.id === added.id);
+}
+
+export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind, language }: {
+  id: string; kind: SourceKind; language: GuiLanguage;
 }) {
   const track = useAppStore(s => s.sequencer[sourceKeys[kind]].find(t => t.id === id));
   const patches = useAppStore(s => s.patches);
@@ -46,40 +64,12 @@ export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind,
     if (kind === "arpeggiator") state.updateArpeggiator(id, { targetChannel: value });
   };
   const add = (patchId: string) => {
-    const before = useAppStore.getState();
-    if (before.activeSessionState === "running" || !before.sequencer[sourceKeys[kind]].some(t => t.id === id)) return;
-    const freeChannel = before.sequencer.arpeggiators.length ? MIDI_CHANNELS.find(ch =>
-      !before.sequencer.arpeggiators.some(a => a.inputChannel === ch) && !before.sequencerInstruments.some(b => b.midiChannel === ch)
-    ) : undefined;
-    if (before.sequencer.arpeggiators.length && !freeChannel) {
-      useAppStore.setState({ error: sampleCopy(language).noChannel });
-      return;
-    }
-    const addedId = before.addSequencerInstrument(patchId);
-    const added = useAppStore.getState().sequencerInstruments.find(b => b.id === addedId);
-    if (!added) return;
-    if (freeChannel && freeChannel !== added.midiChannel) before.updateSequencerInstrumentChannel(added.id, freeChannel);
-    const destination = freeChannel ?? added.midiChannel;
-    if (instrumentId !== undefined) assignInstrumentLane(id, added.id);
-    else assign(destination);
+    if (!useAppStore.getState().sequencer[sourceKeys[kind]].some(t => t.id === id)) return;
+    const binding = addArrangeInstrument(patchId, language);
+    if (binding) assign(binding.midiChannel);
   };
   const optionLabel = (ch: number) => midiChannelOptionLabel(ch, bindings, patches, arpeggiators);
   const browser = open === "add" && <RackAddDialog language={language} playableOnly onAdd={add} onClose={() => setOpen(null)} />;
-  if (instrumentId !== undefined) {
-    const owner = bindings.find(b => b.id === instrumentId && b.midiChannel > 0);
-    return <><select className="ws-channel-trigger" style={owner ? {maxWidth: "5rem"} : undefined} data-track-channel={id} aria-label={ui.midiChannel + " · " + track.name}
-      disabled={running} value={owner?.id ?? ""} onChange={e => {
-        if (e.target.value === "__add_instrument__") return setOpen("add");
-        try { assignInstrumentLane(id, e.target.value); }
-        catch (error) { useAppStore.setState({ error: String(error) }); }
-      }}>
-      {!owner && <option value="">{instrumentLaneCopy[language].unassigned}</option>}
-      {bindings.filter(b => b.midiChannel > 0).map(b => <option key={b.id} value={b.id}>
-        {b.id === owner?.id ? channelLabel(b.midiChannel) : optionLabel(b.midiChannel)}
-      </option>)}
-      <option value="__add_instrument__">＋ {ui.addInstrument}…</option>
-    </select>{browser}</>;
-  }
   if ("targetChannels" in track) {
     const automation = track.automationTarget;
     const binding = automation && bindings.find(row => row.id === automation.instrumentId);

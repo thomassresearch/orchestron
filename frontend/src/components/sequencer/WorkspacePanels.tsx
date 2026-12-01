@@ -13,7 +13,7 @@ type Panel = "editor" | "inspector" | "editorCommand" | "dialogs" | "launcher" |
 export const WorkspacePanels = createContext<null | {
   slots: Record<Panel, HTMLElement | null>;
   patternClose: React.MutableRefObject<((finish: () => void) => void) | null>;
-  laneControllers: (id: string) => ReactNode;
+  laneControllers: (id: string, kind?: "lane" | "instrument") => ReactNode;
   getRememberedTarget: () => OccurrenceTarget | undefined;
   editorHidden: boolean;
   singlePane: boolean;

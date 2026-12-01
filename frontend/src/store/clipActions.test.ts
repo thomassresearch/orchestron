@@ -296,9 +296,15 @@ it("keeps a child's complete device, earlier edits and sync references through d
   const replacement = {...binding,id:"new-piano",midiChannel:5};
   expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.some(t=>t.id===id)).toBe(false);
   expect(state().sequencer.clipArrangement!.lanes.find(l=>l.id===id)?.clips).toEqual([clip]);
-  const {assignInstrumentLane} = await import("./clipActions");
+  const {assignInstrumentGroup} = await import("./clipActions");
   useAppStore.setState({sequencerInstruments:[replacement]});
-  assignInstrumentLane(id, replacement.id);
+  await assignInstrumentGroup(binding.id, replacement.id);
+  useAppStore.setState({activeSessionState:"running"});
+  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  useAppStore.setState({activeSessionState:"idle"});
+  clipHistoryStep(false);
+  expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.some(t=>t.id===id)).toBe(false);
+  clipHistoryStep(true);
   expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.find(t=>t.id===id)?.midiChannel).toBe(5);
 });
 
@@ -309,7 +315,7 @@ it("keeps legacy arpeggiator inputs and ambiguous instrument channels as standal
   expect(instrumentRows(lanes,state,[owner,{...owner,id:"two"}])[0].instrument).toBeUndefined();
   const arp = {...state.arpeggiators[0], inputChannel:owner.midiChannel};
   expect(instrumentRows(lanes,{...state,arpeggiators:[arp]},[owner])[0].instrument).toBeUndefined();
-  expect(instrumentRows([],state,[owner])).toEqual([{instrument:owner,lanes:[]}]);
+  expect(instrumentRows([],state,[owner])).toEqual([{ownerId:owner.id,instrument:owner,lanes:[],automation:[]}]);
 });
 
 it("saves an older song's unambiguous parallel lanes with stable ownership on first save", () => {

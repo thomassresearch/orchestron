@@ -209,6 +209,8 @@ def test_instrument_lane_history_and_routing_survive_cli_round_trip():
     song_history.replay(restored, True)
     assert model(restored) == model(config)
     binding["midiChannel"] = 8
+    wire = cli.build_runtime_config(config)
+    assert next(t for t in wire["score_tracks"] if t["track_id"] == "harmony")["instrument_id"] == binding["id"]
     projected, _, _ = project_clips(config)
     assert next(t for t in projected["sequencer"]["scoreTracks"] if t["id"] == "harmony")["midiChannel"] == 8
     config["instruments"] = [{**binding, "id": "other"}]

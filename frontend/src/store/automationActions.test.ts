@@ -1,12 +1,12 @@
 import { beforeEach, expect, it } from "vitest";
 import fixture from "../../../backend/tests/fixtures/sequencers/instrument_automation.json";
 import { useAppStore } from "./useAppStore";
-import { generateAutomation, setAutomationCurveDuration } from "./automationActions";
+import { addInstrumentAutomationCurve, generateAutomation, setAutomationCurveDuration } from "./automationActions";
 import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot, buildPersistedAppStateSnapshot } from "./appStoreModel";
 import { migrateClipArrangement, arrangementTimings } from "../lib/clipArranger/migration";
 import { automationCandidates, AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
 import { runtimeSchedule, clipRuntimeView } from "../lib/clipArranger/runtime";
-import { openClipEditor, saveClipDraft } from "./clipActions";
+import { addInstrumentLane, assignInstrumentGroup, clipHistoryStep, openClipEditor, saveClipDraft } from "./clipActions";
 import { audioTemplate } from "../lib/audioTemplates";
 import { toPatchListItem } from "../lib/patchCatalog";
 import type { PerformanceControllerDefinition } from "../types";
@@ -201,4 +201,52 @@ it("preserves generic controller delivery order when bound mappings change", () 
   seq.clipArrangement!.lanes.push({ id: generic.id, source: "controller", definitions: [], clips: [], cycleTicks: null });
   const next = reconcileAutomation(seq, [{ ...s.sequencerInstruments[0], performanceControllerMidiCCs: { ...fixture.mappings, accent: 24 } }], s.patches);
   expect(next.controllerSequencers.map(t => t.id)).toEqual(seq.controllerSequencers.map(t => t.id));
+});
+
+it("materializes only the requested CC at the chosen beat and preserves prior lane history", () => {
+  const state = () => useAppStore.getState().sequencer;
+  const child = addInstrumentLane("score", "rack");
+  addInstrumentAutomationCurve("rack", 21, 20160);
+  expect(state().controllerSequencers).toHaveLength(1);
+  const id = state().controllerSequencers[0].id;
+  const lane = state().clipArrangement!.lanes.find(l => l.id === id)!;
+  expect(lane.clips[0]).toMatchObject({ start: 20160, length: 4 * 20160 });
+  expect(lane.definitions[0]).toMatchObject({ payload: { keypoints: [{ value: 72 }, { value: 72 }] } });
+  const saved = state();
+  addInstrumentAutomationCurve("rack", 21, 20160);
+  expect(state()).toBe(saved);
+  expect(() => addInstrumentAutomationCurve("rack", 21, 2 * 20160)).toThrow(/overlap/);
+  expect(state()).toBe(saved);
+  const current = useAppStore.getState();
+  const snapshot = buildSequencerConfigSnapshot(current.sequencer, current.sequencerInstruments);
+  const restored = parseSequencerConfigSnapshot(snapshot, current.patches, null);
+  useAppStore.setState({ sequencer: restored.sequencer });
+  clipHistoryStep(false);
+  expect(state().clipArrangement!.lanes.find(l => l.id === id)!.clips).toEqual([]);
+  clipHistoryStep(false);
+  expect(state().scoreTracks.some(t => t.id === child)).toBe(false);
+  clipHistoryStep(true);
+  clipHistoryStep(true);
+  expect(state().clipArrangement).toEqual(saved.clipArrangement);
+});
+
+it("restores an orphan group together and keeps curves for missing controller IDs suspended", async () => {
+  const state = () => useAppStore.getState();
+  const score = addInstrumentLane("score", "rack")!;
+  const { updateScoreTrack } = await import("./scoreActions");
+  state().setSequencerTrackMidiChannel(state().sequencer.tracks[0].id, 7);
+  updateScoreTrack(score, t => ({ ...t, midiChannel: 7 }));
+  expect(state().sequencer.tracks[0].midiChannel).toBe(3);
+  expect(state().sequencer.scoreTracks[0].midiChannel).toBe(3);
+  generate();
+  const original = state().sequencerInstruments[0];
+  state().removeSequencerInstrument(original.id);
+  expect(state().sequencer.controllerSequencers.every(t => t.automationSuspended)).toBe(true);
+  const replacement = { ...original, id: "new", midiChannel: 8, performanceControllerMidiCCs: { cutoff: 25, resonance: 25 } };
+  useAppStore.setState({ sequencerInstruments: [replacement] });
+  await assignInstrumentGroup(original.id, replacement.id);
+  expect(state().sequencer.tracks[0].midiChannel).toBe(8);
+  expect(state().sequencer.scoreTracks[0].midiChannel).toBe(8);
+  expect(state().sequencer.controllerSequencers.map(t => [t.automationTarget?.instrumentId, t.controllerNumber, t.automationSuspended]))
+    .toEqual([["new", 25, false], ["new", 22, true]]);
 });

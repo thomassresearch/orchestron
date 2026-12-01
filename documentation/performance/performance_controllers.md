@@ -31,7 +31,7 @@ To add or wire a control, follow [Defining Performance Controls](../instrument_d
 
 ## Tune a Rack Instrument
 
-In Arrange, click **Controllers** beside a lane’s **Mute** and **Solo**. Its instrument and dedicated inserts appear in the lower panel. Choose **Back to editor** to resume your open clip or pad. For a group of instruments, open **Compact rack**, click an instrument, Shift-click others and choose **Instrument controls**. Both paths show compact knobs, integer steppers and toggles below the Arrange timeline. These controls are 10% smaller than in Mix and Rack. In Live, **Instrument controls** opens the group in Mix.
+In Arrange, click **Controllers** in the instrument header. Its instrument and dedicated inserts appear in the lower panel. Choose **Back to editor** to resume your open clip or pad. For a group of instruments, open **Compact rack**, click an instrument, Shift-click others and choose **Instrument controls**. Both paths show compact knobs, integer steppers and toggles below the Arrange timeline. These controls are 10% smaller than in Mix and Rack. In Live, **Instrument controls** opens the group in Mix.
 
 **Mix → Rack** shows each instance’s controls beside its assignment. Related controls may appear in labeled groups such as Filter or Envelope. The layout adjusts to browser width and zoom without losing unfinished edits. To change group names or wiring, use [Defining Performance Controls](../instrument_design/performance_controls.md).
 
@@ -116,6 +116,6 @@ The [Stereo Widener, Bit Crusher, and Harmonizer](../instrument_design/continuou
 
 ## Automation from instrument clips
 
-The clip arranger’s **Generate automation** action creates one bound lane per distinct assigned CC. It derives routing from this rack instance and retains suspended automation when assignments are switched Off. Curves support song-length durations, ten points and editing directly inside clips. See [Instrument automation clips](instrument_automation.md) for generation and split/merge rules. I-rate behavior remains unchanged: new notes or phrases adopt the automated value.
+Open **Automation** in the instrument header to write curves on a timeline for each distinct assigned CC. **Generate for selected clip** fills all mapped CCs over the selected musical clip. It derives routing from this rack instance and retains suspended automation when assignments are switched Off. Curves support song-length durations, ten points and editing directly inside clips. See [Instrument automation clips](instrument_automation.md) for generation and split/merge rules. I-rate behavior remains unchanged: new notes or phrases adopt the automated value.
 
 **Navigation:** [Up](performance.md) | [Previous](audio_mixer_and_routing.md) | [Next](../configuration/midi_setup_and_inputs.md)

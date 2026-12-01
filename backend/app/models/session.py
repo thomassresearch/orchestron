@@ -509,6 +509,7 @@ def _validate_clip_slots(track):
 
 
 class SessionSequencerTrackConfig(BaseModel):
+    instrument_id: str | None = Field(default=None, min_length=1, max_length=128)
     track_id: str = Field(min_length=1, max_length=256)
     midi_channel: int = Field(default=1, ge=1, le=16)
     timing: SessionSequencerTimingConfig = Field(default_factory=SessionSequencerTimingConfig)

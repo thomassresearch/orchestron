@@ -6,17 +6,17 @@ Open **Perform → Arrange**. The multitrack arranger brings melodic, Score, dru
 
 **New** creates an empty arrangement and one piano keyboard. Choose **+ Add track** below the last lane. The new track has a first clip and pattern, and its channel dropdown has keyboard focus. Choose a channel to use the instruments already on it, or **Add Instrument…** to find a playable sound by category or search. Choosing a sound adds it to the rack and assigns the track to its channel. Double-click the clip when you are ready to edit. Double-click empty track space to add another clip. Use a clip’s **+** to add a new pattern or reuse existing content.
 
-Each lane header shows the assigned rack instrument beside its channel, such as **CH01 ▾**. The MIDI channel and lane buttons stay visible while you scroll the timeline. For a long name or a list of instruments, hover over the name or select the lane and open the **Inspector** to read it in full. An unassigned channel shows **No rack instrument**. Controller lanes list their target channels, with **CH01–16** for all channels. An arpeggiator shows its input and output in order, for example **CH03 → CH07**.
+The instrument header shows its name and MIDI channel once for all its lanes. Stop the engine and choose a free channel from **CH01 ▾** to move the instrument and all its notes and automation together. Hover over a truncated name to read it in full. The header stays in view as you scroll across the song. An unassigned channel shows **No rack instrument**. Controller lanes list their target channels, with **CH01–16** for all channels. An arpeggiator shows its input and output in order, for example **CH03 → CH07**.
 
 ![Track channel dropdowns, named patterns and the Add track control below the lanes](../../screenshots/arranger-track-channels.png)
 
 Each playable rack instrument also has an **Add lane** control. With the engine stopped, use it to add a Melodic, Score or Drummer sequencer. The new timeline is empty, ready for a clip at the first beat. A single lane shares its instrument’s row. Adding a second lane reveals an instrument header with the lanes underneath. Each lane has its own timing, editor, Mute, Solo and audition.
 
-![Studio Piano with overlapping melody and Score clips and an empty third lane](../../screenshots/arranger-parallel-instrument-lanes.png)
+![Studio Piano with a shared channel selector, overlapping melody and Score clips, and two automation curves](../../screenshots/arranger-parallel-instrument-lanes.png)
 
 Clips on different lanes can play at the same time through the same mixer strip. When two lanes hold the same pitch, it stays held until both release it. Drag a clip vertically between compatible lanes to keep its start beat, including between instruments. The receiving instrument plays it. Hold Alt/Option to copy.
 
-With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If the instrument is removed, its lanes show **Unassigned instrument** and stay silent until you choose another instrument.
+With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If the instrument is removed, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.
 
 Click the pencil beside a track title to rename it. Enter a name such as **Bassline** and press **Enter** to save, or **Escape** to cancel. The device uses the same name throughout the performance.
 
@@ -26,9 +26,9 @@ Click a track name to see the patterns and groups inside its clips. A faint cyan
 
 ![A faint cyan band across the expanded track header and timeline](../../screenshots/arranger-expanded-track.png)
 
-Click **Controllers** beside a lane’s **Mute** and **Solo** to adjust its instrument and insert effects in the lower panel. The button is available when at least one destination instrument publishes a usable performance control. An automation lane opens its bound instrument. Choose **Back to editor** to resume your open clip or pad, or **Close** if you opened controls from the timeline. On a very short screen the panel can occupy the working area.
+Click **Controllers** in the instrument header to adjust its rack controls and insert effects in the lower panel. You can open it even before adding a musical lane. Standalone tracks have their own Controllers button when their destination provides controls. Choose **Back to editor** to resume your open clip or pad, or **Close** if you opened controls from the timeline. On a very short screen the panel can occupy the working area.
 
-![Arrange with Controllers selected on a melodic track. The lower panel shows Amount and Time knobs, a Count stepper and an Enabled toggle.](../../screenshots/perform-arrange-instrument-controls.png)
+![The Studio Piano header opens its Tone and Pedal controls below the arrangement.](../../screenshots/perform-arrange-instrument-controls.png)
 
 The top-right **?** opens help specifically for this clip workflow in the selected GUI language (English, German, French or Spanish). It covers clip windows, reusable content, musical and structural drafts, editing scope, transport, sections, transposition and instrument automation. Close it with **Close**, Escape or a click outside the dialog.
 
@@ -143,7 +143,7 @@ Use arranger **Play** to hear the result, **Undo** to reverse the paste or **Sav
 
 ## Temporary lane mute and solo
 
-Use **Mute** to silence a track or **Solo** to hear it on its own. These controls leave the track's clock and place in the song unchanged. Several tracks can be soloed together; an explicit mute still silences its track. Drum rows are controlled together.
+Use **Mute** to silence a track or **Solo** to hear it on its own. These controls leave the track's clock and place in the song unchanged. Soloing a musical lane also plays its instrument’s automation. Sibling notes stay silent unless you solo them too. Several lanes can be soloed together. Muting a curve silences it even when its instrument has a soloed lane. Drum rows are controlled together.
 
 Track Mute/Solo is separate from the mixer, so tracks sharing an instrument can be controlled independently. Existing notes release normally. A muted controller track sends no new values; its target keeps the last value received. Soloing an arpeggiator also keeps its required input tracks active.
 
@@ -151,7 +151,7 @@ These controls are temporary: they are excluded from saved performances and expo
 
 ## Instrument automation
 
-Select an instrument clip and use **Generate automation** to create one bound controller lane per assigned MIDI CC. Edit song-length curves directly inside expanded clips, with at most ten points. MIDI channel and CC follow the rack instrument. See [Instrument automation clips](instrument_automation.md) for generation, duration, split/merge and suspended-target behavior.
+Open **Automation** in the instrument header to see one timeline per mapped MIDI CC. Double-click an empty timeline to add a four-beat curve at that position, or select a musical clip and choose **Generate for selected clip** to cover its window on every mapped CC. Edit song-length curves directly inside expanded clips, with at most ten points. MIDI channel and CC follow the rack instrument. See [Instrument automation clips](instrument_automation.md) for generation, duration, split/merge and suspended-target behavior.
 
 ## Edit a pattern
 

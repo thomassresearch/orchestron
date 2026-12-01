@@ -33,6 +33,22 @@ def test_gate_solos_dependencies_and_atomic_drummer_rows():
     assert gate.allows("arpeggiator", [0x91, 64, 100])
 
 
+def test_solo_keeps_only_the_soloed_instruments_automation():
+    gate = LaneOutputGate()
+    cfg = config()
+    cfg.tracks[0].instrument_id = cfg.tracks[1].instrument_id = "piano"
+    cfg.controller_tracks[0].automation_target = SimpleNamespace(instrument_id="piano")
+    cfg.controller_tracks.append(SimpleNamespace(track_id="other_cc", target_channels=[1],
+                                                automation_target=SimpleNamespace(instrument_id="strings")))
+    gate.configure(cfg)
+    gate.apply(1, controls(lead="solo"))
+    assert gate.allows("lane:cc", [0xb0, 7, 80])
+    assert not gate.allows("lane:other_cc", [0xb0, 7, 80])
+    assert not gate.allows("lane:other", [0x90, 60, 100])
+    gate.apply(2, controls(lead="solo", cc="mute"))
+    assert not gate.allows("lane:cc", [0xb0, 7, 80])
+
+
 def test_pending_attacks_and_unmatched_releases_do_not_cut_shared_channel():
     scheduler = EngineMidiScheduler()
     scheduler.lane_output.configure(config())

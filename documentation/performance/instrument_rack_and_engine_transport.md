@@ -36,11 +36,11 @@ With the instruments stopped, click **＋** (**Add Instrument**) at the right of
 
 ![First Sound selected in the compact rack in Arrange, with the add button at the far right](../../screenshots/first-sound-compact-rack.png)
 
-To remove a rack instance, right-click it or focus it and press **Shift+F10**, then choose **Remove instrument**. If a track uses it, the warning lists the tracks to reassign first.
+To remove a rack instance, right-click it or focus it and press **Shift+F10**, then choose **Remove instrument**. Its musical lanes and automation stay together under **Unassigned instrument**. Use **Assign instrument** there to reconnect the group. If a standalone track still routes to the rack instance, the warning lists the tracks to reassign first.
 
-Choose **Instrument controls** beside the rack entries to open the selection and its insert effects. Arrange shows the controls below the timeline. Live opens them in Mix. To adjust one lane’s sound, click **Controllers** beside its **Mute** and **Solo**. Choose **Back to editor** to return to your open clip or pad.
+Choose **Instrument controls** beside the rack entries to open the selection and its insert effects. Arrange shows the controls below the timeline. Live opens them in Mix. To adjust one instrument’s sound, click **Controllers** in its Arrange header. Choose **Back to editor** to return to your open clip or pad.
 
-![Arrange showing Controllers beside Mute and Solo, the selected clip on the timeline, and its instrument and Stereo Chorus insert in the lower panel](../../screenshots/perform-arrange-instrument-controls.png)
+![The Studio Piano header and selected Score clip above the instrument’s Tone and Pedal controls](../../screenshots/perform-arrange-instrument-controls.png)
 
 From Arrange or Live, **Manage rack** opens **Mix → Rack**, **Routing** opens **Mix → Routing**, and **Samples** opens the selected Sample Player’s map. Inside Mix, use the **Mixer**, **Rack** and **Routing** tabs.
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { arrangementHistoryStep, beginArrangementGesture, cancelArrangementEdits, endArrangementGesture, saveArrangementEdits } from "../../store/arrangementEdits";
 import { useAppStore } from "../../store/useAppStore";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
+import { requiresStoppedEngine } from "../../lib/clipArranger/history";
 import type { LaneChanges } from "../../lib/clipArranger/editImpact";
 import { sourceKeys } from "../../lib/clipArranger/migration";
 import { clipCopy } from "./copy";
@@ -32,7 +33,7 @@ export function ArrangeEditControls({ language, impact, endChanged, changed, err
   }
   const running = useAppStore(s => s.activeSessionState === "running");
   const history = sequencer.clipHistory;
-  const blocked = (forward: boolean) => !!(running && history?.entries[history.cursor - (forward ? 0 : 1)]?.deviceChange);
+  const blocked = (forward: boolean) => running && requiresStoppedEngine(history?.entries[history.cursor - (forward ? 0 : 1)]);
   const undo = session ? !!session.past.length : !!history?.cursor && !blocked(false);
   const redo = session ? !!session.future.length : !!sequencer.clipHistory && sequencer.clipHistory.cursor < sequencer.clipHistory.entries.length && !blocked(true);
   function step(forward: boolean) {
