@@ -260,13 +260,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     const mac = /Mac/.test(navigator.platform);
     const wheel = (event: WheelEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || !target.closest("[data-arranger-ruler], [data-clip-timeline]") ||
-          target.closest("input, select, textarea") || event.defaultPrevented || event.shiftKey || event.altKey || event.metaKey) return;
+      if (event.defaultPrevented || event.shiftKey || event.altKey || event.metaKey) return;
+      if (!event.ctrlKey && target instanceof Element && target.closest("input, select, textarea")) return;
       const mode = event.deltaMode;
       // Browsers send a Ctrl+wheel for trackpad pinches. Leave ordinary Mac swipes and horizontal scrolling native.
       if (!event.ctrlKey && (mac || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY))) return;
-      const offset = event.clientX - node.getBoundingClientRect().left - node.clientLeft - laneHeaderWidth;
-      if (offset < 0 || offset >= timelineWidth) return;
+      const timelineX = event.clientX - node.getBoundingClientRect().left - node.clientLeft - laneHeaderWidth;
+      const offset = Math.max(0, Math.min(timelineWidth, timelineX));
       event.preventDefault();
       if (!event.deltaY) return;
       const unit = mode === WheelEvent.DOM_DELTA_LINE ? 16 : mode === WheelEvent.DOM_DELTA_PAGE ? node.clientHeight : 1;
@@ -982,8 +982,8 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const ownerName = owner ? row.patch?.name ?? owner.patchId : instrumentLaneCopy[language].unassigned;
           const showAutomation = automationVisible(row);
           const header = row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId}
-            className="relative border-t border-t-slate-500 border-b border-b-slate-700 bg-slate-900">
-            <div className="sticky left-0 z-20 border-r border-slate-700 bg-slate-900 px-2 py-1" style={{ width: laneHeaderWidth }}>
+            className="relative border-t border-t-slate-500 border-b border-b-slate-700 bg-[#05080c]">
+            <div className="sticky left-0 z-20 border-r border-slate-700 bg-inherit px-2 py-1" style={{ width: laneHeaderWidth }}>
               <InstrumentTrackHeader ownerId={row.ownerId} owner={owner} name={ownerName}
                 language={language} error={setError} hasAutomation={row.hasMappings || !!row.automation.length} open={showAutomation}
                 toggle={() => setAutomationOpen(previous => ({ ...previous, [row.ownerId!]: !showAutomation }))}

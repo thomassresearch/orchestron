@@ -30,9 +30,9 @@ Click **Controllers** in the instrument header to adjust its rack controls and i
 
 ![The Studio Piano header opens its Tone and Pedal controls below the arrangement.](../../screenshots/perform-arrange-instrument-controls.png)
 
-The top-right **?** opens help specifically for this clip workflow in the selected GUI language (English, German, French or Spanish). It covers clip windows, reusable content, musical and structural drafts, editing scope, transport, sections, transposition and instrument automation. Close it with **Close**, Escape or a click outside the dialog.
+Open **?** at the top right of the arranger for help in your selected language. Start with **Create a track and clip**, or choose a topic such as **Save and undo edits** or **Instrument automation clips**. On a wide screen, the topic list stays beside the instructions. With the list focused, use the Up and Down arrows to switch topics. On a narrow screen, pick a topic from the menu above the text. Older pad arrangements open their own guide. Close help with **Close**, Escape or a click outside the dialog.
 
-![Clip arranger integrated help](../../screenshots/clip-arranger-integrated-help.png)
+![The arranger help with Move and trim clips selected beside the instructions](../../screenshots/clip-arranger-integrated-help.png)
 
 ## Arrange fixed windows
 
@@ -234,9 +234,11 @@ Check **Follow playhead** beside **Zoom** to scroll the tracks during song playb
 
 Uncheck **Follow playhead** to browse another passage while the song plays. Check it again to return to the current position. The arranger remembers your choice when you pause or switch views. It starts unchecked when you create, load or import a performance or reload the page.
 
-Point at a beat on the ruler or in a track. On a Mac trackpad, spread two fingers to zoom in or pinch them together to zoom out. On Windows or Linux, roll the mouse wheel up to zoom in or down to zoom out. The beat stays under the pointer until the view reaches either end. On Mac, sliding two fingers still scrolls the tracks.
+Zoom anywhere in the track window, including instrument headers. On a Mac trackpad, spread two fingers to zoom in or pinch them together to zoom out. On Windows or Linux, roll the mouse wheel up to zoom in or down to zoom out. The beat stays under the pointer until the view reaches either end. Over the fixed name and controls column, zoom keeps the leftmost visible beat in place. On Mac, sliding two fingers still scrolls the tracks.
 
 ![Two views of the arranger with the pointer on the same bar line before and after zooming in](../../screenshots/arranger-pointer-zoom.png)
+
+![Arranger after zooming in over the Studio Piano channel selector](../../screenshots/arranger-instrument-header-zoom.png)
 
 To zoom around the middle of the tracks, use the **Zoom** slider. At close zoom the ruler and track backgrounds show subdivisions, beats, bar lines and stronger accents at bars 1, 5, 9 and 13. Zoom out to see intervals of four, sixteen or sixty-four bars.
 

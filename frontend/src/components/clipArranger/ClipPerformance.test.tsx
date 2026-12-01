@@ -400,8 +400,12 @@ it.each(["MacIntel", "Win32", "Linux x86_64"])("anchors timeline input to the po
     expect(scale()).toBeCloseTo(originalScale);
     expect(beatAt(620)).toBeCloseTo(rightBeat);
 
-    expect(wheel(header, 90)).toBe(true);
-    expect(wheel(ruler, -10)).toBe(true);
+    const firstVisibleBeat = beatAt(0);
+    expect(wheel(header, -90)).toBe(false);
+    expect(scale()).toBeGreaterThan(originalScale);
+    expect(beatAt(0)).toBeCloseTo(firstVisibleBeat);
+    expect(wheel(viewport, -10, { deltaY: 3 })).toBe(false);
+    expect(beatAt(0)).toBeCloseTo(firstVisibleBeat);
     expect(wheel(ruler, 90, { deltaX: 40, deltaY: 1, ctrlKey: false })).toBe(true);
     expect(wheel(ruler, 90, { shiftKey: true })).toBe(true);
     if (mac) expect(wheel(clip, 90, { ctrlKey: false })).toBe(true);

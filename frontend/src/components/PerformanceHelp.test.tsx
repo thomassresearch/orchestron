@@ -40,10 +40,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const cases = [
-  ["english", "Mixer", "Multitrack Arranger", "Arrange clips and reusable content", "Feedback loops"],
-  ["german", "Mischpult", "Mehrspur-Arranger", "Clips und wiederverwendbare Inhalte anordnen", "Rückkopplungsschleifen"],
-  ["french", "Mixeur", "Arrangeur multipiste", "Organiser les clips et les contenus réutilisables", "Boucles audio"],
-  ["spanish", "Mezclador", "Arreglador multipista", "Organizar clips y contenido reutilizable", "Bucles de audio"]
+  ["english", "Mixer", "Multitrack Arranger", "Create a track and clip", "Feedback loops"],
+  ["german", "Mischpult", "Mehrspur-Arranger", "Spur und Clip anlegen", "Rückkopplungsschleifen"],
+  ["french", "Mixeur", "Arrangeur multipiste", "Créer une piste et un clip", "Boucles audio"],
+  ["spanish", "Mezclador", "Arreglador multipista", "Crear una pista y un clip", "Bucles de audio"]
 ] as const;
 
 const workspaceTopics = [
@@ -141,10 +141,31 @@ it.each(cases)("opens clip-specific Arranger help in %s and dismisses it with Es
   const dialog = screen.getByRole("dialog");
   expect(within(dialog).getByRole("heading", { name: title })).toBeTruthy();
   expect(within(dialog).getByRole("heading", { name: intro })).toBeTruthy();
+  const tabs = within(dialog).getAllByRole("tab");
+  const last = tabs[tabs.length - 1];
+  fireEvent.keyDown(tabs[0], { key: "End" });
+  expect(document.activeElement).toBe(last);
+  expect(last.getAttribute("aria-selected")).toBe("true");
+  expect(within(dialog).getByRole("tabpanel", { name: last.textContent! }).querySelector("p")).toBeTruthy();
+  fireEvent.change(within(dialog).getByRole("combobox", { name: ui.topics }), { target: { value: "0" } });
+  expect(within(dialog).getByRole("tabpanel", { name: intro })).toBeTruthy();
   expect(dialog.textContent).not.toContain("Playback source");
   fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(useAppStore.getState().sequencer).toBe(before);
+});
+
+it.each(cases)("keeps every legacy arranger topic reachable in %s", (language) => {
+  render(<HelpDocumentationModal helpDocId="sequencer_multitrack_arranger" guiLanguage={language} onClose={() => {}} />);
+  const dialog = within(screen.getByRole("dialog"));
+  const tabs = dialog.getAllByRole("tab");
+  for (const tab of tabs) {
+    fireEvent.click(tab);
+    const panel = dialog.getByRole("tabpanel", { name: tab.textContent! });
+    expect(panel.querySelector("p")).toBeTruthy();
+  }
+  fireEvent.keyDown(tabs[tabs.length - 1], { key: "ArrowDown" });
+  expect(tabs[0].getAttribute("aria-selected")).toBe("true");
 });
 
 const rackHelpCases = [

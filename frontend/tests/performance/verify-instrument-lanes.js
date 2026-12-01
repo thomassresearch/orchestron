@@ -48,6 +48,20 @@ async (page, capture = true) => {
   const header = page.locator('[data-instrument-header="piano"]');
   const channel = header.locator('[data-instrument-channel]');
   const check = (ok, message) => { if (!ok) throw Error(message); };
+  const beatWidth = () => timeline.evaluate(el => parseFloat(el.style.getPropertyValue("--beat-width")));
+  const beforePinch = await beatWidth();
+  for (const target of [channel, page.locator('[data-instrument-row="piano"]')]) {
+    const box = await target.boundingBox();
+    const clientX = target === channel ? box.x + box.width / 2 : box.x + 400;
+    const pinch = deltaY => page.evaluate(({clientX, clientY, deltaY}) =>
+      !document.elementFromPoint(clientX, clientY).dispatchEvent(new WheelEvent("wheel", {
+        bubbles: true, cancelable: true, ctrlKey: true, clientX, clientY, deltaY
+      })), {clientX, clientY: box.y + box.height / 2, deltaY});
+    check(await pinch(-20) && await beatWidth() > beforePinch, "Pinch over instrument header did not zoom in");
+    if (capture && target === channel) await timeline.screenshot({path:"screenshots/arranger-instrument-header-zoom.png"});
+    check(await pinch(20), "Pinch over instrument header did not zoom out");
+    check(Math.abs(await beatWidth() - beforePinch) < 0.001, "Pinch did not restore the original zoom");
+  }
   check(await page.locator("[data-instrument-channel]").count() === 2, "Expected exactly one channel per instrument");
   check(await page.locator("[data-instrument-controllers]").count() === 2, "Expected exactly one Controllers button per instrument");
   check(!await destination.locator("select,[data-lane-controllers]").count(), "Shared controls repeated on a child lane");
