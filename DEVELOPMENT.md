@@ -3,6 +3,12 @@
 Run these commands from the repository root. The [Makefile](Makefile) defines the
 targets and the [frontend scripts](frontend/package.json) define the browser checks.
 
+For a local frontend build, run `nvm install` from the repository root, then
+`make frontend-install frontend-build`. Frontend Make targets select the installed
+nvm version pinned in [.nvmrc](.nvmrc), including when run by the stop hook.
+If you use another Node version manager, put the pinned version on your PATH. Keep that version
+in sync with the frontend build stage in the [Dockerfile](Dockerfile).
+
 | Change or check | Command |
 | --- | --- |
 | Full local code gate | `make check` runs backend lint, backend tests and frontend checks. |

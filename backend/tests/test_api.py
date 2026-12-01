@@ -10528,10 +10528,17 @@ def test_clip_performance_round_trip_and_atomic_invalid_reference_rejection(tmp_
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source):
+@pytest.mark.parametrize("grouped", [False, True])
+def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source, grouped):
     payload = _performance_csd_export_payload()
     payload["eventSource"] = event_source
     authored = _clip_score_config()
+    model = authored["sequencer"]["clipArrangement"]
+    clips = model["lanes"][0]["clips"]
+    clips.append({**clips[0], "id": "rest-window", "start": 20160, "children": [{"id": "rest-use", "restTicks": 20160}]})
+    if grouped:
+        authored["version"] = 32
+        model.update(version=8, clipGroups=[{"id": "group", "label": "Clip Group", "memberIds": ["clip-window", "rest-window"]}])
     payload["performanceExport"]["performance"]["config"].update(authored)
     runtime = _score_fixture()["runtime"]
     runtime.update(pad_loop_enabled=True, pad_loop_sequence=[], queued_pad=None)
@@ -12438,3 +12445,45 @@ def test_parallel_note_schedules_match_live_attacks_and_releases_in_export(tmp_p
                 exported = Counter((at, int(note), True) for at, _, note, _ in score)
                 exported.update((at + duration, int(note), False) for at, duration, note, _ in score)
             assert exported == live
+
+
+def test_named_clip_groups_round_trip_and_validate_membership(tmp_path):
+    from copy import deepcopy
+    config = _clip_score_config()
+    config["version"] = 32
+    model = config["sequencer"]["clipArrangement"]
+    model["version"] = 8
+    lane = model["lanes"][0]
+    first = lane["clips"][0]
+    for i in range(1, 4):
+        lane["clips"].append({**first, "id": f"clip-{i}", "start": i * first["length"],
+                              "children": [{**first["children"][0], "id": f"use-{i}"}]})
+    model["clipGroups"] = [
+        {"id": "a", "label": "Clip Group", "memberIds": [first["id"], "clip-1"]},
+        {"id": "b", "label": "Clip Group", "memberIds": ["clip-2", "clip-3"]},
+    ]
+    with _client(tmp_path) as client:
+        created = client.post("/api/performances", json={"name": "Grouped", "config": config})
+        assert created.status_code == 201, created.text
+        endpoint = f"/api/performances/{created.json()['id']}"
+        take = client.post("/api/performances/versions", json={
+            "name": "Grouped", "label": "First take", "performance_id": created.json()["id"], "config": config
+        })
+        assert take.status_code == 201, take.text
+        browsed = client.get(f"{endpoint}/versions/{take.json()['id']}/clips")
+        assert browsed.json()["sequencer"]["clipArrangement"] == model
+        state = {"version": 14, "sequencer": config["sequencer"]}
+        assert client.put("/api/app-state", json={"state": state}).status_code == 200
+        assert client.get("/api/app-state").json()["state"] == state
+        payload = {"format": "orchestron.performance", "version": 1, "patch_definitions": [],
+                   "performance": {"name": "Grouped", "description": "", "config": config}}
+        bundle = client.post("/api/bundles/export/performance", json=payload)
+        assert bundle.status_code == 200, bundle.text
+        imported = client.post("/api/bundles/import/expand", content=bundle.content,
+                               headers={"X-File-Name": "groups.orch.json", "Content-Type": "application/json"})
+        assert imported.json()["performance"]["config"] == config
+        for members in ([first["id"]], [first["id"], "missing"], [first["id"], "clip-2"]):
+            bad = deepcopy(config)
+            bad["sequencer"]["clipArrangement"]["clipGroups"][0]["memberIds"] = members
+            assert client.put(endpoint, json={"config": bad}).status_code == 422
+        assert client.get(endpoint).json()["config"] == config

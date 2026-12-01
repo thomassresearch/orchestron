@@ -29,10 +29,10 @@ router = APIRouter(prefix="/performances", tags=["performances"])
 
 @router.get("/capabilities")
 def performance_capabilities() -> dict:
-    return {"protocolVersion": 1, "performanceVersions": list(range(1, 32)),
-            "clipVersions": [1, 2, 3, 4, 5, 6, 7], "validation": "authored-and-routing",
+    return {"protocolVersion": 1, "performanceVersions": list(range(1, 33)),
+            "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8], "validation": "authored-and-routing",
             "conditionalWrites": "expected_updated_at", "preparation": "separate-runtime",
-            "features": ["clips", "transposition", "fixed-repetition-references", "instrument-automation", "sample-player"],
+            "features": ["clips", "transposition", "fixed-repetition-references", "instrument-automation", "sample-player", "named-clip-groups"],
             "runtimeSnapshot": "sequencer/config", "conditionalPreparation": "expected_generation"}
 
 

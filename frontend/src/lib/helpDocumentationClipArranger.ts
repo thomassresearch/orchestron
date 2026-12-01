@@ -54,13 +54,15 @@ Drag a single clip header onto free space on another track of the same sequencer
 
 ### Work with a selection
 
-Drag from empty track space to draw a rectangle across tracks. Drag a selected header to move all selected clips on their tracks, or drag an outer edge to resize them by the same amount. Press Delete or Backspace and confirm to remove the selected clips and leave gaps. Undo reverses the whole gesture. Hold Option (Mac) or Alt (Windows/Linux) before dragging a selected header to copy the selection on its tracks. Right-click the highlighted playhead to insert time at that beat.
+Drag on the arranger background to select clips across tracks. You can start in an instrument header row or below the last track. Hold the pointer near the bottom or top edge to scroll while selecting. Drag a selected header to move all selected clips on their tracks, or drag an outer edge to resize them by the same amount. Press Delete or Backspace and confirm to remove the selected clips and leave gaps. Undo reverses the whole gesture. Hold Option (Mac) or Alt (Windows/Linux) before dragging a selected header to copy the selection on its tracks. Right-click the highlighted playhead to insert time at that beat.
 
 Shift-click another clip header on the same track, then right-click a selected header and choose **Merge clips**. Gaps become rests. For one clip, choose **Split clip…**, drag the scissors or press Left/Right, then choose **Cut** or **Cancel**. Each confirmed edit supports Undo.
 
+Right-click two or more selected windows and choose **Group clips**. Drag the **Clip Group** label to move the group in time. Option/Alt-drag copies it. Drag an individual clip name to move just that member. Use the pencil to rename the group. Right-click its label for **Ungroup clips** or **Copy clips**. Whole-clip pastes preserve complete groups, including between versions.
+
 ## Copy and paste sections
 
-Right-click selected clip headers and choose **Copy clips**, or choose **Browse clips** beside a checkpoint in Project history. To copy a time range, drag across the ruler and right-click the highlight. Choose **Copy section** or **Close time** for all tracks or one track.
+Right-click selected clip headers and choose **Copy clips**, or choose **Browse clips** beside a checkpoint in Project history. Check a name under **Clip groups** to select all its members. To copy a time range, drag across the ruler and right-click the highlight. Choose **Copy section** or **Close time** for all tracks or one track.
 
 Set the playhead at the destination and right-click its line or click its handle to paste. **Paste clips** uses free space. Insert and overwrite affect the whole copied span. Copies on the original track can stay linked. Checkpoint copies share patterns within the pasted material. Use **Destination track** to choose a compatible track, then arranger **Save** to keep the edit.
 
@@ -149,13 +151,15 @@ Ziehe einen einzelnen Clip am Kopf auf eine freie Stelle einer anderen Spur dess
 
 ### Eine Auswahl bearbeiten
 
-Ziehe von einer freien Stelle im Spurbereich ein Rechteck über mehrere Spuren. Ziehe einen ausgewählten Clip-Kopf, um alle ausgewählten Clips auf ihren Spuren zu verschieben. Ziehe einen Außenrand, um alle um denselben Betrag zu verlängern oder zu kürzen. Entf oder Rückschritt löscht die Auswahl nach Bestätigung und lässt Lücken. Rückgängig nimmt den gesamten Schritt zurück. Halte beim Ziehen eines ausgewählten Clip-Kopfs die Wahltaste (Mac) oder Alt (Windows/Linux) gedrückt, um die Auswahl auf ihren Spuren zu kopieren. Klicke mit der rechten Maustaste auf die hervorgehobene Abspiellinie, um dort Zeit einzufügen.
+Ziehe auf dem Hintergrund des Arrangers ein Auswahlrechteck über mehrere Spuren. Du kannst in der Kopfzeile eines Instruments oder unter der letzten Spur beginnen. Halte den Mauszeiger beim Auswählen am unteren oder oberen Rand, um zu scrollen. Ziehe einen ausgewählten Clip-Kopf, um alle ausgewählten Clips auf ihren Spuren zu verschieben. Ziehe einen Außenrand, um alle um denselben Betrag zu verlängern oder zu kürzen. Entf oder Rückschritt löscht die Auswahl nach Bestätigung und lässt Lücken. Rückgängig nimmt den gesamten Schritt zurück. Halte beim Ziehen eines ausgewählten Clip-Kopfs die Wahltaste (Mac) oder Alt (Windows/Linux) gedrückt, um die Auswahl auf ihren Spuren zu kopieren. Klicke mit der rechten Maustaste auf die hervorgehobene Abspiellinie, um dort Zeit einzufügen.
 
 Klicke mit Umschalt auf einen weiteren Clip-Kopf derselben Spur. Wähle per Rechtsklick **Clips zusammenführen**. Lücken werden zu Pausen. Wähle für einen einzelnen Clip **Clip teilen…**, ziehe die Schere oder verwende die Pfeiltasten und wähle **Teilen** oder **Abbrechen**. Jeder bestätigte Schritt lässt sich rückgängig machen.
 
+Klicke mit der rechten Maustaste auf zwei oder mehr ausgewählte Clips und wähle **Clips gruppieren**. Ziehe die Beschriftung **Clip Group**, um die Gruppe zeitlich zu verschieben. Ziehe sie mit gedrückter Wahl-/Alt-Taste, um die Gruppe zu kopieren. Am eigenen Namen lässt sich ein Clip einzeln verschieben. Der Stift benennt die Gruppe um. Ihr Kontextmenü bietet **Clipgruppe auflösen** und **Clips kopieren**. Vollständig kopierte Gruppen bleiben auch beim Einfügen in andere Versionen erhalten.
+
 ## Abschnitte kopieren und einfügen
 
-Wähle per Rechtsklick auf die markierten Clip-Köpfe **Clips kopieren** oder im Versionsverlauf **Clips durchsuchen**. Ziehe einen Bereich auf dem Zeitlineal auf und klicke mit der rechten Maustaste in die Markierung. Wähle **Abschnitt kopieren** oder **Zeit schließen** für alle Spuren oder eine Spur.
+Wähle per Rechtsklick auf die markierten Clip-Köpfe **Clips kopieren** oder im Versionsverlauf **Clips durchsuchen**. Markiere unter **Clip-Gruppen** einen Namen, um alle zugehörigen Clips auszuwählen. Ziehe einen Bereich auf dem Zeitlineal auf und klicke mit der rechten Maustaste in die Markierung. Wähle **Abschnitt kopieren** oder **Zeit schließen** für alle Spuren oder eine Spur.
 
 Setze den Abspielkopf an die Zielposition. Zum Einfügen öffnest du sein Menü per Rechtsklick auf die Linie oder per Klick auf den Griff. **Clips einfügen** nutzt freien Platz. Verschieben und Überschreiben betreffen die gesamte kopierte Zeitspanne. Auf der ursprünglichen Spur können Pattern verknüpft bleiben. Kopien aus einer Version teilen Pattern innerhalb des eingefügten Materials. Wähle bei **Zielspur** eine kompatible Spur und bestätige die Änderung mit **Speichern** im Arranger.
 
@@ -244,13 +248,15 @@ Faites glisser un seul clip par son en-tête vers un espace libre sur une piste 
 
 ### Modifier une sélection
 
-Depuis un espace vide, tracez un rectangle sur plusieurs pistes. Faites glisser un en-tête sélectionné pour déplacer tous les clips sélectionnés sur leurs pistes, ou un bord extérieur pour ajuster leur durée de la même valeur. Suppr ou Retour arrière efface la sélection après confirmation et laisse des silences. Annuler rétablit tous les clips en une fois. Maintenez Option (Mac) ou Alt (Windows/Linux) avant de faire glisser un en-tête sélectionné pour copier la sélection sur ses pistes. Faites un clic droit sur la tête de lecture en surbrillance pour insérer du temps à cet endroit.
+Tracez un rectangle sur le fond de l’arrangeur pour sélectionner des clips sur plusieurs pistes. Vous pouvez commencer dans l’en-tête d’un instrument ou sous la dernière piste. Gardez le pointeur près du bord inférieur ou supérieur pour faire défiler les pistes pendant la sélection. Faites glisser un en-tête sélectionné pour déplacer tous les clips sélectionnés sur leurs pistes, ou un bord extérieur pour ajuster leur durée de la même valeur. Suppr ou Retour arrière efface la sélection après confirmation et laisse des silences. Annuler rétablit tous les clips en une fois. Maintenez Option (Mac) ou Alt (Windows/Linux) avant de faire glisser un en-tête sélectionné pour copier la sélection sur ses pistes. Faites un clic droit sur la tête de lecture en surbrillance pour insérer du temps à cet endroit.
 
 Avec Maj, cliquez sur un autre en-tête de la même piste. Faites un clic droit sur la sélection et choisissez **Fusionner les clips**. Les intervalles deviennent des silences. Pour un clip, choisissez **Scinder le clip…**, déplacez les ciseaux à la souris ou avec les flèches, puis choisissez **Couper** ou **Annuler**. Chaque modification confirmée peut être annulée.
 
+Sélectionnez au moins deux clips, puis choisissez **Grouper les clips** dans leur menu contextuel. Faites glisser le libellé **Clip Group** pour déplacer le groupe dans le temps. Maintenez Option/Alt pour le copier. Faites glisser le nom d’un clip pour déplacer ce seul membre. Le crayon permet de renommer le groupe. Le menu du libellé propose **Dissocier les clips** et **Copier les clips**. Le collage conserve les groupes entièrement copiés, y compris entre versions.
+
 ## Copier et coller des sections
 
-Ouvrez le menu contextuel des en-têtes sélectionnés et choisissez **Copier les clips**, ou utilisez **Parcourir les clips** dans l’historique du projet. Faites glisser le pointeur sur la règle puis faites un clic droit sur la plage sélectionnée. Choisissez **Copier la section** ou **Fermer le temps** pour toutes les pistes ou une seule.
+Ouvrez le menu contextuel des en-têtes sélectionnés et choisissez **Copier les clips**, ou utilisez **Parcourir les clips** dans l’historique du projet. Cochez un nom sous **Groupes de clips** pour sélectionner tous ses clips. Faites glisser le pointeur sur la règle puis faites un clic droit sur la plage sélectionnée. Choisissez **Copier la section** ou **Fermer le temps** pour toutes les pistes ou une seule.
 
 Placez la tête de lecture à destination, puis faites un clic droit sur sa ligne ou cliquez sur sa poignée pour coller. **Coller les clips** utilise l’espace libre. Insérer ou remplacer affecte toute la durée copiée. Les motifs peuvent rester liés sur la piste d’origine. Les clips d’une version partagent leurs motifs entre les copies collées ensemble. Choisissez une **Piste de destination** compatible puis enregistrez dans l’arrangeur.
 
@@ -339,13 +345,15 @@ Arrastra un solo clip por su cabecera a un espacio libre en otra pista del mismo
 
 ### Editar una selección
 
-Arrastra desde un espacio vacío para trazar un rectángulo sobre varias pistas. Arrastra una cabecera seleccionada para mover todos los clips seleccionados en sus pistas, o un borde exterior para ajustar sus duraciones por igual. Supr o Retroceso elimina la selección tras confirmarla y deja huecos. Deshacer revierte toda la operación. Mantén pulsada Opción (Mac) o Alt (Windows/Linux) antes de arrastrar una cabecera seleccionada para copiar la selección en sus pistas. Haz clic derecho en el cursor de reproducción resaltado para insertar tiempo en ese punto.
+Arrastra sobre el fondo del arreglador para seleccionar clips en varias pistas. Puedes empezar en la cabecera de un instrumento o debajo de la última pista. Mantén el puntero junto al borde inferior o superior para desplazarte mientras seleccionas. Arrastra una cabecera seleccionada para mover todos los clips seleccionados en sus pistas, o un borde exterior para ajustar sus duraciones por igual. Supr o Retroceso elimina la selección tras confirmarla y deja huecos. Deshacer revierte toda la operación. Mantén pulsada Opción (Mac) o Alt (Windows/Linux) antes de arrastrar una cabecera seleccionada para copiar la selección en sus pistas. Haz clic derecho en el cursor de reproducción resaltado para insertar tiempo en ese punto.
 
 Con Mayús, haz clic en otra cabecera de la misma pista. Haz clic derecho en la selección y elige **Fusionar clips**. Los huecos se convierten en silencios. Para un clip, elige **Dividir clip…**, mueve las tijeras con el ratón o las flechas y elige **Cortar** o **Cancelar**. Puedes deshacer cada edición confirmada.
 
+Selecciona al menos dos clips y elige **Agrupar clips** en su menú contextual. Arrastra la etiqueta **Clip Group** para mover el grupo en el tiempo. Mantén Opción/Alt al arrastrar para copiarlo. Arrastra el nombre de un clip para mover solo ese miembro. Usa el lápiz para cambiar el nombre del grupo. El menú de la etiqueta ofrece **Desagrupar clips** y **Copiar clips**. Al pegar se conservan los grupos copiados completos, incluso entre versiones.
+
 ## Copiar y pegar secciones
 
-Haz clic derecho en las cabeceras seleccionadas y elige **Copiar clips**, o abre **Explorar clips** en el historial del proyecto. Arrastra sobre la regla y haz clic derecho en el intervalo resaltado. Elige **Copiar sección** o **Cerrar tiempo** para todas las pistas o una sola.
+Haz clic derecho en las cabeceras seleccionadas y elige **Copiar clips**, o abre **Explorar clips** en el historial del proyecto. Marca un nombre en **Grupos de clips** para seleccionar todos sus clips. Arrastra sobre la regla y haz clic derecho en el intervalo resaltado. Elige **Copiar sección** o **Cerrar tiempo** para todas las pistas o una sola.
 
 Sitúa el cursor de reproducción en el destino y haz clic derecho en su línea o pulsa su tirador para pegar. **Pegar clips** usa el espacio libre. Insertar o sobrescribir afecta a todo el intervalo copiado. Los patrones pueden seguir vinculados en la pista original. Los clips de una versión comparten patrones entre las copias pegadas juntas. Elige una **Pista de destino** compatible y guarda el cambio en el arreglador.
 

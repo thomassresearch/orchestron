@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
+from ..clip_arrangement import track_clip_groups
 from ..song_model import (
     KEYS,
     QUARTER,
@@ -46,8 +47,8 @@ def capabilities(args, ctx):
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
                 "version": "0.4.0",
-                "performanceVersions": list(range(1, 32)),
-                "clipVersions": [1, 2, 3, 4, 5, 6, 7],
+                "performanceVersions": list(range(1, 33)),
+                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8],
                 "historyVersion": 2,
                 "quarterTicks": QUARTER,
                 "commands": [
@@ -133,9 +134,14 @@ def dispatch(config, session, operation):
         if op == "lanes.remove":
             remove_lane(config, lane)
             return {"removedId": lane_id, "summary": "Removed source lane; independent automation retained."}
-        key = "clips" if op == "clips.remove" else "definitions"
-        item = find(lane[key], operation["id"])
-        lane[key].remove(item)
+        if op == "clips.remove":
+            finish_groups = track_clip_groups(config)
+            item = find(lane["clips"], operation["id"])
+            lane["clips"].remove(item)
+            finish_groups()
+        else:
+            item = find(lane["definitions"], operation["id"])
+            lane["definitions"].remove(item)
         return {"removedId": item["id"], "summary": "Removed object; timeline and unused definitions retained."}
     if op == "song.put":
         fields(value, {"end", "loop", "loopSelection", "tempo"})

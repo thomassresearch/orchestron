@@ -109,7 +109,7 @@ def prepare_instrument_lanes(config):
         return
 
     def bind(snapshot):
-        snapshot["version"] = 7
+        snapshot["version"] = max(snapshot["version"], 7)
         for lane in snapshot["lanes"]:
             if lane["id"] in inferred:
                 lane.setdefault("instrumentId", inferred[lane["id"]])
@@ -132,7 +132,7 @@ def prepare_instrument_lanes(config):
     if "clipHistory" in sequencer:
         sequencer["clipHistory"] = history
     bind(arrangement)
-    config["version"] = 31
+    config["version"] = max(config["version"], 31)
 
 
 def apply_device_change(sequencer, change, forward):

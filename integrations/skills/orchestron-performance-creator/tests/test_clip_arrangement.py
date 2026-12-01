@@ -152,3 +152,39 @@ def test_joined_bass_variation_exports_its_own_repeat_start():
     assert wire["clips"][1]["loop_transpose_by_iteration"]
     refs = wire["clips"][1]["content"][-1]["transpose_refs"]
     assert any(wire["transpose_plans"][i]["repetitions"] == [{"index": 1, "offset": {"diatonicSteps": 0, "chromaticSemitones": 5}}] for i in refs)
+
+
+def test_clip_groups_survive_normalization_and_do_not_change_runtime_music():
+    from orchestron.cli.song_commands import dispatch
+    from orchestron.clip_arrangement import project_clips
+    from orchestron.song_model import validate
+    from orchestron.song_structure import edit_time
+    root = Path(__file__).resolve().parents[4]
+    config = json.loads((root / "backend/tests/fixtures/sequencers/instrument_automation_performance.json").read_text())
+    model = config["sequencer"]["clipArrangement"]
+    lane = model["lanes"][0]
+    original = lane["clips"][0]
+    duplicate = {**copy.deepcopy(original), "id": "second-window", "start": original["start"] + original["length"]}
+    for i, child in enumerate(duplicate["children"]):
+        child["id"] = f"copied-use-{i}"
+    lane["clips"].append(duplicate)
+    model["end"] = max(model["end"], duplicate["start"] + duplicate["length"])
+    config["version"], model["version"] = 32, 8
+    music = project_clips(config)
+    model["clipGroups"] = [{"id": "both", "label": "Clip Group", "memberIds": [original["id"], duplicate["id"]]}]
+    restored = cli.normalize_performance_config(copy.deepcopy(config), [])
+    validate(restored)
+    assert restored["version"] == 32
+    assert restored["sequencer"]["clipArrangement"] == model
+    assert project_clips(config) == music
+    dispatch(restored, {}, {"op": "clips.remove", "laneId": lane["id"], "id": duplicate["id"]})
+    assert "clipGroups" not in restored["sequencer"]["clipArrangement"]
+    validate(restored)
+    edit_time(config, [lane["id"]], original["start"] + 1, 2, "insert")
+    assert set(model["clipGroups"][0]["memberIds"]) == {clip["id"] for clip in lane["clips"]}
+    assert len(model["clipGroups"][0]["memberIds"]) == 3
+    validate(config)
+    edit_time(config, [lane["id"]], original["start"], original["length"] + 2, "close")
+    assert "clipGroups" not in model
+    assert model["version"] == 2
+    validate(config)

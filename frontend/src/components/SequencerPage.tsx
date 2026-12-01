@@ -2069,7 +2069,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                             : "border-slate-700 bg-slate-900"
                         }`}
                     >
-                      <div className="relative pl-5 pr-12 text-left font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400">
+                      <div className="grid grid-cols-[auto_3ch_auto_1fr] items-center whitespace-nowrap text-left font-mono text-[10px] uppercase tracking-normal text-slate-400">
                         <div
                           draggable
                           onDragStart={(event) => {
@@ -2079,16 +2079,20 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                             event.dataTransfer.setData(SEQUENCER_STEP_DRAG_MIME, payload);
                             event.dataTransfer.setData("text/plain", payload);
                           }}
-                          className="absolute left-0 top-0 inline-flex cursor-grab select-none rounded px-1 py-0.5 text-[8px] text-slate-500 hover:bg-slate-800/80 hover:text-slate-300 active:cursor-grabbing"
+                          className="inline-flex cursor-grab select-none rounded px-1 py-0.5 text-[8px] text-slate-500 hover:bg-slate-800/80 hover:text-slate-300 active:cursor-grabbing"
                           aria-label={`Step ${step + 1}: drag to copy settings`}
                           title="Drag onto another step to copy note/chord/octave/velocity/timing/strum"
                         >
                           ::
                         </div>
+                        <span className="text-center">{step + 1}</span>
+                        <button type="button" className="rounded px-1 text-slate-400 hover:bg-slate-700 hover:text-white"
+                          aria-label={`${melodicStepCopy[guiLanguage].properties} ${step + 1}`} title={melodicStepCopy[guiLanguage].hint}
+                          onClick={event => openProperties(track.id, track.activePad, step, event.currentTarget)}>⋮</button>
                         <button
                           type="button"
                           onClick={() => onSequencerTrackStepHoldChange(track.id, step, !holdActive)}
-                          className="absolute right-0 top-0 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-300 transition hover:bg-slate-800/80"
+                          className="inline-flex justify-self-end items-center gap-1 rounded px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-300 transition hover:bg-slate-800/80"
                           title={ui.hold}
                           aria-label={ui.hold}
                           aria-pressed={holdActive}
@@ -2101,10 +2105,6 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                               }`}
                           />
                         </button>
-                        {step + 1}
-                        <button type="button" className="ml-1 rounded px-1 text-slate-400 hover:bg-slate-700 hover:text-white"
-                          aria-label={`${melodicStepCopy[guiLanguage].properties} ${step + 1}`} title={melodicStepCopy[guiLanguage].hint}
-                          onClick={event => openProperties(track.id, track.activePad, step, event.currentTarget)}>⋮</button>
                       </div>
 
                       <div className="relative mt-1" onContextMenu={event => {

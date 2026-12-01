@@ -1,3 +1,4 @@
+import { changedGroupMembers } from "./clipGroups";
 import { equalContent } from "./comparison";
 import { definitionRelationships } from "./relationships";
 import type { Clip, ClipArrangement, ClipLane, LaneTiming, OccurrenceTarget } from "./model";
@@ -23,6 +24,7 @@ function uses(items: ContentItem[], ids: Set<string>) { return items.some(i => "
 export function arrangementImpact(before: ClipArrangement, after: ClipArrangement, timings: LaneTiming = {}) {
   const lanes = new Map<string, LaneChanges>();
   if (before === after) return lanes;
+  const grouped = changedGroupMembers(before, after);
   for (const [index, lane] of after.lanes.entries()) {
     const previous = before.lanes.find(l => l.id === lane.id);
     if (!previous) continue;
@@ -40,7 +42,7 @@ export function arrangementImpact(before: ClipArrangement, after: ClipArrangemen
       const old = saved.get(clip.id);
       saved.delete(clip.id);
       const definitionChange = uses(clip.children, definitions);
-      if (!old || !equal(clip, old) || definitionChange) clips.set(clip.id, {
+      if (!old || grouped.has(clip.id) || !equal(clip, old) || definitionChange) clips.set(clip.id, {
         kind: !old ? "added" : old.start !== clip.start ? "moved" : "edited", clip, before: old,
         linked: definitionChange && sharedClips.has(clip.id) && !!old && equal(old.children, clip.children)
       });

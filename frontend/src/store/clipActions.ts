@@ -7,6 +7,7 @@ import { defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreM
 import { defaultScoreTrack } from "../lib/scoreSequencer";
 import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
 import { contentFingerprint } from "../lib/clipArranger/comparison";
+import { reconcileClipGroups } from "../lib/clipArranger/clipGroups";
 import { workingArrangement } from "../lib/clipArranger/editSession";
 import { stageArrangement, withTrackSetup } from "./arrangementEdits";
 import { definitionRelationships, effectiveScope, uniqueVariationName, type EditScope } from "../lib/clipArranger/relationships";
@@ -228,7 +229,7 @@ function createClipLane(source: import("../lib/clipArranger/model").SourceKind, 
     const base = owner ? bindInstrumentLanes(current.sequencer, current.sequencerInstruments, new Set([owner.id])) : current.sequencer;
     const model = base.clipArrangement!;
     if (owner) lane.instrumentId = owner.id;
-    const next = { ...model, version: owner ? 7 as const : model.version, revision: model.revision + 1,
+    const next = { ...model, version: owner && model.version < 7 ? 7 as const : model.version, revision: model.revision + 1,
       end: Math.max(model.end, lane.clips[0].length), lanes: [...model.lanes, lane] };
     const device = isolated[key][0];
     const devices = base[key].map(t => t.id === track.id ? device : t);
@@ -263,7 +264,7 @@ export function addInstrumentLane(source: NoteSource, instrumentId: string) {
     const first = { id: crypto.randomUUID(), name: "#1", kind: "pattern", revision: 0, source,
       payload: structuredClone(device.pads[0]) } as import("../lib/clipArranger/model").PatternDefinition;
     const lane = { id: device.id, source, instrumentId, cycleTicks: null, definitions: [first], clips: [] };
-    const next: ClipArrangement = { ...model, version: 7, revision: model.revision + 1, lanes: [...model.lanes, lane] };
+    const next: ClipArrangement = { ...model, version: model.version < 7 ? 7 : model.version, revision: model.revision + 1, lanes: [...model.lanes, lane] };
     validateArrangement(next, arrangementTimings(sequencer));
     useAppStore.setState({ sequencer: { ...sequencer, clipArrangement: next, clipHistory: recordClipEdit(
       sequencer.clipHistory ?? emptyClipHistory(), model, next, "Add instrument lane", arrangementTimings(sequencer), change) },
@@ -286,11 +287,12 @@ function removeClipSource(laneId: string) {
   const key = sourceKeys[lane.source];
   const sequencer = { ...state.sequencer, [key]: state.sequencer[key].filter(t => t.id !== laneId),
     clipArrangement: { ...model, revision: model.revision + 1, lanes: model.lanes.filter(l => l.id !== laneId) }, clipHistory: emptyClipHistory() };
+  reconcileClipGroups(model, sequencer.clipArrangement, undefined, arrangementTimings(sequencer));
   sequencer.tracks = sequencer.tracks.map(track => track.syncToTrackId === laneId ? { ...track, syncToTrackId: null } : track);
   if (child && isNoteSource(lane.source)) {
     const devices = state.sequencer[sourceKeys[lane.source]], index = devices.findIndex(t => t.id === laneId);
     if (index < 0) throw Error("Missing lane device.");
-    sequencer.clipArrangement.version = 7;
+    if (sequencer.clipArrangement.version < 7) sequencer.clipArrangement.version = 7;
     sequencer.clipHistory = recordClipEdit(base.clipHistory ?? emptyClipHistory(), model, sequencer.clipArrangement,
       "Remove instrument lane", arrangementTimings(state.sequencer), { action: "delete", source: lane.source,
         device: devices[index], index, syncIds: state.sequencer.tracks.filter(t => t.syncToTrackId === laneId).map(t => t.id) });

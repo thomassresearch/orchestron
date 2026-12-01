@@ -16,8 +16,20 @@ MIDI_STATS_SRC := tools/midi_stats.c
 
 .PHONY: frontend-install frontend-build frontend-test frontend-check backend-test backend-check check benchmark-runtime benchmark-playback benchmark-render-loop build test run run-debug midi-pulse-build midi-pulse midi-stats-build midi-stats
 
+FRONTEND_TARGETS := frontend-install frontend-build frontend-test frontend-check
+NODE_VERSION := $(shell cat .nvmrc)
+NVM_NODE_BIN := $(or $(NVM_DIR),$(HOME)/.nvm)/versions/node/v$(NODE_VERSION)/bin
+
+# Noninteractive callers such as the stop hook do not run nvm use.
+$(FRONTEND_TARGETS) check-node: export PATH := $(NVM_NODE_BIN):$(PATH)
+$(FRONTEND_TARGETS): check-node
+
+.PHONY: check-node
+check-node:
+	@test "$$(node -v)" = "v$(NODE_VERSION)" || { echo "Use Node $(NODE_VERSION) for this project (nvm install && nvm use)." >&2; exit 1; }
+
 frontend-install:
-	cd frontend && npm install
+	cd frontend && npm ci
 
 frontend-build:
 	cd frontend && npm run build

@@ -1,3 +1,4 @@
+import { changedGroupMembers, reconcileClipGroups } from "../lib/clipArranger/clipGroups";
 import { replayArrangement } from "../lib/clipArranger/history";
 import { contentFingerprint, equalContent } from "../lib/clipArranger/comparison";
 import { hasStructureEdits, currentStructureDraft } from "../lib/clipArranger/structure";
@@ -308,8 +309,10 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
     return result;
   }
   const frames = [current, ...session.past, ...session.future];
+  const groupEdits = frames.map(f => changedGroupMembers(basis, f.model));
   for (const id of affected) {
-    if (frames.some(f => f.model.lanes.findIndex(l => l.id === id) !== basis.lanes.findIndex(l => l.id === id) ||
+    const lane = basis.lanes.find(l => l.id === id);
+    if (groupEdits.some(ids => lane?.clips.some(c => ids.has(c.id))) || frames.some(f => f.model.lanes.findIndex(l => l.id === id) !== basis.lanes.findIndex(l => l.id === id) ||
       hasStructureEdits(f.structure) && f.structure.laneId === id ||
       Object.values(f.drafts).some(d => d.target.laneId === id && hasChangedClipDrafts(f.model, { d })) ||
       !equalContent(f.model.lanes.find(l => l.id === id), basis.lanes.find(l => l.id === id)))) {
@@ -331,8 +334,10 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
       const preceding = next.lanes[i - 1];
       lanes.splice(preceding ? lanes.findIndex(l => l.id === preceding.id) + 1 : 0, 0, lane);
     }
-    return { ...model, version: Math.max(next.version, model.version) as ClipArrangement["version"],
+    const rebased = { ...model, version: Math.max(next.version, model.version) as ClipArrangement["version"],
       revision: model.revision + 1, end: Math.max(model.end, ...lanes.flatMap(l => l.clips.map(c => c.start + c.length))), lanes };
+    reconcileClipGroups(model, rebased);
+    return rebased;
   }
   const surviving = new Set(next.lanes.map(l => l.id));
   function rebaseFrame(f: EditFrame): EditFrame {

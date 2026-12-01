@@ -271,13 +271,13 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   const f={laneId:lane.id,clipId:clip.id,pass,parent:[] as string[]};
   const current=lane.id===d.focus.laneId&&clip.id===d.focus.clipId&&pass===d.focus.pass?target(d.focus):beginStructure(model,lane.id,clip.id,pass);
   const layout=structureDropLayout(model,current,timings);
-  const insertion=structureInsertionAt(layout,tick,laneElement!.dataset.expanded==='true'?y-laneElement!.getBoundingClientRect().top-STRUCTURE_TREE_TOP:0);
+  const insertion=structureInsertionAt(layout,tick,laneElement!.dataset.expanded==='true'?y-timeline.getBoundingClientRect().top-STRUCTURE_TREE_TOP:0);
   if(!insertion)return null;
   let origin=layout.origin,items=current.roots;
   for(const id of insertion.path){const index=items.findIndex(n=>n.id===id);origin+=items.slice(0,index).reduce((sum,n)=>sum+nodeTicks(n,timings[lane.id]),0);items=items[index].children!;}
   insertion.ticks=Math.max(0,Math.round((tick-origin)/20160*4)*20160/4);
   f.parent=insertion.path;
-  return {focus:f,target:insertion,screenX:timeline.getBoundingClientRect().left+(origin+insertion.ticks)*unit,screenY:laneElement!.getBoundingClientRect().top+STRUCTURE_TREE_TOP};
+  return {focus:f,target:insertion,screenX:timeline.getBoundingClientRect().left+(origin+insertion.ticks)*unit,screenY:timeline.getBoundingClientRect().top+STRUCTURE_TREE_TOP};
  };
  const dropCommand=(d:NonNullable<typeof drag.current>,candidate:{focus:StructureFocus;target:ContainerTarget}):StructureCommand=>{
    const currentModel=workingArrangement(useAppStore.getState().sequencer)!;

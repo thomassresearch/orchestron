@@ -1,3 +1,4 @@
+import { reconcileClipGroups } from "./clipGroups";
 import type { SequencerInstrumentBinding, SequencerState, SequencerTrackState, ScoreTrackState, DrummerSequencerTrackState } from "../../types";
 import { sourceKeys } from "./migration";
 import type { ClipLane, SourceKind } from "./model";
@@ -85,7 +86,9 @@ export function instrumentPlaybackState<T extends SequencerState>(state: T, bind
     ? { ...t, syncToTrackId: null } : t);
   const model = state.clipArrangement!;
   const lanes = model.lanes.filter(l => !routes.has(l.id) || routes.get(l.id));
-  return { ...state, clipArrangement: lanes.length === model.lanes.length ? model : { ...model, lanes }, tracks, scoreTracks: route(state.scoreTracks), drummerTracks: route(state.drummerTracks) };
+  const audible = lanes.length === model.lanes.length ? model : { ...model, lanes };
+  if (audible !== model) reconcileClipGroups(model, audible);
+  return { ...state, clipArrangement: audible, tracks, scoreTracks: route(state.scoreTracks), drummerTracks: route(state.drummerTracks) };
 }
 
 export function applyLaneDevice(state: SequencerState, change: LaneDeviceChange, forward: boolean): SequencerState {

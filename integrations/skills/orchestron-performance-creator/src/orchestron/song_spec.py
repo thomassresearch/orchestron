@@ -1,6 +1,7 @@
 """Strict, retry-safe declarative song schema, distinct from composition score v1/v2."""
 
 from copy import deepcopy
+from .clip_arrangement import track_clip_groups
 from .song_model import fields, fail, fingerprint, identity, integer, lane_for, model, remove_lane, ticks
 from .song_authoring import put_lane, put_definition, put_clip
 
@@ -90,7 +91,9 @@ def apply_song(config, session, spec, *, mode="update", scope=None):
             removed.extend(d["id"] for d in lane["definitions"] if d["id"] not in ids)
             removed.extend(c["id"] for c in lane["clips"] if c["id"] not in clip_ids)
             lane["definitions"] = [d for d in lane["definitions"] if d["id"] in ids]
+            finish_groups = track_clip_groups(config)
             lane["clips"] = [c for c in lane["clips"] if c["id"] in clip_ids]
+            finish_groups()
     if mode == "replace":
         # Omission is destructive only inside an explicitly supplied scope.
         for lane_id in scope:

@@ -14,7 +14,7 @@ export function bindInstrumentLanes(state: SequencerState, bindings: SequencerIn
   }
   if (!inferred.size) return state;
   const bind = (snapshot: ClipArrangement): ClipArrangement => ({
-    ...snapshot, version: 7, lanes: snapshot.lanes.map(lane => !lane.instrumentId && inferred.has(lane.id)
+    ...snapshot, version: snapshot.version < 7 ? 7 : snapshot.version, lanes: snapshot.lanes.map(lane => !lane.instrumentId && inferred.has(lane.id)
       ? { ...lane, instrumentId: inferred.get(lane.id) } : lane)
   });
   return { ...state, clipArrangement: bind(model), clipHistory: mapClipHistory(state.clipHistory, model, bind) };

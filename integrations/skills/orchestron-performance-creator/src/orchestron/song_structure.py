@@ -7,6 +7,7 @@ linked; only changed occurrence paths are copied for a local save.
 from copy import deepcopy
 from fractions import Fraction
 
+from .clip_arrangement import track_clip_groups
 from .song_model import (
     RANK,
     beat_ticks,
@@ -131,6 +132,8 @@ def edit(config, spec):
         spec, {"laneId", "clipId", "pass", "revision", "scope", "command"}, {"laneId", "clipId", "command"}, "structure"
     )
     m = model(config)
+    finish_groups = track_clip_groups(config)
+    origins = {}
     if "revision" in spec and spec["revision"] != m["revision"]:
         fail("Structure selector is stale. Inspect again.", "revision", "conflict")
     lane = lane_for(config, spec["laneId"])
@@ -466,6 +469,7 @@ def edit(config, spec):
     roots = clean(roots)
     if not roots:
         lane["clips"] = [c for c in lane["clips"] if c["id"] != original["id"]]
+        finish_groups()
         return {"removedClipId": original["id"], "summary": "Removed empty clip; song time retained."}
     # Materialize only changed definitions. New occurrence IDs do not copy unchanged payloads.
     changed, mappings, created, path_rules = {}, {}, [], {}
@@ -674,6 +678,7 @@ def edit(config, spec):
             parts.append(right)
         index = lane["clips"].index(clip)
         lane["clips"][index : index + 1] = parts
+        origins.update({part["id"]: original["id"] for part in parts})
     else:
         for candidate in lane["clips"]:
             old = find(original_lane["clips"], candidate["id"])
@@ -699,6 +704,7 @@ def edit(config, spec):
                     )
                 else:
                     candidate["length"] = max(old["length"], new_duration - old["offset"])
+    finish_groups(origins)
     if kind == "duplicate" or timed and m["version"] >= 3:
         upgrade(config, 4)
     m["end"] = max(m["end"], *[c["start"] + c["length"] for c in lane["clips"]])
@@ -716,6 +722,8 @@ def edit(config, spec):
 
 def edit_time(config, lane_ids, start, length, operation):
     m = model(config)
+    finish_groups = track_clip_groups(config)
+    origins = {}
     integer(start)
     integer(length, 1)
     for lane_id in lane_ids:
@@ -738,8 +746,10 @@ def edit_time(config, lane_ids, start, length, operation):
                     right = fresh_clip(c) if c["start"] < start else deepcopy(c)
                     left = max(c["start"], cut_end)
                     right.update(start=left + delta, offset=c["offset"] + left - c["start"], length=end - left)
+                    origins[right["id"]] = c["id"]
                     clips.append(right)
         lane["clips"] = clips
+    finish_groups(origins)
     extent = max([1, *[c["start"] + c["length"] for lane_item in m["lanes"] for c in lane_item["clips"]]])
     m["end"] = max(
         extent, m["end"] + length if operation == "insert" else m["end"] - min(length, max(0, m["end"] - start))
@@ -767,17 +777,23 @@ def command(config, op, spec):
         repeats = (m["end"] + cycle - 1) // cycle
         if repeats * len(lane["clips"]) > 2048:
             fail("Cycle conversion exceeds 2048 clips. Shorten the song first.", code="limit")
-        lane["clips"] = [
-            {
-                **fresh_clip(c),
+        finish_groups = track_clip_groups(config)
+        origins = {}
+        def materialize(c, p):
+            result = fresh_clip(c)
+            origins[result["id"]] = c["id"]
+            return {
+                **result,
                 "start": c["start"] + p * cycle,
                 "length": min(c["length"], m["end"] - c["start"] - p * cycle),
             }
+        lane["clips"] = [materialize(c, p)
             for p in range(repeats)
             for c in lane["clips"]
             if c["start"] + p * cycle < m["end"]
         ]
         lane["cycleTicks"] = None
+        finish_groups(origins)
         return {"laneId": lane["id"], "clips": len(lane["clips"])}
     if op in ("sections.insert-time", "sections.close-time"):
         fields(spec, {"lanes", "start", "length"}, {"lanes", "start", "length"})
@@ -803,6 +819,8 @@ def command(config, op, spec):
             copied[lane_id] = [s for c in lane["clips"] if (s := slice_clip(c, start, start + length))]
         if spec["mode"] == "insert":
             edit_time(config, spec["lanes"], at, length, "insert")
+        finish_groups = track_clip_groups(config)
+        origins = {}
         for lane_id, copies in copied.items():
             lane = lane_for(config, lane_id)
             if spec["mode"] == "overwrite":
@@ -811,12 +829,15 @@ def command(config, op, spec):
                     if c["start"] + c["length"] <= at or c["start"] >= at + length:
                         retained.append(c)
                     else:
-                        retained.extend(
-                            s for a, b in [(0, at), (at + length, model(config)["end"])] if (s := slice_clip(c, a, b))
-                        )
+                        for a, b in [(0, at), (at + length, model(config)["end"])]:
+                            piece = slice_clip(c, a, b)
+                            if piece:
+                                origins[piece["id"]] = c["id"]
+                                retained.append(piece)
                 lane["clips"] = retained
             lane["clips"].extend({**c, "start": c["start"] - start + at} for c in copies)
             lane["clips"].sort(key=lambda c: c["start"])
+        finish_groups(origins)
         model(config)["end"] = max(model(config)["end"], at + length)
         return {
             "summary": f"Pasted section with {spec['mode']} semantics.",

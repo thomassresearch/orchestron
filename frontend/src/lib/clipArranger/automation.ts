@@ -1,3 +1,4 @@
+import { reconcileClipGroups } from "./clipGroups";
 import type { AutomationTarget, ControllerSequencerState, PatchListItem, PerformanceControllerDefinition, SequencerInstrumentBinding, SequencerState } from "../../types";
 import { CLIP_LIMITS, ClipError, type ClipLane } from "./model";
 import { arrangementTimings, sourceKeys } from "./migration";
@@ -149,6 +150,7 @@ export function reconcileAutomation(state: SequencerState, bindings: SequencerIn
   const sameLanes = JSON.stringify(lanes) === JSON.stringify(model.lanes);
   if (JSON.stringify(tracks) === JSON.stringify(state.controllerSequencers) && sameLanes) return state;
   const next = { ...state, controllerSequencers: tracks, clipArrangement: sameLanes ? model : { ...model, revision: model.revision + 1, lanes }, clipHistory: sameLanes ? state.clipHistory : undefined };
+  if (!sameLanes) reconcileClipGroups(model, next.clipArrangement, undefined, arrangementTimings(next));
   validateArrangement(next.clipArrangement, arrangementTimings(next));
   return next;
 }

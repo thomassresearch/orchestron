@@ -83,6 +83,10 @@ Assemble patterns, groups, supergroups and rests directly inside clips. See [Pat
 
 ## Step Editor (Per-Step Note Programming)
 
+The drag handle, step number, properties menu (⋮) and **HOLD** share one row. The note, chord, octave and velocity fields line up across the pattern.
+
+![Melodic steps 98 through 101 with aligned headers and note fields](../../screenshots/melodic-step-headers.png)
+
 Each step cell supports:
 
 - Rest or note selection

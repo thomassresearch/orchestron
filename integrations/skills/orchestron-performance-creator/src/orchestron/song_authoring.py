@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+from .clip_arrangement import track_clip_groups
 from .song_model import (
     KEYS,
     QUARTER,
@@ -445,10 +446,12 @@ def put_clip(config, lane_id, spec, meter=None):
     result.setdefault("length", duration)
     if "repeatIndexBase" in result or "transposePlacements" in result:
         upgrade(config, 6 if any(isinstance(p, dict) and "loopPlan" in p for p in result.get("transposePlacements", [])) else 3)
+    finish_groups = track_clip_groups(config)
     if previous:
         lane["clips"][lane["clips"].index(previous)] = result
     else:
         lane["clips"].append(result)
+    finish_groups()
     model(config)["end"] = max(model(config)["end"], result["start"] + result["length"])
     return {
         "laneId": lane_id,
@@ -498,7 +501,9 @@ def isolate_pass(config, lane, clip, source_pass):
         last.update(start=end, length=clip["start"] + clip["length"] - end, offset=clip["offset"] + end - clip["start"])
         parts.append(last)
     index = lane["clips"].index(clip)
+    finish_groups = track_clip_groups(config)
     lane["clips"][index : index + 1] = parts
+    finish_groups({part["id"]: clip["id"] for part in parts})
     return selected
 
 

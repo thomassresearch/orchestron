@@ -465,3 +465,16 @@ def test_moving_shared_instrument_clip_during_playback_preserves_sibling_sustain
         engine._seek_absolute_subunit_locked(Q + Q//2)
     advance(engine, output, 22700)
     assert [(m[0], m[1]) for _, m in notes(output) if m[1] == 48] == [(144, 48), (128, 48)]
+
+
+def test_named_group_counts_a_joined_window_once():
+    from backend.app.models.clip_validation import validate_clip_groups
+    clips = [{"id": str(i), "start": i, "length": 1, "windowGroupId": "joined" if i < 2 else "other"}
+             for i in range(3)]
+    members = ["0", "2"]
+    model = {"version": 8, "lanes": [{"clips": clips}],
+             "clipGroups": [{"id": "first", "label": "Clip Group", "memberIds": members}]}
+    validate_clip_groups(model, lambda _: None)
+    members[1] = "1"
+    with pytest.raises(ValueError, match="distinct"):
+        validate_clip_groups(model, lambda _: None)

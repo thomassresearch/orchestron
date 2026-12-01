@@ -34,6 +34,111 @@ def instrument_lane_channel(lane, version, instruments):
     return next((b["midiChannel"] for b in instruments if b.get("id") == owner), 0)
 
 
+def has_clip_group_history(document):
+    history = document.get("sequencer", {}).get("clipHistory")
+    entries = history.get("entries") if isinstance(history, dict) else None
+    return isinstance(entries, list) and any(
+        isinstance(change, dict) and isinstance(change.get("path"), list) and change["path"][:1] == ["clipGroups"]
+        for entry in entries if isinstance(entry, dict) and isinstance(entry.get("changes"), list)
+        for change in entry["changes"]
+    )
+
+
+def window_parts(model):
+    """Yield (visible window ID, source part ID) pairs for every lane."""
+    for lane in model["lanes"]:
+        end, join = None, None
+        for clip in sorted(lane["clips"], key=lambda c: c["start"]):
+            if not join or join != clip.get("windowGroupId") or end != clip["start"]:
+                window = clip["id"]
+            yield window, clip["id"]
+            end, join = clip["start"] + clip["length"], clip.get("windowGroupId")
+
+
+def _version_without_groups(sequencer):
+    version = 1
+    automation = {track["id"] for track in sequencer.get("controllerSequencers", []) if track.get("automationTarget")}
+    for lane in sequencer["clipArrangement"]["lanes"]:
+        if "instrumentId" in lane:
+            return 7
+        if "transposeProfiles" in lane:
+            version = max(version, 3)
+        if lane["id"] in automation:
+            version = max(version, 2)
+        for item in [*lane["definitions"], *lane["clips"]]:
+            if any("loopPlan" in p for p in item.get("transposePlacements", [])):
+                version = 6
+            elif "windowGroupId" in item or "continuityId" in item:
+                version = max(version, 5)
+            elif "transposePlacements" in item or "repeatIndexBase" in item:
+                version = max(version, 3)
+            for child in item.get("children", []):
+                if "mode" in child:
+                    version = 6
+                elif "repeatIndex" in child:
+                    version = max(version, 4)
+                elif "transpose" in child:
+                    version = max(version, 3)
+    return version
+
+
+def track_clip_groups(config):
+    """Capture current membership. Supply new-part to original-part IDs after an edit."""
+    sequencer = config["sequencer"]
+    model = sequencer["clipArrangement"]
+    if not model.get("clipGroups"):
+        return lambda origins=None: None
+    groups = model["clipGroups"]
+    owners = {member: group["id"] for group in groups for member in group["memberIds"]}
+    part_owners = {part: owners.get(window) for window, part in window_parts(model)}
+
+    def finish(origins=None):
+        origins = origins or {}
+        members = {group["id"]: {} for group in groups}
+        window_owners = {}
+        for window, part in window_parts(model):
+            source = origins.get(part, part)
+            if source not in part_owners:
+                continue
+            owner = part_owners[source]
+            if window in window_owners and window_owners[window] != owner:
+                raise ValueError("Ungroup the clips before merging across a clip group boundary.")
+            window_owners[window] = owner
+            if owner:
+                members[owner][window] = None
+        model["clipGroups"] = [
+            group if set(group["memberIds"]) == members[group["id"]].keys()
+            else {**group, "memberIds": list(members[group["id"]])}
+            for group in groups if len(members[group["id"]]) >= 2
+        ]
+        if not model["clipGroups"]:
+            del model["clipGroups"]
+            model["version"] = _version_without_groups(sequencer)
+
+    return finish
+
+
+def validate_clip_groups(model, identity):
+    if "clipGroups" not in model:
+        return
+    groups = model["clipGroups"]
+    if model["version"] < 8 or not isinstance(groups, list):
+        raise ValueError("Invalid clip groups.")
+    available = {window for window, _ in window_parts(model)}
+    for group in groups:
+        if not isinstance(group, dict):
+            raise ValueError("Invalid clip group.")
+        identity(group.get("id"))
+        label, members = group.get("label"), group.get("memberIds")
+        if (not isinstance(label, str) or not label.strip() or len(label) > 128
+                or not isinstance(members, list) or len(members) < 2):
+            raise ValueError("A clip group needs a label and at least two windows.")
+        for member in members:
+            if not isinstance(member, str) or member not in available:
+                raise ValueError("Clip group members must identify distinct, ungrouped windows.")
+            available.remove(member)
+
+
 def has_lane_history(config):
     history = config.get("sequencer", {}).get("clipHistory")
     entries = history.get("entries") if isinstance(history, dict) else None
@@ -44,21 +149,23 @@ def project_clips(config):
     result = deepcopy(config)
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
-    if config.get("version") not in (23, 24, 25, 26, 27, 28, 29, 30, 31) or model.get("version") not in (1, 2, 3, 4, 5, 6, 7):
+    if config.get("version") not in (23, 24, 25, 26, 27, 28, 29, 30, 31, 32) or model.get("version") not in (1, 2, 3, 4, 5, 6, 7, 8):
         raise ValueError("Unsupported clip arrangement version.")
-    if model["version"] == 7 and config["version"] != 31:
+    if (model["version"] == 8 or has_clip_group_history(config)) and config["version"] < 32:
+        raise ValueError("Clip groups require performance v32.")
+    if model["version"] == 7 and config["version"] < 31:
         raise ValueError("Instrument lanes require performance v31.")
     if model["version"] == 6 and config["version"] < 30:
         raise ValueError("Occurrence playback modes require performance v30.")
-    if model["version"] == 5 and config["version"] not in (28, 29, 30, 31):
+    if model["version"] == 5 and config["version"] not in (28, 29, 30, 31, 32):
         raise ValueError("Clip joins and cuts require performance v28.")
-    if model["version"] == 4 and config["version"] not in (26, 27, 28, 29, 30, 31):
+    if model["version"] == 4 and config["version"] not in (26, 27, 28, 29, 30, 31, 32):
         raise ValueError("Content repetition indices require performance v26.")
-    if model["version"] >= 2 and config["version"] not in (24, 25, 26, 27, 28, 29, 30, 31):
+    if model["version"] >= 2 and config["version"] not in (24, 25, 26, 27, 28, 29, 30, 31, 32):
         raise ValueError("Clip model v2 requires performance v24.")
     if sum(not t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])) > 16:
         raise ValueError("At most 16 generic controller sequencers are allowed.")
-    if model["version"] >= 3 and config["version"] not in (25, 26, 27, 28, 29, 30, 31):
+    if model["version"] >= 3 and config["version"] not in (25, 26, 27, 28, 29, 30, 31, 32):
         raise ValueError("Clip transposition requires performance v25.")
     from .clip_transposition import validate_transpositions
     identities = set()
@@ -84,6 +191,7 @@ def project_clips(config):
                 if "mode" in item and (model["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
                     raise ValueError("Invalid occurrence playback mode.")
     validate_transpositions(model, identity)
+    validate_clip_groups(model, identity)
     schedules = {}
     silent = set()
     if len(model["lanes"]) > 72 or type(model["end"]) is not int or not 0 < model["end"] <= 20160000000:
@@ -98,7 +206,7 @@ def project_clips(config):
             track["midiChannel"] = channel
         target = track.get("automationTarget")
         if target:
-            if model["version"] < 2 or config["version"] not in (24, 25, 26, 27, 28, 29, 30, 31) or lane["source"] != "controller":
+            if model["version"] < 2 or config["version"] not in (24, 25, 26, 27, 28, 29, 30, 31, 32) or lane["source"] != "controller":
                 raise ValueError("Instrument automation requires clip model v2 and performance v24.")
             nodes = target.get("controllerNodeIds")
             if (not isinstance(target.get("instrumentId"), str) or not 1 <= len(target["instrumentId"]) <= 128

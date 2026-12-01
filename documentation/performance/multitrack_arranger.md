@@ -52,16 +52,32 @@ Hold **Option** (Mac) or **Alt** (Windows/Linux) before dragging a clip header t
 
 ![Copy preview on the destination Score track with the original clip visible above](../../screenshots/arranger-drag-copy.png)
 
-To select whole clips across tracks, drag from empty track space in any direction. Every clip the rectangle touches gets a cyan outline. Release the mouse to keep the selection, or press Escape while dragging to cancel.
+To select whole clips across tracks, drag in any direction from the arranger background. You can start on an instrument name, in its header row, in a gap between clips, or below the last track. Hold the mouse near or beyond the bottom edge to scroll down through more lanes. Hold near the top edge to scroll back up. Every clip the rectangle touches gets a cyan outline. Release the mouse to keep the selection, or press Escape while dragging to cancel.
 
 - Drag any selected clip header left or right to move the clips together. Each clip keeps its track and its spacing from the others.
 - Hold **Option** (Mac) or **Alt** (Windows/Linux) before dragging a selected header to copy the whole selection. Each copy stays on its original track and shares its patterns. Gaps between copies can contain other clips. If any copy would overlap a clip, the entire drop is blocked. One **Undo** removes the copies together.
 - Drag the left or right outer edge of a selected clip to resize the same edge on every selected clip by the same number of beats. Zoom in if the handles are hidden. If an edit would overlap clips on a track or produce an invalid length or source offset, the whole selection stays in place.
 - Press **Delete** or **Backspace**, or right-click a selected clip and choose **Delete selected clips**. The clips leave gaps on their tracks. One **Undo** reverses the whole gesture.
 
-![Six clips on three tracks outlined as the selection rectangle crosses them](../../screenshots/arranger-rectangle-selection.png)
+![A rectangle starting in the instrument header row selects six clips across three tracks](../../screenshots/arranger-rectangle-selection.png)
+
+![A rectangle extended to a lower lane by holding the mouse below the track window](../../screenshots/arranger-rectangle-scroll.png)
 
 ![Six copy previews in the free spaces on three tracks](../../screenshots/arranger-selection-copy.png)
+
+<!-- pagebreak -->
+
+### Named clip groups
+
+Drag a selection rectangle across two or more clips. Right-click a selected clip and choose **Group clips**. A pale gold dotted outline marks the group across lanes and instrument rows. Each group starts with the label **Clip Group**. Click the pencil at the frame’s top left, type a name and press **Enter**. **Escape** cancels the rename. Several groups may have the same name.
+
+Drag the group label along the timeline to move all members together. Hold **Option** on Mac or **Alt** on Windows/Linux before dragging the label to copy the group. The copy has its own label and placements, and shares the original patterns on each lane. With the label focused, Left/Right moves the group by a quarter master beat. Each member stays on its lane, including hidden automation. A collision on any lane blocks the entire drop. Gaps inside the frame can contain other clips.
+
+Drag a member clip’s own name to adjust that clip in time. Its group frame follows. A split keeps both pieces in the group. Removing a member leaves the other members grouped while at least two remain. To merge across a group boundary, first right-click the group label and choose **Ungroup clips**. Ungroup keeps all clips in place. Group edits use the arranger’s **Save**, **Cancel**, **Undo** and **Redo**.
+
+![Two named groups spanning melodic, drum and controller lanes](../../screenshots/arranger-named-clip-groups.png)
+
+### Merge and split clips
 
 To **merge clips**, click the first clip header, then Shift-click the last header on the same track. Every clip between the two is selected, in either direction. Right-click any selected header and choose **Merge clips**. The merged window takes the first clip’s name and spans the entire selection. Gaps become rests. Patterns keep their links, and cropped or looping passages keep their source timing and transposition.
 
@@ -123,11 +139,11 @@ Arrange **Play** previews valid edits together. You can edit a copy, move it, cl
 
 ## Copy clips between versions
 
-Open the performance or version you want to edit. In **Project → History**, choose **Browse clips** beside the take that contains the music. Select one or more clips and choose **Copy clips**. You can browse any branch while keeping your current edits open. To copy from the timeline instead, select clip headers, then right-click a selected header and choose **Copy clips**.
+Open the performance or version you want to edit. In **Project → History**, choose **Browse clips** beside the take that contains the music. Under **Clip groups**, check a group by name to select all its clips across tracks, then choose **Copy clips**. The beat beside the name marks its start in the source version. You can also select individual clips. You can browse any branch while keeping your current edits open. To copy from the timeline instead, select clip headers, then right-click a selected header and choose **Copy clips**.
 
-![Two bass clips selected from Acoustic chorus while Live mix is the current branch](../../screenshots/checkpoint-clip-browser.png)
+![Verse Variant 1 selected in Acoustic chorus, with two clips copied for Live mix](../../screenshots/checkpoint-clip-browser.png)
 
-Close the Project menu and click the ruler at the destination beat. Right-click the vertical playhead or click its triangular handle to open the paste commands. The clips keep their spacing, crops, loops and transposition. You can paste the same clipboard contents again at another beat.
+Close the Project menu and click the ruler at the destination beat. Right-click the vertical playhead or click its triangular handle to open the paste commands. The clips keep their spacing, crops, loops and transposition. You can paste the same clipboard contents again at another beat. **Copy clips** preserves each complete group in the selection, including when copying from a saved version. Partially selected groups paste as individual clips. Right-click a group label and choose **Copy clips** to capture all its members.
 
 - **Paste clips** places the selected windows into free space. A collision leaves your draft available to edit.
 - **Paste and insert** opens time for the whole copied span on the destination tracks.

@@ -1,3 +1,4 @@
+import { reconcileClipGroups } from "./clipGroups";
 import { contentFingerprint, equalContent } from "./comparison";
 import { isolatePass } from "./operations";
 import type { EditIntent } from "./relationships";
@@ -560,6 +561,7 @@ export function structureDisplayGeometry(original:Clip,before:number,after:numbe
   return {length:original.length+window.growth,left:(index:number)=>index===pass?window.start-original.start-window.newOffset:index*before-original.offset+(index>pass?window.growth:0)};
 }
 export function prepareStructure(model: ClipArrangement, draft: StructureDraft, scope: 'local'|'all', timings: LaneTiming): { model: ClipArrangement; shared: boolean; occurrences: {from:OccurrenceTarget;to:OccurrenceTarget}[]; previewPaths: {before:string[];after:string[]}[] } {
+  const origins = new Map<string, string>();
   if(isExpandedStructure(draft)&&scope==='all')fail('Expanding repetitions changes only this clip. Definitions remain linked.');
   const current = currentStructureDraft(model, draft);
   if (!current) throw new ClipError('conflict','The track changed. Discard this structure draft and reopen it.');
@@ -568,7 +570,7 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
   // on the original definitions before applying changes to the selected container.
   if (scope === 'local' && draft.editorTarget?.loopIteration !== undefined) {
     const basis = copy(draft.basis);
-    const selected = isolatePass(basis, basis.clips.find(c => c.id === draft.clipId)!, draft.editorTarget, timings[basis.id], newClipId);
+    const selected = isolatePass(basis, basis.clips.find(c => c.id === draft.clipId)!, draft.editorTarget, timings[basis.id], newClipId, origins);
     const roots = copy(draft.roots);
     for (const placement of selected.transposePlacements ?? []) {
       if (placement.loopPlan) {
@@ -663,10 +665,12 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
   } else if (scope==='local' && clip.mode==='loop') {
     const {start,end,newOffset,length,growth}=structurePassWindow(original,before,after,draft.pass);
     const fresh=(items:ContentItem[])=>items.map(i=>({...i,id:newClipId()}));
-    lane.clips.splice(lane.clips.indexOf(clip),1,
+    const pieces: Clip[] = [
       ...(start>original.start?[{...remapPlacementChildren(copy(original),fresh(original.children)),id:newClipId(),length:start-original.start}]:[]),
       ...(after?[{...clip,start,length,offset:newOffset,mode:'once' as const,children,...(model.version>=3?{repeatIndexBase:(original.repeatIndexBase??0)+draft.pass}:{})}]:[]),
-      ...(end<original.start+original.length?[{...remapPlacementChildren(copy(original),fresh(original.children)),id:newClipId(),start:end+(timed?0:growth),length:original.start+original.length-end,offset:original.offset+end-original.start}]:[]));
+      ...(end<original.start+original.length?[{...remapPlacementChildren(copy(original),fresh(original.children)),id:newClipId(),start:end+(timed?0:growth),length:original.start+original.length-end,offset:original.offset+end-original.start}]:[])];
+    for (const piece of pieces) origins.set(piece.id, clip.id);
+    lane.clips.splice(lane.clips.indexOf(clip), 1, ...pieces);
   } else {
     clip.children=children;
     for (const candidate of lane.clips) {
@@ -691,6 +695,7 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
   const sorted=[...lane.clips].sort((a,b)=>a.start-b.start);
   for(let i=1;i<sorted.length;i++) if(sorted[i].start<sorted[i-1].start+sorted[i-1].length) throw new ClipError('collision',`Growth overlaps “${sorted[i-1].name}” and “${sorted[i].name}”. Make room before saving.`);
   const next:ClipArrangement={...copy(model),version:structureVersion(model, draft, timed),revision:model.revision+1,lanes:model.lanes.map(l=>l.id===lane.id?lane:copy(l)),end:Math.max(model.end,...lane.clips.map(c=>c.start+c.length))};
+  reconcileClipGroups(model, next, origins, timings);
   validateArrangement(next,timings);
   return {model:next,shared,occurrences:materialized.occurrences,previewPaths:materialized.previewPaths};
 }

@@ -351,7 +351,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
           if (persistedState && typeof persistedState === "object" && !Array.isArray(persistedState)) {
             const payload = migrateSequencerTiming(persistedState, true) as Partial<PersistedAppState>;
-            if (payload.version === 13 || payload.version === 12 || payload.version === 11 || payload.version === 10 || payload.version === 9 || payload.version === 8 || payload.version === 7 || payload.version === 6 || payload.version === 5 || payload.version === APP_STATE_VERSION || payload.version === 3 || payload.version === 2 || payload.version === 1) {
+            if (payload.version === 14 || payload.version === 13 || payload.version === 12 || payload.version === 11 || payload.version === 10 || payload.version === 9 || payload.version === 8 || payload.version === 7 || payload.version === 6 || payload.version === 5 || payload.version === APP_STATE_VERSION || payload.version === 3 || payload.version === 2 || payload.version === 1) {
               const restoredTabs = normalizePersistedInstrumentTabs(payload.instrumentTabs);
               if (restoredTabs.length > 0) {
                 instrumentTabs = restoredTabs;
@@ -373,6 +373,7 @@ export const useAppStore = create<AppStore>((set, get) => {
                 browserClockLatencySettings
               );
               sequencer = normalizeSequencerState(payload.sequencer);
+              if (payload.version < 14 && authoredFormatVersions(sequencer, []).recovery === 14) throw Error("Clip groups require recovery version 14.");
               if (payload.version < 13 && authoredFormatVersions(sequencer, []).recovery === 13) throw Error("Instrument lanes require recovery version 13.");
               restoredHistory = readArrangerHistory(payload.arrangerHistory, sequencer);
 

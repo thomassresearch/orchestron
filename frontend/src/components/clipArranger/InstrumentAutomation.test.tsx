@@ -5,7 +5,10 @@ import fixture from "../../../../backend/tests/fixtures/sequencers/instrument_au
 import { useAppStore } from "../../store/useAppStore";
 import { generateAutomation } from "../../store/automationActions";
 import { openClipEditor, clipHistoryStep } from "../../store/clipActions";
-import { migrateClipArrangement } from "../../lib/clipArranger/migration";
+import { arrangementTimings, migrateClipArrangement } from "../../lib/clipArranger/migration";
+import { createClipGroup } from "../../lib/clipArranger/clipGroups";
+import { workingArrangement } from "../../lib/clipArranger/editSession";
+import { QUARTER_TICKS } from "../../lib/clipArranger/model";
 import { songDraftPlayback } from "../../lib/clipArranger/songDrafts";
 import { buildPersistedAppStateSnapshot, capturePersistWatchState, shouldDeferSequencerPersistence } from "../../store/appStoreModel";
 import { ClipPerformance } from "./ClipPerformance";
@@ -35,6 +38,34 @@ beforeEach(() => {
   generateAutomation(source.id, source.clips[0].id, "rack");
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("moves hidden automation with the group and blocks the whole move on a hidden collision", async () => {
+  const seq = structuredClone(useAppStore.getState().sequencer);
+  const model = seq.clipArrangement!, [notes, automation] = model.lanes;
+  const note = notes.clips[0], curve = automation.clips[0], step = QUARTER_TICKS / 4;
+  automation.cycleTicks = null;
+  automation.clips.push({ ...curve, id: "blocker", start: curve.start + curve.length + step,
+    children: curve.children.map(child => ({ ...child, id: "blocker-" + child.id })) });
+  model.end = Math.max(model.end, curve.start + 2 * curve.length + step);
+  seq.clipArrangement = createClipGroup(model, new Set([note.id, curve.id]), arrangementTimings(seq));
+  useAppStore.setState({ sequencer: seq });
+  const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const automationToggle = screen.getByRole("button", { name: "Automation" });
+  fireEvent.click(automationToggle);
+  expect(view.container.querySelector(`[data-clip-lane="${automation.id}"]`)).toBeNull();
+  const handle = screen.getByRole("button", { name: "Move clip group · Clip Group" });
+  const working = () => workingArrangement(useAppStore.getState().sequencer)!;
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  const moved = working();
+  expect(moved.lanes[0].clips[0].start).toBe(note.start + step);
+  expect(moved.lanes[1].clips[0].start).toBe(curve.start + step);
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  expect(working()).toBe(moved);
+  fireEvent.click(automationToggle);
+  expect(view.container.querySelector(`[data-clip-lane="${automation.id}"]`)).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+  expect(working()).toEqual(seq.clipArrangement);
+});
 
 it.each(["local", "all"] as const)("edits points inside the clip, saves %s scope and supports Undo/Redo and discard", async scope => {
   const seq = structuredClone(useAppStore.getState().sequencer), model = seq.clipArrangement!, lane = model.lanes[1], clip = lane.clips[0];
