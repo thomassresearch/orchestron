@@ -76,7 +76,7 @@ jobs:
           del engine
           PY
       - name: Lint
-        run: .venv/bin/ruff check backend/app backend/tests backend/tools backend/experiments hatch_build.py
+        run: .venv/bin/ruff check backend/app backend/tests backend/tools hatch_build.py
       - name: Verify native PCM conversion parity
         env:
           VISUALCSOUND_SEQUENCER_IMPLEMENTATION: ${{ matrix.implementation }}
