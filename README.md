@@ -53,7 +53,7 @@ In *Sunlit Strings*, two instances of the same physical guitar model play a duet
 
 ## Install and open Orchestron
 
-[Download Docker](https://docs.docker.com/get-docker/) for your platform and start it. Run these two commands in a terminal. The first creates a volume for your library and performances. The second downloads the prebuilt image from GitHub Container Registry and starts Orchestron.
+[Download Docker](https://docs.docker.com/get-docker/) for your platform and start it. Run these two commands in a terminal. The first creates a volume for your library and performances. The second downloads the prebuilt image from GitHub Container Registry and starts *Orchestron*.
 
 ```sh
 docker volume create orchestron_data
