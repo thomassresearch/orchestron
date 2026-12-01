@@ -8,7 +8,7 @@ export function midiChannelOptionLabel(
   channel: number,
   bindings: readonly SequencerInstrumentBinding[],
   patches: readonly PatchListItem[],
-  arpeggiators: readonly ArpeggiatorState[]
+  arpeggiators: readonly ArpeggiatorState[] = []
 ) {
   const arp = arpeggiators.find(arp => arp.inputChannel === channel);
   const target = arp?.targetChannel ?? channel;

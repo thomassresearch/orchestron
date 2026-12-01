@@ -169,7 +169,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   }), [displayModel.lanes, sequencer, bindings, patches]);
   const [automationOpen, setAutomationOpen] = usePerformanceEditorState<Record<string, boolean>>("arranger", "instrumentAutomationOpen", {});
   const automationVisible = (row: typeof rows[number]) => !!row.ownerId && (automationOpen[row.ownerId] ?? row.automation.length > 0);
-  const visibleRows = rows.reduce((count, row) => count + (row.lanes.length || 1) + Number(!!row.ownerId && row.lanes.length > 1)
+  const visibleRows = rows.reduce((count, row) => count + row.lanes.length + Number(!!row.ownerId)
     + (automationVisible(row) ? row.automation.length + row.placeholders.length : 0), 0);
   const shell = useContext(WorkspacePanels);
   const [fitTracks, setFitTracks] = usePerformanceEditorState("arranger", "fitTracks", false);
@@ -981,24 +981,25 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const owner = row.instrument;
           const ownerName = owner ? row.patch?.name ?? owner.patchId : instrumentLaneCopy[language].unassigned;
           const showAutomation = automationVisible(row);
-          const compact = row.lanes.length === 1;
-          const instrumentHeader = row.ownerId && <InstrumentTrackHeader ownerId={row.ownerId} owner={owner} name={ownerName} compact={compact}
-            language={language} error={setError} hasAutomation={row.hasMappings || !!row.automation.length} open={showAutomation}
-            toggle={() => setAutomationOpen(previous => ({ ...previous, [row.ownerId!]: !showAutomation }))}
-            generate={owner && row.hasMappings && selectedClip && selectedLane && row.lanes.some(l => l.id === selectedLane.id)
-              ? () => { try { generateAutomation(selectedLane.id, selectedClip.id, owner.id); setError(null); } catch (e) { setError(String(e)); } } : undefined}
-            add={source => {
-              if (!owner) return;
-              try {
-                const id = addInstrumentLane(source, owner.id);
-                if (id) {
-                  select({ laneId: id }); setError(null);
-                  requestAnimationFrame(() => viewport.current?.querySelector<HTMLElement>(`[data-clip-lane="${CSS.escape(id)}"] [data-clip-timeline]`)?.focus({ preventScroll: true }));
-                }
-              } catch (e) { setError(String(e)); }
-            }} />;
-          const header = !compact && instrumentHeader && <div key={"instrument:" + row.ownerId} className="border-b border-slate-700 bg-slate-900">
-            <div className="sticky left-0 z-20 border-r border-slate-700 bg-slate-900 px-2 py-1" style={{ width: laneHeaderWidth }}>{instrumentHeader}</div>
+          const header = row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId}
+            className="relative border-t border-t-slate-500 border-b border-b-slate-700 bg-slate-900">
+            <div className="sticky left-0 z-20 border-r border-slate-700 bg-slate-900 px-2 py-1" style={{ width: laneHeaderWidth }}>
+              <InstrumentTrackHeader ownerId={row.ownerId} owner={owner} name={ownerName}
+                language={language} error={setError} hasAutomation={row.hasMappings || !!row.automation.length} open={showAutomation}
+                toggle={() => setAutomationOpen(previous => ({ ...previous, [row.ownerId!]: !showAutomation }))}
+                generate={owner && row.hasMappings && selectedClip && selectedLane && row.lanes.some(l => l.id === selectedLane.id)
+                  ? () => { try { generateAutomation(selectedLane.id, selectedClip.id, owner.id); setError(null); } catch (e) { setError(String(e)); } } : undefined}
+                add={source => {
+                  if (!owner) return;
+                  try {
+                    const id = addInstrumentLane(source, owner.id);
+                    if (id) {
+                      select({ laneId: id }); setError(null);
+                      requestAnimationFrame(() => viewport.current?.querySelector<HTMLElement>(`[data-clip-lane="${CSS.escape(id)}"] [data-clip-timeline]`)?.focus({ preventScroll: true }));
+                    }
+                  } catch (e) { setError(String(e)); }
+                }} />
+            </div>
           </div>;
           const placeholders = showAutomation && owner ? row.placeholders.map(([cc, controls]) => {
             const name = `CC ${cc} · ${controls.map(d => d.label).join(", ")}`;
@@ -1028,9 +1029,8 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const localGrid = detailed && timing && (localBeat !== Q || timing.meterNumerator !== beatsPerBar || timing.meterDenominator !== sequencer.timing.meterDenominator || timing.beatRateNumerator !== timing.beatRateDenominator)
             ? timelineGrid(localBeat, timing.meterNumerator, zoom, fromTick, toTick, timing.stepsPerBeat) : null;
           const titleButton = <button className="truncate text-left text-xs font-semibold text-slate-200" aria-expanded={detailed} aria-description={instrument} onClick={() => { structure.cancelDrag(); setExpanded(detailed ? null : lane.id); if (shell) { structure.clearSelection(); select({ laneId: lane.id }); } }}>{detailed ? "▾" : "▸"} {laneName}{impact?.has(lane.id) && <span className="text-amber-300" aria-label={c.unsaved}> ✎</span>}</button>;
-          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-instrument-id={row.ownerId} data-child-lane={!!row.ownerId && (!compact || !!automation) || undefined} data-expanded={detailed} style={{ minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) : shell && fitTracks ? undefined : 48 }}>
+          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-instrument-id={row.ownerId} data-child-lane={row.ownerId ? true : undefined} data-expanded={detailed} style={{ minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) : shell && fitTracks ? undefined : 48 }}>
             <div style={{ width: laneHeaderWidth }} className={`sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-slate-700 px-2 py-1 ${detailed ? "bg-cyan-950" : "bg-slate-950"}`}>
-              {compact && !automation && instrumentHeader}
               {track && !automation ? <PerformanceDeviceName kind={sourceKeys[lane.source]} device={track} fallback={lane.id}
                 sequencer={sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice}>
                 {titleButton}

@@ -40,6 +40,11 @@ function chunkName(id: string): string | undefined {
     return "sequencer-translations";
   }
 
+  // Keep the editor deferred with Perform. The app shell imports other modules in this directory.
+  if (/\/src\/components\/clipArranger\/(ClipArranger|StructureEditor)\.tsx$/.test(id)) {
+    return "clip-arranger";
+  }
+
   if (matchesAnyPattern(id, DOCS_SHARED_PATTERNS)) {
     return "docs-shared";
   }

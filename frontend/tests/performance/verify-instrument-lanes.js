@@ -52,7 +52,11 @@ async (page, capture = true) => {
   check(await page.locator("[data-instrument-controllers]").count() === 2, "Expected exactly one Controllers button per instrument");
   check(!await destination.locator("select,[data-lane-controllers]").count(), "Shared controls repeated on a child lane");
   check(await channel.locator('option[value="2"]').isDisabled(), "Occupied rack channel was available");
-  await channel.selectOption("5");
+  check(await channel.getByRole("option", { name: "CH01 · Studio Piano", exact: true }).count() === 1, "Current instrument name missing");
+  check(await channel.getByRole("option", { name: "CH02 · Strings", exact: true }).isDisabled(), "Expected the occupied channel to name its instrument");
+  await channel.selectOption({ label: "CH05" });
+  check(await channel.locator("option:checked").textContent() === "CH05 · Studio Piano", "Instrument label did not follow the channel change");
+  check(await channel.getByRole("option", { name: "CH01", exact: true }).isEnabled(), "Vacated channel still has an instrument label");
   await page.waitForFunction(() => {
     const {sequencer:s} = window.__clipTest.store.getState();
     return [...s.tracks, ...s.scoreTracks.filter(t => t.id !== "strings-score")].every(t => t.midiChannel === 5);
@@ -148,7 +152,13 @@ async (page, capture = true) => {
     const seq = window.__clipTest.store.getState().sequencer;
     for (const lane of seq.clipArrangement.lanes.filter(l => l.instrumentId === "piano" && l.source === "score")) removeClipLane(lane.id);
   });
-  const melody = page.locator('[data-clip-lane][data-instrument-id="piano"]').filter({has:header});
+  const melody = page.locator('[data-clip-lane][data-instrument-id="piano"]');
+  const instrumentRow = await page.locator('[data-instrument-row="piano"]').boundingBox();
+  const sequencerTitle = await melody.getByRole("button", {name: /^▸ Piano melody/}).boundingBox();
+  const clipBounds = await melody.locator("[data-arranger-clip]").first().boundingBox();
+  check(instrumentRow.y + instrumentRow.height <= clipBounds.y, "Single-lane clip overlaps the instrument header");
+  check(sequencerTitle.y < clipBounds.y + clipBounds.height && sequencerTitle.y + sequencerTitle.height > clipBounds.y,
+    "Single-lane clip is misaligned with its sequencer title");
   await melody.getByRole("button", {name:"Rename track: Piano melody"}).click();
   const name = melody.getByRole("textbox", {name:"Device name"});
   await name.fill("Bassline");

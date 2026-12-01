@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { channelLabel, MIDI_CHANNELS } from "../../lib/midiControllerChannels";
+import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
 import { noteSources, type NoteSource } from "../../lib/clipArranger/instrumentLanes";
 import { assignInstrumentGroup } from "../../store/clipActions";
 import { useAppStore } from "../../store/useAppStore";
@@ -20,11 +20,11 @@ export const instrumentLaneCopy = {
 
 interface Props {
   ownerId: string; owner?: SequencerInstrumentBinding; name: string; language: GuiLanguage;
-  compact: boolean; hasAutomation: boolean; open: boolean; toggle: () => void; generate?: () => void;
+  hasAutomation: boolean; open: boolean; toggle: () => void; generate?: () => void;
   add: (kind: NoteSource) => void; error: (message: string) => void;
 }
 
-export function InstrumentTrackHeader({ ownerId, owner, name, language, compact, hasAutomation, open, toggle, generate, add, error }: Props) {
+export function InstrumentTrackHeader({ ownerId, owner, name, language, hasAutomation, open, toggle, generate, add, error }: Props) {
   const shell = useContext(WorkspacePanels);
   const bindings = useAppStore(s => s.sequencerInstruments), patches = useAppStore(s => s.patches);
   const running = useAppStore(s => s.activeSessionState === "running");
@@ -38,14 +38,18 @@ export function InstrumentTrackHeader({ ownerId, owner, name, language, compact,
         <span aria-hidden="true">{channelLabel(owner.midiChannel)} ▾</span>
         <select data-instrument-channel={owner.id} aria-label={ui.midiChannel + " · " + name} disabled={running}
           value={owner.midiChannel} onChange={e => useAppStore.getState().updateSequencerInstrumentChannel(owner.id, Number(e.target.value))}>
-          {MIDI_CHANNELS.map(ch => <option key={ch} value={ch} disabled={bindings.some(b => b.id !== owner.id && b.midiChannel === ch)}>{channelLabel(ch)}</option>)}
+          {MIDI_CHANNELS.map(ch => (
+            <option key={ch} value={ch} disabled={bindings.some(b => b.id !== owner.id && b.midiChannel === ch)}>
+              {midiChannelOptionLabel(ch, bindings, patches)}
+            </option>
+          ))}
         </select>
       </label>}
     </div>
     <div className="arranger-instrument-actions">
       {owner ? <>
         <label className={clipButtonClass("add") + " arranger-select-action"} title={c.add}>
-          <span aria-hidden="true">{compact ? "＋" : "＋ " + c.add}</span>
+          <span aria-hidden="true">＋ {c.add}</span>
           <select aria-label={c.add + " · " + name} disabled={running} value="" onChange={e => add(e.target.value as NoteSource)}>
             <option value="" disabled>{c.add}</option>
             {noteSources.map(kind => <option key={kind} value={kind}>{kinds[kind === "sequencer" ? "melodic" : kind]}</option>)}
