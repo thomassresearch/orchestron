@@ -299,7 +299,15 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
   if (!session) return action();
   const state = useAppStore.getState(), basis = state.sequencer.clipArrangement!;
   if (!equalContent(basis, session.basis)) throw Error(editCopy(state.guiLanguage).stale);
-  const frames = [frame(state), ...session.past, ...session.future];
+  const current = frame(state);
+  // With every draft edit undone, a setup change starts a new history branch.
+  // Keep draft Redo available if the setup action fails or makes no change.
+  if (sameArrangement(current.model, basis) && !hasStructureEdits(current.structure) && !hasChangedClipDrafts(current.model, current.drafts)) {
+    const result = action();
+    if (useAppStore.getState().sequencer.clipArrangement !== basis) useArrangementEdits.setState({ session: null });
+    return result;
+  }
+  const frames = [current, ...session.past, ...session.future];
   for (const id of affected) {
     if (frames.some(f => f.model.lanes.findIndex(l => l.id === id) !== basis.lanes.findIndex(l => l.id === id) ||
       hasStructureEdits(f.structure) && f.structure.laneId === id ||

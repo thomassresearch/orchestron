@@ -127,6 +127,24 @@ it("blocks conflicting device removal while permitting an unrelated setup action
   expect(working()).toBe(result.model);
 });
 
+it("removes an empty instrument lane after its only draft edit was undone", () => {
+  const binding = { id: "piano", patchId: "patch", level: 10, midiChannel: 1, effectRoutes: [], effectSourceIds: [] };
+  useAppStore.setState({ sequencerInstruments: [binding] });
+  const id = addInstrumentLane("score", binding.id)!;
+  const original = authored();
+  stageArrangement({ ...original, lanes: [...original.lanes].reverse(), revision: original.revision + 1 });
+  arrangementHistoryStep(false);
+  expect(working()).toEqual(original);
+  expect(useArrangementEdits.getState().session?.future).toHaveLength(1);
+
+  removeClipLane(id);
+  expect(working().lanes).toEqual(original.lanes.filter(lane => lane.id !== id));
+  expect(state().sequencer.scoreTracks.some(track => track.id === id)).toBe(false);
+  arrangementHistoryStep(false);
+  expect(working()).toEqual(original);
+  expect(state().sequencer.scoreTracks.some(track => track.id === id)).toBe(true);
+});
+
 it("keeps a sibling's staged notes while adding and deleting another instrument lane", () => {
   const lane = working().lanes[0], clip = lane.clips[0];
   const binding = { id: "piano", patchId: "patch", level: 10, midiChannel: 1, effectRoutes: [], effectSourceIds: [] };
