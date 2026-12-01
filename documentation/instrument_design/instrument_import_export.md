@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](runtime_panel_and_compilation.md) | [Next](supported_opcodes.md)
 
-This page documents all user-facing import/export options available from the Instrument Design page.
+Open **File** in Instrument Design to access **Import**, **Export**, and **Export CSD**.
 
 ## Instrument Export Types
 
@@ -36,7 +36,7 @@ An instrument bundle contains:
 - patch description
 - template flag
 - instrument type (Percussion, Melody, Bass, Effects / Noise, or Continuous)
-- complete editable graph, layout and engine settings
+- complete editable graph and layout. Imported instruments use the current project’s engine settings
 
 If a ZIP bundle is required, it also contains referenced uploaded audio/SoundFont/analysis assets under an `audio/` folder in the archive.
 

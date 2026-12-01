@@ -23,6 +23,7 @@ class SequencerSourceTransport:
 
     def __init__(self, runtime: SessionSequencerRuntime):
         self.runtime = runtime
+        self.revision = 0
         self.active = False
         self.arranger_active = False
         self.arrangement_running = False
@@ -49,7 +50,7 @@ class SequencerSourceTransport:
     def status(self, at: int | None = None):
         if not self.active:
             return {}
-        return {"independent_sources": True, "arrangement_running": self.arrangement_running,
+        return {"independent_sources": True, "source_transport_revision": self.revision, "arrangement_running": self.arrangement_running,
                 "arrangement_transport_subunit": self.position(at)}
 
     def activate(self):
@@ -93,8 +94,13 @@ class SequencerSourceTransport:
         self.manual_origins = {key: at for key, at in self.manual_origins.items() if key in identities}
         previous = self.tracks() if self.runtime._config else {}
         for identity, track in {**config.tracks, **config.controller_tracks}.items():
-            track.configured_enabled = identity in self.playing
             old = previous.get(identity)
+            # A clip lane created during arranger playback joins the current song.
+            # Existing lanes retain explicit device stops across subsequent saves.
+            if old is None and self.arranger_active and track.pad_loop_enabled and track.clip_schedule is not None:
+                self.playing.add(identity)
+                self.pending_starts.add(identity)
+            track.configured_enabled = identity in self.playing
             if old and self.is_arrangement(old) != track.pad_loop_enabled and identity in self.playing:
                 if track.pad_loop_enabled:
                     if not self.arrangement_running and not device_command:
@@ -110,8 +116,8 @@ class SequencerSourceTransport:
     def track_origin(self, track):
         return self.origin if track.pad_loop_enabled else self.manual_origins.get(track.track_id, 0)
 
-    def locate(self, track, at: int):
-        origin = self.track_origin(track)
+    def locate(self, track, at: int, *, origin: int | None = None):
+        origin = self.track_origin(track) if origin is None else origin
         self.runtime._position_prepared_track(track, max(0, at - origin))
         track.phase_offset_subunit += origin
         if track.clip_boundary is not None:
@@ -196,6 +202,7 @@ class SequencerSourceTransport:
         if request.pad_index is not None and any(request.pad_index not in track.pads for track in targets):
             raise ValueError("Device pad is not configured.")
         self.activate()
+        self.revision += 1
         play = request.action == "play"
         if request.arranger:
             clip_mode = getattr(runtime._midi_service, "has_clip_schedules", False) or any(t.clip_schedule is not None or runtime._auditions.get(t.track_id, {}).get("authored", {}).get("clip_schedule") is not None for t in tracks.values())
@@ -209,7 +216,7 @@ class SequencerSourceTransport:
             if play:
                 self.begin((request.position_step or 0) * TRANSPORT_SUBUNITS_PER_STEP)
             else:
-                self.cursor = self.position()
+                self.cursor = self.position() if request.reset_position_subunit is None else request.reset_position_subunit
                 self.arrangement_running = False
         elif play and (any(self.is_arrangement(track) for track in targets) or request.arpeggiator_id and
                        getattr(runtime._midi_service, "source_uses_arrangement")(request.arpeggiator_id)):
@@ -238,6 +245,13 @@ class SequencerSourceTransport:
         self.cursor = position
         self.origin = self.runtime._absolute_subunit - position
         if self.arrangement_running:
+            self.runtime._cancel_sample_sources({
+                f"lane:{identity}" for identity, track in self.tracks().items()
+                if self.is_arrangement(track) and identity in self.playing
+            })
+            cancel = getattr(self.runtime._midi_service, "cancel_arrangement_samples", None)
+            if cancel:
+                cancel()
             self.reposition()
             self.advance(self.runtime._absolute_subunit)
         self.router_song()
@@ -303,6 +317,7 @@ class SequencerSourceTransport:
                                                                     **self.status()})
 
     def stop(self):
+        self.revision += 1
         self.cursor = self.position()
         self.arrangement_running = self.arranger_active = False
         self.playing.clear()

@@ -18,6 +18,7 @@ import type {
 } from "../../types";
 
 export interface SequencerPageData {
+  browserAudioDiagnostics?: import("../../audio/browserClockWorkerProtocol").BrowserClockWorkerDiagnostics | null;
   guiLanguage: GuiLanguage;
   patches: PatchListItem[];
   performances: PerformanceListItem[];
@@ -35,7 +36,7 @@ export interface SequencerPageData {
 }
 
 export interface SequencerPageInstrumentActions {
-  onAddInstrument: () => void;
+  onAddInstrument: (patchId?: string) => string | void;
   onRemoveInstrument: (bindingId: string) => void;
   onInstrumentReorder: (sourceId: string, targetId: string, position?: "before" | "after") => void;
   onInstrumentPatchChange: (bindingId: string, patchId: string) => void;
@@ -220,6 +221,7 @@ export interface SequencerPageArpeggiatorActions {
 }
 
 export interface SequencerPageProps {
+  performWorkspace?: boolean;
   editorStore?: import("./PerformanceEditorState").PerformanceEditorStore;
   collapsedPanels: PanelCollapseState;
   onPanelCollapsedChange: (panel: PerformPanelId, collapsed: boolean) => void;

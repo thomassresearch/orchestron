@@ -1,4 +1,4 @@
-import { clipAuditionSchedule, clipRuntimeView, runtimeSchedule } from "./lib/clipArranger/runtime";
+import { clipAuditionSchedule, clipRuntimeView, runtimeSchedule, type LivePreviews } from "./lib/clipArranger/runtime";
 import { expandControlFlowDeletion } from "./lib/controlFlow";
 import { deleteAudioGraphItems, resolveStereoMembers } from "./lib/audioBlocks";
 import { readInputFormulaMap } from "./lib/graphFormula";
@@ -10,7 +10,7 @@ import {
   compileArrangerTransportSequence
 } from "./lib/arrangerTransport";
 import type { AppCopy } from "./lib/appUiCopy";
-import { sequencerTransportStepsPerBeat } from "./lib/sequencer";
+import { sequencerTransportStepsPerBeat, sequencerTransportSubunitsPerStep } from "./lib/sequencer";
 import { drummerRowRuntimeTrackId } from "./lib/sequencerRuntime";
 import type {
   ArpeggiatorPadState,
@@ -29,8 +29,8 @@ export function connectionKey(connection: Connection): string {
   return `${connection.from_node_id}|${connection.from_port_id}|${connection.to_node_id}|${connection.to_port_id}`;
 }
 
-export function pianoRollNoteKey(note: number, channel: number): string {
-  return `${channel}:${note}`;
+export function pianoRollNoteKey(rollId: string, note: number, channel: number): string {
+  return `${rollId}:${channel}:${note}`;
 }
 
 export function normalizeMidiChannel(channel: number): number {
@@ -71,9 +71,10 @@ export function buildBackendArpeggiatorPad(pad: ArpeggiatorPadState): SessionArp
   };
 }
 
-export function buildBackendArpeggiatorConfigs(state: SequencerState): SessionArpeggiatorConfigRequest["arpeggiators"] {
-  state = clipRuntimeView(state);
+export function buildBackendArpeggiatorConfigs(authored: SequencerState, previews?: LivePreviews): SessionArpeggiatorConfigRequest["arpeggiators"] {
+  const state = clipRuntimeView(authored, previews);
   return state.arpeggiators.map(arp => ({
+    ...(state.livePreviewSlots?.[arp.id] !== undefined ? { live_preview_pad: state.livePreviewSlots[arp.id] } : {}),
     ...(clipAuditionSchedule(state, arp.id) ? { audition_schedule: clipAuditionSchedule(state, arp.id) } : {}),
     ...(state.clipArrangement?.lanes.find(l => l.id === arp.id) ? { clip_schedule: runtimeSchedule(state, state.clipArrangement.lanes.find(l => l.id === arp.id)!) } : {}),
     ...buildBackendArpeggiatorPad(arp.pads[arp.activePad]),
@@ -159,7 +160,7 @@ export function buildSequencerPlaybackRange(
   state: SequencerState,
   mode: "runtime" | "export",
   arrangerActive: boolean
-): Pick<SessionSequencerConfigRequest, "playback_start_step" | "playback_end_step" | "playback_loop"> {
+): Pick<SessionSequencerConfigRequest, "playback_start_step" | "playback_end_step" | "playback_loop" | "playback_loop_subunits"> {
   const bounds = arrangerPlaybackBounds(state);
   if (mode === "export") {
     return { playback_start_step: 0, playback_end_step: bounds.arrangementEndStep, playback_loop: false };
@@ -171,9 +172,14 @@ export function buildSequencerPlaybackRange(
     state.controllerSequencers.some(trackShouldRunContinuously) ||
     state.arpeggiators.some(arp => arp.playbackMode === "arranger" && arp.padLoopEnabled && arp.padLoopRepeat)
   );
+  const start = bounds.playbackStartStep, end = bounds.playbackEndStep;
+  const ticks = sequencerTransportSubunitsPerStep();
   return {
-    playback_start_step: bounds.playbackStartStep,
-    playback_end_step: unbounded ? UNBOUNDED_PLAYBACK_END_STEP : bounds.playbackEndStep,
+    playback_start_step: Math.floor(start),
+    playback_end_step: unbounded ? UNBOUNDED_PLAYBACK_END_STEP : Math.ceil(end),
+    ...(!Number.isInteger(start) || !Number.isInteger(end) ? {
+      playback_loop_subunits: [Math.round(start * ticks), Math.round(end * ticks)] as [number, number]
+    } : {}),
     playback_loop: bounds.playbackLoop
   };
 }
@@ -253,29 +259,6 @@ export function buildDrummerRowTrackConfigs(
       };
     })
   }));
-}
-
-export function patchCompileSignatureFor(
-  patch: {
-    id?: string;
-    name: string;
-    description: string;
-    is_template: boolean;
-    always_on: boolean;
-    schema_version: number;
-    graph: PatchGraph;
-  },
-  tabId: string
-): string {
-  return JSON.stringify({
-    patchKey: patch.id ?? `draft:${tabId}`,
-    name: patch.name,
-    description: patch.description,
-    is_template: patch.is_template,
-    always_on: patch.always_on,
-    schema_version: patch.schema_version,
-    graph: patch.graph
-  });
 }
 
 export function patchGraphHasOpcode(graph: PatchGraph, opcode: string): boolean {

@@ -46,13 +46,15 @@ def children(items, parent, config, lane, meter=None):
     for i, raw in enumerate(items):
         raw = {"definitionId": raw} if isinstance(raw, str) else raw
         fields(
-            raw, {"id", "definitionId", "rest", "restTicks", "transpose", "repeatIndex"}, path=f"{parent}.children[{i}]"
+            raw, {"id", "definitionId", "rest", "restTicks", "transpose", "repeatIndex", "mode"}, path=f"{parent}.children[{i}]"
         )
         item = deepcopy(raw)
         item.setdefault("id", stable_id(parent, f"ref{i}"))
         if "rest" in item:
             item["restTicks"] = ticks(item.pop("rest"), beat=beat_ticks(config, lane), meter=meter)
-        if "repeatIndex" in item:
+        if "mode" in item:
+            upgrade(config, 6)
+        elif "repeatIndex" in item:
             upgrade(config, 4)
         elif "transpose" in item:
             upgrade(config, 3)
@@ -64,7 +66,7 @@ def put_lane(config, spec):
     from .cli import orchestron_cli as cli
 
     fields(
-        spec, {"id", "source", "name", "channel", "timing", "settings", "automationTarget"}, {"id", "source"}, "lane"
+        spec, {"id", "source", "name", "channel", "timing", "settings", "automationTarget", "instrumentId"}, {"id", "source"}, "lane"
     )
     identity(spec["id"])
     if spec["source"] not in KEYS:
@@ -172,6 +174,16 @@ def put_lane(config, spec):
             if source == "controller"
             else "midiChannel"
         ] = [channel] if source == "controller" else channel
+    if "instrumentId" in spec:
+        owner_id = identity(spec["instrumentId"], "lane.instrumentId")
+        owner = next((b for b in config.get("instruments", []) if b.get("id") == owner_id), None)
+        if source not in ("sequencer", "score", "drummer") or not owner or not owner.get("midiChannel"):
+            fail("Choose a playable rack instrument for a note sequencer.", "lane.instrumentId")
+        if "channel" in spec and channel != owner["midiChannel"]:
+            fail("The lane channel must match its instrument.", "lane.channel")
+        lane["instrumentId"] = owner_id
+        track["midiChannel"] = owner["midiChannel"]
+        upgrade(config, 7)
     if "timing" in spec or not existing:
         track["timing"] = merge(track.get("timing", timing), spec.get("timing", {}))
     settings = spec.get("settings", {})
@@ -432,7 +444,7 @@ def put_clip(config, lane_id, spec, meter=None):
         result.update(mode="loop", length=integer(duration * repetitions - result["offset"], 1))
     result.setdefault("length", duration)
     if "repeatIndexBase" in result or "transposePlacements" in result:
-        upgrade(config, 3)
+        upgrade(config, 6 if any(isinstance(p, dict) and "loopPlan" in p for p in result.get("transposePlacements", [])) else 3)
     if previous:
         lane["clips"][lane["clips"].index(previous)] = result
     else:
@@ -661,7 +673,7 @@ def migrate(config):
         s.get("stepCount", 8) * QUARTER // 8,
         *[c["start"] + c["length"] for lane_item in lanes for c in lane_item["clips"]],
     )
-    config["version"] = 23
+    config["version"] = max(config.get("version", 22), 23)
     s.pop("clipHistory", None)
     validate(config)
     return {

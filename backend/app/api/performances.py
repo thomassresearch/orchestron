@@ -1,19 +1,27 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi.responses import JSONResponse
 
 from fastapi import APIRouter, Depends, Response, HTTPException
 
 from backend.app.api.deps import get_container
 from backend.app.core.container import AppContainer
+from backend.app.storage.project_folders import FolderPath, folder_directory, list_folders
 from backend.app.models.performance import (
+    ProjectFolderRequest,
     PerformanceCreateRequest,
     PerformanceListItem,
     PerformanceResponse,
     PerformanceUpdateRequest,
     MasterRepairRequest,
+    VersionCreateRequest,
+    VersionRenameRequest,
+    VersionSummary,
 )
 from backend.app.services.master_migration import replace_neutral_master
+from backend.app.services import performance_versions
 from backend.app.services.internal_master import MASTER
 
 router = APIRouter(prefix="/performances", tags=["performances"])
@@ -21,10 +29,10 @@ router = APIRouter(prefix="/performances", tags=["performances"])
 
 @router.get("/capabilities")
 def performance_capabilities() -> dict:
-    return {"protocolVersion": 1, "performanceVersions": list(range(1, 27)),
-            "clipVersions": [1, 2, 3, 4], "validation": "authored-and-routing",
+    return {"protocolVersion": 1, "performanceVersions": list(range(1, 32)),
+            "clipVersions": [1, 2, 3, 4, 5, 6, 7], "validation": "authored-and-routing",
             "conditionalWrites": "expected_updated_at", "preparation": "separate-runtime",
-            "features": ["clips", "transposition", "fixed-repetition-references", "instrument-automation"],
+            "features": ["clips", "transposition", "fixed-repetition-references", "instrument-automation", "sample-player"],
             "runtimeSnapshot": "sequencer/config", "conditionalPreparation": "expected_generation"}
 
 
@@ -71,8 +79,26 @@ def create_performance(
 
 
 @router.get("", response_model=list[PerformanceListItem])
-def list_performances(container: AppContainer = Depends(get_container)) -> Response:
-    return JSONResponse([item.model_dump(mode="json", by_alias=True) for item in container.performance_service.list_performances()])
+def list_performances(container: AppContainer = Depends(get_container), folder: FolderPath | None = None) -> Response:
+    return JSONResponse([item.model_dump(mode="json", by_alias=True) for item in container.performance_service.list_performances(folder)])
+
+
+@router.get("/folders", response_model=list[str])
+def project_folders(container: AppContainer = Depends(get_container)):
+    root = container.database.project_root
+    return list_folders(root) if root else [""]
+
+
+@router.post("/folders", response_model=list[str])
+def create_project_folder(request: ProjectFolderRequest, container: AppContainer = Depends(get_container)):
+    root = container.database.project_root
+    if root is None:
+        raise HTTPException(422, "Project folders require a database on a volume.")
+    try:
+        folder_directory(root, request.folder, create=True)
+    except FileExistsError as exc:
+        raise HTTPException(409, "A file already uses that folder name.") from exc
+    return list_folders(root)
 
 
 @router.get("/{performance_id}", response_model=PerformanceResponse)
@@ -98,3 +124,36 @@ def update_performance(
 def delete_performance(performance_id: str, container: AppContainer = Depends(get_container)) -> Response:
     container.performance_service.delete_performance(performance_id)
     return Response(status_code=204)
+
+
+@router.post("/versions", response_model=VersionSummary, status_code=201)
+def save_version(request: VersionCreateRequest, container: AppContainer = Depends(get_container)):
+    return performance_versions.create_version(container, request)
+
+
+@router.get("/{performance_id}/versions", response_model=list[VersionSummary])
+def version_history(performance_id: str, container: AppContainer = Depends(get_container)):
+    return performance_versions.list_versions(container, performance_id)
+
+
+@router.patch("/{performance_id}/versions/{version_id}", response_model=VersionSummary)
+def rename_version(performance_id: str, version_id: str, request: VersionRenameRequest,
+                   container: AppContainer = Depends(get_container)):
+    return performance_versions.rename_version(container, performance_id, version_id, request)
+
+
+@router.get("/{performance_id}/versions/{version_id}/clips")
+def version_clips(performance_id: str, version_id: str, container: AppContainer = Depends(get_container)):
+    return JSONResponse(performance_versions.version_clip_source(container, performance_id, version_id))
+
+
+@router.post("/{performance_id}/versions/{version_id}/load", response_model=PerformanceResponse)
+def load_version(performance_id: str, version_id: str, container: AppContainer = Depends(get_container)):
+    return Response(performance_versions.load_version(container, performance_id, version_id).model_dump_json(by_alias=True),
+                    media_type="application/json")
+
+
+@router.delete("/{performance_id}/versions/{version_id}")
+def delete_version(performance_id: str, version_id: str, mode: Literal["reroot", "subtree"],
+                   expected_descendants: list[str], container: AppContainer = Depends(get_container)):
+    return performance_versions.delete_version(container, performance_id, version_id, mode, expected_descendants)

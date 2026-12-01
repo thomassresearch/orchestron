@@ -1,6 +1,11 @@
+import { isProjectArchivePreview, ProjectArchiveImportDialog, type ProjectArchiveImport } from "./components/sequencer/ProjectArchiveImportDialog";
+import { arrangementPlayback } from "./store/arrangementEdits";
+import { useStructureDraft } from "./lib/clipArranger/structureStore";
+import { DraftResolutionDialog } from "./components/clipArranger/DraftResolutionDialog";
 import { registerAutomationRuntime } from "./lib/clipArranger/automationRuntime";
-import { resolveClipDrafts } from "./lib/clipArranger/draftResolution";
-import { clipRuntimeView, attachClipSchedules, clipAuditionState } from "./lib/clipArranger/runtime";
+import { confirmReplacement } from "./lib/clipArranger/draftResolution";
+import { instrumentPlaybackState } from "./lib/clipArranger/instrumentLanes";
+import { withPadAudition, clipRuntimeView, attachClipSchedules } from "./lib/clipArranger/runtime";
 import { ScoreTransportContext } from "./components/sequencer/ScoreTransportContext";
 import { scoreTrackConfig } from "./lib/scoreSequencer";
 import { EngineStatusLine } from "./components/EngineStatusLine";
@@ -9,7 +14,9 @@ import { useMidiControllerRouting } from "./hooks/useMidiControllerRouting";
 import { normalizeControllerTargetChannels } from "./lib/midiControllerChannels";
 import { INITIAL_PANEL_COLLAPSE_STATE, type PanelId } from "./components/CollapsiblePanel";
 import { stereoCatalogEntries } from "./lib/stereoCatalog";
-import { AuditionPanel } from "./components/AuditionPanel";
+import { AuditionPanel, AuditionKeyboardProvider } from "./components/AuditionPanel";
+import { wireSampleMap } from "./lib/samplePlayer";
+import { sampleCopy } from "./lib/sampleCopy";
 import { audioTemplate, type BuiltinTemplate } from "./lib/audioTemplates";
 import { audioCopy } from "./lib/audioCopy";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,12 +24,15 @@ import { createPerformanceEditorStore } from "./components/sequencer/Performance
 
 import { api } from "./api/client";
 import { ConfirmationListDialog } from "./components/ConfirmationListDialog";
-import { CsdExportAccuracyDialog } from "./components/CsdExportAccuracyDialog";
-import { useCsdExportAccuracyDialog } from "./hooks/useCsdExportAccuracyDialog";
+import { CsdExportOptionsDialog } from "./components/CsdExportOptionsDialog";
+import { useCsdExportOptionsDialog } from "./hooks/useCsdExportOptionsDialog";
 import { HelpIconButton } from "./components/HelpIconButton";
 import { ImportDialogs } from "./components/ImportDialogs";
 import { OpcodeCatalog } from "./components/OpcodeCatalog";
-import { PatchToolbar } from "./components/PatchToolbar";
+import { instrumentDesignCopy } from "./lib/instrumentDesignCopy";
+import { patchSignature } from "./lib/patchSignature";
+import { usePatchLibraryStatus } from "./hooks/usePatchLibraryStatus";
+import { PatchToolbar, PATCH_TOOLBAR_COPY } from "./components/PatchToolbar";
 import { type EditorSelection } from "./components/ReteNodeEditor";
 import { RuntimePanel } from "./components/RuntimePanel";
 import {
@@ -31,6 +41,7 @@ import {
   collectPerformanceImportConflictItems,
   extractImportPatchDefinitions,
   hasResolvableImportedPerformance,
+  performanceHasCsdCompanionFiles,
   parsePerformanceExportPayload,
   partitionImportConflictItems,
   resolveImportedPerformanceConfig,
@@ -39,13 +50,13 @@ import {
   type ExportedPatchDefinition,
   type PerformanceCsdExportRequestPayload
 } from "./lib/bundleImportExport";
-import { findPatchByName, findPerformanceByName } from "./lib/patchCatalog";
+import { findPatchByName, findPerformanceByName, performanceSaveFolder } from "./lib/patchCatalog";
 import { documentationUiCopy } from "./lib/documentationUi";
 import {
   APP_COPY,
-  GUI_LANGUAGE_SHORT_LABELS,
   IMPORT_DIALOG_COPY
 } from "./lib/appUiCopy";
+import { CircuitBoard, Music, Settings, ListPlus, PanelRight } from "lucide-react";
 import { GUI_LANGUAGE_OPTIONS } from "./lib/guiLanguage";
 import { validateImportConflictItems } from "./lib/importDialogs";
 import { mergedSequencerState } from "./lib/mergedSequencerState";
@@ -62,7 +73,7 @@ import {
 } from "./lib/sequencer";
 import { drummerRowRuntimeTrackId } from "./lib/sequencerRuntime";
 import { useImportDialogs } from "./hooks/useImportDialogs";
-import { useSequencerRuntimeController } from "./hooks/useSequencerRuntimeController";
+import { useSequencerRuntimeController, type PreviewGestures } from "./hooks/useSequencerRuntimeController";
 import { useAppStore } from "./store/useAppStore";
 import orchestronIcon from "./assets/orchestron-icon.png";
 import {
@@ -79,7 +90,6 @@ import {
   enabledForSequencerConfigExport,
   normalizeMidiChannel,
   normalizeMidiVelocity,
-  patchCompileSignatureFor,
   pianoRollNoteKey,
   sanitizeCsdFileBaseName,
   sanitizeInstrumentDefinitionFileBaseName,
@@ -109,7 +119,7 @@ const LazySequencerPage = lazy(() =>
 );
 
 
-export default function App() {
+export default function App({ performWorkspace = true }: { performWorkspace?: boolean }) {
   const loading = useAppStore((state) => state.loading);
   const error = useAppStore((state) => state.error);
 
@@ -123,12 +133,16 @@ export default function App() {
   const setBrowserClockLatencySettings = useAppStore((state) => state.setBrowserClockLatencySettings);
   const parallelRenderBatchFrames = useAppStore(state => state.parallelRenderBatchFrames);
   const setParallelRenderBatchFrames = useAppStore(state => state.setParallelRenderBatchFrames);
+  useEffect(() => {
+    document.documentElement.lang = GUI_LANGUAGE_OPTIONS.find(option => option.value === guiLanguage)!.lang;
+  }, [guiLanguage]);
   const appCopy = useMemo(() => APP_COPY[guiLanguage], [guiLanguage]);
   const importDialogCopy = useMemo(() => IMPORT_DIALOG_COPY[guiLanguage], [guiLanguage]);
 
   const opcodes = useAppStore((state) => state.opcodes);
   const patches = useAppStore((state) => state.patches);
   const performances = useAppStore((state) => state.performances);
+  const saveFolder = useAppStore(performanceSaveFolder);
   const midiInputs = useAppStore((state) => state.midiInputs);
   const instrumentTabs = useAppStore((state) => state.instrumentTabs);
   const activeInstrumentTabId = useAppStore((state) => state.activeInstrumentTabId);
@@ -289,6 +303,7 @@ export default function App() {
   const syncSequencerTransportRuntime = useAppStore((state) => state.syncSequencerTransportRuntime);
   const setSequencerPlayhead = useAppStore((state) => state.setSequencerPlayhead);
   const setSequencerTransportAbsoluteStep = useAppStore((state) => state.setSequencerTransportAbsoluteStep);
+  const engineConfig = useAppStore((state) => state.engineConfig);
   const applyEngineConfig = useAppStore((state) => state.applyEngineConfig);
 
   useEffect(() => {
@@ -336,13 +351,35 @@ export default function App() {
   const [activeHelpDocumentation, setActiveHelpDocumentation] = useState<HelpDocId | null>(null);
   const [activeOpcodeDocumentation, setActiveOpcodeDocumentation] = useState<string | null>(null);
   const [sequencerError, setSequencerError] = useState<string | null>(null);
-  const { open: csdExportAccuracyOpen, request: requestCsdExportAccuracy, close: closeCsdExportAccuracy } = useCsdExportAccuracyDialog();
+  const { controls: csdExportControls, request: requestCsdExportOptions, close: closeCsdExportOptions } = useCsdExportOptionsDialog();
+  const [projectImport, setProjectImport] = useState<ProjectArchiveImport | null>(null);
   const csdExportInProgress = useRef(false);
   const [instrumentPatchIoError, setInstrumentPatchIoError] = useState<string | null>(null);
   const [newFromTemplateDialogOpen, setNewFromTemplateDialogOpen] = useState(false);
   const [selectedTemplatePatchId, setSelectedTemplatePatchId] = useState("");
-  const [lastCompiledPatchSignature, setLastCompiledPatchSignature] = useState<string | null>(null);
-  const [lastFailedPatchSignature, setLastFailedPatchSignature] = useState<string | null>(null);
+  const draftGeneration = instrumentTabs.find(tab => tab.id === activeInstrumentTabId)?.viewGeneration ?? 0;
+  const draftViewKey = activeInstrumentTabId + ":" + draftGeneration;
+  const [compileResults, setCompileResults] = useState<Record<string, { generation: number; signature: string; status: "compiled" | "errors" }>>({});
+  const recordCompile = useCallback((signature: string, status: "compiled" | "errors") => {
+    const tabs = useAppStore.getState().instrumentTabs;
+    const tab = tabs.find(item => item.id === activeInstrumentTabId);
+    if (!tab || (tab.viewGeneration ?? 0) !== draftGeneration) return;
+    setCompileResults(results => ({
+      ...Object.fromEntries(tabs.filter(item => results[item.id]).map(item => [item.id, results[item.id]])),
+      [activeInstrumentTabId]: { generation: draftGeneration, signature, status }
+    }));
+  }, [activeInstrumentTabId, draftGeneration]);
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const catalogTrigger = useRef<HTMLButtonElement>(null);
+  const closeCatalog = () => { setCatalogOpen(false); catalogTrigger.current?.focus(); };
+  useEffect(() => {
+    if (!catalogOpen) return;
+    const media = window.matchMedia("(min-width: 1280px)");
+    const reset = () => setCatalogOpen(false);
+    if (media.matches || activePage !== "instrument") reset();
+    media.addEventListener("change", reset);
+    return () => media.removeEventListener("change", reset);
+  }, [catalogOpen, activePage]);
   const [runtimePanelCollapsed, setRuntimePanelCollapsed] = useState(true);
   const [collapsedPanels, setCollapsedPanels] = useState(INITIAL_PANEL_COLLAPSE_STATE);
   const setPanelCollapsed = useCallback((panel: PanelId, collapsed: boolean) => {
@@ -368,6 +405,7 @@ export default function App() {
     [activeMidiInput, midiInputs]
   );
   const instrumentsRunning = activeSessionState === "running";
+  const previewGestures = useRef<PreviewGestures>(new Map());
   const buildBackendSequencerConfig = useCallback(
     (
       state?: SequencerState,
@@ -375,8 +413,11 @@ export default function App() {
       arrangerActive = useAppStore.getState().sequencerRuntime.arrangerActive ?? false
     ): SessionSequencerConfigRequest => {
       const authored = state ?? useAppStore.getState().sequencer;
-      const draft = mode === "runtime" ? useAppStore.getState().clipAuditionDraft : null;
-      const resolvedState = clipRuntimeView(draft && authored.clipArrangement ? clipAuditionState(authored, draft).state : authored);
+      const { clipDrafts, clipAuditionDraft } = useAppStore.getState();
+      const compilation = mode === "runtime" && !("clipAuditionContext" in authored)
+        ? arrangementPlayback(authored, clipDrafts, clipAuditionDraft, useStructureDraft.getState().draft).state : authored;
+      const previews = mode === "runtime" ? previewGestures.current : undefined;
+      const resolvedState = withPadAudition(instrumentPlaybackState(clipRuntimeView(compilation, previews), useAppStore.getState().sequencerInstruments), mode === "runtime" ? useAppStore.getState().padAudition : null);
       const transportStepCount = transportStepCountFromPerformanceSequencers(
         resolvedState.timing,
         resolvedState.tracks,
@@ -542,21 +583,21 @@ export default function App() {
         tracks: transportTracks,
         score_tracks: resolvedState.scoreTracks.map(t => scoreTrackConfig(t, exportMode)),
         controller_tracks: controllerTracks,
-        arpeggiators: buildBackendArpeggiatorConfigs(resolvedState).map((arp, index) => ({
+        arpeggiators: buildBackendArpeggiatorConfigs(compilation, previews).map((arp, index) => ({
           ...arp, enabled: exportMode && arp.playback_mode === "arranger" ? resolvedState.arpeggiators[index].padLoopEnabled : arp.enabled
         }))
-      });
+      }, useAppStore.getState().sequencerInstruments);
     },
     [appCopy.errors]
   );
   useEffect(() => { registerAutomationRuntime(buildBackendSequencerConfig); return () => registerAutomationRuntime(undefined); }, [buildBackendSequencerConfig]);
   const buildBackendArpeggiatorConfig = useCallback((state?: SequencerState): SessionArpeggiatorConfigRequest => {
     const authored = state ?? useAppStore.getState().sequencer;
-    const draft = useAppStore.getState().clipAuditionDraft;
-    const resolvedState = draft && authored.clipArrangement ? clipAuditionState(authored, draft).state : authored;
+    const { clipDrafts, clipAuditionDraft } = useAppStore.getState();
+    const resolvedState = arrangementPlayback(authored, clipDrafts, clipAuditionDraft, useStructureDraft.getState().draft).state;
     return {
       tempo_bpm: resolvedState.timing.tempoBPM,
-      arpeggiators: buildBackendArpeggiatorConfigs(resolvedState)
+      arpeggiators: buildBackendArpeggiatorConfigs(resolvedState, previewGestures.current)
     };
   }, []);
   const pianoRollNoteSessionRef = useRef(new Map<string, string>());
@@ -585,6 +626,7 @@ export default function App() {
     stopSequencerTransport,
     cancelPendingArpeggiatorEdits,
   } = useSequencerRuntimeController({
+    previewGestures,
     activePage,
     melodicVisualsVisible: !collapsedPanels.melodic,
     drummerVisualsVisible: !collapsedPanels.drummer,
@@ -610,31 +652,23 @@ export default function App() {
   });
 
   const currentPatchCompileSignature = useMemo(
-    () => patchCompileSignatureFor(currentPatch, activeInstrumentTabId),
-    [activeInstrumentTabId, currentPatch]
+    () => patchSignature(currentPatch, engineConfig),
+    [currentPatch, engineConfig]
   );
-  const patchCompileBadge = useMemo<"compiled" | "pending" | "errors">(() => {
-    if (lastFailedPatchSignature === currentPatchCompileSignature) {
-      return "errors";
-    }
-    if (lastCompiledPatchSignature === currentPatchCompileSignature) {
-      return "compiled";
-    }
-    return "pending";
-  }, [currentPatchCompileSignature, lastCompiledPatchSignature, lastFailedPatchSignature]);
+  const lastCompile = compileResults[activeInstrumentTabId];
+  const patchCompileBadge = lastCompile?.generation === draftGeneration && lastCompile.signature === currentPatchCompileSignature ? lastCompile.status : "pending";
 
   const compileCurrentPatchWithStatus = useCallback(async () => {
     const signature = currentPatchCompileSignature;
     const compileArtifact = await compileSession();
     if (!compileArtifact) {
-      setLastFailedPatchSignature(signature);
+      recordCompile(signature, "errors");
       return null;
     }
 
-    setLastFailedPatchSignature(null);
-    setLastCompiledPatchSignature(signature);
+    recordCompile(signature, "compiled");
     return compileArtifact;
-  }, [compileSession, currentPatchCompileSignature]);
+  }, [compileSession, currentPatchCompileSignature, recordCompile]);
 
   const onCompileCurrentPatch = useCallback(() => {
     void compileCurrentPatchWithStatus();
@@ -642,8 +676,6 @@ export default function App() {
 
   const onSavePatchWithCompileValidation = useCallback(() => {
     void (async () => {
-
-
       if (currentPatch.is_template) {
         await saveCurrentPatch();
         return;
@@ -654,18 +686,13 @@ export default function App() {
         return;
       }
 
+      const compiledState = useAppStore.getState();
+      const tab = compiledState.instrumentTabs.find(item => item.id === activeInstrumentTabId);
+      if (compiledState.activeInstrumentTabId !== activeInstrumentTabId || (tab?.viewGeneration ?? 0) !== draftGeneration ||
+        patchSignature(compiledState.currentPatch, compiledState.engineConfig) !== currentPatchCompileSignature) return;
       await saveCurrentPatch();
-      const latestState = useAppStore.getState();
-      if (latestState.error) {
-        return;
-      }
-
-      setLastFailedPatchSignature(null);
-      setLastCompiledPatchSignature(
-        patchCompileSignatureFor(latestState.currentPatch, latestState.activeInstrumentTabId)
-      );
     })();
-  }, [compileCurrentPatchWithStatus, currentPatch.always_on, currentPatch.graph, currentPatch.is_template, saveCurrentPatch]);
+  }, [compileCurrentPatchWithStatus, currentPatch, currentPatchCompileSignature, activeInstrumentTabId, draftGeneration, saveCurrentPatch]);
 
   const onCloneCurrentPatch = useCallback(() => {
     void (async () => {
@@ -711,21 +738,26 @@ export default function App() {
   const onCloneCurrentPerformance = useCallback(() => {
     void (async () => {
       try {
+        const state = useAppStore.getState();
+        if (state.sampleUploads) throw new Error(sampleCopy(state.guiLanguage).wait);
         const baseName = performanceName.trim().length > 0 ? performanceName.trim() : "Untitled Performance";
         let cloneName = `${baseName} (copy)`;
         let cloneIndex = 2;
-        while (findPerformanceByName(performances, cloneName)) {
+        while (findPerformanceByName(performances.filter(p => (p.folder ?? "") === saveFolder), cloneName)) {
           cloneName = `${baseName} (copy ${cloneIndex})`;
           cloneIndex += 1;
         }
 
+        const confirmed = await confirmReplacement(useAppStore.getState());
+        if (!confirmed) return;
         const cloned = await api.createPerformance({
           name: cloneName,
+          folder: saveFolder,
           description: performanceDescription,
           config: buildSequencerConfigSnapshot()
         });
         await refreshPerformances();
-        await loadPerformance(cloned.id);
+        await loadPerformance(cloned.id, confirmed);
         setSequencerError(null);
       } catch (cloneError) {
         setSequencerError(cloneError instanceof Error ? cloneError.message : "Failed to clone performance.");
@@ -737,6 +769,7 @@ export default function App() {
     performanceDescription,
     performanceName,
     performances,
+    saveFolder,
     refreshPerformances
   ]);
 
@@ -747,12 +780,14 @@ export default function App() {
 
     void (async () => {
       try {
+        const confirmed = await confirmReplacement(useAppStore.getState());
+        if (!confirmed) return;
         const deletedPerformanceId = currentPerformanceId;
         await api.deletePerformance(deletedPerformanceId);
         const refreshed = await refreshPerformances();
         const nextPerformance = refreshed.find((performance) => performance.id !== deletedPerformanceId) ?? null;
         if (nextPerformance) {
-          await loadPerformance(nextPerformance.id);
+          await loadPerformance(nextPerformance.id, confirmed);
         } else {
           clearCurrentPerformanceSelection();
         }
@@ -878,13 +913,12 @@ export default function App() {
     if (!importConflictDialog) {
       return null;
     }
-    return validateImportConflictItems(importConflictDialog.items, patches, performances, importDialogCopy);
-  }, [importConflictDialog, importDialogCopy, patches, performances]);
+    return validateImportConflictItems(importConflictDialog.items, patches, performances.filter(p => (p.folder ?? "") === saveFolder), importDialogCopy);
+  }, [importConflictDialog, importDialogCopy, patches, performances, saveFolder]);
 
   const onImportInstrumentDefinitionFile = useCallback(
     (file: File) => {
       void (async () => {
-        if (!await resolveClipDrafts(useAppStore.getState().sequencer.clipArrangement, useAppStore.getState().clipDrafts, true)) return;
         const parsed = await api.expandImportBundle(file, true);
         const patchDefinitions = extractImportPatchDefinitions(parsed);
 
@@ -938,7 +972,7 @@ export default function App() {
 
   useEffect(() => {
     setSelection({ nodeIds: [], connections: [] });
-  }, [activeInstrumentTabId, currentPatch.id]);
+  }, [draftViewKey]);
 
   const onSequencerTrackEnabledChange = useCallback((id: string, enabled: boolean) => {
     void transportDevice(id, enabled);
@@ -1008,7 +1042,7 @@ export default function App() {
     const targetAbsoluteStep = selection?.startStep ?? 0;
     if (useAppStore.getState().sequencerRuntime.independentSources) {
       useAppStore.setState(state => ({ sequencerRuntime: { ...state.sequencerRuntime,
-        arrangerTransportSubunit: targetAbsoluteStep * sequencerTransportSubunitsPerStep() } }));
+        arrangerTransportSubunit: Math.round(targetAbsoluteStep * sequencerTransportSubunitsPerStep()) } }));
     } else setSequencerTransportAbsoluteStep(targetAbsoluteStep);
   }, [setSequencerTransportAbsoluteStep]);
 
@@ -1017,11 +1051,9 @@ export default function App() {
       if (sequencerRef.current.isPlaying) {
         await stopSequencerTransport(false);
       }
-      collectPerformanceChannels().forEach((channel) => {
-        sendAllNotesOff(channel);
-      });
       pianoRollNoteSessionRef.current.clear();
       if (activeSessionState === "running") {
+        await Promise.all(Array.from(collectPerformanceChannels(), sendAllNotesOff));
         await stopSession();
       }
       syncSequencerRuntime({ isPlaying: false });
@@ -1080,22 +1112,20 @@ export default function App() {
       const normalizedNote = Math.max(0, Math.min(127, Math.round(note)));
       const noteVelocity = normalizeMidiVelocity(velocity);
       const roll = sequencerRef.current.pianoRolls.find((entry) => entry.id === rollId);
-      void (async () => {
-        await sendDirectMidiEvent(
-          {
-            type: "note_on",
-            channel: normalizedChannel,
-            note: normalizedNote,
-            velocity: noteVelocity,
-            source_id: rollId,
-            source_scale_root: roll?.scaleRoot,
-            source_scale_type: roll?.scaleType,
-            source_mode: roll?.mode
-          },
-          activeSessionId
-        );
-        pianoRollNoteSessionRef.current.set(pianoRollNoteKey(normalizedNote, normalizedChannel), activeSessionId);
-      })().catch((error) => {
+      pianoRollNoteSessionRef.current.set(pianoRollNoteKey(rollId, normalizedNote, normalizedChannel), activeSessionId);
+      void sendDirectMidiEvent(
+        {
+          type: "note_on",
+          channel: normalizedChannel,
+          note: normalizedNote,
+          velocity: noteVelocity,
+          source_id: rollId,
+          source_scale_root: roll?.scaleRoot,
+          source_scale_type: roll?.scaleType,
+          source_mode: roll?.mode
+        },
+        activeSessionId
+      ).catch((error) => {
         setSequencerError(error instanceof Error ? error.message : appCopy.errors.failedToStartPianoRollNote);
       });
     },
@@ -1113,8 +1143,8 @@ export default function App() {
     (rollId: string, note: number, channel: number) => {
       const normalizedChannel = normalizeMidiChannel(channel);
       const normalizedNote = Math.max(0, Math.min(127, Math.round(note)));
-      const noteKey = pianoRollNoteKey(normalizedNote, normalizedChannel);
-      const sessionId = pianoRollNoteSessionRef.current.get(noteKey) ?? activeSessionId;
+      const noteKey = pianoRollNoteKey(rollId, normalizedNote, normalizedChannel);
+      const sessionId = pianoRollNoteSessionRef.current.get(noteKey);
       pianoRollNoteSessionRef.current.delete(noteKey);
       if (!sessionId) {
         return;
@@ -1127,20 +1157,12 @@ export default function App() {
         // Ignore transient note-off failures during release.
       });
     },
-    [activeSessionId, sendDirectMidiEvent]
+    [sendDirectMidiEvent]
   );
 
   const onPianoRollEnabledChange = useCallback(
     (rollId: string, enabled: boolean) => {
       setLiveInput(`piano:${rollId}`, enabled ? "start" : "stop");
-      if (!enabled) {
-        const roll = sequencerRef.current.pianoRolls.find((entry) => entry.id === rollId);
-        if (roll) {
-          sendAllNotesOff(roll.midiChannel);
-        }
-        pianoRollNoteSessionRef.current.clear();
-      }
-
       setPianoRollEnabled(rollId, enabled);
       setSequencerError(null);
       if (enabled && activeSessionState !== "running") {
@@ -1148,7 +1170,7 @@ export default function App() {
         void startSession();
       }
     },
-    [activeSessionState, primeBrowserClockAudio, sendAllNotesOff, setPianoRollEnabled, startSession, setLiveInput]
+    [activeSessionState, primeBrowserClockAudio, setPianoRollEnabled, startSession, setLiveInput]
   );
 
   const { onMidiControllerEnabledChange, onMidiControllerNumberChange,
@@ -1157,14 +1179,17 @@ export default function App() {
   });
 
   const buildCurrentPerformanceExport = useCallback(async (purpose: "native" | "csd" = "native") => {
-    await useAppStore.getState().flushMixer();
-    await useAppStore.getState().flushPerformanceControllers();
+    const state = useAppStore.getState();
+    if (state.sampleUploads) throw new Error(sampleCopy(state.guiLanguage).wait);
+    await state.flushMixer();
+    await state.flushPerformanceControllers();
+    if (useAppStore.getState().sampleUploads) throw new Error(sampleCopy(state.guiLanguage).wait);
     const exportState = structuredClone(useAppStore.getState().sequencer);
     const snapshot = structuredClone(buildSequencerConfigSnapshot());
     // CSD export validates routing after the backend selects device/routing
     // instruments. Native exports still validate the complete saved rack.
     if (purpose === "native") {
-      await api.validateAudio(snapshot.instruments.map((b) => ({ id: b.id, patch_id: b.patchId, midi_channel: b.midiChannel, performance_controller_values: b.performanceControllerValues, performance_controller_midi_ccs: b.performanceControllerMidiCCs })), snapshot.audioGraph!, snapshot.mixer!);
+      await api.validateAudio(snapshot.instruments.map((b) => ({ id: b.id, patch_id: b.patchId, midi_channel: b.midiChannel, performance_controller_values: b.performanceControllerValues, performance_controller_midi_ccs: b.performanceControllerMidiCCs, dx7_banks: b.dx7Banks, sample_map: wireSampleMap(b.sampleMap) })), snapshot.audioGraph!, snapshot.mixer!, snapshot.sampleAssets);
     }
     const patchIds = [...new Set(snapshot.instruments.map((instrument) => instrument.patchId.trim()).filter(Boolean))];
     const selectedPatches = await Promise.all(patchIds.map((patchId) => api.getPatch(patchId)));
@@ -1178,7 +1203,6 @@ export default function App() {
   }, [buildSequencerConfigSnapshot, performanceDescription, performanceName]);
 
   const onExportSequencerConfig = useCallback(async () => {
-    if (!await resolveClipDrafts(useAppStore.getState().sequencer.clipArrangement, useAppStore.getState().clipDrafts)) return;
     try {
       const { exportedPerformanceName, payload } = await buildCurrentPerformanceExport();
       const { blob, headers } = await api.exportPerformanceBundle(payload as unknown as Record<string, unknown>);
@@ -1202,7 +1226,6 @@ export default function App() {
 
   const onExportPerformanceCsd = useCallback(async (eventSource: "midiFile" | "score" = "midiFile") => {
     if (csdExportInProgress.current) return;
-    if (!await resolveClipDrafts(useAppStore.getState().sequencer.clipArrangement, useAppStore.getState().clipDrafts)) return;
     csdExportInProgress.current = true;
     try {
       const { exportedPerformanceName, payload, exportState } = await buildCurrentPerformanceExport("csd");
@@ -1219,10 +1242,12 @@ export default function App() {
             enabled: controller.enabled
           }))
       };
-      if (eventSource === "score" && exportState.controllerSequencers.length > 0) {
-        const tolerance = await requestCsdExportAccuracy();
-        if (tolerance === null) return;
-        exportPayload.controllerCurveTolerance = tolerance;
+      const showCurveAccuracy = eventSource === "score" && exportState.controllerSequencers.length > 0;
+      const showCompanionLocation = performanceHasCsdCompanionFiles(payload);
+      if (showCurveAccuracy || showCompanionLocation) {
+        const options = await requestCsdExportOptions({ showCurveAccuracy, showCompanionLocation });
+        if (!options) return;
+        Object.assign(exportPayload, options);
       }
       const { blob } = await api.exportPerformanceCsdBundle(exportPayload as unknown as Record<string, unknown>);
       const url = URL.createObjectURL(blob);
@@ -1243,18 +1268,23 @@ export default function App() {
     appCopy.errors.failedToExportPerformanceCsd,
     buildBackendSequencerConfig,
     buildCurrentPerformanceExport,
-    requestCsdExportAccuracy
+    requestCsdExportOptions
   ]);
 
   const onImportSequencerConfig = useCallback(
     (file: File) => {
       void (async () => {
-        if (!await resolveClipDrafts(useAppStore.getState().sequencer.clipArrangement, useAppStore.getState().clipDrafts, true)) return;
         const parsed = await api.expandImportBundle(file, true);
+        if (isProjectArchivePreview(parsed)) {
+          const folders = await api.listProjectFolders();
+          setProjectImport({ file, preview: parsed, folders, initialFolder: folders.includes(saveFolder) ? saveFolder : "" });
+          return;
+        }
         const exported = parsePerformanceExportPayload(parsed);
 
         if (!exported) {
           const expanded = await api.expandImportBundle(file);
+          if (!await confirmReplacement(useAppStore.getState())) return;
           applySequencerConfigSnapshot(expanded);
           setSequencerError(null);
           return;
@@ -1266,7 +1296,7 @@ export default function App() {
         }
 
         let patchCatalog = [...patches];
-        let performanceCatalog = [...performances];
+        let performanceCatalog = performances.filter(p => (p.folder ?? "") === saveFolder);
         const conflictItems = [
           ...(selection.importPatchDefinitions
             ? collectPatchImportConflictItems(exported.patch_definitions, patchCatalog)
@@ -1308,20 +1338,23 @@ export default function App() {
             );
           }
 
-          performanceCatalog = await refreshPerformances();
+          performanceCatalog = (await refreshPerformances()).filter(p => (p.folder ?? "") === saveFolder);
           const operation = resolvePerformanceImportOperation(
             exported,
             performanceCatalog,
             performanceConflict,
             resolvedConfig
           );
+          operation.payload.folder = saveFolder;
           plan.performance = operation;
         }
 
+        const confirmed = selection.importPerformance ? await confirmReplacement(useAppStore.getState()) : undefined;
+        if (confirmed === null) return;
         const committed = await api.commitImportBundle(file, plan);
         await refreshPatches();
         await refreshPerformances();
-        if (committed.performance) await loadPerformance(committed.performance.id);
+        if (committed.performance) await loadPerformance(committed.performance.id, confirmed);
 
         setSequencerError(null);
       })().catch((error) => {
@@ -1335,6 +1368,7 @@ export default function App() {
       loadPerformance,
       patches,
       performances,
+      saveFolder,
       refreshPatches,
       refreshPerformances,
       requestImportConflictDialog,
@@ -1402,27 +1436,21 @@ export default function App() {
       return;
     }
 
-    if (plan.itemLabels.length > 1) {
-      setDeleteSelectionDialog(plan);
-      return;
-    }
+    setDeleteSelectionDialog(plan);
+  }, [appCopy, currentPatch.graph, opcodes, selectedCount, selection, guiLanguage]);
 
-    applyDeleteSelectionPlan(plan);
-  }, [appCopy, applyDeleteSelectionPlan, currentPatch.graph, opcodes, selectedCount, selection, guiLanguage]);
-
-  const instrumentLayoutClassName = runtimePanelCollapsed
-    ? "grid h-[68vh] grid-cols-1 gap-3 xl:grid-cols-[280px_1fr]"
-    : "grid h-[68vh] grid-cols-1 gap-3 xl:grid-cols-[280px_1fr_340px]";
+  const design = instrumentDesignCopy(guiLanguage);
+  const patchActions = PATCH_TOOLBAR_COPY[guiLanguage];
+  const libraryStatus = usePatchLibraryStatus(currentPatch, patches.find(p => p.id === currentPatch.id)?.updated_at, activePage === "instrument");
   const patchCompileBadgeText =
     patchCompileBadge === "compiled"
       ? appCopy.patchCompileStatusCompiled
       : patchCompileBadge === "errors"
         ? appCopy.patchCompileStatusErrors
         : appCopy.patchCompileStatusPending;
-  const patchCompileBadgeClass =
-    patchCompileBadge === "errors" ? "text-[11px] font-medium text-rose-300" : "text-[11px] font-medium text-orange-300";
   const performableInstrumentPatches = useMemo(() => patches.filter((patch) => patch.is_template !== true), [patches]);
   const sequencerPageData = {
+    browserAudioDiagnostics: browserAudioStatus === "live" ? browserAudioDiagnostics : null,
     guiLanguage,
     patches: performableInstrumentPatches,
     performances,
@@ -1436,7 +1464,7 @@ export default function App() {
     instrumentsRunning,
     sessionState: activeSessionState,
     midiInputName: activeMidiInputName,
-    transportError: sequencerError
+    transportError: sequencerError || (performWorkspace ? browserAudioError : null)
   };
   const sequencerInstrumentActions = {
     onAddInstrument: addSequencerInstrument,
@@ -1469,10 +1497,8 @@ export default function App() {
   };
   const onStopArrangerTransport = useCallback((resetPlayhead: boolean) => {
     cancelPendingArpeggiatorEdits();
-    void transportDevice(null, false).then(() => {
-      if (resetPlayhead) resetArrangerTransportToSelectionStart();
-    });
-  }, [cancelPendingArpeggiatorEdits, transportDevice, resetArrangerTransportToSelectionStart]);
+    void transportDevice(null, false, resetPlayhead);
+  }, [cancelPendingArpeggiatorEdits, transportDevice]);
   const sequencerTransportActions = {
     onBpmChange: setSequencerBpm,
     onSequencerCycleRewind: () => {
@@ -1723,79 +1749,38 @@ export default function App() {
     onArpeggiatorPresetSave: saveArpeggiatorPreset
   };
 
+  const bounded = performWorkspace && activePage === "sequencer";
   return (
-    <div className={`min-h-screen bg-[radial-gradient(ellipse_at_top_left,_#1e293b,_#020617_60%)] px-4 py-4 text-slate-100 sm:px-6 lg:px-8 ${activePage === "sequencer" ? "pb-12" : ""}`}>
-      {activePage === "sequencer" && <EngineStatusLine />}
-      <div className={`mx-auto space-y-3 ${activePage === "sequencer" ? "w-full" : "max-w-[1700px]"}`}>
-        <header className="relative flex items-center gap-3 rounded-2xl border-x border-y border-slate-700/70 bg-slate-900/65 px-4 py-0 pr-44">
-          <div className="flex flex-1 items-center gap-3">
-            <img
-              src={orchestronIcon}
-              alt={appCopy.appIconAlt}
-              className="h-40 w-40 shrink-0 object-contain -my-8"
-            />
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-left">
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-100">{appCopy.appTitle}</h1>
-              <p className="text-sm text-slate-400">{appCopy.appDescription}</p>
-            </div>
+    <div data-perform-workspace={bounded || undefined} className="app-shell text-slate-100">
+      <DraftResolutionDialog language={guiLanguage} />
+      {activePage === "sequencer" && !bounded && <EngineStatusLine diagnostics={sequencerPageData.browserAudioDiagnostics} />}
+      <div data-app-frame>
+        <header className="app-header">
+          <div className="app-brand">
+            <img src={orchestronIcon} alt={appCopy.appIconAlt} />
+            <h1>{appCopy.appTitle}</h1>
+            <p>{appCopy.appDescription}</p>
           </div>
-          <div className="absolute right-4 top-3 flex flex-col items-end gap-1">
-            <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{appCopy.guiLanguage}</span>
-            <div
-              role="group"
-              aria-label={appCopy.guiLanguage}
-              className="flex items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-950/70 px-2 py-1"
-            >
-              {GUI_LANGUAGE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  onClick={() => setGuiLanguage(option.value)}
-                  aria-pressed={option.value === guiLanguage}
-                  className={`font-body text-xs uppercase tracking-[0.14em] transition focus:outline-none focus-visible:text-slate-100 ${
-                    option.value === guiLanguage
-                      ? "font-bold text-slate-100"
-                      : "font-medium text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  {GUI_LANGUAGE_SHORT_LABELS[option.value]}
-                </button>
-              ))}
-            </div>
+          <nav data-app-pages aria-label={appCopy.appTitle}>
+            <button type="button" aria-current={activePage === "instrument" ? "page" : undefined} onClick={() => setActivePage("instrument")}>
+              <CircuitBoard aria-hidden="true" />{appCopy.instrumentDesign}
+            </button>
+            <button type="button" aria-current={activePage === "sequencer" ? "page" : undefined} onClick={() => setActivePage("sequencer")}>
+              <Music aria-hidden="true" />{appCopy.perform}
+            </button>
+          </nav>
+          <div className="app-utilities">
+            <button type="button" aria-current={activePage === "config" ? "page" : undefined} onClick={() => setActivePage("config")}>
+              <Settings aria-hidden="true" />{appCopy.config}
+            </button>
+            <select className="app-language-select" aria-label={appCopy.guiLanguage} value={guiLanguage}
+              onChange={event => setGuiLanguage(event.target.value as typeof guiLanguage)}>
+              {GUI_LANGUAGE_OPTIONS.map(({ value, lang, label }) => <option key={value} value={value} lang={lang}>{label}</option>)}
+            </select>
           </div>
         </header>
-
-        <div className="inline-flex rounded-xl border border-slate-700 bg-slate-950/80 p-1">
-          <button
-            type="button"
-            onClick={() => setActivePage("instrument")}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition ${
-              activePage === "instrument" ? "bg-accent/30 text-accent" : "text-slate-300 hover:bg-slate-800"
-            }`}
-          >
-            {appCopy.instrumentDesign}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActivePage("sequencer")}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition ${
-              activePage === "sequencer" ? "bg-accent/30 text-accent" : "text-slate-300 hover:bg-slate-800"
-            }`}
-          >
-            {appCopy.perform}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActivePage("config")}
-            className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] transition ${
-              activePage === "config" ? "bg-accent/30 text-accent" : "text-slate-300 hover:bg-slate-800"
-            }`}
-          >
-            {appCopy.config}
-          </button>
-        </div>
-
-        {error && (
+        <div key={activePage} className={bounded ? "app-perform-content" : "app-page-scroll space-y-2"} data-app-content={activePage}>
+        {error && !bounded && (
           <div className="rounded-xl border border-rose-500/60 bg-rose-950/50 px-3 py-2 font-mono text-xs text-rose-200">
             {error}
           </div>
@@ -1834,15 +1819,8 @@ export default function App() {
                   void loadPatch(patchId);
                 }}
                 onNewPatch={openNewFromTemplateDialog}
-                onNewFromTemplate={openNewFromTemplateDialog}
                 onClonePatch={onCloneCurrentPatch}
                 onDeletePatch={onDeleteCurrentPatch}
-                onSavePatch={() => {
-                  onSavePatchWithCompileValidation();
-                }}
-                onCompile={() => {
-                  onCompileCurrentPatch();
-                }}
                 onExportPatch={() => {
                   onExportInstrumentDefinition();
                 }}
@@ -1869,49 +1847,40 @@ export default function App() {
               />
             </div>
 
-            <main className={instrumentLayoutClassName}>
-              <div className="relative h-full min-h-0">
+            <main className="instrument-workspace" data-runtime-open={!runtimePanelCollapsed || undefined}
+              onPointerDownCapture={e => {
+                if (catalogOpen && e.target instanceof Element && !e.target.closest("#design-catalog, .catalog-toggle")) setCatalogOpen(false);
+              }}>
+              <div id="design-catalog" className="design-catalog" data-open={catalogOpen || undefined}>
                 <HelpIconButton guiLanguage={guiLanguage} onClick={() => onHelpRequest("instrument_opcode_catalog")} />
                 <OpcodeCatalog
                   guiLanguage={guiLanguage}
                   opcodes={editorOpcodes}
+                  drawerOpen={catalogOpen}
+                  onCloseDrawer={closeCatalog}
                   onAddOpcode={addNodeFromOpcode}
                   onOpcodeHelpRequest={onOpcodeHelpRequest}
                 />
               </div>
 
-              <section className="relative flex h-full min-h-[440px] flex-col gap-2">
-                <div className="rounded-xl border border-slate-700 bg-slate-900/70 px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <AuditionPanel stopPerformance={() => stopPerformance(false)} buildConfig={(state) => buildBackendSequencerConfig(state)} />
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <div className="text-xs uppercase tracking-[0.16em] text-slate-400">
-                        {appCopy.graphStats(currentPatch.graph.nodes.length, currentPatch.graph.connections.length)}
-                      </div>
-                      <div className={patchCompileBadgeClass}>{patchCompileBadgeText}</div>
+              <section className="design-graph-column">
+                <AuditionKeyboardProvider>
+                <div className="studio-panel">
+                  <AuditionPanel onCompiled={() => recordCompile(currentPatchCompileSignature, "compiled")} key={draftViewKey} stopPerformance={() => stopPerformance(false)}>
+                    <button className="design-action" type="button" onClick={onCompileCurrentPatch} disabled={loading}>{patchActions.compilePatch}</button>
+                    <button className="design-action design-save" type="button" onClick={onSavePatchWithCompileValidation} disabled={loading}>{patchActions.savePatch}</button>
+                    <div className="design-status" role="status"><span data-status={patchCompileBadge}>{patchCompileBadgeText}</span><span>{design[libraryStatus]}</span></div>
+                    <div className="graph-tools">
+                      <span className="graph-stats" title={appCopy.graphStats(currentPatch.graph.nodes.length, currentPatch.graph.connections.length)}>
+                        {selectedCount > 0 ? appCopy.selectedSummary(selection.nodeIds.length, selection.connections.length) : appCopy.graphStats(currentPatch.graph.nodes.length, currentPatch.graph.connections.length)}
+                      </span>
+                      <button ref={catalogTrigger} className="design-action catalog-toggle" type="button" aria-controls="design-catalog" aria-expanded={catalogOpen}
+                        onClick={() => { setCatalogOpen(!catalogOpen); }}><ListPlus />{design.addOpcode}</button>
+                      {runtimePanelCollapsed && <button type="button" className="design-action" onClick={() => setRuntimePanelCollapsed(false)}
+                        aria-label={appCopy.showRuntimePanel} title={appCopy.showRuntimePanel}><PanelRight />{appCopy.showRuntime}</button>}
+                      <HelpIconButton guiLanguage={guiLanguage} onClick={() => onHelpRequest("instrument_graph_editor")} className="design-help" />
                     </div>
-                    <HelpIconButton
-                      guiLanguage={guiLanguage}
-                      onClick={() => onHelpRequest("instrument_graph_editor")}
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-500 bg-slate-950/90 text-xs font-bold text-slate-100 transition hover:border-accent hover:text-accent"
-                    />
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
-                    <div className="rounded-md border border-slate-700 bg-slate-950/70 px-2 py-1">
-                      {appCopy.selectedSummary(selection.nodeIds.length, selection.connections.length)}
-                    </div>
-                    {runtimePanelCollapsed ? (
-                      <button
-                        type="button"
-                        onClick={() => setRuntimePanelCollapsed(false)}
-                        className="rounded-md border border-accent/70 bg-accent/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-accent transition hover:bg-accent/25"
-                        aria-label={appCopy.showRuntimePanel}
-                        title={appCopy.showRuntimePanel}
-                      >
-                        {appCopy.showRuntime}
-                      </button>
-                    ) : null}
-                  </div>
+                  </AuditionPanel>
                 </div>
                 <div className="min-h-0 flex-1">
                   <Suspense fallback={<DeferredPageFallback />}>
@@ -1921,12 +1890,14 @@ export default function App() {
                       guiLanguage={guiLanguage}
                       graph={currentPatch.graph}
                       graphLabel={currentPatch.name.trim().length > 0 ? currentPatch.name.trim() : "Untitled Patch"}
-                      graphBadgeLabel={currentPatch.is_template ? appCopy.templateToken : undefined}
                       opcodes={editorOpcodes}
-                      viewportKey={`${activeInstrumentTabId}:${currentPatch.id ?? "draft"}`}
+                      viewportKey={draftViewKey}
                       onGraphChange={onGraphChange}
                       onSelectionChange={setSelection}
-                      onAddOpcodeAtPosition={addNodeFromOpcode}
+                      onAddOpcodeAtPosition={(opcode, position, target) => {
+                        addNodeFromOpcode(opcode, position, target);
+                        if (catalogOpen) closeCatalog();
+                      }}
                       onOpcodeHelpRequest={onOpcodeHelpRequest}
                       opcodeHelpLabel={documentationCopy.showDocumentation}
                       onDeleteSelection={onDeleteSelection}
@@ -1934,10 +1905,11 @@ export default function App() {
                     />
                   </Suspense>
                 </div>
+                </AuditionKeyboardProvider>
               </section>
 
               {!runtimePanelCollapsed ? (
-                <div className="relative h-full min-h-0">
+                <div className="design-runtime">
                   <HelpIconButton guiLanguage={guiLanguage} onClick={() => onHelpRequest("instrument_runtime_panel")} />
                   <RuntimePanel
                     guiLanguage={guiLanguage}
@@ -1963,6 +1935,7 @@ export default function App() {
         {activePage === "sequencer" && (
           <Suspense fallback={<DeferredPageFallback />}>
             <ScoreTransportContext.Provider value={{ previewNote: previewScoreNote, play: transportDevice, queue: async (id, pad) => { const session = resolveSequencerSessionId(); if (!session) throw new Error(appCopy.errors.noActiveSessionForPadSwitching); await queueSequencerPadRuntime(session, id, pad); } }}><PerformanceAuditionContext.Provider value={auditionDevice}><LazySequencerPage
+              performWorkspace={performWorkspace}
               editorStore={performanceEditors.store}
               collapsedPanels={collapsedPanels}
               onPanelCollapsedChange={setPanelCollapsed}
@@ -1985,25 +1958,24 @@ export default function App() {
           <Suspense fallback={<DeferredPageFallback />}>
             <LazyConfigPage
               guiLanguage={guiLanguage}
-              audioRate={currentPatch.graph.engine_config.sr}
-              controlRate={currentPatch.graph.engine_config.control_rate}
-              ksmps={currentPatch.graph.engine_config.ksmps}
-              softwareBuffer={currentPatch.graph.engine_config.software_buffer}
-              hardwareBuffer={currentPatch.graph.engine_config.hardware_buffer}
+              audioRate={engineConfig.sr}
+              controlRate={engineConfig.control_rate}
+              ksmps={engineConfig.ksmps}
+              softwareBuffer={engineConfig.software_buffer}
+              hardwareBuffer={engineConfig.hardware_buffer}
               showBrowserClockLatencyConfig={runtimeAudioOutputMode === "browser_clock"}
               browserClockLatencySettings={browserClockLatencySettings}
               parallelRenderBatchFrames={parallelRenderBatchFrames}
-              parallelSettingsLocked={instrumentsRunning || loading}
+              settingsLocked={instrumentsRunning || loading}
               onApplyParallelRenderBatchFrames={setParallelRenderBatchFrames}
               browserAudioDiagnostics={browserAudioDiagnostics}
               onHelpRequest={onHelpRequest}
-              onApplyEngineConfig={(config) => {
-                void applyEngineConfig(config);
-              }}
+              onApplyEngineConfig={applyEngineConfig}
               onApplyBrowserClockLatencySettings={onApplyBrowserClockLatencySettings}
             />
           </Suspense>
         )}
+        </div>
       </div>
 
       {newFromTemplateDialogOpen && (
@@ -2015,11 +1987,11 @@ export default function App() {
             className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl"
             role="dialog"
             aria-modal="true"
-            aria-label={appCopy.newFromTemplateDialogTitle}
+            aria-label={design.newInstrument}
             onMouseDown={(event) => event.stopPropagation()}
           >
             <h2 className="font-display text-lg font-semibold text-slate-100">
-              {appCopy.newFromTemplateDialogTitle}
+              {design.newInstrument}
             </h2>
             <p className="mt-1 text-sm text-slate-300">{appCopy.newFromTemplateDialogDescription}</p>
             <label className="mt-4 flex flex-col gap-1">
@@ -2093,7 +2065,9 @@ export default function App() {
         />
       )}
 
-      {csdExportAccuracyOpen && <CsdExportAccuracyDialog guiLanguage={guiLanguage} onClose={closeCsdExportAccuracy} />}
+      {csdExportControls && <CsdExportOptionsDialog {...csdExportControls} guiLanguage={guiLanguage} onClose={closeCsdExportOptions} />}
+
+      {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => setProjectImport(null)} report={setSequencerError} />}
 
       <ImportDialogs
         importDialogCopy={importDialogCopy}

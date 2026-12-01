@@ -10,7 +10,7 @@ See [Sequencer timing](sequencer_timing.md) for triplets, beat grouping and edit
 
 ## Open and close the editor
 
-Double-click a pattern in the arranger to open its editor. **Close editor** returns to the timeline and retains its draft. Closing the editor ends **Play edit** auditioning; the song's transport remains independent.
+Double-click a pattern in Arrange to open its editor. Closing the editor ends **Play edit** and keeps the draft. The arranger **Save** commits pending edits across tracks together. **Cancel** discards the pending batch.
 
 ## What A Controller Sequencer Does
 
@@ -25,7 +25,7 @@ Typical uses:
 
 ## Adding / Removing Controller Sequencers
 
-Choose **Add track → Controller** in the arranger, then add a clip and a pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 controller sequencers.
+Choose **Add track → Controller** in the arranger, then open the new lane’s first clip to edit the pattern. Choose the target channels and CC number in the controller settings. Select a clip on the track to access **Remove track**. A performance can contain up to 16 controller sequencers.
 
 ## Per-Controller-Sequencer Controls
 
@@ -121,6 +121,10 @@ When the main transport is running and the controller sequencer is enabled, the 
 This makes it easy to understand exactly what value is being sent at each transport moment.
 
 ## Live Use Notes
+
+In **Live**, find the controller’s target MIDI channels beside its name. Its pattern pads line up with the melodic and drum pads above it. Scroll the controller row sideways to reach more curves while keeping the other instruments’ pads in place.
+
+![Filter automation, melody and drum tracks with their Live pattern pads aligned](../../screenshots/perform-live-controller-row.png)
 
 - Controller sequencers run alongside melodic sequencers on the same backend transport clock.
 - Curve and step edits are combined after an 80 ms editing pause and prepared while the previous configuration keeps playing. They take effect at the next engine block without resetting transport. The editor modifies the displayed pad even when the arranger selected it automatically.

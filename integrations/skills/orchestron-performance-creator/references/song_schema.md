@@ -1,8 +1,8 @@
 # Song schema and exact time
 
 `edit schema` returns the machine-readable `orchestron-song` version 1 schema.
-It is separate from Composition Creator score v1/v2, performance v23–26, clip
-model v1–4, runtime schedule versions and the native bundle envelope.
+Its version is independent of the composition score, performance, clip model,
+runtime schedule and native bundle formats.
 The runtime performs additional source-specific and relational checks.
 
 Root fields: `schema`, `version`, `id`, optional `songMeter: [4,4]`, `tempo`,
@@ -17,6 +17,11 @@ Each lane has `id`, `source` (`sequencer`, `drummer`, `score`, `controller`,
 `clips`. Lane names are display labels; IDs are exact operation selectors.
 Timing uses global tempo and independent `meterNumerator`, `meterDenominator`,
 `stepsPerBeat`, `beatRateNumerator`, `beatRateDenominator`.
+
+Melodic (`sequencer`), Score and Drummer lanes can specify the rack instance
+in `instrumentId`. Lanes with the same owner share its channel and can play
+simultaneously. Omit `channel` to inherit the rack channel. An empty `clips` list
+creates an empty timeline. Saving rack ownership uses clip v7 and performance v31.
 
 Definitions have `id`, optional `name`, `kind` (default `pattern`), and `music`
 or a source-specific `payload` patch. Container definitions have `children`.

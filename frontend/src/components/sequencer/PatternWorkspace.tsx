@@ -1,5 +1,6 @@
-import { ClipEditingContext } from "../clipArranger/context";
-import { useContext, useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { confirmDelete } from "../../lib/confirmDelete";
+import { useSinglePatternEditor } from "../clipArranger/context";
+import { useCallback, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import type { GuiLanguage, PadLoopPatternItem, PadLoopPatternState } from "../../types";
 import { arrangementCopy } from "../../lib/arrangementCopy";
 import { compileDefinition, createDefinition, definitionItem, definitionUses, type DefinitionRef } from "../../lib/arrangementEditing";
@@ -11,7 +12,7 @@ import { applyWorkspaceDefinition, deleteWorkspaceDefinition, groupWorkspaceItem
 import { useAppStore } from "../../store/useAppStore";
 import { ArrangerContextMenu, type ArrangerMenuTarget } from "./ArrangerContextMenu";
 import { ArrangerSpeaker } from "./ArrangerSpeaker";
-import { RetainedScroll, useOpenArranger, usePerformanceEditorState } from "./PerformanceEditorState";
+import { EditorDetails, PerformViewContext, RetainedScroll, useOpenArranger, usePerformanceEditorState } from "./PerformanceEditorState";
 import { usePerformanceAudition } from "./PerformanceAudition";
 import { patternWorkspaceCopy } from "./patternWorkspaceCopy";
 import { PlaybackSourceToggle } from "./PlaybackSourceToggle";
@@ -37,6 +38,17 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
   const [, expandLane] = usePerformanceEditorState(owner, "arrangerExpanded", false);
   const [, focusDefinition] = usePerformanceEditorState<PadLoopPatternItem | null>(owner, "arrangerFocusDefinition", null);
   const openArranger = useOpenArranger();
+  const view = useContext(PerformViewContext);
+  const generation = useAppStore(s => s.performanceWorkspaceGeneration);
+  const legacySong = useAppStore(s => !s.sequencer.clipArrangement);
+  const revealPhrase = () => {
+    const item = active ? definitionItem(active) : { type: "pad" as const, padIndex: track.activePad };
+    if (!view) {
+      selectLane(track.id); expandLane(true); focusDefinition(item);
+      requestAnimationFrame(() => document.getElementById("multitrack-arranger")?.scrollIntoView({ block: "center" }));
+    }
+    openArranger?.({ generation, laneId: track.id, item });
+  };
   const audition = usePerformanceAudition();
   const status = useAppStore(state => state.performanceAuditions[track.id]);
   const [gesture, setGesture] = useState<string | null>(null);
@@ -113,7 +125,9 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
     onPatternChange(result.pattern); setDraft(result.items, [Math.min(...indexes)]);
   });
   const split = (indexes = selection) => editItems(splitWorkspaceItems(pattern, items, indexes));
-  const remove = (indexes = selection) => editItems(items.filter((_, i) => !indexes.includes(i)));
+  const remove = (indexes = selection) => {
+    if (indexes.length) confirmDelete(c.remove, indexes.length, () => editItems(items.filter((_, i) => !indexes.includes(i))));
+  };
   const deleteUses = (ref: DefinitionRef) => definitionUses(pattern, ref);
   const showMenu = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>, index?: number, ref?: DefinitionRef) => {
     event.preventDefault(); event.stopPropagation();
@@ -128,6 +142,14 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
   };
   const label = (item: PadLoopPatternItem) => item.type === "pause" ? `${a.rest} ${item.lengthBeats}` : itemDisplayLabel(item);
   const hasContent = (item: PadLoopPatternItem) => item.type !== "pad" || padHasContent(item.padIndex);
+  const insert = (item: PadLoopPatternItem, position: number) => {
+    if (item.type === "pad" && (!Number.isInteger(item.padIndex) || !track.pads[item.padIndex])) throw new Error("Unknown pad.");
+    if (!compileDefinition(pattern, item).length) throw new Error("Empty definition.");
+    const next = [...items.slice(0, position), item, ...items.slice(position)];
+    validateWorkspace(pattern, next, active);
+    setDraft(next, [position]);
+    anchor.current = position;
+  };
   const drop = (event: DragEvent, position: number) => {
     event.preventDefault(); event.stopPropagation(); setDropIndex(null);
     attempt(() => {
@@ -143,9 +165,7 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
       const data = JSON.parse(event.dataTransfer.getData(ARRANGEMENT_ITEM_MIME) || event.dataTransfer.getData(PAD_MIME) || "null");
       if (!data || data.trackId !== track.id) return;
       const item = data.item ?? { type: "pad", padIndex: data.padIndex };
-      if (!compileDefinition(pattern, item).length) throw new Error("Empty definition.");
-      const next = [...items.slice(0, position), item, ...items.slice(position)];
-      validateWorkspace(pattern, next, active); setDraft(next, [position]);
+      insert(item, position);
     });
     endArrangementDrag();
   };
@@ -155,7 +175,7 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
       <span className="font-semibold text-slate-200">{c.workspace}</span>
       {!hideArrangement && <><PlaybackSourceToggle language={language} arrangement={track.padLoopEnabled}
         hasArrangement={pattern.rootSequence.length > 0} onChange={onSourceChange} />
-      <button className={button} onClick={() => { selectLane(track.id); expandLane(true); focusDefinition(active ? definitionItem(active) : { type: "pad", padIndex: track.activePad }); openArranger?.(); requestAnimationFrame(() => document.getElementById("multitrack-arranger")?.scrollIntoView({ block: "center" })); }}>{a.open}</button></>}
+      {legacySong && <button className={button} onClick={revealPhrase}>{a.open}</button>}</>}
     </div>
     <RetainedScroll owner={owner} field="workspacePalette" className="flex max-h-20 flex-wrap items-center gap-1 overflow-y-auto" aria-label={c.saved}>
       <button className={button} aria-pressed={!active} onClick={() => open(null)}>{c.free}</button>
@@ -170,6 +190,11 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
       <button type="button" className={`${button} ${gesture ? "border-cyan-400 text-cyan-200" : ""}`} aria-label={gesture ? c.stop : c.play} aria-pressed={!!gesture} disabled={!audition || !gesture && !tokens.length} onClick={play}>{gesture ? "■" : "▶"}</button>
       <span className="mr-auto text-xs text-slate-300">{active ? `${a.editing}: ${active.id}` : c.free}{dirty ? ` · ${c.changes}` : ""}</span>
       {gesture && <span className="text-xs text-cyan-300">{status?.workspace_queued ? c.queued : c.auditioning}{playingIndex >= 0 && `: ${label(items[playingIndex])}`}</span>}
+      <select className={button} aria-label={c.insertPad} value="" onChange={event => {
+        const padIndex = Number(event.target.value);
+        attempt(() => insert({ type: "pad", padIndex }, selection.length ? selection[selection.length - 1] + 1 : items.length));
+      }}><option value="" disabled>{c.insertPad}</option>{track.pads.map((_, i) => <option key={i} value={i}>Pad {i + 1}</option>)}</select>
+      <button className={button} disabled={!items.length} onClick={() => setDraft(items, items.map((_, i) => i))}>{c.selectAll}</button>
       <button className={button} disabled={!canGroup("group")} onClick={() => group("group")}>{c.group}</button>
       <button className={button} disabled={!canGroup("super")} onClick={() => group("super")}>{c.super}</button>
       <select className={button} aria-label={c.rest} value="" onChange={e => editItems([...items, { type: "pause", lengthBeats: Number(e.target.value) as 1 | 2 | 4 | 8 | 16 }])}>
@@ -213,7 +238,7 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
         <button role="menuitem" className={menuButton} onClick={() => remove(menu.indexes)}>{c.remove}</button>
       </>}
       {menu.ref && menu.palette && <>
-        <button role="menuitem" className={menuButton} disabled={deleteUses(menu.ref).length > 0} onClick={() => attempt(() => { const ref = menu.ref!; const result = deleteWorkspaceDefinition(pattern, drafts, ref); onPatternChange(result.pattern); setDrafts(result.drafts); if (active && refKey(active) === refKey(ref)) open(null); })}>{c.delete}</button>
+        <button role="menuitem" className={menuButton} disabled={deleteUses(menu.ref).length > 0} onClick={() => confirmDelete(c.delete, menu.ref!.id, () => attempt(() => { const ref = menu.ref!; const result = deleteWorkspaceDefinition(pattern, drafts, ref); onPatternChange(result.pattern); setDrafts(result.drafts); if (active && refKey(active) === refKey(ref)) open(null); }))}>{c.delete}</button>
         {!deleteUses(menu.ref).length && <p className="p-2 text-slate-400">{c.deleteHint}</p>}
         {deleteUses(menu.ref).length > 0 && <p className="p-2 text-slate-400">{a.used}: {deleteUses(menu.ref).map(use => use === "Arrangement" ? a.arrangement : use).join(", ")}</p>}
       </>}
@@ -222,6 +247,13 @@ function LegacyPatternWorkspace({ track, language, onPatternChange, onSourceChan
 }
 
 export function PatternWorkspace(props: Parameters<typeof LegacyPatternWorkspace>[0]) {
-  const contextual = useContext(ClipEditingContext);
+  const contextual = useSinglePatternEditor();
+  const view = useContext(PerformViewContext);
+  const clipLane = useAppStore(s => s.sequencer.clipArrangement?.lanes.some(lane => lane.id === props.track.id));
+  if (contextual && view === "live" && !clipLane) {
+    return <EditorDetails owner={`device:${props.track.id}`} field="livePatterns" summary={patternWorkspaceCopy(props.language).workspace}>
+      {() => <LegacyPatternWorkspace {...props} />}
+    </EditorDetails>;
+  }
   return contextual ? null : <LegacyPatternWorkspace {...props} />;
 }

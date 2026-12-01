@@ -19,9 +19,14 @@ from typing import Any
 from urllib import error, parse, request
 from contextlib import nullcontext
 
+from orchestron import sample_player
+from orchestron.clip_arrangement import has_lane_history
+
 if __name__ == "__main__":
     # Keep exception classes identical when portable helpers import the entry point.
     sys.modules["orchestron.cli.orchestron_cli"] = sys.modules[__name__]
+
+from orchestron.cli import project_commands
 
 
 DEFAULT_API_URL = os.environ.get("ORCHESTRON_API_URL", "http://localhost:8000/api")
@@ -225,8 +230,33 @@ class ApiClient:
     def patch(self, path: str, payload: Any | None = None) -> Any:
         return self._request("PATCH", path, payload)
 
-    def delete(self, path: str) -> Any:
-        return self._request("DELETE", path)
+    def delete(self, path: str, payload: Any | None = None) -> Any:
+        return self._request("DELETE", path, payload)
+
+    def upload_project(self, path: Path, folder: str) -> Any:
+        url = self._url("/bundles/import/project?" + parse.urlencode({"folder": folder}))
+        with path.open("rb") as stream:
+            req = request.Request(url, data=stream, method="POST", headers={
+                "Content-Type": "application/zip", "Content-Length": str(os.fstat(stream.fileno()).st_size),
+            })
+            return self._open(req, operation="import project archive")
+
+    def download_project(self, project_id: str, stream) -> None:
+        req = request.Request(self._url("/bundles/export/project/" + parse.quote(project_id, safe="")))
+        self._open(req, operation="export project archive", output=stream)
+
+    def upload_sample(self, path: Path) -> Any:
+        try:
+            with path.open("rb") as source:
+                body = source.read(sample_player.MAX_FILE_BYTES + 1)
+        except OSError as exc:
+            raise OrchestronCliError("sample_read_failed", str(exc)) from exc
+        if not body or len(body) > sample_player.MAX_FILE_BYTES:
+            raise OrchestronCliError("sample_size", "Choose a non-empty sample no larger than 64 MiB.")
+        req = request.Request(self._url("/assets/samples"), data=body, method="POST", headers={
+            "Content-Type": "application/octet-stream", "X-File-Name": parse.quote(path.name, safe=""),
+        })
+        return self._open(req, operation="upload sample")
 
     def upload_bundle(self, path: Path) -> Any:
         url = self._url("/bundles/import/expand")
@@ -261,9 +291,12 @@ class ApiClient:
                               headers={"Content-Type": "application/json", "Accept": "application/octet-stream"})
         return self._open(req, operation=f"POST {path}", binary=True)
 
-    def _open(self, req: request.Request, *, operation: str, binary: bool = False) -> Any:
+    def _open(self, req: request.Request, *, operation: str, binary: bool = False, output=None) -> Any:
         try:
             with request.urlopen(req, timeout=self.timeout) as response:
+                if output is not None:
+                    shutil.copyfileobj(response, output)
+                    return
                 raw = response.read()
                 if binary:
                     return raw
@@ -1502,6 +1535,7 @@ def empty_performance_config(*, tempo: int = 120) -> dict[str, Any]:
     timing = default_timing(tempo)
     return {
         "version": CURRENT_CONFIG_VERSION,
+        "engineConfig": {},
         "audioGraph": {"routes": [], "masterId": "$master", "insertOwners": {}},
         "mixer": {"strips": {}, "sends": {}},
         "instruments": [],
@@ -1912,18 +1946,32 @@ def arpeggiator_runtime_config(arp: dict[str, Any], clip_projection: bool = Fals
     return result
 
 
+def normalize_samples(config, *, enforce_version=True):
+    try:
+        return sample_player.canonicalize(config, enforce_version=enforce_version)
+    except ValueError as exc:
+        raise OrchestronCliError("invalid_sample_map", str(exc)) from exc
+
+
 def normalize_performance_config(
     config: dict[str, Any],
     patches: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 27):
+    if config.get("version", 1) not in range(1, 32):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
     if migrated is not config:
         config.clear()
         config.update(migrated)
-    config["version"] = (26 if config["sequencer"]["clipArrangement"].get("version") == 4 else 25 if config["sequencer"]["clipArrangement"].get("version") == 3 else 24 if config["sequencer"]["clipArrangement"].get("version") == 2 else 23) if config.get("sequencer", {}).get("clipArrangement") is not None else CURRENT_CONFIG_VERSION
+    config.setdefault("engineConfig", {})
+    if not normalize_samples(config):
+        clips = config.get("sequencer", {}).get("clipArrangement")
+        config["version"] = CURRENT_CONFIG_VERSION if clips is None else {2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31}.get(clips.get("version"), 23)
+    if has_lane_history(config):
+        config["version"] = 31
+    if any(i.get("dx7Banks") for i in config.get("instruments", [])):
+        config["version"] = max(config.get("version", 0), 29)
     graph = config.setdefault("audioGraph", {"routes": [], "masterId": "$master", "insertOwners": {}})
     graph["masterId"] = graph.get("masterId") or "$master"
     mixer = config.setdefault("mixer", {"strips": {}, "sends": {}})
@@ -2021,6 +2069,8 @@ def normalize_performance_config(
         normalize_arpeggiator(arp)
     for preset in sequencer.get("arpeggiatorPresets", []):
         preset["settings"] = normalize_arpeggiator_pad(preset.get("settings", {}))
+    from orchestron.song_history import prepare_instrument_lanes
+    prepare_instrument_lanes(config)
     return config
 
 
@@ -2039,6 +2089,10 @@ def legacy_audio_inlet(source: str, outlets: list[str], inlets: list[str]) -> st
 
 def session_audio_request(config: dict[str, Any]) -> dict[str, Any]:
     body = {"instruments": session_assignments_from_config(config)}
+    if "engineConfig" in config:
+        body["engine_config"] = config["engineConfig"]
+    if "sampleAssets" in config:
+        body["sample_assets"] = config["sampleAssets"]
     if "audioGraph" in config:
         body.update(audio_graph=config["audioGraph"], mixer=config.get("mixer", {"strips": {}, "sends": {}}))
     return body
@@ -2207,6 +2261,8 @@ def clear_effect_routes_for_target(config: dict[str, Any], *, target_id: str) ->
 def session_assignments_from_config(config: dict[str, Any]) -> list[dict[str, Any]]:
     if "audioGraph" in config:
         return [{"id": i.get("id"), "patch_id": i.get("patchId"), "midi_channel": int(i.get("midiChannel", 1)),
+                 **({"dx7_banks": i["dx7Banks"]} if i.get("dx7Banks") else {}),
+                 **({"sample_map": sample_player.wire_map(i["sampleMap"])} if "sampleMap" in i else {}),
                  "performance_controller_midi_ccs": performance_controller_midi_ccs(i.get("performanceControllerMidiCCs", {})),
                  "performance_controller_values": performance_controller_values(i.get("performanceControllerValues", {}))} for i in config_instruments(config)]
     assignments: list[dict[str, Any]] = []
@@ -2216,6 +2272,9 @@ def session_assignments_from_config(config: dict[str, Any]) -> list[dict[str, An
             {
                 "id": instrument.get("id"),
                 "patch_id": instrument.get("patchId"),
+                **({"dx7_banks": i["dx7Banks"]} if i.get("dx7Banks") else {}),
+                 **({"dx7_banks": instrument["dx7Banks"]} if instrument.get("dx7Banks") else {}),
+                 **({"sample_map": sample_player.wire_map(instrument["sampleMap"])} if "sampleMap" in instrument else {}),
                 "midi_channel": int(instrument.get("midiChannel", 1)),
                 "performance_controller_values": performance_controller_values(instrument.get("performanceControllerValues", {})),
                 "performance_controller_midi_ccs": performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {})),
@@ -4166,7 +4225,7 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
     if config.get("sequencer", {}).get("clipArrangement") is not None:
         from orchestron.clip_arrangement import project_clips, attach_schedules
         projected, schedules, end = project_clips(config)
-        return attach_schedules(build_runtime_config(projected, clip_projection=True), schedules, end)
+        return attach_schedules(build_runtime_config(projected, clip_projection=True), schedules, end, config)
     sequencer = ensure_sequencer(config)
     timing = sequencer.get("timing") or default_timing()
     score_tracks = [score_track_runtime(track) for track in (sequencer["scoreTracks"] if clip_projection else normalize_score_tracks(sequencer["scoreTracks"], timing))]
@@ -4357,6 +4416,9 @@ def canonical_runtime_assignments(assignments: Any) -> list[dict[str, Any]]:
                 "id": assignment.get("id"),
                 "patch_id": assignment.get("patch_id", assignment.get("patchId")),
                 "midi_channel": int(assignment.get("midi_channel", assignment.get("midiChannel", 1))),
+                "dx7_banks": assignment.get("dx7_banks", {}),
+                "sample_map": sorted((entry["note"], entry.get("asset_id", entry.get("assetId")))
+                                     for entry in (assignment.get("sample_map") or {}).get("entries", [])),
                 "effect_routes": sorted(
                     (route["sourceId"], route["channel"])
                     for route in routes
@@ -4674,8 +4736,8 @@ def remap_snapshot_patch_ids(config: dict[str, Any], patch_id_map: dict[str, str
 
 
 def command_performances_list(args: argparse.Namespace, ctx: CliContext) -> None:
-    rows = ApiClient(ctx.api_url, timeout=ctx.timeout).get("/performances")
-    print_table(rows, [("id", "ID"), ("name", "Name"), ("updated_at", "Updated")], ctx)
+    rows = ApiClient(ctx.api_url, timeout=ctx.timeout).get(project_commands.performance_list_path(args.folder))
+    print_table(rows, [("id", "ID"), ("name", "Name"), ("folder", "Folder"), ("updated_at", "Updated")], ctx)
 
 
 def command_performances_get(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -4704,27 +4766,39 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
     offline = getattr(args, "offline", False)
     if offline and not args.new:
         raise OrchestronCliError("offline_load", "Offline creation requires --new; saved performances require the backend.")
-    patches = [] if offline else client.get("/patches")
+    folder = getattr(args, "folder", None)
+    checkpoint = getattr(args, "version", None)
+    if checkpoint and not args.performance:
+        raise OrchestronCliError("invalid_edit_begin", "Use --version with --performance.")
     if args.performance and args.new:
         raise OrchestronCliError("invalid_edit_begin", "Use either --performance or --new, not both.")
     if args.performance:
-        performances = client.get("/performances")
+        performances = client.get(project_commands.performance_list_path(folder))
         perf_ref = find_by_id_or_name(performances, args.performance, kind="performance")
         full = client.get(f"/performances/{parse.quote(str(perf_ref['id']))}")
+        working_updated_at = full["updated_at"]
+        if checkpoint:
+            project_id = full["id"]
+            selected = project_commands.version_id(client, project_id, checkpoint)
+            full = client.post(project_commands.versions_path(project_id) + "/" + parse.quote(selected, safe="") + "/load")
+            full["config"]["versionBase"] = {"performanceId": project_id, "id": selected}
+        patches = client.get("/patches")
         session = {
             "apiUrl": ctx.api_url,
             "createdAt": now_iso(),
             "updatedAt": now_iso(),
             "performanceId": full["id"],
-            "baseUpdatedAt": full["updated_at"],
+            "baseUpdatedAt": working_updated_at,
+            "folder": full.get("folder", ""),
             "name": full["name"],
             "description": full.get("description", ""),
             "config": normalize_performance_config(copy.deepcopy(full.get("config", {})), patches),
             "attachedSessionId": args.attach_live,
             "runtimeOwnedByCli": False,
-            "dirty": False,
+            "dirty": bool(checkpoint),
         }
     elif args.new:
+        patches = [] if offline else client.get("/patches")
         if not args.name:
             raise OrchestronCliError("missing_name", "`edit begin --new` requires --name.")
         session = {
@@ -4732,6 +4806,7 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
             "createdAt": now_iso(),
             "updatedAt": now_iso(),
             "performanceId": None,
+            "folder": folder or "",
             "name": args.name,
             "description": args.description or "",
             "config": normalize_performance_config(empty_performance_config(tempo=args.tempo), patches),
@@ -4759,6 +4834,12 @@ def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
         raise OrchestronCliError("invalid_edit_session", "Edit session has no valid config.")
     before = copy.deepcopy(config)
     result = mutator(config)
+    if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
+        normalize_samples(config, enforce_version=False)
+    if has_lane_history(config):
+        config["version"] = 31
+    if any(i.get("dx7Banks") for i in config.get("instruments", [])):
+        config["version"] = max(config.get("version", 0), 29)
     if before.get("sequencer", {}).get("clipArrangement") is not None:
         keys = ("tracks", "scoreTracks", "drummerTracks", "controllerSequencers", "arpeggiators")
         if any(before["sequencer"].get(key) != config["sequencer"].get(key) for key in keys):
@@ -4867,18 +4948,19 @@ def command_edit_ratchets(args: argparse.Namespace, ctx: CliContext) -> None:
 
 def command_edit_status(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
+    project = {"folder": session.get("folder", ""), "versionBase": session.get("config", {}).get("versionBase")}
     if session.get("config", {}).get("sequencer", {}).get("clipArrangement") is not None:
         from orchestron.song_inspect import inspect
-        print_payload({"editSessionFile": str(ctx.session_file), "performanceId": session.get("performanceId"),
+        print_payload({**project, "editSessionFile": str(ctx.session_file), "performanceId": session.get("performanceId"),
                        "name": session.get("name"), "dirty": session.get("dirty"), "editRevision": session.get("editRevision", 0),
                        "attachedSessionId": session.get("attachedSessionId"), "runtimeApplied": "unknown",
                        **inspect(session["config"])}, ctx)
         return
-    session = load_edit_session(ctx.session_file)
     config = session.get("config", {})
     sequencer = ensure_sequencer(config) if isinstance(config, dict) else {}
     print_payload(
         {
+            **project,
             "editSessionFile": str(ctx.session_file),
             "performanceId": session.get("performanceId"),
             "name": session.get("name"),
@@ -4921,6 +5003,8 @@ def command_edit_instruments_list(args: argparse.Namespace, ctx: CliContext) -> 
                 "patchName": patch.get("name", instrument.get("patchName")),
                 "alwaysOn": patch_is_always_on(patch),
                 "midiChannel": instrument.get("midiChannel"),
+                **({"dx7Banks": instrument["dx7Banks"]} if instrument.get("dx7Banks") else {}),
+                **({"sampleMap": instrument["sampleMap"]} if "sampleMap" in instrument else {}),
                 "performanceControllers": patch.get("performance_controllers", []),
                 "performanceControllerValues": instrument.get("performanceControllerValues", {}),
                 "performanceControllerMidiCCs": instrument.get("performanceControllerMidiCCs", {}),
@@ -5065,6 +5149,51 @@ def command_edit_mixer(args: argparse.Namespace, ctx: CliContext) -> None:
         return {section: {identity: mixer[section][identity] for identity in selected}}
 
     result = apply(load_edit_session(ctx.session_file)["config"]) if args.mixer_command == "list" else update_session_config(ctx, apply)
+    print_payload(result, ctx)
+
+
+def command_edit_samples(args: argparse.Namespace, ctx: CliContext) -> None:
+    session = load_edit_session(ctx.session_file)
+    client = ApiClient(ctx.api_url, timeout=max(35.0, ctx.timeout))
+    if args.sample_command != "list" and session.get("attachedSessionId"):
+        response = client.get(f"/sessions/{parse.quote(session['attachedSessionId'], safe='')}")
+        if response.get("state") == "running":
+            raise OrchestronCliError("sample_engine_running", "Stop the attached engine before editing sample assignments.")
+
+    def apply(config):
+        normalize_samples(config)
+        instrument = instrument_by_binding_id(config, args.binding)
+        mapping = instrument.get("sampleMap", {"version": 1, "entries": []})
+        entries = {row["note"]: row for row in mapping["entries"]}
+        assets = config.get("sampleAssets", {})
+        if args.sample_command == "list":
+            return {"bindingId": args.binding, "entries": [{**entry, "asset": assets[entry["assetId"]]}
+                                                             for entry in mapping["entries"]]}
+        if args.sample_command == "clear":
+            instrument.pop("sampleMap", None)
+            return {"bindingId": args.binding, "cleared": True}
+        note = args.note
+        if not 0 <= note <= 127:
+            raise OrchestronCliError("invalid_sample_note", "MIDI note must be between 0 and 127.")
+        if args.sample_command == "remove":
+            if entries.pop(note, None) is None:
+                raise OrchestronCliError("sample_note_not_mapped", f"No sample is mapped to {note}.")
+        else:
+            if note in entries and not args.replace:
+                raise OrchestronCliError("sample_note_occupied", f"Note {note} already has a sample. Pass --replace to replace it.")
+            patch = client.get(f"/patches/{parse.quote(instrument['patchId'], safe='')}")
+            if patch.get("always_on") or not any(node.get("opcode") == "sample_player"
+                                                for node in patch.get("graph", {}).get("nodes", [])):
+                raise OrchestronCliError("sample_incompatible", "This rack instrument does not have a MIDI Sample Player.")
+            uploaded = client.upload_sample(Path(args.file))
+            identity = uploaded["asset_id"]
+            config.setdefault("sampleAssets", {})[identity] = uploaded["asset"]
+            entries[note] = {"note": note, "assetId": identity}
+        instrument["sampleMap"] = {"version": 1, "entries": sorted(entries.values(), key=lambda entry: entry["note"])}
+        config["version"] = sample_player.VERSION
+        return {"bindingId": args.binding, "mapping": instrument["sampleMap"]}
+
+    result = apply(session["config"]) if args.sample_command == "list" else update_session_config(ctx, apply)
     print_payload(result, ctx)
 
 
@@ -5460,6 +5589,11 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
         for patch in selected_patches
     ]
     payload = {"name": session["name"], "description": session.get("description", ""), "config": config}
+    destination = getattr(args, "folder", None)
+    if destination is not None:
+        payload["folder"] = destination
+    elif not session.get("performanceId") and session.get("folder"):
+        payload["folder"] = session["folder"]
     if session.get("performanceId"):
         if config.get("sequencer", {}).get("clipArrangement") is not None:
             capabilities = client.get("/performances/capabilities")
@@ -5474,6 +5608,7 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
     else:
         saved = client.post("/performances", payload)
         action = "create"
+    session["folder"] = saved.get("folder", payload.get("folder", session.get("folder", "")))
     session["performanceId"] = saved["id"]
     session["baseUpdatedAt"] = saved.get("updated_at")
     session["name"] = saved["name"]
@@ -5751,6 +5886,7 @@ def build_parser() -> argparse.ArgumentParser:
     performances = sub.add_parser("performances", help="List, inspect, copy, and import performances.")
     perf_sub = performances.add_subparsers(dest="performances_command", required=True)
     perf_list = perf_sub.add_parser("list", help="List saved performances.")
+    perf_list.add_argument("--folder", help="Filter by project folder. Use an empty string for Library root.")
     perf_list.set_defaults(func=command_performances_list)
     perf_get = perf_sub.add_parser("get", help="Get a performance by ID or exact name.")
     perf_get.add_argument("performance", help="Performance ID or exact performance name.")
@@ -5771,8 +5907,11 @@ def build_parser() -> argparse.ArgumentParser:
     edit_sub = edit.add_subparsers(dest="edit_command", required=True)
     from orchestron.cli.song_commands import register
     register(sub, edit_sub)
+    project_commands.register(perf_sub, edit_sub)
     begin = edit_sub.add_parser("begin", help="Start a staged edit session from a performance or a new draft.")
     begin.add_argument("--performance", help="Existing performance ID or exact name.")
+    begin.add_argument("--folder", help="Save folder for new projects or lookup folder for existing projects.")
+    begin.add_argument("--version", help="Open this named version or checkpoint ID in the edit session.")
     begin.add_argument("--new", action="store_true", help="Start a new performance draft.")
     begin.add_argument("--name", help="Name for a new draft.")
     begin.add_argument("--description", default="", help="Description for a new draft.")
@@ -5836,6 +5975,17 @@ def build_parser() -> argparse.ArgumentParser:
     instruments_sub = instruments.add_subparsers(dest="instruments_command", required=True)
     instruments_list = instruments_sub.add_parser("list", help="List rack binding IDs, patches, channels, and audio ports.")
     instruments_list.set_defaults(func=command_edit_instruments_list)
+    samples = edit_sub.add_parser("samples", help="Inspect or change the per-instance Sample Player map.")
+    sample_sub = samples.add_subparsers(dest="sample_command", required=True)
+    for operation in ("list", "assign", "remove", "clear"):
+        command = sample_sub.add_parser(operation)
+        command.add_argument("--binding", required=True, help="Exact rack binding ID.")
+        if operation in ("assign", "remove"):
+            command.add_argument("--note", type=int, required=True, help="MIDI note 0..127.")
+        if operation == "assign":
+            command.add_argument("--file", required=True, help="Local WAV or MP3 file.")
+            command.add_argument("--replace", action="store_true", help="Replace an existing note assignment.")
+        command.set_defaults(func=command_edit_samples)
     add_inst = edit_sub.add_parser("add-instrument", help="Add an instrument assignment to the staged performance.")
     add_inst.add_argument("--patch", required=True, help="Patch ID or exact name.")
     add_inst.add_argument("--channel", type=int, help="MIDI channel 1..16. Always-on patches use channel 0.")
@@ -5974,6 +6124,7 @@ def build_parser() -> argparse.ArgumentParser:
     validate.set_defaults(func=command_edit_validate)
     commit = edit_sub.add_parser("commit", help="Commit staged performance to the backend and embed patch definitions.")
     commit.add_argument("--skip-validate", action="store_true", help="Skip reference validation before commit.")
+    commit.add_argument("--folder", help="Save or move the project and its version tree to this folder.")
     commit.set_defaults(func=command_edit_commit)
     abort = edit_sub.add_parser("abort", help="Abort the staged edit session and remove the local session file.")
     abort.set_defaults(func=command_edit_abort)

@@ -11,6 +11,7 @@ import pytest
 from backend.app.engine.ctcsound_loader import load_ctcsound_module
 from backend.app.models.render_protocol import RendererPolicy
 from backend.app.services.compiler_common import CompilationError, CompilationProfile
+from backend.app.services.compiler_mixer import SETTLED_RAMP_OPCODE
 from backend.app.services.compiler_service import CompilerService
 from backend.app.services.opcode_service import OpcodeService
 from backend.app.services.render_partition_plan import plan_render_partitions
@@ -64,7 +65,7 @@ def test_native_partition_audio_and_meter_parity(compiler, native_module, case, 
     assert result.event_blocks[1][0] == (511 // ksmps) * ksmps
 
 
-@pytest.mark.parametrize('case', ['two', 'shared', 'bypass', 'custom_ports', 'legato'])
+@pytest.mark.parametrize('case', ['two', 'shared', 'bypass', 'custom_ports', 'legato', 'midi_initialization'])
 def test_partition_artifacts_are_deterministic_and_owned(compiler, case):
     targets, graph, mixer, plan, result = prepare(compiler, case)
     assert result == compiler.compile_realtime_partitions(targets, graph, mixer, plan)
@@ -80,7 +81,7 @@ def test_partition_artifacts_are_deterministic_and_owned(compiler, case):
     assert result.canonical == compiler.compile_patch_bundle(targets, 'internal:loopback', 'null', audio_graph=graph, mixer=mixer)
 
 
-@pytest.mark.parametrize('case', ['tiny', 'serial', 'unsupported', 'dynamic_table', 'legacy', 'midi_initialization'])
+@pytest.mark.parametrize('case', ['tiny', 'serial', 'unsupported', 'dynamic_table', 'legacy'])
 def test_single_plans_keep_canonical_artifact_without_partition_programs(compiler, case):
     *_, compilation = prepare(compiler, case)
     assert not compilation.programs
@@ -122,7 +123,13 @@ def test_canonical_csd_bytes_match_pre_t04_compiler(compiler, key, monkeypatch):
     targets, graph, mixer = planner_inputs(case, int(ksmps))
     result = compiler.compile_patch_bundle(targets, 'internal:loopback', 'null', audio_graph=graph, mixer=mixer,
         profile=CompilationProfile(profile), performance_input_mode=mode)
-    assert hashlib.sha256(result.csd.encode()).hexdigest() == CANONICAL[key]
+    csd = result.csd
+    if profile == "live" and int(ksmps) > 1 and graph is not None:
+        # Only the ramp definition may differ from the pre-T04 live artifact.
+        reference = (FIXTURE_DIR.parent / "csound/mixer_ramp_reference.orc").read_text().rstrip("\n")
+        assert csd.count(SETTLED_RAMP_OPCODE) == 1
+        csd = csd.replace(SETTLED_RAMP_OPCODE, reference)
+    assert hashlib.sha256(csd.encode()).hexdigest() == CANONICAL[key]
 
 
 @pytest.mark.parametrize('ksmps', [1, 32])
@@ -367,3 +374,19 @@ def test_matching_nonfinite_audio_is_not_parity(compiler, native_module, monkeyp
     monkeypatch.setattr(probe.NativeProbe, 'perform', corrupt)
     with pytest.raises(RuntimeError, match='nonfinite'):
         probe.compare_sequential(compilation, plan, frames=32, module=native_module)
+
+
+def test_project_engine_is_shared_by_canonical_and_partition_programs(compiler):
+    from backend.app.models.patch import EngineConfig
+
+    targets, graph, mixer = planner_inputs("two", ksmps=32)
+    engine = EngineConfig(sr=44100, control_rate=2205, software_buffer=256)
+    dependency = compiler.analyze_realtime_graph(targets, graph, engine_config=engine)
+    assert (dependency.engine.sample_rate, dependency.engine.ksmps) == (44100, 20)
+    plan = plan_render_partitions(dependency, policy=RendererPolicy(mode="parallel", max_workers=4),
+                                  costs=synthetic_costs(dependency))
+    compilation = compiler.compile_realtime_partitions(targets, graph, mixer, plan, engine_config=engine)
+    assert compilation.programs
+    for csd in [compilation.canonical.csd, *(p.csd for p in compilation.programs)]:
+        assert "sr = 44100" in csd
+        assert "ksmps = 20" in csd

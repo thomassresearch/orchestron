@@ -1,3 +1,13 @@
+import { confirmDelete } from "../../lib/confirmDelete";
+import { equalContent as equal } from "../../lib/clipArranger/comparison";
+import { workingArrangement } from "../../lib/clipArranger/editSession";
+import { applyOccurrenceTransposition, fitsOccurrence, replaceOccurrence, UnrepresentableStepChord } from "../../lib/clipArranger/occurrenceEdits";
+import { flushArrangementEditors, inspectArrangementOccurrence, stageOccurrenceEdit } from "../../store/arrangementEdits";
+import { arrangementTimings } from "../../lib/clipArranger/migration";
+import type { StructureFocus } from "../../lib/clipArranger/structure";
+import { arrangeCopy } from "./arrangeCopy";
+import { WorkspacePanel, WorkspacePanels } from "../sequencer/WorkspacePanels";
+import { usePerformanceEditorState } from "../sequencer/PerformanceEditorState";
 import { affectedClipIds, definitionRelationships, effectiveScope, localLoopWindows, type EditScope } from "../../lib/clipArranger/relationships";
 import { EditScopeControls, EditScopeDialog, RelationshipSummary } from "./EditScopeControls";
 import { scopeCopy } from "../../lib/clipArranger/scopeCopy";
@@ -6,62 +16,73 @@ import { copyNodes, nodeTicks } from '../../lib/clipArranger/timedStructure';
 import { structureDropLayout, structureInsertionAt, STRUCTURE_TREE_TOP, type StructureDropLayout } from '../../lib/clipArranger/structureHitTest';
 import { structureCopy } from "./structureCopy";
 import { newStructurePattern } from "./ContentEditor";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { useStructureDraft } from '../../lib/clipArranger/structureStore';
+import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { reviewStructureDraft, useStructureDraft } from '../../lib/clipArranger/structureStore';
 import type { GuiLanguage, SequencerState } from '../../types';
-import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, applyStructure, structureDefinitionChanges, isExpandedStructure, beginStructure, prepareStructure, stepStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
-import type { ClipArrangement, LaneTiming, OccurrenceTarget } from '../../lib/clipArranger/model';
-import { ClipError, contentLength } from '../../lib/clipArranger/model';
+import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, hasStructureEdits, applyStructure, duplicatePattern, structureDefinitionChanges, isExpandedStructure, sameStructureOccurrence, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
+import type { ClipArrangement, ClipLane, Definition, LaneTiming, OccurrenceTarget } from '../../lib/clipArranger/model';
+import { ClipError, contentLength, QUARTER_TICKS } from '../../lib/clipArranger/model';
 import { useAppStore } from '../../store/useAppStore';
-import { hasChangedClipDrafts } from '../../lib/clipArranger/draftResolution';
-import { beginDraft } from '../../lib/clipArranger/operations';
+import { hasChangedClipDrafts, occurrenceEditIntent } from '../../lib/clipArranger/draftResolution';
+import { songPatternEdits } from '../../lib/clipArranger/songDrafts';
+import { definitionAt } from '../../lib/clipArranger/operations';
 import { draftKey } from '../../lib/clipArranger/editorAdapter';
-import { affectedDraftKeys, rebaseStructure, remapStructureCommand } from '../../lib/clipArranger/structuralDraftResolution';
-import { commitClipArrangement, openClipEditor, saveClipDraftWithIntent, setClipEditIntent } from '../../store/clipActions';
+import { rebaseStructure, remapMusicalTarget, remapStructureCommand, targetsOtherVariationPass } from '../../lib/clipArranger/structuralDraftResolution';
+import { openClipEditor } from '../../store/clipActions';
+import { contentColors, contentSymbols } from "./contentAppearance";
 import { PatternPreview } from './PatternPreview';
 import { clipInput } from "./ClipArranger";
 import { clipButton, clipButtonClass } from "./buttonStyles";
 import { clipCopy } from './copy';
 
-const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
-export type StructureFocus = { laneId:string;clipId:string;pass:number;parent:string[] };
-export function useStructureEditor(model:ClipArrangement, sequencer:SequencerState, timings:LaneTiming, language:GuiLanguage, beforeSave:(()=>Promise<void>)|undefined, unit:number) {
+type ContentPicker = ContainerTarget & { replace?: {
+  target: OccurrenceTarget; lane: ClipLane; parentKind?: Definition["kind"]; id: string; ticks: number; name: string;
+} };
+
+export function useStructureEditor(model:ClipArrangement, sequencer:SequencerState, timings:LaneTiming, language:GuiLanguage, unit:number, editedNames:ReadonlyMap<string,string>, onRenamePattern:(target:OccurrenceTarget)=>void) {
+ const shell = useContext(WorkspacePanels);
  const draft=useStructureDraft(s=>s.draft), c=clipCopy(language), t=structureCopy(language), sc=scopeCopy(language);
  const scope=draft?.editIntent?.scope??'local';
  const relationships=useMemo(()=>new Map(model.lanes.map(l=>[l.id,definitionRelationships(l,timings[l.id])])),[model,timings]);
  const impact=useMemo(()=>draft?.cursor?structureDefinitionChanges(draft):null,[draft]);
  const [pendingScope,setPendingScope]=useState<{next:StructureDraft;focus:StructureFocus;model:ClipArrangement;previous:StructureDraft|null;incompatible:boolean}|null>(null);
- const [focus,setFocus]=useState<StructureFocus|null>(null),[selection,setSelection]=useState<StructureSelection|null>(null);
- const [picker,setPicker]=useState<ContainerTarget|null>(null),[query,setQuery]=useState('');
+ const [focus,setFocus]=usePerformanceEditorState<StructureFocus|null>("arranger","structureFocus",null);
+ const [selection,setSelection]=usePerformanceEditorState<StructureSelection|null>("arranger","structureSelection",null);
+ const [selectionRevision,setSelectionRevision]=usePerformanceEditorState("arranger","structureSelectionRevision",model.revision);
+ const [picker,setPicker]=useState<ContentPicker|null>(null),[query,setQuery]=useState('');
  const [menu,setMenu]=useState<{x:number;y:number}|null>(null),[ghost,setGhost]=useState<{x:number;y:number;count:number}|null>(null);
- const [groupName,setGroupName]=useState('');
  const [resizeFeedback,setResizeFeedback]=useState<string|null>(null);
  const [previewDraft,setPreviewDraft]=useState<StructureDraft|null>(null);
- const [error,setError]=useState<string|null>(null),[pending,setPending]=useState<((model?:ClipArrangement,draft?:StructureDraft,paths?:{before:string[];after:string[]}[])=>void)|null>(null);
- const [musical,setMusical]=useState<{key:string;resume:(before:ClipArrangement,after:ClipArrangement)=>void}|null>(null);
- const [busy,setBusy]=useState(false);
- const musicalDialog=useRef<HTMLDialogElement>(null);
+ const [error,setError]=useState<string|null>(null);
  const generation=useAppStore(s=>s.performanceWorkspaceGeneration);
  const suppressClick=useRef(false);
- const drag=useRef<{focus:StructureFocus;selection:StructureSelection;x:number;y:number;active:boolean;layout:StructureDropLayout;viewport:HTMLElement;lane:HTMLElement}|null>(null);
+ const drag=useRef<{focus:StructureFocus;selection:StructureSelection;x:number;y:number;active:boolean;sourceExpanded:boolean;layout:StructureDropLayout;viewport:HTMLElement;lane:HTMLElement}|null>(null);
  const scrollFrame=useRef<number|null>(null);
  const [drop,setDrop]=useState<{focus:StructureFocus;target:ContainerTarget;screenX?:number;screenY?:number}|null>(null);
  const dialog=useRef<HTMLDialogElement>(null);
- useEffect(()=>{setFocus(null);setSelection(null);setPicker(null);setMusical(null);setPending(null);setPendingScope(null);},[generation]);
- useEffect(()=>{if(musical)musicalDialog.current?.showModal?.();},[musical]);
- useEffect(()=>{if(picker||pending)dialog.current?.showModal?.();else dialog.current?.close?.();},[picker,pending]);
- useEffect(()=>{setSelection(null);cancelDrag();},[model.revision]);
- const discard=()=>{
-  const state=useAppStore.getState(),target=useStructureDraft.getState().draft?.editorTarget;
-  if(target){const key=draftKey({target}),clipDrafts={...state.clipDrafts};delete clipDrafts[key];useAppStore.setState({clipDrafts,clipEditingKey:state.clipEditingKey===key?null:state.clipEditingKey});}
-  useStructureDraft.setState({draft:null});setSelection(null);setPendingScope(null);
+ useEffect(()=>{setPicker(null);setPendingScope(null);},[generation]);
+ useEffect(()=>{if(picker)dialog.current?.showModal?.();else dialog.current?.close?.();},[picker]);
+ useEffect(()=>{
+  if(model.revision!==selectionRevision){setSelection(null);setSelectionRevision(model.revision);cancelDrag();}
+ },[model.revision,selectionRevision]);
+ const guard=(action:(model?:ClipArrangement,draft?:StructureDraft,paths?:{before:string[];after:string[]}[])=>void)=>{
+   try {
+     const current=useStructureDraft.getState().draft;
+     if(hasStructureEdits(current)){const result=flushArrangementEditors();action(result.model,current,result.review.result?.previewPaths);}
+     else {useStructureDraft.setState({draft:null});action();}
+   } catch(e){setError(e instanceof Error ? e.message : String(e));}
  };
- const guard=(action:(model?:ClipArrangement,draft?:StructureDraft,paths?:{before:string[];after:string[]}[])=>void)=>{if(draft?.cursor){setPending(()=>action);return;} useStructureDraft.setState({draft:null});action();};
  const guardEdit=(requested:OccurrenceTarget,action:(target:OccurrenceTarget)=>void)=>{
-  if(draft?.editorTarget&&equal(requested,draft.editorTarget)){action(requested);return;}
+  if(draft?.editorTarget&&draftKey({target:requested})===draftKey({target:draft.editorTarget})){action(requested);return;}
   guard((saved,structural,paths)=>{
   try {
+   if (saved && structural && targetsOtherVariationPass(structural, requested)) {
+    action(remapMusicalTarget(model, saved, requested, timings)); return;
+   }
    if(saved&&structural&&requested.laneId===structural.laneId&&requested.clipId===structural.clipId&&requested.pass===structural.pass){
+    if (structural.editIntent?.scope === 'local' && structural.editorTarget?.loopIteration !== undefined) {
+     if (requested.loopIteration !== undefined) requested = {...requested, loopIteration: 0};
+    }
     if(isExpandedStructure(structural)){
      const mapped=paths?.find(p=>equal(p.before,requested.path));
      if(!mapped)throw Error(t.containerRemoved);
@@ -78,69 +99,105 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  };
  const target=(f:StructureFocus)=>{
   const draft=useStructureDraft.getState().draft;
-  if(draft && (draft.laneId!==f.laneId||draft.clipId!==f.clipId||draft.pass!==f.pass)) throw Error('Save or discard the current structure first.');
-  return draft??beginStructure(useAppStore.getState().sequencer.clipArrangement!,f.laneId,f.clipId,f.pass);
+  if(draft && !sameStructureOccurrence(draft, f)) throw Error('Save or discard the current structure first.');
+  return draft??beginStructure(workingArrangement(useAppStore.getState().sequencer)!,f.laneId,f.clipId,f.pass,f.loopIteration);
  };
  const dirtyKeys=(keys:string[])=>{
   const state=useAppStore.getState();
-  return keys.filter(key=>state.clipDrafts[key]&&hasChangedClipDrafts(state.sequencer.clipArrangement,{[key]:state.clipDrafts[key]}));
+  return keys.filter(key=>state.clipDrafts[key]&&hasChangedClipDrafts(workingArrangement(state.sequencer),{[key]:state.clipDrafts[key]}));
  };
- const resolveMusical=(key:string,resume:(before:ClipArrangement,after:ClipArrangement)=>void)=>{setError(null);setMusical({key,resume});};
+ const resolveMusical=(_key:string,resume:(before:ClipArrangement,after:ClipArrangement)=>void)=>{
+   try {const before=workingArrangement(useAppStore.getState().sequencer)!;const {model:after}=flushArrangementEditors();resume(before,after);}
+   catch(e){setError(String(e));}
+ };
+ // Two local variations can coexist. A linked edit owns every use of the same definition.
+ const guardPattern = (requested: OccurrenceTarget, chosen: EditScope | undefined, proceed: (target: OccurrenceTarget) => void) => {
+   const state = useAppStore.getState(), current = workingArrangement(state.sequencer)!;
+   const lane = current.lanes.find(l => l.id === requested.laneId)!;
+   const definition = definitionAt(lane, requested);
+   if (definition.kind !== "pattern") { proceed(requested); return; }
+   const key = draftKey({ target: requested });
+   const clip = lane.clips.find(c => c.id === requested.clipId)!;
+   const relationship = definitionRelationships(lane, arrangementTimings(state.sequencer)[lane.id]).get(definition.id);
+   const intent = occurrenceEditIntent(current, state.clipDrafts[key], state.clipEditingKey === key, relationship,
+     clip.mode === "loop" ? (clip.repeatIndexBase ?? 0) + requested.pass : undefined);
+   const scope = chosen ?? effectiveScope(intent, relationship);
+   const conflict = scope && songPatternEdits({...state.sequencer,clipArrangement:current}, state.clipDrafts).find(edit =>
+     edit.key !== key && edit.draft.target.laneId === lane.id && edit.pattern.id === definition.id &&
+     (scope === "all" || edit.scope === "all"));
+   if (!conflict) { proceed(requested); return; }
+   resolveMusical(conflict.key, (before, after) => {
+     const target = before === after ? requested : remapMusicalTarget(before, after, requested, arrangementTimings(state.sequencer));
+     guardPattern(target, chosen, proceed);
+   });
+ };
+ const openEditor = (requested: OccurrenceTarget, scope: EditScope | undefined, proceed: (target: OccurrenceTarget) => void) => {
+   if (duplicatePattern(useStructureDraft.getState().draft, requested)) proceed(requested);
+   else guardEdit(requested, target => guardPattern(target, scope, proceed));
+ };
  const run=(command:StructureCommand,f=focus)=>{
+  if (command.kind !== "remove") return applyCommand(command,f);
+  if (!f || !command.ids.length) return;
+  let description = arrangeCopy(language).selectedItems(command.ids.length);
+  if (command.ids.length === 1) {
+    try {
+      const id = command.ids[0];
+      const item = structureChildren(target(f).roots, command.parent).find(node => node.id === id);
+      if (!item) throw Error(t.selectionChanged);
+      if (item.definition) {
+        const key = draftKey({ target: { ...f, path: [...command.parent, id] } });
+        description = `${c[item.definition.kind]} “${editedNames.get(key) ?? item.definition.name}”`;
+      } else {
+        description = `${c.rest} · ${(item.restTicks ?? 0) / QUARTER_TICKS} ${c.beats}`;
+      }
+    } catch (cause) {
+      setError(String(cause));
+      return;
+    }
+  }
+  confirmDelete(t.remove, undefined, () => applyCommand(command,f), description);
+ };
+ const applyCommand=(command:StructureCommand,f=focus)=>{
   if(!f)return;setMenu(null);
   try {
    const base=target(f),state=useAppStore.getState();
-   const conflicting=dirtyKeys(Object.keys(state.clipDrafts).filter(key=>{const d=state.clipDrafts[key];return d.target.laneId===f.laneId&&d.target.clipId===f.clipId;}));
+   const conflicting=dirtyKeys(Object.keys(state.clipDrafts).filter(key=>state.clipDrafts[key].target.laneId===f.laneId));
    if(conflicting.length){
     resolveMusical(conflicting[0],(before,after)=>{
-     if(before===after){run(command,f);return;}
+     if(before===after){applyCommand(command,f);return;}
      if(command.kind==='duplicate'&&before.lanes.find(l=>l.id===f.laneId)?.clips.find(c=>c.id===f.clipId)?.mode==='loop'&&after.lanes.find(l=>l.id===f.laneId)?.clips.find(c=>c.id===f.clipId)?.mode!=='loop'){setSelection(null);setError(t.selectionChanged);return;}
      const next=useStructureDraft.getState().draft??rebaseStructure(base,after,timings);
      useStructureDraft.setState({draft:next});
      const mapped=remapStructureCommand({kind:'rest',target:{path:f.parent,index:0},ticks:1},base.roots,next.roots);
-     if(mapped.kind==='rest')run(remapStructureCommand(command,base.roots,next.roots),{...f,laneId:next.laneId,clipId:next.clipId,pass:next.pass,parent:mapped.target.path});
+     if(mapped.kind==='rest')applyCommand(remapStructureCommand(command,base.roots,next.roots),{...f,laneId:next.laneId,clipId:next.clipId,pass:next.pass,parent:mapped.target.path});
     });return;
    }
-   let next=applyStructure(base,command,timings,state.sequencer.clipArrangement!);
+   let next=applyStructure(base,command,timings,workingArrangement(state.sequencer)!);
    if(next===base)return;
    const changes=structureDefinitionChanges(next);
    const shared=changes.definitions.some(d=>relationships.get(f.laneId)?.get(d.id)?.shared);
    const intent=base.editIntent;
    const incompatible=!!intent?.explicit&&intent.scope==='all'&&changes.localOnly;
    if(incompatible || !intent?.explicit && shared) {
-    setPendingScope({next,focus:f,model:state.sequencer.clipArrangement!,previous:useStructureDraft.getState().draft,incompatible});setError(null);return;
+    setPendingScope({next,focus:f,model:workingArrangement(state.sequencer)!,previous:useStructureDraft.getState().draft,incompatible});setError(null);return;
    }
    next={...next,editIntent:intent?.explicit?intent:{scope:changes.localOnly?'local':'all',explicit:false}};
-   if(command.kind==='groupRepetitions')prepareStructure(state.sequencer.clipArrangement!,next,'local',timings);
-   if(command.kind==='duplicate')try{prepareStructure(state.sequencer.clipArrangement!,next,'local',timings);}catch(e){if(!(e instanceof ClipError&&e.code==='collision'))throw e;}
+   if(command.kind==='groupRepetitions')prepareStructure(workingArrangement(state.sequencer)!,next,'local',timings);
+   if(command.kind==='duplicate')try{prepareStructure(workingArrangement(state.sequencer)!,next,'local',timings);}catch(e){if(!(e instanceof ClipError&&e.code==='collision'))throw e;}
    useStructureDraft.setState({draft:next});setFocus({...f,pass:next.pass});setError(null);setSelection(null);
   }catch(e){setError(String(e));}
- };
- const finishMusical=async(choice:'discard'|'save')=>{
-  if(!musical||busy)return;setBusy(true);
-  const pending=musical, before=useAppStore.getState();
-  try {
-   await beforeSave?.();
-   if(useAppStore.getState().performanceWorkspaceGeneration!==before.performanceWorkspaceGeneration)return;
-   if(choice==='discard'){
-    const state=useAppStore.getState(),drafts={...state.clipDrafts};delete drafts[pending.key];
-    useAppStore.setState({clipDrafts:drafts,clipEditingKey:state.clipEditingKey===pending.key?null:state.clipEditingKey});
-   }else saveClipDraftWithIntent(pending.key);
-   setMusical(null);setError(null);
-   pending.resume(before.sequencer.clipArrangement!,useAppStore.getState().sequencer.clipArrangement!);
-  }catch(e){setError(String(e));}finally{setBusy(false);}
  };
  const spansPasses = !!selection?.range;
  const isSelected=(f:StructureFocus,id:string)=>{
   if(!focus||!selection||focus.laneId!==f.laneId||focus.clipId!==f.clipId||!equal(selection.parent,f.parent))return false;
   if(selection.range){const clip=model.lanes.find(l=>l.id===f.laneId)?.clips.find(c=>c.id===f.clipId);if(!clip)return false;const ordinal=f.pass*clip.children.length+clip.children.findIndex(n=>n.id===id);return ordinal>=selection.range.first&&ordinal<=selection.range.last;}
-  return focus.pass===f.pass&&selection.ids.includes(id);
+  return focus.pass===f.pass&&focus.repeatOffset===f.repeatOffset&&selection.ids.includes(id);
  };
- const select=(f:StructureFocus,id:string,shift:boolean)=>{
+ const select=(f:StructureFocus,id:string,shift:boolean,onSelected?:()=>void)=>{
   if(suppressClick.current){suppressClick.current=false;return false;}
-  if(shift&&focus&&selection&&(focus.laneId!==f.laneId||focus.clipId!==f.clipId||!equal(focus.parent,f.parent)||f.parent.length&&focus.pass!==f.pass))return false;
+  if(shift&&focus&&selection&&(focus.laneId!==f.laneId||focus.clipId!==f.clipId||focus.repeatOffset!==f.repeatOffset||!equal(focus.parent,f.parent)||f.parent.length&&focus.pass!==f.pass))return false;
   const action=()=>{try{
-   const current=useAppStore.getState().sequencer.clipArrangement!;
+   const current=workingArrangement(useAppStore.getState().sequencer)!;
    const clip=current.lanes.find(l=>l.id===f.laneId)?.clips.find(c=>c.id===f.clipId);
    if(!clip||clip.mode==='once'&&f.pass!==0)throw Error(t.selectionChanged);
    const rangeAllowed=!f.parent.length&&clip.mode==='loop'&&!(draft&&isExpandedStructure(draft));
@@ -150,15 +207,16 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
     const duration=contentLength(current.lanes.find(l=>l.id===f.laneId)!,clip.children,timings[f.laneId]);
     const firstPass=Math.floor(clip.offset/duration),lastPass=Math.floor((clip.offset+clip.length-1)/duration);
     if(a<0||b<0||anchorPass<firstPass||anchorPass>lastPass||f.pass<firstPass||f.pass>lastPass)throw Error(t.selectionChanged);
-    if(anchorPass!==f.pass){const x=anchorPass*clip.children.length+a,y=f.pass*clip.children.length+b;setFocus(f);setSelection({parent:[],ids:[],anchor:selection.anchor,anchorPass,tip:{pass:f.pass,id},range:{first:Math.min(x,y),last:Math.max(x,y)}});setError(null);return;}
+    if(anchorPass!==f.pass){const x=anchorPass*clip.children.length+a,y=f.pass*clip.children.length+b;setFocus(f);setSelection({parent:[],ids:[],anchor:selection.anchor,anchorPass,tip:{pass:f.pass,id},range:{first:Math.min(x,y),last:Math.max(x,y)}});onSelected?.();setError(null);return;}
    }
    const d=target(f),items=structureChildren(d.roots,f.parent);
    if(!items.some(n=>n.id===id))throw Error(t.selectionChanged);
    let ids=[id],anchor=id,anchorPass=f.pass;
    if(shift&&focus&&selection){const a=items.findIndex(n=>n.id===selection.anchor),b=items.findIndex(n=>n.id===id);if(a>=0&&b>=0){ids=items.slice(Math.min(a,b),Math.max(a,b)+1).map(n=>n.id);anchor=selection.anchor;anchorPass=selection.anchorPass??focus.pass;}}
-   setFocus(f);setSelection({parent:f.parent,ids,anchor,anchorPass,tip:{pass:f.pass,id}});setError(null);
+   setSelectionRevision(current.revision);setFocus(f);setSelection({parent:f.parent,ids,anchor,anchorPass,tip:{pass:f.pass,id}});onSelected?.();setError(null);
   }catch(e){setError(String(e));}};
-  if(draft&&(draft.laneId!==f.laneId||draft.clipId!==f.clipId||draft.pass!==f.pass))guard(action);else action();
+  const current=useStructureDraft.getState().draft;
+  if(current&&!sameStructureOccurrence(current, f))guard(action);else action();
  };
  const extendSelection=(f:StructureFocus,id:string,direction:number)=>{
   const current=draft?structurePreview(model,draft,timings):model;
@@ -173,7 +231,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   const next=nodes[index];if(!next)return;
   const nextFocus={...f,pass};select(nextFocus,next.id,true);return {focus:nextFocus,id:next.id};
  };
- const add=(f:StructureFocus,index:number,ticks?:number)=>{const action=()=>{setFocus(f);setPicker({path:f.parent,index,ticks});setQuery('');};if(draft&&(draft.laneId!==f.laneId||draft.clipId!==f.clipId||draft.pass!==f.pass))guard(action);else action();};
+ const add=(f:StructureFocus,index:number,ticks?:number)=>{const action=()=>{setFocus(f);setPicker({path:f.parent,index,ticks});setQuery('');};if(draft&&!sameStructureOccurrence(draft, f))guard(action);else action();};
  const cancelDrag=()=>{resizing.current=null;setResizeFeedback(null);setPreviewDraft(null);drag.current=null;suppressClick.current=false;setDrop(null);setGhost(null);setMenu(null);if(scrollFrame.current!==null)cancelAnimationFrame(scrollFrame.current);scrollFrame.current=null;};
  useEffect(()=>()=>{if(scrollFrame.current!==null)cancelAnimationFrame(scrollFrame.current);},[]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')cancelDrag();};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
@@ -186,9 +244,17 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   if(!viewport||!lane)return;
   try {
    const layout=structureDropLayout(model,target(f),timings);
-   drag.current={focus:f,selection:focus&&equal(focus,f)&&selection?.ids.includes(id)?selection:{parent:f.parent,ids:[id],anchor:id},x:e.clientX,y:e.clientY,active:false,layout,viewport,lane};
-   e.currentTarget.setPointerCapture(e.pointerId);
+   drag.current={focus:f,selection:focus&&equal(focus,f)&&selection?.ids.includes(id)?selection:{parent:f.parent,ids:[id],anchor:id},x:e.clientX,y:e.clientY,active:false,sourceExpanded:lane.dataset.expanded==="true",layout,viewport,lane};
+   // Keep clicks on the original name or preview until a drag transfers capture to the viewport.
+   (e.target as Element).setPointerCapture(e.pointerId);
   } catch(e){setError(String(e));}
+ };
+ const dragDestinationLane = (event: PointerEvent) => {
+   const gesture = drag.current;
+   if (!gesture?.active) return;
+   const hovered = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-clip-lane]')?.dataset.clipLane;
+   // Keep a compact source lane stable under a horizontal drag. Other lanes expand for dropping.
+   if (gesture.sourceExpanded || hovered !== gesture.focus.laneId) return hovered;
  };
  const hitTarget=(x:number,y:number)=>{
   const d=drag.current;if(!d)return null;
@@ -214,7 +280,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   return {focus:f,target:insertion,screenX:timeline.getBoundingClientRect().left+(origin+insertion.ticks)*unit,screenY:laneElement!.getBoundingClientRect().top+STRUCTURE_TREE_TOP};
  };
  const dropCommand=(d:NonNullable<typeof drag.current>,candidate:{focus:StructureFocus;target:ContainerTarget}):StructureCommand=>{
-   const currentModel=useAppStore.getState().sequencer.clipArrangement!;
+   const currentModel=workingArrangement(useAppStore.getState().sequencer)!;
    const same=d.focus.laneId===candidate.focus.laneId&&d.focus.clipId===candidate.focus.clipId&&d.focus.pass===candidate.focus.pass;
    if(!same&&d.focus.clipId===candidate.focus.clipId)throw Error(t.selectionChanged);
    const base=target(d.focus),nodes=structureChildren(base.roots,d.selection.parent).filter(n=>d.selection.ids.includes(n.id));
@@ -284,16 +350,28 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   cancelDrag();if(d.active){suppressClick.current=true;}
  };
 
- const remove=(f=focus,id?:string)=>{if(!f||spansPasses)return;const ids=selection&&equal(f,focus)&&(!id||selection.ids.includes(id))?selection.ids:id?[id]:[];if(ids.length)run({kind:'remove',parent:f.parent,ids},f);};
- const openSave=()=>{setPicker(null);void submit();};
+ const remove = (f = focus, id?: string) => {
+   if (!f) return;
+   if (id && !isSelected(f, id)) {
+     run({kind: 'remove', parent: f.parent, ids: [id]}, f);
+   } else if (selection && !spansPasses) {
+     run({kind: 'remove', parent: f.parent, ids: selection.ids}, f);
+   }
+ };
+
  const boundary=(f:StructureFocus,index:number)=>{const data={focus:f,target:{path:f.parent,index}};return <button type="button" key={`insert-${index}`} data-structure-target={JSON.stringify(data)} aria-label={`${t.add} ${index+1}`} title={`${t.add} ${index+1}`} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();add(f,index);}} className={`relative z-20 flex h-[15px] w-[21px] shrink-0 items-center justify-center rounded border text-[13.5px] font-semibold leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-200 ${equal(drop,data)?'border-cyan-200 bg-cyan-300 text-slate-950':'border-emerald-400/55 bg-emerald-950 text-emerald-300 hover:bg-emerald-900'}`}>+{equal(drop,data)&&<span className="pointer-events-none absolute left-0 top-0 h-24 border-l-2 border-cyan-200"/>}</button>;};
  const source=focus?model.lanes.find(l=>l.id===focus.laneId):undefined;
  const focusedLane=focus?.laneId,focusedClip=focus?.clipId,focusedPass=focus?.pass??0;
  const roots=useMemo(()=>draft?.roots??(focusedLane&&focusedClip&&model.lanes.find(l=>l.id===focusedLane)?.clips.some(c=>c.id===focusedClip)?beginStructure(model,focusedLane,focusedClip,focusedPass).roots:[]),[draft?.roots,model,focusedLane,focusedClip,focusedPass]);
  let items:StructureNode[]=[];try{items=structureChildren(roots,focus?.parent??[]);}catch{/* A save or external undo invalidated the selection. */}
+ const previousRoots=useRef(draft?.roots);
  useEffect(()=>{
-  if(!draft)return;
+  if(previousRoots.current===draft?.roots)return;
+  const opening = !previousRoots.current;
+  previousRoots.current=draft?.roots;
+  if(!draft || (shell && opening && !draft.cursor))return;
   const last=draft?.cursor?draft.commands[draft.cursor-1]:undefined;
+  if(last?.kind==='rename'&&selection?.ids.length===1&&equal([...selection.parent,selection.ids[0]],last.path))return;
   const previousDefinitions=new Set<string>();
   const collect=(nodes:StructureNode[])=>{for(const node of nodes){if(node.definition)previousDefinitions.add(node.definition.id);if(node.children)collect(node.children);}};
   collect(draft.history[Math.max(0,draft.cursor-1)]);
@@ -336,55 +414,45 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  };
  const group=(level:'group'|'supergroup')=>{
   if(!selection||!focus||!canGroup(level))return;
-  const name=groupName.trim()||`${c[level]} ${Date.now().toString().slice(-4)}`;
+  const name=`${c[level]} ${Date.now().toString().slice(-4)}`;
   if(selection.range){
    const clip=model.lanes.find(l=>l.id===focus.laneId)!.clips.find(c=>c.id===focus.clipId)!;
    const point=(ordinal:number)=>({pass:Math.floor(ordinal/clip.children.length),id:clip.children[ordinal%clip.children.length].id});
    run({kind:'groupRepetitions',range:{first:point(selection.range.first),last:point(selection.range.last)},level,name},focus);
   }else run({kind:'group',parent:selection.parent,ids:selection.ids,level,name});
  };
- const moveBy=(direction:number)=>{if(!selection||spansPasses)return;const indexes=selection.ids.map(id=>items.findIndex(n=>n.id===id));run({kind:'move',parent:selection.parent,ids:selection.ids,target:{path:selection.parent,index:direction<0?Math.max(0,Math.min(...indexes)-1):Math.min(items.length,Math.max(...indexes)+2)}});};
+ const firstSelected = selectedNodes.length ? items.indexOf(selectedNodes[0]) : -1;
+ const afterSelected = firstSelected + selectedNodes.length;
+ const moveTo = (path:string[], index:number) => {
+  if (selection && !spansPasses) run({kind:'move',parent:selection.parent,ids:selection.ids,target:{path,index}});
+ };
  const destinations:{path:string[];label:string;length:number}[]=[];
- const visit=(nodes:StructureNode[],path:string[],label:string)=>{destinations.push({path,label,length:nodes.length});for(const n of nodes)if(n.children)visit(n.children,[...path,n.id],`${label} / ${n.definition!.name}`);};visit(roots,[],'Clip');
+ const visit = (nodes:StructureNode[], path:string[], label:string) => {
+  const sameParent = equal(path, selection?.parent);
+  if (!sameParent || afterSelected < nodes.length) destinations.push({path,label,length:nodes.length});
+  for (const [index, node] of nodes.entries()) {
+   if (!node.children || (sameParent && selection?.ids.includes(node.id))) continue;
+   if (selectedNodes.some(item => item.definition?.kind === 'supergroup' ||
+     (item.definition?.kind === 'group' && node.definition?.kind !== 'supergroup'))) continue;
+   visit(node.children, [...path,node.id], `${label} / ${index + 1}. ${node.definition!.name}`);
+  }
+ };
+ if (selection && !spansPasses && firstSelected >= 0) visit(roots, [], c.window);
  const containerLabel=(path:string[])=>{
-  let nodes=roots;const names=['Clip'];
+  let nodes=roots;const names=[c.window];
   for(const id of path){const node=nodes.find(n=>n.id===id);if(!node)break;names.push(node.definition?.name??c.rest);nodes=node.children??[];}
   return names.join(' / ');
  };
- const submit=async()=>{
-  const draft=useStructureDraft.getState().draft;if(!draft?.cursor||busy)return;
-  try{
-   const state=useAppStore.getState(),model=state.sequencer.clipArrangement!;
-   const changes=structureDefinitionChanges(draft);
-   if(!draft.editIntent?.scope || !draft.editIntent.explicit && changes.definitions.some(d=>definitionRelationships(draft.basis,timings[draft.laneId]).get(d.id)?.shared))throw Error(sc.scopeChanged);
-   const result=prepareStructure(model,draft,draft.editIntent.scope,timings);
-   const affected=affectedDraftKeys(model,result.model,state.clipDrafts),conflicting=dirtyKeys(affected);
-   if(conflicting.length){resolveMusical(conflicting[0],()=>void submit());return;}
-   setBusy(true);await beforeSave?.();
-   if(useAppStore.getState().sequencer.clipArrangement!==model)throw Error(t.changed);
-   const retained={...useAppStore.getState().clipDrafts};let editingKey=state.clipEditingKey;
-   for(const key of affected){const previous=retained[key];delete retained[key];const mapped=isExpandedStructure(draft)?result.occurrences.find(m=>equal(m.from,previous.target)):undefined;if(mapped){const refreshed=beginDraft(result.model,mapped.to),nextKey=draftKey(refreshed);retained[nextKey]=refreshed;if(editingKey===key)editingKey=nextKey;}else if(editingKey===key)editingKey=null;}
-   commitClipArrangement(result.model,'Edit clip structure');
-   useAppStore.setState({clipDrafts:retained,clipEditingKey:editingKey&&retained[editingKey]?editingKey:null});discard();setFocus(result.model.lanes.find(l=>l.id===draft.laneId)?.clips.some(c=>c.id===draft.clipId)?{laneId:draft.laneId,clipId:draft.clipId,pass:0,parent:[]}:null);setError(null);const next=pending;setPending(null);next?.(result.model,draft,result.previewPaths);
-  }catch(e){setError(String(e));}finally{setBusy(false);}
- };
- const conflictDraft=musical?useAppStore.getState().clipDrafts[musical.key]:undefined;
- const conflictLane=conflictDraft?model.lanes.find(l=>l.id===conflictDraft.target.laneId):undefined;
- const conflictRelationship=conflictDraft?relationships.get(conflictDraft.target.laneId)?.get(conflictDraft.definition.id):undefined;
- const conflictScope=effectiveScope(conflictDraft?.editIntent,conflictRelationship);
- const conflictModal=musical&&conflictDraft&&conflictLane?<dialog ref={musicalDialog} aria-label={t.musicalConflict} onCancel={e=>{e.preventDefault();if(!busy)setMusical(null);}} className="max-w-lg space-y-4 rounded-xl border border-slate-600 bg-slate-900 p-4 text-slate-200 backdrop:bg-black/70">
-   <h3>{t.musicalConflict}</h3><p>{t.resolveMusical}</p><p>{conflictDraft.definition.name}</p>
-   {!conflictScope&&<EditScopeControls language={language} scope={null} relationship={conflictRelationship} onChoose={scope=>setClipEditIntent(scope,undefined,musical.key)}/>}
-   {error&&<p role="alert">{error}</p>}<div className="flex gap-2"><button disabled={busy||!conflictScope} className={clipButtonClass("save")} onClick={()=>void finishMusical('save')}>{conflictScope==='local'?sc.saveLocal:sc.saveAll}</button><button disabled={busy} className={clipButtonClass("remove")} onClick={()=>void finishMusical('discard')}>{t.discard}</button><button disabled={busy} className={clipButton} onClick={()=>setMusical(null)}>{c.cancel}</button></div>
-  </dialog>:null;
  const chooseStructureScope=(scope:EditScope,variationName?:string)=>{
   const current=useStructureDraft.getState().draft;
   if(!current)return;
-  useStructureDraft.setState({draft:{...current,editIntent:{...current.editIntent,scope,explicit:true,...(variationName!==undefined?{variationName}:{})}}});
+  const editIntent = { ...current.editIntent, scope, explicit: true, createVariation: !!containerEditing && scope === 'local',
+    ...(variationName !== undefined && {variationName}) };
+  useStructureDraft.setState({ draft: {...current, editIntent} });
  };
  const acceptPendingScope=(scope:EditScope)=>{
   if(!pendingScope)return;
-  if(useAppStore.getState().sequencer.clipArrangement!==pendingScope.model || useStructureDraft.getState().draft!==pendingScope.previous){setError(t.changed);setPendingScope(null);return;}
+  if(!equal(workingArrangement(useAppStore.getState().sequencer),pendingScope.model) || useStructureDraft.getState().draft!==pendingScope.previous){setError(t.changed);setPendingScope(null);return;}
   const next={...pendingScope.next,editIntent:{...pendingScope.next.editIntent,scope,explicit:true}};
   useStructureDraft.setState({draft:next});setFocus({...pendingScope.focus,pass:next.pass});setSelection(null);setPendingScope(null);setError(null);
  };
@@ -396,17 +464,143 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   </EditScopeDialog>:null;
  const currentEditor=useAppStore(s=>s.clipEditingKey?s.clipDrafts[s.clipEditingKey]:undefined);
  const containerEditing=currentEditor&&currentEditor.definition.kind!=='pattern'&&currentEditor.target.laneId===draft?.laneId&&currentEditor.target.clipId===draft?.clipId;
+
+
+
  const scopeControls=draft?<EditScopeControls language={language} kind={containerEditing?currentEditor.definition.kind:'structure'} relationship={containerEditing?relationships.get(draft.laneId)?.get(currentEditor.definition.id):undefined} scope={draft.editIntent?.scope??null} localOnly={!!impact?.localOnly} repeat={!isExpandedStructure(draft)&&draft.basis.clips.find(c=>c.id===draft.clipId)?.mode==='loop'} splitWindows={localLoopWindows(draft.basis,draft.clipId,draft.pass,timings[draft.laneId])} onChoose={chooseStructureScope} variationName={draft.editIntent?.variationName} onNameChange={containerEditing?name=>chooseStructureScope('local',name):undefined}>
    {impact&&<p>{sc.effects}: {impact.definitions.map(d=>d.name).join(', ')||c.content} · {scope==='local'?1:affectedClipIds(relationships.get(draft.laneId),impact.definitions).length||1} {sc.clips}</p>}
   </EditScopeControls>:null;
- const preview=useMemo(()=>{if(!draft?.cursor||!draft.editIntent?.scope)return {result:null,error:''};try{return {result:prepareStructure(model,draft,draft.editIntent.scope,timings),error:''};}catch(e){return {result:null,error:String(e)};}},[model,draft,timings]);
- const modal=<dialog ref={dialog} aria-label={pending?t.unsaved:t.add} onCancel={e=>{e.preventDefault();if(busy)return;setPicker(null);setPending(null);}} className="max-h-[80vh] w-[min(95vw,620px)] overflow-auto rounded-xl border border-slate-600 bg-slate-900 p-4 text-sm text-slate-200 backdrop:bg-black/60">
- {pending?<><p>{t.resolve}</p><button className={clipButtonClass("save")} onClick={openSave}>{t.save}</button><button className={clipButtonClass("remove")} onClick={()=>{const next=pending;discard();setPending(null);setFocus(null);next();}}>{t.discard}</button><button className={clipButton} onClick={()=>setPending(null)}>{c.cancel}</button></>:picker&&source?<>{picker.ticks!==undefined&&<p className="mb-2 text-cyan-200">{t.insert}: {picker.ticks/20160} {c.beats} · {containerLabel(picker.path)}</p>}<input aria-label={t.search} placeholder={t.search} className={`${clipInput} !w-full`} value={query} onChange={e=>setQuery(e.target.value)}/>{source.definitions.filter(d=>{const parent=picker.path.length?structureChildren(roots,picker.path.slice(0,-1)).find(n=>n.id===picker.path[picker.path.length-1]):null;return !parent||d.kind==='pattern'||parent.definition?.kind==='supergroup'&&d.kind==='group';}).filter(d=>d.name.toLowerCase().includes(query.toLowerCase())).map(d=><div key={d.id} className="my-2 rounded border border-slate-700 p-2"><span>{d.name} · {c[d.kind]} · {contentLength(source,[{id:'preview',definitionId:d.id}],timings[source.id])/20160} {c.beats}</span>{d.kind==='pattern'&&<PatternPreview definition={d} timing={timings[source.id]} controllerMode={sequencer.controllerSequencers.find(t=>t.id===source.id)?.controllerMode}/>}<button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:d,variation:false});setPicker(null);}}>{c.addContent}</button><button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:d,variation:true});setPicker(null);}}>{c.copy}</button></div>)}<button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:newStructurePattern(source,sequencer,language),variation:false});setPicker(null);}}>{c.newPattern}</button><button className={clipButtonClass("add")} onClick={()=>{run({kind:'rest',target:picker,ticks:20160});setPicker(null);}}>{c.rest} +1</button><button className={clipButton} onClick={()=>setPicker(null)}>{c.cancel}</button></>:null}</dialog>;
+ const preview=useMemo(()=>reviewStructureDraft(model,draft,timings),[model,draft,timings]);
+ const editOccurrence = (requested: OccurrenceTarget, edit: (base: ClipArrangement, target: OccurrenceTarget) => ClipArrangement) => {
+   try {
+     stageOccurrenceEdit(requested, edit);
+     setSelection(null);
+     setError(null);
+   } catch (error) {
+     setError(error instanceof UnrepresentableStepChord ? t.chordError : String(error));
+   }
+ };
+ const applyTranspose = (target: OccurrenceTarget) =>
+   editOccurrence(target, (base, resolved) => applyOccurrenceTransposition(base, resolved, timings));
+ const openReplacement = (requested: OccurrenceTarget) => {
+   setMenu(null);
+   try {
+     const resolved = inspectArrangementOccurrence(requested), { target } = resolved;
+     const lane = resolved.model.lanes.find(l => l.id === target.laneId)!;
+     const definition = definitionAt(lane, target), path = target.path.slice(0, -1);
+     const ticks = contentLength(lane, [{ id: "duration", definitionId: definition.id }], timings[lane.id]);
+     const parentKind = path.length ? definitionAt(lane, { ...target, path }).kind : undefined;
+     setPicker({ path, index: 0, replace: { target: requested, lane, parentKind, id: definition.id, name: definition.name, ticks } });
+     setQuery("");
+     setError(null);
+   } catch (error) { setError(String(error)); }
+ };
+ const pickerLane = picker?.replace?.lane ?? source;
+ const parentKind = picker?.replace ? picker.replace.parentKind : picker?.path.length
+   ? structureChildren(roots, picker.path.slice(0,-1)).find(n => n.id === picker.path[picker.path.length-1])?.definition?.kind : undefined;
+ const pickerDefinitions = useMemo(() => {
+   if (!picker || !pickerLane) return;
+   return new Map(pickerLane.definitions.map(definition => [
+     definition.id, { definition, ticks: contentLength(pickerLane, [{id: 'preview', definitionId: definition.id}], timings[pickerLane.id]) }
+   ] as const));
+ }, [picker, pickerLane, timings]);
+ const choices = Array.from(pickerDefinitions?.values() ?? []).filter(({definition, ticks}) =>
+   fitsOccurrence(definition, parentKind, ticks, picker?.replace) &&
+   definition.name.toLowerCase().includes(query.toLowerCase())
+ );
+ const modal=<dialog ref={dialog} aria-label={picker?.replace ? t.replaceWith : t.add} onCancel={e=>{e.preventDefault();setPicker(null);}} className="max-h-[80vh] w-[min(95vw,620px)] overflow-auto rounded-xl border border-slate-600 bg-slate-900 p-4 text-sm text-slate-200 backdrop:bg-black/70">
+ {picker&&pickerLane?<>{picker.replace && <h3 className="mb-2 font-semibold">{picker.replace.name} · {picker.replace.ticks / QUARTER_TICKS} {c.beats}</h3>}{picker.ticks!==undefined&&<p className="mb-2 text-cyan-200">{t.insert}: {picker.ticks/20160} {c.beats} · {containerLabel(picker.path)}</p>}<input aria-label={t.search} placeholder={t.search} className={`${clipInput} !w-full`} value={query} onChange={e=>setQuery(e.target.value)}/>
+ {picker.replace && !choices.length && <p className="my-3 text-slate-300">{t.noMatches}</p>}
+ {choices.map(({definition, ticks}) => <div key={definition.id} className={`my-2 rounded border p-2 ${contentColors[definition.kind]}`}>
+   <div><span aria-hidden="true">{contentSymbols[definition.kind]} </span>{definition.name} · {c[definition.kind]} · {ticks / QUARTER_TICKS} {c.beats}</div>
+   {definition.kind === 'pattern'
+     ? <PatternPreview definition={definition} timing={timings[pickerLane.id]} controllerMode={sequencer.controllerSequencers.find(track=>track.id===pickerLane.id)?.controllerMode}/>
+     : <div className="my-1 flex overflow-hidden">{definition.children.map(item => {
+         const child = 'definitionId' in item ? pickerDefinitions?.get(item.definitionId) : undefined;
+         const kind = child?.definition.kind ?? 'rest';
+         const label = child ? `${child.definition.name} · ${c[kind]}` : c.rest;
+         return <span key={item.id} title={label} className={`min-w-0 truncate rounded border text-[10px] ${contentColors[kind]}`}
+           style={{flex: `${'restTicks' in item ? item.restTicks : child?.ticks ?? 0} 1 0%`}}>
+           {child && <span aria-hidden="true">{contentSymbols[child.definition.kind]} </span>}{child?.definition.name ?? c.rest}
+         </span>;
+       })}</div>}
+   {picker.replace ? <button className={clipButtonClass("edit")} aria-label={`${t.replace} · ${definition.name}`} onClick={() => {
+     editOccurrence(picker.replace!.target, (base, target) => replaceOccurrence(base, target, definition.id, timings));
+     setPicker(null);
+   }}>{t.replace}</button> : <><button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition,variation:false});setPicker(null);}}>{c.addContent}</button>
+   <button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition,variation:true});setPicker(null);}}>{c.copy}</button></>}
+ </div>)}
+ {!picker.replace && <><button className={clipButtonClass("add")} onClick={()=>{run({kind:'insert',target:picker,definition:newStructurePattern(pickerLane,sequencer,language),variation:false});setPicker(null);}}>{c.newPattern}</button><button className={clipButtonClass("add")} onClick={()=>{run({kind:'rest',target:picker,ticks:20160});setPicker(null);}}>{c.rest} +1</button></>}<button className={clipButton} onClick={()=>setPicker(null)}>{c.cancel}</button></>:null}</dialog>;
  const selectedDefinition=selectionSize===1&&!spansPasses?selectedNodes[0]?.definition:undefined;
- const selectedTarget=selectedDefinition&&focus&&selection?{laneId:focus.laneId,clipId:focus.clipId,pass:focus.pass,path:[...selection.parent,selectedNodes[0].id]}:undefined;
- const selectedRelationship=selectedDefinition&&focus?relationships.get(focus.laneId)?.get(selectedDefinition.id):undefined;
- const editSelected=(scope:EditScope)=>{if(selectedTarget)guardEdit(selectedTarget,target=>openClipEditor(target,scope));setMenu(null);};
+ const selectedTarget=selectedDefinition&&focus&&selection?{laneId:focus.laneId,clipId:focus.clipId,pass:focus.pass,path:[...selection.parent,selectedNodes[0].id], ...(focus.loopIteration !== undefined && {loopIteration:focus.loopIteration})}:undefined;
+ const selectedRelationship = useMemo(() => {
+   if (!selectedDefinition || !focus || !selection) return;
+   // The pending insertion can be the second use of a previously independent group.
+   const result = preview.result;
+   if (result && draft?.cursor && sameStructureOccurrence(draft, focus)) {
+     const path = [...selection.parent, selection.ids[0]];
+     const mapped = result.previewPaths.find(pair => equal(pair.before, path));
+     const lane = result.model.lanes.find(l => l.id === focus.laneId);
+     if (mapped && lane) {
+       const placed = definitionAt(lane, { ...focus, path: mapped.after });
+       return definitionRelationships(lane, timings[lane.id]).get(placed.id);
+     }
+   }
+   return relationships.get(focus.laneId)?.get(selectedDefinition.id);
+ }, [selectedDefinition, focus, selection, preview, draft, timings, relationships]);
+ const editSelected=(scope:EditScope)=>{if(selectedTarget)openEditor(selectedTarget,scope,ready=>openClipEditor(ready,scope));setMenu(null);};
  const editButtons=(menu=false)=><><button role={menu?"menuitem":undefined} disabled={!selectedDefinition} className={clipButtonClass('edit')} onClick={()=>editSelected('all')}>{selectedDefinition?sc[selectedDefinition.kind]:c.edit}{selectedRelationship?` (${selectedRelationship.occurrences})`:''}</button><button role={menu?"menuitem":undefined} disabled={!selectedDefinition||!selectedRelationship?.shared} className={clipButtonClass('add')} onClick={()=>editSelected('local')}>{sc.variation}</button></>;
- const toolbar=<>{drop&&ghost&&<div aria-hidden className="pointer-events-none fixed z-50 h-16 border-l-2 border-cyan-300" style={{left:drop.screenX??ghost.x-12,top:drop.screenY??ghost.y-12}}/>}{resizeFeedback&&<p role="status" className="text-cyan-300">{resizeFeedback}</p>}{ghost&&<div className="pointer-events-none fixed z-50 rounded border border-cyan-300 bg-slate-900 px-3 py-2 text-xs text-cyan-100" style={{left:ghost.x,top:ghost.y}}>{ghost.count} · {c.content}</div>}{menu&&<div role="menu" className="fixed z-50 flex gap-2 rounded border border-slate-500 bg-slate-900 p-2" style={{left:menu.x,top:menu.y}}>{editButtons(true)}<button role="menuitem" className={clipButtonClass("remove")} disabled={!selection||spansPasses} onClick={()=>remove()}>{t.remove}</button><button role="menuitem" disabled={!canGroup('group')} className={clipButtonClass("add")} onClick={()=>group('group')}>{c.group}</button><button role="menuitem" disabled={!canGroup('supergroup')} className={clipButtonClass("add")} onClick={()=>group('supergroup')}>{c.supergroup}</button>{canUngroup&&<button role="menuitem" className={clipButtonClass("edit")} onClick={()=>selection&&!spansPasses&&run({kind:'ungroup',parent:selection.parent,ids:selection.ids})}>{c.ungroup}</button>}<button role="menuitem" className={clipButtonClass("add")} disabled={!canDuplicate} onClick={duplicate}>{t.duplicate}</button><button role="menuitem" className={clipButtonClass("add")} onClick={()=>{setMenu(null);if(focus)add(focus,items.length);}}>{c.addContent}</button></div>}<div className="my-2 flex flex-wrap items-center gap-2 text-xs text-slate-200">{focus&&<>{editButtons()}{selectedDefinition&&<span>{selectedDefinition.name} · <RelationshipSummary relationship={selectedRelationship} language={language}/></span>}<input aria-label={c.name} placeholder={c.name} value={groupName} onChange={e=>setGroupName(e.target.value)} className={clipInput}/><button className={clipButtonClass("add")} onClick={()=>add(focus,items.length)}>{t.add}</button><button disabled={!selection||spansPasses} className={clipButtonClass("remove")} onClick={()=>remove()}>{t.remove}</button><button disabled={!canGroup('group')} className={clipButtonClass("add")} onClick={()=>group('group')}>{c.group}</button><button disabled={!canGroup('supergroup')} className={clipButtonClass("add")} onClick={()=>group('supergroup')}>{c.supergroup}</button>{canUngroup&&<button className={clipButtonClass("edit")} onClick={()=>selection&&!spansPasses&&run({kind:'ungroup',parent:selection.parent,ids:selection.ids})}>{c.ungroup}</button>}<button disabled={!selection||spansPasses} className={clipButton} onClick={()=>moveBy(-1)}>←</button><button disabled={!selection||spansPasses} className={clipButton} onClick={()=>moveBy(1)}>→</button><select disabled={spansPasses} aria-label={t.move} className={clipInput} value="" onChange={e=>{const dest=destinations[Number(e.target.value)];if(selection)run({kind:'move',parent:selection.parent,ids:selection.ids,target:{path:dest.path,index:dest.length}});}}><option value="">{t.move}</option>{destinations.map((d,i)=><option key={i} value={i}>{d.label}</option>)}</select></>}{draft&&<><span className="text-amber-300">{draft.cursor?c.unsaved:c.saved}</span><button className={clipButtonClass("edit")} disabled={!draft.cursor} onClick={()=>useStructureDraft.setState({draft:stepStructure(draft,-1)})}>{c.undo}</button><button className={clipButtonClass("edit")} disabled={draft.cursor===draft.history.length-1} onClick={()=>useStructureDraft.setState({draft:stepStructure(draft,1)})}>{c.redo}</button><button className={clipButtonClass("save")} disabled={!draft.cursor||!preview.result||busy} onClick={openSave}>{scope==='all'?sc.saveStructureAll:sc.saveStructureLocal}</button><button className={clipButtonClass("remove")} onClick={discard}>{t.discard}</button></>}</div>{error&&<p role="alert" className="text-rose-300">{error}</p>}{drop&&<p className="text-cyan-300">{t.insert} {drop.target.ticks!==undefined?`${drop.target.ticks/20160} ${c.beats}`:drop.target.index+1} · {containerLabel(drop.target.path)}</p>}{!containerEditing&&scopeControls}{preview.error&&<p role="alert" className="text-rose-300">{preview.error}</p>}{preview.result&&draft&&<p className="text-xs text-slate-400">{sc.effects}: {preview.result.model.lanes.find(l=>l.id===draft.laneId)?.clips.filter(cl=>!equal(cl,draft.basis.clips.find(old=>old.id===cl.id))||scope==='all'&&affectedClipIds(relationships.get(draft.laneId),impact?.definitions??[]).includes(cl.id)).map(cl=>`${cl.name} (${cl.start/20160}–${(cl.start+cl.length)/20160})`).join(", ")}</p>}{modal}{conflictModal}{scopeModal}</>;
- return {canSave:!!draft?.cursor&&!!preview.result&&!busy,scopeControls,selectedDefinition,selectedTarget,relationships,startPointer:()=>{suppressClick.current=false;},consumeGestureClick:()=>{const suppressed=suppressClick.current;suppressClick.current=false;return suppressed;},add,nudge,resize,resizeDown,dragging:()=>!!drag.current?.active,draft,previewDraft,selection,focus,select,isSelected,extendSelection,clearSelection:()=>{setFocus(null);setSelection(null);cancelDrag();},guard,guardEdit,remove,run,openSave,discard,contextMenu:(f:StructureFocus,id:string,x:number,y:number)=>{if(!isSelected(f,id))select(f,id,false);setMenu({x,y});},focusContainer:(f:StructureFocus)=>{setFocus(f);setSelection(null);},toolbar,boundary,lostCapture:()=>{if(drag.current||resizing.current)cancelDrag();},pointerDown,pointerMove,pointerUp,cancelDrag,setFocus};
+ const contextMenu = menu && <div role="menu" className="fixed z-50 flex flex-wrap gap-2 overflow-y-auto rounded border border-slate-500 bg-slate-900 p-2"
+   style={{ width: "min(440px, calc(100vw - 16px))", left: `clamp(8px, ${menu.x}px, 100vw - 448px)`, top: menu.y,
+     transform: menu.y > window.innerHeight / 2 ? "translateY(-100%)" : undefined, maxHeight: "calc(50dvh - 8px)" }}>
+   {selectedDefinition?.kind === "pattern" && selectedTarget && <button role="menuitem" autoFocus className={clipButtonClass("edit")} onClick={() => {
+     setMenu(null);
+     guardEdit(selectedTarget, target=>guardPattern(target, undefined, onRenamePattern));
+   }}>{arrangeCopy(language).renamePattern}</button>}
+   {selectedTarget && <button role="menuitem" className={clipButtonClass("edit")} onClick={() => openReplacement(selectedTarget)}>{t.replaceWith}</button>}
+   {editButtons(true)}
+   <button role="menuitem" disabled={!canGroup("group")} className={clipButtonClass("add")} onClick={() => group("group")}>{c.group}</button>
+   <button role="menuitem" disabled={!canGroup("supergroup")} className={clipButtonClass("add")} onClick={() => group("supergroup")}>{c.supergroup}</button>
+   {canUngroup && <button role="menuitem" className={clipButtonClass("edit")} onClick={() => selection && run({kind:"ungroup", parent:selection.parent, ids:selection.ids})}>{c.ungroup}</button>}
+   <button role="menuitem" className={clipButtonClass("add")} disabled={!canDuplicate} onClick={duplicate}>{t.duplicate}</button>
+   <button role="menuitem" className={clipButtonClass("add")} onClick={() => { setMenu(null); if (focus) add(focus,items.length); }}>{c.addContent}</button>
+   <div className="arranger-remove-actions">
+     <button role="menuitem" className={clipButtonClass("remove")} disabled={!selection || spansPasses} onClick={() => remove()}>{t.remove}</button>
+   </div>
+ </div>;
+ const inspectorControls = <>
+  {focus && <div className="flex w-full flex-wrap items-center gap-2 text-xs text-slate-200">
+   {selectedDefinition && <div className="w-full text-slate-400"><RelationshipSummary relationship={selectedRelationship} language={language}/></div>}
+   {selection && editButtons()}
+   <button className={clipButtonClass("add")} onClick={()=>add(focus,items.length)}>{t.add}</button>
+   {selection && <>
+    <button disabled={!canGroup('group')} className={clipButtonClass("add")} onClick={()=>group('group')}>{c.group}</button>
+    <button disabled={!canGroup('supergroup')} className={clipButtonClass("add")} onClick={()=>group('supergroup')}>{c.supergroup}</button>
+    {canUngroup && <button className={clipButtonClass("edit")} onClick={()=>run({kind:'ungroup',parent:selection.parent,ids:selection.ids})}>{c.ungroup}</button>}
+    <div className="flex w-full flex-wrap items-center gap-2">
+     <button disabled={spansPasses || firstSelected <= 0} className={clipButton} onClick={()=>moveTo(selection.parent, firstSelected-1)}><span aria-hidden="true">←</span> {t.earlier}</button>
+     <button disabled={spansPasses || firstSelected < 0 || afterSelected >= items.length} className={clipButton} onClick={()=>moveTo(selection.parent, afterSelected+1)}>{t.later} <span aria-hidden="true">→</span></button>
+     <select disabled={!destinations.length} aria-label={t.move} className={`${clipInput} !w-auto max-w-full disabled:opacity-50`} value="" onChange={event=>{
+      const dest=destinations[Number(event.currentTarget.value)];
+      if (dest) moveTo(dest.path,dest.length);
+     }}>
+      <option value="" disabled>{t.move}</option>
+      {destinations.map((dest,index)=><option key={JSON.stringify(dest.path)} value={index}>{dest.label}</option>)}
+     </select>
+    </div>
+   <div className="arranger-remove-actions">
+      <button disabled={spansPasses} className={clipButtonClass("remove")} onClick={()=>remove()}>{t.remove}</button>
+   </div>
+   </>}
+  </div>}
+ </>;
+ const toolbar=<>{drop&&ghost&&<div aria-hidden className="pointer-events-none fixed z-50 h-16 border-l-2 border-cyan-300" style={{left:drop.screenX??ghost.x-12,top:drop.screenY??ghost.y-12}}/>}{resizeFeedback&&<p role="status" className="text-cyan-300">{resizeFeedback}</p>}{ghost&&<div className="pointer-events-none fixed z-50 rounded border border-cyan-300 bg-slate-900 px-3 py-2 text-xs text-cyan-100" style={{left:ghost.x,top:ghost.y}}>{ghost.count} · {c.content}</div>}{contextMenu}{!containerEditing && scopeControls && <WorkspacePanel name="inspector">{scopeControls}</WorkspacePanel>}{error&&error!==preview.error&&<p role="alert" className="text-rose-300">{error}</p>}{drop&&<p className="text-cyan-300">{t.insert} {drop.target.ticks!==undefined?`${drop.target.ticks/20160} ${c.beats}`:drop.target.index+1} · {containerLabel(drop.target.path)}</p>}{preview.error&&<p role="alert" className="text-rose-300">{preview.error}</p>}{preview.result&&draft&&<p className="text-xs text-slate-400">{sc.effects}: {preview.result.model.lanes.find(l=>l.id===draft.laneId)?.clips.filter(cl=>!equal(cl,draft.basis.clips.find(old=>old.id===cl.id))||scope==='all'&&affectedClipIds(relationships.get(draft.laneId),impact?.definitions??[]).includes(cl.id)).map(cl=>`${cl.name} (${cl.start/20160}–${(cl.start+cl.length)/20160})`).join(", ")}</p>}<WorkspacePanel name="dialogs">{modal}{scopeModal}</WorkspacePanel></>;
+ return {applyTranspose,inspectorControls,scopeControls,selectedDefinition,selectedRelationship,selectedTarget,selectedMode:selectedNodes[0]?.mode,relationships,startPointer:()=>{suppressClick.current=false;},consumeGestureClick:()=>{const suppressed=suppressClick.current;suppressClick.current=false;return suppressed;},add,nudge,resize,resizeDown,dragDestinationLane,draft,previewDraft,selection,focus,select,isSelected,extendSelection,clearSelection:()=>{setFocus(null);setSelection(null);cancelDrag();},guard,guardEdit,guardPattern,openEditor,remove,run,contextMenu:(f:StructureFocus,id:string,x:number,y:number,onSelected:()=>void)=>{
+   const show=()=>{onSelected();setMenu({x,y});};
+   const hit = [...f.parent, id];
+   const depth = selection?.parent.length ?? hit.length;
+   const withinSelectedAncestor = depth < hit.length && selection && equal(selection.parent,hit.slice(0,depth))
+     && isSelected({...f,parent:selection.parent}, hit[depth]);
+   if(withinSelectedAncestor)show();else select(f,id,false,show);
+ },keepSelectionAt:setSelectionRevision,focusContainer:(f:StructureFocus)=>{setFocus(f);setSelection(null);},toolbar,boundary,lostCapture:()=>{if(drag.current||resizing.current)cancelDrag();},pointerDown,pointerMove,pointerUp,cancelDrag,setFocus};
 }

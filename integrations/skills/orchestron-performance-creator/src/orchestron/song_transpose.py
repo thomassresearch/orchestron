@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 from .song_model import fail, fields, integer, target_at, upgrade, uid
-from .clip_transposition import validate_plan
+from .clip_transposition import occurrence_loop_path, validate_plan
 
 ZERO = {"diatonicSteps": 0, "chromaticSemitones": 0}
 
@@ -33,6 +33,7 @@ def contributions(config, target):
     lane, clip, ancestry = target_at(config, target)
     index = clip.get("repeatIndexBase", 0) + target.get("pass", 0)
     result = []
+    loop = occurrence_loop_path(clip, {d["id"]: d for d in lane["definitions"]})
     for depth, (item, definition) in enumerate(ancestry):
         index = item.get("repeatIndex", index)
         profile = next(
@@ -45,15 +46,18 @@ def contributions(config, target):
             ("shared", profile["plan"] if profile else None),
             ("parent", item.get("transpose")),
             ("placement", placement["plan"] if placement else None),
+            ("loop", placement.get("loopPlan") if placement else None),
         ]:
             if plan:
+                active = loop and target["path"][:len(loop[0])] == loop[0] and depth + 1 >= len(loop[0])
+                selected_index = (target.get("loopIteration", 0) if active else 0) if scope == "loop" else index
                 result.append(
                     {
                         "scope": scope,
                         "definitionId": definition["id"],
                         "path": target["path"][: depth + 1],
-                        "index": index,
-                        "offset": deepcopy(offset_at(plan, index)),
+                        "index": selected_index,
+                        "offset": deepcopy(offset_at(plan, selected_index)),
                     }
                 )
     return {"contributions": result, "effective": {k: sum(c["offset"][k] for c in result) for k in ZERO}}
@@ -79,8 +83,10 @@ def edit(config, spec):
         fail("Pitch transposition is available for melodic, score and arpeggiator lanes.", "transpose.target")
     item, definition = ancestry[-1]
     scope = spec["scope"]
-    if scope not in ("shared", "parent", "placement"):
-        fail("Scope must be shared, parent or placement.", "transpose.scope")
+    if scope == "loop" and "loopIteration" not in spec["target"]:
+        fail("Select the loop occurrence to edit.", "transpose.target.loopIteration")
+    if scope not in ("shared", "parent", "placement", "loop"):
+        fail("Scope must be shared, parent, placement or loop.", "transpose.scope")
     profile = next(
         (p for p in lane.get("transposeProfiles", []) if p["id"] == definition.get("transposeProfileId")), None
     )
@@ -90,8 +96,8 @@ def edit(config, spec):
         if scope == "shared" and profile
         else item.get("transpose")
         if scope == "parent"
-        else placement["plan"]
-        if scope == "placement" and placement
+        else placement.get("loopPlan" if scope == "loop" else "plan")
+        if scope in ("placement", "loop") and placement
         else None
     )
     plan = deepcopy(prior or empty_plan())
@@ -106,8 +112,8 @@ def edit(config, spec):
             fail("Choose diatonicSteps or chromaticSemitones.", "transpose.component")
         for pair in [plan["base"], *(e["offset"] for e in plan["repetitions"])]:
             pair[component] = 0
-    elif "index" in spec:
-        index = integer(spec["index"], 0, 40320000000, "transpose.index")
+    elif "index" in spec or scope == "loop":
+        index = integer(spec.get("index", spec["target"].get("loopIteration")), 0, 40320000000, "transpose.index")
         plan["repetitions"] = [e for e in plan["repetitions"] if e["index"] != index]
         if action != "inherit":
             plan["repetitions"].append(
@@ -122,7 +128,7 @@ def edit(config, spec):
     validate_plan(plan)
     if prior == plan or prior is None and plan == empty_plan():
         return {"summary": "Transposition is unchanged.", **contributions(config, spec["target"])}
-    upgrade(config, 3)
+    upgrade(config, 6 if scope == "loop" else 3)
     if scope == "shared":
         if profile:
             profile.update(plan=plan, revision=profile["revision"] + 1)
@@ -134,13 +140,18 @@ def edit(config, spec):
         item["transpose"] = plan
         if len(ancestry) > 1:
             ancestry[-2][1]["revision"] += 1
+    elif scope == "loop":
+        if placement is None:
+            placement = {"path": deepcopy(spec["target"]["path"]), "plan": empty_plan()}
+            clip.setdefault("transposePlacements", []).append(placement)
+        placement["loopPlan"] = plan
     elif scope == "placement":
         if placement:
             placement["plan"] = plan
         else:
             clip.setdefault("transposePlacements", []).append({"path": deepcopy(spec["target"]["path"]), "plan": plan})
     else:
-        fail("Scope must be shared, parent or placement.", "transpose.scope")
+        fail("Scope must be shared, parent, placement or loop.", "transpose.scope")
     clean_target = {k: v for k, v in spec["target"].items() if k not in ("revision", "fingerprint")}
     return {
         "summary": f"Updated {scope} pitch plan; musical definitions reused.",

@@ -557,16 +557,16 @@ def check_resampling_float_modes(float32_mode, source):
         renderer.stop()
 
 
-def test_request_conversion_matches_single_resampler_once_per_request():
+def test_split_parallel_requests_match_a_single_resampling_pass():
     from backend.app.engine.browser_audio_pcm import resample_stereo_block_linear
     _, plan, compilation = prepared()
     renderer = coordinator(_worker_target=controlled_process)
     try:
         renderer.start(compilation, plan)
-        result = renderer.render_blocks(block_count=5, target_sample_rate=44100)
+        chunks = [renderer.render_blocks(block_count=n, target_sample_rate=44100) for n in (1, 3, 1)]
         raw = np.repeat(np.arange(1, 6, dtype=np.float32) * (len(plan.buses) + 1), 32)
         expected = resample_stereo_block_linear(np.column_stack((raw, raw)), source_sample_rate=48000, target_sample_rate=44100)
-        assert result.pcm_f32le == expected.astype("<f4").tobytes()
+        assert b"".join(chunk.pcm_f32le for chunk in chunks) == expected.astype("<f4").tobytes()
     finally:
         renderer.stop()
 

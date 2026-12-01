@@ -3,10 +3,12 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text, create_engine, inspect, text
+from sqlalchemy import Boolean, Column, DateTime, Index, Integer, String, Text, create_engine, inspect, select, text, update
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 
+from backend.app.models.version_label import unique_legacy_labels, version_label_key
+from backend.app.storage.project_folders import configure_project_volume, store_project
 from backend.app.models.instrument_type import infer_instrument_type
 
 
@@ -34,10 +36,27 @@ class PerformanceRecord(Base):
 
     id = Column(String(64), primary_key=True)
     name = Column(String(128), nullable=False)
+    folder = Column(String(512), nullable=False, default="", server_default="")
     description = Column(Text, nullable=False, default="")
     config_json = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False)
     updated_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class PerformanceVersionRecord(Base):
+    __tablename__ = "performance_versions"
+    __table_args__ = (Index("uq_version_project_label", "performance_id", "label_key", unique=True),)
+
+    id = Column(String(64), primary_key=True)
+    performance_id = Column(String(64), nullable=False, index=True)
+    parent_id = Column(String(64), nullable=True)
+    label = Column(String(128), nullable=False)
+    label_key = Column(String, nullable=False)
+    name = Column(String(128), nullable=False)
+    description = Column(Text, nullable=False)
+    config_json = Column(Text, nullable=False)
+    asset_names_json = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class AppStateRecord(Base):
@@ -52,13 +71,46 @@ class AppStateRecord(Base):
 class Database:
     def __init__(self, database_url: str) -> None:
         self.engine = create_engine(database_url, future=True, connect_args={"check_same_thread": False})
-        self.session_factory = sessionmaker(bind=self.engine, autoflush=False, autocommit=False, class_=Session)
+        self.project_root = configure_project_volume(self.engine)
+        self.session_factory = sessionmaker(bind=self.engine, autoflush=False, autocommit=False, class_=Session,
+                                            info={"project_root": self.project_root})
 
     def create_all(self) -> None:
         Base.metadata.create_all(self.engine)
+        if "folder" not in {column["name"] for column in inspect(self.engine).get_columns("performances")}:
+            with self.engine.begin() as connection:
+                connection.exec_driver_sql("ALTER TABLE performances ADD COLUMN folder VARCHAR(512) NOT NULL DEFAULT ''")
+        self._ensure_version_label_keys()
         self._ensure_patch_template_column()
         self._ensure_patch_always_on_column()
         self._ensure_patch_instrument_type_column()
+
+    def _ensure_version_label_keys(self) -> None:
+        version = PerformanceVersionRecord
+        with self.session() as db:
+            db.execute(text("BEGIN IMMEDIATE"))
+            schema = inspect(db.connection())
+            if any(index["name"] == "uq_version_project_label" for index in schema.get_indexes(version.__tablename__)):
+                return
+            if "label_key" not in {c["name"] for c in schema.get_columns(version.__tablename__)}:
+                db.execute(text("ALTER TABLE performance_versions ADD COLUMN label_key TEXT NOT NULL DEFAULT ''"))
+            projects = list(db.scalars(select(version.performance_id).where(version.label_key == "").distinct()))
+
+        # Commit per project so only one volume subfolder needs to be attached at a time.
+        for project in projects:
+            with self.session() as db:
+                db.execute(text("BEGIN IMMEDIATE"))
+                rows = db.execute(select(version.id, version.label, version.label_key)
+                                  .where(version.performance_id == project).order_by(version.created_at, version.id)).all()
+                folder = db.scalar(select(PerformanceRecord.folder).where(PerformanceRecord.id == project))
+                for row, label in zip(rows, unique_legacy_labels(row.label for row in rows)):
+                    if row.label != label or row.label_key != version_label_key(label):
+                        db.execute(update(version).where(version.id == row.id).values(label=label, label_key=version_label_key(label)))
+                    if folder and row.label != label:
+                        store_project(db, project, folder, previous=folder, version_id=row.id)
+        with self.engine.begin() as connection:
+            connection.exec_driver_sql("CREATE UNIQUE INDEX IF NOT EXISTS uq_version_project_label "
+                                       "ON performance_versions(performance_id, label_key)")
 
     def _ensure_patch_template_column(self) -> None:
         self._ensure_patch_boolean_column("is_template")

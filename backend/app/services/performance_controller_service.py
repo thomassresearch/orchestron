@@ -66,6 +66,14 @@ def controller_definitions(graph, *, strict=True, opcode_service=None) -> list[P
                 raise CompilationError([message]) from exc
             definition = PerformanceControllerDefinition(node_id=node.id, error=message)
         result.append(definition)
+    if any(node.opcode == "fm_dx7" for node in graph.nodes):
+        used = {node.id for node in graph.nodes}
+        for role, maximum in [("bank", 16), ("program", 32)]:
+            identity = "__dx7_" + role
+            while identity in used:
+                identity += "_"
+            result.append(PerformanceControllerDefinition(node_id=identity, dx7_role=role, label="DX7 " + role,
+                controller_type="integer", min=0, max=maximum, default=0))
     return result
 
 

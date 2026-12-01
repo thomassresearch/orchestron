@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 
+from backend.app.services.gen_asset_references import persist_asset_references
+
 from backend.app.models.instrument_type import infer_instrument_type
 from backend.app.models.patch import (
     PatchCreateRequest,
@@ -33,11 +35,13 @@ class PatchService:
         self,
         repository: PatchRepository,
         *,
+        gen_asset_service,
         max_graph_bytes: int = DEFAULT_PATCH_GRAPH_MAX_BYTES,
         max_ui_layout_bytes: int = DEFAULT_PATCH_UI_LAYOUT_MAX_BYTES,
         max_string_bytes: int = DEFAULT_PERSISTED_JSON_STRING_MAX_BYTES,
     ):
         self._repository = repository
+        self._gen_asset_service = gen_asset_service
         self._max_graph_bytes = max_graph_bytes
         self._max_ui_layout_bytes = max_ui_layout_bytes
         self._max_string_bytes = max_string_bytes
@@ -57,7 +61,8 @@ class PatchService:
             created_at=now,
             updated_at=now,
         )
-        self._repository.create(document)
+        with persist_asset_references(self._gen_asset_service, {"graph": {"ui_layout": document.graph.ui_layout}}):
+            self._repository.create(document)
         return self._response(document)
 
     def get_patch(self, patch_id: str) -> PatchResponse:
@@ -84,6 +89,7 @@ class PatchService:
                 always_on=document.always_on,
                 instrument_type=document.instrument_type,
                 audio_interface=document.graph.audio_interface,
+                has_sample_player=any(node.opcode == "sample_player" for node in document.graph.nodes),
                 has_direct_output=any(node.opcode == "outs" for node in document.graph.nodes),
                 audio_inlet_names=audio_port_names(document.graph, opcode="inleta"),
                 audio_outlet_names=audio_port_names(document.graph, opcode="outleta"),
@@ -122,7 +128,8 @@ class PatchService:
         )
 
         self._validate_graph(updated.graph)
-        persisted = self._repository.update(patch_id, updated)
+        with persist_asset_references(self._gen_asset_service, {"graph": {"ui_layout": updated.graph.ui_layout}}):
+            persisted = self._repository.update(patch_id, updated)
         if not persisted:
             raise HTTPException(status_code=404, detail=f"Patch '{patch_id}' not found")
 

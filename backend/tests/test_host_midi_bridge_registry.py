@@ -43,6 +43,7 @@ def test_release_returns_removed_lease() -> None:
         ([0x91, 64, 100], "note_on", 2),
         ([0x91, 64, 0], "note_off", 2),
         ([0x81, 64, 10], "note_off", 2),
+        ([0xB1, 120, 0], "control_change", 2),
         ([0xB1, 123, 0], "all_notes_off", 2),
         ([0xB1, 1, 64], "control_change", 2),
     ],

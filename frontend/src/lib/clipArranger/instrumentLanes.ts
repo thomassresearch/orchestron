@@ -1,0 +1,114 @@
+import type { SequencerInstrumentBinding, SequencerState, SequencerTrackState, ScoreTrackState, DrummerSequencerTrackState } from "../../types";
+import { sourceKeys } from "./migration";
+import type { ClipLane, SourceKind } from "./model";
+
+export const noteSources = ["sequencer", "score", "drummer"] as const;
+export type NoteSource = typeof noteSources[number];
+export type NoteDevice = SequencerTrackState | ScoreTrackState | DrummerSequencerTrackState;
+export type LaneDeviceChange = { action: "add" | "delete"; source: NoteSource; index: number; device: NoteDevice; syncIds: string[] };
+
+export function isNoteSource(source: SourceKind): source is NoteSource {
+  return source === "sequencer" || source === "score" || source === "drummer";
+}
+
+/** Older lanes address channels, including arpeggiator inputs and ambiguous routes. */
+export function laneInstrument(lane: ClipLane, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  if (!isNoteSource(lane.source)) return undefined;
+  if (lane.instrumentId !== undefined) return bindings.find(b => b.id === lane.instrumentId && b.midiChannel > 0);
+  const channel = state[sourceKeys[lane.source]].find(t => t.id === lane.id)?.midiChannel;
+  if (!channel || state.arpeggiators.some(a => a.inputChannel === channel)) return undefined;
+  const matches = bindings.filter(b => b.midiChannel === channel);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function noteLaneOwnerId(id: string, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  const lane = state.clipArrangement?.lanes.find(l => l.id === id);
+  return lane && (lane.instrumentId ?? laneInstrument(lane, state, bindings)?.id);
+}
+
+export function instrumentRows(lanes: ClipLane[], state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  type Row = { ownerId?: string; instrument?: SequencerInstrumentBinding; lanes: ClipLane[]; automation: ClipLane[] };
+  const rows: Row[] = [], groups = new Map<string, Row>();
+  const instruments = new Map(bindings.filter(b => b.midiChannel > 0).map(b => [b.id, b]));
+  const automationOwners = new Map(state.controllerSequencers.map(t => [t.id, t.automationTarget?.instrumentId]));
+  function group(ownerId: string) {
+    let row = groups.get(ownerId);
+    if (!row) {
+      row = { ownerId, instrument: instruments.get(ownerId), lanes: [], automation: [] };
+      rows.push(row);
+      groups.set(ownerId, row);
+    }
+    return row;
+  }
+  for (const lane of lanes) {
+    const target = lane.source === "controller" && automationOwners.get(lane.id);
+    const owner = lane.instrumentId ?? laneInstrument(lane, state, bindings)?.id;
+    if (target) group(target).automation.push(lane);
+    else if (owner) group(owner).lanes.push(lane);
+    else rows.push({ lanes: [lane], automation: [] });
+  }
+  for (const id of instruments.keys()) group(id);
+  return rows;
+}
+
+/** Keep the editable device channel in sync with its rack owner, including devices restored by Undo. */
+export function alignInstrumentLaneChannels(state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  const lanes = state.clipArrangement?.lanes;
+  if (!lanes?.some(lane => lane.instrumentId)) return state;
+  const channels = new Map(bindings.filter(binding => binding.midiChannel > 0).map(binding => [binding.id, binding.midiChannel]));
+  const routes = new Map(lanes.filter(lane => lane.instrumentId).map(lane => [lane.id, channels.get(lane.instrumentId!)]));
+  let next = state;
+  for (const source of noteSources) {
+    const key = sourceKeys[source];
+    if (state[key].some(device => routes.get(device.id) && routes.get(device.id) !== device.midiChannel)) {
+      next = { ...next, [key]: state[key].map(device => {
+        const channel = routes.get(device.id);
+        return channel && channel !== device.midiChannel ? { ...device, midiChannel: channel } : device;
+      }) };
+    }
+  }
+  return next;
+}
+
+/** Resolve each explicit binding during preparation. An orphan cannot address a reused MIDI channel. */
+export function instrumentPlaybackState<T extends SequencerState>(state: T, bindings: SequencerInstrumentBinding[]): T {
+  const owned = state.clipArrangement?.lanes.filter(l => l.instrumentId !== undefined);
+  if (!owned?.length) return state;
+  const channels = new Map(bindings.filter(b => b.midiChannel > 0).map(b => [b.id, b.midiChannel]));
+  const routes = new Map(owned.map(l => [l.id, channels.get(l.instrumentId!)]));
+  const route = <D extends NoteDevice>(devices: D[]) => devices.flatMap(d => {
+    if (!routes.has(d.id)) return [d];
+    const channel = routes.get(d.id);
+    return channel ? [{ ...d, midiChannel: channel }] : [];
+  });
+  const tracks = route(state.tracks).map(t => t.syncToTrackId && routes.has(t.syncToTrackId) && !routes.get(t.syncToTrackId)
+    ? { ...t, syncToTrackId: null } : t);
+  const model = state.clipArrangement!;
+  const lanes = model.lanes.filter(l => !routes.has(l.id) || routes.get(l.id));
+  return { ...state, clipArrangement: lanes.length === model.lanes.length ? model : { ...model, lanes }, tracks, scoreTracks: route(state.scoreTracks), drummerTracks: route(state.drummerTracks) };
+}
+
+export function applyLaneDevice(state: SequencerState, change: LaneDeviceChange, forward: boolean): SequencerState {
+  if (!isNoteSource(change.source) || !Array.isArray(change.syncIds) || change.syncIds.length > 16 ||
+      change.syncIds.some(id => typeof id !== "string" || !id.length || id.length > 128) ||
+      new Set(change.syncIds).size !== change.syncIds.length || !Array.isArray(change.device?.pads) ||
+      !change.device.timing || !change.device.id || !Number.isInteger(change.index) || change.index < 0 || change.index >= 16 ||
+      !["add", "delete"].includes(change.action)) throw Error("Invalid lane history.");
+  const key = sourceKeys[change.source], devices: NoteDevice[] = [...state[key]];
+  const adding = (change.action === "add") === forward, id = change.device.id;
+  const index = devices.findIndex(t => t.id === id);
+  if (adding) {
+    if (index >= 0 || devices.length >= 16 || change.index > devices.length) throw Error("Lane history conflicts with the current devices.");
+    devices.splice(change.index, 0, structuredClone(change.device));
+  } else {
+    if (index < 0) throw Error("The lane device no longer exists.");
+    devices.splice(index, 1);
+  }
+  const result = { ...state, [key]: devices };
+  result.tracks = result.tracks.map(track => {
+    if (!adding && track.syncToTrackId === id) return { ...track, syncToTrackId: null };
+    if (adding && change.syncIds.includes(track.id) && !track.syncToTrackId) return { ...track, syncToTrackId: id };
+    return track;
+  });
+  return result;
+}

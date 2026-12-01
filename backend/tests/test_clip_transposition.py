@@ -80,7 +80,7 @@ def test_unsorted_duplicate_entries_and_v1_references_rejected():
     for entries in [[(1, 0, 0), (1, 1, 0)], [(2, 0, 0), (1, 0, 0)], [(-1, 0, 0)]]:
         with pytest.raises(ValidationError):
             OffsetPlan.model_validate(plan(entries=entries))
-    for change in [dict(version=1), dict(transpose_plans=[]), dict(version=3)]:
+    for change in [dict(version=1), dict(transpose_plans=[]), dict(version=4)]:
         with pytest.raises(ValidationError):
             ClipSchedule.model_validate({**wire(), **change})
 
@@ -441,3 +441,32 @@ def test_grouping_repetitions_preserves_sounding_note_events(live):
         captures.append(notes(capture))
     assert captures[1] == captures[0]
     assert [msg[1] for _, msg in captures[1] if msg[0] == 144] == [61, 66, 74, 58]
+
+
+@pytest.mark.parametrize("layer", ["arrangement", "queued", "audition", "pending", "workspace", "preview"])
+def test_live_arpeggiator_edit_removes_sounding_clip_pad(layer):
+    from backend.tests.test_arpeggiator_patterns import Playback
+    from backend.app.models.session import SessionArpeggiatorConfig
+    schedule = wire([plan()])
+    schedule["clips"][0]["content"][0]["pad"] = 1
+    playback = Playback(clip_schedule=schedule, pads=[{"length_beats": 1}] * 2)
+    playback.note((60,))
+    playback.advance(100)
+    assert playback.router.status()[0].active_pad == 1
+    from backend.app.models.session import ArpeggiatorCommand, SessionAuditionRequest
+    from backend.tests.test_arpeggiator_patterns import temporary
+    if layer == "queued":
+        playback.router.command("arp", ArpeggiatorCommand(command="launch", pad_index=1))
+    elif layer in ("audition", "pending"):
+        playback.router.audition(SessionAuditionRequest(action="start", sequence=[1], arpeggiator_id="arp"),
+                                 transport_running=layer == "pending")
+    elif layer in ("workspace", "preview"):
+        playback.router.audition(temporary(layer + "_start", sequence=(1,)))
+    updated = SessionArpeggiatorConfig.model_validate({
+        **playback.config.model_dump(), "clip_schedule": wire([plan()]), "pads": [{"length_beats": 1}]})
+    playback.router.configure([updated], tempo_bpm=120)
+    with pytest.raises(ValueError, match="Launch pad"):
+        playback.router.command("arp", ArpeggiatorCommand(command="launch", pad_index=1))
+    playback.advance(96001, block=10000)
+    assert playback.router.status()[0].active_pad == 0
+    assert any(at > 100 for _, at in playback.attacks)

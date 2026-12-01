@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from backend.app.models.engine_stats import EngineStats
+from backend.app.models.dx7 import DX7_PREVIEW_KEYS
+from backend.app.models.fm6 import FM6_INPUT_RANGES, FM6_KEYS
 
 from fastapi import APIRouter, Depends, Request, Response
 
@@ -9,7 +11,7 @@ from backend.app.core.container import AppContainer
 from backend.app.models.audio import MixerUpdate
 from backend.app.models.performance_controller import PerformanceControllerUpdate, PerformanceControllerDelta
 from backend.app.models.patch import PatchDocument
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, FiniteFloat, model_validator
 from backend.app.models.session import (
     BindMidiInputRequest,
     CompileResponse,
@@ -26,6 +28,7 @@ from backend.app.models.session import (
     SessionSequencerSeekRequest,
     SessionSequencerStatus,
     SessionMidiEventRequest,
+    SamplePreviewRequest,
     SessionActionResponse,
     SessionCreateRequest,
     SessionCreateResponse,
@@ -54,6 +57,18 @@ async def preview_session(request_body: PreviewSessionRequest, request: Request,
     return await container.session_service.create_session(request_body.session,
         client_key=request.client.host if request.client else "unknown",
         preview_patches={p.id: p for p in request_body.patches})
+
+
+class Fm6PreviewUpdate(BaseModel):
+    node_id: str
+    values: dict[str, FiniteFloat] = Field(min_length=1, max_length=max(len(DX7_PREVIEW_KEYS), len(FM6_KEYS) + len(FM6_INPUT_RANGES)))
+
+
+@router.patch("/{session_id}/instruments/{assignment_id}/fm6-preview", status_code=204)
+async def update_fm6_preview(session_id: str, assignment_id: str, body: Fm6PreviewUpdate,
+                             container: AppContainer = Depends(get_container)):
+    await container.session_service.update_fm6_preview(session_id, assignment_id, body.node_id, body.values)
+    return Response(status_code=204)
 
 
 @router.get("/{session_id}/mixer")
@@ -139,6 +154,15 @@ async def stop_session(session_id: str, container: AppContainer = Depends(get_co
 @router.post("/{session_id}/panic", response_model=SessionActionResponse)
 async def panic_session(session_id: str, container: AppContainer = Depends(get_container)) -> SessionActionResponse:
     return await container.session_service.panic_session(session_id)
+
+
+@router.post("/{session_id}/instruments/{assignment_id}/sample-preview", status_code=204)
+async def sample_preview(
+    session_id: str, assignment_id: str, request: SamplePreviewRequest,
+    container: AppContainer = Depends(get_container),
+) -> Response:
+    await container.session_service.sample_preview(session_id, assignment_id, request)
+    return Response(status_code=204)
 
 
 @router.post("/{session_id}/midi-event", response_model=SessionActionResponse)

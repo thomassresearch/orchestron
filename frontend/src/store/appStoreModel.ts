@@ -2,6 +2,7 @@ import { readAutomationTarget } from "../lib/clipArranger/automation";
 import { isClipArrangerEnabled } from "../lib/clipArranger/feature";
 import { readClipHistory } from "../lib/clipArranger/operations";
 import { clipHistoryForPersistence } from "../lib/clipArranger/history";
+import { prepareInstrumentLaneGroups } from "../lib/clipArranger/rackLaneRouting";
 import { sourceKeys } from "../lib/clipArranger/migration";
 import { validateArrangement } from "../lib/clipArranger/model";
 import { arrangementTimings } from "../lib/clipArranger/migration";
@@ -16,18 +17,21 @@ import { instrumentMetadata } from "../lib/instrumentTypes";
 import { normalizeControllerValues, normalizeControllerMidiCCs, performanceControllerDefaults, reconcileControllerValues } from "../lib/performanceControllers";
 import { controlFlowIssues, patchSchemaVersion } from "../lib/controlFlow";
 import { normalizeStereoChannelNames } from "../lib/audioBlocks";
-import type { AudioGraph, MixerState } from "../types";
+import { readRoutingLayout } from "../lib/routingLayout";
+import type { AudioGraph, MixerState, RoutingLayout } from "../types";
+import { readDx7Banks } from "../lib/dx7Banks";
+import { hasSampleMaps, parseSampleAssets, readSampleBinding, sampleManifest, wireSampleMap, sampleMapSignature } from "../lib/samplePlayer";
 import { emptyAudioGraph, emptyMixer, cleanBindings, migrateAudio } from "../lib/audioRouting";
 import { api } from "../api/client";
 import {
-  normalizeArrangerLoopSelection,
+  CLIP_STEP_QUANTUM, normalizeArrangerLoopSelection,
   transportPositionFromAbsoluteStep
 } from "../lib/arrangerTransport";
 import {
   normalizeBrowserClockLatencySettings,
   resolveDefaultBrowserClockLatencySettings
 } from "../lib/browserClockLatencyConfig";
-import { createUntitledPatch } from "../lib/defaultPatch";
+import { createUntitledPatch, withoutPatchEngine } from "../lib/defaultPatch";
 import { effectRouteKey, effectRouteWouldCreateLoop } from "../lib/effectRouting";
 import { normalizeGuiLanguage } from "../lib/guiLanguage";
 import {
@@ -123,6 +127,18 @@ export const MAX_MIDI_CONTROLLERS = 6;
 export const MAX_ARPEGGIATORS = 8;
 export const DEFAULT_DRUMMER_ROW_KEYS = [36, 38, 42, 46] as const;
 export const APP_STATE_VERSION = 4 as const;
+
+export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[]) {
+  const clipVersion = sequencer.clipArrangement?.version ?? 0;
+  if (clipVersion === 7 || sequencer.clipHistory?.entries.some(entry => entry.deviceChange)) return { performance: 31, recovery: 13 } as const;
+  if (clipVersion === 6) return { performance: 30, recovery: 12 } as const;
+  if (instruments.some(b => b.dx7Banks)) return { performance: 29, recovery: 11 } as const;
+  if (clipVersion === 5) return { performance: 28, recovery: 10 } as const;
+  if (hasSampleMaps(instruments)) return { performance: 27, recovery: 9 } as const;
+  const performance = ([22, 23, 24, 25, 26] as const)[clipVersion];
+  const recovery = ([APP_STATE_VERSION, 5, 6, 7, 8] as const)[clipVersion];
+  return { performance, recovery };
+}
 export const APP_STATE_PERSIST_DEBOUNCE_MS = 400;
 export const AUDIO_RATE_MIN = 22000;
 export const AUDIO_RATE_MAX = 48000;
@@ -259,10 +275,12 @@ export const BUILTIN_ARPEGGIATOR_PRESETS: ArpeggiatorPresetState[] = [
 ];
 
 export type PersistWatchState = {
+  routingLayout: RoutingLayout;
   arrangerHistory: ArrangerHistory;
   activePage: AppPage;
   guiLanguage: GuiLanguage;
   browserClockLatencySettings: BrowserClockLatencySettings;
+  engineConfig: EngineConfig;
   parallelRenderBatchFrames: number;
   instrumentTabs: InstrumentTabState[];
   activeInstrumentTabId: string;
@@ -271,6 +289,7 @@ export type PersistWatchState = {
   audioGraph: AudioGraph;
   mixer: MixerState;
   currentPerformanceId: string | null;
+  currentVersionId: string | null;
   performanceName: string;
   performanceDescription: string;
   activeMidiInput: string | null;
@@ -1008,8 +1027,7 @@ export function normalizeRawArrangerLoopSelection(raw: unknown): ArrangerLoopSel
     return null;
   }
   return {
-    startStep: Math.max(0, Math.round(startStep)),
-    endStep: Math.max(0, Math.round(endStep))
+    startStep, endStep
   };
 }
 
@@ -2165,7 +2183,7 @@ export function normalizeSequencerState(raw: unknown): SequencerState {
   const arrangerLoopSelection = normalizeArrangerLoopSelection(
     rawArrangerLoopSelection,
     Number.MAX_SAFE_INTEGER,
-    sequencer.clipArrangement ? 1 : sequencerTransportStepsPerBeat(timing)
+    sequencer.clipArrangement ? CLIP_STEP_QUANTUM : sequencerTransportStepsPerBeat(timing)
   );
 
   const result: SequencerState = {
@@ -2192,7 +2210,18 @@ export function normalizeSequencerState(raw: unknown): SequencerState {
       if (!result[sourceKeys[lane.source]].some(track => track.id === lane.id)) throw new Error("Missing clip source lane.");
       Object.assign(result, { [sourceKeys[lane.source]]: result[sourceKeys[lane.source]].map(track => track.id === lane.id ? { ...track, padLoopEnabled: true } : track) });
     }
-    result.clipHistory = readClipHistory(sequencer.clipHistory, result.clipArrangement!, arrangementTimings(result));
+    result.clipHistory = readClipHistory(sequencer.clipHistory, result.clipArrangement!, arrangementTimings(result), result, change => {
+      const normalizer = { score: normalizeScoreTrack, sequencer: normalizeSequencerTrackWithTiming, drummer: normalizeDrummerSequencerTrack }[change.source];
+      const device = normalizer(change.device, change.index + 1, timing);
+      // An empty legacy loop is intentional on a clip device. The generic reader seeds pad 1.
+      const loop = change.device.padLoopPattern;
+      if (Array.isArray(loop?.rootSequence) && !loop.rootSequence.length &&
+          !loop.groups?.length && !loop.superGroups?.length && change.device.padLoopSequence?.length === 0) {
+        device.padLoopPattern = { rootSequence: [], groups: [], superGroups: [] };
+        device.padLoopSequence = [];
+      }
+      return device;
+    });
   }
   else if (result.controllerSequencers.some(t => t.automationTarget)) throw new Error("Instrument automation requires a clip arrangement.");
   return result;
@@ -2237,10 +2266,7 @@ export function normalizeEngineConfig(raw: Partial<EngineConfig> | undefined): E
 export function normalizePatchGraph(graph: PatchGraph): PatchGraph {
   const issues = controlFlowIssues(graph, false);
   if (issues.length) throw new Error(issues.join("\n"));
-  return {
-    ...normalizeStereoChannelNames(graph),
-    engine_config: normalizeEngineConfig(graph.engine_config)
-  };
+  return withoutPatchEngine(normalizeStereoChannelNames(graph));
 }
 
 export function defaultEditablePatch(): EditablePatch {
@@ -2258,7 +2284,7 @@ export function createInstrumentTab(patch = defaultEditablePatch()): InstrumentT
   };
 }
 
-export function updatePatchInTabs(tabs: InstrumentTabState[], tabId: string, patch: EditablePatch): InstrumentTabState[] {
+export function updatePatchInTabs(tabs: InstrumentTabState[], tabId: string, patch: EditablePatch, replaceDraft = false): InstrumentTabState[] {
   let found = false;
   const next = tabs.map((tab) => {
     if (tab.id !== tabId) {
@@ -2267,6 +2293,7 @@ export function updatePatchInTabs(tabs: InstrumentTabState[], tabId: string, pat
     found = true;
     return {
       ...tab,
+      ...(replaceDraft ? { viewGeneration: (tab.viewGeneration ?? 0) + 1 } : {}),
       patch
     };
   });
@@ -2349,9 +2376,11 @@ export function normalizePersistedInstrumentTabs(raw: unknown): InstrumentTabSta
 export function normalizePersistedSequencerInstruments(
   raw: unknown,
   patches: PatchListItem[],
-  fallbackPatchId: string | null
+  fallbackPatchId: string | null,
+  rawSampleAssets?: unknown
 ): SequencerInstrumentBinding[] {
   const bindings: SequencerInstrumentBinding[] = [];
+  const assets = parseSampleAssets(rawSampleAssets);
   const patchById = new Map(patches.map((patch) => [patch.id, patch]));
 
   if (Array.isArray(raw)) {
@@ -2373,6 +2402,8 @@ export function normalizePersistedSequencerInstruments(
       bindings.push({
         id: typeof candidate.id === "string" && candidate.id.length > 0 ? candidate.id : crypto.randomUUID(),
         patchId: candidate.patchId,
+        ...readDx7Banks(candidate.dx7Banks),
+        ...readSampleBinding(candidate.sampleMap, assets),
         ...(Object.keys(normalizeControllerMidiCCs(candidate.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(candidate.performanceControllerMidiCCs) } : {}),
         performanceControllerValues: normalizeControllerValues(candidate.performanceControllerValues),
         midiChannel,
@@ -2441,12 +2472,16 @@ export function sequencerSnapshotForPersistence(sequencer: SequencerState): Sequ
 }
 
 export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppState {
+  const sequencer = prepareInstrumentLaneGroups(state.sequencer, state.sequencerInstruments);
   return {
-    version: state.sequencer.clipArrangement?.version === 4 ? 8 : state.sequencer.clipArrangement?.version === 3 ? 7 : state.sequencer.clipArrangement?.version === 2 ? 6 : state.sequencer.clipArrangement ? 5 : APP_STATE_VERSION,
+    ...(hasSampleMaps(state.sequencerInstruments) ? { sampleAssets: sampleManifest(state.sequencerInstruments) } : {}),
+    version: authoredFormatVersions(sequencer, state.sequencerInstruments).recovery,
+    ...(Object.keys(state.routingLayout).length ? { routingLayout: readRoutingLayout(state.routingLayout, state.sequencerInstruments, state.audioGraph) } : {}),
     arrangerHistory: structuredClone(state.arrangerHistory),
     activePage: normalizeAppPage(state.activePage),
     guiLanguage: normalizeGuiLanguage(state.guiLanguage),
     browserClockLatencySettings: normalizeBrowserClockLatencySettings(state.browserClockLatencySettings),
+    engineConfig: state.engineConfig,
     parallelRenderBatchFrames: state.parallelRenderBatchFrames,
     instrumentTabs: state.instrumentTabs.map((tab) => ({
       id: tab.id,
@@ -2464,11 +2499,12 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
       }
     })),
     activeInstrumentTabId: state.activeInstrumentTabId,
-    sequencer: sequencerSnapshotForPersistence(state.sequencer),
+    sequencer: sequencerSnapshotForPersistence(sequencer),
     sequencerInstruments: cleanBindings(state.sequencerInstruments),
     audioGraph: state.audioGraph,
     mixer: state.mixer,
     currentPerformanceId: state.currentPerformanceId,
+    currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
     performanceDescription: state.performanceDescription,
     activeMidiInput: state.activeMidiInput
@@ -2477,10 +2513,12 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
 
 export function capturePersistWatchState(state: AppStore): PersistWatchState {
   return {
+    routingLayout: state.routingLayout,
     arrangerHistory: state.arrangerHistory,
     activePage: state.activePage,
     guiLanguage: state.guiLanguage,
     browserClockLatencySettings: state.browserClockLatencySettings,
+    engineConfig: state.engineConfig,
     parallelRenderBatchFrames: state.parallelRenderBatchFrames,
     instrumentTabs: state.instrumentTabs,
     activeInstrumentTabId: state.activeInstrumentTabId,
@@ -2489,6 +2527,7 @@ export function capturePersistWatchState(state: AppStore): PersistWatchState {
     audioGraph: state.audioGraph,
     mixer: state.mixer,
     currentPerformanceId: state.currentPerformanceId,
+    currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
     performanceDescription: state.performanceDescription,
     activeMidiInput: state.activeMidiInput
@@ -2500,10 +2539,12 @@ export function hasPersistableStateChange(current: PersistWatchState, previous: 
     return true;
   }
   return (
+    current.routingLayout !== previous.routingLayout ||
     current.arrangerHistory !== previous.arrangerHistory ||
     current.activePage !== previous.activePage ||
     current.guiLanguage !== previous.guiLanguage ||
     current.browserClockLatencySettings !== previous.browserClockLatencySettings ||
+    current.engineConfig !== previous.engineConfig ||
     current.parallelRenderBatchFrames !== previous.parallelRenderBatchFrames ||
     current.instrumentTabs !== previous.instrumentTabs ||
     current.activeInstrumentTabId !== previous.activeInstrumentTabId ||
@@ -2512,6 +2553,7 @@ export function hasPersistableStateChange(current: PersistWatchState, previous: 
     current.audioGraph !== previous.audioGraph ||
     current.mixer !== previous.mixer ||
     current.currentPerformanceId !== previous.currentPerformanceId ||
+    current.currentVersionId !== previous.currentVersionId ||
     current.performanceName !== previous.performanceName ||
     current.performanceDescription !== previous.performanceDescription ||
     current.activeMidiInput !== previous.activeMidiInput
@@ -2521,7 +2563,8 @@ export function hasPersistableStateChange(current: PersistWatchState, previous: 
 export function shouldDeferSequencerPersistence(
   current: PersistWatchState, previous: PersistWatchState | null, isPlaying: boolean
 ): boolean {
-  if (previous === null || !isPlaying) return false;
+  // A committed clip edit (including Undo/Redo) can be recovered while playback continues.
+  if (previous === null || !isPlaying || current.sequencer.clipHistory !== previous.sequencer.clipHistory) return false;
   // Incoming automation CCs update rack values on every render. Do not turn
   // those updates into full-workspace autosaves while the song is playing.
   const withoutValues = (key: string, value: unknown) => key === "performanceControllerValues" ? undefined : value;
@@ -2664,6 +2707,7 @@ export async function hydrateEmbeddedPerformancePatches(
       continue;
     }
     if (currentPatchIds.has(definition.sourcePatchId)) {
+      patchIdMap.set(definition.sourcePatchId, definition.sourcePatchId);
       continue;
     }
 
@@ -2947,12 +2991,16 @@ export function nextAvailableControllerSequencerNumber(controllerSequencers: Con
 }
 
 export function buildSequencerConfigSnapshot(
-  sequencer: SequencerState,
+  authored: SequencerState,
   instruments: SequencerInstrumentBinding[],
   audioGraph: AudioGraph = emptyAudioGraph(),
   mixer: MixerState = emptyMixer(),
-  arrangerHistory: ArrangerHistory = emptyArrangerHistory()
+  arrangerHistory: ArrangerHistory = emptyArrangerHistory(),
+  routingLayout: RoutingLayout = {},
+  engineConfig: EngineConfig = normalizeEngineConfig(undefined)
 ): SequencerConfigSnapshot {
+  const sequencer = prepareInstrumentLaneGroups(authored, instruments);
+  const clipLanes = new Set(sequencer.clipArrangement?.lanes.map(lane => lane.id));
   const timing = normalizeSequencerTiming(sequencer.timing);
   const transportStepCount = transportStepCountForPerformanceTracks(
     sequencer.tracks,
@@ -2960,7 +3008,10 @@ export function buildSequencerConfigSnapshot(
     timing
   );
   return {
-    version: sequencer.clipArrangement?.version === 4 ? 26 : sequencer.clipArrangement?.version === 3 ? 25 : sequencer.clipArrangement?.version === 2 ? 24 : sequencer.clipArrangement ? 23 : 22,
+    ...(hasSampleMaps(instruments) ? { sampleAssets: sampleManifest(instruments) } : {}),
+    version: authoredFormatVersions(sequencer, instruments).performance,
+    engineConfig: { ...engineConfig },
+    ...(Object.keys(routingLayout).length ? { routingLayout: readRoutingLayout(routingLayout, instruments, audioGraph) } : {}),
     arrangerHistory: structuredClone(arrangerHistory),
     audioGraph: structuredClone(audioGraph),
     mixer: structuredClone(mixer),
@@ -2968,6 +3019,8 @@ export function buildSequencerConfigSnapshot(
       .filter((instrument) => instrument.patchId.length > 0)
       .map((instrument) => ({
         patchId: instrument.patchId,
+        ...(instrument.dx7Banks ? {dx7Banks: structuredClone(instrument.dx7Banks)} : {}),
+        ...(instrument.sampleMap ? { sampleMap: structuredClone(instrument.sampleMap) } : {}),
         id: instrument.id,
         midiChannel: clampInt(instrument.midiChannel, 0, 16),
         ...(Object.keys(normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs) } : {}),
@@ -2985,7 +3038,7 @@ export function buildSequencerConfigSnapshot(
       arrangerLoopSelection: normalizeArrangerLoopSelection(
         sequencer.arrangerLoopSelection,
         Number.MAX_SAFE_INTEGER,
-        sequencer.clipArrangement ? 1 : sequencerTransportStepsPerBeat(timing)
+        sequencer.clipArrangement ? CLIP_STEP_QUANTUM : sequencerTransportStepsPerBeat(timing)
       ),
       scoreTracks: persistedScoreTracks(sequencer),
       tracks: sequencer.tracks.slice(0, MAX_SEQUENCERS_PER_TYPE).map((track, index) => ({
@@ -3002,7 +3055,7 @@ export function buildSequencerConfigSnapshot(
         mode: normalizeSequencerMode(track.mode),
         activePad: normalizePadIndex(track.activePad),
         queuedPad: track.queuedPad === null ? null : normalizePadIndex(track.queuedPad),
-        padLoopEnabled: !!sequencer.clipArrangement || track.padLoopEnabled === true && track.padLoopPattern.rootSequence.length > 0,
+        padLoopEnabled: clipLanes.has(track.id) || track.padLoopEnabled === true && track.padLoopPattern.rootSequence.length > 0,
         padLoopRepeat: track.padLoopRepeat !== false,
         padLoopSequence: normalizePadLoopSequence(track.padLoopSequence),
         padLoopPattern: track.padLoopPattern,
@@ -3052,7 +3105,7 @@ export function buildSequencerConfigSnapshot(
           stepCount: normalizeTransportStepCount(track.stepCount),
           activePad: normalizePadIndex(track.activePad),
           queuedPad: track.queuedPad === null ? null : normalizePadIndex(track.queuedPad),
-          padLoopEnabled: !!sequencer.clipArrangement || track.padLoopEnabled === true && track.padLoopPattern.rootSequence.length > 0,
+          padLoopEnabled: clipLanes.has(track.id) || track.padLoopEnabled === true && track.padLoopPattern.rootSequence.length > 0,
           padLoopRepeat: track.padLoopRepeat !== false,
           padLoopSequence: normalizePadLoopSequence(track.padLoopSequence),
           padLoopPattern: track.padLoopPattern,
@@ -3099,7 +3152,7 @@ export function buildSequencerConfigSnapshot(
         stepCount: normalizeTransportStepCount(controllerSequencer.stepCount),
         activePad: normalizePadIndex(controllerSequencer.activePad),
         queuedPad: controllerSequencer.queuedPad === null ? null : normalizePadIndex(controllerSequencer.queuedPad),
-        padLoopEnabled: !!sequencer.clipArrangement || controllerSequencer.padLoopEnabled === true && controllerSequencer.padLoopPattern.rootSequence.length > 0,
+        padLoopEnabled: clipLanes.has(controllerSequencer.id) || controllerSequencer.padLoopEnabled === true && controllerSequencer.padLoopPattern.rootSequence.length > 0,
         padLoopRepeat: controllerSequencer.padLoopRepeat !== false,
         padLoopSequence: normalizePadLoopSequence(controllerSequencer.padLoopSequence),
         padLoopPattern: controllerSequencer.padLoopPattern,
@@ -3145,7 +3198,7 @@ export function buildSequencerConfigSnapshot(
         holdMode: arpeggiator.holdMode, latch: false, restartMode: arpeggiator.restartMode,
         launchQuantize: arpeggiator.launchQuantize, activePad: arpeggiator.activePad,
         pads: arpeggiator.pads.map(normalizeArpeggiatorSettings), padPresetIds: [...arpeggiator.padPresetIds],
-        padLoopEnabled: !!sequencer.clipArrangement || arpeggiator.padLoopEnabled && arpeggiator.padLoopPattern.rootSequence.length > 0, padLoopRepeat: arpeggiator.padLoopRepeat,
+        padLoopEnabled: clipLanes.has(arpeggiator.id) || arpeggiator.padLoopEnabled && arpeggiator.padLoopPattern.rootSequence.length > 0, padLoopRepeat: arpeggiator.padLoopRepeat,
         padLoopPattern: arpeggiator.padLoopPattern
       })),
       arpeggiatorPresets: sequencer.arpeggiatorPresets
@@ -3163,7 +3216,7 @@ export function parseSequencerConfigSnapshot(
   snapshot: unknown,
   availablePatches: PatchListItem[],
   fallbackPatchId: string | null
-): { sequencer: SequencerState; instruments: SequencerInstrumentBinding[]; audioGraph: AudioGraph; mixer: MixerState; migrationNotice: boolean; arrangerHistory: ArrangerHistory; arrangerHistoryNotice: boolean } {
+): { engineConfig: EngineConfig; sequencer: SequencerState; instruments: SequencerInstrumentBinding[]; audioGraph: AudioGraph; mixer: MixerState; migrationNotice: boolean; routingLayout: RoutingLayout; arrangerHistory: ArrangerHistory; arrangerHistoryNotice: boolean } {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
     throw new Error("Invalid sequencer config file.");
   }
@@ -3192,15 +3245,21 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31
   ) {
     throw new Error("Unsupported sequencer config version.");
   }
 
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
-  if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26)) throw new Error("This clip arrangement requires a newer performance format.");
+  if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30 || clipVersion === 7 && payload.version < 31)) throw new Error("This clip arrangement requires a newer performance format.");
   const sequencer = normalizeSequencerState(payload.sequencer);
+  if (payload.version < 31 && sequencer.clipHistory?.entries.some(entry => entry.deviceChange)) throw Error("Instrument lane history requires performance version 31.");
   const instrumentsRaw = Array.isArray(payload.instruments) ? payload.instruments : [];
+  if (payload.version < 29 && instrumentsRaw.some(entry => entry?.dx7Banks)) throw new Error("DX7 banks require performance version 29.");
+  if (payload.version < 27 && (payload.sampleAssets !== undefined || instrumentsRaw.some(entry => entry?.sampleMap !== undefined))) {
+    throw new Error("Sample maps require performance format 27 or later.");
+  }
+  const assets = parseSampleAssets(payload.sampleAssets);
   const patchById = new Map(availablePatches.map((patch) => [patch.id, patch]));
 
   const instruments: SequencerInstrumentBinding[] = [];
@@ -3222,6 +3281,8 @@ export function parseSequencerConfigSnapshot(
     instruments.push({
       id: typeof record.id === "string" && record.id.length > 0 ? record.id : crypto.randomUUID(),
       patchId: record.patchId,
+      ...readDx7Banks(record.dx7Banks),
+      ...readSampleBinding(record.sampleMap, assets),
       ...(Object.keys(normalizeControllerMidiCCs(record.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(record.performanceControllerMidiCCs) } : {}),
         performanceControllerValues: normalizeControllerValues(record.performanceControllerValues),
       midiChannel,
@@ -3247,11 +3308,15 @@ export function parseSequencerConfigSnapshot(
     throw new Error("No valid instrument assignments found in config.");
   }
 
+  const audio = migrateAudio(instruments, availablePatches, Number(payload.version) >= 11 ? payload.audioGraph as AudioGraph : undefined, payload.mixer as MixerState | undefined);
+  const playable = sequencerInstrumentsForPerformablePatches(instruments, availablePatches);
   return {
+    engineConfig: normalizeEngineConfig(payload.engineConfig as Partial<EngineConfig> | undefined),
     ...readArrangerHistory(payload.arrangerHistory, sequencer),
-    sequencer,
-    instruments: sequencerInstrumentsForPerformablePatches(instruments, availablePatches),
-    ...migrateAudio(instruments, availablePatches, Number(payload.version) >= 11 ? payload.audioGraph as AudioGraph : undefined, payload.mixer as MixerState | undefined)
+    routingLayout: readRoutingLayout(payload.routingLayout, instruments, audio.audioGraph),
+    sequencer: prepareInstrumentLaneGroups(sequencer, playable),
+    instruments: playable,
+    ...audio
   };
 }
 
@@ -3277,6 +3342,8 @@ export function normalizeSessionInstrumentAssignments(
     assignments.push({
       id: binding.id,
       patch_id: binding.patchId,
+      ...(binding.dx7Banks ? {dx7_banks: binding.dx7Banks} : {}),
+      ...(binding.sampleMap ? { sample_map: wireSampleMap(binding.sampleMap) } : {}),
       performance_controller_values: normalizeControllerValues(binding.performanceControllerValues),
       performance_controller_midi_ccs: normalizeControllerMidiCCs(binding.performanceControllerMidiCCs),
       midi_channel: midiChannel,
@@ -3321,6 +3388,8 @@ export function sameAssignments(a: SessionInstrumentAssignment[], b: SessionInst
     if ((aSorted[index].id ?? "") !== (bSorted[index].id ?? "")) {
       return false;
     }
+    if (JSON.stringify(aSorted[index].dx7_banks) !== JSON.stringify(bSorted[index].dx7_banks)) return false;
+    if (sampleMapSignature(aSorted[index].sample_map) !== sampleMapSignature(bSorted[index].sample_map)) return false;
     const aSources = normalizeEffectSourceIds(aSorted[index].effect_source_ids).sort();
     const bSources = normalizeEffectSourceIds(bSorted[index].effect_source_ids).sort();
     if (aSources.length !== bSources.length) {

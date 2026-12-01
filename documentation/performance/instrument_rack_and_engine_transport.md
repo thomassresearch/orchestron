@@ -1,8 +1,8 @@
 # Instrument Rack and Engine Transport
 
-**Navigation:** [Up](performance.md) | [Previous](performance.md) | [Next](audio_mixer_and_routing.md)
+**Navigation:** [Up](performance.md) | [Previous](performance.md) | [Next](sample_player.md)
 
-The Instrument Rack is the top section of the Perform page and controls the live session, instrument assignments, and performance metadata.
+In any Perform view, open **Compact rack** and choose **＋** to add an instrument. Open **Mix → Rack** to change channel assignments and reorder instruments. **Start Instruments** and **Stop Instruments** are available from every Perform view.
 
 ## Adaptive Expanded Rack
 
@@ -16,17 +16,37 @@ thin labeled border. Groups remain expanded; cards and groups wrap without
 shrinking the controls. Narrow windows use a single column and a wrapping header.
 See [Performance Controllers](performance_controllers.md) for grouping rules.
 
-![Adaptive instrument widths and labeled controller groups](../../screenshots/performance_controller_groups_rack.png)
+**Mix → Rack** shows knobs, controller groups, MIDI CC assignments and sample maps on each instrument card. Click its patch number to select it. Shift-click another patch number to add or remove an instrument.
+
+![Mix → Rack showing playable instruments, channel assignments and continuous effects](../../screenshots/perform-mix-full-rack.png)
+
+## Add a Sample Player
+
+Choose **Add instrument/effect**, search for **Sample Player** and select it to create a rack slot.
+Open **Samples** on the card to assign WAV, MP3 or M4A files to MIDI notes. Each instance has its own
+map. See [Sample Player](sample_player.md) for editing, preview and exports.
+
+![Sample Player rack card with its MIDI channel and Samples control](../../screenshots/performance_sample_player_rack.png)
 
 ## Compact Rack
 
-When collapsed, the rack keeps Add Instrument and Start/Stop available. A single horizontally scrolling row shows MIDI channel and patch name for every instance, including duplicates; continuous instruments show Continuous instead of a channel. Long names have full-name tooltips. Note-triggered instruments appear first, followed by continuous instruments, with a thin vertical divider when both groups are present. The row follows the saved rack order; expand the rack to reorder instruments. Focus the row and use the arrow keys to scroll. Metadata, file actions and detailed controls return when expanded.
+Select **Compact rack** in the top band of Arrange, Live or Mix. The rack opens below the navigation tabs. Click one instrument. Hold **Shift** and click others to add or remove them. With the keyboard, focus an entry and press **Shift+Enter** or **Shift+Space**. The patch number and MIDI channel distinguish instances of the same instrument.
 
-The header contains rack status, Add Instrument, Start/Stop, and help in both views. Collapse choices survive view switches until browser reload.
+With the instruments stopped, click **＋** (**Add Instrument**) at the right of the compact rack. Expand a category or search by name, then choose the patch. The selected entry shows the next available MIDI channel for a playable instrument, or **Continuous** for an effect.
+
+![First Sound selected in the compact rack in Arrange, with the add button at the far right](../../screenshots/first-sound-compact-rack.png)
+
+To remove a rack instance, right-click it or focus it and press **Shift+F10**, then choose **Remove instrument**. Its musical lanes and automation stay together under **Unassigned instrument**. Use **Assign instrument** there to reconnect the group. If a standalone track still routes to the rack instance, the warning lists the tracks to reassign first.
+
+Choose **Instrument controls** beside the rack entries to open the selection and its insert effects. Arrange shows the controls below the timeline. Live opens them in Mix. To adjust one instrument’s sound, click **Controllers** in its Arrange header. Choose **Back to editor** to return to your open clip or pad.
+
+![The Studio Piano header and selected Score clip above the instrument’s Tone and Pedal controls](../../screenshots/perform-arrange-instrument-controls.png)
+
+From Arrange or Live, **Manage rack** opens **Mix → Rack**, **Routing** opens **Mix → Routing**, and **Samples** opens the selected Sample Player’s map. Inside Mix, use the **Mixer**, **Rack** and **Routing** tabs.
 
 ## Performance Metadata and Library Actions
 
-The rack includes fields and actions for the current performance:
+Open **Project** for the name, description and library actions. **Save Performance** sits beside the performance name in the top band.
 
 - `Performance Name`
 - `Description`
@@ -56,27 +76,23 @@ With the instrument engine stopped, drag a card's `::` handle onto another card 
 
 The compact rack and mixer strips follow this order. Master stays pinned at the right of the mixer, and insert processors remain inside their owner's insert chain. Moving a rack card changes display order without changing MIDI channels, routing, insert processing order, or controller and mixer values. Autosave, Save/Load, Clone, and native export/import preserve the instrument order.
 
-<p align="center">
-  <img src="../../screenshots/perform_instrument_rack_transport_controls.png" alt="Instrument Rack with drag handles and a divider between note-triggered instruments and continuous effects" width="1100" style="max-width: 100%; height: auto;" />
-</p>
-<p align="center"><em>World Drumkit and Lake Bamboo Flute sit above the thin divider, with continuous compressor and reverb below. The :: handles reorder instruments within each group while the engine is stopped.</em></p>
-
 ### Instrument Controls
 
-Patches containing [`perf_controller`](performance_controllers.md) show five compact tuning knobs per standard rack-card row; extras wrap below. They remain editable while playing. New notes use updated values. Continuous controls marked **Live** update during playback. **Requires restart** identifies I-rate or mixed connections. Both CSD export modes use initialization values for continuous controls. Open the rack’s **?** help and look for **Performance Controllers** for details. Save Performance stores explicit overrides.
+Patches containing [`perf_controller`](performance_controllers.md) show knobs, integer fields or switches on their rack cards. The controls wrap to fit the available width. They remain editable while playing. New notes use updated values. Continuous controls marked **Live** update during playback. **Requires restart** identifies I-rate or mixed connections. Both CSD export modes use initialization values for continuous controls. Open the rack’s **?** help and look for **Performance Controllers** for details. Save Performance stores explicit overrides.
 
-The separate [audio mixer](audio_mixer_and_routing.md) below the rack provides audio faders, pan/balance knobs, mute/solo, pre/post sends, inserts and meters. The old numeric Level field has been removed. Mixer gain affects held notes and external MIDI audio without changing note velocity.
+The [Mixer in Mix](audio_mixer_and_routing.md) provides audio faders, pan/balance knobs, mute/solo, pre/post sends, inserts and meters. The old numeric Level field has been removed. Mixer gain affects held notes and external MIDI audio without changing note velocity.
 
 While instruments run, adding/removing assignments, changing patch/channel assignments, and changing routing topology are locked. Existing mixer controls stay live. Use **Stop to edit routing** before changing connections or insert order.
 
 ### Add Instrument
 
-- Use `Add Instrument` to create another rack slot.
-- Open the slot's patch picker to browse instruments in collapsed type groups: Percussion, Melody, Bass, Effects / Noise, and Continuous (always-on). Expand a group to see its instruments alphabetically.
-- Search names and descriptions across all types by entering at least four characters; results appear after a 500 ms typing pause. Clear the search to return to browsing. Template patches are excluded from the rack picker.
+- Choose **Add instrument/effect**, expand a category such as **Melody** or **Bass**, then pick an instrument by name. The rack creates and selects its card when you choose the name. Press Escape to cancel.
+- Names are alphabetical within each category. To search across categories, enter at least four characters of a name or description. Open the patch name on an existing card to replace its instrument using the same picker.
 - This enables multi-instrument performances driven by different MIDI channels.
 - Continuous effects run as explicit rack instances. Adding an insert creates a dedicated instance automatically; simply saving an effect in the library does not start it.
 - The button is unavailable while the engine is running; stop instruments before changing rack assignments.
+
+![Add instrument/effect with the Melody category expanded](../../screenshots/perform-rack-add-instrument.png)
 
 ## Rack Transport (Instrument Engine Control)
 
@@ -104,12 +120,12 @@ This is the state of the instrument engine session, not just the sequencer trans
 
 ## Error Banner
 
-If engine start/stop or transport actions fail, the Perform page shows an error banner below the rack transport section.
+If an engine or transport action fails, read the full error in the status bar at the bottom of any Perform view.
 
 ## Tips
 
 - Save the performance after significant changes (rack assignments, sequencers, piano rolls, controller mappings).
 - Use distinct MIDI channels for note-triggered rack instances.
-- Use `sname` labels on source `outleta` nodes to name the available matrix channels. The label can be stored directly on the node or supplied by a direct `const_s` connection.
+- Use `sname` labels on source `outleta` nodes to name the output ports shown in **Mix → Routing**. The label can be stored directly on the node or supplied by a direct `const_s` connection.
 
-**Navigation:** [Up](performance.md) | [Previous](performance.md) | [Next](audio_mixer_and_routing.md)
+**Navigation:** [Up](performance.md) | [Previous](performance.md) | [Next](sample_player.md)

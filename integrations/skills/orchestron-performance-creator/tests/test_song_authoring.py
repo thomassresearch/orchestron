@@ -186,3 +186,50 @@ def test_long_loop_inspection_and_scalar_growth():
     )
     assert len(result["items"]) == 3 and result["truncated"]
     assert lane["definitions"] == original_definitions and len(lane["clips"]) == 1
+
+
+def test_instrument_lane_history_and_routing_survive_cli_round_trip():
+    from orchestron import song_history
+    from orchestron.clip_arrangement import project_clips
+
+    config, _ = built()
+    binding = {"id": "piano-rack", "patchId": "piano", "midiChannel": 4}
+    config["instruments"] = [binding]
+    before = copy.deepcopy(config)
+    apply_song(config, {}, {
+        "schema": "orchestron-song", "version": 1, "id": "parallel-lanes",
+        "lanes": [{"id": "harmony", "source": "score", "name": "Harmony", "instrumentId": binding["id"]}],
+    })
+    assert model(config)["version"] == 7 and config["version"] == 31
+    song_history.record(config, model(before), "Add instrument lane", before)
+    assert song_history.read(config)[1] is None
+    restored = copy.deepcopy(config)
+    song_history.replay(restored, False)
+    assert all(t["id"] != "harmony" for t in restored["sequencer"]["scoreTracks"])
+    song_history.replay(restored, True)
+    assert model(restored) == model(config)
+    binding["midiChannel"] = 8
+    wire = cli.build_runtime_config(config)
+    assert next(t for t in wire["score_tracks"] if t["track_id"] == "harmony")["instrument_id"] == binding["id"]
+    projected, _, _ = project_clips(config)
+    assert next(t for t in projected["sequencer"]["scoreTracks"] if t["id"] == "harmony")["midiChannel"] == 8
+    config["instruments"] = [{**binding, "id": "other"}]
+    projected, _, _ = project_clips(config)
+    assert all(t["id"] != "harmony" for t in projected["sequencer"]["scoreTracks"])
+    assert any(l["id"] == "harmony" for l in model(config)["lanes"])
+
+
+def test_migrate_parallel_direct_routes_preserves_prior_cli_undo():
+    from orchestron import song_history
+
+    config, _ = built()
+    config["instruments"] = [{"id": "piano", "patchId": "patch", "midiChannel": 2}]
+    put_lane(config, {"id": "chords", "source": "score", "channel": 2})
+    before = copy.deepcopy(model(config))
+    model(config)["end"] += QUARTER
+    song_history.record(config, before, "Extend song")
+    song_history.prepare_instrument_lanes(config)
+    assert {l["id"] for l in model(config)["lanes"] if l.get("instrumentId") == "piano"} == {"bass", "chords"}
+    song_history.replay(config, False)
+    assert model(config)["end"] == before["end"] and config["version"] == 31
+    assert lane_for(config, "bass")["instrumentId"] == "piano"

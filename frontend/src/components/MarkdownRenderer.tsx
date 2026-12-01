@@ -241,9 +241,10 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
 
 interface MarkdownRendererProps {
   markdown: string;
+  headingTag?: "h3" | "h4";
 }
 
-export function MarkdownRenderer({ markdown }: MarkdownRendererProps) {
+export function MarkdownRenderer({ markdown, headingTag: Heading = "h3" }: MarkdownRendererProps) {
   const blocks = parseBlocks(markdown);
 
   return (
@@ -260,12 +261,12 @@ export function MarkdownRenderer({ markdown }: MarkdownRendererProps) {
           };
 
           return (
-            <h3
+            <Heading
               key={`heading-${blockIndex}`}
               className={`${classNameByLevel[block.level]} mt-4 font-display font-semibold text-slate-100`}
             >
               {renderInline(block.text, `heading-${blockIndex}`)}
-            </h3>
+            </Heading>
           );
         }
 

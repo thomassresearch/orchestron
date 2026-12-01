@@ -10,6 +10,8 @@ interface DocumentationModalFrameProps {
   onClose: () => void;
   actions?: ReactNode;
   children: ReactNode;
+  bodyClassName?: string;
+  maxWidthClassName?: string;
 }
 
 export function DocumentationModalFrame({
@@ -19,7 +21,9 @@ export function DocumentationModalFrame({
   closeLabel,
   onClose,
   actions,
-  children
+  children,
+  bodyClassName = "min-h-0 overflow-y-auto px-5 py-4",
+  maxWidthClassName = "max-w-3xl"
 }: DocumentationModalFrameProps): JSX.Element {
   return (
     <ModalFrame
@@ -29,8 +33,8 @@ export function DocumentationModalFrame({
       closeLabel={closeLabel}
       onClose={onClose}
       actions={actions}
-      bodyClassName="min-h-0 overflow-y-auto px-5 py-4"
-      maxWidthClassName="max-w-3xl"
+      bodyClassName={bodyClassName}
+      maxWidthClassName={maxWidthClassName}
       overlayClassName="fixed inset-0 z-[1200] flex items-center justify-center bg-slate-950/70 p-4"
       subtitleClassName=""
       closeOnEscape

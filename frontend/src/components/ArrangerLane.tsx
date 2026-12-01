@@ -1,3 +1,7 @@
+import { confirmDelete } from "../lib/confirmDelete";
+import { PerformanceDeviceName } from "./sequencer/PerformanceDeviceName";
+import { sourceKeys } from "../lib/clipArranger/migration";
+import { ArrangeTrackRouting } from "./sequencer/ArrangeTrackRouting";
 import type { ArrangerActionCode } from "../store/arrangerHistory";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { sequencerTransportSubunitsPerBeat } from "../lib/sequencer";
@@ -10,12 +14,15 @@ import { PAD_LOOP_PAUSE_BEAT_OPTIONS, canCreatePadLoopGroupFromSelection, itemDi
 import { definitionColorKey, definitionColorStyle, setDefinitionColor } from "../lib/definitionColors";
 import { PATTERN_ITEM_COLORS } from "../lib/patternItemPresentation";
 import { useAppStore } from "../store/useAppStore";
-import { useClearArrangementSelection, usePerformanceEditorState } from "./sequencer/PerformanceEditorState";
+import { useClearArrangementSelection, usePerformanceEditorState, usePerformanceEditorStore } from "./sequencer/PerformanceEditorState";
 import { LaneOutputButtons } from "./sequencer/LaneOutputButtons";
 import { ArrangerSpeaker } from "./sequencer/ArrangerSpeaker";
 import { ArrangerContextMenu, type ArrangerMenuTarget } from "./sequencer/ArrangerContextMenu";
 import { deleteWorkspaceDefinition, type PatternWorkspaceDraft } from "../lib/patternWorkspace";
 import { patternWorkspaceCopy } from "./sequencer/patternWorkspaceCopy";
+import { useStore } from "zustand";
+import { focusInOverview } from "./sequencer/focusInOverview";
+import { liveCopy } from "./sequencer/liveCopy";
 
 const button = "rounded border border-slate-600 bg-slate-900 px-2 py-1 text-xs text-slate-200 hover:border-accent disabled:opacity-40";
 const menuButton = "block w-full rounded px-2 py-1.5 text-left hover:bg-slate-700 focus:bg-slate-700 disabled:opacity-40";
@@ -50,10 +57,16 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
   const drag = useRef<Drag | null>(null);
   const draggedClick = useRef(false);
   const palette = useRef<HTMLDivElement>(null);
+  const laneButton = useRef<HTMLButtonElement>(null);
+  const store = usePerformanceEditorStore();
+  const reveal = useStore(store, s => s.legacyReveal?.laneId === lane.id ? s.legacyReveal : null);
+  const [missingPhrase, setMissingPhrase] = useState(false);
   const clearSelection = useClearArrangementSelection();
   const spans = arrangementSpans(lane.pattern, lane.padBeats);
   const indexes = selection.filter(i => i < lane.pattern.rootSequence.length);
-  const refs: PadLoopPatternItem[] = [...lane.availablePads.map((padIndex): PadLoopPatternItem => ({ type: "pad", padIndex })),
+  const pads = props.sharedTransport && focusedDefinition?.type === "pad" && lane.padBeats[focusedDefinition.padIndex] !== undefined && !lane.availablePads.includes(focusedDefinition.padIndex)
+    ? [...lane.availablePads, focusedDefinition.padIndex].sort((a, b) => a - b) : lane.availablePads;
+  const refs: PadLoopPatternItem[] = [...pads.map((padIndex): PadLoopPatternItem => ({ type: "pad", padIndex })),
     ...lane.pattern.groups.map(g => definitionItem({ kind: "group", id: g.id })),
     ...lane.pattern.superGroups.map(g => definitionItem({ kind: "super", id: g.id })),
     ...PAD_LOOP_PAUSE_BEAT_OPTIONS.map(lengthBeats => ({ type: "pause" as const, lengthBeats }))];
@@ -66,21 +79,43 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
     try { commit(edit(), action, copyPad); setError(""); setSelection(nextSelection); closeMenu(); return true; }
     catch (cause) { setError(cause instanceof Error && cause.message === "Occupied destination." ? c.collision : c.blocked); return false; }
   };
+  const removeItems = (items: number[], closeGap = false) => {
+    const action = closeGap ? "closeGap" : "remove";
+    confirmDelete(c[action], lane.title, () => attempt(action, () => removeArrangementItems(lane.pattern, items, duration, closeGap)));
+  };
   useEffect(() => () => { drag.current = null; endArrangementDrag(); }, []);
   useEffect(() => { drag.current = null; setPreview(null); setMenu(null); endArrangementDrag(); }, [restoreRevision]);
   useEffect(() => {
-    if (!expanded || !focusedDefinition) return;
+    if (props.sharedTransport || !expanded || !focusedDefinition) return;
     const key = definitionColorKey(focusedDefinition);
     palette.current?.querySelectorAll<HTMLElement>("[data-definition]").forEach(node => { if (node.dataset.definition === key) node.focus(); });
-  }, [expanded, focusedDefinition]);
+  }, [expanded, focusedDefinition, props.sharedTransport]);
+  useEffect(() => {
+    if (!expanded || !reveal) return;
+    const frame = requestAnimationFrame(() => {
+      if (store.getState().legacyReveal !== reveal || useAppStore.getState().performanceWorkspaceGeneration !== reveal.generation) return;
+      const key = definitionColorKey(reveal.item);
+      const definition = Array.from(palette.current?.querySelectorAll<HTMLElement>("[data-definition]") ?? []).find(node => node.dataset.definition === key);
+      const target = definition ?? laneButton.current;
+      setMissingPhrase(!definition);
+      if (!definition) setFocusedDefinition(null);
+      if (target) focusInOverview(target);
+      store.setState({ legacyReveal: null });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [expanded, reveal, store, setFocusedDefinition]);
   useEffect(() => { setSelection(previous => previous.every(i => i < lane.pattern.rootSequence.length) ? previous : previous.filter(i => i < lane.pattern.rootSequence.length)); }, [lane.pattern.rootSequence.length, setSelection]);
   const editPad = (pad: number) => {
     props.onEditPad?.(lane.kind, lane.id, pad);
+    if (props.sharedTransport) return;
     useAppStore.getState().selectSequencerEditingPad(lane.id, pad);
     requestAnimationFrame(() => document.getElementById(`sequencer-${lane.id}`)?.scrollIntoView({ block: "center" }));
   };
   const selectSpan = (values: number[], start: number, event: Pick<MouseEvent, "metaKey" | "ctrlKey" | "shiftKey">) => {
+    setFocusedDefinition(null);
     openLane(); setPosition(start);
+    const item = lane.pattern.rootSequence[values[0]];
+    if (item?.type === "pad" && !event.metaKey && !event.ctrlKey && !event.shiftKey) props.onSelectPad?.(lane.kind, lane.id, item.padIndex);
     setSelection(event.metaKey || event.ctrlKey || event.shiftKey ? values.some(i => indexes.includes(i))
       ? indexes.filter(i => !values.includes(i)) : [...indexes, ...values] : values);
   };
@@ -145,12 +180,16 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
   return <section aria-label={lane.title} className={`rounded border px-2 py-1 ${selected ? "border-cyan-700" : "border-slate-700"}`}>
     <div className="grid grid-cols-[204px_minmax(0,1fr)] gap-2">
       <div className="min-w-0">
-        <div className="flex h-6 items-center gap-1">
-          <button className="min-w-0 flex-1 truncate text-left text-xs font-semibold text-slate-100" title={lane.title} aria-expanded={expanded}
-            onClick={() => { setExpanded(!expanded); cancelDrag(); closeMenu(); }}><span aria-hidden>{expanded ? "▾" : "▸"}</span> {lane.title}</button>
+        <div className="arranger-lane-heading flex min-w-0 flex-col items-start gap-0.5">
+          <PerformanceDeviceName kind={sourceKeys[lane.kind]} device={{ id: lane.id, name: lane.title }} fallback={lane.title}
+            sequencer={props.sequencer} guiLanguage={props.guiLanguage} onRename={useAppStore.getState().renamePerformanceDevice}>
+            <button ref={laneButton} onBlur={() => setMissingPhrase(false)} className="max-w-full truncate text-left text-xs font-semibold text-slate-100" title={lane.title} aria-expanded={expanded} aria-description={lane.instrument}
+            onClick={() => { if (props.sharedTransport) select(); setExpanded(!expanded); cancelDrag(); closeMenu(); }}><span aria-hidden>{expanded ? "▾" : "▸"}</span> {lane.title}</button>
+          </PerformanceDeviceName>
+          <div className="max-w-full truncate text-[11px] leading-tight text-slate-300" title={lane.instrument}>{lane.instrument}</div>
+          {props.sharedTransport ? <ArrangeTrackRouting id={lane.id} kind={lane.kind} language={props.guiLanguage} /> : <div className="text-[10px] text-slate-400">{lane.subtitle}</div>}
           <LaneOutputButtons id={lane.id} language={props.guiLanguage} />
         </div>
-        <div className="truncate text-[10px] text-slate-400" title={lane.subtitle}>{lane.subtitle}</div>
       </div>
       <div className="min-w-0 overflow-hidden" onWheel={event => { const element = event.currentTarget.closest('#multitrack-arranger')?.querySelector('.h-4.overflow-x-auto'); if (element) element.scrollLeft += event.deltaX || event.deltaY; }}>
         <div role="list" data-arrangement-lane={lane.id} tabIndex={0} aria-label={`${lane.title} ${c.arrangement}`} className="relative h-12 touch-none rounded border border-slate-700 bg-slate-950"
@@ -159,7 +198,7 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
           onContextMenu={event => { if (event.target === event.currentTarget) showMenu(event, undefined, indexes); }}
           onKeyDown={event => {
             if ((event.target as HTMLElement).closest("button,input,select")) return;
-            if (["Delete", "Backspace"].includes(event.key)) { event.preventDefault(); attempt(event.shiftKey ? "closeGap" : "remove", () => removeArrangementItems(lane.pattern, indexes, duration, event.shiftKey)); }
+            if (["Delete", "Backspace"].includes(event.key)) { event.preventDefault(); removeItems(indexes, event.shiftKey); }
             if (event.key === "Escape") { cancelDrag(); closeMenu(); }
             if (event.target === event.currentTarget && (event.key === "ContextMenu" || event.shiftKey && event.key === "F10")) showMenu(event, undefined, indexes);
           }}
@@ -193,16 +232,18 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
         </div>
       </div>
     </div>
+    {missingPhrase && <p role="status" className="text-xs text-amber-200">{liveCopy(props.guiLanguage)("missingPhrase")}</p>}
     {expanded && <div ref={palette} className="mt-2 flex flex-wrap items-center gap-1" aria-label={c.library}>
       <label className="mr-1 whitespace-nowrap text-xs text-slate-300">{c.position} <input type="number" className={`${button} w-20`} min={0} value={Number((position * lane.beatScale).toFixed(6))} step={lane.beatScale} onChange={event => setPosition(Math.max(0, Math.round(Number(event.target.value) / lane.beatScale)))} /></label>
       {refs.map(item => {
-        const playable = compileDefinition(lane.pattern, item).length > 0;
+        const playable = (item.type !== "pad" || lane.availablePads.includes(item.padIndex)) && compileDefinition(lane.pattern, item).length > 0;
         const name = item.type === "group" ? `${c.group} ${item.groupId}` : item.type === "super" ? `${c.super} ${item.superGroupId}` : label(item);
         return <div key={item.type === "pause" ? `pause:${item.lengthBeats}` : definitionColorKey(item)} className={`flex items-center rounded border px-1 text-xs ${PATTERN_ITEM_COLORS[item.type]} ${!playable ? "opacity-50" : ""}`} style={definitionColorStyle(lane.pattern, item)}
           draggable={playable} onDragEnd={endArrangementDrag} onDragStart={event => { beginArrangementDrag(lane.id, item); event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(ARRANGEMENT_ITEM_MIME, JSON.stringify({ trackId: lane.id, item })); }}
           onContextMenu={event => showMenu(event, item, [], true)}>
-          <button type="button" className="px-1 py-1 focus-visible:outline focus-visible:outline-cyan-300" data-definition={definitionColorKey(item)} title={c.dragHint}
-            onClick={() => setFocusedDefinition(item)} onDoubleClick={() => { if (item.type === "pad") editPad(item.padIndex); }}
+          <button type="button" className="px-1 py-1 focus:outline focus:outline-2 focus:outline-cyan-300 aria-[current=true]:underline" data-definition={definitionColorKey(item)} title={c.dragHint}
+            aria-current={selected && item.type !== "pause" && focusedDefinition && definitionColorKey(item) === definitionColorKey(focusedDefinition) ? "true" : undefined}
+            onClick={() => { if (props.sharedTransport) { select(); setSelection([]); } setFocusedDefinition(item); }} onDoubleClick={() => { if (item.type === "pad") editPad(item.padIndex); }}
             onKeyDown={event => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") showMenu(event, item, [], true); }}>{name}</button>
           {item.type !== "pause" && <ArrangerSpeaker id={lane.id} item={item} label={name} language={props.guiLanguage} disabled={!playable} />}
         </div>;
@@ -222,19 +263,19 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
             if (attempt("ungroup", () => ungroupPadLoopItemsInContainer(lane.pattern, { kind: "root" }, menu.indexes))) setOrigin(ref);
           }}>{props.copy.contextMenuUngroup}</button>
           <button role="menuitem" className={menuButton} disabled={!menu.indexes.some(i => lane.pattern.rootSequence[i]?.type !== "pause")} onClick={() => attempt("remove", () => removeArrangementItems(lane.pattern, menu.indexes, duration))}>{c.remove}</button>
-          <button role="menuitem" className={menuButton} disabled={!menu.indexes.length} onClick={() => attempt("closeGap", () => removeArrangementItems(lane.pattern, menu.indexes, duration, true))}>{c.closeGap}</button>
+          <button role="menuitem" className={menuButton} disabled={!menu.indexes.length} onClick={() => removeItems(menu.indexes, true)}>{c.closeGap}</button>
           {menu.item?.type === "pause" && <button role="menuitem" className={menuButton} disabled={spans.filter(span => span.indexes.some(i => menu.indexes.includes(i))).length !== 1} onClick={() => { const span = spans.find(s => s.indexes.includes(menu.indexes[0])); setRestDuration(String(span?.duration ?? 1)); setPanel("rest"); }}>{c.duration}…</button>}
         </>}
         {musicalMenu && <><button role="menuitem" className={menuButton} onClick={() => { setColor(lane.pattern.definitionColors?.[definitionColorKey(menu.item!)] ?? swatches[0]); setPanel("color"); }}>{c.setColor}</button>
           <button role="menuitem" className={menuButton} disabled={!lane.pattern.definitionColors?.[definitionColorKey(menu.item!)]} onClick={() => attempt("color", () => setDefinitionColor(lane.pattern, menu.item!), indexes)}>{c.resetColor}</button></>}
         {menu.palette && menuRef && <>
-          <button role="menuitem" className={menuButton} disabled={deletionUses(menuRef).length > 0} onClick={() => {
+          <button role="menuitem" className={menuButton} disabled={deletionUses(menuRef).length > 0} onClick={() => confirmDelete(c.removeDefinition, menuRef.id, () => {
             let nextDrafts = workspaceDrafts;
             if (attempt("deleteDefinition", () => { const result = deleteWorkspaceDefinition(lane.pattern, workspaceDrafts, menuRef); nextDrafts = result.drafts; return result.pattern; })) {
               setWorkspaceDrafts(nextDrafts);
               setWorkspaceDefinition(current => current?.kind === menuRef.kind && current.id === menuRef.id ? null : current);
             }
-          }}>{c.removeDefinition}</button>
+          })}>{c.removeDefinition}</button>
           {!deletionUses(menuRef).length && <p className="px-2 py-1 text-slate-400">{patternWorkspaceCopy(props.guiLanguage).deleteHint}</p>}
           {deletionUses(menuRef).length > 0 && <p className="px-2 py-1 text-slate-400">{c.used}: {deletionUses(menuRef).join(", ")}</p>}
         </>}

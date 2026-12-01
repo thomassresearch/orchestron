@@ -1,11 +1,11 @@
 """Strict, retry-safe declarative song schema, distinct from composition score v1/v2."""
 
 from copy import deepcopy
-from .song_model import fields, fail, fingerprint, identity, integer, lane_for, model, ticks
+from .song_model import fields, fail, fingerprint, identity, integer, lane_for, model, remove_lane, ticks
 from .song_authoring import put_lane, put_definition, put_clip
 
 SONG_KEYS = {"schema", "version", "id", "songMeter", "tempo", "end", "loop", "instruments", "lanes", "automation"}
-LANE_KEYS = {"id", "source", "name", "channel", "timing", "settings", "automationTarget", "definitions", "clips"}
+LANE_KEYS = {"id", "source", "name", "channel", "instrumentId", "timing", "settings", "automationTarget", "definitions", "clips"}
 
 
 def apply_song(config, session, spec, *, mode="update", scope=None):
@@ -96,13 +96,8 @@ def apply_song(config, session, spec, *, mode="update", scope=None):
         for lane_id in scope:
             if lane_id not in seen_lanes:
                 lane = lane_for(config, lane_id)
-                from .clip_arrangement import KEYS
-
                 removed.append(lane_id)
-                model(config)["lanes"].remove(lane)
-                config["sequencer"][KEYS[lane["source"]]] = [
-                    t for t in config["sequencer"][KEYS[lane["source"]]] if t["id"] != lane_id
-                ]
+                remove_lane(config, lane)
     if "automation" in spec:
         from .song_automation import generate
 

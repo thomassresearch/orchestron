@@ -4,6 +4,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../backend/tests/fixtures/performances/arranger_seek.json";
 import configFixture from "../../../backend/tests/fixtures/sequencers/arranger_seek.json";
+import { LIVE_LAUNCH_GESTURE } from "../lib/livePads";
 import { api } from "../api/client";
 import { mergedSequencerState } from "../lib/mergedSequencerState";
 import { buildPerformanceExportPayload } from "../lib/bundleImportExport";
@@ -13,7 +14,7 @@ import { useAppStore } from "../store/useAppStore";
 import type { SequencerState, SessionSequencerConfigRequest, SessionSequencerStatus } from "../types";
 import { useBrowserClockAudioController } from "./useBrowserClockAudioController";
 import { useSequencerRuntimeController } from "./useSequencerRuntimeController";
-import { addClipLane } from "../store/clipActions";
+import { addClipLane, openClipEditor } from "../store/clipActions";
 
 vi.mock("./useBrowserClockAudioController");
 const noop = () => {};
@@ -39,9 +40,10 @@ function setup(playing: boolean, builders?: {
   arpeggiators: (state?: SequencerState) => ReturnType<typeof buildBackendArpeggiatorRequest>;
 }) {
   useAppStore.getState().setSequencerPlaying(playing);
+  const previewGestures = { current: new Map() };
   return renderHook(() => {
     const store = useAppStore();
-    return useSequencerRuntimeController({ ...store, activePage: "sequencer",
+    return useSequencerRuntimeController({ ...store, previewGestures, activePage: "sequencer",
       sequencer: mergedSequencerState(store.sequencer, store.sequencerRuntime), sequencerConfig: store.sequencer,
       buildBackendSequencerConfig: builders?.sequencer ?? buildConfig, buildBackendArpeggiatorConfig: builders?.arpeggiators ?? buildArpeggiators,
       errors, setSequencerError: setError });
@@ -240,6 +242,25 @@ it("transport stop cancels a prepared preview and its later release cannot resum
   expect(audition).not.toHaveBeenCalled();
 });
 
+it("keeps Device Play in effect when a cold preview's buffered markers and status arrive late", async () => {
+  const { result } = setup(false);
+  const id = useAppStore.getState().sequencer.tracks[0].id;
+  deviceTransport.mockResolvedValueOnce({ ...status(0), source_transport_revision: 1, auditions: {} });
+  await act(() => result.current.transportDevice(id, true));
+  const stopped = { kind: "stopped" as const, target_frame: 48000, target_frame_offset: 0, payload: {} };
+  act(() => {
+    audioParams.applyBrowserClockTransportEventsRef.current([
+      { ...stopped, kind: "step", payload: { ...status(0), previous_step: 0,
+        auditions: { [id]: { active: true, queued: null, preview_source_running: false } } } }, stopped
+    ]);
+    audioParams.applySequencerStatusRef.current(status(0, false));
+  });
+  expect(useAppStore.getState().sequencerRuntime.isPlaying).toBe(true);
+  expect(useAppStore.getState().performanceAuditions).toEqual({});
+  act(() => audioParams.applyBrowserClockTransportEventsRef.current([{ ...stopped, payload: { source_transport_revision: 1 } }]));
+  expect(useAppStore.getState().sequencerRuntime.isPlaying).toBe(false);
+});
+
 it("keeps the stopped song cursor through preview status and audible clock updates, then resumes there", async () => {
   const { result } = setup(false);
   await act(() => result.current.seekSequencerTransport(8));
@@ -270,6 +291,18 @@ it("compiles temporary workspace items without changing authored song order", as
   expect(useAppStore.getState().sequencer.tracks[0].padLoopPattern).toEqual(original);
   await act(() => result.current.auditionDevice(track.id, { action: "workspace_end", gestureId: "workspace" }));
   expect(audition).toHaveBeenLastCalledWith("session", expect.objectContaining({ action: "workspace_end", revision: 2 }));
+});
+
+it("resumes the exact workspace sequence after a temporary pattern audition", async () => {
+  const { result } = setup(false);
+  const id = useAppStore.getState().sequencer.tracks[0].id;
+  await act(() => result.current.auditionDevice(id, { action: "workspace_start", gestureId: "editor",
+    items: [{ type: "pad", padIndex: 3 }, { type: "pause", lengthBeats: 2 }] }));
+  await act(() => result.current.auditionDevice(id, { action: "workspace_start", gestureId: "generator",
+    temporary: true, items: [{ type: "pad", padIndex: 1 }] }));
+  await act(() => result.current.auditionDevice(id, { action: "workspace_end", gestureId: "generator", resumePrevious: true }));
+  expect(audition).toHaveBeenLastCalledWith("session", expect.objectContaining({
+    action: "workspace_start", gesture_id: "editor", sequence: [3, -2], revision: 3 }));
 });
 
 it("cancels workspace preparation without allowing a late launch", async () => {
@@ -331,6 +364,28 @@ it("advances workspace highlighting only from audible markers, not render-ahead 
   expect(useAppStore.getState().performanceAuditions[id]).toMatchObject({ workspace_position: 0, workspace_sequence: [1, 0] });
 });
 
+it("keeps the accepted Live queue while earlier PCM plays, without preparing each pad again", async () => {
+  const { result } = setup(false);
+  const id = useAppStore.getState().sequencer.tracks[0].id;
+  const command = { action: "workspace_start" as const, gestureId: LIVE_LAUNCH_GESTURE };
+  const first = { active: true, queued: null, workspace_gesture: LIVE_LAUNCH_GESTURE, workspace_revision: 1,
+    workspace_active: true, workspace_sequence: [1], workspace_position: 0 };
+  const next = { ...first, workspace_revision: 2, workspace_queued: true, workspace_pending_sequence: [2] };
+  audition.mockResolvedValueOnce({ ...status(0), auditions: { [id]: first } });
+  await act(() => result.current.auditionDevice(id, { ...command, items: [{ type: "pad", padIndex: 1 }] }));
+  audition.mockResolvedValueOnce({ ...status(0), auditions: { [id]: next } });
+  await act(() => result.current.auditionDevice(id, { ...command, items: [{ type: "pad", padIndex: 2 }] }));
+  expect(api.configureSessionSequencer).toHaveBeenCalledTimes(1);
+
+  const emit = (value: typeof first) => act(() => audioParams.applyBrowserClockTransportEventsRef.current([{
+    kind: "step", target_frame: 48000, target_frame_offset: 0, payload: { ...status(0), previous_step: 0, auditions: { [id]: value } }
+  }]));
+  emit(first);
+  expect(useAppStore.getState().performanceAuditions[id]).toMatchObject({ workspace_sequence: [1], workspace_pending_sequence: [2] });
+  emit({ ...first, workspace_revision: 2, workspace_sequence: [2] });
+  expect(useAppStore.getState().performanceAuditions[id].workspace_pending_sequence).toBeUndefined();
+});
+
 it.each(["transport", "performance"])("cancels workspace preparation on %s changes without late restoration", async reason => {
   let prepared!: (value: SessionSequencerStatus) => void;
   vi.mocked(api.configureSessionSequencer).mockImplementationOnce(() => new Promise(resolve => { prepared = resolve; }));
@@ -371,6 +426,15 @@ it.each(["workspace_start", "preview_start"] as const)("rejects prepared arpeggi
   act(() => useAppStore.setState(state => ({ sequencer: { ...state.sequencer, arpeggiators: state.sequencer.arpeggiators.map(arp => ({ ...arp, playbackMode: "live" })) } })));
   await act(async () => { prepared(status(0)); await start; });
   expect(audition).not.toHaveBeenCalled();
+});
+
+it("sends the selected song start to the renderer only for Stop", async () => {
+  const { result } = setup(false);
+  act(() => useAppStore.getState().setSequencerArrangerLoopSelection({ startStep: 8, endStep: 16 }));
+  await act(() => result.current.transportDevice(null, false));
+  expect(deviceTransport.mock.lastCall?.[1]).not.toHaveProperty("reset_position_subunit");
+  await act(() => result.current.transportDevice(null, false, true));
+  expect(deviceTransport.mock.lastCall?.[1]).toMatchObject({ arranger: true, action: "stop", reset_position_subunit: 8 * sequencerTransportSubunitsPerStep() });
 });
 
 it("starts independent device transport with shared song bounds", async () => {
@@ -538,11 +602,36 @@ it("stops an engine whose startup completes after composer Stop", async () => {
   expect(deviceTransport.mock.calls.every(([, request]) => request.action === "stop")).toBe(true);
 });
 
+it("waits for engine shutdown before playing an edited song again", async () => {
+  useAppStore.setState({ activeSessionId: null, activeSessionState: "idle" });
+  const { start, stop } = mockInstrumentLifecycle();
+  let finishStop!: () => void;
+  stop.mockImplementationOnce(() => new Promise<void>(resolve => { finishStop = () => {
+    useAppStore.setState({ activeSessionState: "compiled" });
+    resolve();
+  }; }));
+  const { result } = setup(false);
+  await act(() => result.current.transportDevice(null, true));
+  let stopping!: Promise<void>, restarting!: Promise<void>;
+  await act(async () => { stopping = result.current.transportDevice(null, false); });
+  expect(stop).toHaveBeenCalledOnce();
+  deviceTransport.mockClear();
+  start.mockImplementationOnce(async () => {
+    useAppStore.setState({ activeSessionId: "replacement", activeSessionState: "running" });
+  });
+  await act(async () => { restarting = result.current.transportDevice(null, true); });
+  expect(deviceTransport).not.toHaveBeenCalled();
+  // The session event can reach React before the Stop response arrives.
+  act(() => useAppStore.setState({ activeSessionState: "compiled" }));
+  await act(async () => { finishStop(); await Promise.all([stopping, restarting]); });
+  expect(deviceTransport).toHaveBeenCalledExactlyOnceWith("replacement", expect.objectContaining({ action: "play", arranger: true }));
+});
+
 it("waits for an in-flight song Stop before starting clip audition instruments", async () => {
   useAppStore.setState(s => ({ activeSessionId: null, activeSessionState: "idle", sequencer: { ...s.sequencer,
     clipArrangement: { version: 1, revision: 0, end: 322560, lanes: [] },
     pianoRolls: s.sequencer.pianoRolls.map(p => ({ ...p, enabled: false })), midiControllers: [] } }));
-  addClipLane("sequencer", useAppStore.getState().addSequencerTrack);
+  openClipEditor(addClipLane("sequencer", useAppStore.getState().addSequencerTrack)!);
   const draft = useAppStore.getState().clipDrafts[useAppStore.getState().clipEditingKey!];
   const { start, stop } = mockInstrumentLifecycle();
   let finishStop!: () => void;
@@ -569,7 +658,7 @@ it("waits for an in-flight song Stop before starting clip audition instruments",
 it("keeps a disabled arpeggiator's clip audition clock running until Stop edit", async () => {
   useAppStore.setState(s => ({ sequencer: { ...s.sequencer, tracks: [], drummerTracks: [], scoreTracks: [], controllerSequencers: [], arpeggiators: [],
     clipArrangement: { version: 1, revision: 0, end: 322560, lanes: [] } } }));
-  addClipLane("arpeggiator", useAppStore.getState().addArpeggiator);
+  openClipEditor(addClipLane("arpeggiator", useAppStore.getState().addArpeggiator)!);
   const draft = useAppStore.getState().clipDrafts[useAppStore.getState().clipEditingKey!], id = draft.target.laneId;
   useAppStore.setState(s => ({ clipAuditionDraft: draft,
     sequencer: { ...s.sequencer, arpeggiators: s.sequencer.arpeggiators.map(a => ({ ...a, enabled: false })) } }));
@@ -577,9 +666,17 @@ it("keeps a disabled arpeggiator's clip audition clock running until Stop edit",
     auditions: { [id]: { active: true, queued: null, workspace_active: true, workspace_sequence: [1] } },
     arpeggiators: [{ arpeggiator_id: id, enabled: false, input_channel: 6, target_channel: 1, held_notes: [60, 64, 67],
       active_note: 64, step_index: 2, last_velocity: 100, active_pad: 1, state: "playing" }] });
-  const { result } = setup(false);
+  const { result } = setup(false, {
+    sequencer: state => ({ ...config, arpeggiators: buildBackendArpeggiatorRequest(state).arpeggiators }),
+    arpeggiators: buildBackendArpeggiatorRequest
+  });
   await act(() => result.current.auditionDevice(id, { action: "workspace_start", gestureId: "edit", clipDraft: draft }));
   await act(() => vi.advanceTimersByTimeAsync(100));
+  // The 80 ms rack-start timer holds only the saved pad. It must not replace the audition config.
+  const configured = vi.mocked(api.configureSessionSequencer).mock.lastCall?.[1].arpeggiators?.find(arp => arp.arpeggiator_id === id);
+  expect(configured?.pads).toHaveLength(2);
+  expect(configured?.audition_schedule).toBeDefined();
+  expect(api.configureSessionArpeggiators).not.toHaveBeenCalled();
   expect(useAppStore.getState().sequencerRuntime.isPlaying).toBe(true);
   expect(useAppStore.getState().performanceAuditions[id]?.workspace_active).toBe(true);
   // Runtime audition status also protects legacy workspace/preview clocks.

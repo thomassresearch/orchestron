@@ -1,6 +1,7 @@
-"""Import-safe spawn target. Each child exclusively owns one native Csound instance."""
+"""Import-safe spawn target. Each child owns the native instances for one partition."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 import hashlib
 from functools import partial
 import json
@@ -13,6 +14,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from backend.app.engine.ctcsound_loader import load_ctcsound_module
+from backend.app.engine.sample_voices import LocalSampleCommands
 from backend.app.engine.partition_native import NativeCsoundPartition
 from backend.app.engine.render_block_codec import RENDER_MAGIC, SteadyBlockCodec
 from backend.app.engine.render_cpu_placement import apply_worker_cpu
@@ -44,13 +46,13 @@ def _exit_with_parent():
         os._exit(1)
 
 
-def run_csound_process(name, size, bootstrap, digest, command_ready, reply_ready, *, predecessor_ready=(), successor_ready=(), cpu_affinity=None):
+def run_csound_process(name, size, bootstrap, digest, command_ready, reply_ready, *, predecessor_ready=(), successor_ready=(), cpu_affinity=None, sample_asset_dir=None, voice_options=None, _batch_factory=None):
     """Small spawn arguments; CSD/metadata live in the pre-provisioned arena.
 
     No queue feeder threads, callbacks, schedulers or Python service objects cross
     the control channel. Darwin uses a bounded nonblocking wakeup datagram in
-    addition to the semaphore publication fence. The only thread watches parent
-    liveness.
+    addition to the semaphore publication fence. A watchdog tracks parent
+    liveness. Certified voice workers can also use an admitted DSP helper.
     """
     threading.Thread(target=_exit_with_parent, daemon=True, name="csound-parent-watch").start()
     # Native Csound can write directly to file descriptors, bypassing Python's
@@ -59,15 +61,21 @@ def run_csound_process(name, size, bootstrap, digest, command_ready, reply_ready
     with open(os.devnull, "wb") as quiet:
         os.dup2(quiet.fileno(), 1)
         os.dup2(quiet.fileno(), 2)
+    if _batch_factory is None:
+        from backend.app.engine.rust_worker.bridge import default_batch_factory
+        _batch_factory = default_batch_factory
     _serve(name, size, bootstrap, digest, command_ready, reply_ready,
-           predecessor_ready=predecessor_ready, successor_ready=successor_ready, cpu_affinity=cpu_affinity)
+           predecessor_ready=predecessor_ready, successor_ready=successor_ready, cpu_affinity=cpu_affinity,
+           sample_asset_dir=sample_asset_dir, voice_options=voice_options, _batch_factory=_batch_factory)
 
 
 def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_factory=None,
-           predecessor_ready=(), successor_ready=(), cpu_affinity=None):
+           predecessor_ready=(), successor_ready=(), cpu_affinity=None, sample_asset_dir=None, voice_options=None, _batch_factory=None):
     """The injected native factory is only for spawn-based fault/barrier tests."""
     arena = SharedArena(size=size, name=name)
+    owners = ExitStack()
     instance = None
+    batch_loop = None
     identity = reply = None
     sequence, sample, revision = 0, 0, 0
     phase = "protocol"
@@ -102,10 +110,7 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
         phase = "start"
         apply_worker_cpu(cpu_affinity)
         phase = "compile"
-        if native_factory is None:
-            instance = NativeCsoundPartition(load_ctcsound_module(), program.csd, engine, config["sample_bytes"])
-        else:
-            instance = native_factory(program, engine, config["sample_bytes"])
+        samples = LocalSampleCommands(program.csd, engine.sample_rate, engine.ksmps)
         codec = SteadyBlockCodec(digest)
         # Layout and ownership are immutable for this epoch. Validate/view once,
         # rather than hash AudioRegion dataclasses for each channel every block.
@@ -119,18 +124,57 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
         final_views = tuple(arena.audio(audio[FINAL_BUS], slot) for slot in (0, 1)) if program.owns_output else ()
         pcm_views = tuple(arena.audio(audio[FINAL_PCM_BUS], slot) for slot in (0, 1)) if program.owns_output else ()
         mode_views = tuple(arena.audio(audio[FINAL_F32_MODE_BUS], slot) for slot in (0, 1)) if program.owns_output else ()
-        if native_factory is None:
-            input_copies = tuple(tuple(tuple(instance.bind_audio_transfer(channel, values, into_csound=True)
-                                            for channel, values in block) for block in slot) for slot in inputs)
-            output_copies = tuple(tuple(tuple(instance.bind_audio_transfer(channel, values, into_csound=False)
-                                             for channel, values in block) for block in slot) for slot in outputs)
-            meter_readers = tuple(instance.bind_meter_reader(channel) for channel in program.meters)
+        if voice_options:
+            from backend.app.engine.voice_workers import VoiceWorkers
+            from backend.app.services.compiler_partitioned import RealtimePartitionProgram
+            from backend.app.services.compiler_voice_independence import VoiceKernel
+
+            fields = config["program"].copy()
+            kernel = VoiceKernel(**fields.pop("voice_kernel"))
+            verified = RealtimePartitionProgram(**fields, voice_kernel=kernel)
+            module = load_ctcsound_module()
+
+            def build(spec):
+                native = NativeCsoundPartition(module, spec.csd, engine, config["sample_bytes"])
+                owners.callback(native.close)
+                loop = _batch_factory(instance=native, engine=engine, inputs=block_views(spec.inputs),
+                    outputs=block_views(spec.outputs), meter_names=spec.meters, samples=samples,
+                    meter_views=meter_views if spec.meters else (), final_views=(), pcm_views=(), mode_views=())
+                owners.callback(loop.close)
+                return loop, native
+
+            helper_slots, counters = voice_options
+            batch_loop = VoiceWorkers(owners, verified, build, batch_blocks, engine.ksmps,
+                batch_blocks * engine.ksmps * 1e9 / engine.sample_rate, None,
+                helper_slots=helper_slots, counters=counters, trace=False)
         else:
-            input_copies = tuple(tuple(tuple(partial(instance.cs.setAudioChannel, channel, values)
-                                            for channel, values in block) for block in slot) for slot in inputs)
-            output_copies = tuple(tuple(tuple(partial(instance.cs.audioChannel, channel, values)
-                                             for channel, values in block) for block in slot) for slot in outputs)
-            meter_readers = tuple(partial(instance.cs.controlChannel, channel) for channel in program.meters)
+            if native_factory is None:
+                instance = NativeCsoundPartition(load_ctcsound_module(), program.csd, engine, config["sample_bytes"],
+                                                 sample_asset_dir=sample_asset_dir)
+            else:
+                instance = native_factory(program, engine, config["sample_bytes"])
+            owners.callback(instance.close)
+            if native_factory is None:
+                input_copies = tuple(tuple(tuple(instance.bind_audio_transfer(channel, values, into_csound=True)
+                                                for channel, values in block) for block in slot) for slot in inputs)
+                output_copies = tuple(tuple(tuple(instance.bind_audio_transfer(channel, values, into_csound=False)
+                                                 for channel, values in block) for block in slot) for slot in outputs)
+                meter_readers = tuple(instance.bind_meter_reader(channel) for channel in program.meters)
+            else:
+                input_copies = tuple(tuple(tuple(partial(instance.cs.setAudioChannel, channel, values)
+                                                for channel, values in block) for block in slot) for slot in inputs)
+                output_copies = tuple(tuple(tuple(partial(instance.cs.audioChannel, channel, values)
+                                                 for channel, values in block) for block in slot) for slot in outputs)
+                meter_readers = tuple(partial(instance.cs.controlChannel, channel) for channel in program.meters)
+            # Normal workers use Rust; diagnostic/fault targets may inject another loop.
+            if _batch_factory is not None:
+                if native_factory is not None:
+                    raise ValueError("Native batch loops require the real native owner.")
+                batch_loop = _batch_factory(instance=instance, engine=engine, inputs=inputs, outputs=outputs,
+                    meter_views=meter_views, meter_names=program.meters, final_views=final_views,
+                    pcm_views=pcm_views, mode_views=mode_views, samples=samples)
+                if batch_loop is not None:
+                    owners.callback(batch_loop.close)
         ready = Ready(**identity, artifact_hash=config["artifact_hash"], engine=native_format)
         arena.send(reply, arena.encode(ready, reply))
         reply_ready.release()
@@ -148,8 +192,7 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
                 validate_envelope(message, identity)
                 if isinstance(message, Stop):
                     phase = "shutdown"
-                    instance.close()
-                    instance = None
+                    owners.close()
                     arena.send(reply, arena.encode(Stopped(**identity), reply))
                     reply_ready.release()
                     break
@@ -170,35 +213,46 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
                 if predecessor.acquire(False):
                     raise ValueError("Duplicate dependency publication.")
             slot = sequence % 2
-            for block_index in range(block_count):
-                delivery = deliveries[block_index] if deliveries is not None else None
-                midi = [event.message for event in delivery.midi] if delivery else ()
-                controls = [(c.channel, c.value) for c in delivery.controls] if delivery else ()
-                for copy in input_copies[slot][block_index]:
-                    copy()
-                instance.perform(midi, controls)
-                for copy in output_copies[slot][block_index]:
-                    copy()
-                if program.owns_output:
-                    span = slice(block_index * engine.ksmps, (block_index + 1) * engine.ksmps)
-                    output = (instance.output_buffer if native_factory is None else
-                              np.asarray(instance.cs.spout()).reshape(engine.ksmps, 2))
-                    np.copyto(final_views[slot][span], output)
-                    del output  # No borrowed native view survives shutdown/reset.
-                    # Retain the native thread's float32/subnormal behavior.
-                    with np.errstate(over="ignore"):
-                        pcm_views[slot][span] = final_views[slot][span]
-                    if not np.isfinite(pcm_views[slot][span]).all():
-                        raise RuntimeError("Partition output exceeds float32 PCM range.")
-                    if float32_mode is None:
-                        float32_mode = native_float32_mode()
-                    mode_views[slot][0] = float32_mode
-                for index, read_meter in enumerate(meter_readers):
-                    value = read_meter()
-                    meter_views[slot][block_index, index] = value if native_factory is None else value[0]
-                if (any(not np.isfinite(values).all() for _, values in outputs[slot][block_index])
-                        or not np.isfinite(meter_views[slot][block_index]).all()):
-                    raise RuntimeError("Native partition produced nonfinite audio/meters.")
+            if batch_loop is not None:
+                batch_loop.render(slot, block_count, deliveries)
+            else:
+                # DEPRECATED: retained for explicit Python rollback and comparison.
+                # Native stand-in tests also use this loop. Do not remove yet.
+                for block_index in range(block_count):
+                    delivery = deliveries[block_index] if deliveries is not None else None
+                    midi = [event.message for event in delivery.midi] if delivery else ()
+                    controls = [(c.channel, c.value) for c in delivery.controls] if delivery else ()
+                    for copy in input_copies[slot][block_index]:
+                        copy()
+                    if delivery:
+                        for event in delivery.samples:
+                            channel, fields = samples.resolve(event)
+                            instance.cs.setControlChannel(channel, 0 if fields else 1)
+                            if fields and instance.cs.scoreEvent("i", fields) != 0:
+                                raise RuntimeError("Native sample attack failed.")
+                    instance.perform(midi, controls)
+                    for copy in output_copies[slot][block_index]:
+                        copy()
+                    if program.owns_output:
+                        span = slice(block_index * engine.ksmps, (block_index + 1) * engine.ksmps)
+                        output = (instance.output_buffer if native_factory is None else
+                                  np.asarray(instance.cs.spout()).reshape(engine.ksmps, 2))
+                        np.copyto(final_views[slot][span], output)
+                        del output  # No borrowed native view survives shutdown/reset.
+                        # Retain the native thread's float32/subnormal behavior.
+                        with np.errstate(over="ignore"):
+                            pcm_views[slot][span] = final_views[slot][span]
+                        if not np.isfinite(pcm_views[slot][span]).all():
+                            raise RuntimeError("Partition output exceeds float32 PCM range.")
+                        if float32_mode is None:
+                            float32_mode = native_float32_mode()
+                        mode_views[slot][0] = float32_mode
+                    for index, read_meter in enumerate(meter_readers):
+                        value = read_meter()
+                        meter_views[slot][block_index, index] = value if native_factory is None else value[0]
+                    if (any(not np.isfinite(values).all() for _, values in outputs[slot][block_index])
+                            or not np.isfinite(meter_views[slot][block_index]).all()):
+                        raise RuntimeError("Native partition produced nonfinite audio/meters.")
             arena.send(reply, completion)
             for successor in successor_ready:
                 successor.release()
@@ -216,7 +270,6 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
             reply_ready.release()
     finally:
         try:
-            if instance is not None:
-                instance.close()
+            owners.close()
         finally:
             arena.close()

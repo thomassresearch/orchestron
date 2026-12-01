@@ -14,6 +14,8 @@ The skill selects a device for each part: Drummer Sequencers for drum-kit groove
 
 Custom Drummer patterns support individual MIDI keys, step positions and velocities, with different patterns on each pad. Use `edit add-drummer --hits "35@0:115 38@4:98" --pad-hits "2=35@0:120 54@7:65"` or `hits` lists in a YAML/JSON score. Steps start at zero, velocities range from 1 to 127, and new MIDI keys add rows automatically. An empty hits list creates silence. See [custom drum patterns](../../integrations/skills/orchestron-performance-creator/references/drummer_patterns.md) for examples, timing and rolls.
 
+Ask the agent to save a named version in a project folder, branch from an earlier take, or move the working copy and its history to another folder. To transfer the complete song, ask for a full-tree ZIP. Importing it creates a separate project with its working copy, branches, instruments and referenced audio. [CLI commands and examples](../../integrations/skills/orchestron-performance-creator/references/projects.md)
+
 ## Example Agent Prompt
 
 > Read `integrations/skills/orchestron-performance-creator/SKILL.md` and follow its references. Use the backend at `http://localhost:8000/api`. First list available instruments and choose a drum kit, bass and pad from the library. Create a new 32-bar performance named “Night Drive” at 120 BPM in 4/4 and C minor: four bars of drums, an evolving bass section, a pad-led middle, and a short ending. Keep the bass and pad harmonically compatible, route the instruments to Master, and set balanced levels. Validate and save it without changing existing performances or starting playback. Report the instrument choices and arrangement.

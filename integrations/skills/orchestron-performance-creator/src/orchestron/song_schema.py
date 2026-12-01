@@ -39,6 +39,7 @@ CHILD = {
                 "definitionId": ID,
                 "rest": TIME,
                 "restTicks": {"type": "integer", "minimum": 1},
+                "mode": {"enum": ["once", "loop"]},
                 "repeatIndex": {"type": "integer", "minimum": 0, "maximum": 40320000000},
                 "transpose": PLAN,
             }
@@ -92,7 +93,8 @@ CLIP = object_schema(
         "transposePlacements": {
             "type": "array",
             "items": object_schema(
-                {"path": {"type": "array", "items": ID, "minItems": 1, "maxItems": 3}, "plan": PLAN}, ("path", "plan")
+                {"path": {"type": "array", "items": ID, "minItems": 1, "maxItems": 3}, "plan": PLAN, "loopPlan": PLAN},
+                ("path", "plan"),
             ),
         },
     },
@@ -104,6 +106,7 @@ LANE = object_schema(
         "source": {"enum": ["sequencer", "drummer", "score", "controller", "arpeggiator"]},
         "name": ID,
         "channel": {"type": "integer", "minimum": 1, "maximum": 16},
+        "instrumentId": ID,
         "timing": {"type": "object"},
         "settings": {"type": "object"},
         "automationTarget": object_schema(

@@ -1,8 +1,42 @@
 """Select the rack instances and assets needed by an offline performance export."""
 
+from backend.app.models.sample_player import resolve_sample_manifest
 from backend.app.models.export import PerformanceCsdExportRequest, PerformanceExportPayload
+from backend.app.engine.lane_output import lane_id
 from backend.app.services.compiler_mixer import token
 from backend.app.services.insert_bypass import routing_only_graph
+
+
+def _instrument_lane_routes(request: PerformanceCsdExportRequest):
+    config = request.performance_export.performance.config
+    snapshot = (config.model_extra or {}).get("sequencer", {})
+    arrangement = snapshot.get("clipArrangement") if isinstance(snapshot, dict) else None
+    if not arrangement:
+        return {}
+    channels = {binding.id: binding.midi_channel for binding in config.instruments}
+    return {lane["id"]: channels.get(lane["instrumentId"]) for lane in arrangement["lanes"] if "instrumentId" in lane}
+
+
+def resolve_export_lane_channels(request: PerformanceCsdExportRequest) -> PerformanceCsdExportRequest:
+    """Resolve separately supplied runtime schedules against their authored rack destinations."""
+    routes = _instrument_lane_routes(request)
+    if not routes:
+        return request
+    config = request.sequencer_config
+    def route(tracks):
+        result = []
+        for track in tracks:
+            channel = routes.get(lane_id(track.track_id), track.midi_channel)
+            if channel:
+                updates = {"midi_channel": channel}
+                sync = getattr(track, "sync_to_track_id", None)
+                if sync in routes and not routes[sync]:
+                    updates["sync_to_track_id"] = None
+                result.append(track.model_copy(update=updates))
+        return result
+    return request.model_copy(update={"sequencer_config": config.model_copy(update={
+        "tracks": route(config.tracks), "score_tracks": route(config.score_tracks)
+    })})
 
 
 def _device_channels(request: PerformanceCsdExportRequest) -> set[int]:
@@ -12,6 +46,7 @@ def _device_channels(request: PerformanceCsdExportRequest) -> set[int]:
     channels.update(arp.target_channel for arp in request.sequencer_config.arpeggiators)
     snapshot = (request.performance_export.performance.config.model_extra or {}).get("sequencer", {})
     if isinstance(snapshot, dict):
+        routes = _instrument_lane_routes(request)
         for collection, key in (
             ("tracks", "midiChannel"),
             ("scoreTracks", "midiChannel"),
@@ -24,6 +59,8 @@ def _device_channels(request: PerformanceCsdExportRequest) -> set[int]:
                 continue
             for device in devices:
                 channel = device.get(key) if isinstance(device, dict) else None
+                if isinstance(device, dict):
+                    channel = routes.get(device.get("id"), channel)
                 if type(channel) is int and 1 <= channel <= 16:
                     channels.add(channel)
     return channels
@@ -104,7 +141,9 @@ def select_performance_csd_instruments(request: PerformanceCsdExportRequest) -> 
             "sends": {key: value for key, value in config.mixer.sends.items() if key not in dropped_route_ids},
         }
     )
-    selected_config = config.model_copy(update={"instruments": instruments, "audio_graph": graph, "mixer": mixer})
+    sample_assets = resolve_sample_manifest((item.sample_map for item in instruments), config.sample_assets)
+    selected_config = config.model_copy(update={"instruments": instruments, "audio_graph": graph, "mixer": mixer,
+                                                "sample_assets": sample_assets})
     patch_ids = {item.patch_id for item in instruments}
     # Bypassed inserts need only their port declarations for offline wiring.
     # Preserve a shared definition when another instance still processes audio.

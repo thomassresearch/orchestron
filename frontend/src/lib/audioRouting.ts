@@ -20,6 +20,15 @@ export const newRoute = (route: Omit<AudioRoute, "id">): AudioRoute => ({ ...rou
 export function outputPorts(patch?: PatchListItem): string[] {
   return [...(patch?.audio_outlet_names ?? []), ...(patch?.has_direct_output ? ["$direct.left", "$direct.right"] : [])];
 }
+/** The engine redirects each direct channel separately, including the internal Master's outputs. */
+export function stripDestinations(id: string, patch: PatchListItem | undefined, graph: AudioGraph) {
+  const routes = graph.routes.filter(route => route.sourceId === id && route.kind !== "insert");
+  const destinations = new Set(routes.map(route => route.targetId));
+  const hasImplicitOutput = (id === MASTER || patch?.has_direct_output) && ["$direct.left", "$direct.right"].some(port =>
+    !routes.some(route => route.sourcePort === port && route.kind === "main"));
+  if (hasImplicitOutput) destinations.add("$output");
+  return [...destinations];
+}
 export function mainPorts(patch: PatchListItem | undefined, direction: "input" | "output"): string[] {
   const info = patch?.audio_interface;
   const group = info?.groups.find((g) => g.id === (direction === "input" ? info.mainInput : info.mainOutput));
@@ -77,7 +86,7 @@ export function migrateAudio(bindings: SequencerInstrumentBinding[], patches: Pa
   return { audioGraph, mixer: result, migrationNotice: bindings.length > 0 };
 }
 export function cleanBindings(bindings: SequencerInstrumentBinding[]) {
-  return bindings.map((b) => ({ id: b.id, patchId: b.patchId, midiChannel: b.midiChannel, performanceControllerValues: { ...b.performanceControllerValues }, ...(b.performanceControllerMidiCCs ? { performanceControllerMidiCCs: { ...b.performanceControllerMidiCCs } } : {}) }));
+  return bindings.map((b) => ({ id: b.id, patchId: b.patchId, ...(b.dx7Banks ? { dx7Banks: structuredClone(b.dx7Banks) } : {}), ...(b.sampleMap ? { sampleMap: structuredClone(b.sampleMap) } : {}), midiChannel: b.midiChannel, performanceControllerValues: { ...b.performanceControllerValues }, ...(b.performanceControllerMidiCCs ? { performanceControllerMidiCCs: { ...b.performanceControllerMidiCCs } } : {}) }));
 }
 export function suggestedInterface(patch: PatchListItem): AudioInterface {
   const groups = (["input", "output"] as const).flatMap((direction) => {
@@ -99,7 +108,7 @@ export function audioGraphDiagnostics(bindings: SequencerInstrumentBinding[], pa
     if (!exists(processor) || !exists(owner) || processor === owner) {
       result.push({
         code: "invalid_insert_owner", severity: "error",
-        instanceId: byId.get(processor) ? processor : byId.get(owner) ? owner : undefined,
+        instanceId: processor, instanceIds: [processor, owner],
         message: `${byId.get(processor)?.name ?? processor} → ${byId.get(owner)?.name ?? owner}`
       });
     }
@@ -112,7 +121,7 @@ export function audioGraphDiagnostics(bindings: SequencerInstrumentBinding[], pa
   for (const route of graph.routes) {
     const source = byId.get(route.sourceId), target = byId.get(route.targetId);
     if (!source || !outputPorts(source).includes(route.sourcePort) || (route.targetId === "$output" ? !["left","right"].includes(route.targetPort) : !target || !(route.targetStage === "strip" ? outputPorts(target) : target.audio_inlet_names).includes(route.targetPort))) {
-      result.push({code:"broken_route",severity:"error",instanceId:route.sourceId,routeId:route.id,message:`${route.sourcePort} → ${route.targetPort}`});
+      result.push({code:"broken_route",severity:"error",instanceId:route.sourceId,instanceIds:[route.sourceId,route.targetId],routeId:route.id,message:`${route.sourcePort} → ${route.targetPort}`});
     }
   }
   result.push(...previewAudioFeedback(bindings, patches, graph));

@@ -1,4 +1,4 @@
-"""Project version-23–26 clip definitions into the existing musical wire serializers.
+"""Project authored clip definitions into the runtime's musical wire serializers.
 
 The authored document is never rewritten into numeric slots. This module has no
 backend dependency so the installed CLI uses the same compact schedule protocol.
@@ -6,22 +6,59 @@ backend dependency so the installed CLI uses the same compact schedule protocol.
 from copy import deepcopy
 from fractions import Fraction
 
+from .clip_transposition import occurrence_loop_path
+
 KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
+
+
+def _continuous_source(left, right, duration):
+    offset = left["offset"] + left["length"]
+    if offset == right["offset"] and left.get("repeat_index_base") == right.get("repeat_index_base"):
+        return True
+    if "loop_start" in left:
+        return False
+    if left["mode"] == "once":
+        return offset >= duration and right["offset"] >= duration
+    return (offset % duration == right["offset"] % duration
+            and left.get("repeat_index_base", 0) + offset // duration
+            == right.get("repeat_index_base", 0) + right["offset"] // duration)
+
+
+def instrument_lane_channel(lane, version, instruments):
+    if "instrumentId" not in lane:
+        return None
+    owner = lane["instrumentId"]
+    if (version < 7 or lane["source"] not in ("sequencer", "score", "drummer")
+            or not isinstance(owner, str) or not 1 <= len(owner) <= 128):
+        raise ValueError("Invalid instrument lane binding.")
+    return next((b["midiChannel"] for b in instruments if b.get("id") == owner), 0)
+
+
+def has_lane_history(config):
+    history = config.get("sequencer", {}).get("clipHistory")
+    entries = history.get("entries") if isinstance(history, dict) else None
+    return isinstance(entries, list) and any(isinstance(entry, dict) and "deviceChange" in entry for entry in entries)
 
 
 def project_clips(config):
     result = deepcopy(config)
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
-    if config.get("version") not in (23, 24, 25, 26) or model.get("version") not in (1, 2, 3, 4):
+    if config.get("version") not in (23, 24, 25, 26, 27, 28, 29, 30, 31) or model.get("version") not in (1, 2, 3, 4, 5, 6, 7):
         raise ValueError("Unsupported clip arrangement version.")
-    if model["version"] == 4 and config["version"] != 26:
+    if model["version"] == 7 and config["version"] != 31:
+        raise ValueError("Instrument lanes require performance v31.")
+    if model["version"] == 6 and config["version"] < 30:
+        raise ValueError("Occurrence playback modes require performance v30.")
+    if model["version"] == 5 and config["version"] not in (28, 29, 30, 31):
+        raise ValueError("Clip joins and cuts require performance v28.")
+    if model["version"] == 4 and config["version"] not in (26, 27, 28, 29, 30, 31):
         raise ValueError("Content repetition indices require performance v26.")
-    if model["version"] >= 2 and config["version"] not in (24, 25, 26):
+    if model["version"] >= 2 and config["version"] not in (24, 25, 26, 27, 28, 29, 30, 31):
         raise ValueError("Clip model v2 requires performance v24.")
     if sum(not t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])) > 16:
         raise ValueError("At most 16 generic controller sequencers are allowed.")
-    if model["version"] >= 3 and config["version"] not in (25, 26):
+    if model["version"] >= 3 and config["version"] not in (25, 26, 27, 28, 29, 30, 31):
         raise ValueError("Clip transposition requires performance v25.")
     from .clip_transposition import validate_transpositions
     identities = set()
@@ -35,20 +72,33 @@ def project_clips(config):
             identity(definition["id"])
             for item in definition.get("children", []):
                 identity(item["id"])
+                if "mode" in item and (model["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
+                    raise ValueError("Invalid occurrence playback mode.")
         for clip in lane["clips"]:
             identity(clip["id"])
+            for key in ("windowGroupId", "continuityId"):
+                if key in clip and (model["version"] < 5 or not isinstance(clip[key], str) or not 1 <= len(clip[key]) <= 128):
+                    raise ValueError("Invalid clip window link.")
             for item in clip["children"]:
                 identity(item["id"])
+                if "mode" in item and (model["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
+                    raise ValueError("Invalid occurrence playback mode.")
     validate_transpositions(model, identity)
     schedules = {}
+    silent = set()
     if len(model["lanes"]) > 72 or type(model["end"]) is not int or not 0 < model["end"] <= 20160000000:
         raise ValueError("Invalid clip arrangement extent or lane count.")
     for lane in model["lanes"]:
         tracks = sequencer[KEYS[lane["source"]]]
         track = next(t for t in tracks if t["id"] == lane["id"])
+        channel = instrument_lane_channel(lane, model["version"], result.get("instruments", []))
+        if channel == 0:
+            silent.add(track["id"])
+        elif channel is not None:
+            track["midiChannel"] = channel
         target = track.get("automationTarget")
         if target:
-            if model["version"] < 2 or config["version"] not in (24, 25, 26) or lane["source"] != "controller":
+            if model["version"] < 2 or config["version"] not in (24, 25, 26, 27, 28, 29, 30, 31) or lane["source"] != "controller":
                 raise ValueError("Instrument automation requires clip model v2 and performance v24.")
             nodes = target.get("controllerNodeIds")
             if (not isinstance(target.get("instrumentId"), str) or not 1 <= len(target["instrumentId"]) <= 128
@@ -94,6 +144,7 @@ def project_clips(config):
                 plan_indexes[key] = len(plans)
                 plans.append(deepcopy(plan))
             return plan_indexes[key]
+        loop_lengths = {}
         def leaves(items, rank=3, path=(), refs=(), placements=None, repeat_index=None):
             if not 1 <= len(items) <= 256:
                 raise ValueError("Invalid clip child count.")
@@ -106,14 +157,19 @@ def project_clips(config):
                     spans.append({"pad": None, "length": item["restTicks"], **({"transpose_refs": []} if model["version"] >= 3 else {})})
                 else:
                     definition = definitions[item["definitionId"]]
+                    first_span = len(spans)
                     item_path = (*path, item["id"])
                     contributions = list(refs)
                     if definition.get("transposeProfileId"):
                         contributions.append(intern(profiles[definition["transposeProfileId"]], index))
                     if "transpose" in item:
                         contributions.append(intern(item["transpose"], index))
-                    if placements and item_path in placements:
-                        contributions.append(intern(placements[item_path], index))
+                    if item_path in placements:
+                        record = placements[item_path]
+                        contributions.append(intern(record["plan"], index))
+                        if "loopPlan" in record:
+                            active = loop_path and item_path[:len(loop_path)] == loop_path
+                            contributions.append(intern(record["loopPlan"], None if active else 0))
                     child_rank = {"pattern": 0, "group": 1, "supergroup": 2}[definition["kind"]]
                     if child_rank >= rank:
                         raise ValueError("Invalid clip nesting.")
@@ -130,33 +186,73 @@ def project_clips(config):
                         spans.append({"pad": slots[definition["id"]], "length": int(duration), **({"transpose_refs": contributions} if model["version"] >= 3 else {})})
                     else:
                         spans.extend(leaves(definition["children"], child_rank, item_path, contributions, placements, index))
+                    if item.get("mode") == "loop" and definition["id"] not in loop_lengths:
+                        loop_lengths[definition["id"]] = sum(span["length"] for span in spans[first_span:])
                 if len(spans) > 65536:
                     raise ValueError("Clip expansion limit exceeded.")
             if any(type(s["length"]) is not int or not 0 < s["length"] <= 20160000000 for s in spans):
                 raise ValueError("Invalid clip duration.")
             return spans
         clips = []
+        previous_source = None
         for clip in sorted(lane["clips"], key=lambda c: c["start"]):
-            clips.append({**{k: clip[k] for k in ("id", "start", "length", "offset", "mode")}, "content": leaves(clip["children"], placements={tuple(p["path"]):p["plan"] for p in clip.get("transposePlacements", [])}), **({"repeat_index_base": clip.get("repeatIndexBase", 0)} if model["version"] >= 3 else {})})
+            records = {tuple(p["path"]): p for p in clip.get("transposePlacements", [])}
+            loop = occurrence_loop_path(clip, definitions)
+            loop_path = tuple(loop[0]) if loop and any("loopPlan" in p for p in records.values()) else ()
+            clips.append({**{k: clip[k] for k in ("id", "start", "length", "offset", "mode")}, "content": leaves(clip["children"], placements=records, repeat_index=clip.get("repeatIndexBase", 0) if loop_path else None), **({"repeat_index_base": clip.get("repeatIndexBase", 0)} if model["version"] >= 3 else {})})
             duration = sum(s["length"] for s in clips[-1]["content"])
             if clip.get("repeatIndexBase", 0) + ((clip["offset"] + clip["length"] - 1) // duration if clip["mode"] == "loop" else 0) > 40320000000:
                 raise ValueError("Logical repetition extent exceeded.")
-        schedules[lane["id"]] = {"version": 2 if model["version"] >= 3 else 1, **({"transpose_plans": plans} if model["version"] >= 3 else {}), "end": model["end"], "cycle_ticks": lane["cycleTicks"], "clips": clips}
+            if loop_path:
+                clips[-1]["loop_transpose_by_iteration"] = True
+            if loop:
+                clips[-1].update(mode="loop", loop_start=duration - loop_lengths[loop[1]])
+            source = clip.get("continuityId")
+            if source and source == previous_source and len(clips) > 1:
+                left, right = clips[-2:]
+                if (left["start"] + left["length"] == right["start"]
+                        and left["mode"] == right["mode"] and left.get("loop_transpose_by_iteration") == right.get("loop_transpose_by_iteration") and left.get("loop_start") == right.get("loop_start") and left["content"] == right["content"]
+                        and _continuous_source(left, right, duration)):
+                    left["length"] += right["length"]
+                    clips.pop()
+            previous_source = source
+        schedules[lane["id"]] = {"version": 3 if any("loop_start" in c for c in clips) or any("loopPlan" in p for c in lane["clips"] for p in c.get("transposePlacements", [])) else 2 if model["version"] >= 3 else 1, **({"transpose_plans": plans} if model["version"] >= 3 else {}), "end": model["end"], "cycle_ticks": lane["cycleTicks"], "clips": clips}
         # A newly created empty lane still owns a silent source clock. Its empty
         # schedule prevents the fallback shadow pad from emitting notes.
         projected_pads = [deepcopy(d["payload"]) for d in patterns] or deepcopy(track.get("pads", [])[:1])
         track.update(pads=projected_pads, activePad=0, queuedPad=None, queuedEnabled=None,
                      padLoopEnabled=True, padLoopRepeat=False, padLoopPattern={"rootSequence": [], "groups": [], "superGroups": []})
+    if silent:
+        for key in ("tracks", "scoreTracks", "drummerTracks"):
+            sequencer[key] = [t for t in sequencer.get(key, []) if t["id"] not in silent]
+        for track in sequencer["tracks"]:
+            if track.get("syncToTrackId") in silent:
+                track["syncToTrackId"] = None
     return result, schedules, model["end"]
 
 
-def attach_schedules(wire, schedules, end):
+def attach_schedules(wire, schedules, end, config=None):
+    config = config or {}
+    lanes = config.get("sequencer", {}).get("clipArrangement", {}).get("lanes", [])
+    explicit = {lane["id"]: lane["instrumentId"] for lane in lanes
+                if lane.get("instrumentId")}
+    # Older single-lane songs identify their rack instrument by an unambiguous direct channel.
+    channels = {}
+    for binding in config.get("instruments", []):
+        channel = binding.get("midiChannel")
+        channels[channel] = binding.get("id") if channel not in channels else None
+    for arp in wire["arpeggiators"]:
+        channels.pop(arp["input_channel"], None)
     for key in ("tracks", "score_tracks", "controller_tracks", "arpeggiators"):
         for track in wire[key]:
             identity = track.get("track_id", track.get("arpeggiator_id"))
             if identity.startswith("drumrow:"):
                 identity = next((key for key in sorted(schedules, key=len, reverse=True) if identity.startswith("drumrow:" + key + ":")), identity)
             if identity in schedules:
+                if key in ("tracks", "score_tracks"):
+                    owner = explicit.get(identity) or channels.get(track["midi_channel"])
+                    if owner:
+                        track["instrument_id"] = owner
                 track["clip_schedule"] = schedules[identity]
                 if key != "arpeggiators":
                     track.update(pad_loop_enabled=True, pad_loop_sequence=[], queued_pad=None)

@@ -1,0 +1,193 @@
+{
+  "version": 28,
+  "instruments": [],
+  "sequencer": {
+    "scoreTracks": [
+      {
+        "id": "bass",
+        "name": "Bass",
+        "midiChannel": 1,
+        "timing": {
+          "tempoBPM": 120,
+          "meterNumerator": 4,
+          "meterDenominator": 4,
+          "stepsPerBeat": 4,
+          "beatRateNumerator": 1,
+          "beatRateDenominator": 1
+        },
+        "activePad": 0,
+        "launchQuantization": "bar",
+        "enabled": true,
+        "padLoopEnabled": true,
+        "padLoopRepeat": false,
+        "pads": [
+          {
+            "lengthBeats": 1,
+            "scaleRoot": "C",
+            "scaleType": "major",
+            "mode": "ionian",
+            "notes": [
+              {
+                "id": "c",
+                "pitch": 60,
+                "velocity": 96,
+                "startTicks": 0,
+                "durationTicks": 10080
+              },
+              {
+                "id": "e",
+                "pitch": 64,
+                "velocity": 88,
+                "startTicks": 10080,
+                "durationTicks": 10080
+              }
+            ]
+          }
+        ],
+        "lengthBeats": 1,
+        "queuedPad": null
+      }
+    ],
+    "clipArrangement": {
+      "version": 5,
+      "revision": 1,
+      "lanes": [
+        {
+          "id": "bass",
+          "source": "score",
+          "cycleTicks": null,
+          "definitions": [
+            {
+              "id": "original",
+              "kind": "pattern",
+              "name": "Bassline",
+              "revision": 0,
+              "source": "score",
+              "payload": {
+                "lengthBeats": 4,
+                "scaleRoot": "C",
+                "scaleType": "major",
+                "mode": "ionian",
+                "notes": [
+                  {
+                    "id": "original-note",
+                    "pitch": 48,
+                    "startTicks": 0,
+                    "durationTicks": 20160,
+                    "velocity": 96
+                  }
+                ]
+              }
+            },
+            {
+              "id": "variation",
+              "kind": "pattern",
+              "name": "Bassline variation",
+              "revision": 0,
+              "source": "score",
+              "payload": {
+                "lengthBeats": 4,
+                "scaleRoot": "C",
+                "scaleType": "major",
+                "mode": "ionian",
+                "notes": [
+                  {
+                    "id": "variation-note",
+                    "pitch": 55,
+                    "startTicks": 0,
+                    "durationTicks": 20160,
+                    "velocity": 96
+                  }
+                ]
+              }
+            },
+            {
+              "id": "group",
+              "kind": "group",
+              "name": "Group 8357",
+              "revision": 0,
+              "children": [
+                {
+                  "id": "bass-use",
+                  "definitionId": "original"
+                },
+                {
+                  "id": "rest",
+                  "restTicks": 80640
+                }
+              ]
+            },
+            {
+              "id": "super",
+              "kind": "supergroup",
+              "name": "Supergroup 8150",
+              "revision": 0,
+              "children": [
+                {
+                  "id": "a",
+                  "definitionId": "group"
+                },
+                {
+                  "id": "b",
+                  "definitionId": "group"
+                }
+              ]
+            }
+          ],
+          "clips": [
+            {
+              "id": "earlier",
+              "name": "Verse",
+              "start": 0,
+              "length": 967680,
+              "mode": "loop",
+              "offset": 0,
+              "children": [
+                {
+                  "id": "super-use",
+                  "definitionId": "super"
+                }
+              ],
+              "windowGroupId": "joined"
+            },
+            {
+              "id": "ending",
+              "name": "Verse",
+              "start": 967680,
+              "length": 322560,
+              "mode": "once",
+              "offset": 0,
+              "children": [
+                {
+                  "id": "group-use",
+                  "definitionId": "group"
+                },
+                {
+                  "id": "variation-use",
+                  "definitionId": "variation"
+                }
+              ],
+              "repeatIndexBase": 3,
+              "windowGroupId": "joined"
+            },
+            {
+              "id": "chorus",
+              "name": "The original chorus",
+              "start": 1290240,
+              "length": 322560,
+              "mode": "loop",
+              "offset": 0,
+              "children": [
+                {
+                  "id": "chorus-use",
+                  "definitionId": "original"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "end": 1612800
+    }
+  }
+}

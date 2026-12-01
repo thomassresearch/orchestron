@@ -10,7 +10,9 @@ from backend.app.engine.realtime_renderer import RealtimeRenderer
 from backend.app.engine.renderer_factory import create_realtime_renderer
 from backend.app.engine.live_midi_activity import LiveMidiActivity
 from backend.app.engine.engine_stats import EngineStatsSampler
+from backend.app.models.patch import EngineConfig
 from backend.app.models.audio import AudioGraph, MixerState
+from backend.app.models.sample_player import SampleAssets
 from backend.app.models.session import CompileArtifact, SessionInstrumentAssignment, SessionState
 
 
@@ -18,6 +20,9 @@ from backend.app.models.session import CompileArtifact, SessionInstrumentAssignm
 class RuntimeSession:
     session_id: str
     instruments: list[SessionInstrumentAssignment]
+    engine_config: EngineConfig = field(default_factory=EngineConfig)
+    sample_assets: SampleAssets = field(default_factory=dict)
+    sample_previews: dict[str, str] = field(default_factory=dict)
     state: SessionState = SessionState.IDLE
     midi_input: str | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -40,10 +45,12 @@ class RuntimeSession:
     configuration_lock: Any = field(default_factory=threading.Lock)
     lifecycle_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     closing: bool = False
+    cleanup_task: asyncio.Task[None] | None = None
     stopping: bool = False
     stop_requests: int = 0
     lifecycle_generation: int = 0
     failure_pending: bool = False
+    host_midi_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     live_midi_activity: LiveMidiActivity = field(default_factory=LiveMidiActivity)
 
     @property

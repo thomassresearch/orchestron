@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 
+from backend.app.services.gen_asset_references import persist_asset_references
+
 from backend.app.models.performance import (
     PerformanceCreateRequest,
     PerformanceDocument,
@@ -30,10 +32,12 @@ class PerformanceService:
         repository: PerformanceRepository,
         *,
         patch_repository=None,
+        gen_asset_service=None,
         max_config_bytes: int = DEFAULT_PERFORMANCE_CONFIG_MAX_BYTES,
         max_string_bytes: int = DEFAULT_PERSISTED_JSON_STRING_MAX_BYTES,
     ):
         self._repository = repository
+        self._gen_asset_service = gen_asset_service
         self._patch_lookup = repository_lookup(patch_repository)
         self._max_config_bytes = max_config_bytes
         self._max_string_bytes = max_string_bytes
@@ -44,12 +48,15 @@ class PerformanceService:
         document = PerformanceDocument(
             id=str(uuid4()),
             name=request.name,
+            folder=request.folder,
             description=request.description,
             config=self.normalize_config(request.config),
             created_at=now,
             updated_at=now,
         )
-        self._repository.create(document)
+        with persist_asset_references(self._gen_asset_service, document.config):
+            self.verify_samples(document.config)
+            self._repository.create(document)
         return PerformanceResponse.model_validate(document.model_dump())
 
     def get_performance(self, performance_id: str) -> PerformanceResponse:
@@ -59,8 +66,8 @@ class PerformanceService:
         document = document.model_copy(update={"config": self.normalize_config(document.config)})
         return PerformanceResponse.model_validate(document.model_dump())
 
-    def list_performances(self) -> list[PerformanceListItem]:
-        return self._repository.list_items()
+    def list_performances(self, folder: str | None = None) -> list[PerformanceListItem]:
+        return self._repository.list_items(folder)
 
     def update_performance(self, performance_id: str, request: PerformanceUpdateRequest) -> PerformanceResponse:
         existing = self._repository.get(performance_id)
@@ -69,6 +76,7 @@ class PerformanceService:
 
         updated = PerformanceDocument(
             id=existing.id,
+            folder=request.folder if request.folder is not None else existing.folder,
             name=request.name if request.name is not None else existing.name,
             description=request.description if request.description is not None else existing.description,
             config=self.normalize_config(request.config if request.config is not None else existing.config),
@@ -77,11 +85,13 @@ class PerformanceService:
         )
 
         self._validate_config(updated.config)
-        if request.expected_updated_at is not None:
-            if not self._repository.update_if_current(performance_id, updated, request.expected_updated_at):
-                raise HTTPException(status_code=409, detail="Performance changed since it was opened. Reload before committing.")
-            return PerformanceResponse.model_validate(updated.model_dump())
-        persisted = self._repository.update(performance_id, updated)
+        with persist_asset_references(self._gen_asset_service, updated.config):
+            self.verify_samples(updated.config)
+            if request.expected_updated_at is not None:
+                if not self._repository.update_if_current(performance_id, updated, request.expected_updated_at, folder=request.folder):
+                    raise HTTPException(status_code=409, detail="Performance changed since it was opened. Reload before committing.")
+                return PerformanceResponse.model_validate(updated.model_dump())
+            persisted = self._repository.update(performance_id, updated, folder=request.folder)
         if not persisted:
             raise HTTPException(status_code=404, detail=f"Performance '{performance_id}' not found")
 
@@ -104,6 +114,18 @@ class PerformanceService:
             raise HTTPException(status_code=422, detail=str(err)) from err
         except ValueError as err:
             raise HTTPException(status_code=422, detail="config must be serializable as JSON.") from err
+
+    def verify_samples(self, config: dict) -> None:
+        from backend.app.services.gen_asset_references import sample_manifest_from_payload
+        from backend.app.services.sample_asset_service import verify_sample_assets
+
+        assets = sample_manifest_from_payload(config)
+        if not assets:
+            return
+        try:
+            verify_sample_assets(assets, self._gen_asset_service)
+        except ValueError as err:
+            raise HTTPException(status_code=422, detail=str(err)) from err
 
     def normalize_config(self, config: dict) -> dict:
         self._validate_config(config)

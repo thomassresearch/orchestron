@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from uuid import uuid4
+
 from fastapi import HTTPException
 
 from backend.app.engine.midi_scheduler import ClockDomainMapping
@@ -23,7 +25,7 @@ def session_midi_request_from_bytes(message: list[int]) -> SessionMidiEventReque
         return SessionMidiEventRequest(type="note_on", channel=channel, note=data1, velocity=data2)
     if status == 0x80:
         return SessionMidiEventRequest(type="note_off", channel=channel, note=data1)
-    if status == 0xB0 and data1 in {120, 123}:
+    if status == 0xB0 and data1 == 123:
         return SessionMidiEventRequest(type="all_notes_off", channel=channel)
     if status == 0xB0:
         return SessionMidiEventRequest(type="control_change", channel=channel, controller=data1, value=data2)
@@ -36,6 +38,8 @@ class HostMidiBridgeLease:
     host_id: str
     host_name: str | None = None
     protocol_version: int = 1
+    source: str = field(default_factory=lambda: f"host_bridge:{uuid4().hex}")
+    device_ids: set[str] = field(default_factory=set)
     timing_mapping: ClockDomainMapping = field(default_factory=ClockDomainMapping)
 
 
@@ -49,6 +53,7 @@ class HostMidiBridgeRegistry:
         replacement_host_ids: set[str] = set()
         existing = self._leases.get(connection_id)
         if existing is not None:
+            existing.device_ids.clear()
             replacement_host_ids.add(existing.host_id)
 
         duplicate_connection_ids = [
@@ -59,6 +64,7 @@ class HostMidiBridgeRegistry:
         for bridge_connection_id in duplicate_connection_ids:
             removed = self._leases.pop(bridge_connection_id, None)
             if removed is not None:
+                removed.device_ids.clear()
                 replacement_host_ids.add(removed.host_id)
 
         self._leases[connection_id] = HostMidiBridgeLease(
@@ -76,4 +82,7 @@ class HostMidiBridgeRegistry:
         return lease
 
     def release(self, connection_id: str) -> HostMidiBridgeLease | None:
-        return self._leases.pop(connection_id, None)
+        lease = self._leases.pop(connection_id, None)
+        if lease:
+            lease.device_ids.clear()
+        return lease

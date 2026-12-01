@@ -1,6 +1,6 @@
 import { withLaneOutput } from "../lib/laneOutput";
-import type { InstrumentType } from "../types";
-import type { SessionInstrumentAssignment } from "../types";
+import type { EngineConfig, InstrumentType, SessionRendererRequest } from "../types";
+import type { SampleAsset, SampleAssets, SessionInstrumentAssignment } from "../types";
 import type { AudioDiagnostic, AudioGraph, MixerState, MixerResponse } from "../types";
 import type {
   AppStateResponse,
@@ -13,6 +13,7 @@ import type {
   PatchListItem,
   Performance,
   PerformanceListItem,
+  PerformanceVersion,
   PersistedAppState,
   RuntimeConfigResponse,
   SequencerConfigSnapshot,
@@ -32,6 +33,14 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "/api";
 
+type SessionSetup = Partial<SessionRendererRequest> & {
+  instruments: SessionInstrumentAssignment[];
+  engine_config: EngineConfig;
+  audio_graph?: AudioGraph;
+  mixer?: MixerState;
+  sample_assets?: SampleAssets;
+};
+
 export class ApiError extends Error {
   status: number;
   statusText: string;
@@ -43,6 +52,7 @@ export class ApiError extends Error {
     let audioDiagnostics: AudioDiagnostic[] = [];
     try {
       const detail = JSON.parse(body)?.detail;
+      if (typeof detail === "string") message = detail;
       if (Array.isArray(detail?.diagnostics) && detail.diagnostics.every((item: unknown) => typeof item === "string")) {
         message = detail.diagnostics.join("\n");
       }
@@ -110,13 +120,23 @@ async function requestBlob(path: string, init?: RequestInit): Promise<{ blob: Bl
   return { blob: await response.blob(), headers: response.headers };
 }
 
+export type Dx7Voice = { name: string; algorithm: number; voice: string };
+
 export const api = {
+  dx7Voices: (file: File) => request<Dx7Voice[]>("/opcodes/fm_dx7/voices", {
+    method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
+  }),
   repairPerformanceMaster: (config: SequencerConfigSnapshot) => request<SequencerConfigSnapshot>("/performances/repair-master", { method: "POST", body: JSON.stringify({ config }) }),
   listOpcodes: () => request<OpcodeSpec[]>("/opcodes"),
   exportPatchBundle: (payload: Record<string, unknown>) =>
     requestBlob("/bundles/export/patch", { method: "POST", body: JSON.stringify(payload) }),
   exportPerformanceBundle: (payload: Record<string, unknown>) =>
     requestBlob("/bundles/export/performance", { method: "POST", body: JSON.stringify(payload) }),
+  exportProject: (id: string) => requestBlob(`/bundles/export/project/${encodeURIComponent(id)}`),
+  importProject: (file: File, folder: string) =>
+    request<{ id: string; name: string; folder: string }>(`/bundles/import/project?folder=${encodeURIComponent(folder)}`, {
+      method: "POST", headers: { "Content-Type": "application/zip" }, body: file
+    }),
   exportPerformanceCsdBundle: (payload: Record<string, unknown>) =>
     requestBlob("/bundles/export/performance-csd", { method: "POST", body: JSON.stringify(payload) }),
   commitImportBundle: async (file: File, plan: import("../lib/bundleImportExport").BundleImportPlan): Promise<{ patches: Patch[]; performance: Performance | null }> => {
@@ -169,9 +189,29 @@ export const api = {
       body: JSON.stringify({ state })
     }, true),
   listPatches: () => request<PatchListItem[]>("/patches"),
+  listProjectFolders: () => request<string[]>("/performances/folders"),
+  createProjectFolder: (folder: string) => request<string[]>("/performances/folders", {
+    method: "POST", body: JSON.stringify({ folder })
+  }),
   listPerformances: () => request<PerformanceListItem[]>("/performances"),
   getPatch: (patchId: string) => request<Patch>(`/patches/${patchId}`),
   getPerformance: (performanceId: string) => request<Performance>(`/performances/${performanceId}`),
+  listVersions: (id: string) => request<PerformanceVersion[]>(`/performances/${id}/versions`),
+  deleteVersion: (projectId: string, versionId: string, mode: "reroot" | "subtree", descendants: string[]) =>
+    request<{ removed: string[]; parent: string | null }>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}?mode=${mode}`, {
+      method: "DELETE", body: JSON.stringify(descendants)
+    }),
+  renameVersion: (projectId: string, versionId: string, label: string) =>
+    request<PerformanceVersion>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}`, {
+      method: "PATCH", body: JSON.stringify({ label })
+    }),
+  saveVersion: (payload: { folder?: string; performance_id: string | null; parent_id: string | null; label: string;
+    name: string; description: string; config: SequencerConfigSnapshot }) =>
+    request<PerformanceVersion>("/performances/versions", { method: "POST", body: JSON.stringify(payload) }),
+  versionClips: (projectId: string, versionId: string) =>
+    request<Pick<SequencerConfigSnapshot, "version" | "sequencer">>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/clips`),
+  loadVersion: (projectId: string, versionId: string) =>
+    request<Performance>(`/performances/${projectId}/versions/${versionId}/load`, { method: "POST" }),
   createPatch: (payload: {
     name: string;
     description: string;
@@ -182,7 +222,7 @@ export const api = {
     graph: PatchGraph;
   }) => request<Patch>("/patches", { method: "POST", body: JSON.stringify(payload) }),
   deletePatch: (patchId: string) => request<void>(`/patches/${patchId}`, { method: "DELETE" }),
-  createPerformance: (payload: { name: string; description: string; config: SequencerConfigSnapshot }) =>
+  createPerformance: (payload: { folder?: string; name: string; description: string; config: SequencerConfigSnapshot }) =>
     request<Performance>("/performances", { method: "POST", body: JSON.stringify(payload) }),
   deletePerformance: (performanceId: string) => request<void>(`/performances/${performanceId}`, { method: "DELETE" }),
   updatePatch: (
@@ -199,30 +239,27 @@ export const api = {
   ) => request<Patch>(`/patches/${patchId}`, { method: "PUT", body: JSON.stringify(payload) }),
   updatePerformance: (
     performanceId: string,
-    payload: { name?: string; description?: string; config?: SequencerConfigSnapshot }
+    payload: { folder?: string; name?: string; description?: string; config?: SequencerConfigSnapshot }
   ) => request<Performance>(`/performances/${performanceId}`, { method: "PUT", body: JSON.stringify(payload) }),
-  createSession: (
-    instruments: Array<{
-      id?: string;
-      patch_id: string;
-      midi_channel: number;
-      performance_controller_values?: Record<string, number>;
-      effect_source_ids?: string[];
-      effect_routes?: Array<{ source_id: string; channel: string }>;
-    }>, audio_graph?: AudioGraph, mixer?: MixerState, renderer?: import("../types").SessionRendererRequest
-  ) =>
-    request<SessionCreateResponse>("/sessions", {
-      method: "POST",
-      body: JSON.stringify({ instruments, audio_graph, mixer, ...renderer })
-    }),
-  createPreview: (payload: { patches: Patch[]; session: { instruments: SessionInstrumentAssignment[]; audio_graph: AudioGraph; mixer: MixerState } }) => request<SessionCreateResponse>("/sessions/preview", { method: "POST", body: JSON.stringify(payload) }),
+  uploadSample: (file: File, signal: AbortSignal) => request<{asset_id: string; asset: SampleAsset}>("/assets/samples", {
+    method: "POST", headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+    body: file, signal
+  }),
+  previewSample: (id: string, assignment: string, payload: {action: "start" | "stop"; gesture: string; note: number}) =>
+    request<void>(`/sessions/${id}/instruments/${encodeURIComponent(assignment)}/sample-preview`, { method: "POST", body: JSON.stringify(payload) }),
+  createSession: (setup: SessionSetup) =>
+    request<SessionCreateResponse>("/sessions", { method: "POST", body: JSON.stringify(setup) }),
+  createPreview: (payload: { patches: Patch[]; session: SessionSetup }) => request<SessionCreateResponse>("/sessions/preview", { method: "POST", body: JSON.stringify(payload) }),
+  updateFm6Preview: (sessionId: string, nodeId: string, values: Record<string, number>) =>
+    request<void>(`/sessions/${encodeURIComponent(sessionId)}/instruments/preview/fm6-preview`,
+      { method: "PATCH", body: JSON.stringify({ node_id: nodeId, values }) }),
   getPerformanceControllers: (id: string) => request<Record<string, import("../types").PerformanceControllerSnapshot>>(`/sessions/${id}/performance-controllers`),
   patchPerformanceControllers: (id: string, assignment: string, delta: import("../types").PerformanceControllerDelta) => request<import("../types").PerformanceControllerSnapshot>(`/sessions/${id}/instruments/${encodeURIComponent(assignment)}/performance-controllers`, { method: "PATCH", body: JSON.stringify(delta) }),
   updatePerformanceControllers: (id: string, assignmentId: string, values: Record<string, number>) =>
     request<{ values: Record<string, number> }>(`/sessions/${encodeURIComponent(id)}/instruments/${encodeURIComponent(assignmentId)}/performance-controllers`, { method: "PUT", body: JSON.stringify({ values }) }),
   getMixer: (id: string) => request<MixerResponse>(`/sessions/${id}/mixer`),
   updateMixer: (id: string, mixer: MixerState, revision?: number) => request<MixerResponse>(`/sessions/${id}/mixer`, { method: "PUT", body: JSON.stringify({ ...mixer, revision }) }),
-  validateAudio: (instruments: SessionInstrumentAssignment[], audio_graph: AudioGraph, mixer: MixerState) => request<{ diagnostics: import("../types").AudioDiagnostic[] }>("/sessions/validate-instruments", { method: "POST", body: JSON.stringify({ instruments, audio_graph, mixer }) }),
+  validateAudio: (instruments: SessionInstrumentAssignment[], audio_graph: AudioGraph, mixer: MixerState, sample_assets?: SampleAssets) => request<{ diagnostics: import("../types").AudioDiagnostic[] }>("/sessions/validate-instruments", { method: "POST", body: JSON.stringify({ instruments, audio_graph, mixer, sample_assets }) }),
   getSession: (sessionId: string) => request<SessionInfo>(`/sessions/${sessionId}`),
   getEngineStats: (sessionId: string, signal?: AbortSignal) =>
     request<import("../types").EngineStats>(`/sessions/${sessionId}/engine-stats`, { signal }),

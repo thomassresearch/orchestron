@@ -110,7 +110,7 @@ def build_layout(compilation, plan, epoch, *, limit, command_bytes=COMMAND_BYTES
             "epoch": epoch, "plan_hash": plan.plan_hash, "artifact_hash": compilation.artifact_hash,
             "engine": asdict(plan.graph.engine), "sample_bytes": plan.sample_bytes,
             "batch_blocks": batch_blocks,
-            "program": asdict(program), "audio": {b: asdict(audio[b]) for b in owned},
+            "program": program.manifest(), "audio": {b: asdict(audio[b]) for b in owned},
             "predecessors": next(p.predecessors for p in plan.partitions if p.id == program.id),
             "successors": tuple(p.id for p in plan.partitions if program.id in p.predecessors),
             "command": asdict(command), "reply": asdict(reply), "meters": asdict(meters),
@@ -247,4 +247,4 @@ def validate_render(message, identity, *, sequence, sample, frames, revision, bu
 
 
 def expected_done(message):
-    return Done(**message.model_dump(exclude={"type", "midi", "controls", "blocks"}))
+    return Done(**message.model_dump(exclude={"type", "midi", "controls", "samples", "blocks"}))

@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from backend.app.engine.render_capacity import MAX_RENDER_LANES
 from backend.app.engine.render_qualification import QualificationEvidence
 from backend.app.engine.session_renderer_options import SessionRendererOptions
 from backend.app.models.render_plan import RenderCostProfile, RenderStageCost
@@ -92,7 +93,7 @@ class RenderRelease:
 
     def options(self, browser_settings=None, *, parallel_batch_frames: int | None = None):
         return SessionRendererOptions(
-            policy=RendererPolicy(mode="auto", coordination_frames=(
+            policy=RendererPolicy(mode="auto", max_workers=MAX_RENDER_LANES, coordination_frames=(
                 self.settings.parallel_render_batch_frames if parallel_batch_frames is None else parallel_batch_frames)),
             graph_selection=True,
             blocked_reason=None if self.settings.parallel_playback_enabled else "parallel_disabled",

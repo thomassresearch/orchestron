@@ -12,9 +12,9 @@ See [Sequencer timing](sequencer_timing.md) for triplets, beat grouping and edit
 
 ## Open and close the editor
 
-Double-click a pattern in the arranger to open its editor. **Close editor** returns to the timeline and retains its draft. Closing the editor ends **Play edit** auditioning; the song's transport remains independent.
+Double-click a pattern in Arrange to open its editor. Closing the editor ends **Play edit** and keeps the draft. The arranger **Save** commits pending edits across tracks together. **Cancel** discards the pending batch.
 
-![Melodic pattern editor with occurrence breadcrumb, draft controls and step grid](../../screenshots/melodic-pattern-editor.png)
+![A saved C–D–G pattern below the Arrange timeline, with the lane, editing scope and Play edit visible](../../screenshots/first-performance-pattern.png)
 
 ## Global Sequencer Clock
 
@@ -27,7 +27,7 @@ The backend runs the step timing (native runtime clock), which reduces browser t
 
 ## Adding / Removing Melodic Sequencers
 
-Choose **Add track → Melodic** in the arranger, then add a clip and a pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 melodic sequencers.
+Choose **Add track → Melodic** in the arranger, choose the destination instrument in the new lane’s channel menu, then double-click the first clip to edit its pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 melodic sequencers.
 
 ## Per-Sequencer Controls
 
@@ -126,6 +126,23 @@ Step cells visually indicate:
 - In-scale programmed note
 - Out-of-scale programmed note
 - Rest / hold combinations
+
+## Markov Generator
+
+In the pattern editor, open **Settings → Markov Generator**. **Pitch** uses the edited pattern’s scale and mode, its upper root and a rest. **Octave** chooses the register. **Duration** measures the time to the next event in local grid steps. A sustained note becomes one attack followed by HOLD steps.
+
+On a pattern that contains notes, **Keep pitches** uses the exact pitches present when you opened the generator, including octaves and chord tones. **Keep durations** uses the existing note lengths, including HOLD steps. Each switch learns its own transition percentages. If C leads to D twice and to E once, the C row starts at 66.7% for D and 33.3% for E. The count includes the transition from the last event back to the first.
+
+**Start** uses the first event. Notes starting together share an onset, and each can lead to any note at the next onset. A silent gap counts as one Rest in the pitch graph. A state that never occurs uses the overall frequencies of the observed destinations. Your edge edits carry through **Generate** and **Play**. Turn a switch off and on again to relearn that graph from the pattern.
+
+![Dragging the C4 to D4 probability slider in the Markov Generator](../../screenshots/markov-generator.png)
+
+1. Choose a **Phrase length** in each graph. The menu shows fractions that divide the pattern into whole steps. On a 16-step pattern, try eight steps of pitch over four steps of rhythm. Reverse the lengths to repeat the pitch order with different timing.
+2. Choose **Start** or a note, rest or duration to see its outgoing transitions. Click an edge percentage to open its slider. Drag the handle or click the track to set the weight. Use the arrow keys for 0.1% steps, or type an exact percentage. Choose **Apply** to keep the edit. The other edges share the remainder proportionally. Lowering a 100% edge splits the remainder evenly among the other destinations. You can also raise a particular 0% edge directly. **Cancel**, **Escape** or clicking outside the popup discards the edit. Drag the lower-right corner of the generator window to resize it.
+3. Press **Play** to loop the take through the track’s instrument. Change an edge and apply it to hear the same seed with the new probabilities. **Generate** draws another take. The graphs highlight the sounding states. If the phrase cannot fill the grid or return through an allowed transition, the last successful take with the current filters remains available.
+4. **Use pattern** writes the displayed take into the open pattern. **Close** discards it. For an arranger clip, choose the arranger **Save** before **Save Performance**. The generator settings stay in the editing session.
+
+The rhythm repeats its durations and rest positions. Every pitch phrase uses the same ordered pitches and rests, which requires equal event counts in its repeated windows. Changing the track’s playback speed changes how fast the pattern sounds.
 
 ## Early and Late Notes
 

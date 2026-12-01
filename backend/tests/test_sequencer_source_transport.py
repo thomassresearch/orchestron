@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.app.services.sequencer_runtime_constants import TRANSPORT_SUBUNITS_PER_STEP
+from backend.app.services.sequencer_runtime_constants import TRANSPORT_SUBUNITS_PER_BEAT, TRANSPORT_SUBUNITS_PER_STEP
 
 from copy import deepcopy
 
@@ -46,6 +46,70 @@ def track(engine, identity):
     return engine._config.tracks[identity]
 
 
+def new_score_clip():
+    beat = TRANSPORT_SUBUNITS_PER_BEAT
+
+    def schedule(pad):
+        return {"end": 8 * beat, "clips": [{"id": "phrase", "start": 0, "length": 8 * beat,
+            "mode": "loop", "content": [{"pad": pad, "length": beat}]}]}
+
+    return {"track_id": "score", "midi_channel": 4, "enabled": False, "pad_loop_enabled": True,
+            "clip_schedule": schedule(0), "audition_schedule": schedule(1), "pads": [
+                {"pad_index": 0, "length_beats": 1, "notes": []},
+                {"pad_index": 1, "length_beats": 1, "notes": [
+                    {"id": "edit", "pitch": 72, "start_ticks": 0, "duration_ticks": beat // 2}]}]}
+
+
+def test_new_score_clip_returns_from_audition_to_saved_notes_in_running_song():
+    engine, config, midi = runtime()
+    command(engine, track="manual")
+    advance(engine, 3)
+    command(engine, track=None)
+    advance(engine, 2)
+    payload = config.model_dump()
+    score = new_score_clip()
+    payload["score_tracks"] = [score]
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    edit = {"track_ids": ["score"], "gesture_id": "edit"}
+    engine.audition(SessionAuditionRequest(**edit, action="workspace_start", revision=1, sequence=[1], clip_context=True))
+    advance(engine, 8)
+    assert [0x93, 72, 100] in _note_on_messages(midi)
+    score["pads"][0]["notes"] = [{**score["pads"][1]["notes"][0], "pitch": 67}]
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    engine.audition(SessionAuditionRequest(**edit, action="workspace_end", revision=2))
+    assert engine.sources.position() == 10 * TRANSPORT_SUBUNITS_PER_STEP
+    midi.calls.clear()
+    advance(engine, 8)
+    assert {m[1] for m in _note_on_messages(midi) if m[0] == 0x93} == {67}
+
+
+@pytest.mark.parametrize("device", ["lead", "manual"])
+def test_independent_device_play_does_not_launch_a_new_score_clip(device):
+    engine, config, _ = runtime()
+    command(engine, track=device)
+    engine.configure(SessionSequencerConfigRequest.model_validate({**config.model_dump(), "score_tracks": [new_score_clip()]}))
+    assert not track(engine, "score").enabled
+
+
+def test_live_clip_schedule_change_uses_new_pattern_at_current_song_position():
+    engine, config, _ = runtime()
+    payload = config.model_dump()
+    score = new_score_clip()
+    payload["score_tracks"] = [score]
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    command(engine, track="manual")
+    advance(engine, 3)
+    command(engine, track=None)
+    advance(engine, 2)
+    score["clip_schedule"]["clips"][0]["content"][0]["pad"] = 1
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    assert track(engine, "score").active_pad == 1
+    assert track(engine, "score").clip_boundary == engine.sources.origin + TRANSPORT_SUBUNITS_PER_BEAT
+    command(engine, "stop", track="score")
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    assert not track(engine, "score").enabled
+
+
 @pytest.mark.parametrize("preview", [False, True])
 def test_arranger_stop_then_device_play_uses_cursor_and_recovers_from_preview(preview):
     engine, _, midi = runtime()
@@ -63,6 +127,22 @@ def test_arranger_stop_then_device_play_uses_cursor_and_recovers_from_preview(pr
     assert not track(engine, "backing").enabled
     assert engine.sources.position() >= 24 * TRANSPORT_SUBUNITS_PER_STEP
     assert _note_on_messages(midi)
+
+
+def test_arranger_stop_resets_only_song_cursor_and_pause_holds_position():
+    engine, _, _ = runtime()
+    command(engine, track="manual", pad_index=1)
+    command(engine, track=None)
+    advance(engine, 9)
+    assert command(engine, "stop", track=None).arrangement_transport_subunit == 9 * TRANSPORT_SUBUNITS_PER_STEP
+    origin = engine.sources.manual_origins["manual"]
+    target = 3 * TRANSPORT_SUBUNITS_PER_STEP + 1
+    command(engine, "stop", track=None, reset_position_subunit=target)
+    advance(engine, 4)
+    assert engine.status().arrangement_transport_subunit == target
+    assert engine.status().running and not engine.status().arranger_active
+    assert engine.sources.manual_origins["manual"] == origin
+    assert track(engine, "manual").active_pad == 1
 
 
 def test_loop_start_and_join_share_song_position_without_restarting_manual():
@@ -295,14 +375,16 @@ def test_device_play_replaces_preview_and_ignores_its_late_release():
     engine, config, _ = runtime()
     config.tracks[0].enabled = True
     engine.configure(config)
-    engine.audition(_preview_command())
-    command(engine, position_step=24)
+    preview = engine.audition(_preview_command())
+    play = command(engine, position_step=24)
+    assert play.source_transport_revision > preview.source_transport_revision
     engine.audition(_preview_command("preview_end", 2))
     assert track(engine, "lead").enabled
     assert not track(engine, "backing").enabled
     assert not engine.audition_status()
-    command(engine, "stop")
-    command(engine, position_step=24)
+    stop = command(engine, "stop")
+    restart = command(engine, position_step=24)
+    assert play.source_transport_revision < stop.source_transport_revision < restart.source_transport_revision
     assert track(engine, "lead").enabled
 
 
@@ -434,3 +516,28 @@ def test_whole_song_loop_live_toggle_preserves_position_and_manual_phase():
     assert track(engine, "manual").enabled
     assert engine.sources.manual_origins["manual"] == manual_origin
     engine.stop()
+
+
+def test_physical_pad_preview_returns_to_clip_boundary_on_the_shared_clock():
+    engine, config, _ = runtime()
+    payload = config.model_dump()
+    lead = payload["tracks"][0]
+    beat = 20160
+    lead.update(pad_loop_sequence=[], live_preview_pad=1, clip_schedule={
+        "end": 8 * beat, "cycle_ticks": 8 * beat,
+        "clips": [{"id": "lead-clip", "start": 0, "length": 8 * beat, "mode": "loop",
+                   "content": [{"pad": 0, "length": 4 * beat}]}]})
+    engine.configure(SessionSequencerConfigRequest.model_validate(payload))
+    command(engine, track="manual", pad_index=0)
+    advance(engine, 5)
+    command(engine, track=None)
+    origin = engine.sources.origin
+    assert origin != 0
+    engine.audition(SessionAuditionRequest(action="preview_start", track_ids=["lead"], sequence=[1], gesture_id="speaker", revision=1))
+    advance(engine, 36)
+    assert engine.audition_status()["lead"]["preview_active"]
+    engine.audition(SessionAuditionRequest(action="preview_end", track_ids=["lead"], gesture_id="speaker", revision=2))
+    restored = track(engine, "lead")
+    expected = restored.clip_schedule.locate(engine._absolute_subunit - origin)
+    assert restored.active_pad == expected.pad == 0
+    assert restored.clip_boundary == expected.boundary + origin

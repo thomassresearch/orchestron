@@ -1,23 +1,55 @@
 # Audio mixer and routing
 
-**Navigation:** [Up](performance.md) | [Previous](instrument_rack_and_engine_transport.md) | [Next](performance_controllers.md)
+**Navigation:** [Up](performance.md) | [Previous](sample_player.md) | [Next](performance_controllers.md)
 
 <a id="control-api"></a>
 
-The collapsible mixer sits below the instrument rack. Select a strip to edit its outputs and sends. The pinned Master controls audio routed into it. A **Direct Audio Output** badge identifies paths that bypass Master; these still respond to their own strip's fader, balance, mute and solo.
+Open **Perform**, then select **Mix** beneath the project and transport controls. In the row directly below **Mix**, choose **Mixer** for channel strips, **Rack** for instruments or **Routing** for audio connections. In **Mixer**, select a strip to adjust its gain, balance and existing sends. Open **Routing** to connect its outputs. The pinned Master controls audio routed into it. A **Direct Audio Output** badge identifies paths that bypass Master. These strips still respond to their own fader, balance, mute and solo.
 
-Collapsing Mixer suspends its visual contents and meter subscriptions while audio controls and meter collection keep running. Nested sections suspend independently and remember their expansion state when their parent closes. Reopening restores routing selections, editor feedback and strip scroll position, and meters show the latest snapshot. See [Collapsible Panels](performance.md#collapsible-panels) for state lifetime and gesture cleanup.
+Leaving Mixer releases its visible meters. When you return, the channel bank recalls its scroll position and shows current levels. Audio keeps playing while you work in another view.
 
-Use the top-right **?** for integrated help in English, German, French or Spanish, following the selected GUI language. The button remains available while Mixer is collapsed and opens help without changing the mix or expanding the panel.
+The **?** beside **Arrange / Live / Mix** explains how the three Mix pages work together. For help with channel levels, instrument assignments or audio connections, select **Mixer**, **Rack** or **Routing** and use the **?** in that row. Help is available in English, German, French and Spanish.
 
 ![Mixer integrated help](../../screenshots/mixer-integrated-help.png)
 
+<a id="mix-in-the-workspace-preview"></a>
+
+## Mix a performance
+
+Open **Mix → Mixer** to balance the performance. Scroll the instrument and return strips left or right. **Master** stays on the right, and the stereo **Audio Output** meter below the strips shows what reaches the speakers. If Master is muted and that meter still moves, look for a strip marked **Direct Audio Output**. Mute that strip to check its contribution.
+
+![Mix → Mixer with the First Sound strip on the left, Master on the right and the stereo Audio Output meter below](../../screenshots/first-performance-mixer.png)
+
+Leave **Samples** open and start a preview. Use the kit’s **Mute** to silence and restore it, **Solo** to hear it on its own, or the dB field to match its level. These controls and the selected insert’s **Bypass** stay at the top of the strip. Scroll inside the lower part of the strip for pan, sends and routing.
+
+![A running sample preview below its channel, with gain, Mute, Solo and a named insert beside Bypass](../../screenshots/perform-mix-sample-comparison.png)
+
+Select a strip name and open **Instrument controls** to adjust the instrument and its insert effects together. Shift-click another strip name or compact rack entry to add it to the selection. Shift-click it again to remove it. A plain click selects a single instrument. The Inspector and **Samples** follow the most recently selected instance. Its patch number and MIDI channel distinguish two copies of the same sound.
+
+![Compact knobs for Ambient Wavetable Cloud, its Stereo Chorus insert and Ambient Rounded Sub in the expanded dock](../../screenshots/perform-mix-instrument-controls.png)
+
+When **Instrument controls** leaves less room above the editor, the gain faders turn horizontal. The cyan fill runs from silence at the left edge to the knob. Read or enter the exact gain in the dB field beside it.
+
+![Compact mixer strip with the cyan gain fader set to −14.4 dB](../../screenshots/compact-mixer-gain.png)
+
+When the editor fills the pane, its header brings the focused channel, Master and the stereo **Audio Output** meter with it. On a short or narrow screen, use **Mixer channel** to switch between the focused instrument and Master. You can mute Master, adjust its level or compare a Master insert while the same sample or instrument stays open.
+
+To hear an insert change on a sustained sound, open **Keyboard** and hold a note or Autochord. You can start the chord in Live and carry it into Mix. With Space or Enter held on a piano key, drag a live insert knob with the mouse. On a touch screen, hold the key with one finger and turn the knob with another. Selecting an instrument for editing keeps the keyboard on its original MIDI channel.
+
+![A held keyboard chord while adjusting the routed instrument’s filter cutoff in Mix](../../screenshots/perform-mix-held-chord.png)
+
+Use **Compact rack → Instrument controls** to open the whole selection below the Arrange timeline, or in Mix when opened from Live. In the full **Mix → Rack**, adjust controls directly on each instrument card. **Samples** and **Routing** follow the most recently selected instrument. In Arrange or Live, **Manage rack** opens the full Rack. In Mix, select **Rack** in the second navigation row to assign, reorder or remove instruments.
+
+Open **Routing** while listening to inspect destinations, exact channel mappings, the routing diagram and diagnostics. Gain, balance, Mute/Solo, existing send controls and eligible insert Bypass work during playback. To change connections, choose **Stop to edit routing** to the right of **Instrument controls**. To change the rack, choose **Stop to edit rack** in **Rack**.
+
+![Routing toolbar during playback, with Stop to edit routing beside Instrument controls](../../screenshots/routing-playback-toolbar.png)
+
 ## Build your first mix
 
-1. In Instrument Design, choose **New → Playable instrument**, name the draft and **Save** it. Create and save an **Audio effect** when you need a processor. The built-in effect is a stereo pass-through starter; add your processing inside its graph.
-2. In Perform, use **Add Instrument** and select the saved instrument. Set its MIDI channel. Guided instruments connect to the fixed internal Master automatically. For existing patches, inspect their destination labels and use **Route through Master** if needed.
-3. Expand **Mixer** below the rack. Above each instrument name, a small label shows its rack patch number and MIDI channel, for example **Patch 2 · MIDI Ch. 3**. Continuous instruments and effects show **Patch 4 · Continuous**. Patch numbers match the rack even when insert processors have no separate mixer strip. Each strip header selects its source for the routing editor. The Master strip stays pinned at the right; scroll horizontally when the rack has many strips. Strips follow the instrument rack’s order, with note-triggered instruments before continuous returns. Stop the instruments and drag the rack’s `::` handles to reorder within either group. This changes display order only; insert processors remain in their owner’s insert chain.
-4. Start with 0 dB gain and centered Pan / Balance. Build routes and insert chains while stopped, then open **Routing diagnostics → Check routing**.
+1. In Instrument Design, choose **New instrument → Playable instrument**, name the draft and **Save** it. Create and save an **Audio effect** when you need a processor. The built-in effect is a stereo pass-through starter; add your processing inside its graph.
+2. Open **Compact rack**, choose **＋** and select the saved instrument. Read the MIDI channel on its entry. To change it, open **Mix → Rack**. Guided instruments connect to the fixed internal Master automatically. For existing patches, inspect their destination labels and use **Route through Master** if needed.
+3. Choose **Mix → Mixer**. Above each instrument name, a small label shows its rack patch number and MIDI channel, for example **Patch 2 · MIDI Ch. 3**. Continuous instruments and effects show **Patch 4 · Continuous**. Patch numbers match the rack even when insert processors have no separate mixer strip. Each strip header selects its source for the routing editor. The Master strip stays pinned at the right; scroll horizontally when the rack has many strips. Strips follow the instrument rack’s order, with note-triggered instruments before continuous returns. Stop the instruments and drag the rack’s `::` handles to reorder within either group. This changes display order only; insert processors remain in their owner’s insert chain.
+4. Start with 0 dB gain and centered Pan / Balance. Open **Mix → Routing** to connect outputs and add inserts while stopped. Click **Check routing** in the graph toolbar.
 5. Click **Start Instruments** and play via a piano roll, sequencer or MIDI input. Change gain, balance, mute/solo and existing send settings while listening. Watch strip meters and the final Audio Output meter.
 6. Use **Save Performance** to retain this mix. Stop the engine before adding/removing routes, replacing assignments or reordering inserts.
 
@@ -42,15 +74,30 @@ Additional output groups retain their own port names and mappings. They share th
 
 ### Inserts versus shared returns
 
-An **insert** processes one strip in series after its voices are summed. Select that strip, choose a saved continuous patch with audio inputs and outputs in the **Inserts…** selector below the routing controls, then click the adjacent **Add**. Open **Inserts** on the strip to inspect its chain. Click a processor name to edit its patch, **↑** to move it earlier, or **×** to remove that insert instance. Reusing one saved effect creates separate processing instances; an insert does not appear as a separate mixer strip.
+An **insert** processes one strip in series after its voices are summed. Stop the instruments and open **Mix → Routing**.
 
-Removing an instrument from the rack also removes its dedicated inserts, including any inserts on those processors, plus their connections and mixer settings. Removing a single insert through the rack or its **×** button reconnects the remaining simple chain. Custom connections between surviving instances are preserved for inspection and repair; unrelated returns, sends and Master controls remain unchanged.
+1. Click **＋ Add insert** on an instrument, return or Master card. Choose a saved continuous effect with matching audio inputs and outputs. Repeat to append another instance.
+2. To insert at a particular position, click the purple cable between two stages and choose an effect. The menu names both ends. Clicking the first cable inserts before the first processor. Clicking the return cable appends after the last one.
+3. The numbered rows on the owning card show processing order from top to bottom. Drag a row’s grip and release at the highlighted line in the same list. You can also open the row menu and choose **Move earlier** or **Move later**.
+4. Open the row or the processor card’s **⋯** menu for **Bypass**, **Edit patch** or **Remove insert**. Removing an insert reconnects the remaining serial chain and removes its nested inserts. The library patch remains available.
 
-A **return** is a continuous rack instance that can receive sends from several sources and has its own mixer strip. Add it with **Add Instrument**, connect its output to Master, then add sends from the source strips. For a parallel reverb/delay arrangement, design the return patch to output the desired wet signal; the starter pass-through would merely add another copy of the dry signal.
+Press **Escape** to close an insert menu and return to the control that opened it. Clicking elsewhere, tabbing out of the menu or switching windows also dismisses it.
+
+![The effect picker opened from a purple cable in the Glass Keys insert chain, with the search field focused.](../../screenshots/perform-routing-insert-chain.png)
+
+To lay out a chain by hand, drag each effect by its heading. Place the next effect to the right and its input faces left. Stack it below the preceding effect and its input moves to the top. The output at the other end of the purple cable turns to meet it. You can reverse either direction or turn a corner. The numbered insert list on the strip sets the processing order. **Save Performance** remembers your card positions.
+
+![Guitar insert chain with a downward connection from Tube Overdrive to Stereo Chorus, a rightward connection to Stereo Delay and an upward return to the guitar.](../../screenshots/perform-routing-insert-positions.png)
+
+To nest an effect, click **＋ Add insert** on the processor’s own card. Rack patch numbers distinguish copies of the same effect. Bypass is also available during playback.
+
+For a custom-wired chain, edit individual connections in the graph. Removing an insert from a custom chain preserves connections between the surviving instances. Removing an entire instrument from the rack also removes its dedicated inserts, their connections and their mixer settings.
+
+A **return** is a continuous rack instance that can receive sends from several sources and has its own mixer strip. Add it with **Add instrument/effect**, connect its output to Master, then add sends from the source strips. For a parallel reverb/delay arrangement, design the return patch to output the desired wet signal; the starter pass-through would merely add another copy of the dry signal.
 
 ### Compare inserts with Bypass
 
-Open **Inserts** on the owning mixer strip. Each continuous insert has a **Bypass** button and an **Active** or **Bypassed** label. You can switch while instruments are running. Reordering and removing inserts still require stopping playback. The same controls appear for nested inserts and for inserts with custom routing.
+Choose a processor in the strip’s **Inserts** selector and press **Bypass**. Press **Bypassed** to hear the effect again. The selector includes nested effects and shows each processor’s rack patch number, so you can distinguish two copies of the same patch. In **Instrument controls**, each insert card also has its own Bypass. Both controls follow the same processor. You can compare inserts during playback with several instruments selected. Open the strip’s **Inserts** list to see the full chain. Stop the instruments to reorder or remove an insert.
 
 Bypass passes that effect’s main input to its main output, using the declared channel order. A 20 ms crossfade suppresses abrupt transitions. The selected effect’s output, including its tails, fades out; downstream effects keep processing and can retain their own tails. The bypassed processor keeps receiving audio and running internally, so reactivation retains its current state. Live bypass does not reduce CPU use.
 
@@ -68,8 +115,8 @@ Both **CSD (MIDI)** and **CSD (SCORE)** omit bypassed effect synthesis, initiali
 ### Add a stereo send
 
 1. Stop the engine. Add the saved effect as a rack instance and use its **Route through Master** button to connect its main output.
-2. In **Audio routing**, choose the instrument under **Source** and the return under **Destination**.
-3. Leave **Stereo** checked and verify **Exact channel mapping**, for example `left / right → left / right`. Choose **Send** in the Route selector and click the routing row's **Add**.
+2. Open **Mix → Routing** and leave **Individual ports** off. Click the instrument’s stereo output socket and choose **Send**.
+3. Choose the return by name or click its highlighted input jack. **Choose on graph** dismisses the list while you place the cable. The new cable shows its channel mapping and gain.
 4. On the source strip, find **Send → [return name]**. New sends start at silence; enter a value such as -12 dB to hear the return.
 5. Choose **Post-fader** when the send should follow the source's fader/balance, or **Pre-fader** for an independent send amount. The source's Mute still silences either kind of send.
 
@@ -89,16 +136,24 @@ Meters show stereo peak and RMS. CLIP indicates a peak at or above 0 dBFS; no au
 
 ## Routing and repair
 
-Choose a source, destination and explicit channel mapping before adding a main route, send or custom connection. Stereo groups expand into their exact member ports. Uncheck **Stereo** to select one exact source port and destination inlet at a time, including custom or mono mappings. Group display names are not inlet names; legacy label suggestions never rename ports.
+Open **Mix → Routing**. Each card is one rack instance. Its rack number, MIDI channel or **Continuous** label, and short ID distinguish copies of the same instrument. Master and the final **Audio Output** have separate cards. Drag a card by its heading to arrange it, then use **Save Performance**. To move a card with the keyboard, Tab to its heading and use the arrow keys. Hold Shift for one-pixel adjustments. Card positions survive reopening, autosave and native performance export/import. Performances without saved positions open with an automatic layout. Pinch on the canvas for fine zoom adjustments, or choose **Fit graph** to see all cards. Select an instrument and choose **Instrument controls** to open its knobs. To change the rack, choose **Rack** beside **Routing**.
 
-Open **Destination matrix** to inspect incoming routes grouped by destination. Expand a route row to change its source port, destination instance or destination port; **Remove** deletes that grouped connection. This is also where broken references can be repaired instead of discarding the performance.
+1. With the instruments stopped, click an output jack and choose **Main output**, **Send** or **Custom routing**.
+2. Choose a destination by name or click a highlighted input. **New effect from library…** creates a dedicated return and shows its onward output. Choose Master for a compatible stereo output or connect the output manually. Press **Escape** to cancel a pending connection. Clicking away or moving focus out of an open port menu also discards the pending cable. Use **Choose on graph** to close the menu and place the cable with the mouse or keyboard.
+3. Stereo sockets connect both channels in their declared order. Turn on **Individual ports** to wire a single channel, cross left and right, or connect an auxiliary output to a particular inlet. **Custom routing** also exposes the **Before inserts** output and **Insert return** input.
+4. Select a cable to inspect its exact channels and processing stages. **Reconnect source** or **Reconnect destination** moves that end while retaining the send’s settings. **Remove** deletes the selected connection. For a single-channel repair, enable **Individual ports** first and select that channel’s cable.
 
-Open **Routing diagram** to follow the same connections as source → destination cards. Expand **Exact channel mapping** on a card to inspect port names and processing stages. Click source/destination names to select routing endpoints; use the strip's **Edit patch** action to open its instrument graph.
+Choose **Auto layout** to replace manual card positions and fit the signal path on screen. Serial inserts sit below their strip in processing order. Follow the purple feed down to the first effect, across the chain and back up from the last effect. Main and Send cables use separate lanes around intervening cards.
 
-<p align="center">
-  <img src="../../screenshots/perform_audio_routing_matrix_diagram.png" alt="Audio routing editor with stereo mapping, expanded send in the destination matrix and routing diagram" width="900" style="max-width: 100%; height: auto;" />
-</p>
-<p align="center"><em>The send's left and right mappings expanded in Destination matrix. Matrix and diagram show the same routes, including the dedicated insert's input and return-to-strip connections.</em></p>
+![The lead guitar feeds Tube Overdrive through two facing jacks. Separate Main and Send cables connect the guitars to Master and Reverb Effect.](../../screenshots/perform-routing-sunlit-strings.png)
+
+A dashed cable shows an automatic direct output. A patch with a direct output can reach the speakers independently on each channel. An explicit main route redirects that channel. Sends and custom routes can run alongside the main route. Select a send to adjust its gain or pre/post tap while listening.
+
+Use the rows on each strip card to edit its [insert chain](#inserts-versus-shared-returns). Purple cables show the feed from **Before inserts** and the return to the processed strip. A shared return has its own strip and accepts sends from multiple instruments.
+
+Select a destination card and choose **Incoming connections** to find a cable by its source and channel mapping, even when several cables overlap. In **Exact channel mapping**, choose one channel to reconnect or remove it individually. A missing instance or port stays visible in the graph so you can select and reconnect its cable. Select a processor with an invalid owner to remove that assignment.
+
+When parallel cables share a destination group, **Remove** deletes the selected cable or channel. **Remove connection group** deletes all the connections in that group together. The button shows how many channels it will remove.
 
 **Route through Master** replaces the selected strip's main routes with stereo connections to the designated Master in this performance. Sends and custom routes are retained. Master is a fixed internal stereo output with volume, balance, mute, meters and effect inserts. It is always available, has no editable patch and occupies no library entry or rack slot. Its controls and inserts belong to the performance. **Audio Output** remains available as an editable starter for custom output processors.
 
@@ -108,29 +163,25 @@ Topology changes require stopping the engine. **Stop to edit routing** makes tha
 
 ### Troubleshoot routing and silence
 
-Expand **Routing diagnostics** and click **Check routing** after editing connections. Diagnostics describe connectivity, while meters report measured sound. Clicking an instance-related diagnostic can open its patch for inspection. A **Muted or silent path** entry selects the corresponding strip.
+Routing checks run automatically while the diagram is open in **Mix → Routing**. The number beside **Check routing** counts the reported issues. Click the button to repeat the check and open the full report inside the graph. A red outline marks an error. Amber marks a warning, such as an unused port or a muted strip. Enable **Individual ports** to see which channel of a stereo pair needs attention. Select a diagnostic to bring its card or cable into view. Meters show measured audio activity.
 
-Invalid insert assignments appear in red, including an insert whose processor or owning strip is missing, or which refers to itself. These errors are detected even when all visible connections to the deleted instance have already been removed. Backend validation failures appear directly beside **Check routing**. Previous check results are discarded after changes to the rack, patch definitions, routing or mixer settings; check again after editing.
+Invalid insert assignments appear in red, including an insert whose processor or owning strip is missing, or which refers to itself. These errors are detected even when all visible connections to the deleted instance have already been removed. Backend validation failures appear directly beside **Check routing**. After an edit, the graph clears the previous check and displays results for the current mix.
 
 Feedback loops appear above the mixer strips as soon as their connections are present. Each path lists instrument and effect names, instance IDs (to distinguish repeated uses of a patch), MIDI channels, exact audio ports and processing stages. **Before inserts** is the instrument's raw output; **Processed strip** is its output after insert returns; **Input** feeds the effect's processing. Ordinary insert chains returning to their owner's strip are valid.
 
-Choose **Show offending connections** to open the routing diagram and enable **Only feedback connections**. Red borders and **Feedback loop** badges identify the affected strips, inserts, sends and route groups; the Destination matrix highlights the same connections. Expand **Exact channel mapping** to inspect or remove individual channel connections. Turn off the filter to inspect surrounding routes. Highlights update immediately after a routing edit, and all connections become visible again once the loop is gone.
+Choose **Show offending connections** to open the routing diagram and enable **Only feedback connections**. Red borders and **Feedback loop** badges identify the affected strips, inserts, sends and route groups. Select a cable to inspect its exact channel mapping or remove an individual channel connection. Turn off the filter to inspect surrounding routes. Highlights update immediately after a routing edit, and all connections become visible again once the loop is gone.
 
 The display shows one closed path for each connected group of feedback loops and highlights every cyclic connection in that group. A group may contain additional overlapping loops. Unrelated incoming routes and downstream output routes are not highlighted. Break every remaining loop, including both stereo channels; muting, bypassing or lowering a send does not remove its processing dependency.
 
-For example, sending a lead's processed strip into its own Reverb insert closes **Lead → Reverb → Stereo Widener → Lead**. Use a separate shared Reverb instance with its own output return if that is the intended effect. The screenshot below uses a temporary copy of Effectomania's earlier routing.
+For example, sending a lead's processed strip into its own Reverb insert closes **Lead → Reverb → Stereo Widener → Lead**. Use a separate shared Reverb instance with its own output return if that is the intended effect. The filtered routing view below shows a shorter loop between Glass Keys and its insert.
 
 <p align="center">
-  <img src="../../screenshots/perform_feedback_loop_diagnostics.png" alt="Effectomania feedback path showing the channel 7 PWM Lead, Reverb and Stereo Widener with stereo port mappings" width="1000" style="max-width: 100%; height: auto;" />
-</p>
-
-<p align="center">
-  <img src="../../screenshots/perform_feedback_loop_connections.png" alt="Filtered routing diagram highlighting the six stereo connections in the feedback loop and the detailed backend error" width="1000" style="max-width: 100%; height: auto;" />
+  <img src="../../screenshots/perform-routing-canvas-feedback.png" alt="Filtered routing canvas with the processed Glass Keys send and its insert return highlighted in red" width="1000" style="max-width: 100%; height: auto;" />
 </p>
 
 | Symptom or diagnostic | What to check |
 | --- | --- |
-| Repair route / Missing reference | Restore the referenced patch or repair the destination and exact port names in Destination matrix. |
+| Repair route / Missing reference | Restore the referenced patch or select the affected cable and reconnect its source or destination to the correct port. |
 | Invalid insert ownership | Repair the insert assignment that refers to a missing instance or to itself. Removing audio connections alone does not repair an invalid insert assignment. |
 | Feedback cycle | Follow the named path and choose **Show offending connections**. Remove or redirect a connection on every affected channel. Playback and CSD export remain blocked until all cycles are resolved. |
 | Connect an audio output / Select an audio source | Follow the source to an output sink; route audio into effects that require inputs. |
@@ -142,14 +193,14 @@ For example, sending a lead's processed strip into its own Reverb insert closes 
 The same routing diagnostics appear in CSD exports. A serial insert feeds back into its owner's strip before reaching Audio Output. A parallel-output warning means the other branch can reach Audio Output through a separate exit, such as a shared effect return or an additional output from an insert processor.
 
 <p align="center">
-  <img src="../../screenshots/perform_routing_diagnostics_silent_path.png" alt="Routing diagnostics identifying a muted Sine Lead path" width="760" style="max-width: 100%; height: auto;" />
+  <img src="../../screenshots/perform_routing_diagnostics_silent_path.png" alt="The graph report identifies the muted Glass Keys strip" width="900" style="max-width: 100%; height: auto;" />
 </p>
-<p align="center"><em>A valid route can still be silent: here the Sine Lead strip is muted.</em></p>
+<p align="center"><em>Glass Keys has a valid route to Master. Selecting its mute warning brings the strip into view.</em></p>
 
 <p align="center">
   <img src="../../screenshots/perform_routing_invalid_insert.jpg" alt="Routing diagnostics showing an invalid insert assignment and its failed backend check beside Check routing" width="900" style="max-width: 100%; height: auto;" />
 </p>
-<p align="center"><em>A diagnostic preview of the damaged Sunlit Strings performance: the missing insert assignment is flagged locally and the backend failure appears in the same section. The saved performance was repaired separately.</em></p>
+<p align="center"><em>Selecting the missing insert in the report reveals its card and the option to remove the invalid assignment.</em></p>
 
 ## Persistence and compatibility
 
@@ -159,8 +210,8 @@ Older performances are upgraded when opened. Older Level controls become audio g
 
 ## Upgrading existing Masters
 
-The current Master is a fixed output strip. Customized older Master instruments remain as processing instruments routed into it. If a legacy Master is missing, stop playback and use **Replace missing Master with internal output**. Check any unresolved channel mappings in the routing matrix, then save the performance.
+The current Master is a fixed output strip. Customized older Master instruments remain as processing instruments routed into it. If a legacy Master is missing, stop playback and use **Replace missing Master with internal output**. Select any flagged cable in the graph to check its channel mapping, then save the performance.
 
 Library migration and recovery procedures are in the [developer reference](../../specifications/manual-reference/audio_mixer_and_routing.md).
 
-**Navigation:** [Up](performance.md) | [Previous](instrument_rack_and_engine_transport.md) | [Next](performance_controllers.md)
+**Navigation:** [Up](performance.md) | [Previous](sample_player.md) | [Next](performance_controllers.md)

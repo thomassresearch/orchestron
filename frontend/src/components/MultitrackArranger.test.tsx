@@ -21,7 +21,7 @@ const copy = new Proxy({ selectionHint: "Loop ruler", clearSelection: "Clear loo
 function Arranger() {
   const sequencer = useAppStore(state => state.sequencer);
   return <MultitrackArranger collapsed={false} onCollapsedChange={noop} guiLanguage="english" copy={copy}
-    sequencer={sequencer} patches={[]} instrumentBindings={[]} onTransportPlay={noop} onTransportStop={noop}
+    sequencer={sequencer} instrumentName={() => "No rack instrument"} onTransportPlay={noop} onTransportStop={noop}
     onTransportStopDoubleClick={noop} onTransportRewind={noop} onTransportFastForward={noop}
     onArrangerLoopSelectionChange={selectionChanged}
     onArrangementRangeChange={(updates, action) => useAppStore.getState().applyArrangementRangeEdit(updates, action)} />;
@@ -96,6 +96,38 @@ it.each(["pointerCancel", "lostPointerCapture"] as const)("cancels the preview o
   fireEvent.pointerUp(ruler, pointer(9));
   expect(selectionChanged).not.toHaveBeenCalled();
   expect((ruler.querySelector("span.border-x") as HTMLElement).style.left).toBe("216px");
+});
+
+it("follows the song across legacy lanes, loop ruler and scrollbar", () => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(160);
+  try {
+    const { container, ruler } = setup();
+    const tick = (step: number, arrangerActive: boolean) => act(() => useAppStore.setState(s => ({
+      sequencerRuntime: { ...s.sequencerRuntime, isPlaying: true, arrangerActive, arrangerTransportSubunit: step * sequencerTransportSubunitsPerStep() }
+    })));
+    const scrollbar = container.querySelector<HTMLElement>(".h-4.overflow-x-auto")!;
+    const follow = screen.getByRole("checkbox", { name: "Follow playhead" });
+    fireEvent.click(follow);
+    tick(24, false);
+    expect(scrollbar.scrollLeft).toBe(0);
+    tick(4, true);
+    expect(scrollbar.scrollLeft).toBe(0);
+    tick(24, true);
+    const centered = 24 * 9 - 80;
+    expect(scrollbar.scrollLeft).toBe(centered);
+    const translation = `translateX(${-centered}px)`;
+    expect((ruler.firstElementChild as HTMLElement).style.transform).toBe(translation);
+    expect((container.querySelector("[data-arrangement-occurrence]")!.parentElement as HTMLElement).style.transform).toBe(translation);
+    tick(60, true);
+    expect(scrollbar.scrollLeft).toBe(64 * 9 + 1 - 160);
+    tick(2, true);
+    expect(scrollbar.scrollLeft).toBe(0);
+    fireEvent.click(follow);
+    tick(24, true);
+    expect(scrollbar.scrollLeft).toBe(0);
+  } finally {
+    width.mockRestore();
+  }
 });
 
 it("maps a scrolled, zoomed ruler to the correct beat", () => {

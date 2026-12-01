@@ -1,3 +1,4 @@
+import { withoutPatchEngine } from "./defaultPatch";
 import { instrumentMetadata } from "./instrumentTypes";
 import { patchSchemaVersion, controlFlowIssues } from "./controlFlow";
 import type {
@@ -58,6 +59,7 @@ export interface PerformanceCsdExportRequestPayload {
   approximateControllerCurves?: boolean;
   useOriginalControllerCurves?: boolean;
   controllerCurveTolerance?: number;
+  samplesInSubfolder?: boolean;
   midiControllers?: Array<{
     controllerNumber: number;
     targetChannels?: number[];
@@ -77,6 +79,7 @@ type PatchWritePayload = {
 };
 
 type PerformanceWritePayload = {
+  folder?: string;
   name: string;
   description: string;
   config: SequencerConfigSnapshot;
@@ -109,6 +112,23 @@ export type PerformanceImportOperation =
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const instrumentUdoNodes = new Set(["waveguide_string", "stereo_capture", "swept_gate", "fm6_voice", "fm_dx7", "midi_legato"]);
+
+export function performanceHasCsdCompanionFiles(payload: PerformanceExportPayload): boolean {
+  if (payload.performance.config.instruments.some(instrument =>
+    Object.keys(instrument.dx7Banks ?? {}).length > 0 || instrument.sampleMap?.entries.length)) return true;
+  return payload.patch_definitions.some(({ graph }) =>
+    graph.nodes.some(node => instrumentUdoNodes.has(node.opcode)) ||
+    ["gen_nodes", "sfload_nodes", "adsyn_nodes"].some(key => {
+      const configs = graph.ui_layout[key];
+      return isRecord(configs) && Object.values(configs).some(config =>
+        isRecord(config) && isRecord(config.sampleAsset) && typeof config.sampleAsset.stored_name === "string"
+        && config.sampleAsset.stored_name.trim().length > 0
+      );
+    })
+  );
 }
 
 export function exportedPatchDefinitionName(definition: ExportedPatchDefinition): string {
@@ -152,7 +172,7 @@ export function parseExportedPatchDefinition(raw: unknown): ExportedPatchDefinit
     alwaysOn: metadata.always_on,
     instrumentType: metadata.instrument_type,
     schema_version: patchSchemaVersion(schemaVersion, raw.graph as unknown as PatchGraph),
-    graph: raw.graph as unknown as PatchGraph
+    graph: withoutPatchEngine(raw.graph as unknown as PatchGraph)
   };
 }
 
@@ -224,7 +244,7 @@ export function buildPerformanceExportPayload(params: {
     alwaysOn: patch.always_on,
     instrumentType: patch.instrument_type,
     schema_version: patch.schema_version,
-    graph: patch.graph
+    graph: withoutPatchEngine(patch.graph)
   }));
 
   const patchNameById = new Map(patchDefinitions.map((patch) => [patch.sourcePatchId, patch.name]));

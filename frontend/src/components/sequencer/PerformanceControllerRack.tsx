@@ -1,39 +1,43 @@
 import { useMemo } from "react";
-import { controllerGroupGrid, groupControllers, layoutControllerGroups, RACK_GAP } from "../../lib/rackLayout";
+import { controllerGroupGrid, groupControllers, layoutControllerGroups, CONTROL_WIDTH, RACK_GAP } from "../../lib/rackLayout";
 import { useRackGeometry } from "./useRackGeometry";
 import { performanceControllerCopy } from "../../lib/performanceControllerCopy";
 import { useAppStore } from "../../store/useAppStore";
 import type { GuiLanguage, PatchListItem, SequencerInstrumentBinding } from "../../types";
 import { PerformanceControllerKnob } from "./PerformanceControllerKnob";
 import { PerformanceControllerDiscrete } from "./PerformanceControllerDiscrete";
+import { Dx7BankRack } from "./Dx7BankRack";
 
-export function PerformanceControllerRack({ binding, patch, language }: {
-  binding: SequencerInstrumentBinding; patch?: PatchListItem; language: GuiLanguage;
+export function PerformanceControllerRack({ binding, patch, language, running = false }: {
+  binding: SequencerInstrumentBinding; patch?: PatchListItem; language: GuiLanguage; running?: boolean;
 }) {
   const setCC = useAppStore((state) => state.setPerformanceControllerMidiCC);
   const setValue = useAppStore((state) => state.setPerformanceControllerValue);
   const copy = performanceControllerCopy(language);
-  const definitions = patch?.performance_controllers ?? [];
-  const contentKey = JSON.stringify([language, definitions, !!patch?.always_on]);
+  const definitions = patch?.performance_controllers?.filter(d => !d.dx7_role) ?? [];
+  const dx7Definitions = patch?.performance_controllers?.some(def => def.dx7_role === "bank") ? patch.performance_controllers : undefined;
+  const contentKey = JSON.stringify([language, definitions, !!patch?.always_on, !!dx7Definitions]);
   const { ref, width, metrics } = useRackGeometry(contentKey);
   const groups = useMemo(() => groupControllers((JSON.parse(contentKey) as [string, typeof definitions])[1]), [contentKey]);
   const layout = useMemo(() => width ? layoutControllerGroups(groups, width, metrics) : null, [groups, width, metrics]);
   const grid = useMemo(() => layout ? controllerGroupGrid(layout) : null, [layout]);
-  if (!definitions.length && !binding.performanceControllerNotice) return null;
-  return <div className="mt-3 min-w-0 border-t border-slate-600/50 pt-2">
+  const controllers = definitions.length || binding.performanceControllerNotice ? <div className="mt-3 min-w-0 flex-[1_1_6rem] border-t border-slate-600/50 pt-2">
     <div ref={ref} className="grid min-w-0 max-w-full items-start" style={{ gridTemplateColumns: grid?.columns, rowGap: RACK_GAP }} aria-label={copy.title}>
       {groups.map((group, index) => {
         const Group = group.name ? "fieldset" : "div";
         return <Group key={group.name} data-controller-group={group.name} className={group.name ? "m-0 min-w-0 max-w-full shrink-0 rounded border border-slate-500/70 px-2 pb-2" : "min-w-0 max-w-full shrink-0"}
           style={{ width: layout?.items[index].width ?? "100%", ...grid?.items[index] }}>
           {group.name && <legend className="max-w-full break-words px-1 text-xs text-slate-300 [overflow-wrap:anywhere]">{group.name}</legend>}
-          <div data-controller-grid className="grid items-stretch gap-x-2 gap-y-4" style={{ gridTemplateColumns: `repeat(${layout?.items[index].columns ?? 1}, ${metrics.controlWidth ?? 80}px)` }}>
+          <div data-controller-grid className="grid items-stretch gap-x-2 gap-y-4" style={{ gridTemplateColumns: `repeat(${layout?.items[index].columns ?? 1}, ${metrics.controlWidth ?? CONTROL_WIDTH}px)` }}>
             {group.controllers.map((definition) => {
               const Control = definition.controller_type === "integer" || definition.controller_type === "bool" ? PerformanceControllerDiscrete : PerformanceControllerKnob;
               const disabled = !!definition.error || !!patch?.always_on || binding.midiChannel === 0;
-              return <div key={definition.node_id} data-rack-controller-tile style={{ minHeight: metrics.controlHeight }} className="flex w-20 flex-none flex-col gap-2"><Control definition={definition} editorOwner={`binding:${binding.id}`}
-              value={binding.performanceControllerValues?.[definition.node_id] ?? definition.default} language={language}
-              onChange={(value) => setValue(binding.id, definition.node_id, value)} onReset={() => setValue(binding.id, definition.node_id, null)} />
+              return <div key={definition.node_id} data-rack-controller-tile style={{ minHeight: metrics.controlHeight }} className="flex flex-none flex-col gap-2">
+                <div data-performance-controller={definition.node_id}>
+                  <Control definition={definition} editorOwner={`binding:${binding.id}`}
+                    value={binding.performanceControllerValues?.[definition.node_id] ?? definition.default} language={language}
+                    onChange={(value) => setValue(binding.id, definition.node_id, value)} onReset={() => setValue(binding.id, definition.node_id, null)} />
+                </div>
                 <label data-rack-controller-footer className="mt-auto flex flex-col gap-1 text-[10px] text-slate-400" title={disabled ? (definition.error ? copy.invalid : copy.midiUnavailable) : copy.midiHelp}>
                   {patch?.always_on && !definition.error && <span title={definition.update_mode === "mixed" ? copy.mixedHelp : copy.continuous}
                     className={definition.update_mode === "live" ? "text-emerald-300" : "text-amber-200"}>
@@ -57,6 +61,12 @@ export function PerformanceControllerRack({ binding, patch, language }: {
     </div>
     {definitions.some((definition) => definition.error) && <p role="alert" className="mt-2 text-xs text-rose-300">{copy.invalid}</p>}
     {binding.performanceControllerNotice && <p role="status" className="mt-2 text-xs text-amber-200">{copy.reconciled}</p>}
+  </div> : null;
+  if (!dx7Definitions) return controllers;
+  return <div className="flex min-w-0 flex-wrap items-start gap-x-3">
+    <Dx7BankRack key={binding.id + binding.patchId} binding={binding} language={language}
+      definitions={dx7Definitions} patchRevision={patch?.updated_at} running={running} />
+    {controllers}
   </div>;
 }
 

@@ -147,6 +147,15 @@ def test_minimum_is_two_branches_plus_suffix_and_one_cpu_headroom(cpus, accepted
             acquire(admission, object())
 
 
+def test_processes_and_voice_helpers_share_the_twelve_lane_limit():
+    admission = RenderAdmission(lambda: roomy(32))
+    owner = object()
+    assert admission.planning_limit(owner, 64) == 12
+    assert admission.acquire(owner, workers=12, memory_bytes=400 * MIB, shared_bytes=MIB).workers == 12
+    with pytest.raises(RenderAdmissionError, match="invalid_resource_estimate"):
+        admission.acquire(owner, workers=13, memory_bytes=400 * MIB, shared_bytes=MIB)
+
+
 def test_concurrent_leases_cannot_each_claim_container_and_single_remains_available():
     admission = RenderAdmission(lambda: roomy(4))
     owners = [object() for _ in range(8)]

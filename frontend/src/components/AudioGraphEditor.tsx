@@ -22,6 +22,14 @@ export function AudioGraphEditor(props: ReteNodeEditorProps & { patchId?: string
   const latest = useRef({ projection, audioProjection, graph, onGraphChange, onSelectionChange: props.onSelectionChange, onOpcodeHelpRequest: props.onOpcodeHelpRequest });
   latest.current = { projection, audioProjection, graph, onGraphChange, onSelectionChange: props.onSelectionChange, onOpcodeHelpRequest: props.onOpcodeHelpRequest };
   const restoreGraph = useCallback<ReteNodeEditorProps["onGraphChange"]>((next, options) => {
+    // Voice edits touch one real node. Re-expanding collapsed blocks here can reorder
+    // unrelated nodes and make an active audition see a different instrument.
+    if (options?.voiceNodeId) {
+      const edited = next.nodes.find(node => node.id === options.voiceNodeId);
+      const { graph, onGraphChange } = latest.current;
+      if (edited) onGraphChange({ ...graph, nodes: graph.nodes.map(node => node.id === edited.id ? { ...node, params: edited.params } : node) });
+      return;
+    }
     const value = latest.current.audioProjection.restore(latest.current.projection.restore(next, options?.positionedMembers));
     // Wiring errors remain visible and compilable to diagnostics; explicit scope moves validate before applying.
     latest.current.onGraphChange(value);
@@ -56,6 +64,13 @@ export function AudioGraphEditor(props: ReteNodeEditorProps & { patchId?: string
     onOpcodeHelpRequest?.(members ? members[0].opcode === "inleta" ? STEREO_INPUT : STEREO_OUTPUT : name);
   }, []);
   const nodeTitles: Record<string, string> = {};
+  for (const group of graph.audio_interface?.groups ?? []) {
+    const id = "__audio_block_" + group.id;
+    if (audioProjection.members.has(id)) {
+      const standard = group.direction === "input" ? "Stereo Input" : "Stereo Output";
+      nodeTitles[id] = group.name === standard ? t(group.direction === "input" ? "stereoInput" : "stereoOutput") : group.name;
+    }
+  }
   const regions: NonNullable<ReteNodeEditorProps["regions"]> = [];
   for (const [id, block] of Object.entries(graph.control_flow ?? {})) {
     nodeTitles[id] = `${controlFlowConditionLabel(graph, id)}\n${flowCopy("noteStart")}\n${block.cases.map((c) => `${c.value !== null ? `${c.value} ` : ""}${c.name}`).join(" / ")}`;

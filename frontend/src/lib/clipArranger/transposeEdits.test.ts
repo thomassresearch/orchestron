@@ -79,6 +79,19 @@ for(const scope of ['local','all'] as const) it(`E01–E04 ${scope} grouping/ung
   expect(p.transposeProfileId).toBeUndefined();
   validateArrangement(next);
 });
+it('keeps the surviving supergroup in charge of repetition for a linked Ungroup', () => {
+  const model = edit(fixture(), target('a', ['as', 'sg']), 'shared', {
+    ...plan(), repetitions: [{index: 1, offset: plan(0, 2).base}, {index: 2, offset: plan(0, 7).base}]
+  });
+  model.version = 4;
+  const [first, second] = model.lanes[0].clips;
+  Object.assign(first.children[0], {repeatIndex: 1});
+  Object.assign(second.children[0], {repeatIndex: 2});
+  const draft = applyStructure(beginStructure(model, 'lane', 'a', 0), {kind: 'ungroup', parent: ['as'], ids: ['sg']});
+  const saved = prepareStructure(model, draft, 'all', {}).model;
+  expect(effective(saved, 'a')).toEqual([plan(0, 2).base, plan(0, 2).base]);
+  expect(effective(saved, 'b')).toEqual([plan(0, 7).base, plan(0, 7).base]);
+});
 it('E09 retains 25 atomic mixed transpose actions and exact identities',()=>{
   let model=fixture(),history=emptyClipHistory();const states=[model];
   for(let n=0;n<25;n++){const next=edit(model,target(),n%2?'shared':'placement',plan(n));history=recordClipEdit(history,model,next,'Transpose');model=next;states.push(next);}

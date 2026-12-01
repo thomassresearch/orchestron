@@ -16,16 +16,19 @@ import re
 from backend.app.models.opcode import SignalType
 from backend.app.models.patch import validate_gen_node_layout_config
 from backend.app.models.render_plan import (
-    RenderCoLocation, RenderHelper, RenderPlanDiagnostic, RenderResourceAccess,
+    DX7_VOICE_RESERVE, RenderCoLocation, RenderHelper, RenderPlanDiagnostic, RenderResourceAccess,
 )
 from backend.app.services.compiler_common import CompilationError
 from backend.app.services.compiler_formula import lookup_input_formula_config, resolve_input_expression
+from backend.app.services.compiler_fm6 import preview_channel
+from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES
 from backend.app.services.compiler_graph import compile_graph_context
+from backend.app.services.compiler_render_costs import dx7_startup_work, estimate_patch_work
 from backend.app.services.compiler_legato import has_legato, validate_legato
 from backend.app.services.performance_controller_service import controller_bindings
-from backend.app.services.compiler_private_tables import TABLE_CACHE_ENTRIES, input_bounds, private_table_size
+from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES, input_bounds, private_table_size
 
-CAPABILITY_VERSION = "whole-instrument-resources-v4"
+CAPABILITY_VERSION = "whole-instrument-resources-v5"
 
 # Semantic identities bind the resource rules to shipped compiler definitions.
 # Ordinary filters, arithmetic, envelopes and internal branches remain intact.
@@ -36,7 +39,7 @@ AUDITED_OPCODE_HASHES = json.loads((Path(__file__).resolve().parents[1] / "data"
 # Keep consumers together so splitting does not duplicate/correlate that stream.
 RANDOM_STATE_USERS = frozenset({"jitter", "random", "randomh", "randomi", "noise", "pinker", "pinkish",
     "sekere", "sleighbells", "dripwater", "grain", "grain2", "granule", "vibr", "vibrato",
-    "waveguide_string", "swept_gate", "pluck", "marimba", "wgclar", "wgflute", "wgbow", "wgbowedbar", "prepiano"})
+    "swept_gate", "pluck", "marimba", "wgclar", "wgflute", "wgbow", "wgbowedbar", "prepiano"})
 TABLE_PORTS = frozenset({"ifn", "ifn1", "ifn2", "ifn3", "ifn4", "ifna", "ifnb", "ifnenv",
     "ivfn", "ivibfn", "igfn", "iwfn", "kfn", "iafn", "ioctfn", "imp", "irattles", "irubbers"})
 MIDI_READERS = frozenset({"cpsmidi", "ampmidi", "notnum", "midi_note", "midi_legato", "ctrl7", "midictrl"})
@@ -73,6 +76,7 @@ class RenderResourceAnalysis:
     helpers: tuple[RenderHelper, ...]
     blockers: tuple[RenderPlanDiagnostic, ...]
     opcode_hashes: tuple[tuple[str, str], ...]
+    patch_work: tuple[tuple[str, int], ...]
 
 
 def _static_input(node, port, context, layout):
@@ -87,9 +91,51 @@ def _static_input(node, port, context, layout):
     return node.params.get(port.id, port.default), True
 
 
-def analyze_render_resources(targets, opcode_service) -> RenderResourceAnalysis:
+def _midi_selector(compiled, port_id, context, layout, minimum, maximum):
+    port = next(p for p in compiled.spec.inputs if p.id == port_id)
+    value, static = _static_input(compiled.node, port, context, layout)
+    if static:
+        if isinstance(value, str) and re.fullmatch(r"[0-9]+(?:\.0+)?", value.strip()):
+            value = float(value)
+        if isinstance(value, (int, float)) and minimum <= value <= maximum and value == int(value):
+            return int(value)
+    # Formulas and runtime controls may change independently of this start.
+    # Keep the other selector precise even when this one is unknown.
+    return None
+
+
+def _cc_address(compiled, target, context, layout):
+    if compiled.spec.name == "midictrl":
+        # The note supplies the channel. Continuous and omni assignments have
+        # no single proven note channel.
+        channel = target.midi_channel if not target.always_on and target.midi_channel else None
+        return channel, _midi_selector(compiled, "inum", context, layout, 0, 127)
+    return (_midi_selector(compiled, "ichan", context, layout, 1, 16),
+            _midi_selector(compiled, "ictlno", context, layout, 0, 127))
+
+
+def _midi_colocations(writers, readers):
+    # Only a native write makes CC state local to a Csound process. Readers
+    # without a matching writer independently receive the ordered MIDI stream.
+    constraints = set()
+    for (channel, cc), stages in writers.items():
+        owners = stages.copy()
+        for addresses in (writers, readers):
+            for (other_channel, other_cc), users in addresses.items():
+                if channel is not None and other_channel is not None and channel != other_channel:
+                    continue
+                if cc is None or other_cc is None or cc == other_cc:
+                    owners.update(users)
+        if len(owners) > 1:
+            constraints.add(tuple(sorted(owners)))
+    return [RenderCoLocation(stages, "midi_controller_initialization") for stages in sorted(constraints)]
+
+
+def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderResourceAnalysis:
     accesses, colocations, helpers, blockers = [], [], [], []
-    hashes, legato_stages, midi_stages, midi_initializers = {}, [], set(), set()
+    hashes, legato_stages = {}, []
+    patch_work = []
+    cc_writers, cc_readers = defaultdict(set), defaultdict(set)
     table_users = defaultdict(set)
     table_writers = set()
     table_resources = []
@@ -97,6 +143,8 @@ def analyze_render_resources(targets, opcode_service) -> RenderResourceAnalysis:
     for index, target in enumerate(targets, 1):
         identity = target.assignment_id or f"instrument-{index}"
         stage, patch = "patch:" + identity, target.patch
+        first_resource = len(accesses)
+        node_weights = {}
         validate_legato(patch)
         if has_legato(patch) and target.always_on:
             raise CompilationError(["midi_legato cannot be assigned as a continuous instrument."])
@@ -126,6 +174,9 @@ def analyze_render_resources(targets, opcode_service) -> RenderResourceAnalysis:
             if not isinstance(value, str):
                 return
             identifiers = expression_names(value)
+            if target.samples and identifiers & {"p1", "p7"}:
+                block("sample_local_score_reference", node,
+                      "The expression reads the sampler's native instrument number or table index.")
             if identifiers & {"rnd", "birnd"}:
                 resource("engine:random", node, "performance", "read_write")
             unknown = {n for n in identifiers - PURE_EXPRESSION_NAMES - {"rnd", "birnd"}
@@ -207,29 +258,60 @@ def analyze_render_resources(targets, opcode_service) -> RenderResourceAnalysis:
             elif hashes[name] != AUDITED_OPCODE_HASHES[name]:
                 resource("unknown:" + name, node, "unknown", "read_write")
                 block("opcode_definition_changed", node, f"Opcode '{name}' differs from the audited semantic definition.")
+            elif name == "sample_player":
+                resource("sample-voices:" + identity, node, "instance", "read_write")
+                for sample in {item.sha256: item for item in target.samples.values()}.values():
+                    resource("sample-table:" + sample.sha256, node, "replicated", "read",
+                             (sample.frame_count + 2) * sample.channels * 8)
+            elif name == "fm_dx7":
+                node_weights[node.id] = dx7_startup_work(node, target, controllers)
+                # The live UDO pool is shared within one Csound process. Admission
+                # deduplicates matching resource keys per partition. Allow for
+                # native instance data and audio-rate buffers (see tools/dx7).
+                block_size = ksmps if ksmps is not None else patch.graph.engine_config.ksmps
+                reserve_bytes = DX7_LIVE_VOICES * (8 * 1024**2 + block_size * 16 * 1024)
+                resource(DX7_VOICE_RESERVE, node, "voice", "read_write", reserve_bytes)
+                for controller in controllers.values():
+                    if controller.get("dx7_role"):
+                        resource("channel:" + controller["channel"], node, "host", "read")
+                for bank in target.dx7_banks.values():
+                    resource("dx7-bank:" + bank.digest, node, "replicated", "read", 32 * 145 * 8 * 2)
             elif name == "perf_controller":
                 resource("channel:" + controllers[node.id]["channel"], node, "host", "read")
             elif name == "maxalloc":
                 resource("allocation:" + identity, node, "instance", "read_write")
                 helpers.append(RenderHelper("maxalloc:" + identity + ":" + node.id, (stage,)))
             elif name == "initc7":
-                midi_initializers.add(stage)
-                resource("midi:controller-state", node, "performance", "write")
+                channel, cc = _cc_address(compiled, target, context, layout)
+                cc_writers[channel, cc].add(stage)
+                resource(f"midi:cc:{channel or '*'}:{cc if cc is not None else '*'}", node, "performance", "write")
             elif name in MIDI_READERS:
-                midi_stages.add(stage)
                 resource("midi:ordered-stream", node, "host", "subscribe")
+                if name in {"ctrl7", "midictrl"}:
+                    cc_readers[_cc_address(compiled, target, context, layout)].add(stage)
                 if name == "midi_legato":
                     legato_stages.append(stage)
                     resource("legato:" + identity, node, "instance", "read_write")
             elif name not in {"outs", "inleta", "outleta", "const_a", "const_i", "const_k", "const_s"}:
                 resource("voice:" + identity + ":" + node.id, node, "voice", "read_write")
 
-            if name in RANDOM_STATE_USERS:
+            for key in target.fm6_preview.get(node.id, ()):
+                resource("channel:" + preview_channel(identity, node.id, key), node, "host", "read")
+
+            if name == "instance_noise":
+                resource("note-random:" + identity, node, "instance", "read_write")
+            elif name == "waveguide_string":
+                seed = input_bounds(node, next(p for p in spec.inputs if p.id == "iseed"), context, layout)
+                if seed is None or seed[0] < 1:
+                    resource("engine:random", node, "performance", "read_write")
+            elif name in RANDOM_STATE_USERS:
                 resource("engine:random", node, "performance", "read_write")
             if name == "grain3":
                 seed = input_bounds(node, next(p for p in spec.inputs if p.id == "iseed"), context, layout)
                 if seed is None or not (1 <= seed[0] <= seed[1] <= 2147483646):
                     block("grain3_seed_unproven", node, "A positive bounded seed is required; clock-seeded grain3 cannot preserve parallel parity.")
+
+        patch_work.append((stage, estimate_patch_work(patch.graph, accesses[first_resource:], node_weights=node_weights)))
 
     if legato_stages:
         # The current compiler has ONE shared panic listener. Keep all consumers
@@ -239,11 +321,16 @@ def analyze_render_resources(targets, opcode_service) -> RenderResourceAnalysis:
         helpers.append(RenderHelper("legato:panic", stages, "1"))
         for number, stage in enumerate(legato_stages, 2):
             helpers.append(RenderHelper("legato:collector:" + stage[6:], (stage,), str(number)))
-    if midi_initializers:
-        colocations.append(RenderCoLocation(tuple(sorted(midi_stages | midi_initializers)), "midi_controller_initialization"))
+    colocations.extend(_midi_colocations(cc_writers, cc_readers))
     # The canonical score initializes table 1 in every program. Read-only users
     # can replicate it. A writer (or dynamic reference) restores shared ownership.
     wildcard = "tables:*" in table_users
+    # A dynamic or high numbered user table can alias Csound's automatic sample tables.
+    if any(t.samples for t in targets) and (wildcard or any(
+        key.startswith("table:") and int(key[6:]) > AUTO_TABLE_BASE for key in table_users
+    )):
+        blockers.append(RenderPlanDiagnostic("sample_table_alias_unknown",
+                                             "A user table reference may address an automatic sample table."))
     if private_allocations:
         # Numeric/dynamic references could observe auto IDs or mutate a cached table.
         if set(table_users) - {"table:1"} or table_writers:
@@ -266,5 +353,5 @@ def analyze_render_resources(targets, opcode_service) -> RenderResourceAnalysis:
         tuple(sorted(accesses, key=lambda r: (r.resource, r.stage, r.node, r.access))),
         tuple(sorted(colocations, key=lambda c: (c.reason, c.stages))),
         tuple(sorted(helpers, key=lambda h: h.id)),
-        tuple(sorted(blockers, key=lambda d: (d.code, d.stages, d.detail))), tuple(sorted(hashes.items())),
+        tuple(sorted(blockers, key=lambda d: (d.code, d.stages, d.detail))), tuple(sorted(hashes.items())), tuple(patch_work),
     )

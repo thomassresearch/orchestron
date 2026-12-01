@@ -29,15 +29,15 @@ Save library entries to keep and share your work. Workspace recovery helps you r
 | Action | What it keeps |
 | --- | --- |
 | Save in Instrument Design | The named instrument graph and its settings in the library |
-| Save Performance | The rack, routes, mixer, instance settings and authored musical content |
-| Automatic workspace recovery | Working context such as open instrument tabs, selected view, language and browser-clock preferences |
+| Save Performance | The project audio engine settings, rack, routes, mixer, instance settings and authored musical content |
+| Automatic workspace recovery | Working context such as open instrument tabs, selected view, project engine settings, language and browser-clock preferences |
 | Native Export | A portable editable instrument or performance bundle |
 
 ## Before leaving a session
 
 1. Save instrument changes you want to keep in the library.
-2. Save or discard open pattern and structure drafts, with the intended linked/local editing scope.
-3. Save the performance.
+2. In Arrange, choose **Save** to keep pending pattern and clip edits together. **Cancel** discards the pending batch.
+3. Choose **Save Performance** to store the committed song, rack and mix in the selected [project folder](../performance/performance.md#choose-a-project-folder).
 4. Export important work as a native bundle for a separate backup.
 
 Recovered instrument tabs can contain unsaved graph edits. Musical and structural drafts are session-only: resolve them before reloading.
@@ -52,7 +52,7 @@ Compile checks a graph without saving it. Normal Save compiles first; templates 
 
 ## New instrument defaults
 
-New opens the starter chooser; Empty patch supplies a blank graph. Defaults are 48 kHz audio, a target control rate of 1,500 Hz and a 32-sample synthesis block. See [Audio Engine Settings](audio_engine_settings.md) before changing them.
+New opens the starter chooser; Empty patch supplies a blank graph. Each instrument uses the current project’s engine settings. A new project starts at 48 kHz audio, a target control rate of 1,500 Hz and a 32-sample synthesis block. See [Audio Engine Settings](audio_engine_settings.md) before changing them.
 
 Internal MIDI works without a keyboard. Select external MIDI explicitly when needed.
 

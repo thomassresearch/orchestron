@@ -62,6 +62,43 @@ def test_capacity_is_rechecked_after_prepare_and_denial_does_not_quarantine(monk
     assert not admission.leases
 
 
+def test_voice_memory_admission_falls_back_to_branches_and_retries_next_start(monkeypatch):
+    from dataclasses import replace
+    from backend.app.engine.render_capacity import MIB
+    from backend.app.models.audio import AudioGraph, MixerState
+    from backend.app.services.compiler_common import PatchInstrumentTarget
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.tests.session_parallel_support import unpinned_test_workers
+
+    monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+    unpinned_test_workers(monkeypatch)
+    policy = replace(options(), costs=None, graph_selection=True)
+    worker = ParallelCsoundRenderer(options=policy)
+    compiler = CompilerService(OpcodeService("/static/icons"))
+    targets = [PatchInstrumentTarget(load_patch_fixture("enough"), channel, name)
+               for channel, name in enumerate(("first", "second"), 1)]
+    graph = AudioGraph(masterId="$master", routes=[
+        dict(id=target.assignment_id + side, sourceId=target.assignment_id, sourcePort=side,
+             targetId="$master", targetPort=side)
+        for target in targets for side in ("left", "right")])
+    mixer = MixerState()
+    artifact = compiler.compile_patch_bundle(targets, audio_graph=graph, mixer=mixer,
+                                             midi_input="internal:loopback", rtmidi_module="null")
+    worker.prepare(compiler, targets, graph, mixer, artifact)
+    capacity = policy.admission.probe()
+    try:
+        for memory, helpers in ((850 * MIB, 0), (capacity.memory_available, 1)):
+            policy.admission.probe = lambda: replace(capacity, memory_available=memory)
+            worker.start(artifact.csd, "internal:loopback", "null")
+            assert worker.renderer_diagnostics["selected"] == "parallel", worker.renderer_diagnostics
+            assert worker.renderer_diagnostics["voice_helpers_reserved"] == helpers
+            assert policy.admission.leases[0].workers == 3 + helpers
+            worker.stop()
+            assert not policy.admission.leases
+    finally:
+        worker.stop()
+
+
 def test_lease_is_retained_until_cleanup_reaps_native_owners(monkeypatch):
     worker, artifact, mixer = prepared(monkeypatch)
     start(worker, artifact, mixer)

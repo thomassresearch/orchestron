@@ -72,6 +72,7 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
         patches = PatchRepository(transaction)
         patch_service = PatchService(
             patches,
+            gen_asset_service=container.gen_asset_service,
             max_graph_bytes=settings.patch_graph_max_bytes,
             max_ui_layout_bytes=settings.patch_ui_layout_max_bytes,
             max_string_bytes=settings.persisted_json_string_max_bytes,
@@ -79,6 +80,7 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
         performances = PerformanceService(
             PerformanceRepository(transaction),
             patch_repository=patches,
+            gen_asset_service=container.gen_asset_service,
             max_config_bytes=settings.performance_config_max_bytes,
             max_string_bytes=settings.persisted_json_string_max_bytes,
         )
@@ -104,8 +106,9 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
             else:
                 if not operation.performanceId:
                     raise ValueError("An update requires a performance ID.")
-                result = performances.update_performance(
-                    operation.performanceId, PerformanceUpdateRequest.model_validate(operation.payload.model_dump())
-                )
+                update = operation.payload.model_dump()
+                if "folder" not in operation.payload.model_fields_set:
+                    update.pop("folder")
+                result = performances.update_performance(operation.performanceId, PerformanceUpdateRequest.model_validate(update))
             performance = result.model_dump(mode="json", by_alias=True)
     return {"patches": imported, "performance": performance}

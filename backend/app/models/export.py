@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from backend.app.models.performance_controller import ControllerNumber, PerformanceMidiCC
 
+from backend.app.models.dx7 import Dx7Banks
+from backend.app.models.sample_player import SampleAssets, SampleMap, validate_authored_samples
 from backend.app.models.audio import AudioGraph, MixerState
 
 from backend.app.models.controller_curve import (
@@ -25,7 +27,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.app.models.instrument_type import InstrumentType, infer_instrument_type
-from backend.app.models.patch import PatchGraph
+from backend.app.models.patch import AuthoredPatchGraph, EngineConfig
 from backend.app.models.session import (
     SessionArpeggiatorConfig,
     SessionControllerSequencerPadConfig,
@@ -64,6 +66,8 @@ class ExportPerformanceEffectRoute(BaseModel):
 
 
 class ExportPerformanceInstrumentAssignment(BaseModel):
+    dx7_banks: Dx7Banks = Field(default_factory=dict, alias="dx7Banks", exclude_if=lambda banks: not banks)
+    sample_map: SampleMap | None = Field(default=None, alias="sampleMap", exclude_if=lambda value: value is None)
     performance_controller_values: dict[str, ControllerNumber] = Field(default_factory=dict, alias="performanceControllerValues")
     performance_controller_midi_ccs: dict[str, PerformanceMidiCC] = Field(default_factory=dict, alias="performanceControllerMidiCCs")
     id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -87,11 +91,13 @@ class ExportPerformanceConfig(BaseModel):
     def validate_scores(cls, value):
         from backend.app.models.score_validation import validate_authored_scores
         from backend.app.models.clip_validation import validate_authored_clips
-        return validate_authored_clips(validate_authored_scores(value))
+        return validate_authored_samples(validate_authored_clips(validate_authored_scores(value)))
 
+    engine_config: EngineConfig = Field(default_factory=EngineConfig, alias="engineConfig")
+    sample_assets: SampleAssets = Field(default_factory=dict, alias="sampleAssets", exclude_if=lambda value: not value)
     audio_graph: AudioGraph | None = Field(default=None, alias="audioGraph")
     mixer: MixerState = Field(default_factory=MixerState)
-    version: int = Field(default=1, ge=1, le=26)
+    version: int = Field(default=1, ge=1, le=31)
     instruments: list[ExportPerformanceInstrumentAssignment] = Field(default_factory=list, max_length=64)
 
     @model_validator(mode="after")
@@ -111,7 +117,7 @@ class ExportedPatchDefinition(BaseModel):
     always_on: bool = Field(default=False, alias="alwaysOn")
     instrument_type: InstrumentType = Field(default="melody", alias="instrumentType")
     schema_version: Literal[1, 2] = 1
-    graph: PatchGraph
+    graph: AuthoredPatchGraph
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -170,6 +176,10 @@ class PerformanceCsdExportRequest(BaseModel):
     performance_export: PerformanceExportPayload = Field(alias="performanceExport")
     sequencer_config: SessionSequencerConfigRequest = Field(alias="sequencerConfig")
     event_source: Literal["midiFile", "score"] = Field(default="midiFile", alias="eventSource")
+    samples_in_subfolder: bool = Field(
+        default=True, alias="samplesInSubfolder", strict=True,
+        description="Place instrument .udo files, samples and other companion files in assets/. Set false for a flat layout.",
+    )
     approximate_controller_curves: bool = Field(default=True, alias="approximateControllerCurves", strict=True)
     use_original_controller_curves: bool = Field(default=True, alias="useOriginalControllerCurves", strict=True)
     controller_curve_tolerance: int = Field(default=1, alias="controllerCurveTolerance", strict=True, ge=1, le=10)

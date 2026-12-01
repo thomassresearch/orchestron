@@ -17,23 +17,21 @@ from backend.app.services.compiler_graph import resolve_shared_engine, validate_
 from backend.app.services.compiler_mixer import OUTPUT, ResolvedMixerGraph, channel
 from backend.app.services.compiler_render_resources import CAPABILITY_VERSION, analyze_render_resources, stable_hash
 from backend.app.services.compiler_stage_lowering import live_audio_connections
-from backend.app.services.compiler_render_costs import estimate_patch_work
 from backend.app.services.render_graph_order import topological_order
 
 
-def analyze_render_graph(targets, audio_graph, opcode_service) -> RenderDependencyGraph:
+def analyze_render_graph(targets, audio_graph, opcode_service, *, engine_config=None) -> RenderDependencyGraph:
     if not targets:
         raise CompilationError(["At least one patch must be provided for render analysis."])
     validate_target_channels(targets)
     identities = [t.assignment_id or f"instrument-{i}" for i, t in enumerate(targets, 1)]
     if len(set(identities)) != len(identities):
         raise CompilationError(["Render analysis requires unique instance IDs."])
-    # Preserve the full performance's first-target engine rule BEFORE any sorting.
-    config = resolve_shared_engine(targets)
+    config = engine_config or resolve_shared_engine(targets)
     engine = RenderEngineSettings(config.sr, config.ksmps, config.nchnls, config.zero_dbfs,
                                   config.software_buffer, config.hardware_buffer)
     resolved = ResolvedMixerGraph(targets, audio_graph) if audio_graph is not None else None
-    resources = analyze_render_resources(targets, opcode_service)
+    resources = analyze_render_resources(targets, opcode_service, ksmps=engine.ksmps)
     legato = {h.stages[0]: h.instrument_reference for h in resources.helpers if h.id.startswith("legato:collector:")}
     offset = len(legato) + bool(legato)
     colocations, blockers = list(resources.colocations), list(resources.blockers)
@@ -101,16 +99,16 @@ def analyze_render_graph(targets, audio_graph, opcode_service) -> RenderDependen
         if audio_graph.master_id is not None:
             downstream.append("patch:" + audio_graph.master_id)
 
-    patch_work = {"patch:" + identity: estimate_patch_work(target.patch.graph,
-                    [r for r in resources.accesses if r.stage == "patch:" + identity])
-                  for identity, target in zip(identities, targets, strict=True)}
+    patch_work = dict(resources.patch_work)
     stages = [replace(stage, estimated_work=patch_work.get(stage.id, 1)) for stage in stages]
     fingerprint = stable_hash({
         "capability": CAPABILITY_VERSION, "engine": asdict(engine),
         "targets": [{"identity": identity, "patch_id": t.patch.id, "graph": t.patch.graph.model_dump(mode="json"),
                      "midi_channel": t.midi_channel, "always_on": t.always_on,
                      "controllers": t.performance_controller_values, "ccs": t.performance_controller_midi_ccs,
-                     "legacy_sources": t.effect_source_ids, "legacy_routes": t.effect_routes}
+                     "legacy_sources": t.effect_source_ids, "legacy_routes": t.effect_routes,
+                     **({"dx7_banks": {slot: bank.digest for slot, bank in t.dx7_banks.items()}} if t.dx7_banks else {}),
+                     **({"sample_map": {note: sample.sha256 for note, sample in t.samples.items()}} if t.samples else {})}
                     for identity, t in zip(identities, targets, strict=True)],
         "audio_graph": audio_graph.model_dump(mode="json") if audio_graph is not None else None,
         "opcode_hashes": resources.opcode_hashes,

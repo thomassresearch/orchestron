@@ -1,0 +1,93 @@
+[data-arranger-grab-body], [data-arranger-grab-body] * { cursor: grab; touch-action: none; }
+[data-arranger-grab-body]:active, [data-arranger-grab-body]:active * { cursor: grabbing; }
+/* At a wide window's edge, its header still trims and the narrow item below still moves. */
+:is([data-structure-node], [role=group])[data-arranger-grab-body] { z-index: 11; }
+
+/* Crowded controls leave the hit area and header layout. Tab can still reveal
+   and operate each one, even for a duration too short to fit at maximum zoom. */
+:is([data-arranger-grab-body], [data-arranger-crowded-header]) :is([data-structure-target], [data-transpose-target], [data-clip-add], [role=separator]) {
+  position: absolute;
+  pointer-events: none;
+}
+:is([data-arranger-grab-body], [data-arranger-crowded-header]) :is([data-structure-target], [data-transpose-target], [data-clip-add], [role=separator]):not(:focus-visible) {
+  opacity: 0;
+}
+
+.arranger-cut-overlay { position: absolute; top: 0; bottom: 0; z-index: 16; pointer-events: none; }
+.arranger-cut-surface { position: absolute; inset: 0; background: rgb(251 191 36 / .08); pointer-events: auto; cursor: crosshair; touch-action: none; }
+.arranger-cut-line { position: absolute; inset-block: 0 15px; width: 14px; transform: translateX(-50%); cursor: ew-resize; }
+.arranger-cut-line::before { content: ""; position: absolute; inset: 0 auto 0 6px; border-left: 2px solid #fcd34d; }
+.arranger-cut-line span { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); background: #fde68a; color: #292524; border-radius: 3px; padding: 0 3px; line-height: 17px; }
+.arranger-cut-line:focus-visible span { outline: 2px solid white; }
+.arranger-cut-buttons { position: absolute; top: 100%; transform: translateX(-50%); display: flex; align-items: center; gap: .35rem; border: 1px solid #a16207; background: #18181b; padding: .3rem; border-radius: .35rem; pointer-events: auto; white-space: nowrap; font-size: .75rem; color: #fde68a; }
+[data-selected-window=true] { outline: 2px solid #67e8f9; outline-offset: -2px; }
+.arranger-compound { position: absolute; top: .25rem; isolation: isolate; overflow: hidden; border: 1px solid #64748b; border-radius: .25rem; background: #0f172a; }
+[data-arranger-clip][data-colored-window] { border-width: 2px; }
+[data-colored-window], [data-colored-window] > [data-clip-header] {
+  background-image: linear-gradient(var(--clip-tint), var(--clip-tint));
+}
+.arranger-compound[data-colored-window] > [data-window-part] { background-color: transparent; }
+/* Give translucent content its usual slate backdrop while the clip around it is tinted. */
+[data-colored-window] [data-clip-content] [role=group] { background-color: #0f172a; }
+[data-colored-window] [data-clip-tree] > [data-structure-node] {
+  isolation: isolate;
+  background-image: linear-gradient(#0f172a, #0f172a);
+}
+[data-colored-window] [data-clip-tree] > [data-structure-node]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: inherit;
+  pointer-events: none;
+}
+[data-colored-window][data-selected-window=true] { outline-offset: 0; }
+.arranger-compound-header { position: absolute; inset: 0 0 auto; z-index: 12; height: 1rem; width: 100%; overflow: hidden; padding-inline: .5rem; text-align: left; background: #1e293b; color: #e2e8f0; font-size: 10px; font-weight: 600; touch-action: none; cursor: grab; }
+.arranger-compound > [data-window-part] { top: 0; border: none; border-radius: 0; }
+[data-window-part] > button[aria-hidden=true] { visibility: hidden; }
+/* Draw inside the occurrence so an enclosing clip or group cannot hide the border. */
+[data-linked-highlight=true]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  border: 2px dashed #a5f3fc;
+  border-radius: inherit;
+}
+[data-structure-node][data-linked-highlight=true] > div:first-child {
+  background-color: rgb(34 211 238 / .16);
+}
+.arranger-marquee { position: absolute; z-index: 18; pointer-events: none; border: 1px solid #67e8f9; background: rgb(34 211 238 / .16); }
+.arranger-clip-drop {
+  position: absolute; top: .25rem; z-index: 17; pointer-events: none;
+  border: 2px dashed #67e8f9; border-radius: .25rem; background: rgb(8 145 178 / .22); color: #cffafe;
+}
+.arranger-clip-drop[data-blocked=true] { border-color: #fda4af; color: #ffe4e6; background: rgb(190 18 60 / .22); }
+.arranger-clip-drop > span { padding: .125rem .375rem; border-radius: .125rem; background: #0f172a; font-size: .7rem; white-space: nowrap; }
+
+.arranger-remove-actions {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  margin-top: .75rem;
+  border-top: 1px solid #475569;
+  padding-top: .75rem;
+}
+.arranger-playhead-handle {
+  position: absolute; top: 14px; z-index: 12; width: 10px; height: 10px;
+  transform: translateX(-50%); clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: #67e8f9; cursor: context-menu;
+}
+.arranger-playhead-handle:is(:hover, :focus-visible) { background: white; }
+
+[data-child-lane] > :first-child { border-left: 3px solid #397084; padding-left: 0.75rem; }
+
+.arranger-instrument-header { min-width: 0; max-width: 100%; font-size: .77rem; color: #e2e8f0; }
+.arranger-instrument-header .ws-channel-trigger { max-width: 60%; }
+.arranger-instrument-actions { display: flex; flex-wrap: wrap; gap: .2rem .3rem; align-items: center; margin: .2rem 0; font-size: .68rem; }
+.arranger-instrument-actions > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.arranger-select-action { position: relative; display: inline-flex; align-items: center; padding: .1rem .35rem; }
+.arranger-select-action select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.arranger-select-action:focus-within { outline: 2px solid #8bd7e1; }
+.arranger-select-action:has(select:disabled) { opacity: .5; }

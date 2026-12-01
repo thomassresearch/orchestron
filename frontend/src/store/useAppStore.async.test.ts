@@ -1,3 +1,4 @@
+import { sessionAudioSignature } from "./sessionSignature";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
 import { useAppStore } from "./useAppStore";
@@ -88,6 +89,28 @@ it("retries the newest autosave after an older in-flight save fails", async () =
   useAppStore.setState({ hasLoadedBootstrap: false });
 });
 
+it("finishes the newest recovery snapshot on explicit Save while an older autosave is in flight", async () => {
+  const older = deferred<void>();
+  const recover = vi.spyOn(api, "saveAppState").mockReturnValueOnce(older.promise).mockResolvedValue(undefined);
+  vi.spyOn(api, "createPerformance").mockImplementation(async payload => ({
+    ...payload, id: "saved-performance", created_at: "", updated_at: ""
+  }));
+  vi.spyOn(api, "listPerformances").mockResolvedValue([]);
+  useAppStore.setState({ hasLoadedBootstrap: true, performanceName: "First draft" });
+  await vi.advanceTimersByTimeAsync(400);
+  useAppStore.setState({ performanceName: "Two cartridges" });
+  const saving = useAppStore.getState().saveCurrentPerformance();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(recover).toHaveBeenCalledTimes(1);
+  older.resolve();
+  expect(await saving).toBe(true);
+  expect(recover).toHaveBeenCalledTimes(2);
+  expect(recover.mock.calls[1][0]).toMatchObject({
+    performanceName: "Two cartridges", currentPerformanceId: "saved-performance"
+  });
+  useAppStore.setState({ hasLoadedBootstrap: false });
+});
+
 it("does not autosave every automation value and flushes the latest rack value on stop", async () => {
   const save = vi.spyOn(api, "saveAppState").mockResolvedValue(undefined);
   useAppStore.setState({ hasLoadedBootstrap: true, sequencerInstruments: [{ id: "bass", patchId: "patch",
@@ -148,13 +171,13 @@ it("creates a fresh session for a loaded performance even when its rack IDs matc
   const state = useAppStore.getState();
   useAppStore.setState({ sequencerInstruments: instruments, activeSessionId: "previous", activeSessionState: "compiled",
     activeSessionInstruments: assignments, performanceWorkspaceGeneration: 1,
-    activeSessionAudioSignature: JSON.stringify({ graph: state.audioGraph, patches: state.patches.map(p => [p.id, p.updated_at]) }) });
+    activeSessionAudioSignature: sessionAudioSignature(state) });
   vi.spyOn(api, "stopSession").mockResolvedValue({ session_id: "previous", state: "compiled", detail: "stopped" });
   const remove = vi.spyOn(api, "deleteSession").mockResolvedValue(undefined);
   const create = vi.spyOn(api, "createSession").mockResolvedValue({ session_id: "fresh", instruments: assignments, state: "idle", patch_id: "patch" });
   expect(await useAppStore.getState().ensureSession()).toBe("fresh");
   expect(remove).toHaveBeenCalledWith("previous");
-  expect(create).toHaveBeenCalledWith(assignments, state.audioGraph, state.mixer);
+  expect(create).toHaveBeenCalledWith({ instruments: assignments, audio_graph: state.audioGraph, mixer: state.mixer, engine_config: state.engineConfig, renderer_mode: "auto", browser_settings: state.browserClockLatencySettings, parallel_batch_frames: 256 });
   expect(useAppStore.getState().activeSessionWorkspaceGeneration).toBe(1);
 });
 
@@ -180,19 +203,20 @@ it("retains clip app-state v5 when bootstrap saves a legacy mixer migration", as
   useAppStore.setState({ hasLoadedBootstrap: false });
 });
 
-it("keeps parallel opt-in out of saved state and recreates a stopped session when it changes", async () => {
+it("keeps the renderer choice out of saved state and recreates a stopped session when it changes", async () => {
   useAppStore.setState({ sequencerInstruments: [{ id: "instrument", patchId: "patch", midiChannel: 1, level: 8, effectSourceIds: [], effectRoutes: [] }] });
+  useAppStore.getState().setParallelPlaybackEnabled(false);
   const create = vi.spyOn(api, "createSession").mockResolvedValueOnce({ session_id: "single", state: "idle", patch_id: "patch", instruments: [] })
     .mockResolvedValueOnce({ session_id: "auto", state: "idle", patch_id: "patch", instruments: [] });
   vi.spyOn(api, "stopSession").mockResolvedValue({ session_id: "single", state: "compiled", detail: "stopped" });
   const remove = vi.spyOn(api, "deleteSession").mockResolvedValue(undefined);
   await useAppStore.getState().ensureSession();
-  expect(create.mock.calls[0]).toHaveLength(3);
+  expect(create.mock.calls[0][0].renderer_mode).toBeUndefined();
   useAppStore.getState().setParallelPlaybackEnabled(true);
   expect(JSON.stringify(buildPersistedAppStateSnapshot(useAppStore.getState()))).not.toContain("parallelPlaybackEnabled");
   await useAppStore.getState().ensureSession();
   expect(remove).toHaveBeenCalledWith("single");
-  expect(create.mock.calls[1][3]).toEqual({ renderer_mode: "auto", browser_settings: useAppStore.getState().browserClockLatencySettings, parallel_batch_frames: 256 });
+  expect(create.mock.calls[1][0]).toMatchObject({ renderer_mode: "auto", browser_settings: useAppStore.getState().browserClockLatencySettings, parallel_batch_frames: 256 });
   useAppStore.setState({ activeSessionState: "running" });
   useAppStore.getState().setParallelPlaybackEnabled(false);
   expect(useAppStore.getState().parallelPlaybackEnabled).toBe(true);
@@ -204,7 +228,7 @@ it("discards an in-flight session created for a superseded renderer preference",
   vi.spyOn(api, "createSession").mockReturnValue(pending.promise);
   const remove = vi.spyOn(api, "deleteSession").mockResolvedValue(undefined);
   const creating = useAppStore.getState().ensureSession();
-  useAppStore.getState().setParallelPlaybackEnabled(true);
+  useAppStore.getState().setParallelPlaybackEnabled(false);
   pending.resolve({ session_id: "old", state: "idle", patch_id: "patch", instruments: [] });
   await expect(creating).rejects.toThrow("setup changed");
   expect(remove).toHaveBeenCalledWith("old");
@@ -229,7 +253,7 @@ it("saves batch size separately from opt-in and replaces a stopped parallel sess
   expect(buildPersistedAppStateSnapshot(useAppStore.getState()).parallelRenderBatchFrames).toBe(1024);
   await useAppStore.getState().ensureSession();
   expect(remove).toHaveBeenCalledWith("first");
-  expect(create.mock.calls[1][3]).toMatchObject({ renderer_mode: "auto", parallel_batch_frames: 1024 });
+  expect(create.mock.calls[1][0]).toMatchObject({ renderer_mode: "auto", parallel_batch_frames: 1024 });
 });
 
 it.each([undefined, 32, 255, 1024, 31, 1025, 128.5, "512"])("restores batch preference safely (%s)", async value => {
@@ -243,7 +267,37 @@ it.each([undefined, 32, 255, 1024, 31, 1025, 128.5, "512"])("restores batch pref
   await useAppStore.getState().loadBootstrap();
   const expected = [32, 255, 1024].includes(value as number) ? value : 256;
   expect(useAppStore.getState().parallelRenderBatchFrames).toBe(expected);
-  expect(useAppStore.getState().parallelPlaybackEnabled).toBe(false);
+  expect(useAppStore.getState().parallelPlaybackEnabled).toBe(true);
   expect(useAppStore.getState().error).toBeNull();
   useAppStore.setState({ hasLoadedBootstrap: false });
+});
+
+it("keeps engine settings with the project across instrument edits, recovery and project replacement", async () => {
+  const state = useAppStore.getState();
+  const defaults = state.engineConfig;
+  const patch = savedPatch();
+  patch.graph = { ...patch.graph, engine_config: { ...defaults, sr: 32000 } };
+  vi.spyOn(api, "getPatch").mockResolvedValue(patch);
+  const createPatch = vi.spyOn(api, "createPatch");
+  const updatePatch = vi.spyOn(api, "updatePatch");
+
+  state.applyEngineConfig({ sr: 44100, controlRate: 2205, softwareBuffer: 256, hardwareBuffer: 1024 });
+  const project = { ...defaults, sr: 44100, control_rate: 2205, ksmps: 20, software_buffer: 256, hardware_buffer: 1024 };
+  expect(useAppStore.getState().currentPatch).toBe(state.currentPatch);
+  await state.loadPatch(patch.id);
+  state.addInstrumentTab();
+  expect(useAppStore.getState().engineConfig).toEqual(project);
+  expect(createPatch).not.toHaveBeenCalled();
+  expect(updatePatch).not.toHaveBeenCalled();
+
+  const snapshot = state.buildSequencerConfigSnapshot();
+  expect(snapshot.engineConfig).toEqual(project);
+  expect(buildPersistedAppStateSnapshot(useAppStore.getState()).engineConfig).toEqual(project);
+  await state.newPerformanceWorkspace();
+  expect(useAppStore.getState().engineConfig).toEqual(defaults);
+  state.applySequencerConfigSnapshot(snapshot);
+  expect(useAppStore.getState().engineConfig).toEqual(project);
+  delete snapshot.engineConfig;
+  state.applySequencerConfigSnapshot(snapshot);
+  expect(useAppStore.getState().engineConfig).toEqual(defaults);
 });

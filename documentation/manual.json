@@ -25,6 +25,9 @@
             "path": "instrument_design/gen_table_editor.md"
           },
           {
+            "path": "instrument_design/fm6_voice.md"
+          },
+          {
             "path": "instrument_design/control_flow.md"
           },
           {
@@ -49,6 +52,9 @@
         "children": [
           {
             "path": "performance/instrument_rack_and_engine_transport.md"
+          },
+          {
+            "path": "performance/sample_player.md"
           },
           {
             "path": "performance/audio_mixer_and_routing.md"

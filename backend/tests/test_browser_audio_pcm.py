@@ -107,3 +107,19 @@ def test_csound_spout_to_pcm_block_resamples_and_keeps_stereo_layout() -> None:
 
     assert pcm.shape[1] == 2
     assert np.isfinite(pcm).all()
+
+
+@pytest.mark.parametrize("source,target", [(48000, 44100), (44100, 48000)])
+def test_streaming_resampler_keeps_clock_and_interpolation_across_requests(source, target):
+    from backend.app.engine.browser_audio_pcm import StreamingStereoResampler
+    frames = np.random.default_rng(31).normal(size=(607, 2)).astype(np.float32)
+    stream = StreamingStereoResampler()
+    def convert(block):
+        return stream.process(block, source_sample_rate=source, target_sample_rate=target)
+    chunks = [convert(chunk) for chunk in np.split(frames, [1, 2, 11, 79, 230, 231, 606])]
+    joined = np.concatenate(chunks)
+    positions = np.arange(1, len(frames) * target // source + 1) * source / target - 1
+    expected = np.column_stack([np.interp(positions, np.arange(len(frames)), channel) for channel in frames.T])
+    np.testing.assert_allclose(joined, expected, atol=2e-7)
+    np.testing.assert_array_equal(stream.process(frames, source_sample_rate=source, target_sample_rate=source), frames)
+    np.testing.assert_array_equal(convert(frames), joined)

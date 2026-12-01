@@ -1,6 +1,6 @@
 ---
 name: orchestron-performance-creator
-description: Create, inspect, edit, validate, save and audition Orchestron performances with reusable clip definitions, repetitions, scoped transposition, instrument-bound automation, structural editing and undo. Use orchestron_cli for instrument assignments, routing, mixer and exact Composition Creator score handoffs.
+description: Create, inspect, edit, validate, save and audition Orchestron performances with reusable clip definitions, repetitions, scoped transposition, instrument-bound automation, structural editing and undo. Manage project folders, named versions, branches and full-project archives. Use orchestron_cli for instrument assignments, routing, mixer and exact Composition Creator score handoffs.
 ---
 
 # Orchestron Performance Creator
@@ -73,6 +73,8 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
    audition refuses a mismatched runtime. Do not equate accepted preparation
    with speaker output. Native and MIDI/SCORE exports use `edit export`.
 
+For project folders, named versions, branches and full-tree ZIP transfer, follow the [project workflow](references/projects.md). Use `edit versions save` to checkpoint the draft and `performances export-tree` to archive the saved working copy and all branches.
+
 ## Choose a Device per Part
 
 Respect an explicit user choice. When editing an existing performance, preserve its devices unless changing them is part of the request.
@@ -103,6 +105,8 @@ arrangement with `edit migrate --recovery /work/original.json`.
 ## References
 
 CLI and data formats:
+
+- Sample Player maps belong to rack bindings, not patches. Stop the attached engine before changing them. Use `edit samples list --binding ID`, `edit samples assign --binding ID --note NOTE --file FILE` (WAV, MP3 or M4A; add `--replace` for an occupied note), `edit samples remove --binding ID --note NOTE`, or `edit samples clear --binding ID`. Save the staged performance and rebuild its runtime. Keep v27 maps and their asset manifest together, including maps on unused instances. Native ZIP export includes both original and playback files; both CSD modes package playback audio. Use synthetic versioned fixtures for tests.
 
 - For melodic step/chord syntax, read `references/chord_syntax.md`.
 - For YAML/JSON score specs, read `references/score_spec.md`.

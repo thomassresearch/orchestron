@@ -448,6 +448,22 @@ def test_render_driven_pad_boundary_batches_switches_without_status_snapshots() 
             assert switch['local_step'] == local_steps[switch['track_id']] == 0
 
 
+def test_render_wraps_at_exact_pattern_bounds_between_transport_steps() -> None:
+    request = json.loads((Path(__file__).parent / "fixtures/sequencers/arranger_seek.json").read_text())
+    start, end = 9911, 19330
+    request.update(playback_start_step=3, playback_end_step=8, playback_loop=True, playback_loop_subunits=[start, end])
+    runtime = SessionSequencerRuntime(session_id="pattern-loop", midi_service=_FakeMidiService(), midi_input_selector="test",
+        controller_default_channels=(1,), clock_mode="render_driven", publish_event=lambda *_: None)
+    runtime.configure(SessionSequencerConfigRequest.model_validate(request))
+    assert runtime.start(position_step=3).transport_subunit == start
+    positions = []
+    for _ in range(500):
+        runtime.advance_render_block(sample_rate=48000, ksmps=64)
+        positions.append(runtime.status().transport_subunit)
+    assert all(start <= position < end for position in positions)
+    assert any(after < before for before, after in zip(positions, positions[1:]))
+
+
 @pytest.mark.parametrize("playing", [False, True])
 def test_seek_applies_new_loop_bounds_and_position_together(playing: bool) -> None:
     from backend.app.services.sequencer_runtime_config import compile_sequencer_runtime_config
@@ -865,10 +881,12 @@ def test_workspace_status_keeps_audible_sequence_until_queued_edit_starts():
     runtime.audition(_workspace_command(revision=2, sequence=[1, 0]))
     queued = runtime.audition_status()["lead"]
     assert queued["workspace_position"] == 0 and queued["workspace_sequence"] == [0, 1]
+    assert queued["workspace_pending_sequence"] == [1, 0]
     assert queued["workspace_queued"]
     runtime._advance_render_to_event_locked(runtime._config, 8 * TRANSPORT_SUBUNITS_PER_BEAT)
     playing = runtime.audition_status()["lead"]
     assert playing["workspace_position"] == 0 and playing["workspace_sequence"] == [1, 0]
+    assert "workspace_pending_sequence" not in playing
     assert not playing["workspace_queued"]
 
 
@@ -1034,3 +1052,44 @@ def test_controller_workspace_emits_cc_values_and_restores_manual_phase():
     assert not runtime.audition_status()
     assert runtime._config.controller_tracks["filter"].active_pad == 0
     assert request.model_dump() == original
+
+
+@pytest.mark.parametrize("after_boundary", [False, True])
+def test_manual_launch_keeps_its_deadline_under_held_speaker(after_boundary):
+    runtime, request = _preview_runtime()
+    request.tracks[0].pad_loop_enabled = False
+    runtime.configure(request)
+    runtime.start()
+    runtime._midi_service.arranger_running = False
+    track = runtime._config.tracks["lead"]
+    beat = runtime._transport_subunit_count_for_length(1, track.timing)
+    runtime._advance_render_to_event_locked(runtime._config, beat)
+    due = runtime._next_track_cycle_boundary_subunit(track, runtime._absolute_subunit)
+    runtime.queue_pad("lead", 1)
+    runtime.audition(_preview_command())
+    release = due + beat if after_boundary else due - beat
+    runtime._advance_render_to_event_locked(runtime._config, release)
+    status = runtime.status().auditions["lead"]
+    expected = (1, None) if after_boundary else (0, 1)
+    assert (status["manual_active_pad"], status["manual_queued_pad"]) == expected
+    runtime.audition(_preview_command("preview_end", 2))
+    assert (track.active_pad, track.queued_pad) == expected
+    if after_boundary:
+        assert track.phase_offset_subunit == due
+
+
+def test_physical_pattern_generator_restores_original_pad():
+    runtime, request = _preview_runtime()
+    config = request.model_dump()
+    track = config["tracks"][0]
+    track["pads"].append({"pad_index": 8, "length_beats": 1, "steps": [77]})
+    track["audition_schedule"] = {"end": 20160, "cycle_ticks": 20160, "clips": [
+        {"id": "take", "start": 0, "length": 20160, "content": [{"pad": 8, "length": 20160}]}]}
+    runtime.configure(SessionSequencerConfigRequest.model_validate(config))
+    original = runtime._config.tracks["lead"].active_pad
+    command = _workspace_command(sequence=[8])
+    command.clip_context = True
+    runtime.audition(command)
+    assert runtime._config.tracks["lead"].active_pad == 8
+    runtime.audition(_workspace_command("workspace_end", 2))
+    assert runtime._config.tracks["lead"].active_pad == original

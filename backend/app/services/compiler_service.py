@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 
-from backend.app.models.patch import PatchDocument
+from backend.app.models.patch import EngineConfig, PatchDocument
 from backend.app.models.audio import AudioGraph
 from backend.app.models.render_plan import RenderDependencyGraph
 from backend.app.models.session import CompileArtifact
@@ -22,8 +22,11 @@ from backend.app.services.performance_controller_service import controller_bindi
 from backend.app.services.orc_metadata import format_csd_comment_value, instrument_metadata_comments
 from backend.app.services.compiler_legato import LEGATO_OPCODES, collector_lines, has_legato, panic_listener_lines, validate_legato
 from backend.app.services.compiler_waveguide import waveguide_header
+from backend.app.services.compiler_sample_player import has_sample_player, setup_sample_tables, validate_sample_target
 from backend.app.services.compiler_granular import granular_header
 from backend.app.services.compiler_swept_gate import swept_gate_header
+from backend.app.services.compiler_dx7 import dx7_header
+from backend.app.services.compiler_fm6 import fm6_header, validate_fm6_target
 
 
 class CompilerService:
@@ -33,19 +36,21 @@ class CompilerService:
         gen_asset_service: GenAssetService | None = None,
     ) -> None:
         self._opcode_service = opcode_service
+        self.gen_asset_service = gen_asset_service
         self._orchestra_emitter = OrchestraEmitter(gen_asset_service=gen_asset_service)
 
     def analyze_realtime_graph(
-        self, targets: list[PatchInstrumentTarget], audio_graph: AudioGraph | None = None,
+        self, targets: list[PatchInstrumentTarget], audio_graph: AudioGraph | None = None, *, engine_config: EngineConfig | None = None,
     ) -> RenderDependencyGraph:
         """Optional LIVE/MIDI analysis; never selects rendering or replaces compile validation."""
         from backend.app.services.compiler_render_graph import analyze_render_graph
-        return analyze_render_graph(targets, audio_graph, self._opcode_service)
+        return analyze_render_graph(targets, audio_graph, self._opcode_service, engine_config=engine_config)
 
-    def compile_realtime_partitions(self, targets, audio_graph, mixer, plan):
-        """Internal qualification artifacts only; never used by sessions or CSD exports."""
+    def compile_realtime_partitions(self, targets, audio_graph, mixer, plan, *, engine_config=None, verify_voices=False):
+        """Compile internal live partitions, optionally certifying voice banks for qualification."""
         from backend.app.services.compiler_partitioned import compile_realtime_partitions
-        return compile_realtime_partitions(self, targets, audio_graph, mixer, plan)
+        return compile_realtime_partitions(self, targets, audio_graph, mixer, plan, engine_config=engine_config,
+                                          verify_voices=verify_voices)
 
     def compile_patch(
         self,
@@ -71,7 +76,8 @@ class CompilerService:
         midi_input: str,
         rtmidi_module: str,
         *,
-        allow_packaged_asset_paths: bool = False,
+        engine_config: EngineConfig | None = None,
+        packaged_asset_paths: frozenset[str] = frozenset(),
         performance_input_mode: str = "midi",
         profile: CompilationProfile = CompilationProfile.LIVE,
         audio_graph=None,
@@ -82,6 +88,8 @@ class CompilerService:
         bypassed = ({identity for identity, strip in mixer.strips.items() if strip.bypass}
                     if profile == CompilationProfile.OFFLINE and audio_graph is not None and mixer else set())
         for target in targets:
+            validate_sample_target(target)
+            validate_fm6_target(target)
             if target.assignment_id in bypassed:
                 continue
             validate_legato(target.patch)
@@ -100,14 +108,14 @@ class CompilerService:
             from backend.app.services.compiler_mixer import compile_mixer_bundle
             artifact = compile_mixer_bundle(self, targets, audio_graph, mixer or MixerState(),
                 midi_input=midi_input, rtmidi_module=rtmidi_module,
-                allow_packaged_asset_paths=allow_packaged_asset_paths,
-                performance_input_mode=performance_input_mode, profile=profile)
+                packaged_asset_paths=packaged_asset_paths,
+                performance_input_mode=performance_input_mode, profile=profile, engine_config=engine_config)
             if controller_manifest:
                 artifact.manifest["performanceControllers"] = controller_manifest
             return artifact
 
         validate_target_channels(targets)
-        engine = resolve_shared_engine(targets)
+        engine = engine_config or resolve_shared_engine(targets)
 
         instrument_names = self._instrument_names(targets)
         legato_targets = {index: target for index, target in enumerate(targets, 1) if has_legato(target.patch)}
@@ -118,6 +126,10 @@ class CompilerService:
         note_refs = {target.assignment_id or f"instrument-{index}": collector_refs.get(index, str(index + offset))
                      for index, target in enumerate(targets, 1)}
 
+        sample_setup, sample_bindings = setup_sample_tables(
+            targets, [str(index + offset) for index in range(1, len(targets) + 1)],
+            stored_filecode=self.sample_filecode,
+        )
         orc_lines = [
             f"sr = {engine.sr}",
             f"ksmps = {engine.ksmps}",
@@ -125,11 +137,14 @@ class CompilerService:
             f"0dbfs = {engine.zero_dbfs}",
             "",
         ]
+        orc_lines.extend(sample_setup)
         if setter_count:
             orc_lines.extend(controller_setter_lines(controller_manifest))
         orc_lines.extend(waveguide_header(targets))
         orc_lines.extend(granular_header(targets))
         orc_lines.extend(swept_gate_header(targets))
+        orc_lines.extend(fm6_header(targets))
+        orc_lines.extend(dx7_header(targets, preallocate=profile == CompilationProfile.LIVE))
         if legato_targets:
             orc_lines.extend([LEGATO_OPCODES, ""])
             for index, target in legato_targets.items():
@@ -139,10 +154,10 @@ class CompilerService:
                                                       for index, target in legato_targets.items()], instrument_number=1 + setter_count))
         if performance_input_mode == "score":
             orc_lines.extend([*self._orchestra_emitter.score_controller_header_lines(), ""])
-        elif legato_targets or setter_count:
+        elif legato_targets or setter_count or any(has_sample_player(target.patch) for target in targets):
             orc_lines.append("massign 0, 0")
             for index, target in enumerate(targets, 1):
-                if not target.always_on and (target.midi_channel > 0 or len(targets) == 1):
+                if not target.always_on and not has_sample_player(target.patch) and (target.midi_channel > 0 or len(targets) == 1):
                     orc_lines.append(f"massign {target.midi_channel}, {note_refs[target.assignment_id or f'instrument-{index}']}")
         else:
             orc_lines.extend(
@@ -165,11 +180,16 @@ class CompilerService:
                 instrument_number=instrument_number + offset,
                 instrument_name=instrument_names[instrument_number - 1] if instrument_names is not None else None,
                 global_scope_key=f"{instrument_number}_{target.patch.id}",
-                allow_packaged_asset_paths=allow_packaged_asset_paths,
+                instance_id=target.assignment_id or f"instrument-{instrument_number}",
+                packaged_asset_paths=packaged_asset_paths,
                 performance_input_mode=performance_input_mode,
                 score_midi_channel=target.midi_channel,
                 performance_controllers=controller_manifest.get(target.assignment_id or f"instrument-{instrument_number}", {}),
                 live_continuous_controllers=target.always_on and profile == CompilationProfile.LIVE,
+                dx7_banks=target.dx7_banks,
+                preallocate_dx7=profile == CompilationProfile.LIVE,
+                sampler_mapped=bool(target.samples),
+                fm6_preview=target.fm6_preview,
                 legato_identity=f"{instrument_number}_{target.patch.id}" if instrument_number in legato_targets else None,
             )
             compiled_instruments.append((instrument_number, target, compiled_lines))
@@ -215,12 +235,19 @@ class CompilerService:
             hardware_buffer=engine.hardware_buffer,
         )
         manifest = {"performanceControllers": controller_manifest} if controller_manifest else {}
+        if sample_bindings:
+            manifest["sampleBindings"] = sample_bindings
         if legato_targets or setter_count:
             manifest["instrumentReferences"] = {target.assignment_id or f"instrument-{index}": str(index + offset)
                                                 for index, target in enumerate(targets, 1)}
             manifest["noteInstrumentReferences"] = note_refs
             manifest["legatoInstanceIds"] = [targets[index - 1].assignment_id or f"instrument-{index}" for index in legato_targets]
         return CompileArtifact(orc=orc, csd=csd, diagnostics=diagnostics, manifest=manifest)
+
+    def sample_filecode(self, stored_name: str) -> int:
+        if self.gen_asset_service is None:
+            raise ValueError("No managed audio storage is available.")
+        return self.gen_asset_service.ensure_gen01_numeric_filecode_alias(stored_name)
 
     @staticmethod
     def _instrument_names(targets: list[PatchInstrumentTarget]) -> list[str] | None:

@@ -1,8 +1,18 @@
-import { contentLength, type ClipArrangement, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from './model';
+import { equalContent } from "./comparison";
+import { contentLength, occurrenceLoop, type ClipArrangement, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from './model';
 import { beginDraft, definitionAt } from './operations';
+import { draftKey } from './editorAdapter';
 import { hasChangedClipDrafts } from './draftResolution';
 import { transposeFingerprint } from './transposeEdits';
 import { applyStructure, beginStructure, stepStructure, structureChildren, type StructureCommand, type StructureDraft, type StructureNode } from './structure';
+
+/** An editor on another repeat still belongs to the linked part of the split window. */
+export function targetsOtherVariationPass(draft: StructureDraft, target: OccurrenceTarget) {
+  const editor = draft.editorTarget;
+  if (!editor || draft.editIntent?.scope !== 'local' || target.clipId !== editor.clipId) return false;
+  return editor.loopIteration !== undefined ? (target.loopIteration ?? 0) !== editor.loopIteration
+    : !draft.cursor && draft.editIntent.createVariation && target.pass !== editor.pass;
+}
 
 /** Musical saves preserve sibling order, but local forks/splits can change occurrence IDs. */
 export function remapMusicalTarget(before: ClipArrangement, after: ClipArrangement, target: OccurrenceTarget, timings: LaneTiming): OccurrenceTarget {
@@ -10,9 +20,13 @@ export function remapMusicalTarget(before: ClipArrangement, after: ClipArrangeme
   const newLane = after.lanes.find(l => l.id === target.laneId)!;
   const oldClip = oldLane.clips.find(c => c.id === target.clipId)!;
   const duration = contentLength(oldLane, oldClip.children, timings[oldLane.id]);
-  const anchor = oldClip.mode === 'once' ? oldClip.start : Math.max(oldClip.start, oldClip.start - oldClip.offset + target.pass * duration);
+  const scoped = occurrenceLoop(oldLane, oldClip, timings[oldLane.id]);
+  const iteration = target.loopIteration ?? 0;
+  const sourceStart = scoped && iteration > 0 ? scoped.start + iteration * (duration - scoped.start) : target.pass * duration;
+  const anchor = Math.max(oldClip.start, oldClip.start - oldClip.offset + sourceStart);
   let clip = newLane.clips.find(c => c.id === target.clipId);
-  const split = oldClip.mode === 'loop' && clip?.mode === 'once';
+  const split = oldClip.mode === 'loop' && clip?.mode === 'once' ||
+    !!scoped && !!clip && (clip.start !== oldClip.start || clip.length < oldClip.length || clip.offset !== oldClip.offset);
   if (split) clip = newLane.clips.find(c => c.start <= anchor && c.start + c.length > anchor);
   if (!clip) throw Error('The edited occurrence no longer exists.');
   const pass = clip.mode === 'once' ? 0 : split
@@ -27,7 +41,8 @@ export function remapMusicalTarget(before: ClipArrangement, after: ClipArrangeme
     newItems = newDef.kind === 'pattern' ? [] : newDef.children;
     return newItem.id;
   });
-  return { ...target, clipId: clip.id, pass, path };
+  return { ...target, clipId: clip.id, pass, path,
+    ...(split && scoped && clip.id === oldClip.id && target.loopIteration !== undefined && {loopIteration: 0}) };
 }
 
 export function remapStructureCommand(command: StructureCommand, before: StructureNode[], after: StructureNode[]): StructureCommand {
@@ -45,7 +60,7 @@ export function remapStructureCommand(command: StructureCommand, before: Structu
     });
   };
   if (command.kind === 'insert' || command.kind === 'rest') return { ...command, target: { ...command.target, path: path(command.target.path) } };
-  if (command.kind === 'rename') return { ...command, path: path(command.path) };
+  if (command.kind === 'rename' || command.kind === 'editDuplicate') return { ...command, path: path(command.path) };
   const parent = path(command.parent), oldItems = structureChildren(before, command.parent), newItems = structureChildren(after, parent);
   const ids = command.kind==='timed'&&command.nodes?[]:command.ids.map(id => {
     const item = newItems[oldItems.findIndex(n => n.id === id)];
@@ -87,22 +102,39 @@ export function affectedDraftKeys(before: ClipArrangement, after: ClipArrangemen
       const oldClip = oldLane.clips.find(c => c.id === draft.target.clipId)!;
       const newClip = newLane.clips.find(c => c.id === draft.target.clipId);
       if (!newClip || newClip.mode !== oldClip.mode || newClip.offset !== oldClip.offset) return true;
-      return JSON.stringify(definitionAt(oldLane, draft.target)) !== JSON.stringify(definitionAt(newLane, draft.target));
+      return !equalContent(definitionAt(oldLane, draft.target), definitionAt(newLane, draft.target));
     } catch { return true; }
   }).map(([key]) => key);
 }
 
-export function retainMusicalDrafts(before: ClipArrangement, after: ClipArrangement, drafts: Record<string, DefinitionDraft>, removedKey: string, timings: LaneTiming) {
+/** A name-only save can rebase pending notes and transposition onto the same music. */
+function rebaseAfterRename(before: ClipArrangement, after: ClipArrangement, draft: DefinitionDraft, target: OccurrenceTarget, renamedHere: boolean): DefinitionDraft {
+  const original = beginDraft(before, draft.target);
+  if (draft.baseFingerprint !== original.baseFingerprint) return { ...draft, target };
+  const saved = beginDraft(after, target);
+  const forkedHere = renamedHere && original.definition.id !== saved.definition.id;
+  const definition = saved.definition.kind === "pattern" && draft.definition.kind === "pattern"
+    ? { ...draft.definition, id: saved.definition.id, revision: saved.definition.revision, transposeProfileId: saved.definition.transposeProfileId,
+        name: renamedHere || draft.definition.name === original.definition.name ? saved.definition.name : draft.definition.name }
+    : saved.definition;
+  const transposeEdits = draft.transposeEdits?.map(edit => edit.fingerprint === transposeFingerprint(before, draft.target)
+    ? { ...edit, fingerprint: transposeFingerprint(after, target) } : edit);
+  return { ...draft, ...saved, definition, transposeEdits,
+    editIntent: forkedHere ? { scope: "all", explicit: true } : draft.editIntent };
+}
+
+export function retainMusicalDrafts(before: ClipArrangement, after: ClipArrangement, drafts: Record<string, DefinitionDraft>, savedKey: string, timings: LaneTiming, nameOnly = false) {
   const result: Record<string, DefinitionDraft> = {}, keys = new Map<string, string>();
   for (const [key, draft] of Object.entries(drafts)) {
-    if (key === removedKey) continue;
+    // Replayed structural commands own the copy's notes and create fresh occurrence paths.
+    if (draft.provisionalDuplicate || (key === savedKey && !nameOnly)) continue;
     let next = draft;
     try {
       const target = remapMusicalTarget(before, after, draft.target, timings);
-      next = hasChangedClipDrafts(before, { draft }) ? { ...draft, target } : { ...beginDraft(after, target), editIntent: draft.editIntent };
+      if (nameOnly) next = rebaseAfterRename(before, after, draft, target, key === savedKey);
+      else next = hasChangedClipDrafts(before, { draft }) ? { ...draft, target } : { ...beginDraft(after, target), editIntent: draft.editIntent };
     } catch { /* Retain conflicting drafts for explicit resolution, never silently discard them. */ }
-    const nextKey = JSON.stringify(next.target);
-    // Use the same key order as editorAdapter.draftKey (see caller).
+    const nextKey = draftKey(next);
     keys.set(key, nextKey); result[nextKey] = next;
   }
   return { drafts: result, keys };

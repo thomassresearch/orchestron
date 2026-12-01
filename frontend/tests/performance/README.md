@@ -92,9 +92,29 @@ meters; `pcmPeak` is the audio check, while the unused meter `peak` stays zero.
 
 ## Automated validation
 
+The default Perform workspace harness uses the same isolated backend and Vite commands above. Open `/tests/performance/workspace.html`, choose **Perform** and import the baseline clip or legacy bundle through **Project**. The [workspace shell checks](../../../specifications/redesign-user-experience/milestone-3-workspace-shell.md) include the fixture, Playwright commands and expected geometry.
+
+For the native [Mix checks](../../../specifications/redesign-user-experience/milestone-6-mix.md), run `verify-workspace-mix.js` with UX Baseline Legacy and `verify-workspace-mix-instances.js` with UX Baseline Clip. Use English, a stopped engine and a fresh workspace page at 1440 × 900 for each. Run from the repository root so Playwright can read the versioned sample fixtures.
+
+Run `verify-workspace-control-rack.js` with UX Baseline Clip on the disposable backend to check the live playback buffer, Shift selection, per-instance insert controls, full rack and shared page header. It loads the versioned patch fixtures and captures the corresponding manual screenshots.
+
+Run `verify-lane-instrument-controls.js` with UX Baseline Clip and UX Baseline Legacy to check the Controllers dock, compact rack selection, insert edits and restoring an open edit. Run `verify-instrument-lanes.js` against `clip-arranger.html?workspace=1` for parallel lanes, shared routing, CC curves, orphan reassignment and narrow headers in all four languages. It captures the Arrange manual screenshots by default. Pass `false` as the second argument to run without updating them. Run `verify-workspace-chrome.js` with UX Baseline Clip to compare header and selector positions on all three pages at desktop, phone and short landscape sizes.
+
+The [Arrange acceptance checks](../../../specifications/redesign-user-experience/milestone-4-arrange.md#replay-the-browser-checks) exercise draft isolation during playback, inline automation, scoped saves, the first-note workflow and legacy conversion. Use the isolated database for these checks. The first-note exercise creates a playable patch there.
+
+The [Live acceptance checks](../../../specifications/redesign-user-experience/milestone-5-live.md#replay-the-browser-checks) exercise native pad boundaries, held MIDI notes, a multi-touch phone viewport, controller gestures and Save/Load for independent devices in a clip performance.
+
+`verify-live-pad-preparation.js` uses the stopped UX Baseline Legacy on a disposable server. It copies and transposes a physical pad, groups and applies a 1–2–1 phrase, checks the original Manual queue under a held speaker, exercises a two-finger preview and reloads a separately named performance. It also copies Drummer, controller, Score and arpeggiator pads and checks that the Score copy retains hidden notes with independent IDs. The clip replay verifies that the physical preview uses a separate compiled slot and preserves the dirty variation.
+
+For the shared keyboard, run `verify-workspace-arrange.js` and `verify-workspace-first-track.js` on UX Baseline Clip. They exercise an unsaved second chorus pass and an arpeggiator audition driven by a held key. On UX Baseline Legacy, `verify-workspace-live.js` adds a Stereo Moog Filter to the disposable rack. It checks the engine’s cutoff value while the chord is held, the MIDI releases after switching to Mix, and release on exit to Config. `verify-workspace-shell.js` checks document bounds and usable workspace height at five window sizes. [Stage 1 acceptance](../../../specifications/redesign-user-experience/perform-workflow-follow-up-plan.md#stage-1-keep-the-keyboard-playable-during-editing-and-mixing)
+
+Run `verify-mix-comparison.js` on a fresh disposable clip or legacy baseline. It previews the ten-second sample fixture through a nested insert chain, measures audible output before, during and after Mute, and checks the compact controls with the editor and keyboard open. It exercises the expanded editor, a scrolled-out channel, Master inserts, duplicate processors, multi-selection and disabled Bypass. Pair it with `verify-workspace-mix.js` for independent direct output and meter subscriptions, and `verify-workspace-live.js` for comparison during a held chord with mouse and touch.
+
 `npm --prefix frontend run check` passed: frontend lint, **308 tests in 29 files**, and the production build. The 15 collapse regressions and two workspace-generation regressions cover hidden construction, current playback on expansion, animation/observer/listener/subscription cleanup, nested visibility, retained drafts and selections, clipboard/zoom/scroll, held-note cleanup, pending Mixer synchronization, asynchronous result isolation, successful workspace replacement, deletion and ordinary saves. Strict Mode and repeated toggles are included.
 
 README, performance/Mixer documentation and integrated EN/DE/FR/ES help were updated. `node tools/build_user_docs_pdf.mjs` rebuilt the 115-page PDF; the cover, table of contents, Mixer page and complete performance-panel explanation were rendered and visually checked.
+
+For the shipped workspace, run the [milestone 7 release checks](../../../specifications/redesign-user-experience/milestone-7-release.md#replay). Add `?workspace=1` to the collapse and clip profiling URLs to mount the bounded workspace with the same fixtures and counters. The URLs without that parameter replay the original measurements.
 
 ## Timing editor review
 

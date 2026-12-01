@@ -10,6 +10,7 @@ class LiveMidiActivity:
     """Bounded, session-only external input state for browser playback policy."""
 
     host_id: str | None = None
+    source: str | None = None
     notes: set[tuple[int, int]] = field(default_factory=set)
     sustain: set[int] = field(default_factory=set)
 
@@ -18,12 +19,14 @@ class LiveMidiActivity:
         return bool(self.notes or self.sustain)
 
     def reset(self) -> None:
+        self.source = None
         self.host_id = None
         self.notes.clear()
         self.sustain.clear()
 
-    def record(self, midi: SessionMidiEventRequest, host_id: str) -> None:
+    def record(self, midi: SessionMidiEventRequest, host_id: str, source: str | None = None) -> None:
         self.host_id = host_id
+        self.source = source
         channel = midi.channel
         if midi.type == "note_on" and midi.velocity > 0:
             assert midi.note is not None

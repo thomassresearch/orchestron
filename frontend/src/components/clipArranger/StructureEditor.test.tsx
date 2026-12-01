@@ -31,19 +31,18 @@ it.each(([{source:'sequencer'},{source:'score'},{source:'drummer'},{source:'cont
  useAppStore.setState({sequencer:state});
  const before=useAppStore.getState().sequencer;const lane=before.clipArrangement!.lanes.find(l=>l.source===source)!;
  render(<ClipPerformance language="english" renderEditor={()=>null}/>);
- fireEvent.click(within(document.querySelector(`[data-clip-lane="${lane.id}"]`) as HTMLElement).getByRole('button',{expanded:false}));
+ fireEvent.click(within(document.querySelector(`[data-clip-lane="${lane.id}"]`) as HTMLElement).getByRole('button',{expanded:false,name:/▸/}));
  const buttons=screen.getAllByRole('button').filter(b=>b.title.startsWith('pattern:'));
  expect(buttons).toHaveLength(2);
  fireEvent.click(buttons[0]);fireEvent.click(buttons[1],{shiftKey:true});
- fireEvent.change(screen.getByRole('textbox',{name:'Name'}),{target:{value:'Phrase'}});
  fireEvent.click(screen.getByRole('button',{name:'Group'}));
  expect(useAppStore.getState().sequencer).toBe(before);
- expect(useStructureDraft.getState().draft?.roots[0].definition?.name).toBe('Phrase');
+ expect(useStructureDraft.getState().draft?.roots[0].definition?.kind).toBe('group');
  fireEvent.click(structureSaveButton());
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
  expect(useAppStore.getState().sequencer.clipArrangement!.lanes.find(l=>l.id===lane.id)!.clips[0].children).toHaveLength(1);
  const reordered=screen.getAllByRole('button').filter(b=>b.title.startsWith('pattern:'));
- fireEvent.click(reordered[1]);fireEvent.click(screen.getByRole('button',{name:'←'}));
+ fireEvent.click(reordered[1]);fireEvent.click(screen.getByRole('button',{name:'Move earlier'}));
  chooseStructureScope(scope);fireEvent.click(structureSaveButton());
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
  const saved=structuredClone(useAppStore.getState().sequencer.clipArrangement);
@@ -62,7 +61,7 @@ it.each([0,1,2].flatMap(depth=>(depth?['local','all']:['local']).map(scope=>({de
  act(()=>useAppStore.getState().applySequencerConfigSnapshot(JSON.parse(JSON.stringify(useAppStore.getState().buildSequencerConfigSnapshot()))));
  const original=useAppStore.getState().sequencer;
  render(<ClipPerformance language="english" renderEditor={()=>null}/>);
- fireEvent.click(within(document.querySelector(`[data-clip-lane="${lane.id}"]`) as HTMLElement).getByRole('button',{expanded:false}));
+ fireEvent.click(within(document.querySelector(`[data-clip-lane="${lane.id}"]`) as HTMLElement).getByRole('button',{expanded:false,name:/▸/}));
  const buttons=screen.getAllByRole('button').filter(b=>b.title.startsWith('pattern:'));
  fireEvent.click(buttons[0]);fireEvent.click(screen.getByRole('button',{name:'Remove selected'}));
  expect(useAppStore.getState().sequencer).toBe(original);
@@ -180,10 +179,9 @@ it.each(['forward','backward','keyboard'] as const)('groups across repetitions u
  expect(buttons.map(b=>!!(b.closest('[data-structure-node]') as HTMLElement).style.outline.startsWith('2px'))).toEqual([false,true,true,false]);
  expect(screen.getByRole('button',{name:'Remove selected'}).hasAttribute('disabled')).toBe(true);
  expect(useAppStore.getState().sequencer).toBe(state);expect(useStructureDraft.getState().draft).toBeNull();
- fireEvent.change(screen.getByRole('textbox',{name:'Name'}),{target:{value:'Middle'}});
  fireEvent.click(screen.getByRole('button',{name:'Group'}));
  expect(useStructureDraft.getState().draft?.roots).toHaveLength(3);
- expect(screen.getByRole('button',{name:'▣ Middle'})).toBeTruthy();
+ expect(screen.getByRole('button',{name:/^▣ Group /})).toBeTruthy();
  expect(useAppStore.getState().sequencer).toBe(state);
  expect(document.querySelector('[data-edit-scope=structure]')?.textContent).toContain('only this clip');
  fireEvent.click(structureSaveButton());await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
@@ -228,22 +226,11 @@ it.each(['discard','save'])('resolves a dirty single-pass structure and revalida
  const buttons=()=>screen.getAllByRole('button').filter(b=>b.title.startsWith('pattern:'));
  fireEvent.click(buttons()[1]);fireEvent.click(screen.getByRole('button',{name:'Add content'}));
  fireEvent.click(within(screen.getByRole('dialog',{name:'Add content'})).getByRole('button',{name:'Rest +1'}));
- const draft=useStructureDraft.getState().draft;fireEvent.click(buttons()[1]);fireEvent.click(buttons()[2],{shiftKey:true});
- fireEvent.click(within(screen.getByRole('dialog',{name:'Unsaved structure'})).getByRole('button',{name:'Cancel'}));
- expect(useStructureDraft.getState().draft).toBe(draft);
- fireEvent.click(buttons()[2],{shiftKey:true});
- if(choice==='save'){
-  fireEvent.click(within(screen.getByRole('dialog',{name:'Unsaved structure'})).getByRole('button',{name:'Save structure'}));
-  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
-  expect(screen.getByRole('alert').textContent).toContain('Select the range again');
-  expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips).toHaveLength(3);
-  expect(screen.getByRole('button',{name:'Group'}).hasAttribute('disabled')).toBe(true);
-  return;
- }
- fireEvent.click(within(screen.getByRole('dialog',{name:'Unsaved structure'})).getByRole('button',{name:'Discard'}));
- expect(useStructureDraft.getState().draft).toBeNull();expect(useAppStore.getState().sequencer).toBe(state);
- // The original occurrence IDs survive discard; grouping now uses that original range.
- fireEvent.click(screen.getByRole('button',{name:'Group'}));expect(useStructureDraft.getState().draft?.roots).toHaveLength(3);
+ fireEvent.click(buttons()[1]);fireEvent.click(buttons()[2],{shiftKey:true});
+ expect(screen.getByRole('alert').textContent).toContain('Select the range again');
+ expect(useAppStore.getState().sequencer).toBe(state);
+ fireEvent.click(screen.getByRole('button',{name:choice==='save'?'Save':'Cancel'}));
+ expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips).toHaveLength(choice==='save'?3:1);
 });
 
 
@@ -251,7 +238,7 @@ it('extends and contracts across unmounted repetitions without changing authored
  const state=structuredClone(useAppStore.getState().sequencer),model=state.clipArrangement!,lane=model.lanes[0],clip=lane.clips[0];
  clip.children=clip.children.slice(0,1);clip.mode='loop';clip.length=20160*4*80;model.end=clip.length;
  useAppStore.setState({sequencer:state});
- const {result}=renderHook(()=>useStructureEditor(model,state,{},'english',undefined,40/20160));
+ const {result}=renderHook(()=>useStructureEditor(model,state,{},'english',40/20160,new Map(),vi.fn()));
  const at=(pass:number)=>({laneId:lane.id,clipId:clip.id,pass,parent:[]});
  act(()=>result.current.select(at(0),clip.children[0].id,false));
  for(let pass=0;pass<60;pass++)act(()=>{result.current.extendSelection(at(pass),clip.children[0].id,1);});
@@ -317,7 +304,7 @@ it('resizes the visible trailing rest after trimming, then saves without losing 
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
  const saved=useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0];
  expect(saved.length).toBe(20160*7);expect(saved.children.slice(-1)[0]).toMatchObject({restTicks:20160*3.75});
- act(()=>clipHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0].length).toBe(20160*7);
+ act(()=>clipHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0].length).toBe(clip.length);
  act(()=>clipHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0]).toEqual(saved);
 });
 

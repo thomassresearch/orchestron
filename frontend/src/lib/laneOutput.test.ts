@@ -53,6 +53,16 @@ it("resolves solo dependencies, multiple solos and explicit mute precedence", ()
   expect(laneOutputSuppressed("a", { a: { mute: true, solo: true } }, routes)).toBe(true);
 });
 
+it("keeps the soloed instrument’s automation and respects an explicit curve mute", () => {
+  const routes = { lead: { channels: [1], instrument: "piano" }, chords: { channels: [1], instrument: "piano" },
+    expression: { channels: [1], automationOwner: "piano" }, other: { channels: [1], automationOwner: "other" } };
+  const solo = { lead: { mute: false, solo: true } };
+  expect(laneOutputSuppressed("expression", solo, routes)).toBe(false);
+  expect(laneOutputSuppressed("other", solo, routes)).toBe(true);
+  expect(laneOutputSuppressed("chords", solo, routes)).toBe(true);
+  expect(laneOutputSuppressed("expression", { ...solo, expression: { mute: true, solo: false } }, routes)).toBe(true);
+});
+
 it("ignores failures from superseded commands and previous sessions", async () => {
   let reject!: (reason: Error) => void;
   const send = vi.fn(() => new Promise<SessionSequencerStatus>((_, fail) => { reject = fail; }));

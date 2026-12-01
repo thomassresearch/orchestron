@@ -10,6 +10,7 @@ import { clipArrangerHelp } from "./helpDocumentationClipArranger";
 import { arrangementHelp } from "./arrangementHelp";
 import { arpeggiatorHelp } from "./helpDocumentationArpeggiator";
 import { scoreHelp } from "./helpDocumentationScore";
+import { markovCopy } from "./markovCopy";
 import { collapsiblePanelHelp } from "./helpDocumentationPanels";
 import { performanceControllerHelp } from "./helpDocumentationPerformanceControllers";
 import { audioRoutingHelp } from "./helpDocumentationAudio";
@@ -39,11 +40,11 @@ export const sequencerHelpDocuments: HelpDocumentSet<SequencerHelpDocId> = {
       title: "Instrument Rack",
       markdown: `## Instrument Rack
 
-Manage performance-level instrument assignments.
+In **Mix → Rack**, choose **Add instrument/effect**, expand a category and select a name to add its card. Adjust its controls directly on the card. Open **Project** for the performance name, description and file actions.
 
 Controller Group is optional for every type (up to 128 characters). Surrounding whitespace is ignored; names are case-sensitive and scoped to each instrument. Matching names share a thin labeled border. Groups follow their first occurrence in patch-node order, and controls retain their order within each group. Blank groups remain unbordered. Groups stay expanded. Perform adapts to window resizing and browser zoom while retaining rack, group and controller order. Group borders fit their controls closely. Within 5% of the shortest group layout, it favors less empty space inside groups and horizontal rows. Spare space stays outside group borders. Focus and unfinished value edits are preserved. Group names do not change sound, values or MIDI assignments.
 
-- Set performance name and description.
+- Set the performance name and description in **Project**.
 - The description shows three automatically wrapped lines. Scroll vertically for longer text, or hover over the field to see the full description.
 - Load and save performance presets.
 - Assign saved patches to MIDI channels.
@@ -57,11 +58,11 @@ Controller Group is optional for every type (up to 128 characters). Surrounding 
       title: "Instrument Rack",
       markdown: `## Instrument Rack
 
-Verwaltet Instrument-Zuordnungen auf Performance-Ebene.
+Wähle unter **Mix → Rack** die Schaltfläche **Instrument/Effekt hinzufügen**, klappe eine Kategorie auf und wähle den Namen. Die Regler stehen direkt auf der neuen Karte. **Projekt** enthält den Namen, die Beschreibung und die Dateiaktionen.
 
 Die Reglergruppe ist für jeden Typ optional (bis zu 128 Zeichen). Leerzeichen am Anfang und Ende werden ignoriert; Groß-/Kleinschreibung wird unterschieden. Gruppen gelten pro Instrument. Gleiche Namen erhalten einen dünnen beschrifteten Rahmen. Gruppen folgen ihrem ersten Auftreten in der Knotenreihenfolge; innerhalb jeder Gruppe bleibt die Reglerreihenfolge erhalten. Leere Gruppen bleiben ohne Rahmen. Gruppen bleiben aufgeklappt. Perform passt sich an Fenstergröße und Browser-Zoom an; die Reihenfolge von Rack, Gruppen und Reglern bleibt erhalten. Gruppenrahmen umschließen die Regler eng. Bei höchstens 5% zusätzlicher Höhe gegenüber dem kürzesten Gruppenlayout werden weniger Leerraum innerhalb der Gruppen und horizontale Reihen bevorzugt. Freier Platz bleibt außerhalb der Gruppenrahmen. Fokus und noch nicht übernommene Werteingaben bleiben erhalten. Gruppennamen ändern weder Klang noch Werte oder MIDI-Zuweisungen.
 
-- Performance-Name und Beschreibung setzen.
+- Performance-Name und Beschreibung unter **Projekt** festlegen.
 - Die Beschreibung zeigt drei Zeilen mit automatischem Zeilenumbruch. Längeren Text vertikal scrollen oder mit der Maus über das Feld fahren, um die vollständige Beschreibung anzuzeigen.
 - Performance-Presets laden und speichern.
 - Gespeicherte Patches MIDI-Kanälen zuweisen.
@@ -75,11 +76,11 @@ Die Reglergruppe ist für jeden Typ optional (bis zu 128 Zeichen). Leerzeichen a
       title: "Rack instrument",
       markdown: `## Rack instrument
 
-Gestion des affectations d'instruments au niveau performance.
+Dans **Mixage → Rack**, choisissez **Ajouter un instrument/effet**, dépliez une catégorie et sélectionnez un nom. Réglez ses commandes directement sur la nouvelle fiche. **Projet** contient le nom, la description et les commandes de fichiers.
 
 Le groupe de contrôleurs est facultatif pour chaque type (128 caractères maximum). Les espaces aux extrémités sont ignorés ; les noms sont sensibles à la casse et propres à chaque instrument. Un même nom réunit les contrôleurs dans un cadre fin nommé. Les groupes suivent leur première occurrence dans l’ordre des nœuds ; les contrôleurs conservent leur ordre dans chaque groupe. Un groupe vide reste sans cadre. Les groupes restent ouverts. Perform s’adapte au redimensionnement de la fenêtre et au zoom du navigateur en conservant l’ordre du rack, des groupes et des contrôleurs. Les cadres restent ajustés aux contrôleurs. Avec au plus 5% de hauteur supplémentaire par rapport à la disposition de groupes la plus courte, il privilégie moins d’espace vide dans les groupes et des rangées horizontales. L’espace restant reste hors des cadres. Le focus et les valeurs en cours de saisie sont conservés. Les groupes ne modifient ni le son, ni les valeurs, ni les affectations MIDI.
 
-- Définir nom et description de performance.
+- Définir le nom et la description dans **Projet**.
 - La description affiche trois lignes avec retour automatique à la ligne. Faites défiler verticalement les textes plus longs ou survolez le champ pour voir la description complète.
 - Charger et enregistrer des presets de performance.
 - Affecter des patches sauvegardés à des canaux MIDI.
@@ -95,7 +96,7 @@ Le groupe de contrôleurs est facultatif pour chaque type (128 caractères maxim
 
 El grupo de controles es opcional para todos los tipos (máximo 128 caracteres). Se ignoran los espacios iniciales y finales; los nombres distinguen mayúsculas y pertenecen a cada instrumento. Los nombres iguales comparten un borde fino con etiqueta. Los grupos siguen su primera aparición en el orden de nodos; los controles conservan su orden dentro de cada grupo. Los grupos vacíos no tienen borde. Los grupos permanecen abiertos. Perform se adapta al tamaño de la ventana y al zoom del navegador conservando el orden del rack, los grupos y los controles. Los bordes se ajustan a los controles. Con hasta un 5% de altura adicional respecto a la disposición de grupos más baja, prioriza menos espacio vacío dentro de los grupos y filas horizontales. El espacio sobrante queda fuera de los bordes. Se conservan el foco y los valores que se están editando. Los grupos no modifican el sonido, los valores ni las asignaciones MIDI.
 
-Gestiona asignaciones de instrumentos a nivel de performance.
+En **Mezcla → Rack**, pulsa **Añadir instrumento/efecto**, abre una categoría y elige un nombre. Ajusta los controles en la nueva tarjeta. **Proyecto** contiene el nombre, la descripción y las acciones de archivo.
 
 - Define nombre y descripción de performance.
 - La descripción muestra tres líneas con ajuste automático de texto. Desplázate verticalmente para leer textos más largos o pasa el ratón sobre el campo para ver la descripción completa.
@@ -113,7 +114,7 @@ Gestiona asignaciones de instrumentos a nivel de performance.
       title: "Melodic Sequencers",
       markdown: `## Melodic Sequencers
 
-Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all six device types in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
+Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all devices in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
 
 Program step-based melodic or rhythmic patterns.
 
@@ -133,7 +134,7 @@ Program step-based melodic or rhythmic patterns.
       title: "Melodische Sequencer",
       markdown: `## Melodische Sequencer
 
-Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen über alle sechs Gerätetypen der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
+Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen für alle Geräte der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
 
 Programmiert schrittbasierte melodische oder rhythmische Patterns.
 
@@ -153,7 +154,7 @@ Programmiert schrittbasierte melodische oder rhythmische Patterns.
       title: "Sequenceurs melodiques",
       markdown: `## Sequenceurs melodiques
 
-Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi les six types d’appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
+Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi tous les appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
 
 Programme des patterns mélodiques ou rythmiques par pas.
 
@@ -176,7 +177,7 @@ Programme des patterns mélodiques ou rythmiques par pas.
       title: "Secuenciadores melodicos",
       markdown: `## Secuenciadores melodicos
 
-Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre los seis tipos de dispositivos de la performance, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
+Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre todos los dispositivos de la interpretación, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
 
 Programa patrones melódicos o rítmicos por pasos.
 
@@ -201,7 +202,7 @@ Programa patrones melódicos o rítmicos por pasos.
       title: "Melodic Sequencer",
       markdown: `## Melodic Sequencer
 
-Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all six device types in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
+Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all devices in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
 
 This help applies to one melodic sequencer card.
 
@@ -218,7 +219,7 @@ This help applies to one melodic sequencer card.
       title: "Melodischer Sequencer",
       markdown: `## Melodischer Sequencer
 
-Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen über alle sechs Gerätetypen der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
+Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen für alle Geräte der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
 
 Diese Hilfe gilt fuer eine einzelne Karte eines melodischen Sequencers.
 
@@ -235,7 +236,7 @@ Diese Hilfe gilt fuer eine einzelne Karte eines melodischen Sequencers.
       title: "Sequenceur melodique",
       markdown: `## Sequenceur melodique
 
-Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi les six types d’appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
+Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi tous les appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
 
 Cette aide s'applique a une carte individuelle de sequenceur melodique.
 
@@ -253,7 +254,7 @@ Cette aide s'applique a une carte individuelle de sequenceur melodique.
       title: "Secuenciador melodico",
       markdown: `## Secuenciador melodico
 
-Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre los seis tipos de dispositivos de la performance, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
+Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre todos los dispositivos de la interpretación, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
 
 Esta ayuda se aplica a una tarjeta individual de secuenciador melodico.
 
@@ -279,7 +280,7 @@ Esta ayuda se aplica a una tarjeta individual de secuenciador melodico.
       title: "Drummer Sequencer",
       markdown: `## Drummer Sequencer
 
-Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all six device types in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
+Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all devices in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
 
 Drum-machine style step sequencer for fixed MIDI drum keys.
 
@@ -293,7 +294,7 @@ Drum-machine style step sequencer for fixed MIDI drum keys.
       title: "Drummer-Sequencer",
       markdown: `## Drummer-Sequencer
 
-Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen über alle sechs Gerätetypen der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
+Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen für alle Geräte der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
 
 Drum-Machine-Step-Sequencer fuer feste MIDI-Drum-Keys.
 
@@ -307,7 +308,7 @@ Drum-Machine-Step-Sequencer fuer feste MIDI-Drum-Keys.
       title: "Séquenceur batterie",
       markdown: `## Séquenceur batterie
 
-Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi les six types d’appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
+Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi tous les appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
 
 Séquenceur pas à pas type boîte à rythmes pour des touches MIDI fixes.
 
@@ -322,7 +323,7 @@ Séquenceur pas à pas type boîte à rythmes pour des touches MIDI fixes.
       title: "Secuenciador de batería",
       markdown: `## Secuenciador de batería
 
-Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre los seis tipos de dispositivos de la performance, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
+Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre todos los dispositivos de la interpretación, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
 
 Secuenciador por pasos estilo caja de ritmos para teclas MIDI fijas.
 
@@ -339,7 +340,7 @@ Secuenciador por pasos estilo caja de ritmos para teclas MIDI fijas.
       title: "Controller Sequencer",
       markdown: `## Controller Sequencer
 
-Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all six device types in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
+Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all devices in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
 
 Automate a MIDI CC value with a curve or a grid of optional integer steps.
 
@@ -353,7 +354,7 @@ Automate a MIDI CC value with a curve or a grid of optional integer steps.
       title: "Controller-Sequencer",
       markdown: `## Controller-Sequencer
 
-Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen über alle sechs Gerätetypen der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
+Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen für alle Geräte der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
 
 Automatisiert einen MIDI-CC-Wert mit einer Kurve oder einem Raster optionaler Ganzzahlschritte.
 
@@ -367,7 +368,7 @@ Automatisiert einen MIDI-CC-Wert mit einer Kurve oder einem Raster optionaler Ga
       title: "Séquenceur contrôleur",
       markdown: `## Séquenceur contrôleur
 
-Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi les six types d’appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
+Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi tous les appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
 
 Automatise une valeur MIDI CC avec une courbe ou une grille de pas entiers facultatifs.
 
@@ -382,7 +383,7 @@ Automatise une valeur MIDI CC avec une courbe ou une grille de pas entiers facul
       title: "Secuenciador controlador",
       markdown: `## Secuenciador controlador
 
-Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre los seis tipos de dispositivos de la performance, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
+Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre todos los dispositivos de la interpretación, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
 
 Automatiza un valor MIDI CC con una curva o una cuadrícula de pasos enteros opcionales.
 
@@ -405,12 +406,12 @@ Automatiza un valor MIDI CC con una curva o una cuadrícula de pasos enteros opc
       title: "Piano Rolls",
       markdown: `## Piano Rolls
 
-Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all six device types in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
+Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all devices in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
 
 Play notes manually with scale-aware keyboard highlights.
 
 - Add/remove piano roll controllers.
-- Set MIDI channel, scale root/type, and mode.
+- Click the channel and instrument beside the piano roll name to choose a MIDI destination. The menu lists the instrument on each mapped channel and shows the arpeggiator name for an arpeggiator input.
 - Start/stop each piano roll independently.
 - Starting a piano roll can start the instrument engine, but it does not start the arranger transport.
 - Trigger notes with pointer interaction on the keyboard.`
@@ -419,12 +420,12 @@ Play notes manually with scale-aware keyboard highlights.
       title: "Piano Rolls",
       markdown: `## Piano Rolls
 
-Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen über alle sechs Gerätetypen der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
+Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen für alle Geräte der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
 
 Noten manuell spielen mit skalenbezogener Tastatur-Hervorhebung.
 
 - Piano-Roll-Controller hinzufügen/entfernen.
-- MIDI-Kanal, Grundton/Skala und Modus setzen.
+- Klicke auf Kanal und Instrument neben dem Namen der Piano Roll, um das MIDI-Ziel zu wählen. Das Menü zeigt für jeden belegten Kanal das Instrument und bei einem Arpeggiator-Eingang auch den Namen des Arpeggiators.
 - Jede Piano Roll separat starten/stoppen.
 - Das Starten einer Piano Roll kann die Instrument-Engine starten, startet aber nicht den Arranger-Transport.
 - Noten per Pointer auf der Tastatur auslösen.`
@@ -433,12 +434,12 @@ Noten manuell spielen mit skalenbezogener Tastatur-Hervorhebung.
       title: "Piano Rolls",
       markdown: `## Piano Rolls
 
-Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi les six types d’appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
+Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi tous les appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
 
 Jouez des notes manuellement avec surbrillance selon la gamme.
 
 - Ajouter/supprimer des contrôleurs piano roll.
-- Définir canal MIDI, tonique/type de gamme et mode.
+- Cliquez sur le canal et l’instrument à côté du nom du piano roll pour choisir la destination MIDI. Le menu indique l’instrument de chaque canal assigné et, pour une entrée d’arpégiateur, le nom de l’arpégiateur.
 - Démarrer/arrêter chaque piano roll indépendamment.
 - Demarrer un piano roll peut lancer le moteur instrument, mais ne lance pas le transport arrangeur.
 - Déclencher des notes par interaction pointeur clavier.`
@@ -447,12 +448,12 @@ Jouez des notes manuellement avec surbrillance selon la gamme.
       title: "Piano Rolls",
       markdown: `## Piano Rolls
 
-Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre los seis tipos de dispositivos de la performance, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
+Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre todos los dispositivos de la interpretación, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
 
 Toca notas manualmente con resaltado según la escala.
 
 - Agrega/elimina controladores piano roll.
-- Ajusta canal MIDI, raíz/tipo de escala y modo.
+- Haz clic en el canal y el instrumento junto al nombre del piano roll para elegir el destino MIDI. El menú muestra el instrumento de cada canal asignado y, en las entradas de arpegiador, el nombre del arpegiador.
 - Inicia/detiene cada piano roll de forma independiente.
 - Iniciar un piano roll puede iniciar el motor de instrumentos, pero no inicia el transporte del arreglador.
 - Dispara notas con interacción de puntero en el teclado.`
@@ -463,7 +464,7 @@ Toca notas manualmente con resaltado según la escala.
       title: "MIDI Controllers",
       markdown: `## MIDI Controllers
 
-Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all six device types in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
+Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all devices in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
 
 Send MIDI CC messages from the sequencer page.
 
@@ -477,7 +478,7 @@ Send MIDI CC messages from the sequencer page.
       title: "MIDI Controller",
       markdown: `## MIDI Controller
 
-Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen über alle sechs Gerätetypen der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
+Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen für alle Geräte der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
 
 Sendet MIDI-CC-Nachrichten von der Sequencer-Seite.
 
@@ -491,7 +492,7 @@ Sendet MIDI-CC-Nachrichten von der Sequencer-Seite.
       title: "Contrôleurs MIDI",
       markdown: `## Contrôleurs MIDI
 
-Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi les six types d’appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
+Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi tous les appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
 
 Envoi de messages MIDI CC depuis la page séquenceur.
 
@@ -505,7 +506,7 @@ Envoi de messages MIDI CC depuis la page séquenceur.
       title: "Controladores MIDI",
       markdown: `## Controladores MIDI
 
-Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre los seis tipos de dispositivos de la performance, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
+Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre todos los dispositivos de la interpretación, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
 
 Envía mensajes MIDI CC desde la página del secuenciador.
 
@@ -534,7 +535,8 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
 - CSD comments contain instrument descriptions and instance references, routing endpoints and ports, Master/insert roles, direct-output bypasses, pre/post-fader taps and initial mixer settings.
 - Each CSD starts with a header containing the performance title, description and creation timestamp, followed by an Orchestron attribution, a short feature introduction and the project GitHub link.
 - \`Export CSD (MIDI)\` writes a separate offline render ZIP with the compiled performance CSD, arranger MIDI file, bundled assets, and exact Csound render instructions. \`Export CSD (SCORE)\` embeds notes and controller sweeps directly in the Csound score and omits the MIDI file. Both CSD render modes seed enabled manual MIDI Controller lane values at render start and write 32-bit float WAV output to preserve headroom. SCORE skips redundant controller writes, including Step Mode repeats, while keeping startup writes and value changes. Exports with note-triggered initc7 retain repeats; live MIDI and CSD (MIDI) keep every message. SCORE controller steps and resets also work when an external host uses a larger ksmps.
-- When controller sequencers are present, Export CSD (SCORE) opens CSD export accuracy. Maximum deviation defaults to 1 CC and can be set to 1–10 CC. Original Catmull–Rom curves are shared, including parameters read at note starts. The limit applies only to fallback approximation; higher values may reduce that data with less accuracy. Original curves keep their sampled values, so changing the limit may not change file size. Step patterns and resets remain exact. Cancel or Escape dismisses the dialog without exporting. MIDI export does not use this approximation.`,
+- Both CSD export modes include each user-defined instrument opcode once in a shared .udo file. Clear “Place companion files in the assets/ subfolder” to put these files, samples and cartridges beside the CSD.
+- When controller sequencers are present, Export CSD (SCORE) opens CSD export options. Maximum deviation defaults to 1 CC and can be set to 1–10 CC. Original Catmull–Rom curves are shared, including parameters read at note starts. The limit applies only to fallback approximation; higher values may reduce that data with less accuracy. Original curves keep their sampled values, so changing the limit may not change file size. Step patterns and resets remain exact. Cancel or Escape dismisses the dialog without exporting. MIDI export does not use this approximation.`,
     german: `### Rack-Verhalten
 
 - Das Speichern oder Laden einer Performance stellt den kompletten Zustand der Perform-Seite wieder her: Rack-Zuordnungen, Sequencer, Controller-Spuren, Piano Rolls und Arranger-Daten.
@@ -549,7 +551,8 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
 - CSD-Kommentare enthalten Instrumentbeschreibungen und Instanzreferenzen, Routing-Endpunkte und Ports, Master-/Insert-Rollen, Direktausgaenge am Master vorbei, Pre-/Post-Fader-Abgriffe und anfaengliche Mixer-Einstellungen.
 - Jede CSD beginnt mit einem Header mit Performance-Titel, Beschreibung und Erstellungszeitpunkt, gefolgt von einem Orchestron-Hinweis, einer kurzen Funktionsbeschreibung und dem GitHub-Link des Projekts.
 - \`Export CSD (MIDI)\` schreibt ein separates Offline-Render-ZIP mit der kompilierten Performance-CSD, der Arranger-MIDI-Datei, gebuendelten Assets und dem exakten Csound-Renderkommando. \`Export CSD (SCORE)\` bettet Noten und Controller-Sweeps direkt in die Csound-Score ein und laesst die MIDI-Datei weg. Beide CSD-Render-Modi initialisieren aktivierte manuelle MIDI-Controller-Spuren beim Renderstart und schreiben 32-bit-Float-WAV-Ausgabe, um Headroom zu erhalten. SCORE lässt redundante Controller-Zuweisungen aus, auch Wiederholungen im Step-Modus; Startwerte und Wertänderungen bleiben erhalten. Exporte mit notengesteuertem initc7 behalten Wiederholungen bei; Live-MIDI und CSD (MIDI) behalten jede Nachricht. SCORE-Controller-Schritte und Reset-Werte funktionieren auch mit einem größeren ksmps in externen Hosts.
-- Bei vorhandenen Controller-Sequencern öffnet Export CSD (SCORE) den Dialog Genauigkeit des CSD-Exports. Die maximale Abweichung beträgt standardmäßig 1 CC und ist von 1–10 CC einstellbar. Originale Catmull–Rom-Kurven werden gemeinsam gespeichert, auch für Parameter beim Notenstart. Die Grenze gilt nur für nötige Näherungen; höhere Werte können deren Daten mit geringerer Genauigkeit verkleinern. Originalkurven behalten ihre abgetasteten Werte, daher muss sich die Dateigröße nicht ändern. Step-Patterns und Rücksetzwerte bleiben exakt. Abbrechen oder Escape schließt den Dialog ohne Export. Der MIDI-Export verwendet diese Näherung nicht.`,
+- Beide CSD-Exportmodi speichern jeden benutzerdefinierten Instrumenten-Opcode einmal in einer gemeinsamen .udo-Datei. Deaktiviere „Begleitdateien im Unterordner assets/ ablegen“, um diese Dateien, Samples und Cartridges neben der CSD-Datei abzulegen.
+- Bei vorhandenen Controller-Sequencern öffnet Export CSD (SCORE) die CSD-Exportoptionen. Die maximale Abweichung beträgt standardmäßig 1 CC und ist von 1–10 CC einstellbar. Originale Catmull–Rom-Kurven werden gemeinsam gespeichert, auch für Parameter beim Notenstart. Die Grenze gilt nur für nötige Näherungen; höhere Werte können deren Daten mit geringerer Genauigkeit verkleinern. Originalkurven behalten ihre abgetasteten Werte, daher muss sich die Dateigröße nicht ändern. Step-Patterns und Rücksetzwerte bleiben exakt. Abbrechen oder Escape schließt den Dialog ohne Export. Der MIDI-Export verwendet diese Näherung nicht.`,
     french: `### Comportement du rack
 
 - Enregistrer ou charger une performance restaure tout l'etat de la page Perform : affectations du rack, sequenceurs, lanes de controle, piano rolls et donnees d'arrangeur.
@@ -564,7 +567,8 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
 - Les commentaires CSD contiennent les descriptions et references des instruments, les extremites et ports du routage, les roles Master/insert, les sorties contournant le Master, les prises pre/post-fader et les reglages initiaux du mixeur.
 - Chaque CSD commence par un en-tete contenant le titre, la description et l'horodatage de la performance, suivis d'une mention d'Orchestron, d'une breve presentation des fonctions et du lien GitHub du projet.
 - \`Export CSD (MIDI)\` ecrit un ZIP de rendu hors ligne distinct avec la CSD compilee de la performance, le fichier MIDI de l'arrangeur, les assets inclus et la commande Csound exacte. \`Export CSD (SCORE)\` integre les notes et sweeps de controle directement dans la score Csound et omet le fichier MIDI. Les deux modes CSD initialisent les voies MIDI Controller manuelles activees au debut du rendu et ecrivent une sortie WAV float 32 bits pour conserver le headroom. SCORE omet les écritures de contrôleur redondantes, y compris les répétitions en mode Step, et conserve les écritures initiales et les changements de valeur. Les exports avec initc7 déclenché par les notes conservent les répétitions ; le MIDI en direct et CSD (MIDI) conservent chaque message. Les pas et réinitialisations de contrôleur SCORE fonctionnent aussi avec un ksmps plus grand dans un hôte externe.
-- En présence de séquenceurs de contrôleur, Export CSD (SCORE) ouvre Précision de l’export CSD. L’écart maximal est de 1 CC par défaut et se règle de 1 à 10 CC. Les courbes Catmull–Rom originales sont partagées, y compris pour les paramètres lus au début des notes. La limite concerne uniquement les approximations nécessaires ; une valeur plus élevée peut réduire ces données avec moins de précision. Les courbes originales conservent leurs valeurs échantillonnées : la taille du fichier peut rester identique. Les motifs Step et les réinitialisations restent exacts. Annuler ou Échap ferme la fenêtre sans exporter. L’export MIDI n’utilise pas cette approximation.`,
+- Les deux modes d’export CSD enregistrent chaque opcode d’instrument personnalisé une seule fois dans un fichier .udo partagé. Décochez « Placer les fichiers associés dans le sous-dossier assets/ » pour placer ces fichiers, les échantillons et les cartouches à côté du CSD.
+- En présence de séquenceurs de contrôleur, Export CSD (SCORE) ouvre les options d’export CSD. L’écart maximal est de 1 CC par défaut et se règle de 1 à 10 CC. Les courbes Catmull–Rom originales sont partagées, y compris pour les paramètres lus au début des notes. La limite concerne uniquement les approximations nécessaires ; une valeur plus élevée peut réduire ces données avec moins de précision. Les courbes originales conservent leurs valeurs échantillonnées : la taille du fichier peut rester identique. Les motifs Step et les réinitialisations restent exacts. Annuler ou Échap ferme la fenêtre sans exporter. L’export MIDI n’utilise pas cette approximation.`,
     spanish: `### Comportamiento del rack
 
 - Guardar o cargar una performance restaura todo el estado de la pagina Perform: asignaciones del rack, secuenciadores, pistas de control, piano rolls y datos del arreglador.
@@ -579,7 +583,8 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
 - Los comentarios CSD contienen descripciones y referencias de instrumentos, extremos y puertos del ruteo, funciones Master/insert, salidas que evitan el Master, tomas pre/post-fader y ajustes iniciales del mezclador.
 - Cada CSD empieza con un encabezado que incluye el titulo, la descripcion y la fecha y hora de la performance, seguido de una mencion de Orchestron, una breve presentacion de funciones y el enlace GitHub del proyecto.
 - \`Export CSD (MIDI)\` escribe un ZIP de render offline separado con la CSD compilada de la performance, el archivo MIDI del arreglador, los assets incluidos y el comando exacto de Csound. \`Export CSD (SCORE)\` incrusta notas y barridos de control directamente en la partitura Csound y omite el archivo MIDI. Ambos modos CSD inicializan las pistas manuales MIDI Controller activadas al empezar el render y escriben salida WAV float de 32 bits para conservar headroom. SCORE omite escrituras de controlador redundantes, incluidas las repeticiones del modo Step, y conserva las escrituras iniciales y los cambios de valor. Las exportaciones con initc7 activado por notas conservan las repeticiones; MIDI en directo y CSD (MIDI) conservan cada mensaje. Los pasos y reinicios de controlador SCORE también funcionan con un ksmps mayor en un host externo.
-- Si hay secuenciadores de controlador, Export CSD (SCORE) abre Precisión de exportación CSD. La desviación máxima es de 1 CC por defecto y puede ajustarse de 1 a 10 CC. Las curvas Catmull–Rom originales se comparten, incluidos los parámetros leídos al inicio de las notas. El límite solo afecta a las aproximaciones necesarias; un valor mayor puede reducir esos datos con menos precisión. Las curvas originales mantienen sus valores muestreados, por lo que el tamaño puede no cambiar. Los patrones Step y los reinicios permanecen exactos. Cancelar o Escape cierra el diálogo sin exportar. La exportación MIDI no utiliza esta aproximación.`
+- Ambos modos de exportación CSD guardan cada opcode de instrumento definido por el usuario una sola vez en un archivo .udo compartido. Desmarca «Guardar los archivos asociados en la subcarpeta assets/» para colocar estos archivos, las muestras y los cartuchos junto al CSD.
+- Si hay secuenciadores de controlador, Export CSD (SCORE) abre las opciones de exportación CSD. La desviación máxima es de 1 CC por defecto y puede ajustarse de 1 a 10 CC. Las curvas Catmull–Rom originales se comparten, incluidos los parámetros leídos al inicio de las notas. El límite solo afecta a las aproximaciones necesarias; un valor mayor puede reducir esos datos con menos precisión. Las curvas originales mantienen sus valores muestreados, por lo que el tamaño puede no cambiar. Los patrones Step y los reinicios permanecen exactos. Cancelar o Escape cierra el diálogo sin exportar. La exportación MIDI no utiliza esta aproximación.`
   },
   sequencer_tracks: {
     english: `### Timing Model
@@ -768,7 +773,7 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 - The keyboard highlights notes from the selected scale and mode.
 - The enabled keyboard follows currently playing melodic and Score Sequencer clips or active Play edit auditions. Selected edits and queued auditions do not take over before playback. Scale and Mode are locked while following; highlighting and Autochord use the same theory.
 - With no melodic source playing (including pause, clip gaps, rests between patterns and song end), the keyboard restores its own saved scale/mode and unlocks both selectors. Starting the keyboard alone preserves these settings.
-- When running sequencers disagree, the UI shows a mixed state and highlights only notes common to the active theories.`,
+- A plain root keeps the current mode. Major selects Ionian and minor selects Aeolian. Scale shows mixed for different tonics, Mode for different modes. The keyboard highlights the notes common to the playing patterns.`,
     german: `### Live-Eingabeverhalten
 
 - Eine Piano Roll sendet nur dann Noten, wenn ihre eigene Spur aktiviert ist und die Instrument-Engine laeuft; ihr Start-Button kann die Engine starten, ohne den Arranger-Transport zu starten.
@@ -780,7 +785,7 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 - Die Tastatur markiert Noten der ausgewaehlten Skala und des Modus.
 - Die aktivierte Tastatur folgt den gerade spielenden Clips melodischer und Score-Sequencer oder einer aktiven Entwurfsvorschau. Ausgewählte Änderungen und vorgemerkte Vorschauen übernehmen erst beim Abspielen. Skala und Modus sind beim Folgen gesperrt; Hervorhebung und Autoakkord verwenden dieselbe Theorie.
 - Wenn keine melodische Quelle spielt (auch bei Pause, Clip-Lücken, Pausen zwischen Patterns und Songende), stellt die Tastatur ihre eigene gespeicherte Skala und ihren Modus wieder her und gibt beide Felder frei. Das alleinige Starten der Tastatur behält diese Einstellungen bei.
-- Wenn laufende Sequencer unterschiedliche Theorien haben, zeigt die UI einen Mixed-Zustand und markiert nur die gemeinsamen Noten der aktiven Theorien.`,
+- Ein Grundton ohne Zusatz behält den Modus bei. Dur wählt Ionisch, Moll wählt Äolisch. Bei verschiedenen Grundtönen zeigt Skala „gemischt“, bei verschiedenen Modi zeigt Modus „gemischt“. Die Tastatur markiert die gemeinsamen Töne.`,
     french: `### Comportement en entree live
 
 - Un piano roll n'envoie des notes que si sa propre voie est active et que le moteur instrument tourne ; son bouton Start peut lancer le moteur sans lancer le transport arrangeur.
@@ -792,7 +797,7 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 - Le clavier surligne les notes de la gamme et du mode selectionnes.
 - Le clavier activé suit les clips mélodiques et Score Sequencer en cours de lecture ou une audition active du brouillon. Les modifications sélectionnées et auditions en attente ne prennent effet qu’à la lecture. Gamme et Mode sont verrouillés pendant le suivi ; le surlignage et l’accord automatique utilisent la même théorie.
 - Sans source mélodique en lecture (pause, espaces entre clips, silences entre motifs ou fin du morceau), le clavier retrouve sa gamme et son mode enregistrés et déverrouille les deux champs. Démarrer uniquement le clavier conserve ces réglages.
-- Quand les sequenceurs actifs divergent, l'UI affiche un etat mixte et ne surligne que les notes communes aux theories actives.`,
+- Une tonique seule conserve le mode actuel. Majeur sélectionne le mode ionien et mineur le mode éolien. Gamme affiche « mixte » si les toniques diffèrent et Mode si les modes diffèrent. Le clavier surligne les notes communes.`,
     spanish: `### Comportamiento de entrada en vivo
 
 - Un piano roll solo envia notas cuando su propia pista esta activada y el motor de instrumentos esta en marcha; su control Start puede iniciar el motor sin iniciar el transporte del arreglador.
@@ -804,7 +809,7 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 - El teclado resalta las notas de la escala y el modo seleccionados.
 - El teclado activado sigue los clips melódicos y de Score Sequencer en reproducción o una audición activa del borrador. Las ediciones seleccionadas y audiciones en cola solo se aplican al reproducirse. Escala y Modo quedan bloqueados durante el seguimiento; el resaltado y el acorde automático usan la misma teoría.
 - Sin fuentes melódicas en reproducción (pausa, huecos entre clips, silencios entre patrones o final de canción), el teclado recupera su escala y modo guardados y desbloquea ambos campos. Iniciar solo el teclado conserva estos ajustes.
-- Cuando los secuenciadores activos discrepan, la UI muestra un estado mixto y solo resalta las notas comunes a las teorias activas.`
+- Una tónica sin etiqueta conserva el modo actual. Mayor selecciona el modo jónico y menor, el eólico. Escala muestra «mixto» si difieren las tónicas y Modo si difieren los modos. El teclado resalta las notas comunes.`
   },
   sequencer_midi_controllers: {
     english: `### Manual CC Lanes
@@ -861,6 +866,18 @@ Los cambios del pad mostrado se agrupan tras 80 ms y se aplican en el siguiente 
 for (const language of ["english", "german", "french", "spanish"] as const) {
   const appendix = sequencerHelpAppendices.sequencer_instrument_rack;
   if (appendix) appendix[language] = (appendix[language] ?? "") + "\n\n" + audioRoutingHelp[language];
+}
+
+const patternEditorHelp: Record<GuiLanguage, string> = {
+  english: "In Arrange and Live, the pattern opens on the note grid, drum cells or curve. In Arrange, choose the edit scope if prompted. Open **Settings** for naming, MIDI routing and timing. Press Escape or choose **Settings** again to return to the pattern.",
+  german: "In Arrangement und Live öffnet sich das Pattern direkt mit dem Notenraster, den Schlagzeugschritten oder der Kurve. Wähle im Arrangement bei Bedarf den Bearbeitungsumfang. Unter **Einstellungen** findest du Namen, MIDI-Routing und Timing. Mit Escape oder **Einstellungen** kehrst du zum Pattern zurück.",
+  french: "Dans les vues Arrangement et Live, le motif s’ouvre sur la grille de notes, les pas de batterie ou la courbe. Dans l’arrangement, choisissez la portée de la modification si nécessaire. Ouvrez **Réglages** pour le nom, le routage MIDI et le rythme. Appuyez sur Échap ou sur **Réglages** pour revenir au motif.",
+  spanish: "En Arreglo y En vivo, el patrón se abre en la cuadrícula de notas, los pasos de batería o la curva. En el arreglo, elige el alcance de la edición si se solicita. Abre **Ajustes** para cambiar el nombre, las rutas MIDI y el ritmo. Pulsa Escape o vuelve a elegir **Ajustes** para regresar al patrón."
+};
+for (const language of ["english", "german", "french", "spanish"] as const) {
+  for (const id of ["sequencer_tracks", "sequencer_track_editor", "sequencer_drummer_sequencer", "sequencer_controller_sequencer", "sequencer_arpeggiator", "sequencer_score_sequencer"] as const) {
+    sequencerHelpDocuments[id][language].markdown += "\n\n" + patternEditorHelp[language];
+  }
 }
 
 for (const language of ["english", "german", "french", "spanish"] as const) {
@@ -946,7 +963,9 @@ for (const language of ["english", "german", "french", "spanish"] as const) {
 
 for (const language of ["english", "german", "french", "spanish"] as const) {
   for (const id of ["sequencer_tracks", "sequencer_drummer_sequencer", "sequencer_controller_sequencer", "sequencer_arpeggiator", "sequencer_multitrack_arranger"] as const) {
-    sequencerHelpDocuments[id][language].markdown += "\n\n" + independentPlaybackHelp[language];
+    sequencerHelpDocuments[id][language].markdown += "\n\n" + (id === "sequencer_multitrack_arranger"
+      ? independentPlaybackHelp[language].replace(/^### /, "## ")
+      : independentPlaybackHelp[language]);
   }
 }
 
@@ -959,6 +978,10 @@ for (const language of ["english", "german", "french", "spanish"] as const) {
 
 for (const language of ["english", "german", "french", "spanish"] as const) {
   sequencerHelpDocuments.sequencer_drummer_sequencer[language].markdown += "\n\n" + drummerRatchetHelp[language];
+  const generator = markovCopy[language];
+  for (const id of ["sequencer_tracks", "sequencer_track_editor", "sequencer_score_sequencer", "sequencer_drummer_sequencer"] as const) {
+    sequencerHelpDocuments[id][language].markdown += `\n\n### ${generator.title}\n\n${generator.hint} ${generator.help} ${generator.filterHelp}`;
+  }
   for (const id of ["sequencer_tracks", "sequencer_track_editor"] as const) {
     sequencerHelpDocuments[id][language].markdown += "\n\n" + melodicStrumHelp[language];
   }
@@ -1004,72 +1027,207 @@ for (const language of ["english", "german", "french", "spanish"] as const) {
 }
 
 const clipTransportHelp = {
-  english: "### Clip arranger\n\nThe arranger uses tape transport controls: rewind/forward move one beat, Play starts or resumes, Pause holds the song cursor, and Stop returns to the loop start or song start. Play and Play edit start instruments when needed. Loop repeats the selected clip window across all tracks. With no clip selected, it loops the whole song through Song end, including trailing silence. Click empty timeline space or the ruler to deselect a clip. Its button and ruler range turn amber when enabled; click again to turn looping off. The clip inspector’s Loop setting repeats content only inside that fixed window. Play edit auditions the draft alone or replaces its lane while the other song tracks continue. The editor shows the current playback step or position using its existing highlights; standalone audition leaves the song cursor still. Arpeggiator audition waits for input notes or a chord and then highlights its rhythm step, even with the saved source switch off. Save/load, autosave and native bundles preserve 25 compact clip undo steps; earlier preview histories are converted automatically. Play edit preserves fractional rests and supports large groups in every clip format, including lanes at the saved definition limit. Transport buttons wrap at narrow widths and enlarged text sizes. Track headers leave space for the timeline. Move Zoom all the way left to see the whole song, including trailing silence. Position uses master beats. Playback preserves your text and focus while editing. Enter or leaving the field seeks once; Escape cancels. Empty or negative values are discarded. Loading or importing a performance clears the draft.",
-  german: "### Clip-Arranger\n\nDer Arranger verwendet Bandlaufwerk-Tasten: Zurück/Vor bewegt um einen Schlag, Play startet oder setzt fort, Pause hält die Songposition und Stop kehrt zum Schleifen- oder Songanfang zurück. Play und Entwurf abspielen starten Instrumente bei Bedarf. Wiederholen wiederholt das ausgewählte Clip-Fenster über alle Spuren. Ohne Clip-Auswahl wird der ganze Song bis zum Songende einschließlich nachfolgender Stille wiederholt. Ein Klick auf freie Zeitachsenfläche oder das Zeitlineal hebt die Clip-Auswahl auf. Bei aktiver Schleife werden Taste und Zeitbereich bernsteinfarben; erneutes Klicken schaltet die Schleife aus. Wiederholen im Clip-Inspektor wiederholt nur den Inhalt innerhalb des festen Fensters. Entwurf abspielen spielt den Entwurf allein oder ersetzt seine Spur, während die anderen Songspuren weiterlaufen. Der Editor zeigt den aktuellen Schritt oder die Wiedergabeposition mit seinen bisherigen Markierungen; beim alleinigen Vorhören bleibt die Songposition stehen. Das Arpeggiator-Vorhören wartet auf Eingangsnoten oder einen Akkord und markiert dann den Rhythmusschritt, auch bei ausgeschaltetem gespeichertem Quellschalter. Speichern/Laden, Autosave und native Bundles erhalten 25 kompakte Clip-Rückgängig-Schritte; frühere Vorschau-Verläufe werden automatisch konvertiert. Entwurf abspielen erhält gebrochene Pausen und unterstützt große Gruppen in jedem Clip-Format, auch bei ausgeschöpfter Anzahl gespeicherter Definitionen. Transporttasten umbrechen bei schmalen Ansichten und vergrößerter Schrift. Spurköpfe lassen Platz für die Zeitleiste. Ziehe Zoom ganz nach links, um den ganzen Song einschließlich nachfolgender Stille zu sehen. Position verwendet Master-Schläge. Während der Eingabe bleiben Text und Fokus trotz laufender Wiedergabe erhalten. Enter oder Verlassen des Felds springt einmal zur Position; Escape verwirft die Eingabe. Leere oder negative Werte werden verworfen. Laden oder Importieren einer Performance löscht den Entwurf.",
-  french: "### Arrangeur à clips\n\nLes commandes de magnétophone reculent ou avancent d’un temps. Lecture démarre ou reprend, Pause conserve la position du morceau et Stop revient au début de la boucle ou du morceau. Lecture et Écouter le brouillon démarrent les instruments si nécessaire. Boucle répète la fenêtre du clip sélectionné sur toutes les pistes. Sans clip sélectionné, tout le morceau est répété jusqu’à sa fin, silence final compris. Cliquez dans un espace vide de la timeline ou sur la règle pour désélectionner le clip. Le bouton et la plage deviennent ambrés quand la boucle est active ; cliquez à nouveau pour la désactiver. Boucle dans l’inspecteur répète uniquement le contenu dans la fenêtre fixe. Écouter le brouillon joue le brouillon seul ou remplace sa piste pendant que les autres continuent. L’éditeur indique le pas ou la position de lecture avec ses repères habituels ; l’écoute seule laisse le curseur du morceau immobile. L’écoute de l’arpégiateur attend des notes ou un accord en entrée, puis indique le pas rythmique, même si sa source enregistrée est désactivée. La sauvegarde, le chargement, la sauvegarde automatique et les bundles natifs conservent 25 étapes compactes d’annulation de clips ; les anciens historiques sont convertis automatiquement. Écouter le brouillon conserve les silences fractionnaires et prend en charge les grands groupes dans tous les formats de clip, même lorsque la limite de définitions enregistrées est atteinte. Les commandes de transport passent à la ligne avec une vue étroite ou un texte agrandi. Les en-têtes de piste laissent de la place à la ligne de temps. Placez Zoom complètement à gauche pour voir tout le morceau, silence final compris. Position utilise les temps maîtres. La lecture conserve le texte et le focus pendant la saisie. Entrée ou quitter le champ déplace la lecture une seule fois ; Échap annule. Les valeurs vides ou négatives sont ignorées. Charger ou importer une performance efface la saisie.",
-  spanish: "### Arreglador de clips\n\nLos controles de cinta retroceden o avanzan un pulso. Reproducir inicia o reanuda, Pausa conserva la posición y Stop vuelve al inicio del bucle o de la canción. Reproducir y Escuchar borrador inician los instrumentos cuando hace falta. Bucle repite la ventana del clip seleccionado en todas las pistas. Sin ningún clip seleccionado, repite toda la canción hasta su final, incluido el silencio final. Haz clic en un espacio vacío de la línea de tiempo o en la regla para deseleccionar el clip. El botón y el intervalo se muestran en ámbar cuando está activo; haz clic de nuevo para desactivarlo. Bucle en el inspector repite solo el contenido dentro de la ventana fija. Escuchar borrador reproduce el borrador solo o sustituye su pista mientras las demás continúan. El editor muestra el paso o la posición de reproducción con sus indicadores habituales; la escucha independiente mantiene fijo el cursor de la canción. La escucha del arpegiador espera notas o un acorde de entrada y después resalta el paso rítmico, incluso con la fuente guardada desactivada. Guardar/cargar, el guardado automático y los paquetes nativos conservan 25 pasos compactos para deshacer clips; los historiales anteriores se convierten automáticamente. Escuchar borrador conserva los silencios fraccionarios y admite grupos grandes en todos los formatos de clip, incluso al alcanzar el límite de definiciones guardadas. Los botones de transporte pasan a otra fila con vistas estrechas o texto ampliado. Las cabeceras de pista dejan espacio para la línea de tiempo. Mueve Zoom hasta el extremo izquierdo para ver toda la canción, incluido el silencio final. Posición usa pulsos maestros. La reproducción conserva el texto y el foco durante la edición. Intro o salir del campo cambia la posición una sola vez; Escape cancela. Los valores vacíos o negativos se descartan. Cargar o importar una interpretación borra el borrador."
+  english: `## Playback and looping
+
+The arranger uses tape transport controls: rewind/forward move one beat, Play starts or resumes, Pause holds the song cursor, and Stop returns to the loop start or song start. Play and Play edit start instruments when needed.
+
+### Choose a loop range
+
+Select one pattern or Shift-click a contiguous range, then enable Loop to repeat that passage across all tracks. Select just the clip header to loop its full window. To repeat several clips, click the first clip header and Shift-click the last. The loop includes the gaps between them. With no clip selected, it loops the whole song through Song end, including trailing silence. Click empty timeline space or the ruler to deselect a clip. Drag in either direction on the ruler above the tracks to mark a passage. Releasing the mouse turns on Loop. Turning it off clears the range. The clip inspector’s Loop setting repeats content only inside that fixed window.
+
+### Audition an edit
+
+Play edit auditions the draft alone or replaces its lane while the other song tracks continue. The editor shows the current playback step or position using its existing highlights; standalone audition leaves the song cursor still. Arpeggiator audition waits for input notes or a chord and then highlights its rhythm step, even with the saved source switch off. Save/load, autosave and native bundles preserve 25 compact clip undo steps; earlier preview histories are converted automatically. Play edit preserves fractional rests and supports large groups in every clip format, including lanes at the saved definition limit.
+
+### Zoom and song position
+
+Transport buttons wrap at narrow widths and enlarged text sizes. Track headers leave space for the timeline. Scroll until the passage you want to inspect is in the middle of the visible timeline. The Zoom slider keeps that beat centered. Move Zoom all the way left to see the whole song, including trailing silence. Position uses master beats. Playback preserves your text and focus while editing. Enter or leaving the field seeks once; Escape cancels. Empty or negative values are discarded. Loading or importing a performance clears the draft.`,
+  german: `## Wiedergabe und Schleifen
+
+Der Arranger verwendet Bandlaufwerk-Tasten: Zurück/Vor bewegt um einen Schlag, Play startet oder setzt fort, Pause hält die Songposition und Stop kehrt zum Schleifen- oder Songanfang zurück. Play und Entwurf abspielen starten Instrumente bei Bedarf.
+
+### Schleifenbereich wählen
+
+Wähle ein Pattern oder mit Umschalt-Klick einen zusammenhängenden Bereich und aktiviere die Schleife, um diese Passage auf allen Spuren zu wiederholen. Wähle nur den Clip-Kopf, um den gesamten Clip zu wiederholen. Klicke für mehrere Clips auf den ersten Clip-Kopf und dann mit gedrückter Umschalttaste auf den letzten. Die Schleife umfasst auch die Lücken dazwischen. Ohne Clip-Auswahl wird der ganze Song bis zum Songende einschließlich nachfolgender Stille wiederholt. Ein Klick auf freie Zeitachsenfläche oder das Zeitlineal hebt die Clip-Auswahl auf. Ziehe auf dem Zeitlineal über den Spuren nach links oder rechts, um eine Passage zu markieren. Beim Loslassen wird die Schleife aktiviert. Schaltest du sie aus, wird die Markierung aufgehoben. Wiederholen im Clip-Inspektor wiederholt nur den Inhalt innerhalb des festen Fensters.
+
+### Eine Änderung vorhören
+
+Entwurf abspielen spielt den Entwurf allein oder ersetzt seine Spur, während die anderen Songspuren weiterlaufen. Der Editor zeigt den aktuellen Schritt oder die Wiedergabeposition mit seinen bisherigen Markierungen; beim alleinigen Vorhören bleibt die Songposition stehen. Das Arpeggiator-Vorhören wartet auf Eingangsnoten oder einen Akkord und markiert dann den Rhythmusschritt, auch bei ausgeschaltetem gespeichertem Quellschalter. Speichern/Laden, Autosave und native Bundles erhalten 25 kompakte Clip-Rückgängig-Schritte; frühere Vorschau-Verläufe werden automatisch konvertiert. Entwurf abspielen erhält gebrochene Pausen und unterstützt große Gruppen in jedem Clip-Format, auch bei ausgeschöpfter Anzahl gespeicherter Definitionen.
+
+### Zoom und Songposition
+
+Transporttasten umbrechen bei schmalen Ansichten und vergrößerter Schrift. Spurköpfe lassen Platz für die Zeitleiste. Scrolle, bis die gewünschte Passage in der Mitte der sichtbaren Zeitleiste liegt. Beim Zoomen bleibt dieser Schlag in der Mitte. Ziehe Zoom ganz nach links, um den ganzen Song einschließlich nachfolgender Stille zu sehen. Position verwendet Master-Schläge. Während der Eingabe bleiben Text und Fokus trotz laufender Wiedergabe erhalten. Enter oder Verlassen des Felds springt einmal zur Position; Escape verwirft die Eingabe. Leere oder negative Werte werden verworfen. Laden oder Importieren einer Performance löscht den Entwurf.`,
+  french: `## Lecture et boucles
+
+Les commandes de magnétophone reculent ou avancent d’un temps. Lecture démarre ou reprend, Pause conserve la position du morceau et Stop revient au début de la boucle ou du morceau. Lecture et Écouter le brouillon démarrent les instruments si nécessaire.
+
+### Choisir une plage à répéter
+
+Sélectionnez un motif ou étendez la sélection avec Maj-clic, puis activez Boucle pour répéter ce passage sur toutes les pistes. Sélectionnez uniquement l’en-tête du clip pour répéter toute sa durée. Pour répéter plusieurs clips, cliquez sur le premier en-tête puis faites Maj-clic sur le dernier. La boucle inclut les silences intermédiaires. Sans clip sélectionné, tout le morceau est répété jusqu’à sa fin, silence final compris. Cliquez dans un espace vide de la timeline ou sur la règle pour désélectionner le clip. Faites glisser le pointeur dans un sens ou dans l’autre sur la règle au-dessus des pistes pour délimiter votre passage. Relâchez pour activer la boucle. Désactivez-la pour effacer la plage. Boucle dans l’inspecteur répète uniquement le contenu dans la fenêtre fixe.
+
+### Écouter une modification
+
+Écouter le brouillon joue le brouillon seul ou remplace sa piste pendant que les autres continuent. L’éditeur indique le pas ou la position de lecture avec ses repères habituels ; l’écoute seule laisse le curseur du morceau immobile. L’écoute de l’arpégiateur attend des notes ou un accord en entrée, puis indique le pas rythmique, même si sa source enregistrée est désactivée. La sauvegarde, le chargement, la sauvegarde automatique et les bundles natifs conservent 25 étapes compactes d’annulation de clips ; les anciens historiques sont convertis automatiquement. Écouter le brouillon conserve les silences fractionnaires et prend en charge les grands groupes dans tous les formats de clip, même lorsque la limite de définitions enregistrées est atteinte.
+
+### Zoom et position de lecture
+
+Les commandes de transport passent à la ligne avec une vue étroite ou un texte agrandi. Les en-têtes de piste laissent de la place à la ligne de temps. Faites défiler la ligne de temps pour placer le passage voulu au centre. Le curseur de zoom garde ce temps au centre. Placez Zoom complètement à gauche pour voir tout le morceau, silence final compris. Position utilise les temps maîtres. La lecture conserve le texte et le focus pendant la saisie. Entrée ou quitter le champ déplace la lecture une seule fois ; Échap annule. Les valeurs vides ou négatives sont ignorées. Charger ou importer une performance efface la saisie.`,
+  spanish: `## Reproducción y bucles
+
+Los controles de cinta retroceden o avanzan un pulso. Reproducir inicia o reanuda, Pausa conserva la posición y Stop vuelve al inicio del bucle o de la canción. Reproducir y Escuchar borrador inician los instrumentos cuando hace falta.
+
+### Elegir un intervalo de bucle
+
+Selecciona un patrón o amplía la selección con Mayús-clic y activa Bucle para repetir ese pasaje en todas las pistas. Selecciona solo la cabecera del clip para repetirlo entero. Para repetir varios clips, haz clic en la primera cabecera y Mayús-clic en la última. El bucle incluye los silencios intermedios. Sin ningún clip seleccionado, repite toda la canción hasta su final, incluido el silencio final. Haz clic en un espacio vacío de la línea de tiempo o en la regla para deseleccionar el clip. Arrastra en cualquier dirección sobre la regla situada encima de las pistas para elegir el intervalo. Al soltar el ratón se activa el bucle. Al desactivarlo se borra el intervalo. Bucle en el inspector repite solo el contenido dentro de la ventana fija.
+
+### Escuchar una edición
+
+Escuchar borrador reproduce el borrador solo o sustituye su pista mientras las demás continúan. El editor muestra el paso o la posición de reproducción con sus indicadores habituales; la escucha independiente mantiene fijo el cursor de la canción. La escucha del arpegiador espera notas o un acorde de entrada y después resalta el paso rítmico, incluso con la fuente guardada desactivada. Guardar/cargar, el guardado automático y los paquetes nativos conservan 25 pasos compactos para deshacer clips; los historiales anteriores se convierten automáticamente. Escuchar borrador conserva los silencios fraccionarios y admite grupos grandes en todos los formatos de clip, incluso al alcanzar el límite de definiciones guardadas.
+
+### Zoom y posición
+
+Los botones de transporte pasan a otra fila con vistas estrechas o texto ampliado. Las cabeceras de pista dejan espacio para la línea de tiempo. Desplaza la línea de tiempo hasta centrar el pasaje que quieres ver. Al ajustar el zoom, ese pulso permanece en el centro. Mueve Zoom hasta el extremo izquierdo para ver toda la canción, incluido el silencio final. Posición usa pulsos maestros. La reproducción conserva el texto y el foco durante la edición. Intro o salir del campo cambia la posición una sola vez; Escape cancela. Los valores vacíos o negativos se descartan. Cargar o importar una interpretación borra el borrador.`
+};
+const followPlayheadHelp = {
+  english: "Enable **Follow playhead** beside the zoom controls to scroll the tracks during song playback. Scrolling begins when the playhead reaches the middle and stops when the song end comes into view. Uncheck it to scroll freely.",
+  german: "Aktiviere **Abspielposition folgen** neben dem Zoom, damit die Spuren bei der Songwiedergabe mitlaufen. Sobald die Abspiellinie die Mitte erreicht, beginnen die Spuren zu scrollen. Ist das Songende sichtbar, bleiben sie stehen. Deaktiviere das Kästchen, um frei zu scrollen.",
+  french: "Cochez **Suivre la tête de lecture** à côté du zoom pour faire défiler les pistes pendant la lecture. Le défilement commence lorsque la tête de lecture atteint le milieu et s’arrête quand la fin du morceau devient visible. Décochez la case pour faire défiler les pistes librement.",
+  spanish: "Marca **Seguir el cabezal de reproducción** junto al zoom para desplazar las pistas durante la reproducción. El desplazamiento comienza cuando el cabezal llega al centro y se detiene cuando se ve el final de la canción. Desmarca la casilla para desplazarte libremente."
 };
 const clipEndHelp = {
-  english: "Double-click empty track space to create a four-master-beat clip. Its + adds content. Drag content into silence to move it, leaving rests; dragging to another clip copies it. Compatible tracks use destination timing; drum keys must match. Drag a pattern border to change its duration while retaining hidden notes. The box previews the new size and Length shows the resulting total in master beats. A trailing rest has a right-edge handle with quarter-master-beat steps, including at a cropped clip edge. Trimming a clip only hides content; to remove its silent tail, shorten or delete the rest, save the structure, then Fit clip to content. Window trims keep pending structural edits. Save structure applies the draft; Escape cancels a gesture.\n\nLoading selects a clip even with looping off. Explicit deselection stays cleared through Play, Stop and Rewind. Song end shows the saved playback boundary in master beats, also marked by a dashed amber line. Shortening or moving clips retains trailing silence. Fit song to clips removes that silence explicitly; you can also edit Song end without cutting off clips. Both changes support Undo and save/reload.",
-  german: "Ein Doppelklick auf freie Spurfläche erstellt einen Clip mit vier Master-Schlägen. Sein + fügt Inhalt hinzu. Inhalt in Stille ziehen verschiebt ihn und hinterlässt Pausen; Ziehen in einen anderen Clip kopiert ihn. Kompatible Spuren verwenden das Ziel-Timing; Schlagzeugtasten müssen passen. Pattern-Ränder ändern die Dauer und erhalten ausgeblendete Noten. Der Rahmen zeigt beim Ziehen die neue Größe, Länge die neue Gesamtdauer in Master-Schlägen. Abschließende Pausen haben einen rechten Griff in Viertel-Master-Schritten, auch am beschnittenen Clip-Rand. Clip-Kürzen blendet Inhalt nur aus. Für ein kürzeres stilles Ende die Pause kürzen oder entfernen, Struktur speichern und dann Clip an Inhalt anpassen. Fensteränderungen erhalten den Strukturentwurf. Struktur speichern übernimmt den Entwurf; Escape bricht eine Geste ab.\n\nBeim Laden wird auch ohne aktive Schleife ein Clip ausgewählt. Eine ausdrücklich aufgehobene Auswahl bleibt auch bei Play, Stop und Zurück aufgehoben. Songende zeigt die gespeicherte Wiedergabegrenze in Master-Schlägen und als gestrichelte bernsteinfarbene Linie. Kürzen oder Verschieben von Clips erhält nachfolgende Stille. Song an Clips anpassen entfernt diese Stille ausdrücklich; Songende lässt sich auch ohne Abschneiden von Clips bearbeiten. Beide Änderungen unterstützen Rückgängig und Speichern/Laden.",
-  french: "Un double-clic dans une piste vide crée un clip de quatre temps maîtres. Son + ajoute du contenu. Glisser dans le silence déplace le contenu en laissant des silences ; vers un autre clip, il est copié. Les pistes compatibles utilisent le rythme de destination ; les touches de batterie doivent correspondre. Les bords du motif changent sa durée sans supprimer les notes masquées. Le cadre suit le geste et Longueur indique la nouvelle durée totale en temps maîtres. Le silence final possède une poignée droite par quarts de temps maître, même au bord rogné du clip. Rogner masque seulement le contenu. Pour réduire la fin silencieuse, raccourcissez ou supprimez le silence, enregistrez la structure puis ajustez le clip au contenu. Le rognage conserve le brouillon structurel. Enregistrer la structure applique le brouillon ; Échap annule le geste.\n\nLe chargement sélectionne un clip même sans boucle active. Une désélection explicite est conservée pendant Lecture, Stop et Retour. Fin du morceau indique la limite enregistrée en temps maîtres, également marquée par une ligne ambrée en pointillés. Raccourcir ou déplacer des clips conserve le silence final. Ajuster le morceau aux clips supprime explicitement ce silence ; la fin peut aussi être modifiée sans couper les clips. Ces modifications permettent l’annulation et sont conservées à l’enregistrement.",
-  spanish: "Un doble clic en espacio vacío crea un clip de cuatro pulsos maestros. Su + añade contenido. Arrastrar al silencio mueve contenido y deja silencios; a otro clip lo copia. Las pistas compatibles usan el tiempo de destino; las teclas de batería deben coincidir. Los bordes del patrón cambian su duración conservando notas ocultas. El recuadro sigue el arrastre y Longitud muestra la nueva duración total en pulsos maestros. El silencio final tiene un tirador derecho con pasos de un cuarto de pulso maestro, incluso en el borde recortado del clip. Recortar solo oculta contenido. Para reducir la cola silenciosa, acorta o elimina el silencio, guarda la estructura y ajusta el clip al contenido. Los cambios de ventana conservan el borrador estructural. Guardar estructura aplica el borrador; Escape cancela el gesto.\n\nAl cargar se selecciona un clip incluso sin bucle activo. La deselección explícita se mantiene al reproducir, detener y retroceder. Fin de canción muestra el límite guardado en pulsos maestros y una línea ámbar discontinua. Acortar o mover clips conserva el silencio final. Ajustar canción a los clips elimina ese silencio explícitamente; también se puede editar el final sin cortar clips. Los cambios admiten Deshacer y se conservan al guardar y cargar."
-};
-for (const language of ["english", "german", "french", "spanish"] as const) {
-  sequencerHelpDocuments.sequencer_multitrack_arranger[language].markdown += "\n\n" + clipTransportHelp[language] + "\n\n" + clipEndHelp[language];
-}
+  english: `## Clip length and song end
 
-const directStructureHelp = {
- english: "Expand a track. Shift-click or Shift+Left/Right selects an inclusive range across Content repetitions within one clip. Group turns A A A A into A [A A] A when the middle two are selected; adjacent groups become a supergroup. The clip becomes Once with explicit content, preserving its window, playback, linked patterns and each occurrence’s repetition transposition. Save structure changes only this clip; Undo restores the loop. Dragging, reordering and removal are disabled for a spanning selection until grouping. Nested selection stays in one container occurrence. Save/Discard/Cancel resolves an existing draft; reselect if its occurrences changed. Capacity rejection keeps the draft and selection. Add content searches this track’s definitions. Other structural saves retain local/all-linked scope and collision checks. Unsaved structure is visual only.",
- german: "Spur erweitern. Umschalt-Klick oder Umschalt+Links/Rechts wählt einen zusammenhängenden Bereich über Inhaltswiederholungen innerhalb eines Clips. Gruppe macht aus A A A A die Folge A [A A] A, wenn die mittleren beiden ausgewählt sind; benachbarte Gruppen werden zur Supergruppe. Der Clip wird zu Einmal mit explizitem Inhalt; Zeitfenster, Wiedergabe, verknüpfte Pattern und Wiederholungstransposition bleiben erhalten. Struktur speichern ändert nur diesen Clip; Rückgängig stellt die Schleife wieder her. Ziehen, Umordnen und Entfernen sind bei einer wiederholungsübergreifenden Auswahl bis zur Gruppierung deaktiviert. Verschachtelte Auswahl bleibt in einem Container-Vorkommen. Speichern/Verwerfen/Abbrechen löst bestehende Entwürfe; bei geänderten Vorkommen erneut auswählen. Kapazitätsfehler erhalten Entwurf und Auswahl. Inhalt hinzufügen durchsucht die Definitionen dieser Spur. Andere Strukturspeicherungen behalten lokalen/verknüpften Geltungsbereich und Kollisionsprüfung. Ungespeicherte Struktur bleibt rein visuell.",
- french: "Développez une piste. Maj-clic ou Maj+Gauche/Droite sélectionne une plage inclusive entre répétitions de Contenu dans un même clip. Groupe transforme A A A A en A [A A] A si les deux éléments centraux sont sélectionnés ; des groupes voisins forment un supergroupe. Le clip passe à Une fois avec un contenu explicite, en conservant sa fenêtre, la lecture, les motifs liés et la transposition de chaque répétition. Enregistrer la structure ne modifie que ce clip ; Annuler restaure la boucle. Glisser, réordonner et supprimer sont désactivés pour cette sélection jusqu’au regroupement. La sélection imbriquée reste dans une occurrence de conteneur. Enregistrer/Abandonner/Annuler résout les brouillons existants ; resélectionnez si les occurrences ont changé. Un dépassement de capacité conserve le brouillon et la sélection. Ajouter du contenu recherche les définitions de la piste. Les autres sauvegardes conservent la portée locale/liée et les contrôles de collision. Le brouillon reste visuel.",
- spanish: "Expande una pista. Mayús-clic o Mayús+Izquierda/Derecha selecciona un intervalo inclusivo entre repeticiones de Contenido dentro de un clip. Grupo convierte A A A A en A [A A] A al seleccionar los dos elementos centrales; los grupos contiguos forman un supergrupo. El clip pasa a Una vez con contenido explícito, conservando su ventana, reproducción, patrones vinculados y transposición de cada repetición. Guardar estructura solo cambia este clip; Deshacer restaura el bucle. Arrastrar, reordenar y eliminar quedan desactivados para esta selección hasta agruparla. La selección anidada permanece en una aparición de contenedor. Guardar/Descartar/Cancelar resuelve los borradores existentes; vuelve a seleccionar si cambiaron las apariciones. Un exceso de capacidad conserva el borrador y la selección. Añadir contenido busca las definiciones de la pista. Los demás guardados conservan el alcance local/vinculado y las comprobaciones de colisión. El borrador es solo visual."
+Double-click empty track space to create a four-master-beat clip. Its + adds content. Drag content into silence to move it, leaving rests; dragging to another clip copies it. Compatible tracks use destination timing; drum keys must match. Drag a pattern border to change its duration while retaining hidden notes. The box previews the new size and Length shows the resulting total in master beats. A trailing rest has a right-edge handle with quarter-master-beat steps, including at a cropped clip edge. Trimming a clip only hides content; to remove its silent tail, shorten or delete the rest, save the structure, then Fit clip to content. Window trims keep pending structural edits. The arranger Save applies the draft; Escape cancels a gesture.
+
+Loading selects a clip even with looping off. Explicit deselection stays cleared through Play, Stop and Rewind. Song end shows the saved playback boundary in master beats, also marked by a dashed amber line. Shortening or moving clips retains trailing silence. Fit song to clips removes that silence explicitly; you can also edit Song end without cutting off clips. Both changes support Undo and save/reload.`,
+  german: `## Clip-Länge und Songende
+
+Ein Doppelklick auf freie Spurfläche erstellt einen Clip mit vier Master-Schlägen. Sein + fügt Inhalt hinzu. Inhalt in Stille ziehen verschiebt ihn und hinterlässt Pausen; Ziehen in einen anderen Clip kopiert ihn. Kompatible Spuren verwenden das Ziel-Timing; Schlagzeugtasten müssen passen. Pattern-Ränder ändern die Dauer und erhalten ausgeblendete Noten. Der Rahmen zeigt beim Ziehen die neue Größe, Länge die neue Gesamtdauer in Master-Schlägen. Abschließende Pausen haben einen rechten Griff in Viertel-Master-Schritten, auch am beschnittenen Clip-Rand. Clip-Kürzen blendet Inhalt nur aus. Für ein kürzeres stilles Ende die Pause kürzen oder entfernen, Struktur speichern und dann Clip an Inhalt anpassen. Fensteränderungen erhalten den Strukturentwurf. Speichern im Arranger übernimmt den Entwurf; Escape bricht eine Geste ab.
+
+Beim Laden wird auch ohne aktive Schleife ein Clip ausgewählt. Eine ausdrücklich aufgehobene Auswahl bleibt auch bei Play, Stop und Zurück aufgehoben. Songende zeigt die gespeicherte Wiedergabegrenze in Master-Schlägen und als gestrichelte bernsteinfarbene Linie. Kürzen oder Verschieben von Clips erhält nachfolgende Stille. Song an Clips anpassen entfernt diese Stille ausdrücklich; Songende lässt sich auch ohne Abschneiden von Clips bearbeiten. Beide Änderungen unterstützen Rückgängig und Speichern/Laden.`,
+  french: `## Durée des clips et fin du morceau
+
+Un double-clic dans une piste vide crée un clip de quatre temps maîtres. Son + ajoute du contenu. Glisser dans le silence déplace le contenu en laissant des silences ; vers un autre clip, il est copié. Les pistes compatibles utilisent le rythme de destination ; les touches de batterie doivent correspondre. Les bords du motif changent sa durée sans supprimer les notes masquées. Le cadre suit le geste et Longueur indique la nouvelle durée totale en temps maîtres. Le silence final possède une poignée droite par quarts de temps maître, même au bord rogné du clip. Rogner masque seulement le contenu. Pour réduire la fin silencieuse, raccourcissez ou supprimez le silence, enregistrez la structure puis ajustez le clip au contenu. Le rognage conserve le brouillon structurel. Enregistrer dans l’arrangeur applique le brouillon ; Échap annule le geste.
+
+Le chargement sélectionne un clip même sans boucle active. Une désélection explicite est conservée pendant Lecture, Stop et Retour. Fin du morceau indique la limite enregistrée en temps maîtres, également marquée par une ligne ambrée en pointillés. Raccourcir ou déplacer des clips conserve le silence final. Ajuster le morceau aux clips supprime explicitement ce silence ; la fin peut aussi être modifiée sans couper les clips. Ces modifications permettent l’annulation et sont conservées à l’enregistrement.`,
+  spanish: `## Duración de los clips y fin de la canción
+
+Un doble clic en espacio vacío crea un clip de cuatro pulsos maestros. Su + añade contenido. Arrastrar al silencio mueve contenido y deja silencios; a otro clip lo copia. Las pistas compatibles usan el tiempo de destino; las teclas de batería deben coincidir. Los bordes del patrón cambian su duración conservando notas ocultas. El recuadro sigue el arrastre y Longitud muestra la nueva duración total en pulsos maestros. El silencio final tiene un tirador derecho con pasos de un cuarto de pulso maestro, incluso en el borde recortado del clip. Recortar solo oculta contenido. Para reducir la cola silenciosa, acorta o elimina el silencio, guarda la estructura y ajusta el clip al contenido. Los cambios de ventana conservan el borrador estructural. Guardar en el arreglador aplica el borrador; Escape cancela el gesto.
+
+Al cargar se selecciona un clip incluso sin bucle activo. La deselección explícita se mantiene al reproducir, detener y retroceder. Fin de canción muestra el límite guardado en pulsos maestros y una línea ámbar discontinua. Acortar o mover clips conserva el silencio final. Ajustar canción a los clips elimina ese silencio explícitamente; también se puede editar el final sin cortar clips. Los cambios admiten Deshacer y se conservan al guardar y cargar.`
 };
-for (const language of ["english", "german", "french", "spanish"] as const) sequencerHelpDocuments.sequencer_multitrack_arranger[language].markdown += "\n\n" + directStructureHelp[language];
+const directStructureHelp = {
+ english: `## Groups and nested patterns
+
+Expand a track. Shift-click or Shift+Left/Right selects an inclusive range across Content repetitions within one clip. Group turns A A A A into A [A A] A when the middle two are selected; adjacent groups become a supergroup. The clip becomes Once with explicit content, preserving its window, playback, linked patterns and each occurrence’s repetition transposition. The arranger Save changes only this clip; Undo restores the loop. Dragging, reordering and removal are disabled for a spanning selection until grouping. Nested selection stays in one container occurrence. If a previous edit splits the selected range, select the new occurrences. Capacity rejection keeps the draft and selection. Add content searches this track’s definitions. Groups appear in rose and supergroups in violet, with a strip showing their children in playback order. Other structural saves retain local/all-linked scope and collision checks. During playback, duplicates and moved patterns sound at their draft positions. Discard restores the saved structure.`,
+ german: `## Gruppen und verschachtelte Patterns
+
+Spur erweitern. Umschalt-Klick oder Umschalt+Links/Rechts wählt einen zusammenhängenden Bereich über Inhaltswiederholungen innerhalb eines Clips. Gruppe macht aus A A A A die Folge A [A A] A, wenn die mittleren beiden ausgewählt sind; benachbarte Gruppen werden zur Supergruppe. Der Clip wird zu Einmal mit explizitem Inhalt; Zeitfenster, Wiedergabe, verknüpfte Pattern und Wiederholungstransposition bleiben erhalten. Struktur speichern ändert nur diesen Clip; Rückgängig stellt die Schleife wieder her. Ziehen, Umordnen und Entfernen sind bei einer wiederholungsübergreifenden Auswahl bis zur Gruppierung deaktiviert. Verschachtelte Auswahl bleibt in einem Container-Vorkommen. Teilt eine vorherige Bearbeitung den Bereich, wähle die Vorkommen erneut aus. Kapazitätsfehler erhalten Entwurf und Auswahl. Inhalt hinzufügen durchsucht die Definitionen dieser Spur. Gruppen erscheinen in Rosa und Supergruppen in Violett. Ein Streifen zeigt ihre Inhalte in Abspielreihenfolge. Andere Strukturspeicherungen behalten lokalen/verknüpften Geltungsbereich und Kollisionsprüfung. Bei der Wiedergabe hörst du Duplikate und verschobene Patterns an ihren neuen Positionen. Verwerfen stellt die gespeicherte Struktur wieder her.`,
+ french: `## Groupes et motifs imbriqués
+
+Développez une piste. Maj-clic ou Maj+Gauche/Droite sélectionne une plage inclusive entre répétitions de Contenu dans un même clip. Groupe transforme A A A A en A [A A] A si les deux éléments centraux sont sélectionnés ; des groupes voisins forment un supergroupe. Le clip passe à Une fois avec un contenu explicite, en conservant sa fenêtre, la lecture, les motifs liés et la transposition de chaque répétition. Enregistrer la structure ne modifie que ce clip ; Annuler restaure la boucle. Glisser, réordonner et supprimer sont désactivés pour cette sélection jusqu’au regroupement. La sélection imbriquée reste dans une occurrence de conteneur. Si une modification précédente divise la plage, sélectionnez de nouveau les occurrences. Un dépassement de capacité conserve le brouillon et la sélection. Ajouter du contenu recherche les définitions de la piste. Les groupes apparaissent en rose et les supergroupes en violet. Un bandeau présente leur contenu dans l’ordre de lecture. Les autres sauvegardes conservent la portée locale/liée et les contrôles de collision. Pendant la lecture, les motifs dupliqués ou déplacés jouent à leur nouvelle position. Abandonner rétablit la structure enregistrée.`,
+ spanish: `## Grupos y patrones anidados
+
+Expande una pista. Mayús-clic o Mayús+Izquierda/Derecha selecciona un intervalo inclusivo entre repeticiones de Contenido dentro de un clip. Grupo convierte A A A A en A [A A] A al seleccionar los dos elementos centrales; los grupos contiguos forman un supergrupo. El clip pasa a Una vez con contenido explícito, conservando su ventana, reproducción, patrones vinculados y transposición de cada repetición. Guardar estructura solo cambia este clip; Deshacer restaura el bucle. Arrastrar, reordenar y eliminar quedan desactivados para esta selección hasta agruparla. La selección anidada permanece en una aparición de contenedor. Si una edición anterior divide el rango, vuelve a seleccionar las apariciones. Un exceso de capacidad conserva el borrador y la selección. Añadir contenido busca las definiciones de la pista. Los grupos aparecen en rosa y los supergrupos en violeta. Una franja muestra su contenido en orden de reproducción. Los demás guardados conservan el alcance local/vinculado y las comprobaciones de colisión. Durante la reproducción, los patrones duplicados o movidos suenan en su nueva posición. Descartar recupera la estructura guardada.`
+};
 
 const structureRemovalHelp = {
- english: "Remove selected, the context menu, or Delete/Backspace removes occurrences inside clips, groups and supergroups. Definitions remain reusable. Empty containers disappear; removing one loop pass locally preserves other passes and leaves a gap. Save structure applies the selected scope.",
- german: "Auswahl entfernen, das Kontextmenü oder Entf/Rücktaste entfernt Vorkommen in Clips, Gruppen und Supergruppen. Definitionen bleiben wiederverwendbar. Leere Container verschwinden; beim lokalen Entfernen eines Schleifendurchlaufs bleiben andere Durchläufe und eine zeitliche Lücke erhalten. Struktur speichern übernimmt den gewählten Geltungsbereich.",
- french: "Supprimer la sélection, le menu contextuel ou Suppr/Retour arrière retire les occurrences des clips, groupes et supergroupes. Les définitions restent réutilisables. Les conteneurs vides disparaissent ; supprimer localement une répétition conserve les autres et laisse un silence. Enregistrer la structure applique la portée choisie.",
- spanish: "Eliminar selección, el menú contextual o Supr/Retroceso elimina apariciones dentro de clips, grupos y supergrupos. Las definiciones siguen disponibles. Los contenedores vacíos desaparecen; eliminar una repetición localmente conserva las demás y deja un hueco. Guardar estructura aplica el alcance elegido."
+ english: "Remove selected, the context menu, or Delete/Backspace removes occurrences inside clips, groups and supergroups. Definitions remain reusable. Empty containers disappear; removing one loop pass locally preserves other passes and leaves a gap. The arranger Save applies the selected scope.",
+ german: "Auswahl entfernen, das Kontextmenü oder Entf/Rücktaste entfernt Vorkommen in Clips, Gruppen und Supergruppen. Definitionen bleiben wiederverwendbar. Leere Container verschwinden; beim lokalen Entfernen eines Schleifendurchlaufs bleiben andere Durchläufe und eine zeitliche Lücke erhalten. Speichern im Arranger übernimmt den gewählten Geltungsbereich.",
+ french: "Supprimer la sélection, le menu contextuel ou Suppr/Retour arrière retire les occurrences des clips, groupes et supergroupes. Les définitions restent réutilisables. Les conteneurs vides disparaissent ; supprimer localement une répétition conserve les autres et laisse un silence. Enregistrer dans l’arrangeur applique la portée choisie.",
+ spanish: "Eliminar selección, el menú contextual o Supr/Retroceso elimina apariciones dentro de clips, grupos y supergrupos. Las definiciones siguen disponibles. Los contenedores vacíos desaparecen; eliminar una repetición localmente conserva las demás y deja un hueco. Guardar en el arreglador aplica el alcance elegido."
 };
-for (const language of ["english", "german", "french", "spanish"] as const) sequencerHelpDocuments.sequencer_multitrack_arranger[language].markdown += "\n\n" + structureRemovalHelp[language];
 
 
 const unifiedContainerHelp = {
- english: "Group/supergroup inspectors share the timeline’s structural draft, growth checks, Undo/Redo and local/all-linked save. Musical draft conflicts offer Save (with its scope), Discard or Cancel; unrelated drafts remain. The pending edit resumes after resolution; structural saving shows the refreshed impact for confirmation. Container Play edit auditions a snapshot: restart it to hear subsequent structural edits.",
- german: "Gruppen-/Supergruppen-Inspektoren teilen Strukturentwurf, Wachstumsprüfung, Rückgängig/Wiederholen und lokalen/verknüpften Speichervorgang mit der Zeitleiste. Bei Konflikten mit musikalischen Entwürfen stehen Speichern (mit Geltungsbereich), Verwerfen und Abbrechen bereit; andere Entwürfe bleiben erhalten. Die Bearbeitung wird anschließend fortgesetzt; beim Strukturspeichern wird die aktualisierte Vorschau bestätigt. Container-Vorhören spielt eine Momentaufnahme: Für spätere Strukturänderungen erneut starten.",
- french: "Les inspecteurs de groupe/supergroupe partagent le brouillon structurel, les contrôles d’agrandissement, Annuler/Rétablir et la portée locale/liée de la chronologie. Un conflit musical propose Enregistrer (avec sa portée), Abandonner ou Annuler ; les autres brouillons restent. L’action reprend après résolution ; l’enregistrement structurel présente l’impact actualisé à confirmer. L’écoute du conteneur joue un instantané : redémarrez-la pour entendre les modifications structurelles suivantes.",
- spanish: "Los inspectores de grupo/supergrupo comparten el borrador estructural, las comprobaciones de ampliación, Deshacer/Rehacer y el guardado local/vinculado de la línea temporal. Los conflictos musicales ofrecen Guardar (con su alcance), Descartar o Cancelar; los otros borradores permanecen. La edición continúa tras resolverlos; al guardar la estructura se confirma el impacto actualizado. La audición del contenedor reproduce una instantánea: reiníciala para escuchar cambios estructurales posteriores."
+ english: "The group and supergroup inspectors share the arrangement draft. Choose local or linked scope before changing shared content. Undo follows your gestures across tracks. Close an inspector to keep editing elsewhere. Restart Play edit to hear later changes in its loop.",
+ german: "Gruppen- und Supergruppen-Inspektoren bearbeiten denselben Arrangemententwurf. Wähle vor einer Änderung gemeinsam genutzter Inhalte den lokalen oder verknüpften Umfang. Rückgängig folgt den Bearbeitungsschritten über alle Spuren. Schließe den Inspektor, um anderswo weiterzuarbeiten. Starte das Vorhören neu, um spätere Änderungen zu hören.",
+ french: "Les inspecteurs de groupe et de supergroupe partagent le brouillon de l’arrangement. Choisissez une portée locale ou liée avant de modifier le contenu partagé. L’annulation suit les gestes sur toutes les pistes. Fermez l’inspecteur pour continuer ailleurs. Relancez la préécoute pour entendre les changements suivants.",
+ spanish: "Los inspectores de grupos y supergrupos comparten el borrador del arreglo. Elige un alcance local o vinculado antes de editar contenido compartido. Deshacer recorre los gestos de todas las pistas. Cierra el inspector para continuar en otra pista. Reinicia la escucha del editor para oír los cambios posteriores.",
 };
-for (const language of ["english", "german", "french", "spanish"] as const) sequencerHelpDocuments.sequencer_multitrack_arranger[language].markdown += "\n\n" + unifiedContainerHelp[language];
 
 const instrumentAutomationHelp = {
-  english: "### Instrument automation clips\n\nSelect a Melodic, Drummer, Score or Arpeggiator clip and choose Generate automation. Choose a rack instance when several receive its channel. One lane per distinct assigned CC is created beneath the source; shared CCs are deduplicated. Each Once clip matches the source window and starts flat at the current rack value. Repeating generation preserves identical windows; other overlaps reject the whole action. Automation remains independent if the source moves or is removed.\n\nExpand the lane and select a curve preview to edit inside the clip. Click adds, drag moves, and double-click removes interior points. At most 10 points include the independent endpoints; endpoint snapping and Shift override remain available. Curve duration uses master beats independently of Step Mode’s retained 128-cell grid. Use clip length matches the window; trimming crops and extending Song end does not stretch curves. Use short loops for fast movement. Save chooses local/all-linked scope; Discard curve edits removes the draft. Play edit auditions it. Unsaved curves stay out of performance save/export.\n\nRouting follows the rack and is read-only. CC splits copy complete automation. Merges combine identical lanes or ask which complete lane to keep; Cancel preserves everything. Save/discard affected drafts before remapping. Off or missing targets retain visibly suspended lanes that send no MIDI. Bound lanes share the 72-lane total; generic controllers remain limited to 16. Requires performance v24. Performance controllers still affect new notes or phrases (I-rate).",
-  german: "### Instrumentgebundene Automationsclips\n\nEinen Melodie-, Drummer-, Score- oder Arpeggiator-Clip auswählen und Automation erzeugen verwenden. Bei mehreren Empfängern des Kanals die Rack-Instanz wählen. Pro zugeordneter CC entsteht eine Spur unter der Quelle; gemeinsame CCs werden zusammengefasst. Jeder Einmal-Clip übernimmt das Quellfenster und beginnt flach beim aktuellen Rack-Wert. Erneutes Erzeugen erhält gleiche Fenster; andere Überlappungen verhindern die gesamte Aktion. Automation bleibt beim Verschieben oder Entfernen der Quelle unabhängig.\n\nSpur erweitern und Kurvenvorschau auswählen. Klick fügt Punkte hinzu, Ziehen verschiebt, Doppelklick entfernt innere Punkte. Höchstens 10 Punkte einschließlich unabhängiger Endpunkte; Einrasten und Umschalt-Übersteuerung bleiben erhalten. Kurvendauer nutzt Master-Schläge unabhängig vom gespeicherten 128-Zellen-Schrittraster. Clip-Länge übernehmen kopiert das Fenster; Trimmen schneidet nur die Wiedergabe zu, ein längeres Songende streckt keine Kurven. Schnelle Bewegungen in kurzen Schleifen anlegen. Speichern bietet lokalen oder verknüpften Geltungsbereich; Kurvenänderungen verwerfen entfernt den Entwurf. Entwurf abspielen hört ihn vor. Ungespeicherte Kurven werden nicht exportiert.\n\nRouting folgt schreibgeschützt dem Rack. Getrennte CCs kopieren die vollständige Automation. Zusammenführungen kombinieren gleiche Spuren oder fragen, welche vollständige Spur erhalten bleibt; Abbrechen erhält alles. Betroffene Entwürfe vor der Zuordnung speichern/verwerfen. Ausgeschaltete oder fehlende Ziele behalten sichtbar ausgesetzte Spuren ohne MIDI-Ausgabe. Gebundene Spuren teilen die Grenze von 72; generische Controller bleiben auf 16 begrenzt. Benötigt Performance v24. I-Rate-Werte wirken weiterhin auf neue Noten oder Phrasen.",
-  french: "### Clips d’automation d’instrument\n\nSélectionnez un clip Mélodique, Drummer, Score ou Arpégiateur puis Générer l’automation. Choisissez l’instance du rack si plusieurs reçoivent son canal. Une piste par CC assigné apparaît sous la source ; les CC partagés sont regroupés. Chaque clip Une fois reprend la fenêtre source et une courbe plate à la valeur actuelle du rack. Une nouvelle génération conserve les fenêtres identiques ; tout autre chevauchement annule l’action entière. L’automation reste indépendante des déplacements et suppressions de la source.\n\nDéveloppez la piste et sélectionnez l’aperçu de courbe. Cliquez pour ajouter, glissez pour déplacer et double-cliquez pour supprimer un point intérieur. Dix points au maximum, extrémités indépendantes comprises ; leur aimantation et Maj restent disponibles. La durée utilise les temps maîtres indépendamment de la grille de 128 cellules conservée en mode Pas. Utiliser la durée du clip reprend sa fenêtre ; rogner masque le contenu et prolonger le morceau n’étire pas les courbes. Préférez de courtes boucles pour les mouvements rapides. Enregistrer choisit la portée locale ou liée ; Abandonner les modifications retire le brouillon. Écouter le brouillon permet l’audition. Les courbes non enregistrées restent hors export.\n\nLe routage suit le rack en lecture seule. Séparer les CC copie toute l’automation. Fusionner combine les pistes identiques ou demande quelle piste complète conserver ; Annuler préserve tout. Enregistrez/abandonnez les brouillons concernés avant de réassigner. Les cibles absentes ou désactivées conservent des pistes suspendues sans MIDI. Les pistes liées partagent la limite de 72 ; les contrôleurs génériques restent limités à 16. Nécessite une performance v24. Les valeurs I-rate affectent toujours les nouvelles notes ou phrases.",
-  spanish: "### Clips de automatización de instrumento\n\nSelecciona un clip Melódico, Drummer, Score o Arpegiador y Generar automatización. Elige la instancia del rack si varias reciben su canal. Se crea una pista por CC asignado bajo la fuente; los CC compartidos se agrupan. Cada clip Una vez coincide con la ventana original y empieza plano en el valor actual del rack. Repetir la generación conserva ventanas idénticas; otros solapamientos rechazan toda la operación. La automatización permanece independiente al mover o borrar la fuente.\n\nExpande la pista y selecciona la curva. Clic añade puntos, arrastrar mueve y doble clic elimina puntos interiores. Máximo 10 puntos incluidos los extremos independientes; se conserva el ajuste de extremos y Mayús. La duración usa pulsos maestros independientemente de las 128 celdas conservadas en modo Pasos. Usar duración del clip copia la ventana; recortar oculta contenido y prolongar la canción no estira curvas. Usa bucles cortos para movimientos rápidos. Guardar elige alcance local o vinculado; Descartar cambios de curva elimina el borrador. Escuchar borrador permite probarlo. Las curvas sin guardar no se exportan.\n\nEl enrutamiento sigue al rack y es de solo lectura. Separar CC copia toda la automatización. Fusionar combina pistas idénticas o pide elegir una pista completa; Cancelar conserva todo. Guarda/descarta los borradores afectados antes de reasignar. Los destinos desactivados o ausentes conservan pistas suspendidas sin MIDI. Las pistas vinculadas comparten el máximo de 72; los controladores genéricos siguen limitados a 16. Requiere performance v24. Los valores I-rate siguen afectando a nuevas notas o frases."
+  english: `### Instrument automation clips
+
+Open Automation in the instrument header for one timeline per mapped CC. Double-click a timeline to add a four-beat curve, or select a musical clip and choose Generate for selected clip. Standalone arpeggiators use Generate automation in the Inspector. Each Once clip matches the source window and starts flat at the current rack value. Repeating generation preserves identical windows; other overlaps reject the whole action. Automation remains independent if the source moves or is removed.
+
+### Edit the curve
+
+Expand the lane and select a curve preview to edit inside the clip. Click adds, drag moves, and double-click removes interior points. At most 10 points include the independent endpoints; endpoint snapping and Shift override remain available. Curve duration uses master beats independently of Step Mode’s retained 128-cell grid. Use clip length matches the window; trimming crops and extending Song end does not stretch curves. Use short loops for fast movement. Press Play to hear the edited curve in the song. Select the instrument track and open Controllers to watch its knob move. Save applies the chosen scope. The arranger **Cancel** restores pending edits at the current song position. Play edit loops the draft. Unsaved curves stay out of performance save/export.
+
+### Routing and limits
+
+Routing follows the rack and is read-only. CC splits copy complete automation. Merges combine identical lanes or ask which complete lane to keep; Cancel preserves everything. Save/discard affected drafts before remapping. Off or missing targets retain visibly suspended lanes that send no MIDI. Bound lanes share the 72-lane total; generic controllers remain limited to 16. Requires performance v24. Performance controllers still affect new notes or phrases (I-rate).`,
+  german: `### Instrumentgebundene Automationsclips
+
+Automation im Instrumentenkopf zeigt eine Zeitleiste pro zugeordneter CC. Per Doppelklick eine Kurve über vier Schläge anlegen oder einen Musikclip auswählen und Für gewählten Clip erzeugen wählen. Bei eigenständigen Arpeggiatoren steht Automation erzeugen im Inspektor. Jeder Einmal-Clip übernimmt das Quellfenster und beginnt flach beim aktuellen Rack-Wert. Erneutes Erzeugen erhält gleiche Fenster; andere Überlappungen verhindern die gesamte Aktion. Automation bleibt beim Verschieben oder Entfernen der Quelle unabhängig.
+
+### Kurve bearbeiten
+
+Spur erweitern und Kurvenvorschau auswählen. Klick fügt Punkte hinzu, Ziehen verschiebt, Doppelklick entfernt innere Punkte. Höchstens 10 Punkte einschließlich unabhängiger Endpunkte; Einrasten und Umschalt-Übersteuerung bleiben erhalten. Kurvendauer nutzt Master-Schläge unabhängig vom gespeicherten 128-Zellen-Schrittraster. Clip-Länge übernehmen kopiert das Fenster; Trimmen schneidet nur die Wiedergabe zu, ein längeres Songende streckt keine Kurven. Schnelle Bewegungen in kurzen Schleifen anlegen. Bei der Songwiedergabe ist die bearbeitete Kurve sofort hörbar. Auf der Instrumentenspur unter Controller folgt der Regler der Kurve. Speichern übernimmt den gewählten Geltungsbereich. **Abbrechen** im Arranger stellt die gespeicherte Kurve an der aktuellen Songposition wieder her. Ungespeicherte Kurven werden nicht exportiert.
+
+### Routing und Grenzen
+
+Routing folgt schreibgeschützt dem Rack. Getrennte CCs kopieren die vollständige Automation. Zusammenführungen kombinieren gleiche Spuren oder fragen, welche vollständige Spur erhalten bleibt; Abbrechen erhält alles. Betroffene Entwürfe vor der Zuordnung speichern/verwerfen. Ausgeschaltete oder fehlende Ziele behalten sichtbar ausgesetzte Spuren ohne MIDI-Ausgabe. Gebundene Spuren teilen die Grenze von 72; generische Controller bleiben auf 16 begrenzt. Benötigt Performance v24. I-Rate-Werte wirken weiterhin auf neue Noten oder Phrasen.`,
+  french: `### Clips d’automation d’instrument
+
+Ouvrez Automation dans l’en-tête de l’instrument pour afficher une chronologie par CC assigné. Double-cliquez pour ajouter une courbe de quatre temps, ou sélectionnez un clip musical puis Générer pour le clip sélectionné. Les arpégiateurs indépendants utilisent Générer l’automation dans l’inspecteur. Chaque clip Une fois reprend la fenêtre source et une courbe plate à la valeur actuelle du rack. Une nouvelle génération conserve les fenêtres identiques ; tout autre chevauchement annule l’action entière. L’automation reste indépendante des déplacements et suppressions de la source.
+
+### Modifier la courbe
+
+Développez la piste et sélectionnez l’aperçu de courbe. Cliquez pour ajouter, glissez pour déplacer et double-cliquez pour supprimer un point intérieur. Dix points au maximum, extrémités indépendantes comprises ; leur aimantation et Maj restent disponibles. La durée utilise les temps maîtres indépendamment de la grille de 128 cellules conservée en mode Pas. Utiliser la durée du clip reprend sa fenêtre ; rogner masque le contenu et prolonger le morceau n’étire pas les courbes. Préférez de courtes boucles pour les mouvements rapides. Lancez la lecture pour entendre la courbe modifiée dans le morceau. Ouvrez les contrôleurs de la piste instrument pour voir son réglage suivre la courbe. Enregistrer applique la portée choisie. **Annuler** dans l’arrangeur rétablit la courbe enregistrée à la position en cours. Les courbes non enregistrées restent hors export.
+
+### Routage et limites
+
+Le routage suit le rack en lecture seule. Séparer les CC copie toute l’automation. Fusionner combine les pistes identiques ou demande quelle piste complète conserver ; Annuler préserve tout. Enregistrez/abandonnez les brouillons concernés avant de réassigner. Les cibles absentes ou désactivées conservent des pistes suspendues sans MIDI. Les pistes liées partagent la limite de 72 ; les contrôleurs génériques restent limités à 16. Nécessite une performance v24. Les valeurs I-rate affectent toujours les nouvelles notes ou phrases.`,
+  spanish: `### Clips de automatización de instrumento
+
+Abre Automatización en la cabecera del instrumento para ver una línea de tiempo por CC asignado. Haz doble clic para crear una curva de cuatro pulsos, o selecciona un clip musical y elige Generar para el clip seleccionado. Los arpegiadores independientes usan Generar automatización en el inspector. Cada clip Una vez coincide con la ventana original y empieza plano en el valor actual del rack. Repetir la generación conserva ventanas idénticas; otros solapamientos rechazan toda la operación. La automatización permanece independiente al mover o borrar la fuente.
+
+### Editar la curva
+
+Expande la pista y selecciona la curva. Clic añade puntos, arrastrar mueve y doble clic elimina puntos interiores. Máximo 10 puntos incluidos los extremos independientes; se conserva el ajuste de extremos y Mayús. La duración usa pulsos maestros independientemente de las 128 celdas conservadas en modo Pasos. Usar duración del clip copia la ventana; recortar oculta contenido y prolongar la canción no estira curvas. Usa bucles cortos para movimientos rápidos. Inicia la reproducción para escuchar la curva editada en la canción. Abre los controladores de la pista del instrumento para ver cómo el mando sigue la curva. Guardar aplica el alcance elegido. **Cancelar** en el arreglador recupera la curva guardada en la posición actual. Las curvas sin guardar no se exportan.
+
+### Rutas y límites
+
+El enrutamiento sigue al rack y es de solo lectura. Separar CC copia toda la automatización. Fusionar combina pistas idénticas o pide elegir una pista completa; Cancelar conserva todo. Guarda/descarta los borradores afectados antes de reasignar. Los destinos desactivados o ausentes conservan pistas suspendidas sin MIDI. Las pistas vinculadas comparten el máximo de 72; los controladores genéricos siguen limitados a 16. Requiere performance v24. Los valores I-rate siguen afectando a nuevas notas o frases.`
 };
 for (const language of ["english", "german", "french", "spanish"] as const) {
-  for (const id of ["sequencer_multitrack_arranger", "sequencer_controller_sequencer", "sequencer_instrument_rack"] as const) {
+  for (const id of ["sequencer_controller_sequencer", "sequencer_instrument_rack"] as const) {
     sequencerHelpDocuments[id][language].markdown += "\n\n" + instrumentAutomationHelp[language];
   }
 }
 
 const clipContentActionsHelp: Record<GuiLanguage, string> = {
- english: "Right-click Duplicate to append linked patterns, groups or supergroups after the clip’s last musical item, using trailing silence first. Nested selections are copied to the clip root; sibling ranges keep their order and rests. Rest-only and cross-repetition selections cannot be duplicated. A loop becomes one Once clip containing its original repetitions plus one appended copy; cropped source content and repetition transposition are retained. Resolve pending structure first and reselect if prompted. Save structure applies the change; Undo restores it. Growth cannot overlap neighboring clips. Ungroup appears only for groups/supergroups. Double-click empty clip space or a rest to open Add content at the clicked quarter-master-beat position, inside the enclosing container where applicable. Overlapping insertion is rejected. Headers and automation curves retain their existing double-click behavior.",
- german: "Per Rechtsklick auf Duplizieren werden verknüpfte Patterns, Gruppen oder Supergruppen nach dem letzten musikalischen Inhalt des Clips angefügt; abschließende Pausen werden zuerst genutzt. Verschachtelte Auswahlen werden auf die Clip-Ebene kopiert, benachbarte Bereiche behalten Reihenfolge und Pausen. Reine Pausen und Auswahlen über mehrere Wiederholungen können nicht dupliziert werden. Ein Schleifenclip wird zu einem Einmal-Clip mit den ursprünglichen Wiederholungen und einer angefügten Kopie; ausgeblendeter Quellinhalt und Wiederholungstransposition bleiben erhalten. Offene Strukturänderungen zuerst klären und bei Aufforderung erneut auswählen. Struktur speichern übernimmt die Änderung; Rückgängig stellt sie wieder her. Wachstum darf benachbarte Clips nicht überlappen. Gruppe auflösen erscheint nur für Gruppen/Supergruppen. Ein Doppelklick auf leeren Clip-Bereich oder eine Pause öffnet Inhalt hinzufügen an der angeklickten Viertel-Master-Schlag-Position, gegebenenfalls im umgebenden Container. Überlappungen werden abgelehnt. Kopfzeilen und Automationskurven behalten ihr Doppelklick-Verhalten.",
- french: "Par clic droit, Dupliquer ajoute des motifs, groupes ou supergroupes liés après le dernier contenu musical du clip, en utilisant d’abord le silence final. Les sélections imbriquées sont copiées à la racine du clip ; les plages voisines conservent leur ordre et leurs silences. Les sélections de silences seuls ou couvrant plusieurs répétitions ne peuvent pas être dupliquées. Une boucle devient un seul clip Une fois, avec ses répétitions initiales et une copie ajoutée ; le contenu source masqué et la transposition des répétitions sont conservés. Résolvez d’abord la structure en cours et resélectionnez si nécessaire. Enregistrer la structure applique le changement ; Annuler le rétablit. L’agrandissement ne peut pas chevaucher les clips voisins. Dégrouper apparaît uniquement pour les groupes/supergroupes. Double-cliquez sur un espace vide ou un silence du clip pour ouvrir Ajouter du contenu à la position cliquée, alignée au quart de temps maître, dans le conteneur englobant si nécessaire. Les chevauchements sont refusés. Les en-têtes et courbes d’automation conservent leur comportement de double-clic.",
- spanish: "Con el botón derecho, Duplicar añade patrones, grupos o supergrupos vinculados después del último contenido musical del clip, usando primero el silencio final. Las selecciones anidadas se copian a la raíz del clip; los intervalos de elementos vecinos conservan su orden y silencios. No se pueden duplicar selecciones de solo silencios ni de varias repeticiones. Un bucle se convierte en un único clip Una vez con sus repeticiones originales y una copia añadida; se conservan el contenido de origen oculto y la transposición de cada repetición. Resuelve primero la estructura pendiente y vuelve a seleccionar si se solicita. Guardar estructura aplica el cambio; Deshacer lo restaura. El crecimiento no puede solapar clips vecinos. Desagrupar aparece solo para grupos/supergrupos. Haz doble clic en un espacio vacío o silencio del clip para abrir Añadir contenido en la posición pulsada, ajustada a un cuarto de pulso maestro, dentro del contenedor correspondiente. Se rechazan las inserciones solapadas. Las cabeceras y curvas de automatización conservan su comportamiento de doble clic."
+ english: `### Duplicate and insert content
+
+Right-click Duplicate to append linked patterns, groups or supergroups after the clip’s last musical item, using trailing silence first. Nested selections are copied to the clip root; sibling ranges keep their order and rests. Rest-only and cross-repetition selections cannot be duplicated. A loop becomes one Once clip containing its original repetitions plus one appended copy; cropped source content and repetition transposition are retained. Resolve pending structure first and reselect if prompted. Double-click the appended pattern to edit its notes independently. Save or discard the notes and placement together. The arranger Save applies the change; Undo restores it. Growth cannot overlap neighboring clips. Ungroup appears only for groups/supergroups. Double-click empty clip space or a rest to open Add content at the clicked quarter-master-beat position, inside the enclosing container where applicable. Overlapping insertion is rejected. Headers and automation curves retain their existing double-click behavior.`,
+ german: `### Inhalte duplizieren und einfügen
+
+Per Rechtsklick auf Duplizieren werden verknüpfte Patterns, Gruppen oder Supergruppen nach dem letzten musikalischen Inhalt des Clips angefügt; abschließende Pausen werden zuerst genutzt. Verschachtelte Auswahlen werden auf die Clip-Ebene kopiert, benachbarte Bereiche behalten Reihenfolge und Pausen. Reine Pausen und Auswahlen über mehrere Wiederholungen können nicht dupliziert werden. Ein Schleifenclip wird zu einem Einmal-Clip mit den ursprünglichen Wiederholungen und einer angefügten Kopie; ausgeblendeter Quellinhalt und Wiederholungstransposition bleiben erhalten. Offene Strukturänderungen zuerst klären und bei Aufforderung erneut auswählen. Doppelklicke auf das angefügte Pattern, um seine Noten unabhängig zu bearbeiten. Noten und Platzierung lassen sich gemeinsam speichern oder verwerfen. Speichern im Arranger übernimmt die Änderung; Rückgängig stellt sie wieder her. Wachstum darf benachbarte Clips nicht überlappen. Gruppe auflösen erscheint nur für Gruppen/Supergruppen. Ein Doppelklick auf leeren Clip-Bereich oder eine Pause öffnet Inhalt hinzufügen an der angeklickten Viertel-Master-Schlag-Position, gegebenenfalls im umgebenden Container. Überlappungen werden abgelehnt. Kopfzeilen und Automationskurven behalten ihr Doppelklick-Verhalten.`,
+ french: `### Dupliquer et insérer du contenu
+
+Par clic droit, Dupliquer ajoute des motifs, groupes ou supergroupes liés après le dernier contenu musical du clip, en utilisant d’abord le silence final. Les sélections imbriquées sont copiées à la racine du clip ; les plages voisines conservent leur ordre et leurs silences. Les sélections de silences seuls ou couvrant plusieurs répétitions ne peuvent pas être dupliquées. Une boucle devient un seul clip Une fois, avec ses répétitions initiales et une copie ajoutée ; le contenu source masqué et la transposition des répétitions sont conservés. Résolvez d’abord la structure en cours et resélectionnez si nécessaire. Double-cliquez sur le motif ajouté pour modifier ses notes indépendamment. Enregistrez ou abandonnez ensemble ses notes et sa position. Enregistrer dans l’arrangeur applique le changement ; Annuler le rétablit. L’agrandissement ne peut pas chevaucher les clips voisins. Dégrouper apparaît uniquement pour les groupes/supergroupes. Double-cliquez sur un espace vide ou un silence du clip pour ouvrir Ajouter du contenu à la position cliquée, alignée au quart de temps maître, dans le conteneur englobant si nécessaire. Les chevauchements sont refusés. Les en-têtes et courbes d’automation conservent leur comportement de double-clic.`,
+ spanish: `### Duplicar e insertar contenido
+
+Con el botón derecho, Duplicar añade patrones, grupos o supergrupos vinculados después del último contenido musical del clip, usando primero el silencio final. Las selecciones anidadas se copian a la raíz del clip; los intervalos de elementos vecinos conservan su orden y silencios. No se pueden duplicar selecciones de solo silencios ni de varias repeticiones. Un bucle se convierte en un único clip Una vez con sus repeticiones originales y una copia añadida; se conservan el contenido de origen oculto y la transposición de cada repetición. Resuelve primero la estructura pendiente y vuelve a seleccionar si se solicita. Haz doble clic en el patrón añadido para editar sus notas de forma independiente. Guarda o descarta sus notas y su posición a la vez. Guardar en el arreglador aplica el cambio; Deshacer lo restaura. El crecimiento no puede solapar clips vecinos. Desagrupar aparece solo para grupos/supergrupos. Haz doble clic en un espacio vacío o silencio del clip para abrir Añadir contenido en la posición pulsada, ajustada a un cuarto de pulso maestro, dentro del contenedor correspondiente. Se rechazan las inserciones solapadas. Las cabeceras y curvas de automatización conservan su comportamiento de doble clic.`
 };
-for (const language of ["english", "german", "french", "spanish"] as const) sequencerHelpDocuments.sequencer_multitrack_arranger[language].markdown += "\n\n" + clipContentActionsHelp[language];
 
 for (const language of ["english", "german", "french", "spanish"] as const) {
-  sequencerHelpDocuments.sequencer_clip_arranger[language].markdown += "\n\n" + [
-    clipTransportHelp[language], clipEndHelp[language], directStructureHelp[language],
-    structureRemovalHelp[language], unifiedContainerHelp[language],
-    instrumentAutomationHelp[language], clipContentActionsHelp[language]
+  const editorHeading = {
+    english: "Pattern editor settings", german: "Pattern-Editor einrichten",
+    french: "Réglages de l’éditeur de motifs", spanish: "Ajustes del editor de patrones"
+  }[language];
+  sequencerHelpDocuments.sequencer_clip_arranger[language].markdown +=
+    `\n\n### ${editorHeading}\n\n${patternEditorHelp[language]}`;
+  const clipReference = [
+    clipTransportHelp[language], followPlayheadHelp[language], clipEndHelp[language],
+    directStructureHelp[language], structureRemovalHelp[language], unifiedContainerHelp[language],
+    clipContentActionsHelp[language], instrumentAutomationHelp[language].replace(/^### /, "## ")
   ].join("\n\n");
+  for (const id of ["sequencer_clip_arranger", "sequencer_multitrack_arranger"] as const) {
+    sequencerHelpDocuments[id][language].markdown += "\n\n" + clipReference;
+  }
 }
 
 for (const language of Object.keys(ENGINE_STATS_COPY) as GuiLanguage[]) {

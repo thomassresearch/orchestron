@@ -1,3 +1,5 @@
+import { saveArrangementEdits } from "../../store/arrangementEdits";
+import { workingArrangement } from "../../lib/clipArranger/editSession";
 import { chooseStructureScope } from './scope.testHelpers';
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -12,7 +14,8 @@ import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot } from "../.
 import { buildSequencerPlaybackRange } from "../../appOrchestration";
 import { useStructureDraft } from "../../lib/clipArranger/structureStore";
 import { clipHistoryStep } from "../../store/clipActions";
-import { QUARTER_TICKS } from "../../lib/clipArranger/model";
+import { QUARTER_TICKS, resolveContent } from "../../lib/clipArranger/model";
+import { definitionAt } from "../../lib/clipArranger/operations";
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
@@ -25,6 +28,19 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
+
+it("renames a track from its pencil while keeping expansion on the title button", () => {
+  const { container } = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const header = within(container.querySelector<HTMLElement>("[data-clip-lane] > div")!);
+  fireEvent.click(header.getByRole("button", { name: /^Rename track:/ }));
+  const input = header.getByRole("textbox", { name: "Device name" });
+  fireEvent.change(input, { target: { value: "Bassline" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  const title = header.getByRole("button", { name: /Bassline/, expanded: false });
+  expect(useAppStore.getState().sequencer.tracks[0].name).toBe("Bassline");
+  fireEvent.click(title);
+  expect(title.getAttribute("aria-expanded")).toBe("true");
 });
 
 it.each(["Enter", "blur"])("retains a Position draft across playback ticks and commits once on %s", action => {
@@ -147,6 +163,50 @@ it("keeps empty-space deselection through transport changes and loops the whole 
   });
 });
 
+it("loops the full header selection including gaps and the last part of a joined clip", () => {
+  const model = useAppStore.getState().sequencer.clipArrangement!;
+  const lane = model.lanes[0], original = lane.clips[0];
+  lane.cycleTicks = null;
+  lane.clips = [1, 4, 7, 8].map((beat, index) => ({
+    ...original, id: `part-${index}`, start: beat * QUARTER_TICKS, length: QUARTER_TICKS,
+    windowGroupId: index >= 2 ? "joined" : undefined
+  }));
+  model.end = 12 * QUARTER_TICKS;
+  render(<ClipPerformance language="english" renderEditor={() => null}
+    onLoopChange={value => useAppStore.getState().setSequencerArrangerLoopSelection(value)} />);
+  const headers = document.querySelectorAll("[data-clip-header]");
+  const loop = screen.getByRole("button", { name: "Loop" });
+  for (const [anchor, tip] of [[0, 2], [2, 0]]) {
+    fireEvent.click(headers[anchor]);
+    fireEvent.click(headers[tip], { shiftKey: true });
+    expect(loop.title).toBe("Loop selected clips");
+    fireEvent.click(loop);
+    expect(useAppStore.getState().sequencer.arrangerLoopSelection).toEqual({ startStep: 8, endStep: 72 });
+    fireEvent.click(loop);
+    expect(useAppStore.getState().sequencer.arrangerLoopSelection).toBeNull();
+  }
+});
+
+it("loops only the visible part of nested pattern occurrences and their reverse Shift range", () => {
+  const model = useAppStore.getState().sequencer.clipArrangement!, lane = model.lanes[0], clip = lane.clips[0];
+  const q = QUARTER_TICKS;
+  clip.start = q; clip.offset = q / 3; clip.length = 6 * q; model.end = clip.start + clip.length;
+  lane.cycleTicks = null;
+  render(<ClipPerformance language="english" renderEditor={() => null}
+    onLoopChange={value => useAppStore.getState().setSequencerArrangerLoopSelection(value)} />);
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
+  const patterns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-structure-key][title^="pattern:"]'));
+  const loop = screen.getByRole("button", { name: "Loop" });
+  fireEvent.click(patterns[1]);
+  expect(loop.title).toBe("Loop selected patterns");
+  fireEvent.click(loop);
+  expect(useAppStore.getState().sequencer.arrangerLoopSelection).toEqual({ startStep: (5*q-clip.offset)/2520, endStep: 56 });
+  fireEvent.click(loop);
+  fireEvent.click(patterns[0], { shiftKey: true });
+  fireEvent.click(loop);
+  expect(useAppStore.getState().sequencer.arrangerLoopSelection).toEqual({ startStep: 8, endStep: 56 });
+});
+
 it("deselects nested content on ruler clicks without discarding its open editor", () => {
   const lane = useAppStore.getState().sequencer.clipArrangement!.lanes[0], clip = lane.clips[0];
   openClipEditor({ laneId: lane.id, clipId: clip.id, path: [clip.children[0].id], pass: 0 }, "all");
@@ -154,7 +214,7 @@ it("deselects nested content on ruler clicks without discarding its open editor"
   render(<ClipPerformance language="english" renderEditor={() => null} onSeek={seek}
     onLoopChange={value => useAppStore.getState().setSequencerArrangerLoopSelection(value)} />);
   fireEvent.click(screen.getAllByRole("button", { name: "▤ S" })[0]);
-  fireEvent.click(document.querySelector("[data-arranger-viewport] [aria-hidden]")!);
+  fireEvent.click(document.querySelector("[data-arranger-ruler]")!);
   expect(seek).toHaveBeenCalledOnce();
   expect(screen.queryByRole("button", { name: "Remove clip" })).toBeNull();
   expect(screen.getByRole("region", { name: "Editing" })).toBeTruthy();
@@ -170,6 +230,7 @@ it("exposes retained trailing silence and fits the finite song end explicitly wi
   render(<ClipPerformance language="english" renderEditor={() => null} />);
   expect((screen.getByRole("spinbutton", { name: "Song end" }) as HTMLInputElement).value).toBe("19.25");
   fireEvent.click(screen.getByRole("button", { name: "Fit song to clips" }));
+  act(() => saveArrangementEdits());
   const state = useAppStore.getState().sequencer;
   expect(state.clipArrangement!.end).toBe(20160 * 16);
   expect(buildSequencerPlaybackRange(state, "runtime", true).playback_end_step).toBe(128);
@@ -180,6 +241,192 @@ it("exposes retained trailing silence and fits the finite song end explicitly wi
   fireEvent.blur(screen.getByRole("spinbutton", { name: "Song end" }), { target: { value: "15" } });
   expect(useAppStore.getState().sequencer.clipArrangement!.end).toBe(20160 * 19.25);
   expect(screen.getByRole("alert").textContent).toContain("boundary");
+});
+
+it.each([320, 1000])("follows song playback between the center and the authored end at width %i", initialWidth => {
+  let viewportWidth = initialWidth;
+  let resize = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(measure: () => void) { resize = measure; }
+    observe() {}
+    disconnect() {}
+  });
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => viewportWidth);
+  const visible = () => viewportWidth - Math.min(192, Math.floor(viewportWidth * 0.45));
+  const tick = (beat: number, arrangerActive = true) => act(() => useAppStore.setState(s => ({
+    sequencerRuntime: { ...s.sequencerRuntime, isPlaying: true, arrangerActive, arrangerTransportSubunit: beat * QUARTER_TICKS }
+  })));
+  try {
+    useAppStore.setState(s => ({ sequencer: { ...s.sequencer,
+      clipArrangement: { ...s.sequencer.clipArrangement!, end: 80 * QUARTER_TICKS } } }));
+    const { container } = render(<ClipPerformance language="english" renderEditor={() => null} />);
+    const viewport = container.querySelector<HTMLElement>("[data-arranger-viewport]")!;
+    const follow = screen.getByRole("checkbox", { name: "Follow playhead" }) as HTMLInputElement;
+    const zoom = screen.getByRole("slider", { name: "Zoom" });
+    viewport.scrollTop = 32;
+    expect(follow.checked).toBe(false);
+    tick(30);
+    expect(viewport.scrollLeft).toBe(0);
+    fireEvent.click(follow);
+    expect(viewport.scrollLeft).toBe(30 * 40 - visible() / 2);
+    tick(1);
+    expect(viewport.scrollLeft).toBe(0);
+    tick(40);
+    const center = 40 * 40 - visible() / 2;
+    expect(viewport.scrollLeft).toBe(center);
+    fireEvent.scroll(viewport, { target: { scrollLeft: 90 } });
+    tick(41);
+    expect(viewport.scrollLeft).toBe(center + 40);
+
+    tick(79);
+    const end = 80 * 40 + 1 - visible();
+    expect(viewport.scrollLeft).toBe(end);
+    tick(80);
+    expect(viewport.scrollLeft).toBe(end);
+    tick(40);
+    expect(viewport.scrollLeft).toBe(center);
+
+    fireEvent.change(zoom, { target: { value: "100" } });
+    expect(viewport.scrollLeft).toBeCloseTo(40 * 100 - visible() / 2);
+    viewportWidth += 100;
+    act(() => resize());
+    expect(viewport.scrollLeft).toBeCloseTo(40 * 100 - visible() / 2);
+    // Follow yields to the pointer throughout the gesture, then resumes on a playback tick.
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      const offset = visible() / 4;
+      const beat = (viewport.scrollLeft + offset) / 100;
+      const ruler = container.querySelector<HTMLElement>("[data-arranger-ruler]")!;
+      fireEvent.wheel(ruler, { ctrlKey: true, deltaY: 20, clientX: viewportWidth - visible() + offset });
+      const beatWidth = parseFloat(container.querySelector<HTMLElement>('[title="Song end"]')!.style.left) / 80;
+      expect(beatWidth).toBeLessThan(100);
+      tick(41);
+      expect(viewport.scrollLeft).toBeCloseTo(beat * beatWidth - offset);
+      now.mockReturnValue(2000);
+      tick(42);
+      expect(viewport.scrollLeft).toBeCloseTo(42 * beatWidth - visible() / 2);
+    } finally {
+      now.mockRestore();
+    }
+    fireEvent.click(follow);
+    const parked = viewport.scrollLeft;
+    tick(25);
+    expect(viewport.scrollLeft).toBe(parked);
+    tick(25, false);
+    fireEvent.click(follow);
+    tick(2, false);
+    expect(viewport.scrollLeft).toBe(parked);
+    tick(40);
+    fireEvent.change(zoom, { target: { value: "0" } });
+    tick(80);
+    expect(viewport.scrollLeft).toBe(0);
+    expect(viewport.scrollTop).toBe(32);
+  } finally {
+    width.mockRestore();
+  }
+});
+
+it.each([320, 1000])("zooms around the visible timeline center at a viewport width of %i", viewportWidth => {
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(viewportWidth);
+  try {
+    const songBeats = 16000;
+    useAppStore.setState(state => ({ sequencer: { ...state.sequencer,
+      clipArrangement: { ...state.sequencer.clipArrangement!, end: songBeats * QUARTER_TICKS } } }));
+    const { container } = render(<ClipPerformance language="english" renderEditor={() => null} />);
+    const viewport = container.querySelector<HTMLElement>("[data-arranger-viewport]")!;
+    const laneHeader = container.querySelector<HTMLElement>("[data-clip-lane] > div")!;
+    const songEnd = container.querySelector<HTMLElement>('[title="Song end"]')!;
+    const slider = screen.getByRole("slider", { name: "Zoom" });
+    const visibleHalf = (viewportWidth - parseFloat(laneHeader.style.width)) / 2;
+    const scale = () => parseFloat(songEnd.style.left) / songBeats;
+    const centerBeat = () => (viewport.scrollLeft + visibleHalf) / scale();
+    // Match browsers that round assigned scroll offsets to whole CSS pixels.
+    let scrollLeft = 0;
+    Object.defineProperty(viewport, "scrollLeft", {
+      get: () => scrollLeft, set: (left: number) => { scrollLeft = Math.round(left); }
+    });
+
+    for (const left of [0, 1460]) {
+      viewport.scrollLeft = left;
+      const beat = centerBeat();
+      for (const value of ["100", "95"]) {
+        fireEvent.change(slider, { target: { value } });
+        expect(Math.abs(centerBeat() - beat) * scale()).toBeLessThanOrEqual(0.501);
+      }
+    }
+    fireEvent.change(slider, { target: { value: "0" } });
+    expect(viewport.scrollLeft).toBe(0);
+    const overviewCenter = centerBeat();
+    for (const value of ["1", "5", "30", "60", "100"]) {
+      fireEvent.change(slider, { target: { value } });
+      expect(Math.abs(centerBeat() - overviewCenter) * scale()).toBeLessThanOrEqual(0.501);
+    }
+  } finally {
+    width.mockRestore();
+  }
+});
+
+it.each(["MacIntel", "Win32", "Linux x86_64"])("anchors timeline input to the pointer on %s", platform => {
+  const os = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+  try {
+    const songBeats = 256;
+    useAppStore.setState(state => ({ sequencer: { ...state.sequencer,
+      clipArrangement: { ...state.sequencer.clipArrangement!, end: songBeats * QUARTER_TICKS } } }));
+    const { container } = render(<ClipPerformance language="english" renderEditor={() => null} />);
+    const viewport = container.querySelector<HTMLElement>("[data-arranger-viewport]")!;
+    const ruler = container.querySelector<HTMLElement>("[data-arranger-ruler]")!;
+    const clip = container.querySelector<HTMLElement>("[data-arranger-clip]")!;
+    const header = container.querySelector<HTMLElement>("[data-clip-lane] > div")!;
+    const songEnd = container.querySelector<HTMLElement>('[title="Song end"]')!;
+    const slider = screen.getByRole("slider", { name: "Zoom" }) as HTMLInputElement;
+    const scale = () => parseFloat(songEnd.style.left) / songBeats;
+    const beatAt = (offset: number) => (viewport.scrollLeft + offset) / scale();
+    vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 80, width: 1000 }));
+    const mac = platform === "MacIntel";
+    const wheel = (target: HTMLElement, offset: number, init: WheelEventInit = {}) =>
+      fireEvent.wheel(target, { clientX: 80 + parseFloat(header.style.width) + offset,
+        ctrlKey: mac, deltaY: -3, deltaMode: WheelEvent.DOM_DELTA_LINE, ...init });
+
+    viewport.scrollLeft = 1200;
+    const originalScale = scale(), originalSlider = slider.value;
+    const leftBeat = beatAt(90);
+    expect(wheel(clip, 90)).toBe(false);
+    expect(scale()).toBeGreaterThan(originalScale);
+    expect(Number(slider.value)).toBeGreaterThan(Number(originalSlider));
+    expect(beatAt(90)).toBeCloseTo(leftBeat);
+    const rightBeat = beatAt(620);
+    expect(wheel(ruler, 620, { deltaY: 3 })).toBe(false);
+    expect(scale()).toBeCloseTo(originalScale);
+    expect(beatAt(620)).toBeCloseTo(rightBeat);
+
+    const firstVisibleBeat = beatAt(0);
+    expect(wheel(header, -90)).toBe(false);
+    expect(scale()).toBeGreaterThan(originalScale);
+    expect(beatAt(0)).toBeCloseTo(firstVisibleBeat);
+    expect(wheel(viewport, -10, { deltaY: 3 })).toBe(false);
+    expect(beatAt(0)).toBeCloseTo(firstVisibleBeat);
+    expect(wheel(ruler, 90, { deltaX: 40, deltaY: 1, ctrlKey: false })).toBe(true);
+    expect(wheel(ruler, 90, { shiftKey: true })).toBe(true);
+    if (mac) expect(wheel(clip, 90, { ctrlKey: false })).toBe(true);
+    expect(scale()).toBeCloseTo(originalScale);
+
+    const center = (1000 - parseFloat(header.style.width)) / 2;
+    const centerBeat = beatAt(center);
+    fireEvent.change(slider, { target: { value: "100" } });
+    expect(beatAt(center)).toBeCloseTo(centerBeat);
+    expect(wheel(ruler, 620)).toBe(false);
+    expect(scale()).toBe(100);
+    wheel(ruler, 620, { deltaY: 10000 });
+    expect(slider.value).toBe("0");
+    expect(viewport.scrollLeft).toBe(0);
+    const overviewBeat = beatAt(620);
+    wheel(ruler, 620);
+    expect(beatAt(620)).toBeCloseTo(overviewBeat);
+  } finally {
+    os.mockRestore();
+    width.mockRestore();
+  }
 });
 
 it("keeps the whole song in view at minimum zoom as the timeline or song length changes", () => {
@@ -209,7 +456,7 @@ it("keeps the whole song in view at minimum zoom as the timeline or song length 
     fireEvent.blur(screen.getByRole("spinbutton", { name: "Song end" }), { target: { value: "16000" } });
     expect(parseFloat(canvas.style.width)).toBe(viewportWidth);
     expect(parseFloat(songEnd.style.left)).toBeCloseTo(timelineWidth() - 2, 1);
-    expect(useAppStore.getState().sequencer.clipArrangement!.end).toBe(16000 * QUARTER_TICKS);
+    expect(workingArrangement(useAppStore.getState().sequencer)!.end).toBe(16000 * QUARTER_TICKS);
   } finally {
     width.mockRestore();
   }
@@ -281,21 +528,108 @@ it("expands the nested boxes, opens a container, establishes local scope upfront
   chooseStructureScope('local');
   fireEvent.click(within(screen.getByRole("region", { name: "Editing" })).getByRole("button", { name: "Rest +1" }));
   expect(within(screen.getByRole("region", {name:"Editing"})).getByText("Unsaved draft")).toBeTruthy();
-  await act(async () => fireEvent.click(within(screen.getByRole("region", {name:"Editing"})).getByRole("button", { name: "Save structure · local" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
   expect(screen.queryByRole('dialog',{name:'Save changes'})).toBeNull();
-  expect(useAppStore.getState().clipEditingKey).toBeNull();
+  expect(useAppStore.getState().clipEditingKey).toBeTruthy();
   expect(useAppStore.getState().sequencer.clipHistory?.cursor).toBe(1);
 });
 
-it('creates a silent four-beat clip immediately and opens its inline content picker',()=>{
+it('adds a four-beat clip, adopts a linked pattern, opens its editor and saves after a snapshot refresh',()=>{
  render(<ClipPerformance language="english" renderEditor={()=>null}/>);
  const old=useAppStore.getState().sequencer.clipArrangement!.lanes[0];
  fireEvent.click(screen.getAllByRole('button',{name:/Add clip:/})[0]);
- const lane=useAppStore.getState().sequencer.clipArrangement!.lanes[0],clip=lane.clips[lane.clips.length-1];
+ const lane=workingArrangement(useAppStore.getState().sequencer)!.lanes[0],clip=lane.clips[lane.clips.length-1];
  expect(clip).toMatchObject({start:Math.max(...old.clips.map(c=>c.start+c.length)),length:4*20160,mode:'once'});
  expect(clip.children[0]).toMatchObject({restTicks:4*20160});
  expect(screen.queryByRole('dialog',{name:'Add clip'})).toBeNull();
  const box=document.querySelector(`[data-arranger-clip="${clip.id}"]`)!;
  fireEvent.click(within(box as HTMLElement).getByRole('button',{name:'Add content'}));
- expect(screen.getByRole('dialog',{name:'Add content'})).toBeTruthy();
+ const picker = within(screen.getByRole('dialog',{name:'Add content'}));
+ fireEvent.click(picker.getAllByRole('button',{name:'Adopt linked'})[0]);
+ // An equivalent replacement of the authored snapshot must retain the unsaved clip.
+ act(() => useAppStore.setState(state => ({
+   sequencer: {...state.sequencer, clipArrangement: structuredClone(state.sequencer.clipArrangement)}
+ })));
+ const pattern = lane.definitions[0];
+ const save = screen.getByRole('button', {name:'Save'}) as HTMLButtonElement;
+ expect(save.disabled).toBe(false);
+ const item = within(box as HTMLElement).getByText(pattern.name);
+ fireEvent.doubleClick(item);
+ expect(useAppStore.getState().clipEditingKey).toBeTruthy();
+ expect(screen.queryAllByRole('alert')).toHaveLength(0);
+ fireEvent.click(save);
+ const committed = useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+ expect(committed.clips.find(c => c.id === clip.id)?.children).toEqual([{id:expect.any(String), definitionId:pattern.id}]);
+ expect(committed.definitions).toEqual(old.definitions);
+ expect(useAppStore.getState().sequencer.clipHistory?.entries).toHaveLength(1);
+});
+
+it("creates a transposed group variation inside a supergroup variation in a new end clip", () => {
+  const initial = useAppStore.getState().sequencer.clipArrangement!;
+  const source = initial.lanes[0];
+  source.cycleTicks = null;
+  initial.version = 6;
+  source.transposeProfiles = [{ id: "group-pitch", revision: 0,
+    plan: { base: { diatonicSteps: 0, chromaticSemitones: 2 }, repetitions: [] } }];
+  source.definitions.find(definition => definition.kind === "group")!.transposeProfileId = "group-pitch";
+  const before = structuredClone(initial);
+  render(<ClipPerformance language="english" renderEditor={() => null} />);
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
+  fireEvent.click(screen.getAllByRole("button", { name: /Add clip:/ })[0]);
+  const clips = workingArrangement(useAppStore.getState().sequencer)!.lanes[0].clips;
+  const added = clips[clips.length - 1];
+  expect(added.start).toBe(before.end);
+  const clip = within(document.querySelector<HTMLElement>(`[data-arranger-clip="${added.id}"]`)!);
+  fireEvent.click(clip.getByRole("button", { name: "Add content" }));
+  const picker = within(screen.getByRole("dialog", { name: "Add content" }));
+  fireEvent.change(picker.getByRole("textbox"), { target: { value: "S" } });
+  fireEvent.click(picker.getByRole("button", { name: "Create variation" }));
+  const group = clip.getByTitle("group: G");
+  fireEvent.click(group);
+  fireEvent.contextMenu(group);
+  const variation = screen.getByRole<HTMLButtonElement>("menuitem", { name: "Create variation here" });
+  expect(variation.disabled).toBe(false);
+  fireEvent.click(variation);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(clip.getByRole("button", { name: /Transpose: G variation 1 .*\+2 Semitones/ })).toBeTruthy();
+  expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const snapshot = useAppStore.getState().buildSequencerConfigSnapshot();
+  act(() => useAppStore.getState().applySequencerConfigSnapshot(JSON.parse(JSON.stringify(snapshot))));
+  const saved = useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+  expect(saved.definitions).toEqual(expect.arrayContaining(before.lanes[0].definitions));
+  expect(saved.clips.slice(0, -1)).toEqual(before.lanes[0].clips);
+  const savedClip = saved.clips.find(c => c.id === added.id)!;
+  const leaves = resolveContent(saved, savedClip.children);
+  const originalLeaves = resolveContent(source, source.clips[0].children);
+  expect(leaves).toMatchObject(originalLeaves.map(({ definition, start, length }) => ({ definition, start, length })));
+  const fork = definitionAt(saved, { laneId: saved.id, clipId: added.id, pass: 0, path: leaves[0].path.slice(0, -1) });
+  expect(fork).toMatchObject({ kind: "group", name: "G variation 1" });
+  expect(fork.transposeProfileId).not.toBe("group-pitch");
+  expect(saved.transposeProfiles?.find(p => p.id === fork.transposeProfileId)?.plan).toEqual(source.transposeProfiles[0].plan);
+  act(() => clipHistoryStep(false));
+  expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual(before.lanes);
+});
+
+it("keeps Stop edit available to retry the same audition after a rejected stop", async () => {
+  const lane = useAppStore.getState().sequencer.clipArrangement!.lanes[0], clip = lane.clips[0];
+  const supergroup = lane.definitions.find(d => d.kind === "supergroup")!;
+  const group = lane.definitions.find(d => d.kind === "group")!;
+  if (supergroup.kind === "pattern" || group.kind === "pattern") throw Error("Expected containers");
+  openClipEditor({ laneId: lane.id, clipId: clip.id, pass: 0,
+    path: [clip.children[0].id, supergroup.children[0].id, group.children[0].id] }, "all");
+  const audition = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("Release failed")).mockResolvedValue(undefined);
+  render(<PerformanceAuditionContext.Provider value={audition}><ClipPerformance language="english" renderEditor={() => null} /></PerformanceAuditionContext.Provider>);
+  const click = async (name: string) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
+  await click("Play edit");
+  const draft = useAppStore.getState().clipAuditionDraft;
+  expect(draft).toBeTruthy();
+  await click("Stop edit");
+  expect(screen.getByRole("alert").textContent).toContain("Release failed");
+  expect(useAppStore.getState().clipAuditionDraft).toBe(draft);
+  await click("Stop edit");
+  const gestureId = audition.mock.calls[0][1].gestureId;
+  expect(audition.mock.calls.slice(1)).toEqual(Array(2).fill([lane.id, { action: "workspace_end", gestureId }]));
+  expect(useAppStore.getState().clipAuditionDraft).toBeNull();
+  expect(screen.getByRole("button", { name: "Play edit" })).toBeTruthy();
 });

@@ -13,6 +13,14 @@ export function findPatchByName(patches: PatchListItem[], name: string): PatchLi
   return patches.find((patch) => normalizeNameKey(patch.name) === target) ?? null;
 }
 
+export function performanceSaveFolder(state: {
+  pendingPerformanceFolder: string | null;
+  currentPerformanceId: string | null;
+  performances: PerformanceListItem[];
+}): string {
+  return state.pendingPerformanceFolder ?? state.performances.find(p => p.id === state.currentPerformanceId)?.folder ?? "";
+}
+
 export function findPerformanceByName(
   performances: PerformanceListItem[],
   name: string
@@ -44,7 +52,8 @@ export function toPatchListItem(patch: Patch): PatchListItem {
     always_on: patch.always_on,
     instrument_type: patch.instrument_type,
     audio_interface: patch.graph.audio_interface,
-    performance_controllers: patch.performance_controllers ?? performanceControllersForGraph(patch.graph),
+    performance_controllers: patch.performance_controllers ?? performanceControllersForGraph(patch.graph, true),
+    has_sample_player: patch.graph.nodes.some(n => n.opcode === "sample_player"),
     has_direct_output: patch.graph.nodes.some((n) => n.opcode === "outs"),
     audio_inlet_names: literalAudioPortNames(patch, "inleta"),
     audio_outlet_names: literalAudioPortNames(patch, "outleta"),

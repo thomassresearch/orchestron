@@ -1,0 +1,86 @@
+.arranger-help {
+  display: grid;
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+  height: min(38rem, 68dvh);
+  min-height: 0;
+  color: #cbd5e1;
+}
+
+.arranger-help-index,
+.arranger-help-page {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.arranger-help-index {
+  padding: 1rem .75rem;
+  border-right: 1px solid #334155;
+  background: #0c1525;
+}
+
+.arranger-help-label {
+  display: block;
+  padding: .25rem .7rem .65rem;
+  font-size: .73rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: #94a3b8;
+}
+
+.arranger-help-tabs { display: grid; gap: .15rem; }
+.arranger-help-select { display: none; }
+
+.arranger-help-tabs button {
+  border-inline-start: 3px solid transparent;
+  border-radius: .25rem;
+  padding: .48rem .65rem;
+  font-size: .875rem;
+  line-height: 1.4;
+  text-align: start;
+}
+
+.arranger-help-tabs button:hover { background: #1e293b; }
+.arranger-help-tabs button[aria-selected="true"] {
+  background: #143042;
+  border-color: #67e8f9;
+  color: #cffafe;
+}
+
+.arranger-help-page {
+  padding: clamp(1rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+.arranger-help-page > h3 {
+  margin-bottom: 1rem;
+  font-size: 1.35rem;
+  font-weight: 650;
+  line-height: 1.25;
+  color: #f1f5f9;
+}
+
+.arranger-help-page article { max-width: 66ch; line-height: 1.65; }
+.arranger-help-page article h4 { margin-top: 1.35rem; font-size: 1rem; color: #a5f3fc; }
+.arranger-help-page ol { list-style-type: decimal; }
+.arranger-help-page ul { list-style-type: disc; }
+.arranger-help-page li { padding-inline-start: .4rem; margin-top: .75rem; }
+.arranger-help-page li::marker { color: #67e8f9; font-weight: 600; }
+.arranger-help :focus-visible { outline: 2px solid #67e8f9; outline-offset: -2px; }
+
+@media (max-width: 700px) {
+  .arranger-help { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .arranger-help-index { border-right: 0; border-bottom: 1px solid #334155; padding: .65rem 1rem; }
+  .arranger-help-label { padding: 0 0 .35rem; }
+  .arranger-help-tabs { display: none; }
+  .arranger-help-select {
+    display: block;
+    width: 100%;
+    border: 1px solid #475569;
+    border-radius: .35rem;
+    padding: .45rem;
+    background: #1e293b;
+    color: #f1f5f9;
+    font-size: .9rem;
+  }
+}

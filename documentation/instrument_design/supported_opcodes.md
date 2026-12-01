@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](instrument_import_export.md) | [Next](../performance/performance.md)
 
-This reference lists **199** user-selectable opcodes and editor constructs in the Instrument Design catalog. Use the catalog search to find an opcode and its **?** button to open integrated help.
+This reference lists **203** user-selectable opcodes and editor constructs in the Instrument Design catalog. Use the catalog search to find an opcode and its **?** button to open integrated help.
 
 <a id="how-to-use-this-appendix"></a>
 
@@ -25,13 +25,13 @@ This reference lists **199** user-selectable opcodes and editor constructs in th
 | dynamics | 3 |
 | envelope | 13 |
 | filter | 27 |
-| fm | 17 |
+| fm | 19 |
 | math | 3 |
 | midi | 10 |
 | mixer | 3 |
 | modulation | 11 |
-| noise | 3 |
-| oscillator | 22 |
+| noise | 4 |
+| oscillator | 23 |
 | output | 1 |
 | physical_modeling | 31 |
 | reverb | 4 |
@@ -168,6 +168,8 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | crossfmi | 9 (k, k, k, k, k, i, i, i, i) | 2 (a, a) | Interpolating crossed frequency-modulation oscillator pair. |
 | crossfmpmi | 9 (k, k, k, k, k, i, i, i, i) | 2 (a, a) | Interpolating crossed frequency/phase-modulation oscillator pair. |
 | crosspmi | 9 (k, k, k, k, k, i, i, i, i) | 2 (a, a) | Interpolating crossed phase-modulation oscillator pair. |
+| fm6_voice | 10 (k, i, i, i, i, i, i, i, i, i) | 1 (a) | Dry six-operator voice, eight algorithms and preset editor. |
+| fm_dx7 | 6 (i, i, k, i, i, i) | 1 (a) | Play the editor voice or a factory preset with native release (0) or a release limit of 1–120 seconds. |
 | fmb3 | 10 (k, k, k, k, k, i, i, i, i, i) | 1 (a) | B3 organ FM model. |
 | fmbell | 12 (k, k, k, k, k, k, i, i, i, i, i, i) | 1 (a) | Bell FM model. |
 | fmmetal | 11 (k, k, k, k, k, k, i, i, i, i, i) | 1 (a) | Metallic FM model. |
@@ -227,6 +229,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 
 | Opcode | Inputs | Outputs | Short Description |
 | --- | --- | --- | --- |
+| instance_noise | 1 (k) | 2 (a, i) | Per-instance white noise and a separate seed for each note. Connect the seed to waveguide_string for independent pluck variation. |
 | noise | 4 (k, k, i, i) | 1 (a) | Variable-color random audio noise. |
 | pinker | - | 1 (a) | Pink noise generator. |
 | pinkish | 2 (a, i) | 1 (a) | Pinkening filter for shaping white noise toward a pink spectrum. |
@@ -257,6 +260,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | voice | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Formant-based vocal source synthesizer. |
 | vosim | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Vocal formant synthesis using overlapping sinusoidal bursts. |
 | phasor | 2 (k, i) | 1 (a) | Audio-rate normalized phase ramp; accepts audio-rate frequency. |
+| sample_player | - | 2 (a, a) | Plays the WAV, MP3 or M4A assigned to the exact note on this rack instance. |
 
 ### output
 

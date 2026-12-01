@@ -1,14 +1,11 @@
+import type { SequencerInstrumentBinding, SequencerState } from "../../types";
+import { alignInstrumentLaneChannels, applyLaneDevice, type LaneDeviceChange, type NoteDevice } from "./instrumentLanes";
+import { arrangementTimings, sourceKeys } from "./migration";
+import { equalContent as equal } from "./comparison";
 import { ClipError, validateArrangement, type ClipArrangement, type ClipHistory, type ClipHistoryChange, type ClipHistoryEntry, type LaneTiming } from "./model";
 
 const clone = <T>(value: T): T => structuredClone(value);
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
-function equal(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => equal(value, b[index]));
-  if (!object(a) || !object(b)) return false;
-  const keys = Object.keys(a).filter(key => a[key] !== undefined);
-  return keys.length === Object.keys(b).filter(key => b[key] !== undefined).length && keys.every(key => equal(a[key], b[key]));
-}
 export const emptyClipHistory = (): ClipHistory => ({ version: 2, cursor: 0, basis: null, entries: [] });
 
 /** Diff inside fixed step arrays as well as definitions: changing one cell stores one cell's fields. */
@@ -65,11 +62,11 @@ function applyEntry(model: ClipArrangement, entry: ClipHistoryEntry, forward: bo
   return next;
 }
 
-export function recordClipEdit(history: ClipHistory, before: ClipArrangement, after: ClipArrangement, label: string, timings: LaneTiming = {}): ClipHistory {
+export function recordClipEdit(history: ClipHistory, before: ClipArrangement, after: ClipArrangement, label: string, timings: LaneTiming = {}, deviceChange?: LaneDeviceChange): ClipHistory {
   // Also handles a pre-upgrade history still held by a live development browser.
   const current = history.version === 2 ? history : readClipHistory(history, before, timings);
   const entries = current.entries.length && !equal(current.basis, before) ? [] : current.entries.slice(0, current.cursor);
-  entries.push({ label, changes: changesBetween(before, after) });
+  entries.push({ label, ...(deviceChange && { deviceChange: clone(deviceChange) }), changes: changesBetween(before, after) });
   return { version: 2, cursor: Math.min(entries.length, 25), basis: clone(after), entries: entries.slice(-25) };
 }
 
@@ -88,14 +85,15 @@ export function replayClipEdit(history: ClipHistory, model: ClipArrangement, for
 }
 
 /** Validate both sides of the cursor, including every transition, before accepting optional metadata. */
-export function readClipHistory(value: unknown, model: ClipArrangement, timings: LaneTiming): ClipHistory {
+export function readClipHistory(value: unknown, model: ClipArrangement, timings: LaneTiming, sequencer?: SequencerState,
+  normalizeDevice?: (change: LaneDeviceChange) => NoteDevice): ClipHistory {
   try {
     if (!object(value) || value.version !== 1 && value.version !== 2 || !Array.isArray(value.entries) || value.entries.length > 25 ||
         !Number.isInteger(value.cursor) || Number(value.cursor) < 0 || Number(value.cursor) > value.entries.length) return emptyClipHistory();
     if (!value.entries.length) return emptyClipHistory();
-    const validate = (snapshot: ClipArrangement) => {
-      validateArrangement(snapshot, timings);
-      if (snapshot.lanes.length !== model.lanes.length || snapshot.lanes.some(lane => !model.lanes.some(current => current.id === lane.id && current.source === lane.source))) conflict();
+    const validate = (snapshot: ClipArrangement, expected = model.lanes, deviceTimings = timings) => {
+      validateArrangement(snapshot, deviceTimings);
+      if (snapshot.lanes.length !== expected.length || snapshot.lanes.some(lane => !expected.some(current => current.id === lane.id && current.source === lane.source))) conflict();
     };
     const cursor = Number(value.cursor);
     let history: ClipHistory;
@@ -112,12 +110,72 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
       if (!equal(history.basis, model)) conflict();
     }
     for (const entry of history.entries) {
+      if (entry.deviceChange && normalizeDevice) {
+        const device = normalizeDevice(entry.deviceChange);
+        if (device.id !== entry.deviceChange.device.id) conflict();
+        entry.deviceChange.device = device;
+      }
       if (typeof entry.label !== "string" || entry.label.length > 256 || !Array.isArray(entry.changes)) conflict();
     }
     validate(model);
-    let previous = model, future = model;
-    for (let i = cursor - 1; i >= 0; i--) { previous = applyEntry(previous, history.entries[i], false); validate(previous); }
-    for (let i = cursor; i < history.entries.length; i++) { future = applyEntry(future, history.entries[i], true); validate(future); }
+    for (const forward of [false, true]) {
+      let snapshot = model, devices = sequencer;
+      for (let i = forward ? cursor : cursor - 1; i >= 0 && i < history.entries.length; i += forward ? 1 : -1) {
+        const entry = history.entries[i], next = applyEntry(snapshot, entry, forward);
+        let expected = snapshot.lanes;
+        if (entry.deviceChange) {
+          const change = entry.deviceChange;
+          if (!devices) conflict();
+          devices = applyLaneDevice(devices, change, forward);
+          const adding = (change.action === "add") === forward;
+          const owner = (adding ? next : snapshot).lanes.find(l => l.id === change.device.id && l.source === change.source);
+          if (!owner || Math.max(snapshot.version, next.version) < 7) conflict();
+          expected = adding ? [...expected, owner] : expected.filter(l => l.id !== owner.id);
+        }
+        validate(next, expected, devices ? arrangementTimings(devices) : timings);
+        snapshot = next;
+      }
+    }
     return history;
   } catch { return emptyClipHistory(); }
+}
+
+export function requiresStoppedEngine(entry?: ClipHistoryEntry) {
+  if (!entry) return false;
+  if (entry.deviceChange) return true;
+  const lanes = entry.changes.filter(change => change.path[0] === "lanes");
+  return lanes.length > 0 && lanes.every(change => change.path.length === 3 && change.path[2] === "instrumentId");
+}
+
+/** Apply the arranger and its affected device in the same store update. */
+export function replayArrangement(state: SequencerState, forward: boolean, running: boolean, bindings: SequencerInstrumentBinding[]) {
+  const model = state.clipArrangement!, history = state.clipHistory ?? emptyClipHistory();
+  const entry = history.entries[forward ? history.cursor : history.cursor - 1];
+  const change = entry?.deviceChange;
+  if (running && requiresStoppedEngine(entry)) throw Error("Stop the engine before changing instrument lanes.");
+  const next = replayClipEdit(history, model, forward, arrangementTimings(state));
+  if (next.model === model) return state;
+  const devices = change ? applyLaneDevice(state, change, forward) : state;
+  if (change && (change.action === "add") !== forward) {
+    // A device can be renamed or edited between setup and Undo. Keep the latest settings for Redo.
+    const current = state[sourceKeys[change.source]].find(t => t.id === change.device.id)!;
+    next.history.entries = next.history.entries.map(e => e === entry ? { ...e, deviceChange: {
+      ...change, device: clone(current), syncIds: state.tracks.filter(t => t.syncToTrackId === current.id).map(t => t.id)
+    } } : e);
+  }
+  validateArrangement(next.model, arrangementTimings(devices));
+  return alignInstrumentLaneChannels({ ...devices, clipArrangement: next.model, clipHistory: next.history }, bindings);
+}
+
+/** Apply a routing migration to every historical snapshot without inserting a user gesture. */
+export function mapClipHistory(history: ClipHistory | undefined, before: ClipArrangement, map: (model: ClipArrangement) => ClipArrangement) {
+  if (!history?.entries.length || !equal(history.basis, before)) return emptyClipHistory();
+  const snapshots: ClipArrangement[] = [];
+  snapshots[history.cursor] = before;
+  for (let i = history.cursor - 1; i >= 0; i--) snapshots[i] = applyEntry(snapshots[i + 1], history.entries[i], false);
+  for (let i = history.cursor; i < history.entries.length; i++) snapshots[i + 1] = applyEntry(snapshots[i], history.entries[i], true);
+  const mapped = snapshots.map(map);
+  return { ...history, basis: mapped[history.cursor], entries: history.entries.map((entry, i) => ({
+    ...entry, changes: changesBetween(mapped[i], mapped[i + 1])
+  })) };
 }

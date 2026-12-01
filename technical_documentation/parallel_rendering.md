@@ -4,11 +4,11 @@
 
 Orchestron can distribute realtime synthesis across persistent Csound processes. Independent instrument groups render concurrently; a shared downstream process renders joins, shared effects, Master and final output. The parent retains musical scheduling and delivers one complete PCM response to the existing browser-clock pipeline.
 
-This chapter describes the implementation as of 2026-11-08, including whole-instrument graph selection and configurable coordination batches. The [whole-instrument contract](../specifications/parallel-csound-rendering/whole-instrument-partitioning.md) supersedes the earlier per-song qualification catalog. The [batching contract](../specifications/parallel-csound-rendering/coordination-batches.md) supersedes coordination after every individual synthesis step. Earlier T01–T08 records remain useful implementation history; their original selection and scheduling restrictions are not all current behavior.
+This chapter describes the implementation as of 2026-11-13, including whole-instrument graph selection, configurable coordination batches and the default Rust worker loop. The [whole-instrument contract](../specifications/parallel-csound-rendering/whole-instrument-partitioning.md) supersedes the earlier per-song qualification catalog. The [batching contract](../specifications/parallel-csound-rendering/coordination-batches.md) supersedes coordination after every individual synthesis step. Earlier T01–T08 records remain useful implementation history; their original selection and scheduling restrictions are not all current behavior.
 
 ## Scope and architectural choices
 
-Single rendering remains the default. A public session request can explicitly select `renderer_mode="auto"`, allowing parallel rendering when the current graph and available resources support it. Auto retains single rendering as the compatibility fallback. Parallel rendering applies to realtime playback; public compilation and offline CSD exports remain canonical and single.
+Perform requests `renderer_mode="auto"` by default. It selects parallel rendering when the graph and available resources support it, with single rendering as the compatibility fallback. Turning off Parallel playback while stopped requests single rendering on the next start. API clients that omit the mode also receive single rendering. Public compilation and offline CSD exports use the canonical single renderer.
 
 | Choice | Reason and consequence |
 | --- | --- |
@@ -84,7 +84,7 @@ The [resource analyzer](../backend/app/services/compiler_render_resources.py) co
 | Shared mutable numbered tables | Group declarations, readers and writers in one process. Dynamic table references and automatic `ftgenonce` allocation join the table domain. |
 | Built-in sine tables | Table 1 can be replicated read-only under the canonical wrapper; native sine table -1 is private/read-only. A writer to table 1 requires shared ownership. |
 | Shared native random stream | Group its consumers, including `rnd`/`birnd` in scalar expressions, to preserve relative random consumption. |
-| MIDI initialization and compiler helpers | Co-locate related `initc7`/reader stages and scoped helper users where their initialization or state requires it. |
+| MIDI controller initialization | Keep `initc7` with writers and readers that can access the same channel and CC. `ctrl7` specifies its channel explicitly. `midictrl` uses the note's channel. An unresolved channel or CC can match any value in that dimension. Note pitch and velocity readers stay independent. |
 | Unknown global state, unsupported native assets or unbounded allocations | Retain single rendering with a diagnostic reason. Unknown resource memory is not treated as zero. |
 
 Ordinary arithmetic, filters, envelopes and internal If/Switch branches stay inside whole instruments. They need no separate parallel opcode implementation. Conversely, an otherwise ordinary opcode can contain an expression that introduces shared or unknown state.
@@ -96,7 +96,7 @@ The pure [`plan_render_partitions()`](../backend/app/services/render_partition_p
 1. Validates the immutable graph and merges stages constrained by shared resources, private processing and helpers.
 2. Merges intervening dependency paths when needed to keep the grouped graph acyclic.
 3. Identifies independent upstream origins. Joins, explicitly downstream stages and their successors form one shared suffix; disconnected work is conservatively placed there too.
-4. Packs complete upstream branches into workers. Without measured costs, stage work and voice-resource declarations supply structural weights. It chooses the fewest workers attaining the smallest estimated upstream critical path.
+4. Packs complete upstream branches into workers. With the default startup policy, independently playable DX7 branches receive distinct workers up to the CPU limit, with one more upstream slot for other sources when available. Each DX7 node contributes a relative weight from [four-note chord measurements](../tools/dx7/README.md#startup-planner-weights). The planner balances remaining work and chooses the fewest additional workers attaining the smallest estimated upstream critical path. An explicit benchmark cost profile controls its own placement and benefit check.
 5. Records owners, local connections, ordered boundary buses and a deterministic plan hash. Fewer than two useful upstream groups, unsupported resources or exceeded bounds produce a single layout.
 
 ```mermaid
@@ -184,6 +184,16 @@ The protocol binds messages to an epoch, partition and plan. Render records addi
 
 Empty deliveries use compact `RBL2`/`DBL2` records bound to the bootstrap digest. Eventful batches use validated `RENDER_BATCH` records containing individual `RENDER` steps; a single eventful step uses `RENDER`. Lifecycle and error messages remain typed JSON. Dense batches that exceed mailbox capacity split before dispatch without draining the scheduler again or dropping events. One oversized synthesis step remains a diagnosed failure.
 
+### Rust batch loop and retained Python rollback
+
+Parallel children use the [retained Rust worker](../backend/app/engine/rust_worker/README.md) by default. One ctypes call executes an entire validated coordination batch: native channel copies, each original MIDI/control boundary, Csound advancement, PCM conversion, finite checks and meter reads. Python retains Csound creation/compilation, event decoding, scheduling, shared-memory provisioning, fences, timeouts and process cleanup. Rust neither changes the protocol nor adds a render thread.
+
+`VISUALCSOUND_PARALLEL_WORKER=python` explicitly selects the original loop, retained with deprecated comments for rollback and A/B comparisons. Rust supports float64 stereo Csound. A missing/stale library or unsupported ABI follows the existing startup failure and auto-to-single cleanup path; it never silently selects Python parallel execution. The worker setting is read when child processes start.
+
+Editable/wheel builds compile Rust offline; Docker ships the prebuilt library without the compiler. Source installs need Rust/Cargo (tested with 1.90). `VISUALCSOUND_BUILD_RUST_WORKER=off` explicitly omits the library; runtime rollback must be selected separately. Source and binary stamps prevent stale Rust builds from loading, and qualification fingerprints distinguish Rust from Python.
+
+The [2026-11-13 measurements](../backend/app/engine/rust_worker/RESULTS.md) recorded a 13.8–15.5% median reduction for the Lake instrument probe and 47.3–51.3% at K=1 across macOS/Linux ARM64. Two other K=32 workloads improved 4.6–9.5%. These are native service timings, with unchanged buffers and exact traces; they are not saved-arrangement or browser-underrun measurements. Both benchmark control arms explicitly select Python even after this default change.
+
 ### Keep native conversion and buffer lifetimes local
 
 Audio channel copy functions and meter readers bind once at startup. Transfers still copy through Csound's native get/set audio-channel APIs; shared memory does not make Csound's internal buffers shared between processes. Borrowed pointers remain inside the native owner and cannot survive its reset.
@@ -239,7 +249,7 @@ The batch preference has a separate lifetime from renderer selection:
 
 | Setting | Contract |
 | --- | --- |
-| `renderer_mode` | Public `single` default or explicit `auto`; the UI opt-in is session-local. |
+| `renderer_mode` | The public API defaults to `single`. The UI requests `auto` by default and keeps its checkbox choice in browser memory. |
 | `parallel_batch_frames` | Optional strictly validated integer, 32–1024, on session creation. Omitted/null uses the server default. |
 | `VISUALCSOUND_PARALLEL_RENDER_BATCH_FRAMES` | Server default, currently 256, with the same public range. |
 | `parallelRenderBatchFrames` | Workspace preference in app state. Apply is locked while starting/running; a changed value recreates a stopped parallel session on next Start. |
@@ -301,6 +311,7 @@ Diagnostics expose selected renderer, fallback reason, worker count, capacity, e
 | Immutable plans and partition algorithm | [render_plan.py](../backend/app/models/render_plan.py), [render_partition_plan.py](../backend/app/services/render_partition_plan.py) |
 | Shared lowering and partition CSD generation | [compiler_stage_lowering.py](../backend/app/services/compiler_stage_lowering.py), [compiler_partitioned.py](../backend/app/services/compiler_partitioned.py) |
 | Parent dispatch, barriers and cleanup | [parallel_csound_renderer.py](../backend/app/engine/parallel_csound_renderer.py) |
+| Native batch execution | [Rust loop and Python bridge](../backend/app/engine/rust_worker/README.md) |
 | Child lifecycle and native ownership | [csound_process.py](../backend/app/engine/csound_process.py), [partition_native.py](../backend/app/engine/partition_native.py) |
 | Protocol, arena and compact records | [render_protocol.py](../backend/app/models/render_protocol.py), [render_ipc.py](../backend/app/engine/render_ipc.py), [render_block_codec.py](../backend/app/engine/render_block_codec.py) |
 | Capacity and CPU placement | [render_capacity.py](../backend/app/engine/render_capacity.py), [render_cpu_placement.py](../backend/app/engine/render_cpu_placement.py) |
@@ -322,6 +333,7 @@ uv run --extra dev pytest \
   backend/tests/test_compiler_partitioned.py \
   backend/tests/test_render_ipc.py \
   backend/tests/test_render_batching.py \
+  backend/tests/test_rust_worker.py \
   backend/tests/test_parallel_csound_renderer.py \
   backend/tests/test_session_parallel_renderer.py \
   backend/tests/test_whole_instrument_rendering.py \

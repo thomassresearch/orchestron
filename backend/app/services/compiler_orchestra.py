@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import re
+from hashlib import sha256
 
 from collections import defaultdict
 from pathlib import PurePosixPath
@@ -34,17 +35,20 @@ from backend.app.services.compiler_formula import (
     resolve_input_expression,
 )
 from backend.app.services.compiler_graph import find_port
+from backend.app.models.dx7 import Dx7Banks
+from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES, can_retire_dx7_instrument, dx7_lifetime_lines, dx7_node_lines
+from backend.app.services.compiler_fm6 import fm6_node_lines
 from backend.app.services.gen_asset_service import GenAssetService
 from backend.app.services.adsyn_analysis import validate_adsyn_analysis
 from backend.app.services.orc_metadata import format_orc_comment_value
 from backend.app.services.compiler_legato import has_legato, midi_opcode, phrase_prefix
+from backend.app.services.compiler_sample_player import has_sample_player, sample_node_lines, voice_prefix
 
 
 CONST_S_VALUE_RE = re.compile(r"[a-z][a-z0-9_]{0,49}")
 CONST_S_DEFAULT_VALUE = "string"
 SCORE_CONTROLLER_ARRAY_NAME = "gk_vcs_score_cc"
 SCORE_CONTROLLER_INSTRUMENT_REF = "9000"
-
 
 class OrchestraEmitter:
     def __init__(self, gen_asset_service: GenAssetService | None = None) -> None:
@@ -58,7 +62,8 @@ class OrchestraEmitter:
         instrument_number: int,
         instrument_name: str | None = None,
         global_scope_key: str,
-        allow_packaged_asset_paths: bool = False,
+        instance_id: str,
+        packaged_asset_paths: frozenset[str] = frozenset(),
         performance_input_mode: str = "midi",
         score_midi_channel: int = 0,
         direct_output_ports: dict[str, tuple[str, str]] | None = None,
@@ -66,6 +71,10 @@ class OrchestraEmitter:
         live_continuous_controllers: bool = False,
         legato_identity: str | None = None,
         private_table_limit: int | None = None,
+        sampler_mapped: bool = False,
+        dx7_banks: Dx7Banks | None = None,
+        preallocate_dx7: bool = False,
+        fm6_preview: dict | None = None,
     ) -> CompiledInstrumentLines:
         deferred_audio_outlet_inputs: list[str] = []
         deferred_audio_outlets: list[str] = []
@@ -82,6 +91,19 @@ class OrchestraEmitter:
         instrument_lines: list[str] = []
         global_header_lines: list[str] = []
         sfload_global_requests: list[SfloadGlobalRequest] = []
+        global_names: set[str] = set()
+        sampler = has_sample_player(patch)
+        dx7 = any(n.opcode == "fm_dx7" for n in patch.graph.nodes)
+        dx7_pool = dx7 and any(n.opcode == "maxalloc" for n in patch.graph.nodes)
+        dx7_retire = dx7 and can_retire_dx7_instrument(graph_context, ui_layout)
+        dx7_outlets: dict[str, str] = {}
+        dx7_limit = "0"
+        if dx7_retire:
+            instrument_lines.append("k_vcs_dx7_sounding = 0")
+        if sampler:
+            instrument_lines.extend(voice_prefix(sampler_mapped))
+            if not sampler_mapped:
+                warnings.append(f"Sample Player in '{patch.name}' has no mapped notes.")
         legato = has_legato(patch)
         legato_envelopes: list[tuple[list[str], dict[str, str]]] = []
 
@@ -105,7 +127,7 @@ class OrchestraEmitter:
                     # variable and formula references become K-rate.
                     output = output.model_copy(update={"signal_type": SignalType.CONTROL})
                 if compiled.spec.name == "sfload":
-                    output_vars[(node_id, output.id)] = self._allocate_global_var_name(global_scope_key, node_id, output)
+                    output_vars[(node_id, output.id)] = self._allocate_global_var_name(global_scope_key, node_id, output, global_names)
                 else:
                     output_vars[(node_id, output.id)] = self._allocate_var_name(rate_counters, node_id, output)
                 output_signal_types[(node_id, output.id)] = output.signal_type
@@ -220,7 +242,38 @@ class OrchestraEmitter:
                 instrument_lines.extend(f"{output_vars[(block_id, channel)]} = {env[channel]}" for channel in block.channels)
                 continue
 
-            if compiled.spec.name == "outleta" or (compiled.spec.name == "outs" and (direct_output_ports is not None or legato)):
+            if compiled.spec.name == "fm_dx7":
+                instrument_lines.extend(dx7_node_lines(compiled.node, env, (fm6_preview or {}).get(node_id),
+                                                       instance_id, global_header_lines, dx7_banks, performance_controllers))
+                if dx7_retire:
+                    instrument_lines.append(f"k_vcs_dx7_sounding += 1 - k_{env['aout']}_done")
+                continue
+
+            if compiled.spec.name == "fm6_voice":
+                instrument_lines.extend(fm6_node_lines(compiled.node, env, (fm6_preview or {}).get(node_id),
+                                                      instance_id, global_header_lines))
+                continue
+
+            if compiled.spec.name == "instance_noise":
+                # One init-rate sequence per rack assignment and node. Two draws per
+                # note keep its waveguide seed separate from its voice-local rnd31.
+                digest = sha256(f"{len(instance_id)}:{instance_id}{node_id}".encode()).hexdigest()
+                state = f"gi_vcs_rng_{digest[:24]}"
+                initial = 1 + int(digest[:16], 16) % 999982
+                global_header_lines.append(f"{state} init {initial}")
+                # 15 is a primitive root modulo 999983. All integer products fit
+                # exactly even in single precision and every seed is positive.
+                advance = f"{state} = (15 * {state}) % 999983"
+                instrument_lines.extend([self._node_comment(node_id, compiled.spec.name),
+                    advance, f"{env['iseed']} = {state}", advance,
+                    f"{env['aout']} rnd31 {env['amp']}, 0, {state}"])
+                continue
+
+            if compiled.spec.name == "sample_player":
+                instrument_lines.extend(sample_node_lines(env["aleft"], env["aright"], mapped=sampler_mapped))
+                continue
+
+            if compiled.spec.name == "outleta" or (compiled.spec.name == "outs" and (direct_output_ports is not None or legato or sampler or dx7_pool)):
                 if compiled.spec.name == "outleta":
                     outlet_names = {"asignal": env["sname"]}
                 elif direct_output_ports is not None:
@@ -245,6 +298,13 @@ class OrchestraEmitter:
                         declicked = self._allocate_var_name(rate_counters, compiled.node.id, input_port)
                         deferred_audio_declicks.append(f"{declicked} vcs_legato_declick {signal}, k_vcs_legato_phrase")
                         signal = declicked
+                    if sampler and sampler_mapped:
+                        faded = self._allocate_var_name(rate_counters, compiled.node.id, input_port)
+                        deferred_audio_declicks.append(f"{faded} = {signal} * a_vcs_sample_cancel_gain")
+                        signal = faded
+                    if dx7_pool:
+                        dx7_outlets.setdefault(signal, f"a_vcs_dx7_out_{len(dx7_outlets)}")
+                        signal = dx7_outlets[signal]
                     if not outlet_names[input_port.id]:
                         direct_signals.append(signal)
                     else:
@@ -258,7 +318,7 @@ class OrchestraEmitter:
                     compiled.node,
                     ui_layout,
                     env,
-                    allow_packaged_asset_paths=allow_packaged_asset_paths,
+                    packaged_asset_paths=packaged_asset_paths,
                 )
                 instrument_lines.extend(
                     [self._node_comment(compiled.node.id, compiled.spec.name), *rendered.splitlines()]
@@ -271,7 +331,7 @@ class OrchestraEmitter:
                         compiled.node,
                         ui_layout,
                         env,
-                        allow_packaged_asset_paths=allow_packaged_asset_paths,
+                        packaged_asset_paths=packaged_asset_paths,
                     )
                 )
                 continue
@@ -279,7 +339,7 @@ class OrchestraEmitter:
             if compiled.spec.name == "adsyn":
                 filename = self._resolve_file_asset_filename(
                     ui_layout, compiled.node.id, compiled.node.params,
-                    allow_packaged_asset_paths=allow_packaged_asset_paths, opcode="adsyn",
+                    packaged_asset_paths=packaged_asset_paths, opcode="adsyn",
                 )
                 if filename is None:
                     raise CompilationError([f"adsyn node '{compiled.node.id}' requires an uploaded hetro analysis file."])
@@ -333,6 +393,10 @@ class OrchestraEmitter:
                     if not found or not icount or icount == OPTIONAL_OMIT_MARKER:
                         raise CompilationError([f"maxalloc node '{compiled.node.id}' requires icount."])
 
+                if dx7_pool:
+                    # Native maxalloc rejects the incoming event before it can claim a released slot.
+                    dx7_limit = icount
+                    continue
                 instrument_ref = (
                     self._format_csound_string(instrument_name)
                     if instrument_name is not None
@@ -425,7 +489,10 @@ class OrchestraEmitter:
                     instrument_lines.append(f"{env['kval']} ctrl7 {channel}, {env['inum']}, {env['imin']}, {env['imax']}")
                     continue
 
-            if performance_input_mode == "score":
+            if sampler and performance_input_mode != "score" and compiled.spec.name == "midictrl":
+                instrument_lines.append(f"{env['kval']} ctrl7 {score_midi_channel}, {env['inum']}, {env['imin']}, {env['imax']}")
+                continue
+            if performance_input_mode == "score" or sampler and compiled.spec.name in {"cpsmidi", "notnum", "midi_note", "ampmidi"}:
                 rendered_score_opcode = self._render_score_midi_opcode(
                     compiled,
                     env,
@@ -501,6 +568,16 @@ class OrchestraEmitter:
                 instrument_lines.append("k_vcs_legato_release = k_vcs_legato_current_release")
             instrument_lines.append("rireturn")
         instrument_lines.extend(deferred_audio_declicks)
+        if dx7 and preallocate_dx7:
+            reference = self._format_csound_string(instrument_name) if instrument_name else str(instrument_number)
+            reserve = str(DX7_LIVE_VOICES)
+            if dx7_pool:
+                reserve = f"({dx7_limit} > 0 ? min({reserve}, int({dx7_limit})) : {reserve})"
+            global_header_lines.append(f"prealloc {reference}, {reserve}")
+        if dx7_retire or dx7_pool:
+            instrument_lines.extend(dx7_lifetime_lines(
+                instrument_number, dx7_limit if dx7_pool else None, dx7_retire, dx7_outlets, global_header_lines,
+            ))
         instrument_lines.extend(deferred_audio_outlets)
         return CompiledInstrumentLines(
             instrument_lines=instrument_lines,
@@ -663,7 +740,7 @@ class OrchestraEmitter:
         ui_layout: dict[str, object],
         env: dict[str, str],
         *,
-        allow_packaged_asset_paths: bool = False,
+        packaged_asset_paths: frozenset[str] = frozenset(),
     ) -> str:
         if "ift" not in env:
             raise CompilationError([f"GEN node '{node.id}' is missing output variable binding."])
@@ -681,7 +758,7 @@ class OrchestraEmitter:
             node_id=node.id,
             config=config,
             routine_number=1 if is_gen01_routine else 0 if routine_name is not None else routine_number,
-            allow_packaged_asset_paths=allow_packaged_asset_paths,
+            packaged_asset_paths=packaged_asset_paths,
         )
         if len(args) > MAX_GEN_ARGUMENT_COUNT:
             raise CompilationError(
@@ -715,7 +792,7 @@ class OrchestraEmitter:
         node_id: str,
         config: GenNodeConfig,
         routine_number: int,
-        allow_packaged_asset_paths: bool = False,
+        packaged_asset_paths: frozenset[str] = frozenset(),
     ) -> list[str | int | float | bool]:
         if routine_number == 10:
             partials = config.harmonic_amplitudes
@@ -789,9 +866,9 @@ class OrchestraEmitter:
                         sample_path = self._resolve_gen_audio_asset_path(normalized_stored_name)
             raw_sample_path = config.sample_path
             if sample_path is None and isinstance(raw_sample_path, str) and raw_sample_path.strip():
-                if allow_packaged_asset_paths:
+                if packaged_asset_paths:
                     sample_path = self._resolve_packaged_asset_path(
-                        raw_sample_path.strip(),
+                        raw_sample_path.strip(), packaged_asset_paths,
                         node_id=node_id,
                         opcode="GEN01",
                     )
@@ -838,7 +915,7 @@ class OrchestraEmitter:
         ui_layout: dict[str, object],
         env: dict[str, str],
         *,
-        allow_packaged_asset_paths: bool = False,
+        packaged_asset_paths: frozenset[str] = frozenset(),
     ) -> SfloadGlobalRequest:
         output_name = env.get("ifilhandle")
         if not output_name:
@@ -848,7 +925,7 @@ class OrchestraEmitter:
             ui_layout,
             node.id,
             legacy_params=node.params,
-            allow_packaged_asset_paths=allow_packaged_asset_paths,
+            packaged_asset_paths=packaged_asset_paths,
         )
         if filename is None:
             raise CompilationError([f"sfload node '{node.id}' requires an uploaded SF2 asset."])
@@ -929,7 +1006,7 @@ class OrchestraEmitter:
         node_id: str,
         legacy_params: dict[str, object] | None = None,
         *,
-        allow_packaged_asset_paths: bool = False,
+        packaged_asset_paths: frozenset[str] = frozenset(),
         opcode: str = "sfload",
     ) -> str | None:
         raw_nodes = ui_layout.get(f"{opcode}_nodes")
@@ -952,9 +1029,9 @@ class OrchestraEmitter:
 
         raw_sample_path = raw_config.get("samplePath")
         if isinstance(raw_sample_path, str) and raw_sample_path.strip():
-            if allow_packaged_asset_paths:
+            if packaged_asset_paths:
                 return self._resolve_packaged_asset_path(
-                    raw_sample_path.strip(),
+                    raw_sample_path.strip(), packaged_asset_paths,
                     node_id=node_id,
                     opcode=opcode,
                 )
@@ -978,22 +1055,22 @@ class OrchestraEmitter:
         return None
 
     @staticmethod
-    def _resolve_packaged_asset_path(raw_path: str, *, node_id: str, opcode: str) -> str:
+    def _resolve_packaged_asset_path(raw_path: str, packaged_asset_paths: frozenset[str], *, node_id: str, opcode: str) -> str:
         normalized = raw_path.strip()
         path = PurePosixPath(normalized)
         if (
-            "\\" in normalized
+            normalized not in packaged_asset_paths
+            or "\\" in normalized
             or path.is_absolute()
-            or len(path.parts) != 2
-            or path.parts[0] != "assets"
+            or path.parent not in {PurePosixPath("."), PurePosixPath("assets")}
             or any(part in {"", ".", ".."} for part in path.parts)
-            or not re.fullmatch(r"[A-Za-z0-9._-]{1,255}", path.parts[1])
-            or re.fullmatch(r"soundin\.\d+", path.parts[1])
+            or not re.fullmatch(r"[A-Za-z0-9._-]{1,255}", path.name)
+            or re.fullmatch(r"soundin\.\d+", path.name)
         ):
             raise CompilationError(
                 [
                     f"{opcode} node '{node_id}' has an invalid packaged asset path. "
-                    "Only exporter-generated assets/<stored_name> paths are supported."
+                    "Only relative paths to bundled assets are supported."
                 ]
             )
         return "/".join(path.parts)
@@ -1253,11 +1330,17 @@ class OrchestraEmitter:
         return f"{prefix}_{safe_node}_{safe_port}_{counters[prefix]}"
 
     @staticmethod
-    def _allocate_global_var_name(scope_key: str, node_id: str, port: PortSpec) -> str:
+    def _allocate_global_var_name(scope_key: str, node_id: str, port: PortSpec, used: set[str]) -> str:
         safe_scope = re.sub(r"[^A-Za-z0-9_]", "_", scope_key)
         safe_node = re.sub(r"[^A-Za-z0-9_]", "_", node_id)
         safe_port = re.sub(r"[^A-Za-z0-9_]", "_", port.id)
-        return f"g{port.signal_type.value}_{safe_scope}_{safe_node}_{safe_port}"
+        name = f"g{port.signal_type.value}_{safe_scope}_{safe_node}_{safe_port}"
+        if name in used:
+            # All base names end in the opcode port ID; the allocation index
+            # also distinguishes three or more IDs with identical safe spelling.
+            name = f"{name}_{len(used)}"
+        used.add(name)
+        return name
 
 
 def wrap_csd(

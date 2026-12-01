@@ -1,16 +1,18 @@
-import { clipAuditionState } from "../lib/clipArranger/runtime";
+import { arrangementPlayback } from "../store/arrangementEdits";
+import { useStructureDraft } from "../lib/clipArranger/structureStore";
 import { syncTransposeStatus } from "../lib/clipArranger/transposeStatus";
 import type { LiveInputAction } from "../audio/browserPlaybackPolicy";
 import { playingArrangerSourceChanges } from "../store/arrangerHistory";
 import { acknowledgeLaneOutput, setLaneOutputSender } from "../lib/laneOutput";
 import { compilePadLoopPattern } from "../lib/padLoopPattern";
+import { LIVE_LAUNCH_GESTURE } from "../lib/livePads";
 import { compileDefinition } from "../lib/arrangementEditing";
 import { cancelArrangerPreviewGestures } from "../lib/arrangerPreviewGesture";
-import type { AuditionDevice, PreviewCommand } from "../components/sequencer/PerformanceAudition";
+import type { AuditionDevice, PreviewCommand, WorkspaceCommand } from "../components/sequencer/PerformanceAudition";
 import { SequencerConfigSync } from "../lib/sequencerConfigSync";
 import { consumeSequencerEnablementCommands } from "../store/sequencerEdits";
 import { mergedSequencerState } from "../lib/mergedSequencerState";
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } from "react";
 
 import { api, wsBaseUrl } from "../api/client";
 import {
@@ -72,7 +74,11 @@ type SequencerRuntimeControllerErrors = {
   sessionNotRunningSequencerStopped: string;
 };
 
+type AuditionDefinition = { item: PadLoopPatternItem; sequence: string; request: SessionAuditionRequest; previous?: AuditionDefinition; replacing?: boolean };
+export type PreviewGestures = Map<string, { gesture: string; generation: number; session?: string; padIndex?: number; definition?: AuditionDefinition }>;
+
 interface UseSequencerRuntimeControllerParams {
+  previewGestures: MutableRefObject<PreviewGestures>;
   melodicVisualsVisible?: boolean;
   drummerVisualsVisible?: boolean;
   activePage: AppPage;
@@ -103,7 +109,7 @@ interface UseSequencerRuntimeControllerParams {
 
 interface UseSequencerRuntimeControllerResult {
   previewScoreNote: PreviewScoreNote;
-  transportDevice: (deviceId: string | null, playing: boolean) => Promise<void>;
+  transportDevice: (deviceId: string | null, playing: boolean, resetToStart?: boolean) => Promise<void>;
   auditionDevice: AuditionDevice;
   cancelPendingArpeggiatorEdits: () => void;
   browserAudioError: string | null;
@@ -119,7 +125,7 @@ interface UseSequencerRuntimeControllerResult {
   queueSequencerPadRuntime: (sessionId: string, trackId: string, padIndex: number | null) => Promise<SessionSequencerStatus>;
   resolveSequencerSessionId: () => string | null;
   runtimeAudioOutputMode: SessionAudioOutputMode | null;
-  sendAllNotesOff: (channel: number) => void;
+  sendAllNotesOff: (channel: number) => Promise<void>;
   sendDirectMidiEvent: (payload: SessionMidiEventRequest, sessionIdOverride?: string, activity?: ManualMidiActivity) => Promise<void>;
   sequencerRef: MutableRefObject<SequencerState>;
   stopSequencerTransport: (resetPlayhead: boolean) => Promise<void>;
@@ -140,7 +146,16 @@ function auditionContext(id: string) {
     : [...sequencer.tracks, ...sequencer.scoreTracks, ...sequencer.drummerTracks, ...sequencer.controllerSequencers].some(device => device.id === id) ? id : null;
 }
 
+// Clip runtime slots follow the saved pattern definitions, before any temporary draft slots.
+function livePatternSequence(state: SequencerState, laneId: string, patternId: string): number[] {
+  const lane = state.clipArrangement?.lanes.find(lane => lane.id === laneId);
+  const slot = lane?.definitions.filter(d => d.kind === "pattern").findIndex(d => d.id === patternId);
+  if (slot === undefined || slot < 0) throw new Error("The pattern is no longer in this lane.");
+  return [slot];
+}
+
 export function useSequencerRuntimeController({
+  previewGestures,
   activePage,
   melodicVisualsVisible,
   drummerVisualsVisible,
@@ -164,16 +179,16 @@ export function useSequencerRuntimeController({
   syncSequencerRuntime,
   syncSequencerTransportRuntime
 }: UseSequencerRuntimeControllerParams): UseSequencerRuntimeControllerResult {
-  type AuditionDefinition = { item: PadLoopPatternItem; sequence: string; request: SessionAuditionRequest; previous?: AuditionDefinition; replacing?: boolean };
   const auditionDefinitions = useRef(new Map<string, AuditionDefinition>());
   const auditionCommandVersion = useRef(new Map<string, number>());
   const deviceCommandVersions = useRef(new Map<string, number>());
+  const unboundDeviceStarts = useRef(new Map<string, number>());
+  const sourceTransport = useRef({ session: activeSessionId, revision: 0 });
   const deviceCommandQueue = useRef(Promise.resolve());
-  const pendingArrangerStop = useRef(Promise.resolve());
+  const pendingArrangerStop = useRef<Promise<void> | null>(null);
   const arrangerStartedSession = useRef<string | null>(null);
   const clipEditorStartedSession = useRef<string | null>(null);
-  const previewGestures = useRef(new Map<string, { gesture: string; generation: number; session?: string; definition?: AuditionDefinition }>());
-  const workspaceGestures = useRef(new Map<string, { gesture: string; generation: number; session?: string }>());
+  const workspaceGestures = useRef(new Map<string, { gesture: string; generation: number; session?: string; preparedRevision?: number; command: WorkspaceCommand; resume?: WorkspaceCommand }>());
   const refreshAuditions = useRef<(sessionId: string) => Promise<void>>(async () => {});
   const workspaceGeneration = useAppStore(state => state.performanceWorkspaceGeneration);
   const previewLifecycle = useRef({ id: activeSessionId, state: activeSessionState, generation: workspaceGeneration });
@@ -181,26 +196,34 @@ export function useSequencerRuntimeController({
     if (activeSessionState !== "running" || arrangerStartedSession.current !== activeSessionId ||
         previewLifecycle.current.generation !== workspaceGeneration) arrangerStartedSession.current = null;
     const previous = previewLifecycle.current;
+    if (previous.state === "running" && activeSessionState !== "running") {
+      sourceTransport.current = { session: null, revision: 0 };
+    }
     previewLifecycle.current = { id: activeSessionId, state: activeSessionState, generation: workspaceGeneration };
     if (previous.generation !== workspaceGeneration || previous.id && previous.id !== activeSessionId || previous.state === "running" && activeSessionState !== "running") {
       // Starting a stopped engine may replace its compiled rack/session.
       if (previous.generation !== workspaceGeneration || previous.state === "running") {
-        for (const [id, version] of deviceCommandVersions.current) deviceCommandVersions.current.set(id, version + 1);
+        for (const [id, version] of deviceCommandVersions.current) {
+          if (previous.generation === workspaceGeneration && unboundDeviceStarts.current.get(id) === version) continue;
+          deviceCommandVersions.current.set(id, version + 1);
+        }
       }
       // A Play edit request can itself replace a stopped session after loading
       // a performance. Keep that unbound request alive until startSession returns.
       const startingWorkspaces = new Set(previous.generation === workspaceGeneration && previous.state !== "running"
         ? [...workspaceGestures.current].filter(([, entry]) => !entry.session).map(([id]) => id) : []);
+      const startingPreviews = new Set(previous.generation === workspaceGeneration && previous.state !== "running"
+        ? [...previewGestures.current].filter(([, entry]) => !entry.session).map(([id]) => id) : []);
       for (const id of auditionCommandVersion.current.keys()) {
-        if (!id.startsWith("workspace:") || !startingWorkspaces.has(id.slice("workspace:".length))) {
+        if (!startingPreviews.has(id) && (!id.startsWith("workspace:") || !startingWorkspaces.has(id.slice("workspace:".length)))) {
           auditionCommandVersion.current.set(id, auditionCommandVersion.current.get(id)! + 1);
         }
       }
-      previewGestures.current.clear();
+      for (const id of previewGestures.current.keys()) if (!startingPreviews.has(id)) previewGestures.current.delete(id);
       for (const id of workspaceGestures.current.keys()) if (!startingWorkspaces.has(id)) workspaceGestures.current.delete(id);
-      cancelArrangerPreviewGestures();
+      if (!startingPreviews.size) cancelArrangerPreviewGestures();
     }
-  }, [activeSessionId, activeSessionState, workspaceGeneration]);
+  }, [activeSessionId, activeSessionState, workspaceGeneration, previewGestures]);
   useEffect(() => {
     auditionDefinitions.current.clear();
     for (const [id, entry] of previewGestures.current) {
@@ -258,7 +281,7 @@ export function useSequencerRuntimeController({
     visualUpdatesEnabled: activePage === "sequencer"
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     sequencerRef.current = sequencer;
   }, [sequencer]);
 
@@ -369,6 +392,11 @@ export function useSequencerRuntimeController({
 
   const applySequencerStatus = useCallback(
     (status: SessionSequencerStatus, options?: ApplySequencerStatusOptions) => {
+      const session = useAppStore.getState().activeSessionId;
+      if (status.session_id && session && status.session_id !== session) return;
+      const revision = status.source_transport_revision ?? 0;
+      if (sourceTransport.current.session === session && revision < sourceTransport.current.revision) return;
+      sourceTransport.current = { session, revision };
       acknowledgeLaneOutput(status);
       if (status.auditions) {
         const audible = useAppStore.getState().performanceAuditions;
@@ -568,11 +596,28 @@ export function useSequencerRuntimeController({
   applyBrowserClockTransportEventsRef.current = (transportEvents) => {
     const visualTrackingEnabled = activePage === "sequencer" && document.visibilityState === "visible";
     for (const transportEvent of transportEvents) {
+      // Buffered PCM can deliver the previous preview's stopped/playing markers
+      // after Device Play has acknowledged a new source. The arpeggiator has its own clock.
+      const source = sourceTransport.current;
+      if (transportEvent.kind !== "arpeggiators" && source.session === useAppStore.getState().activeSessionId &&
+          Number(transportEvent.payload.source_transport_revision ?? 0) < source.revision) continue;
       const auditionStates = (transportEvent.payload as { auditions?: PerformanceAuditionStatus }).auditions;
       if (auditionStates) {
         const arpIds = new Set(useAppStore.getState().sequencer.arpeggiators.map(a => a.id));
-        const retained = Object.fromEntries(Object.entries(useAppStore.getState().performanceAuditions).filter(([id]) => transportEvent.kind === "arpeggiators" ? !arpIds.has(id) : arpIds.has(id)));
-        useAppStore.setState({ performanceAuditions: { ...retained, ...Object.fromEntries(Object.entries(auditionStates).map(([id,value]) => [parseDrummerRowRuntimeTrackId(id)?.drummerTrackId ?? id, value])) } });
+        const previous = useAppStore.getState().performanceAuditions;
+        const retained = Object.fromEntries(Object.entries(previous).filter(([id]) => transportEvent.kind === "arpeggiators" ? !arpIds.has(id) : arpIds.has(id)));
+        for (const [runtimeId, audible] of Object.entries(auditionStates)) {
+          const id = parseDrummerRowRuntimeTrackId(runtimeId)?.drummerTrackId ?? runtimeId;
+          const intent = previous[id];
+          // Buffered audio can describe the old pattern after the next launch was acknowledged.
+          // Advance the audible sequence while retaining the latest accepted queue.
+          retained[id] = intent?.workspace_gesture === LIVE_LAUNCH_GESTURE && audible.workspace_gesture === LIVE_LAUNCH_GESTURE &&
+            (intent.workspace_revision ?? 0) > (audible.workspace_revision ?? 0)
+            ? { ...audible, workspace_revision: intent.workspace_revision, workspace_queued: intent.workspace_queued,
+                workspace_pending_sequence: intent.workspace_pending_sequence }
+            : audible;
+        }
+        useAppStore.setState({ performanceAuditions: retained });
       }
 
       if (transportEvent.kind === "arpeggiators") {
@@ -840,7 +885,7 @@ export function useSequencerRuntimeController({
     ]
   );
 
-  const transportDevice = useCallback((deviceId: string | null, playing: boolean): Promise<void> => {
+  const transportDevice = useCallback((deviceId: string | null, playing: boolean, resetToStart?: boolean): Promise<void> => {
     const key = deviceId ?? "$arranger";
     if (!deviceId) {
       for (const [id, version] of deviceCommandVersions.current) deviceCommandVersions.current.set(id, version + 1);
@@ -851,7 +896,10 @@ export function useSequencerRuntimeController({
     const version = (deviceCommandVersions.current.get(key) ?? 0) + 1;
     deviceCommandVersions.current.set(key, version);
     const generation = useAppStore.getState().performanceWorkspaceGeneration;
-    const initialSession = useAppStore.getState().activeSessionState === "running" ? useAppStore.getState().activeSessionId : null;
+    let initialSession = useAppStore.getState().activeSessionState === "running" ? useAppStore.getState().activeSessionId : null;
+    const precedingStop = playing ? pendingArrangerStop.current : null;
+    // A Play queued during shutdown belongs to the next running session.
+    if (playing && (!initialSession || precedingStop)) unboundDeviceStarts.current.set(key, version);
     const current = () => deviceCommandVersions.current.get(key) === version &&
       useAppStore.getState().performanceWorkspaceGeneration === generation &&
       (!initialSession || useAppStore.getState().activeSessionId === initialSession);
@@ -866,7 +914,13 @@ export function useSequencerRuntimeController({
       if (!current()) return;
       setSequencerError(null);
       try {
+        if (precedingStop) {
+          await precedingStop;
+          if (!current()) return;
+        }
         if (playing && useAppStore.getState().activeSessionState !== "running") {
+          // Starting a stopped rack can allocate a replacement session.
+          initialSession = null;
           browserClockClientRef.current.prime();
           await useAppStore.getState().startSession();
           const started = useAppStore.getState();
@@ -879,13 +933,18 @@ export function useSequencerRuntimeController({
         if (!current()) return;
         const store = useAppStore.getState();
         const session = store.activeSessionId;
-        if (!session || store.activeSessionState !== "running") return;
+        const resetToStep = !deviceId && !playing && resetToStart ? arrangerPlaybackBounds(store.sequencer).playbackStartStep : undefined;
+        if (!session || store.activeSessionState !== "running") {
+          if (resetToStep !== undefined) setSequencerTransportAbsoluteStep(resetToStep);
+          return;
+        }
         const device = [...store.sequencer.tracks, ...store.sequencer.scoreTracks, ...store.sequencer.drummerTracks,
           ...store.sequencer.controllerSequencers, ...store.sequencer.arpeggiators].find(d => d.id === deviceId);
         if (deviceId && !device) return;
         const config = playing ? buildBackendSequencerConfig(store.sequencer, "runtime", true) : undefined;
         const request: SessionDeviceTransportRequest = {
           action: playing ? "play" : "stop", config,
+          ...(resetToStep !== undefined ? { reset_position_subunit: Math.round(resetToStep * sequencerTransportSubunitsPerStep()) } : {}),
           ...(device ? "playbackMode" in device ? { arpeggiator_id: device.id } :
             { track_ids: "rows" in device ? device.rows.map(row => drummerRowRuntimeTrackId(device.id, row.id)) : [device.id] }
             : { arranger: true }),
@@ -913,13 +972,18 @@ export function useSequencerRuntimeController({
     // command. Stop bypasses this queue to cancel preparation already in flight.
     if (!playing) {
       const task = run();
-      if (!deviceId) pendingArrangerStop.current = task;
+      if (!deviceId) {
+        pendingArrangerStop.current = task;
+        void task.finally(() => { if (pendingArrangerStop.current === task) pendingArrangerStop.current = null; });
+      }
       return task;
     }
-    const task = deviceCommandQueue.current.then(run);
+    const task = deviceCommandQueue.current.then(run).finally(() => {
+      if (unboundDeviceStarts.current.get(key) === version) unboundDeviceStarts.current.delete(key);
+    });
     deviceCommandQueue.current = task;
     return task;
-  }, [applySequencerStatus, browserClockClientRef, buildBackendSequencerConfig, effectiveAudioOutputModeRef, setSequencerError]);
+  }, [applySequencerStatus, browserClockClientRef, buildBackendSequencerConfig, effectiveAudioOutputModeRef, setSequencerError, setSequencerTransportAbsoluteStep]);
 
   useEffect(() => useAppStore.subscribe((state, previous) => {
     for (const id of playingArrangerSourceChanges(state, previous)) void transportDevice(id, true);
@@ -936,7 +1000,7 @@ export function useSequencerRuntimeController({
       const moveCursor = () => {
         if (store.sequencerRuntime.independentSources) {
           useAppStore.setState(state => ({ sequencerRuntime: { ...state.sequencerRuntime,
-            arrangerTransportSubunit: targetStep * sequencerTransportSubunitsPerStep() } }));
+            arrangerTransportSubunit: Math.round(targetStep * sequencerTransportSubunitsPerStep()) } }));
         } else setSequencerTransportAbsoluteStep(targetStep);
       };
       if (!currentState.isPlaying) {
@@ -958,7 +1022,9 @@ export function useSequencerRuntimeController({
       try {
         // Both audio modes use the same backend render-driven transport.
         const config = buildBackendSequencerConfig(store.sequencer);
-        const response = api.seekSessionSequencer(sessionId, { config, position_step: targetStep });
+        // The seek API takes whole steps and clamps to the exact configured loop boundaries.
+        const position = targetStep === selection?.endStep ? Math.ceil(targetStep) : Math.floor(targetStep);
+        const response = api.seekSessionSequencer(sessionId, { config, position_step: position });
         consumeSequencerEnablementCommands(useAppStore.setState, useAppStore.getState, config);
         const status = await response;
         if (version !== transportRequestVersionRef.current || useAppStore.getState().activeSessionId !== sessionId) return;
@@ -1052,14 +1118,22 @@ export function useSequencerRuntimeController({
     [applySequencerStatus, browserClockClientRef, effectiveAudioOutputMode]
   );
 
-  const auditionDevice = useCallback<AuditionDevice>(async (deviceId, itemOrAction) => {
+  const auditionDevice = useCallback<AuditionDevice>(async function dispatchAudition(deviceId, itemOrAction): Promise<void> {
     if (typeof itemOrAction === "object" && "action" in itemOrAction && (itemOrAction.action === "workspace_start" || itemOrAction.action === "workspace_end")) {
       const command = itemOrAction;
       const context = auditionContext(deviceId);
       const generation = useAppStore.getState().performanceWorkspaceGeneration;
       const previous = workspaceGestures.current.get(deviceId);
       if (command.action === "workspace_end" && previous?.gesture !== command.gestureId) return;
-      const entry = { gesture: command.gestureId, generation, session: previous?.session };
+      // A generator can take over an edit that is still starting or waiting for its boundary.
+      // Retain the actual command, including its pending sequence and occurrence context.
+      if (command.action === "workspace_end" && command.resumePrevious && previous?.resume && previous.generation === generation) {
+        const resume = previous.resume;
+        const draft = resume.clipDraft && useAppStore.getState().clipAuditionDraft;
+        return dispatchAudition(deviceId, draft ? { ...resume, clipDraft: draft } : resume);
+      }
+      const resume = command.temporary ? (previous?.command.temporary ? previous.resume : previous?.command) : undefined;
+      const entry = { gesture: command.gestureId, generation, session: previous?.session, preparedRevision: previous?.preparedRevision, command, resume };
       if (command.action === "workspace_start") workspaceGestures.current.set(deviceId, entry);
       else workspaceGestures.current.delete(deviceId);
       const versionKey = `workspace:${deviceId}`;
@@ -1070,20 +1144,20 @@ export function useSequencerRuntimeController({
       try {
         // An arranger Stop can still be shutting down the engine when Play edit
         // is pressed. Wait before deciding whether its session can be reused.
-        if (command.action === "workspace_start" && command.clipDraft) {
+        if (command.action === "workspace_start" && (command.clipDraft || command.padPreview || command.gestureId === LIVE_LAUNCH_GESTURE)) {
           await pendingArrangerStop.current;
           if (!current()) return;
         }
         const initial = useAppStore.getState();
         const device = [...initial.sequencer.tracks, ...initial.sequencer.scoreTracks, ...initial.sequencer.drummerTracks, ...initial.sequencer.controllerSequencers, ...initial.sequencer.arpeggiators].find(d => d.id === deviceId);
         if (!device) return;
-        const clipAudition = command.action === "workspace_start" && command.clipDraft ? clipAuditionState(initial.sequencer, command.clipDraft) : null;
-        const sequence = clipAudition?.sequence ?? (command.action === "workspace_start" ? compilePadLoopPattern({ ...device.padLoopPattern, rootSequence: command.items ?? [] }).sequence : []);
-        if (command.action === "workspace_start" && !sequence.length) throw new Error("An audition requires a playable sequence.");
+        const clipAudition = command.action === "workspace_start" && command.clipDraft ? arrangementPlayback(initial.sequencer, initial.clipDrafts, command.clipDraft, useStructureDraft.getState().draft) : null;
+        const sequence = command.patternId !== undefined ? livePatternSequence(initial.sequencer, deviceId, command.patternId) : clipAudition?.sequence ?? (command.action === "workspace_start" ? compilePadLoopPattern({ ...device.padLoopPattern, rootSequence: command.items ?? [] }).sequence : []);
+        if (command.action === "workspace_start" && !command.padPreview && !sequence.length) throw new Error("An audition requires a playable sequence.");
         if (command.action === "workspace_start" && initial.activeSessionState !== "running") {
           void browserClockClientRef.current.prime();
           await initial.startSession();
-          if (command.clipDraft) clipEditorStartedSession.current = useAppStore.getState().activeSessionId;
+          if (command.clipDraft || command.padPreview) clipEditorStartedSession.current = useAppStore.getState().activeSessionId;
         }
         const store = useAppStore.getState();
         const session = store.activeSessionId;
@@ -1100,10 +1174,24 @@ export function useSequencerRuntimeController({
           previewGestures.current.delete(deviceId);
           auditionCommandVersion.current.set(deviceId, (auditionCommandVersion.current.get(deviceId) ?? 0) + 1);
         }
-        if (command.action === "workspace_start") {
+        const preparedLaunch = command.gestureId === LIVE_LAUNCH_GESTURE && previous?.gesture === LIVE_LAUNCH_GESTURE &&
+          previous.session === session && previous.preparedRevision === store.sequencerEditRevision;
+        if (command.action === "workspace_start" && !preparedLaunch) {
+          // This config includes the temporary audition pads for every lane. A pending
+          // standalone arpeggiator update can still contain only the saved pads.
+          arpeggiatorSyncCancelRef.current();
           configSyncRef.current?.baseline(session, store.sequencerEditRevision);
-          await api.configureSessionSequencer(session, buildBackendSequencerConfig(clipAudition?.state ?? store.sequencer));
+          const config = buildBackendSequencerConfig(clipAudition?.state ?? store.sequencer);
+          if (command.padPreview) {
+            const track = [...config.tracks, ...(config.score_tracks ?? [])].find(t => request.track_ids?.includes(t.track_id));
+            const slot = track?.audition_schedule?.clips[0]?.content[0]?.pad;
+            if (slot == null) throw new Error("The preview pad is no longer available.");
+            request.sequence = [slot];
+            request.clip_context = true;
+          }
+          await api.configureSessionSequencer(session, config);
           if (!current() || useAppStore.getState().activeSessionId !== session) return;
+          entry.preparedRevision = store.sequencerEditRevision;
         }
         const status = effectiveAudioOutputModeRef.current === "browser_clock"
           ? await browserClockClientRef.current.audition(session, request) : await api.auditionSequence(session, request);
@@ -1140,7 +1228,8 @@ export function useSequencerRuntimeController({
     const version = (auditionCommandVersion.current.get(deviceId) ?? 0) + 1;
     auditionCommandVersion.current.set(deviceId, version);
     const generation = useAppStore.getState().performanceWorkspaceGeneration;
-    if (preview?.action === "preview_start") previewGestures.current.set(deviceId, { gesture: preview.gestureId, generation });
+    if (preview?.action === "preview_start") previewGestures.current.set(deviceId, { gesture: preview.gestureId, generation,
+      padIndex: preview.patternId === undefined && preview.item?.type === "pad" ? preview.item.padIndex : undefined });
     else previewGestures.current.delete(deviceId);
     let commandSession: string | null = null;
     try {
@@ -1169,11 +1258,20 @@ export function useSequencerRuntimeController({
         ...(preview ? { gesture_id: preview.gestureId, revision: version } : {}),
         ...("playbackMode" in device ? { arpeggiator_id: deviceId } : { track_ids: "rows" in device ? device.rows.map(row => drummerRowRuntimeTrackId(deviceId, row.id)) : [deviceId] }) };
       if (item) {
-        request.sequence = compileDefinition(device.padLoopPattern, item);
+        request.sequence = preview?.patternId !== undefined ? livePatternSequence(store.sequencer, deviceId, preview.patternId) : compileDefinition(device.padLoopPattern, item);
         if (!request.sequence.length) return;
         // Compilation finishes before a new override can replace audible material.
         configSyncRef.current?.baseline(sessionId, store.sequencerEditRevision);
-        await api.configureSessionSequencer(sessionId, buildBackendSequencerConfig(store.sequencer));
+        const config = buildBackendSequencerConfig(store.sequencer);
+        if (preview && preview.patternId === undefined && item.type === "pad" && store.sequencer.clipArrangement?.lanes.some(lane => lane.id === deviceId)) {
+          const target = request.arpeggiator_id
+            ? config.arpeggiators?.find(arp => arp.arpeggiator_id === deviceId)
+            : [...config.tracks, ...config.controller_tracks, ...(config.score_tracks ?? [])].find(track => track.track_id === request.track_ids?.[0]);
+          if (target?.live_preview_pad === undefined) throw new Error("Physical pad preview was not prepared.");
+          request.sequence = [target.live_preview_pad];
+        }
+        if (request.arpeggiator_id) arpeggiatorSyncCancelRef.current();
+        await api.configureSessionSequencer(sessionId, config);
         if (!current()) return;
       }
       const status = effectiveAudioOutputModeRef.current === "browser_clock"
@@ -1184,7 +1282,7 @@ export function useSequencerRuntimeController({
       const existing = auditionDefinitions.current.get(deviceId);
       if (preview) {
         const entry = previewGestures.current.get(deviceId);
-        if (entry && item) entry.definition = { item, sequence: JSON.stringify(request.sequence), request };
+        if (entry && item && item.type !== "pad") entry.definition = { item, sequence: JSON.stringify(request.sequence), request };
       } else if (item) auditionDefinitions.current.set(deviceId, { item, sequence: JSON.stringify(request.sequence), request,
         replacing: transition?.queued === "start",
         previous: transition?.active && transition.queued === "start" ? existing?.replacing ? existing.previous : existing : undefined });
@@ -1256,11 +1354,10 @@ export function useSequencerRuntimeController({
   );
 
   const sendAllNotesOff = useCallback(
-    (channel: number): void => {
-      void sendDirectMidiEvent({ type: "all_notes_off", channel }).catch(() => {
+    (channel: number) =>
+      sendDirectMidiEvent({ type: "all_notes_off", channel }).catch(() => {
         // Ignore best-effort all-notes-off failures during panic.
-      });
-    },
+      }),
     [sendDirectMidiEvent]
   );
 
@@ -1280,8 +1377,13 @@ export function useSequencerRuntimeController({
     if (activeSessionState !== "running") {
       return null;
     }
-    return JSON.stringify(buildBackendArpeggiatorConfig(sequencerConfig));
-  }, [activeSessionState, buildBackendArpeggiatorConfig, sequencerConfig]);
+    try {
+      return JSON.stringify(buildBackendArpeggiatorConfig(sequencerConfig));
+    } catch {
+      // The combined sequencer update reports invalid musical drafts and retains the playing config.
+      return null;
+    }
+  }, [activeSessionState, authoredRevision, buildBackendArpeggiatorConfig, sequencerConfig]);
 
   const setLiveInput = useCallback((source: string, action: LiveInputAction) => {
     browserClockClientRef.current.setLiveInput(source, action);

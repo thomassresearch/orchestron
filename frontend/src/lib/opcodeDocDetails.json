@@ -1,4 +1,57 @@
 {
+  "instance_noise": {
+    "description": {
+      "english": "Repeatable white noise with a separate sequence for each rack instrument and node. Each new note advances its instrument’s sequence.",
+      "german": "Reproduzierbares weißes Rauschen mit einer getrennten Folge für jedes Rack-Instrument und jeden Knoten. Jede neue Note schaltet die Folge ihres Instruments weiter.",
+      "french": "Bruit blanc reproductible avec une séquence distincte par instrument du rack et par nœud. Chaque note fait avancer la séquence de son instrument.",
+      "spanish": "Ruido blanco reproducible con secuencias independientes para cada instrumento del rack y cada nodo. Cada nota avanza la secuencia de su instrumento."
+    },
+    "inputs": {
+      "amp": {
+        "english": "Peak amplitude of the bipolar noise.",
+        "german": "Spitzenamplitude des bipolaren Rauschens.",
+        "french": "Amplitude de crête du bruit bipolaire.",
+        "spanish": "Amplitud de pico del ruido bipolar."
+      }
+    },
+    "outputs": {
+      "aout": {
+        "english": "Uniform white noise for each sounding note.",
+        "german": "Gleichverteiltes weißes Rauschen für jede klingende Note.",
+        "french": "Bruit blanc uniforme propre à chaque note active.",
+        "spanish": "Ruido blanco uniforme propio de cada nota activa."
+      },
+      "iseed": {
+        "english": "Positive per-note seed. Connect to the Seed input of waveguide_string for repeatable pluck variation.",
+        "german": "Positiver Startwert pro Note. Mit dem Seed-Eingang von waveguide_string verbinden, um den Anschlag reproduzierbar zu variieren.",
+        "french": "Graine positive par note. Reliez-la à l’entrée Seed de waveguide_string pour varier le pincement de manière reproductible.",
+        "spanish": "Semilla positiva por nota. Conéctala a la entrada Seed de waveguide_string para variar la pulsación de forma reproducible."
+      }
+    }
+  },
+  "sample_player": {
+    "description": {
+      "english": "Use one Sample Player in the main graph of a MIDI instrument. In Perform, assign WAV, MP3 or M4A files to individual MIDI notes. Each hit plays once at its original pitch and speed. An empty map is silent.",
+      "german": "Setze einen Sample-Player in den Hauptgraphen eines MIDI-Instruments. Weise unter Perform einzelnen MIDI-Noten WAV-, MP3- oder M4A-Dateien zu. Jeder Anschlag spielt das Sample einmal in Originaltonhöhe und -tempo. Eine leere Zuordnung bleibt stumm.",
+      "french": "Ajoutez un seul lecteur de samples au graphe principal d’un instrument MIDI. Dans Perform, assignez un WAV, MP3 ou M4A à chaque note choisie. Chaque frappe joue le sample à sa hauteur et vitesse d’origine. Une table vide reste silencieuse.",
+      "spanish": "Añade un reproductor de muestras al grafo principal de un instrumento MIDI. En Perform, asigna archivos WAV, MP3 o M4A a notas individuales. Cada ataque reproduce la muestra al tono y velocidad originales. Un mapa vacío no suena."
+    },
+    "inputs": {},
+    "outputs": {
+      "aleft": {
+        "english": "Left channel. Mono is copied to both outputs.",
+        "german": "Linker Kanal. Mono wird auf beide Ausgänge kopiert.",
+        "french": "Canal gauche. Le mono est copié sur les deux sorties.",
+        "spanish": "Canal izquierdo. La señal mono se copia en ambas salidas."
+      },
+      "aright": {
+        "english": "Right channel. Mono is copied to both outputs.",
+        "german": "Rechter Kanal. Mono wird auf beide Ausgänge kopiert.",
+        "french": "Canal droit. Le mono est copié sur les deux sorties.",
+        "spanish": "Canal derecho. La señal mono se copia en ambas salidas."
+      }
+    }
+  },
   "const_a": {
     "description": {
       "english": "Audio-rate constant value.",
@@ -8915,6 +8968,132 @@
         "german": "Lineare Hüllkurve mit Audiorate.",
         "french": "Enveloppe linéaire à fréquence audio.",
         "spanish": "Envolvente lineal a frecuencia de audio."
+      }
+    }
+  },
+  "fm_dx7": {
+    "description": {
+      "english": "Click DX7 and select an operator to edit its tuning, output level and four-stage envelope. Choose from 32 built-in presets, recall Custom or import a SysEx program. Each new audition note uses the edited voice. Cancel restores the opening voice. In Perform, choose Bank and Preset in Instrument controls. Preset 00 plays the saved editor voice. At the voice limit, the quietest released voice fades as the new note starts. If all keys are held, the oldest voice fades.",
+      "german": "Klicke auf DX7 und wähle einen Operator, um Stimmung, Ausgangspegel und vierstufige Hüllkurve zu bearbeiten. Wähle eines der 32 Presets, rufe den eigenen Klang auf oder importiere ein SysEx-Programm. Beim Vorhören übernimmt jede neue Note die Änderungen. Abbrechen stellt die ursprüngliche Stimme wieder her. Wähle in Perform unter Instrumentregler die Bank und das Preset. Preset 00 spielt die im Editor gespeicherte Stimme. Am Stimmenlimit klingt die leiseste bereits losgelassene Stimme kurz aus, sobald die neue Note beginnt. Sind alle Tasten gehalten, klingt die älteste Stimme aus.",
+      "french": "Cliquez sur DX7 et choisissez un opérateur pour régler son accordage, son niveau de sortie et son enveloppe à quatre segments. Choisissez un des 32 préréglages, rappelez votre voix personnalisée ou importez un programme SysEx. Chaque nouvelle note jouée en écoute utilise la voix modifiée. Annuler rétablit la voix initiale. Dans Perform, choisissez la banque et le préréglage dans les commandes de l’instrument. Le préréglage 00 joue la voix enregistrée dans l’éditeur. À la limite de polyphonie, la voix relâchée la plus faible s’efface au début de la nouvelle note. Si toutes les touches sont enfoncées, la voix la plus ancienne s’efface.",
+      "spanish": "Pulsa DX7 y elige un operador para ajustar su afinación, nivel de salida y envolvente de cuatro etapas. Elige uno de los 32 preajustes, recupera tu voz personalizada o importa un programa SysEx. Cada nota nueva de la escucha usa la voz editada. Cancelar restaura la voz inicial. En Perform, elige banco y preajuste en los controles del instrumento. El preajuste 00 reproduce la voz guardada en el editor. Al alcanzar el límite de voces, la voz liberada más silenciosa se atenúa al comenzar la nota nueva. Si todas las teclas siguen pulsadas, se atenúa la voz más antigua."
+    },
+    "inputs": {
+      "ikey": {
+        "english": "MIDI key number (0–127).",
+        "german": "MIDI-Tastennummer (0–127).",
+        "french": "Numéro de touche MIDI (0 à 127).",
+        "spanish": "Número de tecla MIDI (0–127)."
+      },
+      "ivelocity": {
+        "english": "Normalized note velocity (0–1).",
+        "german": "Anschlagstärke der Note (0–1).",
+        "french": "Vélocité de la note (0 à 1).",
+        "spanish": "Velocidad de pulsación de la nota (0–1)."
+      },
+      "kbend": {
+        "english": "Pitch offset in semitones.",
+        "german": "Tonhöhenversatz in Halbtönen.",
+        "french": "Décalage de hauteur en demi-tons.",
+        "spanish": "Desplazamiento de tono en semitonos."
+      },
+      "igain": {
+        "english": "Dry output gain in dB (−90 to 0).",
+        "german": "Trockenausgangsverstärkung in dB (−90 bis 0).",
+        "french": "Gain de sortie sèche en dB (−90 à 0).",
+        "spanish": "Ganancia de salida seca en dB (−90 a 0)."
+      },
+      "imaxrelease": {
+        "english": "Sampled at key-down. 0 keeps the native release. A value from 1 to 120 seconds limits the tail after key-up.",
+        "german": "Beim Anschlag übernommen. 0 erhält die ursprüngliche Ausklingzeit. 1–120 Sekunden begrenzen die Dauer nach dem Loslassen der Taste.",
+        "french": "La valeur est lue à l’attaque. 0 conserve le relâchement d’origine. Une durée de 1 à 120 secondes limite le son après le relâchement de la touche.",
+        "spanish": "El valor se toma al pulsar la tecla. 0 conserva la liberación original. Un valor de 1 a 120 segundos limita la duración del sonido después de soltar la tecla."
+      }
+    },
+    "outputs": {
+      "aout": {
+        "english": "Dry mono audio output.",
+        "german": "Unbearbeitetes Mono-Ausgangssignal.",
+        "french": "Sortie audio mono sans effets.",
+        "spanish": "Salida de audio mono sin efectos."
+      }
+    }
+  },
+  "fm6_voice": {
+    "description": {
+      "english": "Dry six-operator sine phase-modulation synthesizer, inspired by 1980s FM. Click FM6 on the node to edit its voice. Choose eight algorithms, operator-6 self-feedback, and a separate ADSR, ratio (0.25–32), detune (±100 cents), level, enable switch and velocity sensitivity for every operator. Editing a starter copies it to Custom (0); selecting a starter preserves your custom settings. Level changes loudness on carriers and modulation depth on modulators. Brightness scales inter-operator modulation; it has no effect with six carriers. Feedback can add bright or noisy harmonics. Select an operator in the diagram to open its sliders. Drag a modulation arrow up or down to set its weight (0–1). Its thickness and percentage show source level × weight. During audition each new note uses your edits. Cancel restores the opening voice. Frequency follows the graph; other inputs are sampled on each new note. Use polyphonic MIDI notes, not Continuous or midi_legato. Route the mono output through pan2 to Stereo Output. No reverb, chorus or other effects. This is not a DX7 emulator or SysEx reader; high ratios, brightness and feedback can alias at high pitches.\n\nAlgorithms: 1: 2→1, 4→3, 6→5; 2: 3→2→1, 6→5→4; 3: 6→5→4→3, 2→1; 4: 6→5→4→3→2→1; 5: (2+3+4+5+6)→1; 6: 6→5→(1,2,3,4); 7: 6→5→4, 3→2, 1; 8: 1+2+3+4+5+6.",
+      "german": "Trockener Sinus-Phasenmodulationssynthesizer mit sechs Operatoren, inspiriert von 80er-Jahre-FM. FM6 am Knoten öffnet den Klangeditor. Acht Algorithmen, Selbst-Feedback an Operator 6 sowie ADSR, Verhältnis (0,25–32), Verstimmung (±100 Cent), Pegel, Aktiv-Schalter und Anschlagempfindlichkeit pro Operator. Bearbeiten kopiert ein Preset in Eigener Klang (0); die Preset-Auswahl erhält eigene Einstellungen. Trägerpegel bestimmt Lautstärke, Modulatorpegel die Modulationstiefe. Helligkeit skaliert die Modulation zwischen Operatoren und wirkt bei sechs Trägern nicht. Feedback erzeugt helle oder geräuschhafte Obertöne. Operator im Diagramm auswählen, um seine Regler zu öffnen. Einen Modulationspfeil nach oben oder unten ziehen, um sein Gewicht (0–1) einzustellen. Linienstärke und Prozentangabe zeigen Quellpegel × Gewicht. Beim Vorhören übernimmt jede neue Note die Änderungen. Abbrechen stellt den ursprünglichen Klang wieder her. Frequenz folgt dem Graph; andere Eingänge werden bei neuen Noten gelesen. Für polyphone MIDI-Noten, nicht Continuous oder midi_legato. Mono über pan2 an Stereo Output anschließen. Keine Effekte. Kein DX7-Emulator und kein SysEx-Import; hohe Verhältnisse, Helligkeit und Feedback können bei hohen Tönen Aliasing erzeugen.\n\nAlgorithmen: 1: 2→1, 4→3, 6→5; 2: 3→2→1, 6→5→4; 3: 6→5→4→3, 2→1; 4: 6→5→4→3→2→1; 5: (2+3+4+5+6)→1; 6: 6→5→(1,2,3,4); 7: 6→5→4, 3→2, 1; 8: 1+2+3+4+5+6.",
+      "french": "Synthétiseur sec à six opérateurs sinusoïdaux en modulation de phase, inspiré de la FM des années 80. Cliquez sur FM6 pour ouvrir l’éditeur. Huit algorithmes, réinjection sur l’opérateur 6 et, par opérateur, ADSR, rapport (0,25–32), désaccord (±100 cents), niveau, activation et sensibilité à la vélocité. Modifier un préréglage le copie dans Voix personnalisée (0) ; changer de préréglage conserve vos réglages personnels. Le niveau règle le volume des porteurs et la profondeur des modulateurs. Brillance agit sur la modulation entre opérateurs, donc pas sur six porteurs. La réinjection ajoute des harmoniques brillantes ou bruitées. Sélectionnez un opérateur dans le schéma pour ouvrir ses réglages. Faites glisser une flèche de modulation vers le haut ou le bas pour régler son poids (0–1). Son épaisseur et son pourcentage indiquent le niveau de la source multiplié par le poids. Pendant l’écoute, chaque nouvelle note utilise les modifications. Annuler rétablit la voix initiale. La fréquence suit le graphe ; les autres entrées sont lues à chaque nouvelle note. Pour notes MIDI polyphoniques, sans Continuous ni midi_legato. Reliez la sortie mono via pan2 à Stereo Output. Aucun effet. Ce n’est ni un émulateur DX7 ni un lecteur SysEx ; les rapports, brillance et réinjection élevés peuvent produire du repliement spectral dans l’aigu.\n\nAlgorithmes: 1: 2→1, 4→3, 6→5; 2: 3→2→1, 6→5→4; 3: 6→5→4→3, 2→1; 4: 6→5→4→3→2→1; 5: (2+3+4+5+6)→1; 6: 6→5→(1,2,3,4); 7: 6→5→4, 3→2, 1; 8: 1+2+3+4+5+6.",
+      "spanish": "Sintetizador seco de seis operadores sinusoidales por modulación de fase, inspirado en la FM de los 80. Pulse FM6 para abrir el editor. Ocho algoritmos, realimentación del operador 6 y ADSR, relación (0,25–32), desafinación (±100 cents), nivel, activación y sensibilidad a velocidad por operador. Editar un preset lo copia a Voz personalizada (0); cambiar de preset conserva los ajustes propios. El nivel controla volumen en portadores y profundidad en moduladores. Brillo escala la modulación entre operadores, sin efecto con seis portadores. La realimentación añade armónicos brillantes o ruidosos. Seleccione un operador en el diagrama para abrir sus controles. Arrastre una flecha de modulación hacia arriba o abajo para ajustar su peso (0–1). El grosor y el porcentaje indican el nivel de origen multiplicado por el peso. Cada nota nueva usa los cambios durante la escucha. Cancelar restaura la voz inicial. La frecuencia sigue el grafo; las otras entradas se leen en cada nota nueva. Para MIDI polifónico, sin Continuous ni midi_legato. Conecte la salida mono mediante pan2 a Stereo Output. Sin efectos. No emula DX7 ni lee SysEx; relaciones, brillo y realimentación altos pueden causar aliasing en notas agudas.\n\nAlgoritmos: 1: 2→1, 4→3, 6→5; 2: 3→2→1, 6→5→4; 3: 6→5→4→3, 2→1; 4: 6→5→4→3→2→1; 5: (2+3+4+5+6)→1; 6: 6→5→(1,2,3,4); 7: 6→5→4, 3→2, 1; 8: 1+2+3+4+5+6."
+    },
+    "inputs": {
+      "kfreq": {
+        "english": "Fundamental frequency in Hz. Connect cpsmidi.kfreq.",
+        "german": "Grundfrequenz in Hz. cpsmidi.kfreq anschließen.",
+        "french": "Fréquence fondamentale en Hz. Reliez cpsmidi.kfreq.",
+        "spanish": "Frecuencia fundamental en Hz. Conecte cpsmidi.kfreq."
+      },
+      "ivelocity": {
+        "english": "Normalized note velocity, 0–1, used by each operator’s velocity sensitivity. Connect ampmidi with scale 1.",
+        "german": "Normierter Anschlag 0–1 für die Anschlagempfindlichkeit jedes Operators. ampmidi mit Skalierung 1 anschließen.",
+        "french": "Vélocité normalisée 0–1 appliquée à la sensibilité de chaque opérateur. Reliez ampmidi avec échelle 1.",
+        "spanish": "Velocidad normalizada 0–1 para la sensibilidad de cada operador. Conecte ampmidi con escala 1."
+      },
+      "ipreset": {
+        "english": "Integer: 0 = Custom; 1–32 = starter bank. Connect an integer perf_controller.\n\n1 · Tine Piano; 2 · Soft Electric Piano; 3 · FM Bass; 4 · Slap Bass; 5 · Glass Bell; 6 · Wooden Mallet; 7 · Synth Brass; 8 · Digital Organ; 9 · Bright Pluck; 10 · Evolving Pad; 11 · Metallic Lead; 12 · Shimmer Keys; 13 · Solid Sub Bass; 14 · Rubber Synth Bass; 15 · Fingered FM Bass; 16 · Picked FM Bass; 17 · Fretless FM Bass; 18 · Octave Slap Bass; 19 · Hollow Square Bass; 20 · Growl Bass; 21 · FM Clavinet; 22 · Metallic Tom; 23 · Wire Snare; 24 · Space Chime; 25 · Crosswind; 26 · Whistling Draft; 27 · Anvil Strike; 28 · Brake Drum; 29 · Sheet Metal Crash; 30 · Scanner Blip; 31 · Reactor Startup; 32 · Alien Transmission",
+        "german": "Ganzzahl: 0 = Eigener Klang; 1–32 = Starterbank. Ganzzahligen perf_controller anschließen.\n\n1 · Tine Piano; 2 · Soft Electric Piano; 3 · FM Bass; 4 · Slap Bass; 5 · Glass Bell; 6 · Wooden Mallet; 7 · Synth Brass; 8 · Digital Organ; 9 · Bright Pluck; 10 · Evolving Pad; 11 · Metallic Lead; 12 · Shimmer Keys; 13 · Solid Sub Bass; 14 · Rubber Synth Bass; 15 · Fingered FM Bass; 16 · Picked FM Bass; 17 · Fretless FM Bass; 18 · Octave Slap Bass; 19 · Hollow Square Bass; 20 · Growl Bass; 21 · FM Clavinet; 22 · Metallic Tom; 23 · Wire Snare; 24 · Space Chime; 25 · Crosswind; 26 · Whistling Draft; 27 · Anvil Strike; 28 · Brake Drum; 29 · Sheet Metal Crash; 30 · Scanner Blip; 31 · Reactor Startup; 32 · Alien Transmission",
+        "french": "Entier : 0 = personnalisée ; 1–32 = banque initiale. Reliez un perf_controller entier.\n\n1 · Tine Piano; 2 · Soft Electric Piano; 3 · FM Bass; 4 · Slap Bass; 5 · Glass Bell; 6 · Wooden Mallet; 7 · Synth Brass; 8 · Digital Organ; 9 · Bright Pluck; 10 · Evolving Pad; 11 · Metallic Lead; 12 · Shimmer Keys; 13 · Solid Sub Bass; 14 · Rubber Synth Bass; 15 · Fingered FM Bass; 16 · Picked FM Bass; 17 · Fretless FM Bass; 18 · Octave Slap Bass; 19 · Hollow Square Bass; 20 · Growl Bass; 21 · FM Clavinet; 22 · Metallic Tom; 23 · Wire Snare; 24 · Space Chime; 25 · Crosswind; 26 · Whistling Draft; 27 · Anvil Strike; 28 · Brake Drum; 29 · Sheet Metal Crash; 30 · Scanner Blip; 31 · Reactor Startup; 32 · Alien Transmission",
+        "spanish": "Entero: 0 = personalizada; 1–32 = banco inicial. Conecte un perf_controller entero.\n\n1 · Tine Piano; 2 · Soft Electric Piano; 3 · FM Bass; 4 · Slap Bass; 5 · Glass Bell; 6 · Wooden Mallet; 7 · Synth Brass; 8 · Digital Organ; 9 · Bright Pluck; 10 · Evolving Pad; 11 · Metallic Lead; 12 · Shimmer Keys; 13 · Solid Sub Bass; 14 · Rubber Synth Bass; 15 · Fingered FM Bass; 16 · Picked FM Bass; 17 · Fretless FM Bass; 18 · Octave Slap Bass; 19 · Hollow Square Bass; 20 · Growl Bass; 21 · FM Clavinet; 22 · Metallic Tom; 23 · Wire Snare; 24 · Space Chime; 25 · Crosswind; 26 · Whistling Draft; 27 · Anvil Strike; 28 · Brake Drum; 29 · Sheet Metal Crash; 30 · Scanner Blip; 31 · Reactor Startup; 32 · Alien Transmission"
+      },
+      "ibrightness": {
+        "english": "0–200%, default 100. Scales modulation depth, not output volume.",
+        "german": "0–200 %, Standard 100. Skaliert Modulationstiefe, nicht Ausgangslautstärke.",
+        "french": "0–200 %, défaut 100. Règle la profondeur de modulation, pas le volume.",
+        "spanish": "0–200 %, predeterminado 100. Escala profundidad, no volumen."
+      },
+      "ifeedback": {
+        "english": "−1 follows the selected voice; 0–100% overrides operator 6 feedback.",
+        "german": "−1 folgt dem gewählten Klang; 0–100 % ersetzt das Feedback von Operator 6.",
+        "french": "−1 suit la voix ; 0–100 % impose la réinjection de l’opérateur 6.",
+        "spanish": "−1 sigue la voz; 0–100 % impone realimentación del operador 6."
+      },
+      "iattack_scale": {
+        "english": "0.25–4× multiplies all operator attack times; default 1.",
+        "german": "0,25–4× multipliziert alle Attack-Zeiten; Standard 1.",
+        "french": "0,25–4× multiplie toutes les durées d’attaque ; défaut 1.",
+        "spanish": "0,25–4× multiplica todos los ataques; predeterminado 1."
+      },
+      "irelease_scale": {
+        "english": "0.25–4× multiplies all operator release times; default 1.",
+        "german": "0,25–4× multipliziert alle Release-Zeiten; Standard 1.",
+        "french": "0,25–4× multiplie tous les relâchements ; défaut 1.",
+        "spanish": "0,25–4× multiplica todas las liberaciones; predeterminado 1."
+      },
+      "ivibrato_rate": {
+        "english": "Vibrato speed, 0.1–12 Hz; default 5.",
+        "german": "Vibrato-Geschwindigkeit, 0,1–12 Hz; Standard 5.",
+        "french": "Vitesse du vibrato, 0,1–12 Hz ; défaut 5.",
+        "spanish": "Frecuencia de vibrato, 0,1–12 Hz; predeterminado 5."
+      },
+      "ivibrato_depth": {
+        "english": "Pitch vibrato, 0–100 cents; default 0 (off).",
+        "german": "Tonhöhen-Vibrato, 0–100 Cent; Standard 0 (aus).",
+        "french": "Vibrato de hauteur, 0–100 cents ; défaut 0 (désactivé).",
+        "spanish": "Vibrato de tono, 0–100 cents; predeterminado 0 (apagado)."
+      },
+      "igain": {
+        "english": "Output gain, −36–0 dB; default −12. Carriers use a fixed 1/6 mix scale.",
+        "german": "Ausgangsverstärkung, −36–0 dB; Standard −12. Träger werden fest mit 1/6 skaliert.",
+        "french": "Gain de sortie, −36–0 dB ; défaut −12. Les porteurs sont mélangés à une échelle fixe de 1/6.",
+        "spanish": "Ganancia de salida, −36–0 dB; predeterminado −12. Los portadores usan una escala fija de 1/6."
+      }
+    },
+    "outputs": {
+      "aout": {
+        "english": "Dry mono audio, with independent per-note phases and envelopes.",
+        "german": "Trockenes Mono-Audio mit unabhängigen Phasen und Hüllkurven pro Note.",
+        "french": "Audio mono sec, phases et enveloppes indépendantes par note.",
+        "spanish": "Audio mono seco, fases y envolventes independientes por nota."
       }
     }
   }

@@ -294,7 +294,7 @@ Follow-up verification: the frontend check passed 1,194 tests across 108 files, 
 
 ## Upfront editing scope and relationships
 
-`DefinitionDraft` and `StructureDraft` retain session-only edit intent (scope, explicit choice and a separate proposed variation name). Shared content is gated before editing; independent content infers an in-place save. Toolbar, context menu, double-click, keyboard and inline curve entry use the same store actions. UI saves consume that intent; explicit scope arguments remain available to domain callers. A changed local save creates the variation; scope selection and unchanged saves create no authored changes or history.
+`DefinitionDraft` and `StructureDraft` retain session-only edit intent (scope, explicit choice and a separate proposed variation name). Shared content is gated before editing; independent content infers an in-place save. Toolbar, context menu, double-click, keyboard and inline curve entry use the same store actions. UI saves consume that intent; explicit scope arguments remain available to domain callers. An explicit **Create variation here** stages an independent definition even when the contents match. Arranger Save commits it in the batch and Undo restores the linked occurrence.
 
 `relationships.ts` counts authored nested occurrences and partial loop passes arithmetically, records affected clips and unused references, and propagates sharing through containers. Playback revisions are excluded from these calculations. Selection highlights related definitions without adding them to structural selection; repetition styling and sharing indicators are independent.
 

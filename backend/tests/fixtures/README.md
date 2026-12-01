@@ -24,6 +24,11 @@ native round trips, saved overrides and MIDI/SCORE exports; none load examples.
 `csound/midi_sample_probe.csd` exposes note and controller delivery as exact sample
 levels. Both exercise host MIDI without an OS MIDI device or audio output device.
 
+`sample_player/` contains original synthetic notes for mono, stereo, MP3, ten-second
+tail, tiny-file, corruption and surround cases. Its shared performance fixture carries
+two independent maps, immutable asset identities and a v4 clip model. See its
+[provenance and regeneration instructions](sample_player/README.md).
+
 `parallel_render/workloads.json` fixes the T01 native single-renderer baseline:
 tiny, two/four/eight independent sources, shared delay and a serial-heavy source,
 at K=1/32. The bounded builder in `backend/tools/_parallel_render_workload.py`
@@ -31,6 +36,10 @@ compiles synthetic LIVE mixer graphs with private delays, Master and direct path
 It never reads examples. This fixture defines diagnostic workloads, not library
 instruments; it does not activate a parallel renderer. See the
 [baseline contracts](../../../specifications/parallel-csound-rendering/contracts.md).
+The T01 CSD hash test compares K=1 output directly. At K=32 it restores the
+original ramp before hashing, requiring one exact match for the renamed
+`csound/mixer_ramp_reference.orc` followed by `csound/mixer_ramp_settled_wrapper.orc`
+from the mixer fast path introduced in `30a680a`.
 
 `parallel_render/qualification_workloads.json` adds T07 diagnostic timing workloads:
 two sources plus heavier four/eight-source variants with sixteen voices and 32 filters
@@ -46,8 +55,9 @@ small and oversized workloads are retained. Names describe diagnostic intent, no
 promise of realtime qualification. Thresholds, K=32 and 512-frame requests stay fixed.
 
 `parallel_render/planner_cases.json` defines T03 graph/resource variants and explicitly
-synthetic cost inputs; `planner_snapshots.json` freezes 34 plans at K=1/32. The snapshots
-include ordered owners/buses and hashes of all immutable metadata. The builder in
+synthetic cost inputs; `planner_snapshots.json` freezes 36 plans at K=1/32. The snapshots
+include ordered owners/buses and hashes of all immutable metadata. Each input hash includes
+the project engine settings once. The builder in
 `backend/tests/render_plan_support.py` reuses the baseline inputs without native execution.
 It covers private/shared/sidechain processing, bypass and Master inserts, custom ports,
 disconnected work, legato/allocation helpers, MIDI initialization, unknown opcodes,
@@ -226,6 +236,9 @@ contains 90 CSD SHA-256 hashes produced once from the recorded pre-T04 compiler 
 (LIVE/MIDI and OFFLINE/MIDI/SCORE, 15 graph cases at K=1/32). Tests compare current output
 against those hashes without reading Git or updating expected results. Wrapper platform options
 are pinned to the recorded fixture platform, independently of the test host.
+For live mixer graphs at K>1 the comparison restores exactly one opcode definition from
+`csound/mixer_ramp_reference.orc`, frozen from `compiler_mixer.RAMP_OPCODE` at `343860f`.
+The same file supplies the sample-by-sample audio oracle and the timing baseline.
 
 The parallel-render fixtures include `evening_at_the_lake.json` (the 2026-11-08 live
 instrument/routing snapshot) and `evening_at_the_lake_config.json.gz` (the saved arrangement,

@@ -4,7 +4,7 @@
 
 <a id="live-status"></a>
 
-The Perform page includes several status for live operation.
+During playback, the song position and tempo stay in the shared transport. The status line stays at the bottom of Arrange, Live and Mix.
 
 ## Browser Audio Health
 
@@ -20,30 +20,24 @@ track, so the total includes melodic sequencers plus all drummer rows.
 
 ## Footer Status Bar
 
-At the bottom of the Perform page, Orchestron shows live status values such as:
+The status bar stays visible in Arrange, Live and Mix. It shows the instrument engine state, MIDI input, unsaved clip edits and the full text of playback errors.
 
-- `playhead` position (`current step / step count`)
-- `cycle` count
-- active `midi input` name (for example `internal:loopback` or a helper-provided device)
+**Playback buffer** sits next to **Parallel playback** on the right. It shows how many milliseconds of audio are ready for the speakers alongside the current refill target. Red LEDs warn of underrun risk, amber shows a partial reserve and green shows a healthy reserve. **Underruns** counts occasions when playback ran out of audio. The target follows the current playback mode and recovery settings. A dash means there is no active reading.
 
-This footer is useful during performance because it gives quick feedback without opening the Instrument Design runtime panel.
-
-<p align="center">
-  <img src="../../screenshots/perform_footer_status_safety_controls.png" alt="Performance footer status" width="1100" style="max-width: 100%; height: auto;" />
-</p>
-<p align="center"><em>Footer status bar with playhead/cycle/MIDI input.</em></p>
+![Parallel CPU readings across the footer, with the playback buffer and Parallel playback checkbox on the right](../../screenshots/perform-playback-status.png)
 
 ## Engine Stats and Parallel Playback
 
-A narrow **Engine stats** line stays fixed at the bottom of the Perform window. It shows
-whether the session uses **Single** or **Parallel** rendering. It also contains the optional
-**Parallel playback** checkbox.
+**Engine stats** in the status bar shows the renderer and its CPU readings. **Parallel playback** starts enabled. To use a single renderer, stop the instruments, clear the checkbox and start them again.
 
-To opt in, stop the instruments, enable **Parallel playback**, then start them again. The engine
+With parallel playback enabled, the engine
 analyses the connections between whole instruments, inserts, sends and shared effects. It
 keeps dependent work and shared mutable resources together and distributes independent groups
-across available CPUs. Instruments are never split internally. No catalog or per-song
-registration is required, and browser latency settings do not control eligibility.
+across available CPUs. If the compiler verifies that an instrument’s notes have independent
+state, a sustained chord can activate a helper on a spare CPU. Held notes continue through
+release, and Engine stats shows the additional CPU while the helper is active. When the
+instrument uses less than 10% of one CPU for two seconds, it returns the helper slot for
+another instrument to use. The original workers keep running.
 
 The number of processes depends on the graph and available container capacity; one process
 handles the shared downstream effects and output. Built-in read-only sine tables are present
@@ -52,10 +46,8 @@ users together. Unsupported resource behavior, insufficient independent work or 
 CPU/memory capacity selects **Single fallback**. Splitting a graph does not guarantee a speedup:
 small instruments and shared effects can still dominate the work.
 
-The choice is off by default, resets when the page reloads, and is not saved in a performance
-or an export. It cannot be changed while instruments are running. Turning it off while stopped
-returns the next session to single rendering. Audio timing, buffer sizes and CSD exports are
-unchanged. Sequencer controllers retain their MIDI channels and reach every relevant instrument
+Reloading the page restores the enabled default. The choice lasts for the browser session.
+Sequencer controllers retain their MIDI channels and reach every relevant instrument
 across the parallel processes.
 
 On Linux, parallel rendering shows the total load on the logical CPUs assigned to its workers,
@@ -64,21 +56,18 @@ CPUs. With single rendering, **Server process** shows the combined CPU usage of 
 process: 100% represents one CPU, and the value can exceed 100%. It is not a per-instrument meter.
 Unsupported platforms or unavailable readings show **CPU usage unavailable**, not zero.
 Each CPU percentage has a reserved, right-aligned space, so neighbouring readings stay in place
-as the load changes between one, two and three digits.
+as the load changes between one, two and three digits. Scroll the readings horizontally if they
+extend beyond the available space.
 
 - **Green:** 0–50%.
 - **Orange:** above 50% through 85%, including the 50–60% interval.
 - **Red:** above 85%.
 
-Readings update about once a second while Perform is visible. Switching views or hiding the tab
-suspends observation; audio keeps playing. Load percentages do not replace the audio underrun
-and queue indicators. Live-input latency is a separate diagnostic and may still vary.
+CPU readings update about once a second while Perform is visible. The readings follow you between Arrange, Live and Mix. Hiding the browser tab suspends observation while audio keeps playing.
 
 If a parallel worker fails during playback, the engine stops and reports the error. It does not
 silently replace the running synths or replay audio. Stop and explicitly restart; automatic
 fallback can use single rendering on that restart.
-
-![Fixed engine statistics and parallel playback option](../../screenshots/performance_engine_stats_alignment.png)
 
 ## Track State Labels (Queued Changes)
 
@@ -91,7 +80,7 @@ This helps you understand why a track button press did not take effect immediate
 
 ## Error Banner (Transport / Runtime Errors)
 
-The Perform page displays an error banner for problems such as:
+Select the error in the bottom status bar to see the full message. The message identifies problems such as the following.
 
 - no active instrument session when trying to start sequencers
 - trying to play piano roll notes before the instrument engine is ready
@@ -105,11 +94,11 @@ Notes, controller curves, tempo and arrangement edits keep the transport at its 
 
 Automatic pad changes, playhead movement and status updates do not resubmit the performance configuration. Queued pad launches still wait for their usual pad boundary. Stop cancels pending configuration application. Shortening a finite arrangement past the current position stops playback without rewinding.
 
-If preparation fails, the error banner reports it and the previous configuration continues playing. Your edit remains in the editor. Make another edit or explicitly restart to try again; the app does not continuously retry a failed update. Saving and exporting retain the existing file formats.
+If preparation fails, the status bar reports it and the previous configuration continues playing. Your edit remains in the editor. Make another edit or explicitly restart to try again; the app does not continuously retry a failed update. Saving and exporting retain the existing file formats.
 
 ## MIDI Input Reference
 
-The footer's MIDI input display reflects the session's bound external MIDI input (selected in the Instrument Design Runtime panel). If it shows `internal:loopback`, internal app MIDI is still active, but external hardware/DAW MIDI will not reach the session until a helper-provided input is bound.
+The footer's MIDI input display reflects the session's bound external MIDI input (selected in the Instrument Design Runtime panel). If it shows **Internal Loopback**, internal app MIDI is still active, but external hardware/DAW MIDI will not reach the session until a helper-provided input is bound.
 
 See [Runtime Panel and Compilation Workflow](../instrument_design/runtime_panel_and_compilation.md) and [MIDI Setup and Inputs](../configuration/midi_setup_and_inputs.md).
 

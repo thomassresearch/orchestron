@@ -17,6 +17,7 @@ import threading
 import time
 
 MIB = 1024 * 1024
+MAX_RENDER_LANES = 12
 logger = logging.getLogger(__name__)
 
 
@@ -235,7 +236,7 @@ class RenderAdmission:
             available -= sum(lease.workers for key, lease in self._leases.items() if key is not owner)
             if available < 3:
                 raise RenderAdmissionError("insufficient_cpu_capacity")
-            return min(8, configured_limit, available)
+            return min(MAX_RENDER_LANES, configured_limit, available)
 
     @property
     def leases(self):
@@ -258,7 +259,7 @@ class RenderAdmission:
             self._suppressed_until = self.clock() + 30.
 
     def acquire(self, owner, *, workers, memory_bytes, shared_bytes, minimum_cpus=0.):
-        if not 3 <= workers <= 8 or memory_bytes <= 0 or shared_bytes <= 0:
+        if not 3 <= workers <= MAX_RENDER_LANES or memory_bytes <= 0 or shared_bytes <= 0:
             raise RenderAdmissionError("invalid_resource_estimate")
         with self._lock:
             capacity = self.last_capacity = self.probe()

@@ -218,6 +218,8 @@ Performance save/export uses committed authored settings and retains existing un
 
 Ungroup is a scope-aware algebra operation over plans, not just lifting children. Merge sparse index unions and defaults without enumerating clip time. Shared removed-level contributions become contextual snapshots; clip-specific removed-level contributions remain clip-specific. Child and surviving ancestor profile links stay live. Later edits to the removed group's profile no longer affect the ungrouped placement, because it no longer references that group. Reject an over-budget result before mutating state.
 
+For a lifted child with a fixed repetition index, evaluate the removed container’s contribution at the container’s logical index before adding it to the child’s plan. The child keeps its own index. An unpinned child inherits a fixed index from the removed reference or continues following its surviving parent. A varying contribution that can only be preserved for one pass requires occurrence-local scope.
+
 All paths affected by fresh child IDs, ancestor forks, grouping, ungrouping, collision-avoidance ID changes or split windows need an explicit remapping result. Apply it to saved placement plans, open drafts, selections and undo/redo metadata together. Never silently discard an unmatched plan; treat it as a transaction conflict unless its occurrence was deliberately deleted.
 
 ## 7. Runtime projection, preparation and playback

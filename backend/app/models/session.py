@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from backend.app.models.sequencer_constants import TRANSPORT_SUBUNITS_PER_STEP
+from backend.app.models.dx7 import Dx7Banks
+from backend.app.models.sample_player import SampleAssets, SampleMap
 from backend.app.engine.lane_output import lane_id
 from backend.app.models.clip_arrangement import ClipSchedule, MAX_AUTHORED_CLIP_PADS, MAX_RUNTIME_CLIP_PADS
 
 from backend.app.models.performance_controller import ControllerNumber, PerformanceMidiCC
 
+from backend.app.models.patch import EngineConfig
 from backend.app.models.audio import AudioGraph, MixerState, AudioDiagnostic
 
 from dataclasses import dataclass, field
@@ -100,6 +104,8 @@ class SessionEffectRoute(BaseModel):
 
 
 class SessionInstrumentAssignment(BaseModel):
+    dx7_banks: Dx7Banks = Field(default_factory=dict, exclude_if=lambda banks: not banks)
+    sample_map: SampleMap | None = Field(default=None, exclude_if=lambda value: value is None)
     performance_controller_values: dict[str, ControllerNumber] = Field(default_factory=dict)
     performance_controller_midi_ccs: dict[str, PerformanceMidiCC] = Field(default_factory=dict)
     level: float | None = Field(default=None, ge=1, le=10, exclude=True)
@@ -113,6 +119,8 @@ class SessionInstrumentAssignment(BaseModel):
 
 
 class SessionCreateRequest(BaseModel):
+    engine_config: EngineConfig = Field(default_factory=EngineConfig)
+    sample_assets: SampleAssets = Field(default_factory=dict)
     renderer_mode: Literal["single", "auto"] = "single"
     parallel_batch_frames: int | None = Field(default=None, ge=32, le=1024, strict=True)
     # Requested browser policy, never qualification evidence or planner costs.
@@ -130,6 +138,7 @@ class SessionCreateRequest(BaseModel):
 
 
 class SessionInstrumentValidationRequest(BaseModel):
+    sample_assets: SampleAssets = Field(default_factory=dict)
     audio_graph: AudioGraph | None = None
     mixer: MixerState = Field(default_factory=MixerState)
     instruments: list[SessionInstrumentAssignment] = Field(min_length=1, max_length=64)
@@ -157,10 +166,18 @@ class SessionCreateResponse(BaseModel):
     state: SessionState
 
 
+class VoiceBankDiagnostics(BaseModel):
+    activation_sample: int | None = None
+    release_sample: int | None = None
+    overlap_batches: int = 0
+
+
 class RendererDiagnostics(BaseModel):
     requested: Literal["single", "auto", "parallel"]
     selected: Literal["single", "parallel"]
     worker_count: int
+    voice_helpers_reserved: int = 0
+    voice_banks: dict[int, VoiceBankDiagnostics] = Field(default_factory=dict)
     qualified: bool
     fallback_reason: str | None = None
     failed: bool = False
@@ -335,6 +352,12 @@ class BindMidiInputRequest(BaseModel):
 MidiEventType = Literal["note_on", "note_off", "all_notes_off", "control_change"]
 
 
+class SamplePreviewRequest(BaseModel):
+    action: Literal["start", "stop"]
+    gesture: Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[0-9A-Za-z_-]+$")]
+    note: Annotated[int, Field(ge=0, le=127, strict=True)]
+
+
 class SessionMidiEventRequest(BaseModel):
     type: MidiEventType
     channel: int = Field(default=1, ge=1, le=16)
@@ -443,6 +466,14 @@ def _validate_audition_capacity(track, indexes):
     if track.clip_schedule and any(s.pad is not None and s.pad >= MAX_AUTHORED_CLIP_PADS
                                    for c in track.clip_schedule.clips for s in c.content):
         raise ValueError("Authored clip schedules support 512 pads.")
+    preview = track.live_preview_pad
+    if preview is not None:
+        if not track.clip_schedule or preview not in indexes or preview != max(indexes) or any(
+            span.pad == preview for schedule in (track.clip_schedule, track.audition_schedule) if schedule
+            for clip in schedule.clips for span in clip.content
+        ):
+            raise ValueError("A physical preview requires a separate final clip slot.")
+        extra.discard(preview)
     if extra:
         used = {s.pad for c in track.audition_schedule.clips for s in c.content} if track.audition_schedule else set()
         if not extra <= used:
@@ -456,7 +487,15 @@ def _validate_clip_slots(track):
     if (hasattr(track, 'controller_number') or track.track_id.startswith('drumrow:')) and any(s.transpose_plans for s in schedules):
         raise ValueError("Pitch transposition is unavailable for drum and controller sources.")
     if track.clip_schedule is None:
-        if len(track.pads) > 8 or any(index > 7 for index in indexes) or track.active_pad > 7 or (track.queued_pad or 0) > 7:
+        # Physical pattern editors audition a ninth slot without replacing a playing pad.
+        audition_slots = {
+            span.pad for clip in track.audition_schedule.clips for span in clip.content
+            if span.pad is not None
+        } if track.audition_schedule else set()
+        if not audition_slots <= indexes:
+            raise ValueError("Audition references a missing pattern payload.")
+        max_index = 8 if audition_slots == {8} and not hasattr(track, "controller_number") else 7
+        if any(i > max_index for i in indexes) or track.active_pad > 7 or (track.queued_pad or 0) > 7:
             raise ValueError("Legacy sources support eight pads.")
         return
     if not track.pad_loop_enabled or track.pad_loop_sequence or track.queued_pad is not None:
@@ -470,6 +509,7 @@ def _validate_clip_slots(track):
 
 
 class SessionSequencerTrackConfig(BaseModel):
+    instrument_id: str | None = Field(default=None, min_length=1, max_length=128)
     track_id: str = Field(min_length=1, max_length=256)
     midi_channel: int = Field(default=1, ge=1, le=16)
     timing: SessionSequencerTimingConfig = Field(default_factory=SessionSequencerTimingConfig)
@@ -481,6 +521,7 @@ class SessionSequencerTrackConfig(BaseModel):
     gate_ratio: float = Field(default=0.8, gt=0.0, le=1.0)
     sync_to_track_id: str | None = Field(default=None, min_length=1, max_length=256)
     audition_schedule: ClipSchedule | None = None
+    live_preview_pad: int | None = Field(default=None, ge=0, lt=MAX_RUNTIME_CLIP_PADS, strict=True)
     clip_schedule: ClipSchedule | None = None
     active_pad: int = Field(default=0, ge=0, lt=MAX_RUNTIME_CLIP_PADS)
     queued_pad: int | None = Field(default=None, ge=0, lt=MAX_RUNTIME_CLIP_PADS)
@@ -575,6 +616,7 @@ class SessionControllerSequencerTrackConfig(BaseModel):
     timing: SessionSequencerTimingConfig = Field(default_factory=SessionSequencerTimingConfig)
     length_beats: ControllerSequencerPadLengthBeats = 4
     audition_schedule: ClipSchedule | None = None
+    live_preview_pad: int | None = Field(default=None, ge=0, lt=MAX_RUNTIME_CLIP_PADS, strict=True)
     clip_schedule: ClipSchedule | None = None
     active_pad: int = Field(default=0, ge=0, lt=MAX_RUNTIME_CLIP_PADS)
     queued_pad: int | None = Field(default=None, ge=0, lt=MAX_RUNTIME_CLIP_PADS)
@@ -699,6 +741,7 @@ class SessionArpeggiatorConfig(ArpeggiatorPadConfig):
     hold_mode: Literal["off", "replace", "toggle"] = "off"
     restart_mode: ArpeggiatorRestartMode = "free"
     audition_schedule: ClipSchedule | None = None
+    live_preview_pad: int | None = Field(default=None, ge=0, lt=MAX_RUNTIME_CLIP_PADS, strict=True)
     clip_schedule: ClipSchedule | None = None
     active_pad: int = Field(default=0, ge=0, lt=MAX_RUNTIME_CLIP_PADS)
     pad_loop_enabled: bool = True
@@ -792,6 +835,7 @@ class SessionSequencerConfigRequest(BaseModel):
     step_count: int = Field(default=16, ge=1)
     playback_start_step: int = Field(default=0, ge=0)
     playback_end_step: int = Field(default=16, ge=1)
+    playback_loop_subunits: tuple[int, int] | None = None
     playback_loop: bool = False
     tracks: list[SessionSequencerTrackConfig] = Field(default_factory=list, max_length=128)
     score_tracks: list[SessionScoreSequencerTrackConfig] = Field(default_factory=list, max_length=16)
@@ -800,6 +844,12 @@ class SessionSequencerConfigRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_unique_track_ids(self) -> "SessionSequencerConfigRequest":
+        if self.playback_loop_subunits is not None:
+            start, end = self.playback_loop_subunits
+            unit = TRANSPORT_SUBUNITS_PER_STEP
+            if (not self.playback_loop or start >= end or start // unit != self.playback_start_step
+                    or (end + unit - 1) // unit != self.playback_end_step):
+                raise ValueError("Exact loop bounds must fit their enclosing playback steps.")
         if self.playback_end_step <= self.playback_start_step:
             raise ValueError("playback_end_step must be greater than playback_start_step.")
         if not self.tracks and not self.score_tracks and not self.controller_tracks and not self.arpeggiators:
@@ -855,10 +905,13 @@ class SessionDeviceTransportRequest(BaseModel):
     arpeggiator_id: str | None = Field(default=None, min_length=1, max_length=256)
     pad_index: int | None = Field(default=None, ge=0, le=7)
     position_step: int | None = Field(default=None, ge=0)
+    reset_position_subunit: int | None = Field(default=None, ge=0, le=2**53 - 1)
     config: SessionSequencerConfigRequest | None = None
 
     @model_validator(mode="after")
     def valid_target(self):
+        if self.reset_position_subunit is not None and not (self.arranger and self.action == "stop"):
+            raise ValueError("Only arranger Stop can reset the song cursor.")
         if sum((self.arranger, bool(self.track_ids), bool(self.arpeggiator_id))) != 1:
             raise ValueError("Specify the arranger, tracks, or one arpeggiator.")
         if len(set(self.track_ids)) != len(self.track_ids) or any(not i or len(i) > 256 for i in self.track_ids):
@@ -896,7 +949,8 @@ class SessionAuditionRequest(BaseModel):
             raise ValueError("An audition requires a playable sequence.")
         if self.action.startswith(("preview_", "workspace_")) and (self.gesture_id is None or self.revision is None):
             raise ValueError("A preview requires a gesture identity and revision.")
-        if any(t not in set(range(MAX_RUNTIME_CLIP_PADS if self.clip_context else MAX_AUTHORED_CLIP_PADS)) | {-1, -2, -4, -8, -16, -32} for t in self.sequence):
+        limit = MAX_RUNTIME_CLIP_PADS if self.clip_context or self.action == "preview_start" else MAX_AUTHORED_CLIP_PADS
+        if any(not 0 <= token < limit and token not in {-1, -2, -4, -8, -16, -32} for token in self.sequence):
             raise ValueError("Invalid audition token.")
         return self
 
@@ -972,6 +1026,7 @@ class SessionArpeggiatorStatus(BaseModel):
 
 
 class SessionSequencerStatus(BaseModel):
+    source_transport_revision: int = Field(default=0, ge=0)
     lane_output: dict[str, Any] = Field(default_factory=dict)
     auditions: dict[str, dict[str, Any]] = Field(default_factory=dict)
     arranger_active: bool = False

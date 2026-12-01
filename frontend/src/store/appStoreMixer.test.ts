@@ -1,3 +1,4 @@
+import { sessionAudioSignature } from "./sessionSignature";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand";
 import { api } from "../api/client";
@@ -11,7 +12,7 @@ describe("mixer control batching", () => {
   it("coalesces drag targets, immediately flushes the final target and preserves local state on errors", async () => {
     vi.useFakeTimers();
     const graph = emptyAudioGraph();
-    const store = createStore<AppStore>(() => ({...useAppStore.getInitialState(), audioGraph:graph,mixer:emptyMixer(),patches:[],activeSessionId:"mix-session",activeSessionState:"running",activeSessionAudioSignature:JSON.stringify({graph,patches:[]})}));
+    const store = createStore<AppStore>(() => ({...useAppStore.getInitialState(), audioGraph:graph,mixer:emptyMixer(),patches:[],activeSessionId:"mix-session",activeSessionState:"running",activeSessionAudioSignature:sessionAudioSignature({ ...useAppStore.getInitialState(), audioGraph: graph, patches: [] })}));
     const actions = createMixerActions(store.setState,store.getState);
     vi.spyOn(api,"getMixer").mockResolvedValue({mixer:emptyMixer(),revision:3});
     const update = vi.spyOn(api,"updateMixer").mockImplementation(async (_id,mixer,revision) => ({mixer,revision:(revision ?? 0)+1}));
@@ -44,7 +45,7 @@ describe("mixer control batching", () => {
   it("does not burst queued drag updates when an acknowledgment arrives", async () => {
     vi.useFakeTimers();
     const graph = emptyAudioGraph();
-    const store = createStore<AppStore>(() => ({...useAppStore.getInitialState(),audioGraph:graph,mixer:emptyMixer(),patches:[],activeSessionId:"slow-session",activeSessionAudioSignature:JSON.stringify({graph,patches:[]})}));
+    const store = createStore<AppStore>(() => ({...useAppStore.getInitialState(),audioGraph:graph,mixer:emptyMixer(),patches:[],activeSessionId:"slow-session",activeSessionAudioSignature:sessionAudioSignature({ ...useAppStore.getInitialState(), audioGraph: graph, patches: [] })}));
     const actions = createMixerActions(store.setState,store.getState);
     vi.spyOn(api,"getMixer").mockResolvedValue({mixer:emptyMixer(),revision:0});
     let acknowledge!: () => void;
@@ -65,4 +66,18 @@ describe("mixer control batching", () => {
     expect(update).toHaveBeenCalledTimes(2);
     expect(update.mock.calls[1][1].strips.one.gainDb).toBe(-2);
   });
+});
+
+it("keeps an imported send silent in the live mixer update when only its tap changes", async () => {
+  const graph = emptyAudioGraph();
+  graph.routes.push({ id: "send", kind: "send", sourceId: "source", sourceStage: "strip", sourcePort: "left",
+    targetId: "$master", targetStage: "input", targetPort: "left" });
+  const state = { ...useAppStore.getInitialState(), audioGraph: graph, mixer: emptyMixer(), activeSessionId: "session" };
+  const store = createStore<AppStore>(() => ({ ...state, activeSessionState: "running", activeSessionAudioSignature: sessionAudioSignature(state) }));
+  const actions = createMixerActions(store.setState, store.getState);
+  vi.spyOn(api, "getMixer").mockResolvedValue({ mixer: emptyMixer(), revision: 1 });
+  const update = vi.spyOn(api, "updateMixer").mockImplementation(async (_id, mixer) => ({ mixer, revision: 2 }));
+  actions.setMixerSend(["send"], { tap: "pre" });
+  await actions.flushMixer();
+  expect(update).toHaveBeenCalledWith("session", { strips: {}, sends: { send: { gainDb: null, tap: "pre" } } }, 1);
 });

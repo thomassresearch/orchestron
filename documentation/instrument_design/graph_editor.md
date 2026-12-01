@@ -17,7 +17,7 @@ The graph editor is the central visual patching surface for instrument design.
 
 ## Canvas Navigation
 
-The graph editor supports pan/zoom navigation and includes a zoom HUD in the lower-right corner:
+Pinch on a trackpad or touchscreen to zoom in small increments around the pointer or between your fingers. The lower-right corner also has zoom controls.
 
 - Zoom percentage display
 - `-` zoom out
@@ -26,18 +26,13 @@ The graph editor supports pan/zoom navigation and includes a zoom HUD in the low
 
 If the graph is empty, `Fit` resets toward a centered default view.
 
-Horizontal and vertical scrollbars along the canvas edges let you reach every part of a large patch, including expanded If/Switch case frames. They remain available when **Patch controls** is collapsed and adjust when Runtime or the browser window changes the canvas size. Drag a scrollbar, or focus it with **Tab** and use the arrow keys for that direction. Scrolling moves the view without moving nodes or clearing selection. The scrollbars stay synchronized with background panning, zoom, and `Fit`.
-
-<p align="center">
-  <img src="../../screenshots/instrument_graph_editor_selection_zoom_delete.png" alt="Graph editor selection and zoom controls" width="520" style="max-width: 100%; height: auto;" />
-</p>
-<p align="center"><em>Graph editor detail showing selection state, delete button, and zoom controls.</em></p>
+Horizontal and vertical scrollbars along the canvas edges let you reach every part of a large patch, including expanded If/Switch case frames. They remain available when **Patch details** is collapsed and adjust when Runtime or the browser window changes the canvas size. Drag a scrollbar, or focus it with **Tab** and use the arrow keys for that direction. Scrolling moves the view without moving nodes or clearing selection. The scrollbars stay synchronized with background panning, zoom, and `Fit`.
 
 ## Node Appearance and Visual Cues
 
 ### Category Coloring
 
-Nodes are color-coded by category (for example generator, filter, MIDI, constants, etc.) to help visually scan signal flow.
+Node headers show their category. A light outline marks the selection. At overview zoom, node names and connected port labels have more emphasis. Hover or focus a socket to highlight its cables and their endpoints. Standard stereo channels appear as **L** and **R**. Custom channel names appear at their ports.
 
 ### Optional Inputs
 
@@ -46,6 +41,10 @@ Optional inputs are visually distinct from required inputs.
 ### Stored Values and Formulas
 
 Bright-green input sockets have an active stored value or saved formula. Zero, false, and explicitly stored values equal to the catalog default count as stored values. A connection overriding a stored value is not highlighted unless it also has a formula. Inherited catalog defaults remain unhighlighted.
+
+Select a node, or focus its title and press Enter, to see editable values beside its unconnected inputs. For example, change **Attack** on **madsr** and press Enter to apply the time in seconds. Leaving the field applies a valid value. Escape restores the previous entry. **ƒx** opens the formula editor for that input, including inputs already connected by cables.
+
+![Selected envelope with editable times and the oscillator output traced to both stereo channels](../../screenshots/instrument-design-port-edit.png)
 
 Hover over an input to see its source and value. Double-click an input, with or without cables, to inspect or edit its effective value in the [Input Formula Assistant](input_formula_assistant.md). The dialog distinguishes **Stored value**, **Saved formula**, **Connected signals**, **Catalog default**, and **Unset**. Opening or cancelling it leaves the patch unchanged.
 
@@ -99,10 +98,7 @@ The graph editor overlay includes a trash/delete button (top-right of the graph 
 - Disabled when nothing is selected
 - Enabled when at least one node or connection is selected
 
-Deletion flow:
-
-- If one item is selected, deletion can happen directly.
-- If multiple items are selected, Orchestron opens a confirmation dialog listing all affected items (nodes and connections) before deletion.
+Choose **Delete** to review the affected nodes and connections, even for a single item. Confirm to remove them, or cancel to keep the graph as it is.
 
 <p align="center">
   <img src="../../screenshots/instrument_graph_delete_selection_dialog.png" alt="Delete selection confirmation dialog" width="760" style="max-width: 100%; height: auto;" />

@@ -7,7 +7,7 @@ A pattern holds the musical content for one track. A clip places that content on
 ## Create and reuse patterns
 
 1. Choose **Add track** in the [multitrack arranger](multitrack_arranger.md).
-2. Edit the first pattern that opens with the new track.
+2. Choose the channel in the new track header and double-click its first pattern to edit.
 3. For another clip, double-click empty track space or use the track's **+**.
 4. Open the clip's **+** or **Add content** and choose **New pattern**, then double-click the pattern to edit it.
 
@@ -27,17 +27,31 @@ Groups and supergroups are reusable definitions. **Ungroup** opens one level and
 
 ## Edit and save
 
-Double-click a pattern, group or supergroup to edit it. The breadcrumb identifies the selected occurrence. Musical edits and structural edits have separate drafts.
+Double-click a pattern, group or supergroup to edit it. The breadcrumb identifies the selected occurrence. Musical and structural edits share one arrangement-wide Save and Cancel.
 
-**Edit linked pattern/group/supergroup** and **Create variation here** choose scope before editing shared content. Independent content opens directly. The scope remains visible and can be changed while retaining edits; Save applies it without another question. The first structural action that changes shared definitions also waits for a scope choice. Cancel keeps the draft and selection. Save/Discard/Cancel resolves conflicting drafts before another operation proceeds.
+Double-click the original loop pass to edit the linked pattern, group or supergroup directly. On a later pass, choose **Edit linked** to update every use or **Create variation here** to change only that occurrence. Choosing **Create variation here** marks the arrangement as changed immediately. You can press **Save** with the original notes or children intact. **Undo** restores the link to the original. Separate placements of a shared definition also offer this choice. **Change scope** keeps the current draft, and Save applies the selected scope. The first structural action that changes shared definitions also waits for a scope choice. Cancel keeps the draft and selection.
 
-![Choosing which occurrences receive an edit](../../screenshots/clip-arranger-edit-scope.png)
+![Choosing linked or local scope for a repeated pattern](../../screenshots/arranger-pattern-scope.png)
 
-Performance save, autosave and exports use saved definitions. Resolve changed drafts before saving the performance, or explicitly choose the saved definitions. Drafts survive view switches, but a browser reload does not restore them.
+Press **Play** to hear your pattern at its place in the song. If the song is already playing, edit notes, drum hits, arpeggiator settings or controller values as it runs. You can select another track or edit a second pattern and still hear both drafts. A local variation sounds only at the chosen occurrence. A linked edit sounds at every use.
+
+**Cancel** restores all pending arrangement edits at the current playhead. Closing an editor keeps its changes available. Use **Save** to commit the batch, then **Save Performance** to write the library copy.
+
+Performance save, autosave and exports use saved definitions. Use the arranger **Save** first to include pending changes. Drafts survive view switches until you reload the browser. If New, Load or Import asks about pending drafts, cancel that operation to keep editing the current performance. If loading a replacement performance fails, your drafts are still available.
 
 ## Audition a phrase
 
 Use **Play edit** to hear a draft and **Stop edit** to return to the song. Audition does not save your work. See [Play and jam](multitrack_arranger.md#play-and-jam) for how previews interact with song playback, looping and arpeggiator input.
+
+## Build a legacy phrase from pads
+
+In **Live**, choose **Edit** on a legacy device, then open **Settings → Pattern workspace**. In **Free workspace**, use **Insert pad…** three times to add pads 1, 2 and 1. Each insertion goes after the selected item, or at the end when the selection is empty. In **Pad actions** mode you can also drag a numbered pad directly to the desired position in the phrase.
+
+Choose **Select all**, then **Group** to save the phrase as a reusable definition. Open the named group to revise its sequence, then choose **Apply** to update every use. **Save Performance** keeps the pads and saved definitions. Place phrases in the song from **Arrange**.
+
+Choose **Open in arranger** to reveal the group or supergroup you are editing in its own lane’s palette. This works before you place the phrase and after you use it several times. In **Free workspace**, the same command reveals the physical pad being edited. The song cursor stays in place. Return to **Live** to pick up the draft, including unapplied changes.
+
+![Arrange focused on Group B in the Sub bass palette after opening it from Live](../../screenshots/perform-arrange-legacy-phrase.png)
 
 ## Transpose reusable content
 

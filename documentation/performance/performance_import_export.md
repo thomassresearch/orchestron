@@ -49,6 +49,7 @@ Use **Export** for an editable backup or to share a complete performance. Use **
 | Action | Use it for | Result |
 | --- | --- | --- |
 | Export | Backup, sharing or later editing in Orchestron | A native `.orch.json` or `.orch.zip` bundle |
+| History → Export with history | Transfer the saved working copy and all its branches | One `.orch.project.zip` archive |
 | Export CSD (MIDI) | Offline rendering with a separate MIDI score | A ZIP containing CSD, MIDI, assets and rendering instructions |
 | Export CSD (SCORE) | Offline rendering with notes and controllers in the Csound score | A ZIP containing CSD, assets, rendering instructions and any warnings |
 
@@ -56,13 +57,29 @@ Save open musical and structural drafts before exporting. Temporary auditions ar
 
 ## Native performance export
 
-Choose **Export** on the Perform page. The bundle preserves the whole rack, instrument definitions, routes, Master and inserts, mixer settings, device names and channels, saved patterns, arrangement, transposition, instrument settings and MIDI mappings. Arranger Undo/Redo history is also retained when compatible.
+Choose **Project → Export** in any Perform view. The bundle preserves the project’s audio engine settings, the whole rack, instrument definitions, routes, Master and inserts, mixer settings, device names and channels, saved patterns, arrangement, transposition, instrument settings and MIDI mappings. Arranger Undo/Redo history is also retained when compatible.
 
 When instruments use uploaded audio samples, SoundFonts or analysis files, Orchestron creates a ZIP containing the required assets. Otherwise it can use JSON. Keep the downloaded bundle intact for importing on another machine.
 
+[Sample Player](sample_player.md) bundles keep every instance’s note map, including unused
+instances, and include both the original uploads and the audio prepared for playback.
+
+DX7 rack instances retain their original SysEx cartridges in native performance bundles. Both CSD exports include the original `.syx` files for every loaded slot on exported instances, including inactive slots. Identical cartridges share a file. The package README lists the assignments. The orchestra embeds the voices used for playback. The asset-folder choice also applies to DX7 cartridges.
+
+## Transfer a project with its history
+
+1. Open the saved project. If you want current edits in its working copy, choose **Save Performance** first.
+2. In **Project → History**, choose **Export with history**. The ZIP includes the last saved working copy, every named checkpoint, their instrument definitions, and the audio files those snapshots use. You can export while viewing any branch.
+3. On the destination installation, stop the instruments, open **Project → Import** and select the ZIP. Choose a **Destination folder** and **Import as new project**. To create a folder first, use **Project → New folder**.
+4. The imported working copy opens. In **History**, you can load any earlier checkpoint and branch from it. **Branch from here** follows the working copy’s saved position in the tree.
+
+Each import creates an independent project. If the folder already contains a performance with the same name, the imported working copy gets a copy suffix.
+
+![Importing a saved working copy and its versions into a selected folder](../../screenshots/perform-project-archive-import.png)
+
 ## Import a performance
 
-1. Choose **Import** and select an Orchestron performance bundle.
+1. Choose **Project → Import** and select an Orchestron performance bundle.
 2. In the import options, choose whether to import the performance, its patch definitions, or both. Import both for a self-contained transfer.
 3. Resolve any existing names in the conflict dialog.
 4. Check the rack and routing, then play and save the imported performance.
@@ -76,20 +93,28 @@ For patch-name conflicts, choose overwrite, rename or skip. For the performance 
 ## Render with Csound
 
 1. Finish the arrangement and set a finite song end. Disable looping for the offline export.
-2. Choose **Export CSD (MIDI)** or **Export CSD (SCORE)**.
-3. If SCORE export asks for controller accuracy, choose a maximum deviation and continue.
+2. Open **Project** and choose **Export CSD (MIDI)** or **Export CSD (SCORE)**.
+3. When the performance uses instrument opcodes, samples or cartridges that need companion files, leave **Place companion files in the assets/ subfolder** checked to keep them in `assets/`, or clear it to put them beside the CSD. For SCORE exports with controller sequencers, choose **Maximum deviation** in the same dialog. Select **Export CSD** to continue.
 4. Extract the ZIP. Open the included `README.txt` and run its Csound command from the extracted directory.
 5. Read `WARNINGS.txt` when present before relying on the rendered result.
 
 The packages render at **48 kHz**, `ksmps=1`, with **32-bit float WAV** output and effect release tails. Keep those settings when you need the documented timing and controller accuracy. Floating-point output retains headroom; check levels before converting to an integer audio format.
 
+Live playback and both exports use the same Csound synthesis code for **fm_dx7**. For a sample-by-sample comparison, set the live performance to 48 kHz and `ksmps=1` and use the same preset, note and controller timings, and mix. A different live control interval changes when the DX7 envelopes update.
+
 Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
+
+Each user-defined instrument opcode (UDO) has its own `.udo` file, including helper opcodes. Instruments that use the same opcode share one file. To edit its implementation, follow the `#include` path in the main CSD. Keep the extracted folder structure when moving or sharing a render package.
+
+The folder choice also applies to Sample Player audio, GEN01 samples, SoundFonts, DX7 cartridges and analysis files.
+The CSD resolves these files relative to its extracted folder. A Sample Player note triggered just
+before the end of the range can play to completion before the effect tail ends.
 
 ## Controller accuracy
 
 SCORE export preserves eligible original controller curves. Where a curve needs approximation, **Maximum deviation** accepts **1–10 CC units**, default **1**, on the 0–127 MIDI scale. A larger allowance can reduce data at the cost of accuracy. Changing the allowance may have no effect when original curves can be used directly. Step patterns and abrupt resets retain their events.
 
-![CSD export accuracy dialog](../../screenshots/csd_export_accuracy.png)
+![CSD export options showing maximum controller deviation and the companion-file folder choice](../../screenshots/csd_export_accuracy.png)
 
 Any actual curve approximation is described in the exported warnings. MIDI export retains the captured MIDI events.
 

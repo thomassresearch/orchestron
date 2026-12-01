@@ -20,6 +20,20 @@ from backend.app.services.compiler_service import CompilerService
 from backend.app.services.opcode_service import OpcodeService
 
 
+def test_dx7_preset_is_selected_by_the_rack():
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    patch = load_patch_fixture("dx7")
+    compiler = CompilerService(OpcodeService("/static/icons"))
+    artifact = compiler.compile_patch(patch, "0", "none")
+    assert "prealloc 1, 16" in artifact.orc.splitlines()
+    patch.graph.connections.append(Connection(from_node_id="velocity_scale_const", from_port_id="iout",
+                                             to_node_id="dx7", to_port_id="ipreset"))
+    with pytest.raises(CompilationError) as error:
+        compiler.compile_patch(patch, "0", "none")
+    assert any("Unknown target port 'ipreset'" in message for message in error.value.diagnostics)
+
+
 @pytest.mark.parametrize("name,params,suffix", [
     ("phasor", {}, " phasor 440, 0"),
     ("phasor", {"xcps": -220, "iphs": .25}, " phasor -220, 0.25"),
@@ -1120,6 +1134,27 @@ def test_waveguide_helper_absent_without_waveguide():
     assert 'opcode vcs_waveguide_string' not in artifact.orc
 
 
+@pytest.mark.parametrize('mode', ['midi', 'score'])
+def test_instance_noise_seeds_follow_rack_assignment_across_reordering(mode):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.app.services.compiler_common import PatchInstrumentTarget
+    patch = load_patch_fixture('steel_string_waveguide')
+    noise = next(n for n in patch.graph.nodes if n.opcode == 'noise')
+    noise.opcode, noise.params = 'instance_noise', {'amp': .785}
+    string = next(n for n in patch.graph.nodes if n.opcode == 'waveguide_string')
+    patch.graph.connections.append(Connection(from_node_id=noise.id, from_port_id='iseed',
+                                             to_node_id=string.id, to_port_id='iseed'))
+    targets = [PatchInstrumentTarget(patch, channel, name) for channel, name in [(1, 'lead'), (2, 'accompaniment')]]
+    compiler = CompilerService(OpcodeService('/static/icons'))
+    def seeds(rack):
+        orc = compiler.compile_patch_bundle(rack, '0', 'none', performance_input_mode=mode).orc
+        assert orc.count(' rnd31 0.785, 0, gi_vcs_rng_') == len(rack)
+        return [line for line in orc.splitlines() if line.startswith('gi_vcs_rng_') and ' init ' in line]
+    lead, accompaniment = seeds(targets)
+    assert lead.split()[-1] != accompaniment.split()[-1]
+    assert seeds(targets[::-1]) == [accompaniment, lead]
+
+
 @pytest.mark.parametrize("mode", ["ftgen", "ftgenonce"])
 @pytest.mark.parametrize("normalize", [True, False])
 def test_gen19_structured_partials_compile_in_csound_order(mode, normalize) -> None:
@@ -1355,7 +1390,7 @@ def test_adsyn_rejects_missing_or_unmanaged_files(tmp_path, config, params):
         adsyn_compiler(tmp_path).compile_patch(patch, midi_input="0", rtmidi_module="none")
 
 
-@pytest.mark.parametrize("path,allowed", [("assets/tone.het", True), ("/tmp/tone.het", False),
+@pytest.mark.parametrize("path,allowed", [("assets/tone.het", True), ("tone.het", True), ("/tmp/tone.het", False),
                                           ("assets/../tone.het", False), ("assets/soundin.1", False)])
 def test_adsyn_packaged_paths_are_export_only(tmp_path, path, allowed):
     from backend.tests.adsyn_test_support import adsyn_compiler, adsyn_patch
@@ -1366,7 +1401,7 @@ def test_adsyn_packaged_paths_are_export_only(tmp_path, path, allowed):
     with pytest.raises(CompilationError):
         compiler.compile_patch(patch, midi_input="0", rtmidi_module="none")
     kwargs = dict(targets=[PatchInstrumentTarget(patch=patch, midi_channel=1)], midi_input="0",
-                  rtmidi_module="none", allow_packaged_asset_paths=True)
+                  rtmidi_module="none", packaged_asset_paths=frozenset({path}))
     if allowed:
         assert f'"{path}"' in compiler.compile_patch_bundle(**kwargs).orc
     else:

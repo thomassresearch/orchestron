@@ -1,13 +1,16 @@
-import { resolveContent, type Clip, type ClipArrangement, type ClipLane, type ContentItem } from './model';
+import { occurrenceLoopOwner, resolveContent, type Clip, type ClipArrangement, type ClipLane, type ContentItem } from './model';
 import { addOffsets, offsetAt, TRANSPOSE_LIMITS as L, validateOffsetPlan, type OffsetPlan } from './transposition';
 
 /** Return all three scopes at every level; use full occurrence paths, never definition IDs alone. */
-export function transposePlans(lane: ClipLane, clip: Clip, path: string[]): OffsetPlan[] {
-  return transposeContributions(lane, clip, path).map(c => c.repeatIndex === undefined ? c.plan : {base:offsetAt(c.plan,c.repeatIndex),repetitions:[]});
+export function transposePlans(lane: ClipLane, clip: Clip, path: string[], loopIteration = 0): OffsetPlan[] {
+  return transposeContributions(lane, clip, path).map(c => {
+    const fixed = c.repeatIndex ?? (c.scope === 'loop' ? loopIteration : undefined);
+    return fixed === undefined ? c.plan : {base:offsetAt(c.plan,fixed),repetitions:[]};
+  });
 }
 
 export function transposeContributions(lane: ClipLane, clip: Clip, path: string[]) {
-  const plans: { owner: string; scope: 'shared' | 'parent' | 'placement'; plan: OffsetPlan; repeatIndex?: number }[] = [];
+  const plans: { owner: string; scope: 'shared' | 'parent' | 'placement' | 'loop'; plan: OffsetPlan; repeatIndex?: number }[] = [];
   let items = clip.children;
   let repeatIndex: number | undefined;
   path.forEach((id, index) => {
@@ -24,9 +27,25 @@ export function transposeContributions(lane: ClipLane, clip: Clip, path: string[
     if (item.transpose) plans.push({owner:definition.name,scope:'parent',plan:item.transpose, repeatIndex});
     const placement = clip.transposePlacements?.find(p => p.path.length === index+1 && p.path.every((v,i) => v === path[i]));
     if (placement) plans.push({owner:definition.name,scope:'placement',plan:placement.plan, repeatIndex});
+    if (placement?.loopPlan) {
+      const root = occurrenceLoopOwner(lane,clip)?.path;
+      const active = root && root.length <= index+1 && root.every((part,i) => path[i] === part);
+      plans.push({owner:definition.name, scope:'loop', plan:placement.loopPlan, repeatIndex:active ? undefined : 0});
+    }
     items = definition.kind === 'pattern' ? [] : definition.children;
   });
   return plans;
+}
+
+/** Compile the two repetition clocks to a single sparse schedule. */
+export function scheduleContributions(lane: ClipLane, clip: Clip, path: string[], loopClock: boolean) {
+  const contributions = transposeContributions(lane, clip, path);
+  for (const c of contributions) {
+    if (c.scope === 'loop') {
+      if (!loopClock) c.repeatIndex ??= 0;
+    } else if (loopClock) c.repeatIndex ??= clip.repeatIndexBase ?? 0;
+  }
+  return contributions;
 }
 
 /** Logical index for an occurrence, independent of its new position after grouping. */
@@ -71,8 +90,8 @@ export function validateTranspositions(model: ClipArrangement, identity: (id: st
         if (placements > L.totalPlacements) throw Error('Performance transposition placement limit exceeded.');
         const seen = new Set<string>();
         for (const p of clip.transposePlacements) {
-          if (!p || Object.keys(p).sort().join() !== 'path,plan' || !Array.isArray(p.path) || !p.path.length || p.path.length > 3 || p.path.some(id => typeof id !== 'string') || seen.has(JSON.stringify(p.path))) throw Error('Invalid or duplicate transpose placement.');
-          seen.add(JSON.stringify(p.path)); plan(p.plan); transposePlans(lane, clip, p.path);
+          if (!p || !(Object.keys(p).sort().join() === 'path,plan' || model.version >= 6 && Object.keys(p).sort().join() === 'loopPlan,path,plan') || !Array.isArray(p.path) || !p.path.length || p.path.length > 3 || p.path.some(id => typeof id !== 'string') || seen.has(JSON.stringify(p.path))) throw Error('Invalid or duplicate transpose placement.');
+          seen.add(JSON.stringify(p.path)); plan(p.plan); if (p.loopPlan !== undefined) plan(p.loopPlan); transposePlans(lane, clip, p.path);
         }
       }
     }
@@ -87,29 +106,32 @@ function validateDerivedTranspositions(model: ClipArrangement) {
     const effective=new Map<string,Set<string>>(),variants=new Set<string>();
     let entryCount=0;
     const planIds=new Map<OffsetPlan,number>();
-    for(const clip of lane.clips)for(const leaf of resolveContent(lane,clip.children)) {
-      if(!leaf.definition)continue;
-      const contributions=transposeContributions(lane,clip,leaf.path);
-      const key=contributions.map(c=>{if(!planIds.has(c.plan))planIds.set(c.plan,planIds.size);return `${planIds.get(c.plan)}:${c.repeatIndex??'dynamic'}`;}).join('|');
-      let pairs=effective.get(key);
-      if(!pairs) {
-        const plans=contributions.map(c=>c.repeatIndex===undefined?c.plan:{base:offsetAt(c.plan,c.repeatIndex),repetitions:[]});
-        const base=addOffsets(plans.map(p=>p.base)),changes=new Map<number,typeof base>();
-        for(const p of plans)for(const entry of p.repetitions) {
-          const value=changes.get(entry.index)??{...base};
-          value.diatonicSteps+=entry.offset.diatonicSteps-p.base.diatonicSteps;
-          value.chromaticSemitones+=entry.offset.chromaticSemitones-p.base.chromaticSemitones;
-          changes.set(entry.index,value);if(changes.size>L.totalEntries)throw Error('Effective transposition entry limit exceeded.');
+    for(const clip of lane.clips) {
+      const localClock = !!clip.transposePlacements?.some(p => p.loopPlan) && !!occurrenceLoopOwner(lane,clip);
+      for(const leaf of resolveContent(lane,clip.children)) {
+        if(!leaf.definition)continue;
+        const contributions=scheduleContributions(lane,clip,leaf.path, localClock);
+        const key=contributions.map(c=>{if(!planIds.has(c.plan))planIds.set(c.plan,planIds.size);return `${planIds.get(c.plan)}:${c.repeatIndex??'dynamic'}`;}).join('|');
+        let pairs=effective.get(key);
+        if(!pairs) {
+          const plans=contributions.map(c=>c.repeatIndex===undefined?c.plan:{base:offsetAt(c.plan,c.repeatIndex),repetitions:[]});
+          const base=addOffsets(plans.map(p=>p.base)),changes=new Map<number,typeof base>();
+          for(const p of plans)for(const entry of p.repetitions) {
+            const value=changes.get(entry.index)??{...base};
+            value.diatonicSteps+=entry.offset.diatonicSteps-p.base.diatonicSteps;
+            value.chromaticSemitones+=entry.offset.chromaticSemitones-p.base.chromaticSemitones;
+            changes.set(entry.index,value);if(changes.size>L.totalEntries)throw Error('Effective transposition entry limit exceeded.');
+          }
+          entryCount += [...changes.values()].filter(p=>p.diatonicSteps!==base.diatonicSteps||p.chromaticSemitones!==base.chromaticSemitones).length;
+          if(entryCount>L.totalEntries)throw Error('Effective transposition entry limit exceeded.');
+          pairs=new Set([base,...changes.values()].map(p=>`${p.diatonicSteps},${p.chromaticSemitones}`));pairs.delete('0,0');effective.set(key,pairs);
         }
-        entryCount += [...changes.values()].filter(p=>p.diatonicSteps!==base.diatonicSteps||p.chromaticSemitones!==base.chromaticSemitones).length;
-        if(entryCount>L.totalEntries)throw Error('Effective transposition entry limit exceeded.');
-        pairs=new Set([base,...changes.values()].map(p=>`${p.diatonicSteps},${p.chromaticSemitones}`));pairs.delete('0,0');effective.set(key,pairs);
-      }
-      for(const pair of pairs) {
-        const variant=JSON.stringify([leaf.definition.id,pair]);if(variants.has(variant))continue;
-        variants.add(variant);totalVariants++;
-        if(leaf.definition.source==='score')totalRecords+=leaf.definition.payload.notes.length;
-        if(variants.size>L.variants||totalVariants>L.totalVariants||totalRecords>L.scoreNotes)throw Error('Transposition variant/score-record limit exceeded.');
+        for(const pair of pairs) {
+          const variant=JSON.stringify([leaf.definition.id,pair]);if(variants.has(variant))continue;
+          variants.add(variant);totalVariants++;
+          if(leaf.definition.source==='score')totalRecords+=leaf.definition.payload.notes.length;
+          if(variants.size>L.variants||totalVariants>L.totalVariants||totalRecords>L.scoreNotes)throw Error('Transposition variant/score-record limit exceeded.');
+        }
       }
     }
   }

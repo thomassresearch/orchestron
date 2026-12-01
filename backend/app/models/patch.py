@@ -6,10 +6,10 @@ from backend.app.models.audio import AudioInterface
 
 from datetime import datetime, timezone
 import re
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from backend.app.models.instrument_type import InstrumentType, infer_instrument_type
 from backend.app.models.opcode import SignalType
@@ -107,6 +107,19 @@ class NodeInstance(BaseModel):
     opcode: str = Field(min_length=1)
     params: dict[str, PatchParam] = Field(default_factory=dict)
     position: NodePosition = Field(default_factory=NodePosition)
+
+    @model_validator(mode="after")
+    def validate_fm_voice(self) -> "NodeInstance":
+        if self.opcode == "fm6_voice":
+            from backend.app.models.fm6 import fm6_voice
+            fm6_voice(self.params)
+        elif self.opcode == "fm_dx7":
+            from backend.app.models.dx7 import node_voice, validate_max_release
+            validate_max_release(self.params.get("imaxrelease", 0))
+            node_voice(self.params)
+            if "custom_voice" in self.params:
+                node_voice(self.params, "custom_voice")
+        return self
 
     @field_validator("id")
     @classmethod
@@ -416,11 +429,11 @@ class EngineConfig(BaseModel):
     def sync_rates(self) -> "EngineConfig":
         fields = self.model_fields_set
         if "control_rate" not in fields and "ksmps" in fields and self.ksmps > 0:
-            derived_control_rate = round(self.sr / self.ksmps)
+            derived_control_rate = (2 * self.sr + self.ksmps) // (2 * self.ksmps)
             if CONTROL_RATE_MIN <= derived_control_rate <= CONTROL_RATE_MAX:
                 self.control_rate = derived_control_rate
 
-        self.ksmps = max(1, round(self.sr / self.control_rate))
+        self.ksmps = max(1, (2 * self.sr + self.control_rate) // (2 * self.control_rate))
         return self
 
 
@@ -430,7 +443,8 @@ class PatchGraph(BaseModel):
     nodes: list[NodeInstance] = Field(default_factory=list)
     connections: list[Connection] = Field(default_factory=list)
     ui_layout: dict[str, JsonValue] = Field(default_factory=dict)
-    engine_config: EngineConfig = Field(default_factory=EngineConfig)
+    # Internal compile helpers can still construct standalone graphs with explicit timing.
+    engine_config: EngineConfig = Field(default_factory=EngineConfig, exclude=True)
     audio_interface: AudioInterface | None = None
     control_flow: dict[str, ControlFlowBlock] = Field(default_factory=dict)
 
@@ -458,6 +472,22 @@ class PatchGraph(BaseModel):
         return self
 
 
+def _discard_patch_engine(graph):
+    if isinstance(graph, dict) and "engine_config" in graph:
+        return {key: value for key, value in graph.items() if key != "engine_config"}
+    return graph
+
+
+AuthoredPatchGraph = Annotated[PatchGraph, BeforeValidator(_discard_patch_engine)]
+
+
+def normalize_project_engine(config):
+    if isinstance(config, dict) and "engineConfig" in config:
+        engine = EngineConfig.model_validate(config["engineConfig"])
+        return {**config, "engineConfig": engine.model_dump(by_alias=True)}
+    return config
+
+
 class PatchBase(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     description: str = Field(default="", max_length=2_048)
@@ -465,7 +495,7 @@ class PatchBase(BaseModel):
     always_on: bool = False
     instrument_type: InstrumentType = "melody"
     schema_version: Literal[1, 2] = 1
-    graph: PatchGraph
+    graph: AuthoredPatchGraph
 
     @model_validator(mode="after")
     def promote_control_flow_schema(self) -> "PatchBase":
@@ -492,7 +522,7 @@ class PatchUpdateRequest(BaseModel):
     is_template: bool | None = None
     always_on: bool | None = None
     instrument_type: InstrumentType | None = None
-    graph: PatchGraph | None = None
+    graph: AuthoredPatchGraph | None = None
     schema_version: Literal[1, 2] | None = None
 
     @field_validator("name")
@@ -511,6 +541,7 @@ class PatchResponse(PatchBase):
 
 
 class PatchListItem(BaseModel):
+    has_sample_player: bool = False
     performance_controllers: list[PerformanceControllerDefinition] = Field(default_factory=list)
     audio_interface: AudioInterface | None = None
     has_direct_output: bool = False

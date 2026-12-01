@@ -31,6 +31,37 @@ it("keeps fractional-beat clip loop bounds through playback compilation and relo
   expect(buildSequencerPlaybackRange(clipRuntimeView(restored), "runtime", true)).toEqual(range);
 });
 
+it("preserves a one-tick pattern loop inside a transport step across save and reload", () => {
+  const selection = { startStep: 9911 / 2520, endStep: 9912 / 2520 };
+  useAppStore.getState().setSequencerArrangerLoopSelection(selection);
+  const snapshot = buildSequencerConfigSnapshot(useAppStore.getState().sequencer, []);
+  const restored = parseSequencerConfigSnapshot(snapshot, [], null).sequencer;
+  expect(restored.arrangerLoopSelection).toEqual(selection);
+  expect(buildSequencerPlaybackRange(restored, "runtime", true)).toEqual({
+    playback_start_step: 3, playback_end_step: 4, playback_loop: true, playback_loop_subunits: [9911, 9912]
+  });
+  expect(buildSequencerPlaybackRange(restored, "export", true).playback_loop_subunits).toBeUndefined();
+});
+
+it("round-trips independent Manual devices beside an Arrangement lane", () => {
+  const actions = useAppStore.getState();
+  actions.addSequencerTrack();
+  actions.addDrummerSequencerTrack();
+  actions.addControllerSequencer();
+  actions.addArpeggiator();
+  addScoreTrack("Live score");
+  const state = structuredClone(useAppStore.getState().sequencer);
+  const laneId = state.clipArrangement!.lanes[0].id;
+  for (const key of Object.values(sourceKeys)) {
+    for (const device of state[key]) device.padLoopEnabled = false;
+  }
+  const restored = parseSequencerConfigSnapshot(buildSequencerConfigSnapshot(state, []), [], null).sequencer;
+  for (const key of Object.values(sourceKeys)) {
+    expect(restored[key].length).toBe(state[key].length);
+    for (const device of restored[key]) expect(device.padLoopEnabled).toBe(device.id === laneId);
+  }
+});
+
 it("keeps real melodic edits out of authored data and runtime until scoped save", () => {
   const before = structuredClone(useAppStore.getState().sequencer), lane = before.clipArrangement!.lanes[0], clip = lane.clips[0];
   openClipEditor({ laneId: lane.id, clipId: clip.id, path: [clip.children[0].id], pass: 0 });
@@ -61,7 +92,9 @@ it("keeps real melodic edits out of authored data and runtime until scoped save"
 it("creates each source type with one placed pattern and captures real curve edits", () => {
   const state = useAppStore.getState();
   for (const [kind, create] of [["score", () => addScoreTrack("Score")], ["drummer", state.addDrummerSequencerTrack], ["arpeggiator", state.addArpeggiator], ["controller", state.addControllerSequencer]] as const) {
-    addClipLane(kind, create);
+    const target = addClipLane(kind, create)!;
+    expect(useAppStore.getState().clipEditingKey).toBeNull();
+    if (kind === "controller") openClipEditor(target);
     expect(useAppStore.getState().sequencer.clipArrangement!.lanes.slice(-1)[0]).toMatchObject({ source: kind, definitions: [expect.objectContaining({ kind: "pattern" })], clips: [expect.objectContaining({ mode: "loop" })] });
   }
   const before = useAppStore.getState(), draft = before.clipDrafts[before.clipEditingKey!];
@@ -89,7 +122,7 @@ it.each((["sequencer", "score", "controller", "arpeggiator"] as SourceKind[]).fl
   const actions = useAppStore.getState();
   const create = { sequencer: actions.addSequencerTrack, score: () => addScoreTrack("Score"),
     drummer: actions.addDrummerSequencerTrack, controller: actions.addControllerSequencer, arpeggiator: actions.addArpeggiator };
-  addClipLane(kind, create[kind]);
+  openClipEditor(addClipLane(kind, create[kind])!);
   const initial = useAppStore.getState(), key = initial.clipEditingKey!, target = initial.clipDrafts[key].target;
   const lane = initial.sequencer.clipArrangement!.lanes.find(l => l.id === target.laneId)!;
   const id = lane.id, source = sourceKeys[kind];
@@ -137,7 +170,7 @@ it.each((["sequencer", "score", "controller", "arpeggiator"] as SourceKind[]).fl
 
 
 it.each(["local", "all"] as const)("keeps kick/snare rows independent through clip editing, audition and %s save", scope => {
-  addClipLane("drummer", useAppStore.getState().addDrummerSequencerTrack);
+  openClipEditor(addClipLane("drummer", useAppStore.getState().addDrummerSequencerTrack)!);
   const current = useAppStore.getState(), key = current.clipEditingKey!;
   const originalTrack = structuredClone(current.sequencer.drummerTracks[0]);
   const id = originalTrack.id, [kick, snare, ...others] = originalTrack.rows;
@@ -217,4 +250,83 @@ it('attaches song and audition schedules to CLI drum rows with more than eight c
     expect(t.clip_schedule).toBeDefined();
     expect(t.audition_schedule?.clips[0].content[0].pad).toBe(12);
   }
+});
+
+it("keeps a child's complete device, earlier edits and sync references through deletion, reload and Undo", async () => {
+  const { addInstrumentLane, clipHistoryStep, commitClipArrangement } = await import("./clipActions");
+  const { instrumentRows, instrumentPlaybackState } = await import("../lib/clipArranger/instrumentLanes");
+  const { authoredFormatVersions } = await import("./appStoreModel");
+  const state = () => useAppStore.getState();
+  const binding = {id:"piano", patchId:"patch", midiChannel:1, level:10, effectRoutes:[], effectSourceIds:[]};
+  useAppStore.setState({sequencerInstruments:[binding]});
+  const original = state().sequencer.clipArrangement!;
+  commitClipArrangement({...original, end: original.end + 20160, revision: original.revision + 1}, "Longer song");
+  const id = addInstrumentLane("score", binding.id)!;
+  const model = state().sequencer.clipArrangement!;
+  const child = model.lanes.find(l => l.id === id)!;
+  expect(child.clips).toEqual([]);
+  expect(instrumentRows(model.lanes, state().sequencer, [binding]).find(row => row.instrument)?.lanes.map(l => l.id)).toContain(id);
+  const pattern = child.definitions[0];
+  const clip = {id:"piano-notes", name:"Chords", length:20160, start:0, offset:0, mode:"once" as const,
+    children:[{id:"notes-use", definitionId:pattern.id}]};
+  commitClipArrangement({...model, lanes:model.lanes.map(l => l === child ? {...l, clips:[clip]} : l)}, "Add chords");
+  useAppStore.setState({sequencer:{...state().sequencer, tracks:state().sequencer.tracks.map(t=>({...t, syncToTrackId:id}))}});
+  const device = state().sequencer.scoreTracks.find(t=>t.id===id);
+  removeClipLane(id);
+  expect(state().sequencer.tracks[0].syncToTrackId).toBeNull();
+  expect(state().sequencer.clipHistory!.entries.map(e=>e.label)).toEqual(["Longer song","Add instrument lane","Add chords","Remove instrument lane"]);
+  const snapshot = buildSequencerConfigSnapshot(state().sequencer, [binding]);
+  expect(snapshot.version).toBe(31);
+  expect(authoredFormatVersions(state().sequencer,[binding]).recovery).toBe(13);
+  const {sequencer} = parseSequencerConfigSnapshot(snapshot, [], null);
+  useAppStore.setState({sequencer, activeSessionState:"running"});
+  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  expect(addInstrumentLane("drummer", binding.id)).toBeUndefined();
+  useAppStore.setState({activeSessionState:"idle"});
+  clipHistoryStep(false);
+  expect(state().sequencer.clipArrangement!.lanes.find(l=>l.id===id)?.clips).toEqual([clip]);
+  expect(state().sequencer.scoreTracks.find(t=>t.id===id)).toEqual(device);
+  expect(state().sequencer.tracks[0].syncToTrackId).toBe(id);
+  clipHistoryStep(true);
+  expect(state().sequencer.scoreTracks.some(t=>t.id===id)).toBe(false);
+  clipHistoryStep(false);
+  state().updateSequencerInstrumentChannel(binding.id, 5);
+  expect(state().sequencer.scoreTracks.find(t=>t.id===id)?.midiChannel).toBe(5);
+  state().removeSequencerInstrument(binding.id);
+  const replacement = {...binding,id:"new-piano",midiChannel:5};
+  expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.some(t=>t.id===id)).toBe(false);
+  expect(state().sequencer.clipArrangement!.lanes.find(l=>l.id===id)?.clips).toEqual([clip]);
+  const {assignInstrumentGroup} = await import("./clipActions");
+  useAppStore.setState({sequencerInstruments:[replacement]});
+  await assignInstrumentGroup(binding.id, replacement.id);
+  useAppStore.setState({activeSessionState:"running"});
+  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  useAppStore.setState({activeSessionState:"idle"});
+  clipHistoryStep(false);
+  expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.some(t=>t.id===id)).toBe(false);
+  clipHistoryStep(true);
+  expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.find(t=>t.id===id)?.midiChannel).toBe(5);
+});
+
+it("keeps legacy arpeggiator inputs and ambiguous instrument channels as standalone arranger lanes", async () => {
+  const { instrumentRows } = await import("../lib/clipArranger/instrumentLanes");
+  const state = useAppStore.getState().sequencer, lanes = state.clipArrangement!.lanes;
+  const owner = {id:"one",patchId:"p",level:10,midiChannel:state.tracks[0].midiChannel,effectRoutes:[],effectSourceIds:[]};
+  expect(instrumentRows(lanes,state,[owner,{...owner,id:"two"}])[0].instrument).toBeUndefined();
+  const arp = {...state.arpeggiators[0], inputChannel:owner.midiChannel};
+  expect(instrumentRows(lanes,{...state,arpeggiators:[arp]},[owner])[0].instrument).toBeUndefined();
+  expect(instrumentRows([],state,[owner])).toEqual([{ownerId:owner.id,instrument:owner,lanes:[],automation:[]}]);
+});
+
+it("saves an older song's unambiguous parallel lanes with stable ownership on first save", () => {
+  const state = useAppStore.getState().sequencer;
+  const [first] = state.tracks;
+  const binding = {id: "piano", patchId: "patch", midiChannel: first.midiChannel, level: 10, effectRoutes: [], effectSourceIds: []};
+  const seq = {...state, tracks: [first, {...structuredClone(first), id: "countermelody"}]};
+  seq.clipArrangement = migrateClipArrangement(seq).model!;
+  const snapshot = buildSequencerConfigSnapshot(seq, [binding]);
+  expect(snapshot.version).toBe(31);
+  const restored = parseSequencerConfigSnapshot(snapshot, [], null).sequencer;
+  expect(restored.clipArrangement!.lanes.map(l => [l.id, l.instrumentId])).toEqual([[first.id, "piano"], ["countermelody", "piano"]]);
+  expect(buildSequencerConfigSnapshot(state, [binding]).version).toBeLessThan(31);
 });

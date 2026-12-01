@@ -53,6 +53,7 @@ class SessionPerformanceRuntimeCoordinator:
     def create_midi_router(self, runtime: RuntimeSession) -> PerformanceMidiRouter:
         router = PerformanceMidiRouter(
             enqueue_timestamped_midi=runtime.worker.enqueue_timestamped_midi,
+            cancel_sample_sources=getattr(runtime.worker, "cancel_sample_sources", None) if runtime.sample_assets else None,
             current_engine_sample=lambda runtime=runtime: runtime.worker.render_sample_cursor,
             output_name="engine:internal",
             collect_status_events=True,
@@ -64,7 +65,7 @@ class SessionPerformanceRuntimeCoordinator:
         return router
 
     def manual_midi_max_future_samples(self, runtime: RuntimeSession) -> int:
-        sample_rate = max(1, int(runtime.worker.runtime_sample_rate or self._settings.default_sr))
+        sample_rate = max(1, int(runtime.worker.runtime_sample_rate or runtime.engine_config.sr))
         return browser_clock_manual_midi_max_future_samples(
             sample_rate=sample_rate,
             max_future_ms=self._settings.browser_clock_manual_midi_max_future_ms,

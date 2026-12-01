@@ -45,6 +45,7 @@ export interface EditablePatch {
 }
 
 export interface InstrumentTabState {
+  viewGeneration?: number;
   id: string;
   patch: EditablePatch;
 }
@@ -52,7 +53,9 @@ export interface InstrumentTabState {
 export interface AppStore {
   clipDrafts: Record<string, import("../lib/clipArranger/model").DefinitionDraft>;
   clipEditingKey: string | null;
+  padAudition: import("../lib/markovPattern").PadAudition | null;
   clipAuditionDraft: import("../lib/clipArranger/model").DefinitionDraft | null;
+  routingLayout: import("../types").RoutingLayout;
   arrangerHistory: import("./arrangerHistory").ArrangerHistory;
   arrangerHistoryNotice: boolean;
   arrangerHistoryRestoreRevision: number;
@@ -67,6 +70,7 @@ export interface AppStore {
 
   activePage: AppPage;
   guiLanguage: GuiLanguage;
+  engineConfig: import("../types").EngineConfig;
   browserClockLatencySettings: BrowserClockLatencySettings;
   parallelRenderBatchFrames: number;
   setParallelRenderBatchFrames: (frames: number) => void;
@@ -97,7 +101,7 @@ export interface AppStore {
   activeSessionAudioSignature: string;
   activeSessionWorkspaceGeneration: number;
   mixerSyncError: string | null;
-  setAudioGraph: (graph: AudioGraph) => void;
+  setAudioGraph: (graph: AudioGraph, newSendIds?: string[]) => void;
   setMixerStrip: (id: string, update: Partial<MixerStrip>) => void;
   setMixerSend: (ids: string[], update: Partial<MixerSend>) => void;
   flushMixer: () => Promise<void>;
@@ -109,7 +113,12 @@ export interface AppStore {
   refreshPerformanceControllers: (sessionId: string) => Promise<void>;
   ensureMaster: () => string;
 
+  /** Last explicitly loaded or saved instrument pad contents, for session-only save feedback. */
+  savedPerformanceSequencer: SequencerState | null;
   currentPerformanceId: string | null;
+  pendingPerformanceFolder: string | null;
+  currentVersionId: string | null;
+  savePerformanceVersion: (label: string) => Promise<boolean>;
   /** UI lifetime only; excludes ordinary saves, edits and transport ticks. */
   performanceWorkspaceGeneration: number;
   performanceName: string;
@@ -145,13 +154,20 @@ export interface AppStore {
   removeNode: (nodeId: string) => void;
   removeConnection: (connectionIndex: number) => void;
   saveCurrentPatch: () => Promise<void>;
-  loadPerformance: (performanceId: string) => Promise<void>;
+  loadPerformance: (performanceId: string, confirmed?: import("../lib/clipArranger/draftResolution").ConfirmedReplacement, versionId?: string) => Promise<void>;
   setCurrentPerformanceMeta: (name: string, description: string) => void;
   clearCurrentPerformanceSelection: () => void;
   newPerformanceWorkspace: () => Promise<void>;
-  saveCurrentPerformance: () => Promise<void>;
+  saveCurrentPerformance: () => Promise<boolean>;
 
-  addSequencerInstrument: () => void;
+  /** Original cartridge slots for rack instances edited since the last performance save. */
+  dx7BankEdits: Record<string, import("../types").Dx7Banks>;
+  sampleUploads: number;
+  applyDx7Banks: (binding: import("../types").SequencerInstrumentBinding, generation: number, banks: import("../types").Dx7Banks) => boolean;
+  applySampleMap: (binding: import("../types").SequencerInstrumentBinding, generation: number,
+    map: import("../types").SampleMap | undefined, assets: import("../types").SampleAssets) => void;
+  duplicateSamplePlayer: (bindingId: string) => void;
+  addSequencerInstrument: (patchId?: string) => string | undefined;
   removeSequencerInstrument: (bindingId: string) => void;
   moveSequencerInstrument: (sourceId: string, targetId: string, position?: "before" | "after") => void;
   updateSequencerInstrumentPatch: (bindingId: string, patchId: string) => void;
@@ -411,7 +427,7 @@ export interface AppStore {
     controlRate: number;
     softwareBuffer: number;
     hardwareBuffer: number;
-  }) => Promise<void>;
+  }) => void;
 
   ensureSession: () => Promise<string>;
   compileSession: () => Promise<CompileResponse | null>;

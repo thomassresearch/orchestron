@@ -35,6 +35,11 @@ dev = [
 requires = ["hatchling>=1.25.0", "Cython==3.3.0", "setuptools==84.0.0"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build]
+# Native libraries enter wheels only through the verified build hook. Source
+# distributions and explicit rollback builds must not inherit stale binaries.
+exclude = ["backend/app/engine/rust_worker/_native/**"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["backend"]
 
@@ -43,13 +48,18 @@ path = "hatch_build.py"
 
 [tool.uv]
 package = true
-constraint-dependencies = ["certifi>=2026.10.19"]
+constraint-dependencies = ["certifi>=2026.10.19", "soupsieve>=4.0.0"]
 cache-keys = [
   { file = "pyproject.toml" },
   { file = "hatch_build.py" },
   { file = "backend/app/services/_sequencer_playback.py" },
   { file = "backend/app/services/_sequencer_playback.pxd" },
+  { file = "backend/app/engine/rust_worker/Cargo.toml" },
+  { file = "backend/app/engine/rust_worker/Cargo.lock" },
+  { file = "backend/app/engine/rust_worker/lib.rs" },
+  { file = "backend/app/engine/rust_worker/build.py" },
   { env = "VISUALCSOUND_BUILD_CYTHON" },
+  { env = "VISUALCSOUND_BUILD_RUST_WORKER" },
 ]
 
 [tool.ruff]

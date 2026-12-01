@@ -5,6 +5,7 @@ import { normalizeGuiLanguage } from "./guiLanguage";
 export interface DocumentationUiCopy {
   showDocumentation: string;
   help: string;
+  topics: string;
   close: string;
   openCsoundReference: string;
   opcodeDocumentation: string;
@@ -15,6 +16,7 @@ const DOCUMENTATION_UI_COPY: Record<GuiLanguage, DocumentationUiCopy> = {
   english: {
     showDocumentation: "Show documentation",
     help: "Help",
+    topics: "Topics",
     close: "Close",
     openCsoundReference: "Open Csound Reference",
     opcodeDocumentation: "Opcode Documentation",
@@ -23,6 +25,7 @@ const DOCUMENTATION_UI_COPY: Record<GuiLanguage, DocumentationUiCopy> = {
   german: {
     showDocumentation: "Dokumentation anzeigen",
     help: "Hilfe",
+    topics: "Themen",
     close: "Schließen",
     openCsoundReference: "Csound-Referenz öffnen",
     opcodeDocumentation: "Opcode-Dokumentation",
@@ -31,6 +34,7 @@ const DOCUMENTATION_UI_COPY: Record<GuiLanguage, DocumentationUiCopy> = {
   french: {
     showDocumentation: "Afficher la documentation",
     help: "Aide",
+    topics: "Rubriques",
     close: "Fermer",
     openCsoundReference: "Ouvrir la référence Csound",
     opcodeDocumentation: "Documentation Opcode",
@@ -39,6 +43,7 @@ const DOCUMENTATION_UI_COPY: Record<GuiLanguage, DocumentationUiCopy> = {
   spanish: {
     showDocumentation: "Mostrar documentación",
     help: "Ayuda",
+    topics: "Temas",
     close: "Cerrar",
     openCsoundReference: "Abrir referencia de Csound",
     opcodeDocumentation: "Documentación de Opcode",

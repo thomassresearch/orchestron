@@ -1,3 +1,16 @@
+import { confirmDelete } from "../lib/confirmDelete";
+import { ProjectFolders } from "./sequencer/ProjectFolders";
+import { ProjectHistory } from "./sequencer/ProjectHistory";
+import { MarkovGenerator } from "./sequencer/MarkovGenerator";
+import { useRackSelection } from "./sequencer/useRackSelection";
+import { MixWorkspace } from "./sequencer/MixWorkspace";
+import { LiveLauncher } from "./sequencer/LiveLauncher";
+import "./sequencer/workspace.css";
+import { createMidiInstrumentLookup, laneMidiLabel, MIDI_CHANNELS, midiChannelOptionLabel, type MidiDevice } from "../lib/midiControllerChannels";
+import { liveCopy } from "./sequencer/liveCopy";
+import { PatternSettings } from "./sequencer/PatternEditor";
+import { LegacyArrange, type LegacyPadAction } from "./sequencer/LegacyArrange";
+import { PerformWorkspace, type DeviceEditorRenderer, type ViewNavigation } from "./sequencer/PerformWorkspace";
 import { ClipTransport } from "./clipArranger/ClipTransport";
 import { useContext } from "react";
 import { LaneOutputButtons } from "./sequencer/LaneOutputButtons";
@@ -5,7 +18,7 @@ import { addScoreTrack } from "../store/scoreActions";
 import { addClipLane } from "../store/clipActions";
 import { ClipPerformance } from "./clipArranger/ClipPerformance";
 import { isClipArrangerEnabled } from "../lib/clipArranger/feature";
-import { ClipEditingContext } from "./clipArranger/context";
+import { ClipEditingContext, useSinglePatternEditor } from "./clipArranger/context";
 import { clipCopy } from "./clipArranger/copy";
 import { migrateClipArrangement } from "../lib/clipArranger/migration";
 import { commitClipArrangement } from "../store/clipActions";
@@ -13,7 +26,7 @@ import { ScoreSequencers } from "./sequencer/ScoreSequencers";
 import { ControllerSequencerStepEditor, controllerModeCopy } from "./sequencer/ControllerSequencerStepEditor";
 import { MelodicStepProperties, melodicStepCopy } from "./sequencer/MelodicStepProperties";
 import { DrummerRatchetControl, drummerRatchetCopy, drummerCellDescription } from "./sequencer/DrummerRatchetControl";
-import { BeatGroupHeaders, SequencerTimingControls } from "./sequencer/SequencerTimingControls";
+import { BeatGroupHeaders, SequencerTimingControls, TempoInput } from "./sequencer/SequencerTimingControls";
 import { sequencerStepBoundary } from "../lib/sequencerTimingPresentation";
 import { transportStartButtonClass, transportStopButtonClass } from "./sequencer/transportButtonStyles";
 import { PatternWorkspace } from "./sequencer/PatternWorkspace";
@@ -26,19 +39,23 @@ import { NoteTimingControl, noteTimingCopy, timingDescription } from "./sequence
 import { normalizeTimingOffset } from "../lib/sequencer";
 import { ArpeggiatorEditor } from "./sequencer/ArpeggiatorEditor";
 import { MidiChannelSelector } from "./sequencer/MidiChannelSelector";
+import { noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { useAppStore } from "../store/useAppStore";
+import { useSongPlaybackState } from "../hooks/useSongPlaybackState";
 import { pianoRollFollowingTheories } from "../lib/pianoRollFollowing";
-import { OpenArrangerContext, PerformanceEditorProvider, usePerformanceEditorState, RetainedScroll, type EditorOwner } from "./sequencer/PerformanceEditorState";
+import { EditorDetails, OpenArrangerContext, PerformanceEditorProvider, usePerformanceEditorState, useStepProperties, RetainedScroll, type EditorOwner, type PerformView } from "./sequencer/PerformanceEditorState";
 import { PerformanceDeviceName } from "./sequencer/PerformanceDeviceName";
 import { performanceDeviceDisplayName, type PerformanceDeviceKind } from "../lib/performanceDeviceNames";
-import { CollapsiblePanel } from "./CollapsiblePanel";
+import { CollapsiblePanel, type PanelCollapseState } from "./CollapsiblePanel";
 import { PatchPicker } from "./PatchPicker";
 import { PerformanceControllerRack, PerformanceControllerSyncStatus } from "./sequencer/PerformanceControllerRack";
+import { SamplePlayerRack } from "./sequencer/SamplePlayerRack";
+import { sampleCopy } from "../lib/sampleCopy";
 import { AdaptiveInstrumentRack } from "./sequencer/AdaptiveInstrumentRack";
 import { PerformMixer } from "./PerformMixer";
 import { audioCopy } from "../lib/audioCopy";
 import { canReorderRackInstruments, groupRackInstruments, type RackInstrumentBindingRow } from "../lib/rackOrdering";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   ChangeEvent,
   CSSProperties,
@@ -49,7 +66,9 @@ import type {
 import {
   buildSequencerChordOptions,
   buildSequencerNoteOptions,
+  linkedScaleTypeForMode,
   parseSequencerScaleValue,
+  resolveScaleRoot,
   SEQUENCER_MODE_OPTIONS,
   SEQUENCER_SCALE_OPTIONS,
   sequencerTransportSubunitCount,
@@ -495,6 +514,9 @@ function useSequencerPageContext({
     return sessionState;
   }, [sessionState, ui.running, ui.stopped]);
   const patchById = useMemo(() => new Map(patches.map((patch) => [patch.id, patch])), [patches]);
+  const lookupInstrument = useMemo(() => createMidiInstrumentLookup(instrumentBindings, patchById, sequencer.arpeggiators),
+    [instrumentBindings, patchById, sequencer.arpeggiators]);
+  const instrumentName = (device: MidiDevice) => lookupInstrument(device) || liveCopy(guiLanguage)("noInstrument");
   const rackInstrumentRows = useMemo(() => groupRackInstruments(instrumentBindings, patchById), [instrumentBindings, patchById]);
   const totalPerformDevices =
     sequencer.tracks.length + sequencer.scoreTracks.length +
@@ -624,6 +646,7 @@ function useSequencerPageContext({
     "w-full rounded-md border border-slate-600 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none ring-accent/40 transition focus:ring disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-900 disabled:text-slate-500";
   return {
     rackInstrumentRows,
+    instrumentName,
     onInstrumentReorder,
     guiLanguage,
     ui,
@@ -790,6 +813,8 @@ function useSequencerPageContext({
     confirmDeletePerformance,
   };
 }
+const WorkspaceShell = lazy(() => import("./sequencer/WorkspaceShell"));
+
 export function SequencerPage(props: SequencerPageProps) {
   const generation = useAppStore(state => state.performanceWorkspaceGeneration);
   const routes = useAppStore(state => state.audioGraph.routes);
@@ -797,12 +822,30 @@ export function SequencerPage(props: SequencerPageProps) {
     ...[...props.data.sequencer.tracks, ...props.data.sequencer.scoreTracks, ...props.data.sequencer.drummerTracks, ...props.data.sequencer.controllerSequencers, ...props.data.sequencer.arpeggiators, ...props.data.sequencer.pianoRolls, ...props.data.sequencer.midiControllers].map(device => `device:${device.id}` as const),
     ...props.data.instrumentBindings.map(binding => `binding:${binding.id}` as const),
     ...routes.map(route => `route:${route.id}` as const)];
-  return <PerformanceEditorProvider key={generation} owners={owners} retainedStore={props.editorStore}><OpenArrangerContext.Provider value={() => props.onPanelCollapsedChange("arranger", false)}><SequencerPageContent {...props} /></OpenArrangerContext.Provider></PerformanceEditorProvider>;
+  return <PerformanceEditorProvider key={generation} owners={owners} retainedStore={props.editorStore}>
+    {props.performWorkspace ? <PerformWorkspace language={props.data.guiLanguage}>{(view, navigate) =>
+      <WorkspacePage view={view} navigate={navigate} {...props} />
+    }</PerformWorkspace> : <OpenArrangerContext.Provider value={() => props.onPanelCollapsedChange("arranger", false)}>
+      <SequencerPageContent {...props} />
+    </OpenArrangerContext.Provider>}
+  </PerformanceEditorProvider>;
 }
-function SequencerPageContent(props: SequencerPageProps) {
+type WorkspaceLocation = { view: PerformView; navigate: ViewNavigation };
+
+function WorkspacePage({ view, navigate, ...props }: SequencerPageProps & WorkspaceLocation) {
+  const [panels, setPanels] = usePerformanceEditorState<Partial<PanelCollapseState>>("page", "collapsedPanels", {});
+  return <OpenArrangerContext.Provider value={destination => navigate("arrange", destination)}>
+    <SequencerPageContent {...props} view={view} navigate={navigate} collapsedPanels={{ ...props.collapsedPanels, ...panels }}
+      onPanelCollapsedChange={(panel, closed) => setPanels(previous => ({ ...previous, [panel]: closed }))} />
+  </OpenArrangerContext.Provider>;
+}
+
+function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | { view?: undefined; navigate?: undefined })) {
+  const sampleUploads = useAppStore(state => state.sampleUploads);
+  const loading = useAppStore(state => state.loading);
   const context = useSequencerPageContext(props);
   const {
-    instrumentBindings,
+    instrumentName,
     configFileInputRef,
     handleConfigFileChange,
     ui,
@@ -844,18 +887,71 @@ function SequencerPageContent(props: SequencerPageProps) {
     deletePerformanceTargetName,
     confirmDeletePerformance,
   } = context;
-  return (
-    <>
-      <section className="rounded-2xl border border-slate-700/70 bg-slate-900/70 p-3 shadow-glow">
-        <input
-          ref={configFileInputRef}
-          type="file"
-          accept="application/json,.json,.orch.json,.zip,.orch.zip,application/zip,application/x-zip-compressed"
-          className="hidden"
-          onChange={handleConfigFileChange}
-        />
+  const { view } = props;
+  const showArrange = !view || view === "arrange";
+  const showLive = !view || view === "live";
 
-        <CollapsiblePanel unmountOnCollapse
+  const renderDeviceEditor: DeviceEditorRenderer = (kind, id, state) => {
+    const selected = {
+      ...state,
+      tracks: state.tracks.filter(track => track.id === id),
+      scoreTracks: state.scoreTracks.filter(track => track.id === id),
+      drummerTracks: state.drummerTracks.filter(track => track.id === id),
+      controllerSequencers: state.controllerSequencers.filter(track => track.id === id),
+      arpeggiators: state.arpeggiators.filter(track => track.id === id)
+    };
+    const editorContext = { ...context, sequencer: selected };
+    switch (kind) {
+      case "sequencer": return <MelodicSequencersBody context={editorContext} />;
+      case "drummer": return <DrummerSequencersBody context={editorContext} />;
+      case "controller": return <ControllerSequencersBody context={editorContext} />;
+      case "arpeggiator": return <ArpeggiatorsBody context={editorContext} />;
+      case "score": return <ScoreSequencers onHelpRequest={onHelpRequest} sequencer={selected} language={guiLanguage}
+        collapsed={false} onCollapse={() => {}} readPosition={props.data.readPlaybackTransportSubunit} />;
+    }
+  };
+  const pianoPanel = (<CollapsiblePanel unmountOnCollapse
+          title={ui.pianoRolls}
+          collapsed={collapsedPanels.piano}
+          onCollapsedChange={(collapsed) => onPanelCollapsedChange("piano", collapsed)}
+          className="mt-4 rounded-xl border border-emerald-800/45 bg-slate-950/85 p-3"
+          titleClassName="text-emerald-200"
+          help={onHelpRequest ? <HelpIconButton guiLanguage={guiLanguage} onClick={() => onHelpRequest("sequencer_piano_rolls")} /> : null}
+          actions={!sequencer.clipArrangement ? <button
+            type="button"
+            onClick={() => { onPanelCollapsedChange("piano", false); onAddPianoRoll(); }}
+            className="rounded-md border border-accent/60 bg-accent/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent transition hover:bg-accent/25"
+          >
+            {ui.addPianoRoll}
+          </button> : null}
+        >
+          <PianoRollsBody context={context} />
+        </CollapsiblePanel>);
+  const addDevice = { sequencer: onAddSequencerTrack, drummer: onAddDrummerSequencerTrack, controller: onAddControllerSequencer, arpeggiator: onAddArpeggiator, score: () => addScoreTrack("Score") };
+  const hasLegacyTracks = sequencer.tracks.length + sequencer.scoreTracks.length + sequencer.drummerTracks.length + sequencer.controllerSequencers.length + sequencer.arpeggiators.length > 0;
+  const legacyTimeline = (selectPad?: LegacyPadAction, openPad?: LegacyPadAction) => hasLegacyTracks && (
+          <MultitrackArranger
+            sharedTransport={!!view}
+            collapsed={collapsedPanels.arranger}
+            onCollapsedChange={(collapsed) => onPanelCollapsedChange("arranger", collapsed)}
+            guiLanguage={guiLanguage}
+            copy={arrangerCopy}
+            sequencer={sequencer}
+            instrumentName={instrumentName}
+            onTransportPlay={handleStartAll}
+            onTransportStop={handleStopAll}
+            onTransportStopDoubleClick={handleStopAllAndResetTransport}
+            onTransportRewind={onSequencerCycleRewind}
+            onTransportFastForward={onSequencerCycleForward}
+            onArrangerLoopSelectionChange={onSequencerArrangerLoopSelectionChange}
+            onArrangementRangeChange={(updates, action) => useAppStore.getState().applyArrangementRangeEdit(updates, action)}
+            onSelectPad={selectPad}
+            onEditPad={openPad ?? ((kind) => onPanelCollapsedChange(kind === "sequencer" ? "melodic" : kind === "score" ? "score" : kind === "drummer" ? "drummer" : kind === "controller" ? "controller" : "arpeggiators", false))}
+            onHelpRequest={onHelpRequest}
+          />
+  );
+  const overview = <>
+        {!view && <CollapsiblePanel unmountOnCollapse
           title={ui.instrumentRack}
           collapsed={collapsedPanels.rack}
           onCollapsedChange={(collapsed) => onPanelCollapsedChange("rack", collapsed)}
@@ -872,11 +968,11 @@ function SequencerPageContent(props: SequencerPageProps) {
             >
               {ui.addInstrument}
             </button>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            {!view && <div className="ml-auto flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={onStartInstruments}
-                disabled={instrumentsRunning}
+                disabled={instrumentsRunning || sampleUploads > 0}
                 className={transportStartButtonClass}
               >
                 {ui.startInstruments}
@@ -889,22 +985,25 @@ function SequencerPageContent(props: SequencerPageProps) {
               >
                 {ui.stopInstruments}
               </button>
-            </div>
+            </div>}
           </>}
           collapsedSummary={<RackSummary context={context} />}
         >
-          <RackBody context={context} />
-        </CollapsiblePanel>
+          <RackBody context={context} showProject={!view} />
+        </CollapsiblePanel>}
 
-        <PerformMixer onStop={onStopInstruments} onHelpRequest={onHelpRequest} />
+        {view === "mix" && <MixWorkspace navigate={props.navigate} language={guiLanguage} running={instrumentsRunning} onStop={onStopInstruments} onAdd={onAddInstrument} patches={patches}
+          rack={<RackBody context={context} showProject={false} selectable />} />}
 
-        {transportError && (
+        {!view && <PerformMixer onStop={onStopInstruments} onHelpRequest={onHelpRequest} />}
+
+        {!view && transportError && (
           <div className="mt-3 rounded-xl border border-rose-500/60 bg-rose-950/50 px-3 py-2 font-mono text-xs text-rose-200">
             {transportError}
           </div>
         )}
 
-        <div className="mt-4 rounded-lg border border-sky-900/55 bg-slate-900/65 p-2.5">
+        {!view && <div className="mt-4 rounded-lg border border-sky-900/55 bg-slate-900/65 p-2.5">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <div className="text-xs uppercase tracking-[0.2em] text-slate-400">{ui.globalSequencerClock}</div>
             <span className={transportStateClass}>{sequencer.isPlaying ? ui.running : ui.stopped}</span>
@@ -913,29 +1012,18 @@ function SequencerPageContent(props: SequencerPageProps) {
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1">
               <span className={controlLabelClass}>{ui.bpm}</span>
-              <input
-                type="number"
-                min={30}
-                max={300}
-                value={sequencer.timing.tempoBPM}
-                onChange={(event) => onBpmChange(Number(event.target.value))}
-                className={`${controlFieldClass} w-24`}
-              />
+              <TempoInput className={`${controlFieldClass} w-24`} bpm={sequencer.timing.tempoBPM} onChange={onBpmChange} />
             </label>
           </div>
-        </div>
+        </div>}
 
-        {sequencer.clipArrangement ? <ClipPerformance language={guiLanguage} onHelpRequest={onHelpRequest}
-          laneControls={id => <LaneOutputButtons id={id} language={guiLanguage} />}
+        {showArrange && (sequencer.clipArrangement ? <ClipPerformance language={guiLanguage} instrumentName={instrumentName} onHelpRequest={onHelpRequest}
+          laneControls={id => <LaneOutputButtons id={id} language={guiLanguage} showControllers={false} />}
           position={(sequencer.cycle * sequencer.stepCount + sequencer.playhead) * sequencerTransportSubunitsPerStep()} onSeek={step => onSequencerArrangerLoopSelectionChange(sequencer.arrangerLoopSelection, step)}
           onLoopChange={onSequencerArrangerLoopSelectionChange}
-          transport={<ClipTransport language={guiLanguage} copy={arrangerCopy} onPlay={handleStartAll} onPause={handleStopAll} onStop={handleStopAllAndResetTransport} onRewind={onSequencerCycleRewind} onForward={onSequencerCycleForward} />}
-          onAddLane={source => { try { addClipLane(source, { sequencer: onAddSequencerTrack, drummer: onAddDrummerSequencerTrack, controller: onAddControllerSequencer, arpeggiator: onAddArpeggiator, score: () => addScoreTrack("Score") }[source]); } catch (e) { useAppStore.setState({ error: String(e) }); } }}
-          renderEditor={(kind, id, state) => {
-            const view = { ...state, tracks: state.tracks.filter(t => t.id === id), scoreTracks: state.scoreTracks.filter(t => t.id === id), drummerTracks: state.drummerTracks.filter(t => t.id === id), controllerSequencers: state.controllerSequencers.filter(t => t.id === id), arpeggiators: state.arpeggiators.filter(t => t.id === id) };
-            const editorContext = { ...context, sequencer: view };
-            return kind === "sequencer" ? <MelodicSequencersBody context={editorContext} /> : kind === "drummer" ? <DrummerSequencersBody context={editorContext} /> : kind === "controller" ? <ControllerSequencersBody context={editorContext} /> : kind === "arpeggiator" ? <ArpeggiatorsBody context={editorContext} /> : <ScoreSequencers onHelpRequest={onHelpRequest} sequencer={view} language={guiLanguage} collapsed={false} onCollapse={() => {}} readPosition={props.data.readPlaybackTransportSubunit} />;
-          }} /> : <>
+          transport={!view && <ClipTransport language={guiLanguage} copy={arrangerCopy} onPlay={handleStartAll} onPause={handleStopAll} onStop={handleStopAllAndResetTransport} onRewind={onSequencerCycleRewind} onForward={onSequencerCycleForward} />}
+          onAddLane={source => { try { return addClipLane(source, addDevice[source]); } catch (e) { useAppStore.setState({ error: String(e) }); } }}
+          renderEditor={renderDeviceEditor} /> : <>
         {isClipArrangerEnabled() && <button className="mt-3 rounded border border-cyan-700 px-3 py-2 text-xs text-cyan-200" onClick={() => {
           const result = migrateClipArrangement(useAppStore.getState().sequencer);
           if (result.model) {
@@ -949,6 +1037,8 @@ function SequencerPageContent(props: SequencerPageProps) {
           }
           else useAppStore.setState({ error: `${clipCopy(guiLanguage).compatibility}: ${result.reasons.join(", ")}` });
         }}>{clipCopy(guiLanguage).convertToClips}</button>}
+        </>)}
+        {!view && !sequencer.clipArrangement && <>
         <CollapsiblePanel unmountOnCollapse
           title={ui.sequencers}
           collapsed={collapsedPanels.melodic}
@@ -1026,23 +1116,9 @@ function SequencerPageContent(props: SequencerPageProps) {
 
         </>}
 
-        <CollapsiblePanel unmountOnCollapse
-          title={ui.pianoRolls}
-          collapsed={collapsedPanels.piano}
-          onCollapsedChange={(collapsed) => onPanelCollapsedChange("piano", collapsed)}
-          className="mt-4 rounded-xl border border-emerald-800/45 bg-slate-950/85 p-3"
-          titleClassName="text-emerald-200"
-          help={onHelpRequest ? <HelpIconButton guiLanguage={guiLanguage} onClick={() => onHelpRequest("sequencer_piano_rolls")} /> : null}
-          actions={!sequencer.clipArrangement ? <button
-            type="button"
-            onClick={() => { onPanelCollapsedChange("piano", false); onAddPianoRoll(); }}
-            className="rounded-md border border-accent/60 bg-accent/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent transition hover:bg-accent/25"
-          >
-            {ui.addPianoRoll}
-          </button> : null}
-        >
-          <PianoRollsBody context={context} />
-        </CollapsiblePanel>
+        {view === "live" && <LiveLauncher language={guiLanguage} sequencer={sequencer} instrumentName={context.instrumentName} renderEditor={renderDeviceEditor} engineRunning={instrumentsRunning} actions={context} canRemove={context.canRemovePerformDevice} add={kind => addDevice[kind]()} />}
+        {showLive && <>
+        {!view && pianoPanel}
 
         <CollapsiblePanel unmountOnCollapse
           title={ui.midiControllers(sequencer.midiControllers.length)}
@@ -1060,31 +1136,24 @@ function SequencerPageContent(props: SequencerPageProps) {
             {ui.addController}
           </button>}
         >
-          <MidiControllersBody context={context} />
+          <MidiControllersBody context={context} live={view === "live"} />
         </CollapsiblePanel>
 
-        {!sequencer.clipArrangement && sequencer.tracks.length + sequencer.scoreTracks.length + sequencer.drummerTracks.length + sequencer.controllerSequencers.length + sequencer.arpeggiators.length > 0 ? (
-          <MultitrackArranger
-            collapsed={collapsedPanels.arranger}
-            onCollapsedChange={(collapsed) => onPanelCollapsedChange("arranger", collapsed)}
-            guiLanguage={guiLanguage}
-            copy={arrangerCopy}
-            sequencer={sequencer}
-            patches={patches}
-            instrumentBindings={instrumentBindings}
-            onTransportPlay={handleStartAll}
-            onTransportStop={handleStopAll}
-            onTransportStopDoubleClick={handleStopAllAndResetTransport}
-            onTransportRewind={onSequencerCycleRewind}
-            onTransportFastForward={onSequencerCycleForward}
-            onArrangerLoopSelectionChange={onSequencerArrangerLoopSelectionChange}
-            onArrangementRangeChange={(updates, action) => useAppStore.getState().applyArrangementRangeEdit(updates, action)}
-            onEditPad={kind => onPanelCollapsedChange(kind === "sequencer" ? "melodic" : kind === "score" ? "score" : kind === "drummer" ? "drummer" : kind === "controller" ? "controller" : "arpeggiators", false)}
-            onHelpRequest={onHelpRequest}
-          />
-        ) : null}
+        </>}
+        {showArrange && !sequencer.clipArrangement && (view && props.navigate
+          ? <LegacyArrange language={guiLanguage} instrumentName={instrumentName} sequencer={sequencer} add={kind => addDevice[kind]()} navigate={props.navigate} renderEditor={renderDeviceEditor}
+              onSourceChange={(kind, id, enabled) => {
+                switch (kind) {
+                  case "sequencer": return context.onSequencerTrackPadLoopEnabledChange(id, enabled);
+                  case "drummer": return context.onDrummerSequencerTrackPadLoopEnabledChange(id, enabled);
+                  case "controller": return context.onControllerSequencerPadLoopEnabledChange(id, enabled);
+                  case "score": return useAppStore.getState().commitArrangerEdit("source", [{ id, kind, source: enabled }]);
+                  case "arpeggiator": return context.onArpeggiatorChange(id, { padLoopEnabled: enabled });
+                }
+              }}>{legacyTimeline}</LegacyArrange>
+          : legacyTimeline())}
 
-        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-700 bg-slate-950/80 px-2.5 py-1.5 text-xs text-slate-300">
+        {!view && <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-700 bg-slate-950/80 px-2.5 py-1.5 text-xs text-slate-300">
           <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-mono">
             {ui.playhead(sequencer.playhead, sequencer.stepCount)}
           </span>
@@ -1094,8 +1163,29 @@ function SequencerPageContent(props: SequencerPageProps) {
           <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-mono">
             {ui.midiInput(midiInputName ?? ui.none)}
           </span>
-        </div>
-      </section>
+        </div>}
+    </>;
+  return <>
+    <input
+          ref={configFileInputRef}
+          type="file"
+          accept="application/json,.json,.orch.json,.zip,.orch.zip,application/zip,application/x-zip-compressed"
+          className="hidden"
+          onChange={handleConfigFileChange}
+        />
+    {view ? <WorkspaceShell diagnostics={props.data.browserAudioDiagnostics} view={view} navigate={props.navigate} language={guiLanguage} name={context.performanceName || ui.performanceName}
+      project={<ProjectControls context={context} hideSave />}
+      save={<button className="ws-save" disabled={loading || sampleUploads > 0} onClick={context.onSavePerformance}>{ui.savePerformance}</button>}
+      engine={<button className="ws-engine" aria-pressed={instrumentsRunning} disabled={!instrumentsRunning && sampleUploads > 0}
+        onClick={instrumentsRunning ? onStopInstruments : onStartInstruments}>{instrumentsRunning ? ui.stopInstruments : ui.startInstruments}</button>}
+      onHelpRequest={onHelpRequest}
+      session={localizedSessionState} midi={ui.midiInput(midiInputName ?? ui.none)} error={transportError}
+      onSeek={onSequencerArrangerLoopSelectionChange} onTempo={onBpmChange}
+      transport={<ClipTransport language={guiLanguage} copy={arrangerCopy} onRewind={onSequencerCycleRewind} onForward={onSequencerCycleForward}
+        onPlay={handleStartAll} onPause={handleStopAll} onStop={handleStopAllAndResetTransport} />}
+      keyboard={<PianoRollsBody context={context} compact />}>
+      {overview}
+    </WorkspaceShell> : <section className="rounded-2xl border border-slate-700/70 bg-slate-900/70 p-3 shadow-glow">{overview}</section>}
 
       {deletePerformanceDialogOpen ? (
         <div
@@ -1140,14 +1230,12 @@ function SequencerPageContent(props: SequencerPageProps) {
           </div>
         </div>
       ) : null}
-    </>
-  );
+    </>;
 }
-function RackBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
+function ProjectControls({ context, hideSave = false }: { context: ReturnType<typeof useSequencerPageContext>; hideSave?: boolean }) {
+  const sampleUploads = useAppStore(s => s.sampleUploads);
+  const loading = useAppStore(s => s.loading);
   const {
-    rackInstrumentRows,
-    onInstrumentReorder,
-    guiLanguage,
     ui,
     performanceName,
     onPerformanceNameChange,
@@ -1156,7 +1244,6 @@ function RackBody({ context }: { context: ReturnType<typeof useSequencerPageCont
     currentPerformanceId,
     instrumentsRunning,
     onLoadPerformance,
-    performances,
     onNewPerformance,
     onClonePerformance,
     onSavePerformance,
@@ -1165,6 +1252,115 @@ function RackBody({ context }: { context: ReturnType<typeof useSequencerPageCont
     onExportCsdScore,
     triggerConfigLoad,
     openDeletePerformanceDialog,
+  } = context;
+  return <>
+    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <label className="flex flex-col gap-1">
+        <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.performanceName}</span>
+        <input
+          value={performanceName}
+          onChange={(event) => onPerformanceNameChange(event.target.value)}
+          placeholder={ui.performanceNamePlaceholder}
+          className="rounded-md border border-slate-600 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none ring-accent/40 transition focus:ring"
+        />
+      </label>
+
+      <label className="flex min-w-0 flex-col gap-1">
+        <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.description}</span>
+        <textarea
+          value={performanceDescription}
+          onChange={(event) => onPerformanceDescriptionChange(event.target.value)}
+          placeholder={ui.performanceDescriptionPlaceholder}
+          rows={3}
+          wrap="soft"
+          title={performanceDescription}
+          className="w-full resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-slate-600 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none ring-accent/40 transition focus:ring"
+        />
+      </label>
+
+    </div>
+    <ProjectFolders key={currentPerformanceId} loadLabel={ui.loadPerformance} currentLabel={ui.current}
+      running={instrumentsRunning} load={onLoadPerformance} />
+
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={onNewPerformance}
+        disabled={loading || instrumentsRunning}
+        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
+      >
+        {ui.newPerformance}
+      </button>
+      <button
+        type="button"
+        onClick={onClonePerformance}
+        disabled={loading || instrumentsRunning || sampleUploads > 0}
+        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
+      >
+        {ui.clonePerformance}
+      </button>
+
+      {!hideSave && <button
+        type="button"
+        onClick={onSavePerformance}
+        disabled={loading || sampleUploads > 0}
+        className="rounded-md border border-mint/55 bg-mint/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mint transition hover:bg-mint/25"
+      >
+        {ui.savePerformance}
+      </button>}
+      <button
+        type="button"
+        onClick={onExportConfig}
+        disabled={sampleUploads > 0}
+        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
+      >
+        {ui.export}
+      </button>
+      <button
+        type="button"
+        onClick={onExportCsdMidi}
+        disabled={sampleUploads > 0}
+        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
+      >
+        {ui.exportCsdMidi}
+      </button>
+      <button
+        type="button"
+        onClick={onExportCsdScore}
+        disabled={sampleUploads > 0}
+        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
+      >
+        {ui.exportCsdScore}
+      </button>
+      <button
+        type="button"
+        onClick={triggerConfigLoad}
+        disabled={loading || instrumentsRunning}
+        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
+      >
+        {ui.import}
+      </button>
+      <button
+        type="button"
+        onClick={openDeletePerformanceDialog}
+        disabled={loading || !currentPerformanceId}
+        className="rounded-md border border-rose-500/60 bg-rose-500/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {ui.deletePerformance}
+      </button>
+    </div>
+    {hideSave && <ProjectHistory key={currentPerformanceId} projectId={currentPerformanceId} running={instrumentsRunning} />}
+  </>;
+}
+
+function RackBody({ context, showProject, selectable = false }: { context: ReturnType<typeof useSequencerPageContext>; showProject: boolean; selectable?: boolean }) {
+  const sampleUploads = useAppStore(state => state.sampleUploads);
+  const {
+    rackInstrumentRows,
+    onInstrumentReorder,
+    guiLanguage,
+    ui,
+    instrumentsRunning,
     instrumentBindings,
     patchById,
     patches,
@@ -1175,6 +1371,7 @@ function RackBody({ context }: { context: ReturnType<typeof useSequencerPageCont
     onRemoveInstrument,
     rackAssignmentButtonClass,
   } = context;
+  const { ids, picker } = useRackSelection();
   const [draggedBindingId, setDraggedBindingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; position: "before" | "after" } | null>(null);
   const clearDrag = useCallback(() => { setDraggedBindingId(null); setDropTarget(null); }, []);
@@ -1201,7 +1398,8 @@ function RackBody({ context }: { context: ReturnType<typeof useSequencerPageCont
       : "rounded-lg border border-slate-600/80 bg-slate-800/75 px-2 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]";
 
     return (
-      <div key={binding.id} data-rack-binding-id={binding.id} className={`relative ${cardClassName}`}
+      <div key={binding.id} data-rack-binding-id={binding.id} data-selected={selectable && ids.includes(binding.id) || undefined}
+        className={`relative ${cardClassName}`}
         onDragOver={event => {
           if (!acceptsDrop(event, binding.id)) { setDropTarget(null); return; }
           event.preventDefault();
@@ -1251,7 +1449,9 @@ function RackBody({ context }: { context: ReturnType<typeof useSequencerPageCont
                 }}
                 className="inline-flex cursor-grab select-none items-center rounded border border-slate-700 bg-slate-950 px-1.5 font-mono text-[10px] text-slate-400 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
               >::</button>
-              <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400">{ui.patch(index + 1)}</span>
+              {selectable ? <button type="button" {...picker(binding.id)}
+                className="text-xs text-cyan-200">{ui.patch(index + 1)}</button> :
+                <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400">{ui.patch(index + 1)}</span>}
             </div>
             <PatchPicker
               patches={patches}
@@ -1287,129 +1487,24 @@ function RackBody({ context }: { context: ReturnType<typeof useSequencerPageCont
           )}
           <button
             type="button"
-            onClick={() => onRemoveInstrument(binding.id)}
+            onClick={() => confirmDelete(ui.remove, name, () => onRemoveInstrument(binding.id))}
             disabled={instrumentsRunning}
             className={`${rackAssignmentButtonClass} justify-self-end border-rose-500/60 bg-rose-500/15 px-2 text-rose-200 hover:bg-rose-500/25`}
           >
             {ui.remove}
           </button>
         </div>
-        <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} />
+        <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} running={instrumentsRunning} />
+        {(selectedPatch?.has_sample_player || binding.sampleMap?.entries.length) ?
+          <SamplePlayerRack key={binding.patchId} binding={binding} label={`${ui.patch(index + 1)} · ${name} · ${ui.channel} ${binding.midiChannel}`}
+            capable={!!selectedPatch?.has_sample_player && !isAlwaysOn} language={guiLanguage} running={instrumentsRunning} /> : null}
       </div>
     );
   };
   return <>
     <PerformanceControllerSyncStatus language={guiLanguage} />
-    <div className="mt-3 grid grid-cols-1 gap-2 lg:grid-cols-5">
-      <label className="flex flex-col gap-1 lg:col-span-2">
-        <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.performanceName}</span>
-        <input
-          value={performanceName}
-          onChange={(event) => onPerformanceNameChange(event.target.value)}
-          placeholder={ui.performanceNamePlaceholder}
-          className="rounded-md border border-slate-600 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none ring-accent/40 transition focus:ring"
-        />
-      </label>
-
-      <label className="flex min-w-0 flex-col gap-1 lg:col-span-2">
-        <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.description}</span>
-        <textarea
-          value={performanceDescription}
-          onChange={(event) => onPerformanceDescriptionChange(event.target.value)}
-          placeholder={ui.performanceDescriptionPlaceholder}
-          rows={3}
-          wrap="soft"
-          title={performanceDescription}
-          className="w-full resize-none overflow-x-hidden overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-slate-600 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none ring-accent/40 transition focus:ring"
-        />
-      </label>
-
-      <label className="flex flex-col gap-1">
-        <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.loadPerformance}</span>
-        <select
-          value={currentPerformanceId ?? ""}
-          disabled={instrumentsRunning}
-          onChange={(event) => {
-            if (event.target.value.length > 0) {
-              onLoadPerformance(event.target.value);
-            }
-          }}
-          className="rounded-md border border-slate-600 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 outline-none ring-accent/40 transition focus:ring"
-        >
-          <option value="">{ui.current}</option>
-          {performances.map((performance) => (
-            <option key={performance.id} value={performance.id}>
-              {performance.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
-
-    <div className="mt-3 flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={onNewPerformance}
-        disabled={instrumentsRunning}
-        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
-      >
-        {ui.newPerformance}
-      </button>
-      <button
-        type="button"
-        onClick={onClonePerformance}
-        disabled={instrumentsRunning}
-        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
-      >
-        {ui.clonePerformance}
-      </button>
-
-      <button
-        type="button"
-        onClick={onSavePerformance}
-        className="rounded-md border border-mint/55 bg-mint/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mint transition hover:bg-mint/25"
-      >
-        {ui.savePerformance}
-      </button>
-      <button
-        type="button"
-        onClick={onExportConfig}
-        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
-      >
-        {ui.export}
-      </button>
-      <button
-        type="button"
-        onClick={onExportCsdMidi}
-        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
-      >
-        {ui.exportCsdMidi}
-      </button>
-      <button
-        type="button"
-        onClick={onExportCsdScore}
-        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
-      >
-        {ui.exportCsdScore}
-      </button>
-      <button
-        type="button"
-        onClick={triggerConfigLoad}
-        disabled={instrumentsRunning}
-        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
-      >
-        {ui.import}
-      </button>
-      <button
-        type="button"
-        onClick={openDeletePerformanceDialog}
-        disabled={!currentPerformanceId}
-        className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {ui.deletePerformance}
-      </button>
-    </div>
-
+    {sampleUploads > 0 && <p role="status" className="text-xs text-cyan-200">{sampleCopy(guiLanguage).wait}</p>}
+    {showProject && <ProjectControls context={context} />}
     <div className="mt-3 space-y-2">
       {instrumentBindings.length === 0 ? (
         <div className="rounded-lg border border-slate-700 bg-slate-900/60 px-3 py-2 text-xs text-slate-400">
@@ -1435,6 +1530,7 @@ function RackBody({ context }: { context: ReturnType<typeof useSequencerPageCont
 
 function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
   const clipEditing = useContext(ClipEditingContext);
+  const singlePattern = useSinglePatternEditor();
   const {
     sequencer: playbackSequencer,
     scaleTypeLabels,
@@ -1483,14 +1579,15 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
   const editingPads = useAppStore(state => state.sequencerEditingPads);
   const selectEditingPad = useAppStore(state => state.selectSequencerEditingPad);
   const authored = useAppStore(state => state.sequencer);
-  const sequencer = sequencerEditingView(playbackSequencer, editingPads);
+  const sequencer = clipEditing ? playbackSequencer : sequencerEditingView(playbackSequencer, editingPads);
   useEffect(() => {
+    if (singlePattern) return;
     for (const track of [...authored.tracks, ...authored.drummerTracks, ...authored.controllerSequencers]) {
       if (editingPads[track.id] === undefined) selectEditingPad(track.id, track.activePad);
     }
-  }, [authored, editingPads, selectEditingPad]);
+  }, [authored, editingPads, selectEditingPad, singlePattern]);
 
-  const [propertiesTarget, setPropertiesTarget] = useState<{ trackId: string; padIndex: number; step: number } | null>(null);
+  const [propertiesTarget, setPropertiesTarget] = useStepProperties<{ trackId: string; padIndex: number; step: number }>(singlePattern && sequencer.tracks[0] ? `device:${sequencer.tracks[0].id}` : "page", "melodicProperties");
   const propertiesTrigger = useRef<HTMLElement | null>(null);
   const closeProperties = () => { setPropertiesTarget(null); propertiesTrigger.current?.focus(); };
   const openProperties = (trackId: string, padIndex: number, step: number, trigger: HTMLElement) => {
@@ -1574,6 +1671,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
   return <>
     <div className="space-y-3">
       {sequencer.tracks.map((track, trackIndex) => {
+        const instrumentId = noteLaneOwnerId(track.id, authored, context.instrumentBindings);
         const noteOptions = buildSequencerNoteOptions(track.scaleRoot, track.mode);
         const noteOptionsByNote = new Map(noteOptions.map((option) => [option.note, option]));
         const tonicPitchClass = (() => {
@@ -1609,13 +1707,14 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
             key={track.id}
             id={`sequencer-${track.id}`}
             onDragOver={(event) => {
-              if (!dragEventHasMimeType(event, SEQUENCER_TRACK_DRAG_MIME)) {
+              if (singlePattern || !dragEventHasMimeType(event, SEQUENCER_TRACK_DRAG_MIME)) {
                 return;
               }
               event.preventDefault();
               event.dataTransfer.dropEffect = "move";
             }}
             onDrop={(event) => {
+              if (singlePattern) return;
               const payload = parseSequencerTrackDragPayload(event);
               if (!payload || payload.trackId === track.id) {
                 return;
@@ -1627,6 +1726,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
             }}
             className="relative rounded-xl border border-slate-700 bg-slate-900/65 p-2.5 pr-10"
           >
+            <PatternSettings>
             {onHelpRequest ? (
               <HelpIconButton
                 guiLanguage={guiLanguage}
@@ -1635,7 +1735,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               />
             ) : null}
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <div
+              {!singlePattern && <div
                 draggable
                 onDragStart={(event) => {
                   event.stopPropagation();
@@ -1649,10 +1749,12 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                 title="Drag to reorder sequencers"
               >
                 ::
-              </div>
+              </div>}
               {renderDeviceName("tracks", track, ui.sequencerWithIndex(trackIndex + 1))}
+              <MarkovGenerator id={track.id} name={track.name} language={guiLanguage} timing={track.timing} padIndex={track.activePad}
+                pattern={{ source: "sequencer", payload: track.pads[track.activePad] ?? track.pads[0] }} />
               <span className={transportStateClass}>{trackStateLabel(track, sequencer.isPlaying, ui)}</span>
-              <button hidden={clipEditing}
+              <button hidden={singlePattern}
                 type="button"
                 onClick={() => onSequencerTrackEnabledChange(track.id, !trackIsRunning)}
                 disabled={!instrumentsRunning && !trackIsRunning}
@@ -1662,14 +1764,14 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </button>
               <button
                 type="button"
-                onClick={() => onSequencerTrackClearSteps(track.id)}
+                onClick={() => confirmDelete(ui.clearSteps, track.name, () => onSequencerTrackClearSteps(track.id))}
                 className="ml-2 rounded-md border border-slate-500/70 bg-slate-800/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-400 hover:bg-slate-700"
               >
                 {ui.clearSteps}
               </button>
-              <button hidden={clipEditing}
+              <button hidden={singlePattern}
                 type="button"
-                onClick={() => onRemoveSequencerTrack(track.id)}
+                onClick={() => confirmDelete(ui.remove, track.name, () => onRemoveSequencerTrack(track.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -1680,7 +1782,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
             <div className="mb-2 grid gap-2 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start">
               <div className="grid gap-2">
                 <div className="flex flex-wrap items-end gap-2">
-                  <label className="flex flex-col gap-1">
+                  {!instrumentId && <label className="flex flex-col gap-1">
                     <span className={controlLabelClass}>{ui.midiChannel}</span>
                     <input
                       type="number"
@@ -1690,7 +1792,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                       onChange={(event) => onSequencerTrackChannelChange(track.id, Number(event.target.value))}
                       className={`${controlFieldClass} w-24`}
                     />
-                  </label>
+                  </label>}
 
                   <label className="flex min-w-[170px] flex-1 flex-col gap-1">
                     <span className={controlLabelClass}>{ui.syncToSequencer}</span>
@@ -1705,7 +1807,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                       className={controlFieldClass}
                     >
                       <option value="">{ui.none}</option>
-                      {sequencer.tracks.map((candidateTrack, candidateIndex) => {
+                      {authored.tracks.map((candidateTrack, candidateIndex) => {
                         if (candidateTrack.id === track.id) {
                           return null;
                         }
@@ -1767,7 +1869,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </div>
 
               <div className="min-w-0 space-y-2">
-              <PerformanceAuditionControls hidden={clipEditing} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playbackSequencer.tracks.find(t => t.id === track.id)?.activePad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onSequencerTrackEnabledChange(track.id, true); }} />
+              <PerformanceAuditionControls hidden={singlePattern} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playbackSequencer.tracks.find(t => t.id === track.id)?.activePad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onSequencerTrackEnabledChange(track.id, true); }} />
               <PatternWorkspace track={track} padHasContent={index => melodicPadHasSound(track.pads[index])} language={guiLanguage}
                 onSourceChange={enabled => onSequencerTrackPadLoopEnabledChange(track.id, enabled)}
                 onPatternChange={pattern => onSequencerTrackPadLoopPatternChange(track.id, pattern)} />
@@ -1778,7 +1880,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               {ui.notesInScaleMode(scaleLabel, modeLabel)}
             </div>
 
-            <div className={clipEditing ? "hidden" : "mb-2"}>
+            <div className={singlePattern ? "hidden" : "mb-2"}>
               <div className="mb-1 text-xs uppercase tracking-[0.2em] text-slate-400">{ui.patternPads}</div>
               <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
                 {Array.from({ length: 8 }, (_, padIndex) => {
@@ -1872,12 +1974,12 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                 })}
               </div>
             </div>
-
+            </PatternSettings>
             {propertiesTarget?.trackId === track.id && propertiesTarget.padIndex === track.activePad && track.steps[propertiesTarget.step] && (
               <MelodicStepProperties key={`${track.id}:${track.activePad}:${propertiesTarget.step}`}
                 step={track.steps[propertiesTarget.step]} index={propertiesTarget.step}
                 label={`${track.steps[propertiesTarget.step].note === null ? ui.rest : noteOptionsByNote.get(track.steps[propertiesTarget.step].note!)?.label ?? track.steps[propertiesTarget.step].note}${track.steps[propertiesTarget.step].chord !== "none" ? ` · ${track.steps[propertiesTarget.step].chord}` : ""}`}
-                timing={track.timing} language={guiLanguage} onClose={closeProperties}
+                timing={track.timing} language={guiLanguage} onClose={closeProperties} focusOnOpen={!!propertiesTrigger.current}
                 onTiming={value => onSequencerTrackStepTimingOffsetChange?.(track.id, propertiesTarget.step, value)}
                 onStrum={(direction, spread) => onSequencerTrackStepStrumChange?.(track.id, propertiesTarget.step, direction, spread)} />
             )}
@@ -1989,6 +2091,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                           className="absolute right-0 top-0 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-300 transition hover:bg-slate-800/80"
                           title={ui.hold}
                           aria-label={ui.hold}
+                          aria-pressed={holdActive}
                         >
                           <span>{ui.hold}</span>
                           <span
@@ -2273,6 +2376,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
 
 function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
   const clipEditing = useContext(ClipEditingContext);
+  const singlePattern = useSinglePatternEditor();
   const {
     sequencer: playbackSequencer,
     sequencerTransportSubunit,
@@ -2312,14 +2416,15 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
   const editingPads = useAppStore(state => state.sequencerEditingPads);
   const selectEditingPad = useAppStore(state => state.selectSequencerEditingPad);
   const authored = useAppStore(state => state.sequencer);
-  const sequencer = sequencerEditingView(playbackSequencer, editingPads);
+  const sequencer = clipEditing ? playbackSequencer : sequencerEditingView(playbackSequencer, editingPads);
   useEffect(() => {
+    if (singlePattern) return;
     for (const track of [...authored.tracks, ...authored.drummerTracks, ...authored.controllerSequencers]) {
       if (editingPads[track.id] === undefined) selectEditingPad(track.id, track.activePad);
     }
-  }, [authored, editingPads, selectEditingPad]);
+  }, [authored, editingPads, selectEditingPad, singlePattern]);
 
-  const [timingTarget, setTimingTarget] = useState<{ trackId: string; rowId: string; step: number; padIndex: number } | null>(null);
+  const [timingTarget, setTimingTarget] = useStepProperties<{ trackId: string; rowId: string; step: number; padIndex: number }>(singlePattern && sequencer.drummerTracks[0] ? `device:${sequencer.drummerTracks[0].id}` : "page", "drumProperties");
   useEffect(() => {
     if (!timingTarget) return;
     const track = sequencer.drummerTracks.find(item => item.id === timingTarget.trackId);
@@ -2429,6 +2534,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
   return <>
     <div className="space-y-3">
       {sequencer.drummerTracks.map((track, trackIndex) => {
+        const instrumentId = noteLaneOwnerId(track.id, authored, context.instrumentBindings);
         const stepIndices = Array.from({ length: track.stepCount }, (_, index) => index);
         const absoluteTransportSubunit = sequencer.isPlaying
           ? sequencerTransportSubunit
@@ -2449,6 +2555,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
             id={`sequencer-${track.id}`}
             className="relative rounded-xl border border-slate-700 bg-slate-900/70 p-2.5 pr-10"
           >
+            <PatternSettings>
             {onHelpRequest ? (
               <HelpIconButton
                 guiLanguage={guiLanguage}
@@ -2459,8 +2566,10 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
 
             <div className="mb-2 flex flex-wrap items-center gap-2">
               {renderDeviceName("drummerTracks", track, ui.drummerSequencerWithIndex(trackIndex + 1))}
+              <MarkovGenerator id={track.id} name={track.name} language={guiLanguage} timing={track.timing} padIndex={track.activePad}
+                pattern={{ source: "drummer", payload: track.pads[track.activePad] ?? track.pads[0] }} rows={track.rows} />
               <span className={transportStateClass}>{trackStateLabel(track, sequencer.isPlaying, ui)}</span>
-              <button hidden={clipEditing}
+              <button hidden={singlePattern}
                 type="button"
                 onClick={() => onDrummerSequencerTrackEnabledChange(track.id, !trackIsRunning)}
                 disabled={!instrumentsRunning && !trackIsRunning}
@@ -2470,7 +2579,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </button>
               <button
                 type="button"
-                onClick={() => onDrummerSequencerTrackClearSteps(track.id)}
+                onClick={() => confirmDelete(ui.clearSteps, track.name, () => onDrummerSequencerTrackClearSteps(track.id))}
                 className="ml-2 rounded-md border border-slate-500/70 bg-slate-800/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-400 hover:bg-slate-700"
               >
                 {ui.clearSteps}
@@ -2482,9 +2591,9 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
               >
                 + Key
               </button>
-              <button hidden={clipEditing}
+              <button hidden={singlePattern}
                 type="button"
-                onClick={() => onRemoveDrummerSequencerTrack(track.id)}
+                onClick={() => confirmDelete(ui.remove, track.name, () => onRemoveDrummerSequencerTrack(track.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -2494,7 +2603,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
 
             <div className="mb-2 grid gap-3 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start">
               <div className="flex flex-wrap items-end gap-2">
-              <label className="flex flex-col gap-1">
+              {!instrumentId && <label className="flex flex-col gap-1">
                 <span className={controlLabelClass}>{ui.midiChannel}</span>
                 <input
                   type="number"
@@ -2504,7 +2613,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
                   onChange={(event) => onDrummerSequencerTrackChannelChange(track.id, Number(event.target.value))}
                   className={`${controlFieldClass} w-24`}
                 />
-              </label>
+              </label>}
 
               <SequencerTimingControls id={track.id} timing={track.timing} lengthBeats={track.lengthBeats} pads={track.pads} language={guiLanguage}
                 onMeterNumerator={value => onDrummerSequencerTrackMeterNumeratorChange(track.id, value)}
@@ -2515,14 +2624,14 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
 
               </div>
               <div className="min-w-0 space-y-2">
-              <PerformanceAuditionControls hidden={clipEditing} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playbackSequencer.drummerTracks.find(t => t.id === track.id)?.activePad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onDrummerSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onDrummerSequencerTrackEnabledChange(track.id, true); }} />
+              <PerformanceAuditionControls hidden={singlePattern} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playbackSequencer.drummerTracks.find(t => t.id === track.id)?.activePad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onDrummerSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onDrummerSequencerTrackEnabledChange(track.id, true); }} />
               <PatternWorkspace track={track} padHasContent={index => drummerPadHasSound(track.pads[index])} language={guiLanguage}
                 onSourceChange={enabled => onDrummerSequencerTrackPadLoopEnabledChange(track.id, enabled)}
                 onPatternChange={pattern => onDrummerSequencerTrackPadLoopPatternChange(track.id, pattern)} />
               </div>
             </div>
 
-            <div className={clipEditing ? "hidden" : "mb-2"}>
+            <div className={singlePattern ? "hidden" : "mb-2"}>
               <div className="mb-1 text-xs uppercase tracking-[0.2em] text-slate-400">{ui.patternPads}</div>
               <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
                 {Array.from({ length: 8 }, (_, padIndex) => {
@@ -2569,7 +2678,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
                 })}
               </div>
             </div>
-
+            </PatternSettings>
             {timingTarget?.trackId === track.id && timingTarget.padIndex === track.activePad && (() => {
               const cell = track.pads[track.activePad]?.rows.find(row => row.rowId === timingTarget.rowId)?.steps[timingTarget.step];
               const row = track.rows.find(row => row.id === timingTarget.rowId);
@@ -2643,7 +2752,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
                         />
                         <button
                           type="button"
-                          onClick={() => onDrummerSequencerRowRemove(track.id, row.id)}
+                          onClick={() => confirmDelete(ui.remove, rowIndex + 1, () => onDrummerSequencerRowRemove(track.id, row.id))}
                           disabled={track.rows.length <= 1}
                           className="rounded border border-slate-700 bg-slate-900 px-0.5 py-0.5 text-[9px] text-slate-300 transition hover:border-rose-400 hover:text-rose-200 disabled:cursor-not-allowed disabled:opacity-40"
                           title={ui.remove}
@@ -2780,6 +2889,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
 
 function ControllerSequencersBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
   const clipEditing = useContext(ClipEditingContext);
+  const singlePattern = useSinglePatternEditor();
   const {
     sequencer: playbackSequencer,
     onHelpRequest,
@@ -2818,12 +2928,13 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
   const editingPads = useAppStore(state => state.sequencerEditingPads);
   const selectEditingPad = useAppStore(state => state.selectSequencerEditingPad);
   const authored = useAppStore(state => state.sequencer);
-  const sequencer = sequencerEditingView(playbackSequencer, editingPads);
+  const sequencer = clipEditing ? playbackSequencer : sequencerEditingView(playbackSequencer, editingPads);
   useEffect(() => {
+    if (singlePattern) return;
     for (const track of [...authored.tracks, ...authored.drummerTracks, ...authored.controllerSequencers]) {
       if (editingPads[track.id] === undefined) selectEditingPad(track.id, track.activePad);
     }
-  }, [authored, editingPads, selectEditingPad]);
+  }, [authored, editingPads, selectEditingPad, singlePattern]);
 
 
   return <>
@@ -2839,6 +2950,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
             id={`sequencer-${controllerSequencer.id}`}
             className="relative rounded-xl border border-slate-700 bg-slate-900/70 p-2.5 pr-10"
           >
+            <PatternSettings>
             {onHelpRequest ? (
               <HelpIconButton
                 guiLanguage={guiLanguage}
@@ -2851,7 +2963,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               <span className={transportStateClass}>
                 {controllerSequencerIsRunning ? ui.running : ui.stopped}
               </span>
-              <button hidden={clipEditing}
+              <button hidden={singlePattern}
                 type="button"
                 onClick={() =>
                   onControllerSequencerEnabledChange(controllerSequencer.id, !controllerSequencerIsRunning)
@@ -2865,16 +2977,16 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               </button>
               <button
                 type="button"
-                onClick={() => onControllerSequencerClearSteps(controllerSequencer.id)}
+                onClick={() => confirmDelete(ui.clearSteps, controllerSequencer.name, () => onControllerSequencerClearSteps(controllerSequencer.id))}
                 className="rounded-md border border-slate-500/70 bg-slate-800/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-400 hover:bg-slate-700"
               >
                 {ui.clearSteps}
               </button>
-              {controllerSequencer.automationTarget ? <span className="text-xs text-teal-200">MIDI {controllerSequencer.targetChannels[0]} · CC {controllerSequencer.controllerNumber} 🔒</span> : <MidiChannelSelector channels={controllerSequencer.targetChannels} ui={ui}
+              {!controllerSequencer.automationTarget && <MidiChannelSelector channels={controllerSequencer.targetChannels} ui={ui}
                 onChange={(channels) => onControllerSequencerTargetChannelsChange(controllerSequencer.id, channels)} />}
-              <button hidden={clipEditing}
+              <button hidden={singlePattern}
                 type="button"
-                onClick={() => onRemoveControllerSequencer(controllerSequencer.id)}
+                onClick={() => confirmDelete(ui.remove, controllerSequencer.name, () => onRemoveControllerSequencer(controllerSequencer.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -2930,7 +3042,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
 
             </div>
             <div className="min-w-0 space-y-2">
-              <PerformanceAuditionControls hidden={clipEditing} compact id={controllerSequencer.id} language={guiLanguage} editingPad={controllerSequencer.activePad} playingPad={playbackSequencer.controllerSequencers.find(t => t.id === controllerSequencer.id)?.activePad} queuedPad={controllerSequencer.queuedPad} playing={sequencer.isPlaying && controllerSequencer.enabled} item={{ type: "pad", padIndex: controllerSequencer.activePad }} manualLaunch={controllerSequencer.padLoopEnabled ? undefined : () => { onControllerSequencerPadPress(controllerSequencer.id, controllerSequencer.activePad); if (!sequencer.isPlaying || !controllerSequencer.enabled) onControllerSequencerEnabledChange(controllerSequencer.id, true); }} />
+              <PerformanceAuditionControls hidden={singlePattern} compact id={controllerSequencer.id} language={guiLanguage} editingPad={controllerSequencer.activePad} playingPad={playbackSequencer.controllerSequencers.find(t => t.id === controllerSequencer.id)?.activePad} queuedPad={controllerSequencer.queuedPad} playing={sequencer.isPlaying && controllerSequencer.enabled} item={{ type: "pad", padIndex: controllerSequencer.activePad }} manualLaunch={controllerSequencer.padLoopEnabled ? undefined : () => { onControllerSequencerPadPress(controllerSequencer.id, controllerSequencer.activePad); if (!sequencer.isPlaying || !controllerSequencer.enabled) onControllerSequencerEnabledChange(controllerSequencer.id, true); }} />
               <PatternWorkspace track={controllerSequencer} language={guiLanguage}
                 padHasContent={index => controllerPadHasContent(controllerSequencer.pads[index], controllerSequencer.controllerMode)}
                 onSourceChange={enabled => onControllerSequencerPadLoopEnabledChange(controllerSequencer.id, enabled)}
@@ -2938,7 +3050,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
             </div>
             </div>
 
-            <div className={clipEditing ? "hidden" : "mb-2"}>
+            <div className={singlePattern ? "hidden" : "mb-2"}>
               <div className="mb-1 text-xs uppercase tracking-[0.2em] text-slate-400">{ui.patternPads}</div>
               <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-8">
                 {Array.from({ length: 8 }, (_, padIndex) => {
@@ -2989,12 +3101,12 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
                 })}
               </div>
             </div>
-
+            </PatternSettings>
             {controllerSequencer.controllerMode === "step" ? <ControllerSequencerStepEditor
               track={controllerSequencer} language={guiLanguage}
               transportSubunit={controllerSequencerIsRunning && playingPad === controllerSequencer.activePad ? sequencerTransportSubunit : null}
               onChange={(step, value) => onControllerSequencerStepChange?.(controllerSequencer.id, step, value)}
-            /> : clipEditing && controllerSequencer.automationTarget ? <p className="text-[10px] text-slate-500">{ui.curveEditorHint}</p> : <ControllerSequencerCurveEditor
+            /> : <ControllerSequencerCurveEditor
               ui={ui}
               controllerSequencer={controllerSequencer}
               playbackTransport={
@@ -3041,9 +3153,18 @@ function ArpeggiatorsBody({ context }: { context: ReturnType<typeof useSequencer
   />)}</div>;
 }
 
-function PianoRollsBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
+function KeyboardSettings({ compact, id, label, children }: { compact: boolean; id: string; label: string; children: React.ReactNode }) {
+  return compact ? <EditorDetails owner={`device:${id}`} field="keyboardSettings" summary={label} className="ws-keyboard-settings">
+    {() => <div className="ws-keyboard-fields">{children}</div>}
+  </EditorDetails> : children;
+}
+
+function PianoRollsBody({ context, compact = false }: { context: ReturnType<typeof useSequencerPageContext>; compact?: boolean }) {
+  const [keyboardId, setKeyboardId] = usePerformanceEditorState("page", "keyboardId", "");
   const {
     sequencer,
+    instrumentBindings,
+    patches,
     instrumentsRunning,
     ui,
     scaleTypeLabels,
@@ -3069,12 +3190,16 @@ function PianoRollsBody({ context }: { context: ReturnType<typeof useSequencerPa
     onPianoRollNoteOff,
   } = context;
   const pianoRollSelectClass = `${controlFieldClass} h-5 !py-0`;
+  const channelOptions = useMemo(() => MIDI_CHANNELS.map(channel =>
+    <option key={channel} value={channel}>{midiChannelOptionLabel(channel, instrumentBindings, patches, sequencer.arpeggiators)}</option>
+  ), [instrumentBindings, patches, sequencer.arpeggiators]);
   const runtime = useAppStore(state => state.sequencerRuntime);
   const auditions = useAppStore(state => state.performanceAuditions);
   const auditionDraft = useAppStore(state => state.clipAuditionDraft);
+  const song = useSongPlaybackState();
   const runningSequencerTheories = useMemo(
-    () => pianoRollFollowingTheories(sequencer, runtime, auditions, auditionDraft),
-    [sequencer, runtime, auditions, auditionDraft]
+    () => pianoRollFollowingTheories(song, runtime, auditions, auditionDraft),
+    [song, runtime, auditions, auditionDraft]
   );
   const runningSequencerSummary = useMemo(() => {
     if (runningSequencerTheories.length === 0) {
@@ -3082,14 +3207,12 @@ function PianoRollsBody({ context }: { context: ReturnType<typeof useSequencerPa
     }
 
     const first = runningSequencerTheories[0];
-    const sharedScale =
-      runningSequencerTheories.every(
-        (theory) => theory.scaleRoot === first.scaleRoot && theory.scaleType === first.scaleType
-      )
-        ? { scaleRoot: first.scaleRoot, scaleType: first.scaleType }
-        : null;
     const sharedMode = runningSequencerTheories.every((theory) => theory.mode === first.mode)
       ? first.mode
+      : null;
+    const tonic = resolveScaleRoot(first.scaleRoot).pitchClass;
+    const sharedScale = runningSequencerTheories.every((theory) => resolveScaleRoot(theory.scaleRoot).pitchClass === tonic)
+      ? { scaleRoot: first.scaleRoot, scaleType: sharedMode ? linkedScaleTypeForMode(sharedMode) : "neutral" as const }
       : null;
     const highlightTheories: PianoRollHighlightTheory[] =
       sharedScale && sharedMode
@@ -3105,9 +3228,14 @@ function PianoRollsBody({ context }: { context: ReturnType<typeof useSequencerPa
       highlightTheories
     };
   }, [runningSequencerTheories]);
+  const keyboardHelp = compact && context.onHelpRequest && <HelpIconButton guiLanguage={context.guiLanguage} topic={ui.pianoRolls}
+    className="ws-help" onClick={() => context.onHelpRequest?.("sequencer_piano_rolls")} />;
+  const keyboard = sequencer.pianoRolls.find(roll => roll.id === keyboardId) ?? sequencer.pianoRolls[0];
   return <>
+    {compact && !keyboard && <div className="flex items-center gap-2"><button onClick={context.onAddPianoRoll}>{ui.addPianoRoll}</button>{keyboardHelp}</div>}
     <div className="space-y-3">
       {sequencer.pianoRolls.map((roll, rollIndex) => {
+        if (compact && keyboard?.id !== roll.id) return null;
         const followSummary = instrumentsRunning && roll.enabled ? runningSequencerSummary : null;
         const followsMixedScale = followSummary !== null && followSummary.sharedScale === null;
         const followsMixedMode = followSummary !== null && followSummary.sharedMode === null;
@@ -3124,10 +3252,24 @@ function PianoRollsBody({ context }: { context: ReturnType<typeof useSequencerPa
         const effectiveModeLabel = followsMixedMode ? ui.mixed : modeLabels[effectiveMode];
         const keyboardHighlightTheories =
           followSummary?.highlightTheories ?? [{ scaleRoot: roll.scaleRoot, mode: roll.mode }];
+        const destination = `${laneMidiLabel(roll)} · ${context.instrumentName(roll)}`;
+        const name = renderDeviceName("pianoRolls", roll, ui.pianoRollWithIndex(rollIndex + 1));
         return (
-          <article key={roll.id} className="rounded-xl border border-slate-700 bg-slate-900/65 p-2.5">
+          <article key={roll.id} data-live-keyboard={compact ? roll.id : undefined} className="rounded-xl border border-slate-700 bg-slate-900/65 p-2.5">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              {renderDeviceName("pianoRolls", roll, ui.pianoRollWithIndex(rollIndex + 1))}
+              {compact && sequencer.pianoRolls.length > 1 && <label className="ws-keyboard-picker">{ui.pianoRolls} <select value={roll.id} onChange={e => setKeyboardId(e.target.value)}>{sequencer.pianoRolls.map(item => <option key={item.id} value={item.id}>{laneMidiLabel(item)} · {item.name}</option>)}</select></label>}
+              <div className="ws-keyboard-identity">
+                {name}
+                <label className="ws-channel-trigger ws-keyboard-destination" title={destination}>
+                  <span aria-hidden="true">{destination}</span>
+                  <span aria-hidden="true">▾</span>
+                  <select aria-label={`${ui.midiChannel} · ${roll.name}`} value={roll.midiChannel}
+                    onChange={event => onPianoRollMidiChannelChange(roll.id, Number(event.target.value))}>
+                    {channelOptions}
+                  </select>
+                </label>
+              </div>
+              {keyboardHelp}
               <span className={transportStateClass}>{roll.enabled ? ui.running : ui.stopped}</span>
               <button
                 type="button"
@@ -3138,39 +3280,28 @@ function PianoRollsBody({ context }: { context: ReturnType<typeof useSequencerPa
               </button>
               <button hidden={!!sequencer.clipArrangement}
                 type="button"
-                onClick={() => onRemovePianoRoll(roll.id)}
+                onClick={() => confirmDelete(ui.remove, roll.name, () => onRemovePianoRoll(roll.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {ui.remove}
               </button>
+              {compact && !sequencer.clipArrangement && <button onClick={context.onAddPianoRoll}>{ui.addPianoRoll}</button>}
             </div>
 
+            <KeyboardSettings compact={compact} id={roll.id} label={liveCopy(context.guiLanguage)("settings")}>
             <div className="mb-2 flex flex-wrap items-start gap-2">
-              <div className="mr-2 flex items-end gap-2">
-                <label className="flex flex-col gap-1">
-                  <span className={controlLabelClass}>{ui.midiChannel}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={16}
-                    value={roll.midiChannel}
-                    onChange={(event) => onPianoRollMidiChannelChange(roll.id, Number(event.target.value))}
-                    className={`${controlFieldClass} w-24`}
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className={controlLabelClass}>{ui.velocity}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={127}
-                    value={roll.velocity}
-                    onChange={(event) => onPianoRollVelocityChange(roll.id, Number(event.target.value))}
-                    className={`${controlFieldClass} w-24`}
-                  />
-                </label>
-              </div>
+              <label className="flex flex-col gap-1">
+                <span className={controlLabelClass}>{ui.velocity}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={127}
+                  value={roll.velocity}
+                  onChange={(event) => onPianoRollVelocityChange(roll.id, Number(event.target.value))}
+                  className={`${controlFieldClass} w-24`}
+                />
+              </label>
               <label className="flex min-w-[180px] flex-col gap-1">
                 <span className={controlLabelClass}>{ui.scale}</span>
                 <select
@@ -3243,8 +3374,10 @@ function PianoRollsBody({ context }: { context: ReturnType<typeof useSequencerPa
               {roll.autoChordEnabled && <span className="ml-2">{ui.autoChordHint}</span>}
             </div>
 
+            </KeyboardSettings>
             <div className="max-w-full">
               <PianoRollKeyboard
+                key={roll.midiChannel}
                 ui={ui}
                 roll={roll}
                 instrumentsRunning={instrumentsRunning}
@@ -3260,7 +3393,7 @@ function PianoRollsBody({ context }: { context: ReturnType<typeof useSequencerPa
   </>;
 }
 
-function MidiControllersBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
+function MidiControllersBody({ context, live }: { context: ReturnType<typeof useSequencerPageContext>; live: boolean }) {
   const {
     sequencer,
     ui,
@@ -3291,6 +3424,7 @@ function MidiControllersBody({ context }: { context: ReturnType<typeof useSequen
             <div className="mb-2 flex items-start justify-between gap-2">
               <div className="flex min-w-0 flex-col items-start gap-2">
                 {renderDeviceName("midiControllers", controller, ui.controllerWithIndex(controllerIndex + 1))}
+                {live && <span className="max-w-full break-words text-xs text-slate-300">{laneMidiLabel(controller)} · {context.instrumentName(controller)}</span>}
                 <span className={transportStateClass}>{controller.enabled ? ui.running : ui.stopped}</span>
               </div>
               <div className="ml-auto min-w-0 shrink-0">
@@ -3320,7 +3454,7 @@ function MidiControllersBody({ context }: { context: ReturnType<typeof useSequen
               </button>
               <button
                 type="button"
-                onClick={() => onRemoveMidiController(controller.id)}
+                onClick={() => confirmDelete(ui.remove, controller.name, () => onRemoveMidiController(controller.id))}
                 disabled={!canRemovePerformDevice}
                 className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
               >

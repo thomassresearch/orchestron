@@ -3,8 +3,9 @@
 from fastapi import HTTPException
 from pydantic import ValidationError
 
+from backend.app.models.export import ExportPerformanceInstrumentAssignment
 from backend.app.models.performance import MasterRepairRequest
-from backend.app.models.session import SessionInstrumentValidationRequest
+from backend.app.models.session import SessionInstrumentAssignment, SessionInstrumentValidationRequest
 
 
 def validate_performance(container, body: dict) -> dict:
@@ -13,32 +14,21 @@ def validate_performance(container, body: dict) -> dict:
             raise ValueError("Expected only config; preparation is a separate runtime operation.")
         config = body["config"]
         container.performance_service._validate_config(config)
-        MasterRepairRequest.model_validate(body)
+        config = MasterRepairRequest.model_validate(body).config
         config = container.performance_service.normalize_config(config)
-        instruments = [
-            {
-                "id": i.get("id"),
-                "patch_id": i.get("patchId"),
-                "midi_channel": i.get("midiChannel", 1),
-                "performance_controller_values": i.get("performanceControllerValues", {}),
-                "performance_controller_midi_ccs": i.get("performanceControllerMidiCCs", {}),
-                **(
-                    {
-                        "effect_routes": [
-                            {"source_id": r["sourceId"], "channel": r["channel"]} for r in i.get("effectRoutes", [])
-                        ]
-                    }
-                    if "audioGraph" not in config
-                    else {}
-                ),
-            }
-            for i in config.get("instruments", [])
-        ]
+        instruments = []
+        for row in config.get("instruments", []):
+            if isinstance(row, dict) and "audioGraph" in config:
+                # An explicit graph supersedes the legacy fields in saved racks.
+                row = {k: v for k, v in row.items() if k not in {"level", "effectRoutes", "effectSourceIds"}}
+            binding = ExportPerformanceInstrumentAssignment.model_validate(row)
+            instruments.append(SessionInstrumentAssignment.model_validate(binding, from_attributes=True))
         routing = {"instruments": [], "resolved_routes": []}
         if instruments:
             request = SessionInstrumentValidationRequest.model_validate(
                 {
                     "instruments": instruments,
+                    "sample_assets": config.get("sampleAssets", {}),
                     "audio_graph": config.get("audioGraph"),
                     "mixer": config.get("mixer", {}),
                 }

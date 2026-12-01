@@ -6,6 +6,7 @@ COPY frontend/ ./
 # Keep the repository-relative JSON imports available to Vite and TypeScript.
 COPY examples/instruments/template/analog_drumkit.patch.json ../examples/instruments/template/
 COPY backend/app/data/opcodes.json ../backend/app/data/
+COPY backend/app/data/fm6.json backend/app/data/dx7.json backend/app/data/dx7-presets.json ../backend/app/data/
 # TypeScript checks frontend tests too, including their shared fixture imports.
 COPY backend/tests/fixtures/ ../backend/tests/fixtures/
 ARG VITE_CLIP_ARRANGER=1
@@ -21,6 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dpkg-dev \
     csound \
     csound-plugins \
+    ffmpeg \
     libasound2 \
     libffi8 \
     libjack-jackd2-0 \
@@ -62,6 +64,11 @@ FROM backend-base AS backend-build
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential libasound2-dev libffi-dev libjack-jackd2-dev pkg-config \
     && rm -rf /var/lib/apt/lists/*
+# Rust is a build-time dependency only; the runtime receives just the worker library.
+COPY --from=rust:1.90-bookworm /usr/local/cargo/bin /usr/local/cargo/bin
+COPY --from=rust:1.90-bookworm /usr/local/rustup /usr/local/rustup
+ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup
+ENV PATH="/usr/local/cargo/bin:${PATH}"
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md hatch_build.py ./
 COPY backend ./backend
@@ -74,8 +81,11 @@ COPY backend ./backend
 COPY --from=backend-build /app/.venv ./.venv
 # Local source precedes site-packages; expose the image's prebuilt extension there.
 COPY --from=backend-build /app/.venv/lib/python3.13/site-packages/backend/app/services/_sequencer_playback*.so* ./backend/app/services/
+COPY --from=backend-build /app/.venv/lib/python3.13/site-packages/backend/app/engine/rust_worker/_native/ ./backend/app/engine/rust_worker/_native/
 RUN VISUALCSOUND_SEQUENCER_IMPLEMENTATION=cython .venv/bin/python -c \
     "import ctcsound, numpy; from backend.app.services.sequencer_playback import implementation; assert implementation == 'cython'"
+RUN .venv/bin/python -c \
+    "from backend.app.engine.rust_worker.build import default_library; from backend.app.engine.rust_worker.bridge import WORKER_ABI, worker_implementation; assert worker_implementation() == 'rust'; import ctypes; lib = ctypes.CDLL(str(default_library())); assert lib.worker_abi() == WORKER_ABI"
 
 COPY frontend ./frontend
 COPY --from=frontend-build /build/frontend/dist ./frontend/dist

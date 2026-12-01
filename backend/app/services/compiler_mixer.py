@@ -28,16 +28,19 @@ from backend.app.services.audio_routing_service import resolve_audio_routes
 from backend.app.services.compiler_common import CompilationError, CompilationProfile
 from backend.app.services.compiler_graph import compile_graph_context, resolve_shared_engine, validate_target_channels
 from backend.app.services.performance_controller_service import controller_bindings, controller_setter_lines
+from backend.app.services.compiler_sample_player import has_sample_player, setup_sample_tables
 from backend.app.services.orc_metadata import format_csd_comment_value, instrument_metadata_comments
 from backend.app.services.internal_master import MASTER, internal_master_target
 from backend.app.services.compiler_legato import LEGATO_OPCODES, collector_lines, has_legato, panic_listener_lines
 from backend.app.services.compiler_waveguide import waveguide_header
 from backend.app.services.compiler_granular import granular_header
 from backend.app.services.compiler_swept_gate import swept_gate_header
+from backend.app.services.compiler_dx7 import dx7_header
+from backend.app.services.compiler_fm6 import fm6_header
 from backend.app.services.insert_bypass import bypass_ports
 from backend.app.models.render_plan import RenderConnection
 from backend.app.services.compiler_stage_lowering import (
-    AlwaysOn, ControlInit, LoweredMixer, LoweredStage, MidiAssignment, ScopedSetup,
+    AlwaysOn, ControlInit, Dx7BankSetup, LoweredMixer, LoweredStage, MidiAssignment, SampleTableSetup, ScopedSetup,
     instance_connections, route_connections,
 )
 
@@ -343,6 +346,7 @@ class ResolvedMixerGraph:
                     self.diagnostics.append(
                         AudioDiagnostic(
                             code="unconnected_" + direction,
+                            direction=direction, ports=sorted(unused),
                             instanceId=identity,
                             message=f"{target.patch.name}: unconnected {direction} ports: {', '.join(sorted(unused))}.",
                         )
@@ -359,6 +363,7 @@ class ResolvedMixerGraph:
                         self.diagnostics.append(
                             AudioDiagnostic(
                                 code="incomplete_stereo",
+                                direction=direction, ports=[p for p in pair if p not in connected],
                                 instanceId=identity,
                                 message=f"{target.patch.name}: incomplete stereo {direction}: {' / '.join(pair)}.",
                             )
@@ -460,6 +465,27 @@ RAMP_OPCODE = """opcode vcs_mixer_ramp, a, ki
 endop"""
 
 
+# Preserve the sample-rate smoother while a target is moving. The extra
+# block lets it finish and store the exact target before its state is parked.
+SETTLED_RAMP_OPCODE = RAMP_OPCODE.replace("opcode vcs_mixer_ramp,", "opcode vcs_mixer_active_ramp,") + """
+opcode vcs_mixer_ramp, a, ki
+ kTarget, iInitial xin
+ kPrevious init iInitial
+ kBlocksLeft init 1
+ if kTarget != kPrevious then
+  kBlocksLeft = ceil(0.02 * sr / ksmps) + 1
+  kPrevious = kTarget
+ endif
+ if kBlocksLeft > 0 then
+  aValue vcs_mixer_active_ramp kTarget, iInitial
+  kBlocksLeft -= 1
+ else
+  aValue = kTarget
+ endif
+ xout aValue
+endop"""
+
+
 def _mixer_stage_comments(stage, resolved, mixer, names, manifest, routes_by_id):
     text = format_csd_comment_value
 
@@ -520,10 +546,11 @@ def lower_mixer_bundle(
     *,
     midi_input,
     rtmidi_module,
-    allow_packaged_asset_paths=False,
+    packaged_asset_paths: frozenset[str] = frozenset(),
     performance_input_mode="midi",
     profile: CompilationProfile = CompilationProfile.LIVE,
     private_table_limits=None,
+    engine_config=None,
 ):
     validate_target_channels(targets)
     live_mixer = profile == CompilationProfile.LIVE
@@ -547,7 +574,7 @@ def lower_mixer_bundle(
         raise CompilationError(["Mixer controls reference an unknown instance or route."])
     controls = mixer_control_values(manifest, mixer)
     manifest["initialControls"] = controls
-    engine = resolve_shared_engine(targets)
+    engine = engine_config or resolve_shared_engine(targets)
     emitter = service._orchestra_emitter
     quote = emitter._format_csound_string
     names = {stage: "vcs_mix_" + token(stage) for stage in resolved.order}
@@ -556,14 +583,28 @@ def lower_mixer_bundle(
         f"ksmps = {engine.ksmps}",
         f"nchnls = {engine.nchnls}",
         f"0dbfs = {engine.zero_dbfs}",
-        *([RAMP_OPCODE] if live_mixer else []),
+        *([RAMP_OPCODE if engine.ksmps == 1 else SETTLED_RAMP_OPCODE] if live_mixer else []),
         "; Mixer routing: patch, strip and route instruments execute in signal-flow order.",
     ]
+    sample_targets = [target for target in targets if target.assignment_id not in omitted]
+    sample_setup, sample_bindings = setup_sample_tables(
+        sample_targets, [manifest["instrumentReferences"][target.assignment_id] for target in sample_targets],
+        stored_filecode=service.sample_filecode,
+    )
+    if sample_setup:
+        header.append(SampleTableSetup(tuple(sample_setup)))
+    if sample_bindings:
+        manifest["sampleBindings"] = sample_bindings
     if setter_count:
         header += controller_setter_lines({t.assignment_id: controller_bindings(t, t.assignment_id) for t in targets if t.assignment_id not in omitted})
     header += waveguide_header([target for target in targets if target.assignment_id not in omitted])
     header += granular_header([target for target in targets if target.assignment_id not in omitted])
     header += swept_gate_header([target for target in targets if target.assignment_id not in omitted])
+    included_targets = [target for target in targets if target.assignment_id not in omitted]
+    header += fm6_header(included_targets)
+    dx7_setup = dx7_header(included_targets, preallocate=live_mixer)
+    if dx7_setup:
+        header.append(Dx7BankSetup(tuple(dx7_setup)))
     if live_mixer:
         header += [ControlInit(name, value) for name, value in controls.items()]
     else:
@@ -582,7 +623,7 @@ def lower_mixer_bundle(
             *[
                 MidiAssignment("patch:" + t.assignment_id, t.midi_channel, manifest.get("noteInstrumentReferences", manifest["instrumentReferences"])[t.assignment_id])
                 for t in targets
-                if not t.always_on and t.midi_channel > 0
+                if not t.always_on and t.midi_channel > 0 and not has_sample_player(t.patch)
             ],
         ]
     bodies = {}
@@ -642,7 +683,8 @@ def lower_mixer_bundle(
                 instrument_number=int(manifest["instrumentReferences"][identity]),
                 instrument_name=names[stage],
                 global_scope_key=token(identity),
-                allow_packaged_asset_paths=allow_packaged_asset_paths,
+                instance_id=identity,
+                packaged_asset_paths=packaged_asset_paths,
                 performance_input_mode=performance_input_mode,
                 score_midi_channel=target.midi_channel,
                 direct_output_ports=resolved.direct_ports[identity],
@@ -650,6 +692,10 @@ def lower_mixer_bundle(
                 live_continuous_controllers=target.always_on and profile == CompilationProfile.LIVE,
                 legato_identity=identity if identity in legato_refs else None,
                 private_table_limit=(private_table_limits or {}).get(stage),
+                dx7_banks=target.dx7_banks,
+                preallocate_dx7=live_mixer,
+                sampler_mapped=bool(target.samples),
+                fm6_preview=target.fm6_preview,
             )
             bodies[stage] = compiled.instrument_lines
             header.append(ScopedSetup(tuple(compiled.global_header_lines), (stage,)))

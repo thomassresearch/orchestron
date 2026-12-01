@@ -1,4 +1,6 @@
-import { ClipEditingContext } from "../clipArranger/context";
+import { confirmDelete } from "../../lib/confirmDelete";
+import { PatternSettings } from "./PatternEditor";
+import { ClipEditingContext, useSinglePatternEditor } from "../clipArranger/context";
 import { transportStartButtonClass, transportStopButtonClass } from "./transportButtonStyles";
 import { patternPadClass } from "../../lib/patternItemPresentation";
 import { PerformanceAuditionControls } from "./PerformanceAudition";
@@ -8,6 +10,7 @@ import type { ArpeggiatorCommand, ArpeggiatorPadState, ArpeggiatorPresetState, A
 import { ARPEGGIATOR_PATTERNS, ARPEGGIATOR_RATES, normalizeArpeggiatorSettings } from "../../store/appStoreModel";
 import { PatternWorkspace } from "./PatternWorkspace";
 import { ArrangerSpeaker } from "./ArrangerSpeaker";
+import { copyArpeggiatorPad } from "../../lib/livePads";
 import { arpeggiatorPadHasSound } from "../../lib/patternWorkspace";
 import { usePerformanceEditorState } from "./PerformanceEditorState";
 import { arpeggiatorCopy } from "./arpeggiatorCopy";
@@ -32,12 +35,13 @@ type Props = {
 export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, instruments, patches, canRemove,
   engineRunning, onChange, onEnabled, onRemove, onCommand, onPreset, onSave }: Props) {
   const clipEditing = useContext(ClipEditingContext);
+  const singlePattern = useSinglePatternEditor();
   const c = arpeggiatorCopy(language);
   const [commandRevision, setCommandRevision] = useState(0);
   const command = (value: ArpeggiatorCommand) => { setCommandRevision(revision => revision + 1); onCommand(value); };
   const previewContext = JSON.stringify([arp.inputChannel, arp.targetChannel, arp.playbackMode, arp.processingMode, arp.enabled, commandRevision]);
   const owner = `device:${arp.id}` as const;
-  const editingPad = useAppStore(state => state.sequencerEditingPads[arp.id] ?? arp.activePad);
+  const editingPad = useAppStore(state => clipEditing ? 0 : state.sequencerEditingPads[arp.id] ?? arp.activePad);
   const setEditingPad = (pad: number) => useAppStore.getState().selectSequencerEditingPad(arp.id, pad);
   const [selection, setSelection] = usePerformanceEditorState(owner, "arpStep", 0);
   const [draft, setDraft] = usePerformanceEditorState(owner, "arpPresetDraft", "");
@@ -63,9 +67,10 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
   const number = (label: string, value: number, min: number, max: number, change: (value: number) => void) => <label className="flex min-w-0 flex-col gap-1 text-xs text-slate-300">{label}<input className={field} type="number" min={min} max={max} value={value} onChange={e => { if (e.target.value !== "") change(Math.max(min, Math.min(max, Number(e.target.value)))); }} /></label>;
   const section = (key: keyof typeof c, children: ReactNode) => <details className="rounded-lg border border-slate-700 p-2" open={expanded[key] ?? false} onToggle={e => { const open = e.currentTarget.open; if (open !== !!expanded[key]) setExpanded(v => ({ ...v, [key]: open })); }}><summary className="cursor-pointer text-xs font-semibold text-slate-300">{c[key]}</summary><div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{children}</div></details>;
   return <article id={`sequencer-${arp.id}`} className="min-w-0 space-y-3 rounded-xl border border-slate-700 bg-slate-900/65 p-3">
+    <PatternSettings>
     <header className="flex flex-wrap items-center gap-2">{name}<span role="status" className="rounded-full border border-cyan-900 px-2 py-1 text-xs text-cyan-100">{hasTarget ? c[state] : c.missing}</span>
-      <button hidden={clipEditing} type="button" className={devicePlaying ? transportStopButtonClass : transportStartButtonClass} onClick={() => onEnabled(!devicePlaying)}>{devicePlaying ? ui.stop : ui.start}</button>
-      <button hidden={clipEditing} className={`${button} ml-auto text-rose-200`} disabled={!canRemove} onClick={onRemove}>{ui.remove}</button>{help}</header>
+      <button hidden={singlePattern} type="button" className={devicePlaying ? transportStopButtonClass : transportStartButtonClass} onClick={() => onEnabled(!devicePlaying)}>{devicePlaying ? ui.stop : ui.start}</button>
+      <button hidden={singlePattern} className={`${button} ml-auto text-rose-200`} disabled={!canRemove} onClick={() => confirmDelete(ui.remove, arp.name, onRemove)}>{ui.remove}</button>{help}</header>
     <div className="grid gap-3 xl:grid-cols-[minmax(320px,420px)_minmax(0,1fr)]">
     <div className="min-w-0 space-y-2">
     <div className="grid gap-2 sm:grid-cols-2">
@@ -81,7 +86,7 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
     <div className="flex flex-wrap items-center gap-2 text-xs"><span>{ui.heldNotes}: <span className="font-mono text-cyan-100">{arp.heldNotes.map(noteName).join(" ") || "—"}</span></span><span>{ui.activeNote}: {(runtime?.active_notes ?? (arp.activeNote === null ? [] : [arp.activeNote])).map(noteName).join(" ") || "—"}</span><button className={`${button} ml-auto`} onClick={() => command({ command: "clear" })}>{c.clear}</button></div>
     </div>
     <div className="min-w-0 space-y-2">
-      <PerformanceAuditionControls hidden={clipEditing} compact id={arp.id} language={language} editingPad={editingPad} playingPad={playingPad} queuedPad={runtime?.queued_pad}
+      <PerformanceAuditionControls hidden={singlePattern} compact id={arp.id} language={language} editingPad={editingPad} playingPad={playingPad} queuedPad={runtime?.queued_pad}
         playing={devicePlaying}
         manualLaunch={arp.playbackMode === "live" || !arp.padLoopEnabled ? () => { if (!devicePlaying && arp.playbackMode === "arranger") { onEnabled(true); return; } if (!devicePlaying) onEnabled(true); command({ command: "launch", pad_index: editingPad }); } : undefined} />
       <PatternWorkspace key={previewContext} track={{ ...arp, activePad: editingPad }} language={language} hideArrangement={arp.playbackMode === "live"}
@@ -89,13 +94,13 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
         onSourceChange={padLoopEnabled => onChange({ padLoopEnabled })} onPatternChange={padLoopPattern => onChange({ padLoopPattern })} />
     </div>
     </div>
-    <div className={clipEditing ? "hidden" : "grid grid-cols-4 gap-1 sm:grid-cols-8"} aria-label={c.editing}>{arp.pads.map((_, i) => <div key={i} className={`flex min-w-0 rounded-lg border ${patternPadClass(manualPlayback ? playingPad === i : editingPad === i, runtime?.queued_pad === i, arpeggiatorPadHasSound(arp.pads[i]))}`}>
+    <div className={singlePattern ? "hidden" : "grid grid-cols-4 gap-1 sm:grid-cols-8"} aria-label={c.editing}>{arp.pads.map((_, i) => <div key={i} className={`flex min-w-0 rounded-lg border ${patternPadClass(manualPlayback ? playingPad === i : editingPad === i, runtime?.queued_pad === i, arpeggiatorPadHasSound(arp.pads[i]))}`}>
       <button draggable className="min-w-0 flex-1 px-1 py-2 text-xs" aria-label={`${c.editing} #${i + 1}`} aria-pressed={editingPad === i} onClick={() => {
         setEditingPad(i); setSelection(0);
         if (manualPlayback) command(i === playingPad ? { command: "cancel" } : { command: "launch", pad_index: i });
       }}
         onDragStart={e => { e.dataTransfer.setData("application/x-visualcsound-sequencer-pad", JSON.stringify({ trackId: arp.id, padIndex: i })); }}
-        onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); try { const data = JSON.parse(e.dataTransfer.getData("application/x-visualcsound-sequencer-pad")) as { trackId: string; padIndex: number }; if (data.trackId === arp.id && arp.pads[data.padIndex]) onChange({ pads: arp.pads.map((p, n) => n === i ? normalizeArpeggiatorSettings(arp.pads[data.padIndex]) : p) }); } catch { /* Ignore unrelated drags. */ } }}>
+        onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); try { const data = JSON.parse(e.dataTransfer.getData("application/x-visualcsound-sequencer-pad")) as { trackId: string; padIndex: number }; if (data.trackId === arp.id && data.padIndex !== i && arp.pads[data.padIndex]) onChange(copyArpeggiatorPad(arp, data.padIndex, i)); } catch { /* Ignore unrelated drags. */ } }}>
         #{i + 1}{arp.enabled && playingPad === i ? " ●" : ""}{runtime?.queued_pad === i ? " ◷" : ""}</button>
       <ArrangerSpeaker key={previewContext} id={arp.id} item={{ type: "pad", padIndex: i }} label={`#${i + 1}`} language={language} /></div>)}</div>
     <p className="text-[11px] text-slate-400">{c.hint}</p>
@@ -109,6 +114,7 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
       {number(c.cycle, pad.steps.length, 1, 32, v => updatePad({ steps: Array.from({ length: v }, (_, i) => pad.steps[i] ?? { kind: "next", notePosition: 1, velocity: 100, gateRatio: null, probability: 1, ratchets: 1 }) }))}
       {select(c.duration, String(pad.lengthBeats), [1, 2, 3, 4, 5, 6, 7, 8, 16].map(v => [String(v), String(v)]), v => updatePad({ lengthBeats: Number(v) as ArpeggiatorPadState["lengthBeats"] }))}
     </div>
+    </PatternSettings>
     <div ref={gridRef} role="group" aria-label={c.cycle} className="grid gap-1 overflow-x-auto rounded-lg bg-slate-950 p-2" style={{ gridTemplateColumns: `repeat(${pad.steps.length}, minmax(56px, 1fr))` }}>
       {pad.steps.map((s, i) => {
         const notes = playingPad === editingPad && s.kind !== "rest" && s.kind !== "tie" ? runtime?.preview_notes?.[i] ?? [] : [];
@@ -121,11 +127,13 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
         return <div key={i} className={`relative flex h-32 min-w-0 flex-col rounded border-2 border-slate-700 ${stepIndex === i ? "outline outline-2 outline-offset-1 outline-cyan-200" : ""} ${playingPad === editingPad && arp.enabled && runtime?.state === "playing" && arp.stepIndex === i ? "bg-cyan-900/70" : "bg-slate-900"}`}>
         {borderBackground ? <span aria-hidden="true" className="pointer-events-none absolute -inset-0.5 rounded-[inherit] p-0.5" style={{ background: borderBackground, mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)", maskComposite: "exclude" }} /> : null}
         <button className="flex min-h-0 min-w-0 flex-1 flex-col justify-between rounded-sm p-1 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white" aria-label={`${c.step} ${i + 1}: ${c[s.kind]}`} aria-describedby={description ? `${previewId}-${i}` : undefined} title={description} aria-pressed={stepIndex === i} onClick={() => setSelection(i)} onDoubleClick={() => updatePad({ steps: pad.steps.map((entry, j) => j === i ? { ...entry, kind: entry.kind === "rest" ? "next" : "rest" } : entry) })}
-          onKeyDown={e => { const kinds: Record<string, ArpeggiatorStep["kind"]> = { " ": s.kind === "rest" ? "next" : "rest", Delete: "rest", Backspace: "rest", t: "tie", c: "chord", n: "next" }; if (e.key in kinds) { e.preventDefault(); setSelection(i); updatePad({ steps: pad.steps.map((entry, j) => j === i ? { ...entry, kind: kinds[e.key] } : entry) }); } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const next = (i + (e.key === "ArrowRight" ? 1 : -1) + pad.steps.length) % pad.steps.length; setSelection(next); gridRef.current?.querySelectorAll("button")[next]?.focus(); } }}>
+          onKeyDown={e => { const kinds: Record<string, ArpeggiatorStep["kind"]> = { " ": s.kind === "rest" ? "next" : "rest", Delete: "rest", Backspace: "rest", t: "tie", c: "chord", n: "next" }; if (e.key in kinds) { e.preventDefault(); const kind = kinds[e.key]; const apply = () => { setSelection(i); updatePad({ steps: pad.steps.map((entry, j) => j === i ? { ...entry, kind } : entry) }); };
+            if (["Delete", "Backspace"].includes(e.key)) confirmDelete(ui.remove, c.step + " " + (i + 1), apply);
+            else apply(); } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); const next = (i + (e.key === "ArrowRight" ? 1 : -1) + pad.steps.length) % pad.steps.length; setSelection(next); gridRef.current?.querySelectorAll("button")[next]?.focus(); } }}>
           <span className="text-slate-400">{i + 1}</span><span>{s.kind === "next" ? "↑" : s.kind === "position" ? s.notePosition : s.kind === "rest" ? "·" : s.kind === "tie" ? "—" : "≡"}</span>
           <span className="w-full truncate text-center text-[18px] leading-6 text-cyan-200">{noteLabels}</span></button>
         {description ? <span id={`${previewId}-${i}`} className="sr-only">{description}</span> : null}
-        <input type="range" min={0} max={200} step={1} value={s.velocity} aria-label={`${c.velocity} ${i + 1}`} className="h-10 w-full accent-cyan-300" style={{ writingMode: "vertical-lr", direction: "rtl" }} onChange={e => updatePad({ steps: pad.steps.map((entry, j) => j === i ? { ...entry, velocity: Number(e.target.value) } : entry) })} />
+        <input type="range" min={0} max={200} step={1} value={s.velocity} aria-label={`${c.velocity} ${i + 1}`} className="h-10 w-[90%] accent-cyan-300" style={{ writingMode: "vertical-lr", direction: "rtl" }} onChange={e => updatePad({ steps: pad.steps.map((entry, j) => j === i ? { ...entry, velocity: Number(e.target.value) } : entry) })} />
       </div>; })}
     </div>
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">

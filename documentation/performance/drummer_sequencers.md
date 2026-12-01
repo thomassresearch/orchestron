@@ -12,7 +12,7 @@ See [Sequencer timing](sequencer_timing.md) for triplets, beat grouping and edit
 
 ## Open and close the editor
 
-Double-click a pattern in the arranger to open its editor. **Close editor** returns to the timeline and retains its draft. Closing the editor ends **Play edit** auditioning; the song's transport remains independent.
+Double-click a pattern in Arrange to open its editor. Closing the editor ends **Play edit** and keeps the draft. The arranger **Save** commits pending edits across tracks together. **Cancel** discards the pending batch.
 
 ![Drummer pattern editor during Play edit](../../screenshots/clip-arranger-edit-playback.png)
 
@@ -27,7 +27,7 @@ Compared to melodic sequencers, drummer sequencers:
 
 ## Adding / Removing Drummer Sequencers
 
-Choose **Add track → Drummer** in the arranger, then add a clip and a pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 drummer sequencers.
+Choose **Add track → Drummer** in the arranger, choose the drum instrument in the new lane’s channel menu, then open its first clip to edit the pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 drummer sequencers.
 
 ## Per-Drummer-Sequencer Controls
 
@@ -91,6 +91,14 @@ While dragging vertically on a hit, the UI also shows a live numeric `velocity: 
 - Keyboard:
   - `Enter` / `Space` toggles the hit
   - `Arrow Up` / `Arrow Down` adjusts velocity
+
+## Generate a groove
+
+In the pattern editor, open **Settings → Markov Generator**. The first graph chooses drum keys or a rest. **Hit spacing** sets the number of grid steps until the next event. Under **Participating rows**, uncheck any row you want to keep. To layer simultaneous hits, select the keys together and choose **Add hit combination**. The combination becomes a graph state. **Play** auditions the groove with the other rows in place. **Use pattern** replaces the visible hits of participating rows. See the [phrase lengths and probability controls](sequencer_tracks_and_steps.md#markov-generator).
+
+On an existing groove, **Keep pitches** learns which drum hits and combinations follow each other in the participating rows. Simultaneous hits count as one combination. **Keep durations** learns how often one hit spacing follows another, including the spacing across the end of the loop. Each switch initializes its own graph. Click an edge percentage to edit the learned probability.
+
+After **Use pattern**, choose the arranger **Save** to keep the generated groove together with other pending edits. **Save Performance** then writes the result to the library.
 
 ## Early and Late Notes
 

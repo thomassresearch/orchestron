@@ -193,10 +193,10 @@ class SessionSequencerRuntime:
                             changed_note_tracks.add(identity)
                         origin = audition.get("origin", 0) if audition and audition.get("sequence") else (
                             self.sources.track_origin(track) if self.sources.active else 0)
-                        self._position_prepared_track(track, max(0, self._absolute_subunit - origin))
-                        track.phase_offset_subunit += origin
+                        self.sources.locate(track, self._absolute_subunit, origin=origin)
                         if old is not None and (
-                            track.configured_active_pad == old.configured_active_pad
+                            track.clip_schedule is None
+                            and track.configured_active_pad == old.configured_active_pad
                             and track.pad_loop_sequence == old.pad_loop_sequence
                             and track.pad_loop_enabled == old.pad_loop_enabled
                             and old.active_pad in track.pads
@@ -386,16 +386,21 @@ class SessionSequencerRuntime:
             status = {"active": bool(state.get("sequence")), "queued": state.get("action")}
             preview = state.get("preview")
             if preview:
-                status.update(preview_gesture=preview["gesture"], preview_revision=preview["revision"], preview_active=preview.get("applied", False))
+                status.update(preview_gesture=preview["gesture"], preview_revision=preview["revision"], preview_active=preview.get("applied", False), preview_source_running=preview["running"])
+                if preview["manual"]:
+                    pad, queued, _ = self._manual_preview_position(preview, self._absolute_subunit)
+                    status.update(manual_active_pad=pad, manual_queued_pad=queued)
             workspace = state.get("workspace")
             if workspace:
                 base = preview["previous"] if preview else state
                 track = self._config.tracks.get(identity) or self._config.controller_tracks.get(identity)
                 active = workspace.get("applied", False)
                 audible = active and self._running and track.enabled and not (preview and preview.get("applied"))
-                status.update(workspace_gesture=workspace["gesture"], workspace_active=active,
+                status.update(workspace_gesture=workspace["gesture"], workspace_revision=workspace["revision"], workspace_active=active,
                     workspace_queued=bool(base.get("action")), workspace_sequence=list(base.get("sequence", ())) if active else [],
                     workspace_position=track.pad_loop_position if audible else None)
+                if base.get("action") == "start":
+                    status["workspace_pending_sequence"] = list(base["pending"])
             result[identity] = status
         return result
 
@@ -434,6 +439,11 @@ class SessionSequencerRuntime:
                 raise ValueError("Clip audition context was not prepared.")
             if any(token >= 0 and token not in track.pads for track in targets for token in request.sequence):
                 raise ValueError("Audition pad is not configured.")
+            if not request.clip_context and 8 in request.sequence:
+                for track in targets:
+                    authored = self._auditions.get(track.track_id, {}).get("authored", {})
+                    if authored.get("clip_schedule", track.clip_schedule) is None:
+                        raise ValueError("The temporary pattern slot requires its audition schedule.")
             if request.action.startswith("preview_"):
                 return self._preview(request, targets)
             if request.action.startswith("workspace_"):
@@ -508,6 +518,7 @@ class SessionSequencerRuntime:
                 base.pop("action")
             snapshot = base.get("workspace", snapshots[track.track_id]) if base else snapshots[track.track_id]
             snapshot["gesture"] = request.gesture_id
+            snapshot["revision"] = request.revision
             authored = state["authored"] if state else self._authored_track_fields(track)
             next_state = {**(base or {}), "authored": authored, "workspace": snapshot,
                           "action": "start", "pending": tuple(request.sequence), "boundary": boundary, "clip_context": request.clip_context}
@@ -551,6 +562,13 @@ class SessionSequencerRuntime:
             "active_pad": track.active_pad, "phase": track.phase_offset_subunit,
             "queued_pad": track.queued_pad, "queued_enabled": getattr(track, "queued_enabled", None),
         } for track in targets}
+        for track in targets:
+            snapshot = snapshots[track.track_id]
+            if snapshot["running"] and snapshot["manual"] and track.queued_pad is not None:
+                due = self._next_track_cycle_boundary_subunit(track, at)
+                if isinstance(track, SequencerTrackRuntime) and track.is_score and track.launch_quantization == "bar":
+                    due = min(due, _scores.next_bar(track, at))
+                snapshot["launch_at"] = due
         if request.action == "preview_start" and not was_running:
             self.start_audition_clock()
             at = self._absolute_subunit
@@ -573,6 +591,13 @@ class SessionSequencerRuntime:
         self._reset_render_event_cursor_locked(self._ensure_config())
         return self._status_locked()
 
+    @staticmethod
+    def _manual_preview_position(snapshot, at):
+        due = snapshot.get("launch_at")
+        if due is not None and at >= due:
+            return snapshot["queued_pad"], None, due
+        return snapshot["active_pad"], snapshot["queued_pad"], snapshot["phase"]
+
     def _end_preview(self, track, at):
         self._end_override(track, at, "preview")
 
@@ -585,6 +610,8 @@ class SessionSequencerRuntime:
                 self._auditions[track.track_id]["authored"] = state["authored"]
             return
         if isinstance(track, SequencerTrackRuntime):
+            if owner := state.get("sample_owner"):
+                self._cancel_sample_sources({owner})
             self._release_track_notes_locked(track.track_id, track.midi_channel)
         else:
             track.last_value = None
@@ -592,6 +619,7 @@ class SessionSequencerRuntime:
             setattr(track, key, value)
         previous = snapshot["previous"]
         origin = self.sources.track_origin(track) if self.sources.active else 0
+        queued = snapshot["queued_pad"]
         if previous:
             previous["authored"] = state["authored"]
             self._auditions[track.track_id] = previous
@@ -599,21 +627,21 @@ class SessionSequencerRuntime:
                 self._overlay_audition(track, previous["sequence"], previous.get("clip_context", False))
                 origin = previous["origin"]
         elif snapshot["manual"]:
-            track.configured_active_pad = snapshot["active_pad"]
-            origin = snapshot["phase"]
-        self._position_prepared_track(track, max(0, at - origin))
-        track.phase_offset_subunit += origin
+            track.configured_active_pad, queued, origin = self._manual_preview_position(snapshot, at)
+            if self.sources.active and snapshot["running"]:
+                self.sources.manual_pads[track.track_id] = track.configured_active_pad
+                self.sources.manual_origins[track.track_id] = origin
+        self.sources.locate(track, at, origin=origin)
         if not snapshot["running"]:
             track.enabled = False
-        track.queued_pad = snapshot["queued_pad"]
+        track.queued_pad = queued
         if isinstance(track, SequencerTrackRuntime):
             track.queued_enabled = snapshot["queued_enabled"]
         if previous and previous.get("action") and previous["boundary"] <= at:
             boundary = previous["boundary"]
             self._apply_audition_command(track, boundary)
             if previous.get("sequence") and track.track_id in self._auditions:
-                self._position_prepared_track(track, max(0, at - boundary))
-                track.phase_offset_subunit += boundary
+                self.sources.locate(track, at, origin=boundary)
         elif isinstance(track, ControllerSequencerTrackRuntime):
             _controllers.restart_step_controller(self, track)
 
@@ -623,6 +651,10 @@ class SessionSequencerRuntime:
             return False
         action = state.pop("action")
         if isinstance(track, SequencerTrackRuntime):
+            if owner := state.get("sample_owner"):
+                self._cancel_sample_sources({owner})
+            overlay = state.get("preview") or state.get("workspace") or {}
+            state["sample_owner"] = f"lane:{track.track_id}\x00audition:{overlay.get('gesture', at)}" if action == "start" else None
             self._release_track_notes_locked(track.track_id, track.midi_channel)
         else:
             track.last_value = None
@@ -634,8 +666,7 @@ class SessionSequencerRuntime:
             state["sequence"] = state["pending"]
             state["origin"] = at
             self._overlay_audition(track, state["sequence"], state.get("clip_context", False))
-            self._position_prepared_track(track, 0)
-            track.phase_offset_subunit += at
+            self.sources.locate(track, at, origin=at)
         else:
             for key, value in state["authored"].items():
                 setattr(track, key, value)
@@ -847,6 +878,8 @@ class SessionSequencerRuntime:
         kind: Literal["step", "pad_switches", "loop", "stopped"],
         payload: dict[str, Any],
     ) -> None:
+        if kind in {"loop", "stopped"} and self.sources.active:
+            payload["source_transport_revision"] = self.sources.revision
         if kind in {"loop", "stopped"} and not self.sources.active:
             notify = getattr(self._midi_service, "transport_discontinuity", None)
             if notify is not None:
@@ -1735,6 +1768,10 @@ class SessionSequencerRuntime:
             return self._status_locked()
 
         if self._running:
+            self._cancel_sample_sources({f"lane:{identity}" for identity in config.tracks})
+            cancel = getattr(self._midi_service, "cancel_arrangement_samples", None)
+            if cancel:
+                cancel()
             for track_id, track in config.tracks.items():
                 self._release_track_notes_locked(track_id, track.midi_channel)
             for notes in self._active_notes.values():
@@ -2022,6 +2059,11 @@ class SessionSequencerRuntime:
         )
         active_notes.clear()
 
+    def _cancel_sample_sources(self, sources):
+        cancel = getattr(self._midi_service, "cancel_sample_sources", None)
+        if cancel is not None and not self._audition_simulating:
+            cancel(sources, self._render_event_sample)
+
     def _release_reconfigured_track_notes_locked(
         self,
         previous_config: SequencerRuntimeConfig | None,
@@ -2031,6 +2073,11 @@ class SessionSequencerRuntime:
             return
 
         for track_id, previous_track in previous_config.tracks.items():
+            current = next_config.tracks.get(track_id)
+            if current is None or previous_track.midi_channel != current.midi_channel or (
+                previous_track.configured_enabled and not current.configured_enabled
+            ) or previous_track.pad_loop_enabled != current.pad_loop_enabled or previous_track.sync_to_track_id != current.sync_to_track_id:
+                self._cancel_sample_sources({f"lane:{track_id}"})
             active_notes = self._active_notes.get(track_id)
             if not active_notes and track_id not in self._ratchet_rolls and track_id not in self._strum_states:
                 continue
@@ -2142,9 +2189,7 @@ class SessionSequencerRuntime:
         if not changed or boundary is None:
             return None
         target = track.clip_schedule.locate(boundary)
-        if target.occurrence is None:
-            return None
-        return dict(clip_id=target.occurrence[0],logical_pass=target.logical_pass,leaf_index=target.occurrence[2],at_subunit=boundary+origin)
+        return target.pending_transpose(boundary + origin)
 
     def _status_locked(self) -> SessionSequencerStatus:
         config = self._config
@@ -2263,13 +2308,13 @@ class SessionSequencerRuntime:
             self._active_notes = {track_id: set() for track_id in self._config.tracks}
         return self._config
 
-    @staticmethod
-    def _source_context_for_track(track: SequencerTrackRuntime) -> MidiSourceContext | None:
+    def _source_context_for_track(self, track: SequencerTrackRuntime) -> MidiSourceContext | None:
         pad = track.pads.get(track.active_pad)
         scale_root = pad.scale_root if pad and pad.scale_root is not None else track.scale_root
         mode = pad.mode if pad and pad.mode is not None else track.mode
         return MidiSourceContext(
             source_id=track.track_id,
+            sample_owner=self._auditions.get(track.track_id, {}).get("sample_owner"),
             scale_root=scale_root,  # type: ignore[arg-type]
             mode=mode,  # type: ignore[arg-type]
         )
