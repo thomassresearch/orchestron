@@ -46,4 +46,3 @@ The implementation is in the repository. Verification results and any remaining 
 - [Performance controls](../../documentation/performance/performance_controllers.md) and [performance import/export](../../documentation/performance/performance_import_export.md).
 - [Arranger and transport behavior](../../documentation/performance/multitrack_arranger.md) and [live status](../../documentation/performance/live_status_and_safety_controls.md).
 - [Current clip contracts](../redesign-arranger/implementation-record.md) and [parallel-rendering contracts](../parallel-csound-rendering/contracts.md).
-

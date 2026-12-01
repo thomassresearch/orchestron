@@ -286,4 +286,3 @@ Keep technical implementation details in this package or BACKEND.md. Detailed wa
 Current integration points include [assignment types](../../frontend/src/types/index.ts), [snapshot normalization](../../frontend/src/store/appStoreModel.ts), [session models](../../backend/app/models/session.py), [compiler targets](../../backend/app/services/compiler_common.py), [asset collection](../../backend/app/services/gen_asset_references.py), and [CSD export](../../backend/app/services/performance_export_service.py).
 
 Csound documents table loading and mono/stereo sample playback in [GEN01](https://csound.com/docs/manual/GEN01.html) and [loscil3](https://csound.com/docs/manual/loscil3.html). [FFmpeg](https://ffmpeg.org/ffmpeg.html) supplies the proposed decode/conversion path. These capabilities establish a technical foundation; the application-specific voice and export contracts above still require the implementation gates.
-

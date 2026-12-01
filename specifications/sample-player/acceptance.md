@@ -148,4 +148,3 @@ All required cases above must pass or have an explicit unresolved status that pr
 Run the implementation plan's frontend/backend/CLI checks and instrument build gates, including npm frontend build and docker frontend-build. Qualify actual runtime-image audio separately. If Docker is unavailable, mark those checks unperformed.
 
 Review the final native archive and both CSD archives as standalone artifacts. Confirm that source ownership, finite export tails, and garbage collection remain correct after ordinary note-off; those interactions are the principal first-version integration risks.
-

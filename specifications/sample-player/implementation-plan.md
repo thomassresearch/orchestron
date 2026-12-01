@@ -200,4 +200,3 @@ Create a final implementation record containing:
 - Any unresolved limitations, explicitly distinguishing unperformed checks from passing checks.
 
 The feature remains unavailable for general authoring until native and both CSD exports, asset recovery/GC, and one-shot cancellation meet their gates. A working oscillator prototype or an upload UI alone does not satisfy this plan.
-
