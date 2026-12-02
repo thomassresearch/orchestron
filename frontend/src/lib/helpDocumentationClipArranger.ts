@@ -58,7 +58,7 @@ Drag on the arranger background to select clips across tracks. You can start in 
 
 Shift-click another clip header on the same track, then right-click a selected header and choose **Merge clips**. Gaps become rests. For one clip, choose **Split clip…**, drag the scissors or press Left/Right, then choose **Cut** or **Cancel**. Each confirmed edit supports Undo.
 
-Right-click two or more selected windows and choose **Group clips**. Drag the **Clip Group** label to move the group in time. Option/Alt-drag copies it. Drag an individual clip name to move just that member. Use the pencil to rename the group. Right-click its label for **Ungroup clips** or **Copy clips**. Whole-clip pastes preserve complete groups, including between versions.
+Right-click two or more selected windows and choose **Group clips**. Drag the **Clip Group** label to move the group in time. Option/Alt-drag copies it. Drag an individual clip name to move just that member. Use the pencil to rename the group. Right-click its label for **Ungroup clips** or **Copy clips**. Whole-clip pastes preserve complete groups, including between versions. A clip can belong to several named groups. Hover or focus a label to highlight its members. Each outline follows its shared clips. Collapsed automation uses its instrument row. Ruler copies also preserve each group fully inside the selected tracks and time span.
 
 ## Copy and paste sections
 
@@ -155,7 +155,7 @@ Ziehe auf dem Hintergrund des Arrangers ein Auswahlrechteck über mehrere Spuren
 
 Klicke mit Umschalt auf einen weiteren Clip-Kopf derselben Spur. Wähle per Rechtsklick **Clips zusammenführen**. Lücken werden zu Pausen. Wähle für einen einzelnen Clip **Clip teilen…**, ziehe die Schere oder verwende die Pfeiltasten und wähle **Teilen** oder **Abbrechen**. Jeder bestätigte Schritt lässt sich rückgängig machen.
 
-Klicke mit der rechten Maustaste auf zwei oder mehr ausgewählte Clips und wähle **Clips gruppieren**. Ziehe die Beschriftung **Clip Group**, um die Gruppe zeitlich zu verschieben. Ziehe sie mit gedrückter Wahl-/Alt-Taste, um die Gruppe zu kopieren. Am eigenen Namen lässt sich ein Clip einzeln verschieben. Der Stift benennt die Gruppe um. Ihr Kontextmenü bietet **Clipgruppe auflösen** und **Clips kopieren**. Vollständig kopierte Gruppen bleiben auch beim Einfügen in andere Versionen erhalten.
+Klicke mit der rechten Maustaste auf zwei oder mehr ausgewählte Clips und wähle **Clips gruppieren**. Ziehe die Beschriftung **Clip Group**, um die Gruppe zeitlich zu verschieben. Ziehe sie mit gedrückter Wahl-/Alt-Taste, um die Gruppe zu kopieren. Am eigenen Namen lässt sich ein Clip einzeln verschieben. Der Stift benennt die Gruppe um. Ihr Kontextmenü bietet **Clipgruppe auflösen** und **Clips kopieren**. Vollständig kopierte Gruppen bleiben auch beim Einfügen in andere Versionen erhalten. Ein Clip kann mehreren benannten Gruppen angehören. Zeige auf eine Beschriftung oder fokussiere sie per Tastatur, um die Mitglieder hervorzuheben. Jeder Rahmen folgt den gemeinsam genutzten Clips. Eingeklappte Automationsspuren erscheinen in der Instrumentenzeile. Beim Kopieren eines Zeitbereichs bleiben alle Gruppen erhalten, deren Clips vollständig in den gewählten Spuren und im Zeitbereich liegen.
 
 ## Abschnitte kopieren und einfügen
 
@@ -252,7 +252,7 @@ Tracez un rectangle sur le fond de l’arrangeur pour sélectionner des clips su
 
 Avec Maj, cliquez sur un autre en-tête de la même piste. Faites un clic droit sur la sélection et choisissez **Fusionner les clips**. Les intervalles deviennent des silences. Pour un clip, choisissez **Scinder le clip…**, déplacez les ciseaux à la souris ou avec les flèches, puis choisissez **Couper** ou **Annuler**. Chaque modification confirmée peut être annulée.
 
-Sélectionnez au moins deux clips, puis choisissez **Grouper les clips** dans leur menu contextuel. Faites glisser le libellé **Clip Group** pour déplacer le groupe dans le temps. Maintenez Option/Alt pour le copier. Faites glisser le nom d’un clip pour déplacer ce seul membre. Le crayon permet de renommer le groupe. Le menu du libellé propose **Dissocier les clips** et **Copier les clips**. Le collage conserve les groupes entièrement copiés, y compris entre versions.
+Sélectionnez au moins deux clips, puis choisissez **Grouper les clips** dans leur menu contextuel. Faites glisser le libellé **Clip Group** pour déplacer le groupe dans le temps. Maintenez Option/Alt pour le copier. Faites glisser le nom d’un clip pour déplacer ce seul membre. Le crayon permet de renommer le groupe. Le menu du libellé propose **Dissocier les clips** et **Copier les clips**. Le collage conserve les groupes entièrement copiés, y compris entre versions. Un clip peut appartenir à plusieurs groupes nommés. Survolez un libellé ou donnez-lui le focus au clavier pour repérer ses membres. Chaque cadre suit les clips partagés. Les pistes d’automation repliées apparaissent sur la ligne de leur instrument. Une copie depuis la règle conserve tout groupe entièrement inclus dans les pistes et la durée sélectionnées.
 
 ## Copier et coller des sections
 
@@ -349,7 +349,7 @@ Arrastra sobre el fondo del arreglador para seleccionar clips en varias pistas. 
 
 Con Mayús, haz clic en otra cabecera de la misma pista. Haz clic derecho en la selección y elige **Fusionar clips**. Los huecos se convierten en silencios. Para un clip, elige **Dividir clip…**, mueve las tijeras con el ratón o las flechas y elige **Cortar** o **Cancelar**. Puedes deshacer cada edición confirmada.
 
-Selecciona al menos dos clips y elige **Agrupar clips** en su menú contextual. Arrastra la etiqueta **Clip Group** para mover el grupo en el tiempo. Mantén Opción/Alt al arrastrar para copiarlo. Arrastra el nombre de un clip para mover solo ese miembro. Usa el lápiz para cambiar el nombre del grupo. El menú de la etiqueta ofrece **Desagrupar clips** y **Copiar clips**. Al pegar se conservan los grupos copiados completos, incluso entre versiones.
+Selecciona al menos dos clips y elige **Agrupar clips** en su menú contextual. Arrastra la etiqueta **Clip Group** para mover el grupo en el tiempo. Mantén Opción/Alt al arrastrar para copiarlo. Arrastra el nombre de un clip para mover solo ese miembro. Usa el lápiz para cambiar el nombre del grupo. El menú de la etiqueta ofrece **Desagrupar clips** y **Copiar clips**. Al pegar se conservan los grupos copiados completos, incluso entre versiones. Un clip puede pertenecer a varios grupos con nombre. Sitúa el puntero sobre una etiqueta o dale el foco con el teclado para resaltar sus miembros. Cada contorno sigue los clips compartidos. Las pistas de automatización plegadas se representan en la fila de su instrumento. Al copiar desde la regla se conserva cada grupo incluido por completo en las pistas y el intervalo seleccionados.
 
 ## Copiar y pegar secciones
 

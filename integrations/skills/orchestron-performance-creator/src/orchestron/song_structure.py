@@ -7,7 +7,7 @@ linked; only changed occurrence paths are copied for a local save.
 from copy import deepcopy
 from fractions import Fraction
 
-from .clip_arrangement import track_clip_groups
+from .clip_arrangement import track_clip_groups, window_parts
 from .song_model import (
     RANK,
     beat_ticks,
@@ -825,12 +825,29 @@ def command(config, op, spec):
         integer(length, 1)
         if spec["mode"] not in ("insert", "overwrite"):
             fail("Section paste mode is insert or overwrite.")
-        copied = {}
+        arrangement = model(config)
+        copied, copied_ids, joins = {}, {}, {}
         for lane_id in spec["lanes"]:
             lane = lane_for(config, lane_id)
             if lane["cycleTicks"] is not None:
                 fail("Convert repeating cycles before copying song time.")
-            copied[lane_id] = [s for c in lane["clips"] if (s := slice_clip(c, start, start + length))]
+            copies = []
+            for clip in lane["clips"]:
+                piece = slice_clip(clip, start, start + length)
+                if piece is None:
+                    continue
+                if piece["length"] == clip["length"]:
+                    copied_ids[clip["id"]] = piece["id"]
+                for key in ("windowGroupId", "continuityId"):
+                    if key in piece:
+                        original = (key, piece[key])
+                        if original not in joins:
+                            joins[original] = uid()
+                        piece[key] = joins[original]
+                copies.append(piece)
+            copied[lane_id] = copies
+        incomplete = {window for window, part in window_parts(arrangement) if part not in copied_ids}
+        groups = [g for g in arrangement.get("clipGroups", []) if incomplete.isdisjoint(g["memberIds"])]
         if spec["mode"] == "insert":
             edit_time(config, spec["lanes"], at, length, "insert")
         finish_groups = track_clip_groups(config)
@@ -852,6 +869,11 @@ def command(config, op, spec):
             lane["clips"].extend({**c, "start": c["start"] - start + at} for c in copies)
             lane["clips"].sort(key=lambda c: c["start"])
         finish_groups(origins)
+        if groups:
+            from .song_clip_groups import put
+            for group in groups:
+                put(config, {"id": uid(), "label": group["label"],
+                             "memberIds": [copied_ids[i] for i in group["memberIds"]]}, create=True)
         model(config)["end"] = max(model(config)["end"], at + length)
         return {
             "summary": f"Pasted section with {spec['mode']} semantics.",

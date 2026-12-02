@@ -69,13 +69,17 @@ To select whole clips across tracks, drag in any direction from the arranger bac
 
 ### Named clip groups
 
-Drag a selection rectangle across two or more clips. Right-click a selected clip and choose **Group clips**. A pale gold dotted outline marks the group across lanes and instrument rows. Each group starts with the label **Clip Group**. Click the pencil at the frame’s top left, type a name and press **Enter**. **Escape** cancels the rename. Several groups may have the same name.
+Select two or more whole clips across tracks, right-click a selected clip and choose **Group clips**. A clip can belong to several groups. Click the pencil beside **Clip Group**, enter a name and press **Enter**. **Escape** cancels the rename. Groups can share a name.
 
-Drag the group label along the timeline to move all members together. Hold **Option** on Mac or **Alt** on Windows/Linux before dragging the label to copy the group. The copy has its own label and placements, and shares the original patterns on each lane. With the label focused, Left/Right moves the group by a quarter master beat. Each member stays on its lane, including hidden automation. A collision on any lane blocks the entire drop. Gaps inside the frame can contain other clips.
+Each outline spans its members from the earliest start to the latest end and across their rows. Overlapping groups have contrasting outlines, separate strokes along shared edges and stacked labels where needed. Hover over a label or focus it with the keyboard to highlight its member clips. Gaps and other clips can lie inside the box. Collapsed automation appears at its instrument header.
 
-Drag a member clip’s own name to adjust that clip in time. Its group frame follows. A split keeps both pieces in the group. Removing a member leaves the other members grouped while at least two remain. To merge across a group boundary, first right-click the group label and choose **Ungroup clips**. Ungroup keeps all clips in place. Group edits use the arranger’s **Save**, **Cancel**, **Undo** and **Redo**.
+Drag a group label to move its members along their lanes. With the label focused, Left/Right moves them by a quarter master beat. A shared clip moves once and every group containing it follows its new position. Other clips stay in place. A collision on any member lane, including hidden automation, blocks the whole move.
 
-![Two named groups spanning melodic, drum and controller lanes](../../screenshots/arranger-named-clip-groups.png)
+Hold **Option/Alt** while dragging the label to copy the group's placements. Every group whose members were all copied gets a new label and outline. If two copied groups share a clip, they share its new placement too. Copies on their original lanes share the original patterns.
+
+Drag a clip’s own name to move it individually. Splitting it gives both pieces all its memberships. Merging requires the selected clips to belong to exactly the same groups. Right-click a label and choose **Ungroup clips** to remove that group. Deleting a clip removes it from every group. A group dissolves when fewer than two members remain. Group edits support **Save**, **Cancel**, **Undo** and **Redo**.
+
+![Overlapping clip groups with stacked labels, separate outlines and the two Pulse members highlighted](../../screenshots/arranger-named-clip-groups.png)
 
 ### Merge and split clips
 
@@ -143,7 +147,7 @@ Open the performance or version you want to edit. In **Project → History**, ch
 
 ![Verse Variant 1 selected in Acoustic chorus, with two clips copied for Live mix](../../screenshots/checkpoint-clip-browser.png)
 
-Close the Project menu and click the ruler at the destination beat. Right-click the vertical playhead or click its triangular handle to open the paste commands. The clips keep their spacing, crops, loops and transposition. You can paste the same clipboard contents again at another beat. **Copy clips** preserves each complete group in the selection, including when copying from a saved version. Partially selected groups paste as individual clips. Right-click a group label and choose **Copy clips** to capture all its members.
+Close the Project menu and click the ruler at the destination beat. Right-click the vertical playhead or click its triangular handle to open the paste commands. The clips keep their spacing, crops, loops and transposition. You can paste the same clipboard contents again at another beat. **Copy clips** preserves each complete group in the selection, including when copying from a saved version. A partially selected group contributes its selected clips. **Copy section** on the ruler also preserves every group whose complete windows fit inside the chosen time range and tracks. Right-click a group label and choose **Copy clips** to capture all its members.
 
 - **Paste clips** places the selected windows into free space. A collision leaves your draft available to edit.
 - **Paste and insert** opens time for the whole copied span on the destination tracks.

@@ -47,9 +47,9 @@ def capabilities(args, ctx):
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
                 "version": "0.5.0",
-                "performanceVersions": list(range(1, 33)),
-                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8],
-                "namedClipGroups": {"read": True, "author": True},
+                "performanceVersions": list(range(1, 34)),
+                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+                "namedClipGroups": {"read": True, "author": True, "overlap": True},
                 "historyVersion": 2,
                 "quarterTicks": QUARTER,
                 "commands": [

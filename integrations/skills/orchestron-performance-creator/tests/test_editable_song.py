@@ -129,6 +129,8 @@ def test_group_move_copy_preserves_gaps_automation_and_shared_music():
     def group(action, **values):
         return dispatch(config, {}, {"op": "clip-groups." + action, "value": values})
 
+    group("create", id="layer", label="Layer", memberIds=["section-1", "rise"])
+    assert model(config)["version"] == 9
     group("move", id="chorus", at="512b")
     group("copy", id="chorus", at="640b", newId="other", label="Encore")
     validate(config)
@@ -137,7 +139,20 @@ def test_group_move_copy_preserves_gaps_automation_and_shared_music():
     assert [positions[i] for i in ("section-1", "drums-1", "rise", "unrelated")] == [512, 512, 514, 140]
     copied = model(config)["clipGroups"][-1]
     assert [positions[i] for i in copied["memberIds"]] == [640, 640, 642]
+    copied_layer = next(g for g in model(config)["clipGroups"] if g["label"] == "Layer" and g["id"] != "layer")
+    assert copied_layer["memberIds"] == [copied["memberIds"][0], copied["memberIds"][2]]
     assert sum(len(l["definitions"]) for l in lanes) == 6
+    section = {"lanes": [lane["id"] for lane in lanes], "from": "640b", "length": "128b",
+               "at": "800b", "mode": "insert"}
+    count = len(model(config)["clipGroups"])
+    dispatch(config, {}, {"op": "sections.paste", "value": section})
+    validate(config)
+    section_groups = model(config)["clipGroups"][count:]
+    assert {g["label"] for g in section_groups} == {"Layer", "Encore"}
+    assert set(section_groups[0]["memberIds"]) < set(section_groups[1]["memberIds"])
+    count += len(section_groups)
+    dispatch(config, {}, {"op": "sections.paste", "value": {**section, "length": "1b", "at": "960b"}})
+    assert len(model(config)["clipGroups"]) == count
     group("rename", id="other", label="Final chorus")
     group("ungroup", id="other")
     validate(config)

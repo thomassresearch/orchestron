@@ -1158,13 +1158,14 @@ and [sequencer tests](backend/tests/test_api_sequencer.py), alongside the
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–32 and recovery readers
-accept v1–14. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–33 and recovery readers
+accept v1–15. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Overlapping clip groups or their reversible history | 33 | 15 |
 | Named clip groups or their reversible history | 32 | 14 |
 | Instrument lane bindings or reversible child device history | 31 | 13 |
 | Clip model v6, per-occurrence playback modes | 30 | 12 |
@@ -1177,7 +1178,7 @@ identify the format in which a feature first appeared.
 | Clip model v1 | 23 | 5 |
 | No feature above | 22 | 4 |
 
-Clip model v8 adds optional `clipGroups` records with a stable `id`, editable `label`, and `memberIds` identifying whole clip windows. A joined window uses its leading part ID. Labels can repeat. A group has at least two windows and each window can belong to one group. Group metadata is excluded from musical schedules.
+Clip model v8 adds optional `clipGroups` records with a stable `id`, editable `label`, and `memberIds` identifying whole clip windows. A joined window uses its leading part ID. Labels can repeat. Each group requires at least two distinct windows. In v8 each window can belong to one group. Clip model v9 allows the same window ID in multiple groups. A reversible transition to or from v9 retains the overlapping-group format even when the current groups are disjoint. Group metadata is excluded from musical schedules.
 
 See the [frontend serializer and readers](frontend/src/store/appStoreModel.ts)
 and [Performance Creator normalization](integrations/skills/orchestron-performance-creator/src/orchestron/cli/orchestron_cli.py).

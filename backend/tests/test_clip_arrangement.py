@@ -475,6 +475,11 @@ def test_named_group_counts_a_joined_window_once():
     model = {"version": 8, "lanes": [{"clips": clips}],
              "clipGroups": [{"id": "first", "label": "Clip Group", "memberIds": members}]}
     validate_clip_groups(model, lambda _: None)
+    model["clipGroups"].append({**model["clipGroups"][0], "id": "second"})
+    with pytest.raises(ValueError, match="distinct"):
+        validate_clip_groups(model, lambda _: None)
+    model["version"] = 9
+    validate_clip_groups(model, lambda _: None)
     members[1] = "1"
     with pytest.raises(ValueError, match="distinct"):
         validate_clip_groups(model, lambda _: None)

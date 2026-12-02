@@ -33,6 +33,15 @@ async page => {
   const frames = region.locator("[data-clip-group]");
   const handle = frames.first().getByRole("button", { name: "Move clip group · Clip Group", exact: true });
   await handle.waitFor();
+  // Create a second group through the same menu while every selected placement already has a membership.
+  const groupedFirst = await clip(0, 0).boundingBox(), groupedLast = await clip(2, 1).boundingBox();
+  await drag(groupedLast.x + groupedLast.width + 4, groupedLast.y + 12,
+    groupedFirst.x - groupedLast.x - groupedLast.width - 2, groupedFirst.y - groupedLast.y);
+  await clip(0, 0).locator("[data-clip-header]").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Group clips", exact: true }).click();
+  check(await frames.count() === 2, "Already-grouped windows must be available for a second group");
+  await changes.getByRole("button", { name: "Undo", exact: true }).click();
+  check(await frames.count() === 1, "Undo should remove only the second group");
   const original = await clip(0, 0).boundingBox(), peer = await clip(1, 0).boundingBox();
   async function dragButton(button, delta, dy = 0) {
     const b = await button.boundingBox();
@@ -58,8 +67,6 @@ async page => {
   await changes.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Reload saved performance" }).click();
   await frames.last().getByRole("button", { name: "Move clip group · Verse Variant 1" }).waitFor();
-  await page.setViewportSize({ width: 1900, height: 900 });
-  await region.screenshot({ path: "screenshots/arranger-named-clip-groups.png" });
   const saved = await page.evaluate(() => window.__clipTest.store.getState().sequencer.clipArrangement.clipGroups);
   check(saved.length === 2 && saved.every(g => g.memberIds.length === 6), "Membership must survive reload");
   await handle.focus(); await handle.press("Shift+F10");
@@ -69,18 +76,59 @@ async page => {
   check(await frames.count() === 2, "Undo did not restore the group");
   await page.getByRole("button", { name: "Reload saved performance" }).click();
   await handle.waitFor();
+  await page.setViewportSize({ width: 1900, height: 900 });
   await page.evaluate(() => {
     const { store } = window.__clipTest;
     const model = structuredClone(store.getState().sequencer.clipArrangement);
+    for (const lane of model.lanes) lane.clips = lane.clips.filter(c => c.id.startsWith("window-"));
     const [bass, drums, filter] = model.lanes;
     drums.clips[0].start = bass.clips[0].start;
+    model.version = 9;
     model.clipGroups = [
-      { id: "first-sparse-group", label: "Clip Group", memberIds: [bass.clips[0].id, filter.clips[0].id] },
-      { id: "second-sparse-group", label: "Clip Group", memberIds: [bass.clips[1].id, drums.clips[0].id] }
+      { id: "section", label: "Full arrangement", memberIds: [bass.clips[0].id, bass.clips[1].id, drums.clips[0].id, filter.clips[1].id] },
+      { id: "layer", label: "Pulse", memberIds: [drums.clips[0].id, bass.clips[1].id] },
+      { id: "alternate", label: "Alternate take", memberIds: [bass.clips[0].id, filter.clips[1].id] }
     ];
     store.setState(s => ({ sequencer: { ...s.sequencer, clipArrangement: model } }));
   });
-  const tags = region.locator(".arranger-group-tag");
-  const a = await tags.first().boundingBox(), b = await tags.last().boundingBox();
-  check(a.y + a.height <= b.y || b.y + b.height <= a.y, "Overlapping groups need independently accessible labels");
+  const frame = id => region.locator(`[data-clip-group="${id}"]`);
+  const section = frame("section"), alternate = frame("alternate"), layer = frame("layer");
+  const tags = await region.locator(".arranger-group-tag").all();
+  for (let i = 0; i < tags.length; i++) for (const other of tags.slice(i + 1)) {
+    const a = await tags[i].boundingBox(), b = await other.boundingBox();
+    check(a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x,
+      "Each label needs its own hit area");
+  }
+  const outline = element => {
+    const style = getComputedStyle(element, "::before");
+    return [style.color, style.inset];
+  };
+  const a = await section.boundingBox(), b = await alternate.boundingBox();
+  check(a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height, "Identical bounds must be exact");
+  const [firstInk, secondInk] = await Promise.all([section.evaluate(outline), alternate.evaluate(outline)]);
+  check(firstInk[0] !== secondInk[0] && firstInk[1] !== secondInk[1], "Coincident strokes must remain distinguishable");
+  const layerHandle = layer.getByRole("button", { name: "Move clip group · Pulse" });
+  await layerHandle.hover();
+  check(await region.locator("[data-group-highlight]").count() === 2, "Only the two layer members should highlight");
+  await page.mouse.move(0, 0);
+  await layerHandle.focus();
+  await page.waitForFunction(() => document.querySelectorAll("[data-group-highlight]").length === 2);
+  await region.screenshot({ path: "screenshots/arranger-named-clip-groups.png" });
+  const stationary = await clip(0, 0).boundingBox();
+  const sharedBefore = await clip(0, 1).boundingBox();
+  await layerHandle.press("ArrowRight");
+  check((await clip(0, 0).boundingBox()).x === stationary.x, "Other members must stay in place");
+  check(Math.abs((await clip(0, 1).boundingBox()).x - sharedBefore.x - beat / 4) < 1, "Shared clip should move once");
+  await page.keyboard.down("Alt");
+  await dragButton(section.getByRole("button", { name: "Move clip group · Full arrangement" }), 12);
+  await page.keyboard.up("Alt");
+  check(await frames.count() === 6, "Copying the containing group should copy all three complete groups");
+  const zoom = region.getByRole("slider", { name: "Zoom" });
+  for (const key of ["ArrowLeft", "ArrowRight"]) {
+    await zoom.press(key);
+    const box = await alternate.boundingBox(), left = await clip(0, 0).boundingBox(), end = await clip(2, 1).boundingBox();
+    check(Math.abs(box.x - left.x) <= 1 && Math.abs(box.x + box.width - end.x - end.width) <= 1,
+      "Zoom must keep the frame edges aligned to the member clips");
+    check(await layerHandle.isVisible(), "Overlapping labels must remain visible at each zoom");
+  }
 }

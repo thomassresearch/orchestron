@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from .clip_arrangement import window_parts, _version_without_groups
+from .clip_arrangement import window_parts, update_group_version
 from .song_authoring import fresh_clip
 from .song_model import fail, fields, find, identity, model, ticks, uid, upgrade
 
@@ -21,7 +21,8 @@ def put(config, value, create=False):
         fail("Clip group ID already exists.", group["id"], "conflict")
     else:
         groups[groups.index(previous)] = group
-    upgrade(config, 8)
+    update_group_version(config["sequencer"])
+    upgrade(config, arrangement["version"])
     return group
 
 
@@ -42,9 +43,7 @@ def command(config, action, value):
         return deepcopy(group)
     if action == "ungroup":
         groups.remove(group)
-        if not groups:
-            del arrangement["clipGroups"]
-            arrangement["version"] = _version_without_groups(config["sequencer"])
+        update_group_version(config["sequencer"])
         return {"ungroupedId": group["id"]}
     windows = set(group["memberIds"])
     owners = {part: window for window, part in window_parts(arrangement)}
@@ -64,15 +63,14 @@ def command(config, action, value):
         clip["start"] += delta
         arrangement["end"] = max(arrangement["end"], clip["start"] + clip["length"])
     if action == "copy":
-        return put(
-            config,
-            {
-                "id": value["newId"],
-                "label": value.get("label", group["label"]),
-                "memberIds": [ids[i] for i in group["memberIds"]],
-            },
-            create=True,
-        )
+        complete = [g for g in groups if windows.issuperset(g["memberIds"])]
+        for other in complete:
+            if other is group:
+                continue
+            put(config, {"id": uid(), "label": other["label"],
+                         "memberIds": [ids[i] for i in other["memberIds"]]}, create=True)
+        return put(config, {"id": value["newId"], "label": value.get("label", group["label"]),
+                            "memberIds": [ids[i] for i in group["memberIds"]]}, create=True)
     if {part: window for window, part in window_parts(arrangement)} != owners:
         fail("Moving this group would join or split a window.", "at", "conflict")
     return deepcopy(group)

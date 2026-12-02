@@ -10528,7 +10528,7 @@ def test_clip_performance_round_trip_and_atomic_invalid_reference_rejection(tmp_
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-@pytest.mark.parametrize("grouped", [False, True])
+@pytest.mark.parametrize("grouped", [0, 1, 2])
 def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source, grouped):
     payload = _performance_csd_export_payload()
     payload["eventSource"] = event_source
@@ -10539,6 +10539,9 @@ def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source,
     if grouped:
         authored["version"] = 32
         model.update(version=8, clipGroups=[{"id": "group", "label": "Clip Group", "memberIds": ["clip-window", "rest-window"]}])
+    if grouped == 2:
+        authored["version"], model["version"] = 33, 9
+        model["clipGroups"].append({**model["clipGroups"][0], "id": "second-group"})
     payload["performanceExport"]["performance"]["config"].update(authored)
     runtime = _score_fixture()["runtime"]
     runtime.update(pad_loop_enabled=True, pad_loop_sequence=[], queued_pad=None)
@@ -12447,12 +12450,13 @@ def test_parallel_note_schedules_match_live_attacks_and_releases_in_export(tmp_p
             assert exported == live
 
 
-def test_named_clip_groups_round_trip_and_validate_membership(tmp_path):
+@pytest.mark.parametrize("overlap", [False, True])
+def test_named_clip_groups_round_trip_and_validate_membership(tmp_path, overlap):
     from copy import deepcopy
     config = _clip_score_config()
-    config["version"] = 32
+    config["version"] = 33 if overlap else 32
     model = config["sequencer"]["clipArrangement"]
-    model["version"] = 8
+    model["version"] = 9 if overlap else 8
     lane = model["lanes"][0]
     first = lane["clips"][0]
     for i in range(1, 4):
@@ -12460,7 +12464,7 @@ def test_named_clip_groups_round_trip_and_validate_membership(tmp_path):
                               "children": [{**first["children"][0], "id": f"use-{i}"}]})
     model["clipGroups"] = [
         {"id": "a", "label": "Clip Group", "memberIds": [first["id"], "clip-1"]},
-        {"id": "b", "label": "Clip Group", "memberIds": ["clip-2", "clip-3"]},
+        {"id": "b", "label": "Clip Group", "memberIds": ["clip-1" if overlap else "clip-2", "clip-3"]},
     ]
     with _client(tmp_path) as client:
         created = client.post("/api/performances", json={"name": "Grouped", "config": config})
@@ -12472,7 +12476,7 @@ def test_named_clip_groups_round_trip_and_validate_membership(tmp_path):
         assert take.status_code == 201, take.text
         browsed = client.get(f"{endpoint}/versions/{take.json()['id']}/clips")
         assert browsed.json()["sequencer"]["clipArrangement"] == model
-        state = {"version": 14, "sequencer": config["sequencer"]}
+        state = {"version": 15 if overlap else 14, "sequencer": config["sequencer"]}
         assert client.put("/api/app-state", json={"state": state}).status_code == 200
         assert client.get("/api/app-state").json()["state"] == state
         payload = {"format": "orchestron.performance", "version": 1, "patch_definitions": [],
@@ -12482,7 +12486,27 @@ def test_named_clip_groups_round_trip_and_validate_membership(tmp_path):
         imported = client.post("/api/bundles/import/expand", content=bundle.content,
                                headers={"X-File-Name": "groups.orch.json", "Content-Type": "application/json"})
         assert imported.json()["performance"]["config"] == config
-        for members in ([first["id"]], [first["id"], "missing"], [first["id"], "clip-2"]):
+        if overlap:
+            old = deepcopy(config)
+            old["version"] = 32
+            assert client.put(endpoint, json={"config": old}).status_code == 422
+            old["sequencer"]["clipArrangement"]["version"] = 8
+            assert client.put(endpoint, json={"config": old}).status_code == 422
+        if not overlap:
+            shared = deepcopy(model)
+            shared["version"] = 9
+            shared["clipGroups"][1]["memberIds"][0] = first["id"]
+            for history in (
+                {"version": 1, "cursor": 0, "entries": [{"label": "Group", "before": model, "after": shared}]},
+                {"version": 2, "cursor": 0, "basis": model, "entries": [{"label": "Group", "changes": [
+                    {"kind": "replace", "path": ["version"], "before": 8, "after": 9},
+                    {"kind": "replace", "path": ["clipGroups"], "before": model["clipGroups"], "after": shared["clipGroups"]},
+                ]}]},
+            ):
+                recoverable = {**config["sequencer"], "clipHistory": history}
+                assert client.put("/api/app-state", json={"state": {"version": 14, "sequencer": recoverable}}).status_code == 422
+                assert client.put("/api/app-state", json={"state": {"version": 15, "sequencer": recoverable}}).status_code == 200
+        for members in ([first["id"]], [first["id"], "missing"], [first["id"], first["id"] if overlap else "clip-2"]):
             bad = deepcopy(config)
             bad["sequencer"]["clipArrangement"]["clipGroups"][0]["memberIds"] = members
             assert client.put(endpoint, json={"config": bad}).status_code == 422

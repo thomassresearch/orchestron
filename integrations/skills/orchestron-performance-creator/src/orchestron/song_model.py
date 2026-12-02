@@ -6,7 +6,7 @@ import json
 import math
 from uuid import uuid4
 
-from .clip_arrangement import KEYS, has_clip_group_history, has_lane_history, instrument_lane_channel, track_clip_groups, validate_clip_groups
+from .clip_arrangement import KEYS, PERFORMANCE_FORMATS, clip_group_history_version, has_lane_history, instrument_lane_channel, track_clip_groups, validate_clip_groups
 from .clip_transposition import validate_transpositions
 
 QUARTER = 20160
@@ -383,7 +383,7 @@ def validate_source(track, source):
     timing = track.get("timing", {})
     integer(timing.get("tempoBPM", 120), 30, 300, path + ".timing.tempoBPM")
     for key, default, choices in [
-        ("meterNumerator", 4, (2, 3, 4, 5, 6, 7, 8)),
+        ("meterNumerator", 4, (2, 3, 4, 5, 6, 7, 8, 9)),
         ("meterDenominator", 4, (4, 8)),
         ("stepsPerBeat", 4, (1, 2, 3, 4, 6, 8)),
     ]:
@@ -432,16 +432,10 @@ def validate_source(track, source):
 
 def validate(config):
     m = model(config)
-    if (
-        config.get("version") not in (23, 24, 25, 26, 27, 28, 29, 30, 31, 32)
-        or type(m.get("version")) is not int
-        or m["version"] not in (1, 2, 3, 4, 5, 6, 7, 8)
-        or (m["version"] == 8 or has_clip_group_history(config)) and config["version"] < 32
-        or m["version"] == 7 and config["version"] < 31
-        or m["version"] == 6 and config["version"] < 30
-        or m["version"] == 5 and config["version"] not in (28, 29, 30, 31, 32)
-        or config["version"] < m["version"] + 22
-    ):
+    version = m.get("version")
+    if (type(version) is not int or version not in PERFORMANCE_FORMATS
+            or config.get("version") not in range(23, 34)
+            or config["version"] < PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]):
         fail("Unsupported or incompatible performance/clip version.", "version")
     if config["version"] < 31 and has_lane_history(config):
         fail("Instrument lane history requires performance v31.", "version")
@@ -568,7 +562,7 @@ def validate(config):
 def upgrade(config, version=1):
     m = model(config)
     m["version"] = max(m["version"], version)
-    config["version"] = max(config.get("version", 22), 32 if m["version"] == 8 else 31 if m["version"] == 7 else 30 if m["version"] == 6 else 28 if m["version"] == 5 else 22 + m["version"])
+    config["version"] = max(config.get("version", 22), PERFORMANCE_FORMATS[m["version"]])
 
 
 def empty_clip_config(tempo=120):

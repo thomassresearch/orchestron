@@ -1,4 +1,4 @@
-import { reconcileClipGroups } from "./clipGroups";
+import { clipMemberships, sameMembership, reconcileClipGroups } from "./clipGroups";
 import { CLIP_LIMITS, ClipError, clipWindows, windowRange, type ClipWindow, contentLength, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type LaneTiming } from "./model";
 import { clipDisplayName, freshClip, laneFor } from "./operations";
 
@@ -46,8 +46,8 @@ export function mergeClips(model: ClipArrangement, laneId: string, ids: string[]
     if (range.length < 2 || range.length !== ids.length || range.some((w, i) => w.clip.id !== ids[i])) {
       throw new ClipError("conflict", "Select consecutive clips on one track.");
     }
-    const owners = new Map(model.clipGroups?.flatMap(g => g.memberIds.map(id => [id, g.id] as const)));
-    if (new Set(ids.map(id => owners.get(id))).size > 1) throw new ClipError("conflict", "Ungroup the clips before merging across a clip group boundary.");
+    const owners = clipMemberships(model.clipGroups);
+    if (ids.some(id => !sameMembership(owners.get(id), owners.get(ids[0])))) throw new ClipError("conflict", "Ungroup the clips before merging across a clip group boundary.");
     const parts: Clip[] = [];
     for (const window of range) {
       const last = parts[parts.length - 1];

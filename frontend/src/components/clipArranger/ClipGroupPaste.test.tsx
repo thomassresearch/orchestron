@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { api } from "../../api/client";
-import { createClipGroup } from "../../lib/clipArranger/clipGroups";
+import { createClipGroup, editClipGroup } from "../../lib/clipArranger/clipGroups";
 import { workingArrangement, useArrangementEdits } from "../../lib/clipArranger/editSession";
 import { migrateClipArrangement } from "../../lib/clipArranger/migration";
 import { buildSequencerConfigSnapshot, defaultSequencerState } from "../../store/appStoreModel";
@@ -19,7 +19,8 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
 });
 
-it.each([true, false])("copies a saved version through Browse clips and pastes at the playhead (complete group %s)", async complete => {
+it.each([{ complete: true, overlap: false }, { complete: true, overlap: true }, { complete: false, overlap: true }])(
+  "copies a checkpoint through Browse clips and pastes at the playhead ($complete, overlap $overlap)", async ({ complete, overlap }) => {
   const sequencer = defaultSequencerState();
   const first = sequencer.tracks[0];
   first.padLoopEnabled = true;
@@ -29,7 +30,11 @@ it.each([true, false])("copies a saved version through Browse clips and pastes a
   const model = migrateClipArrangement(sequencer).model!;
   sequencer.clipArrangement = model;
   const ids = new Set(model.lanes.map(l => l.clips[0].id));
-  const historical = createClipGroup(model, ids);
+  let historical = createClipGroup(model, ids);
+  if (overlap) {
+    const next = createClipGroup(historical, ids);
+    historical = editClipGroup(next, next.clipGroups![1].id, "Pickup");
+  }
   vi.spyOn(api, "versionClips").mockResolvedValue(buildSequencerConfigSnapshot({ ...sequencer, clipArrangement: historical }, []));
   useAppStore.setState({ sequencer });
   render(<>
@@ -39,7 +44,8 @@ it.each([true, false])("copies a saved version through Browse clips and pastes a
   </>);
   const group = await screen.findByRole("checkbox", { name: /Clip Group/ });
   fireEvent.click(group);
-  const members = screen.getAllByRole<HTMLInputElement>("checkbox").filter(box => box !== group);
+  const groupBoxes = within(group.closest("fieldset")!).getAllByRole("checkbox");
+  const members = screen.getAllByRole<HTMLInputElement>("checkbox").filter(box => !groupBoxes.includes(box));
   expect(members.map(box => box.checked)).toEqual([true, true]);
   if (!complete) {
     fireEvent.click(members[1]);
@@ -51,8 +57,11 @@ it.each([true, false])("copies a saved version through Browse clips and pastes a
   const copies = pasted.lanes.flatMap(l => l.clips.filter(c => c.start === model.end).map(c => c.id));
   expect(copies).toHaveLength(complete ? 2 : 1);
   if (complete) {
-    expect(pasted.clipGroups).toEqual([{ id: expect.any(String), label: "Clip Group", memberIds: copies }]);
-    expect(pasted.clipGroups![0].id).not.toBe(historical.clipGroups![0].id);
+    expect(pasted.clipGroups?.map(g => g.label)).toEqual(overlap ? ["Clip Group", "Pickup"] : ["Clip Group"]);
+    for (const pastedGroup of pasted.clipGroups!) {
+      expect(pastedGroup.memberIds).toEqual(copies);
+      expect(historical.clipGroups!.some(g => g.id === pastedGroup.id)).toBe(false);
+    }
   } else {
     expect(pasted.clipGroups).toBeUndefined();
   }

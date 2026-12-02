@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type HTMLAttributes, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent } from "react";
 import type { ClipGroup, ClipWindow } from "../../lib/clipArranger/model";
 import type { GuiLanguage } from "../../types";
 import { ArrangerContextMenu, type ArrangerMenuTarget } from "../sequencer/ArrangerContextMenu";
@@ -14,40 +14,81 @@ type Bounds = { top: number; bottom: number };
 const TAG_HEIGHT = 17;
 const MAX_TAG_WIDTH = 160;
 
-/** Reserve separate label rows when sparse groups share a top-left corner. */
-export function layoutGroupLabels(groups: ClipGroup[], windows: Map<string, GroupWindow>, visibleLanes: string[], unit: number) {
-  const labels = groups.flatMap(group => {
-    const lanes = new Set<string>();
-    let left = Infinity, end = -Infinity;
+type Preview = { ids: Set<string>; delta: number; copy: boolean; blocked: boolean };
+const colours = ["#fde68a", "#93c5fd", "#f9a8d4", "#86efac", "#c4b5fd", "#fdba74"];
+const strokes = ["dotted", "dashed", "solid"];
+
+type Frame = {
+  group: ClipGroup; left: number; right: number; first: number; last: number;
+  ghost: boolean; blocked: boolean; styleIndex: number; edges: { left: number; right: number; top: number; bottom: number }; tagOffset: number;
+};
+
+/** Layout uses time and row identities, including the header representing a collapsed lane. */
+export function layoutGroupFrames(groups: ClipGroup[], windows: Map<string, GroupWindow>,
+  rowForLane: Map<string, string>, rowOrder: string[], unit: number, preview: Preview | null) {
+  const indices = new Map(rowOrder.map((row, index) => [row, index]));
+  const frames: Frame[] = [];
+  for (const group of groups) {
+    let left = Infinity, right = -Infinity, first = Infinity, last = -Infinity;
+    let allMoving = !!preview;
     for (const id of group.memberIds) {
       const member = windows.get(id);
       if (!member) continue;
-      lanes.add(member.laneId);
-      left = Math.min(left, member.window.clip.start * unit);
-      end = Math.max(end, member.window.end * unit);
+      const row = indices.get(rowForLane.get(member.laneId)!);
+      if (row === undefined) continue;
+      const moving = preview?.ids.has(id);
+      if (!moving) allMoving = false;
+      const delta = preview && moving && !preview.copy ? preview.delta : 0;
+      left = Math.min(left, (member.window.clip.start + delta) * unit);
+      right = Math.max(right, (member.window.end + delta) * unit);
+      first = Math.min(first, row);
+      last = Math.max(last, row);
     }
-    const lane = visibleLanes.find(id => lanes.has(id));
-    if (!lane) return [];
-    return [{ id: group.id, lane, left, right: left + Math.min(MAX_TAG_WIDTH, Math.max(54, end - left)) }];
-  }).sort((a, b) => a.left - b.left);
-  const ends = new Map<string, number[]>(), padding = new Map<string, number>(), offsets = new Map<string, number>();
-  for (const label of labels) {
-    const tracks = ends.get(label.lane) ?? [];
-    const free = tracks.findIndex(right => right <= label.left);
-    const level = free < 0 ? tracks.length : free;
-    tracks[level] = label.right;
-    ends.set(label.lane, tracks);
-    offsets.set(label.id, (level + 1) * TAG_HEIGHT - 1);
-    padding.set(label.lane, tracks.length * TAG_HEIGHT);
+    if (!Number.isFinite(first)) continue;
+    const frame = { group, left, right, first, last, ghost: false, blocked: !!(allMoving && !preview?.copy && preview?.blocked),
+      styleIndex: 0, edges: { left: 0, right: 0, top: 0, bottom: 0 }, tagOffset: 0 };
+    frames.push(frame);
+    if (allMoving && preview?.copy && preview.delta) {
+      frames.push({ ...frame, edges: { ...frame.edges }, ghost: true, blocked: preview.blocked, left: left + preview.delta * unit, right: right + preview.delta * unit });
+    }
   }
-  return { padding, offsets };
+  const padding = new Map<string, number>(), tagRows = new Map<number, number[]>();
+  const available = (used: Set<number>) => {
+    let level = 0;
+    while (used.has(level)) level++;
+    return level;
+  };
+  let active: Frame[] = [];
+  for (const frame of frames.sort((a, b) => a.left - b.left)) {
+    active = active.filter(other => other.right >= frame.left);
+    const intersect = active.filter(other => other.first <= frame.last && frame.first <= other.last);
+    frame.styleIndex = available(new Set(intersect.map(other => other.styleIndex)));
+    for (const side of ["left", "right"] as const) {
+      const used = new Set<number>();
+      for (const other of intersect) {
+        if (other.left === frame[side]) used.add(other.edges.left);
+        if (other.right === frame[side]) used.add(other.edges.right);
+      }
+      frame.edges[side] = available(used);
+    }
+    frame.edges.top = available(new Set(intersect.filter(other => other.first === frame.first).map(other => other.edges.top)));
+    frame.edges.bottom = available(new Set(intersect.filter(other => other.last === frame.last).map(other => other.edges.bottom)));
+    active.push(frame);
+    if (frame.ghost) continue;
+    const ends = tagRows.get(frame.first) ?? [];
+    const free = ends.findIndex(right => right <= frame.left);
+    const level = free < 0 ? ends.length : free;
+    ends[level] = frame.left + Math.min(MAX_TAG_WIDTH, Math.max(54, frame.right - frame.left));
+    tagRows.set(frame.first, ends);
+    frame.tagOffset = (level + 1) * TAG_HEIGHT;
+    padding.set(rowOrder[frame.first], ends.length * TAG_HEIGHT);
+  }
+  return { frames, padding };
 }
 
 type Props = {
-  groups: ClipGroup[]; windows: Map<string, GroupWindow>;
-  offsets: Map<string, number>;
-  visibleLanes: string[]; unit: number; headerWidth: number; language: GuiLanguage;
-  preview: { ids: Set<string>; delta: number; copy: boolean; blocked: boolean } | null;
+  frames: Frame[]; rowOrder: string[]; headerWidth: number; language: GuiLanguage;
+  hover: (id: string | null) => void; focus: (id: string | null) => void;
   handlers: HTMLAttributes<HTMLButtonElement>;
   start: (event: PointerEvent, group: ClipGroup) => void;
   nudge: (group: ClipGroup, direction: number) => void;
@@ -55,7 +96,7 @@ type Props = {
   copy: (group: ClipGroup) => void; copyLabel: string;
 };
 
-export function ClipGroupFrames({ groups, windows, offsets, visibleLanes, unit, headerWidth, language, preview, handlers, start, nudge, edit, copy, copyLabel }: Props) {
+export function ClipGroupFrames({ frames, rowOrder, headerWidth, language, hover, focus, handlers, start, nudge, edit, copy, copyLabel }: Props) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [rows, setRows] = useState(new Map<string, Bounds>());
   const [rename, setRename] = useState<string | null>(null);
@@ -65,43 +106,43 @@ export function ClipGroupFrames({ groups, windows, offsets, visibleLanes, unit, 
   useLayoutEffect(() => {
     const container = anchor.current?.parentElement;
     if (!container) return;
-    const lanes = [...container.querySelectorAll<HTMLElement>("[data-clip-lane]")];
+    const elements = [...container.querySelectorAll<HTMLElement>("[data-clip-lane], [data-instrument-row]")];
     const measure = () => {
       const origin = container.getBoundingClientRect().top;
       const next = new Map<string, Bounds>();
-      for (const lane of lanes) {
-        const rect = lane.querySelector("[data-clip-timeline]")!.getBoundingClientRect();
-        const top = rect.top - origin;
-        next.set(lane.dataset.clipLane!, { top, bottom: top + 5 + Number(lane.dataset.windowHeight) });
+      for (const element of elements) {
+        if (element.dataset.clipLane !== undefined) {
+          const timeline = element.querySelector("[data-clip-timeline]")!;
+          const top = timeline.getBoundingClientRect().top - origin + 4;
+          next.set("lane:" + element.dataset.clipLane, { top, bottom: top + Number(element.dataset.windowHeight) });
+        } else {
+          const header = element.firstElementChild!.getBoundingClientRect();
+          next.set("instrument:" + element.dataset.instrumentRow, { top: header.top - origin, bottom: header.bottom - origin });
+        }
       }
       setRows(next);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(container);
-    for (const lane of lanes) observer.observe(lane.parentElement!);
+    for (const element of elements) observer.observe(element, { box: "border-box" });
     return () => observer.disconnect();
-  }, [visibleLanes]);
-  return <><span ref={anchor} hidden />{groups.map(group => {
-    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
-    for (const id of group.memberIds) {
-      const member = windows.get(id);
-      if (!member) continue;
-      const delta = preview && !preview.copy && preview.ids.has(id) ? preview.delta : 0;
-      left = Math.min(left, member.window.clip.start + delta);
-      right = Math.max(right, member.window.end + delta);
-      const row = rows.get(member.laneId);
-      if (row) { top = Math.min(top, row.top); bottom = Math.max(bottom, row.bottom); }
-    }
-    if (!Number.isFinite(top)) return null;
+  }, [rowOrder]);
+  return <><span ref={anchor} hidden />{frames.map(frame => {
+    const { group, ghost, styleIndex } = frame;
+    const top = rows.get(rowOrder[frame.first])?.top, bottom = rows.get(rowOrder[frame.last])?.bottom;
+    if (top === undefined || bottom === undefined) return null;
     const open = (anchor: HTMLElement, x: number, y: number) => setMenu({ group, target: { anchor, x, y } });
-    const dragging = preview && group.memberIds.every(id => preview.ids.has(id));
-    const offset = offsets.get(group.id) ?? TAG_HEIGHT - 1;
-    return <div key={group.id} data-clip-group={group.id} className="arranger-group-frame" data-blocked={!!dragging && !preview?.copy && preview?.blocked || undefined}
-      style={{ left: headerWidth + left * unit, width: (right - left) * unit, top: top - offset, height: bottom - top + offset }}>
-      {dragging && preview.copy && preview.delta !== 0 && <div aria-hidden className="arranger-group-copy-preview"
-        data-blocked={preview.blocked || undefined} style={{ transform: `translateX(${preview.delta * unit}px)` }} />}
-      <div className="arranger-group-tag" style={{ maxWidth: `min(${MAX_TAG_WIDTH}px, max(100%, 54px))` }}>
+    const style = { left: headerWidth + frame.left, width: frame.right - frame.left, top, height: bottom - top,
+      "--group-colour": colours[styleIndex % colours.length], "--group-line": strokes[styleIndex % strokes.length],
+      "--group-edge-insets": [frame.edges.top, -frame.edges.right, -frame.edges.bottom, frame.edges.left].map(n => n * 3 + "px").join(" ") } as CSSProperties;
+    if (ghost) return <div key={"copy:" + group.id} aria-hidden className="arranger-group-frame arranger-group-copy-preview"
+      data-blocked={frame.blocked || undefined} style={style} />;
+    return <div key={"group:" + group.id} data-clip-group={group.id} className="arranger-group-frame"
+      data-blocked={frame.blocked || undefined} style={style}>
+      <div className="arranger-group-tag" style={{ top: -frame.tagOffset, maxWidth: `min(${MAX_TAG_WIDTH}px, max(100%, 54px))` }}
+        onPointerEnter={() => hover(group.id)} onPointerLeave={() => hover(null)}
+        onFocus={() => focus(group.id)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) focus(null); }}>
         {rename === group.id ? <input autoFocus aria-label={text.rename} defaultValue={group.label} maxLength={128}
           onFocus={e => e.currentTarget.select()} onBlur={() => setRename(null)} onKeyDown={e => {
             if (e.nativeEvent.isComposing || (e.key !== "Enter" && e.key !== "Escape")) return;
@@ -124,7 +165,7 @@ export function ClipGroupFrames({ groups, windows, offsets, visibleLanes, unit, 
       </div>
     </div>;
   })}
-  {menu && groups.some(g => g.id === menu.group.id) && <ArrangerContextMenu target={menu.target} title={menu.group.label} onClose={() => setMenu(null)}>
+  {menu && frames.some(f => f.group.id === menu.group.id) && <ArrangerContextMenu target={menu.target} title={menu.group.label} onClose={() => setMenu(null)}>
     <button role="menuitem" className="block w-full p-1 text-left" onClick={() => { copy(menu.group); setMenu(null); }}>{copyLabel}</button>
     <button role="menuitem" className="block w-full p-1 text-left" onClick={() => { edit(menu.group, null); setMenu(null); }}>{text.ungroup}</button>
   </ArrangerContextMenu>}</>;

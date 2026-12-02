@@ -5,18 +5,32 @@ from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 # Indexed by authored clip version, starting at v1.
-PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32)
-RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14)
+PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33)
+RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15)
 
 
-def has_clip_group_history(document):
+def clip_group_history_version(document):
     history = document.get("sequencer", {}).get("clipHistory")
     entries = history.get("entries") if isinstance(history, dict) else None
-    return isinstance(entries, list) and any(
-        isinstance(change, dict) and isinstance(change.get("path"), list) and change["path"][:1] == ["clipGroups"]
-        for entry in entries if isinstance(entry, dict) and isinstance(entry.get("changes"), list)
-        for change in entry["changes"]
-    )
+    version = 0
+    for entry in entries if isinstance(entries, list) else ():
+        if not isinstance(entry, dict):
+            continue
+        if history.get("version") == 1:
+            for snapshot in (entry.get("before"), entry.get("after")):
+                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9):
+                    version = max(version, snapshot["version"])
+        if not isinstance(entry.get("changes"), list):
+            continue
+        for change in entry["changes"]:
+            if not isinstance(change, dict):
+                continue
+            path = change.get("path")
+            if path == ["version"] and 9 in (change.get("before"), change.get("after")):
+                return 9
+            if isinstance(path, list) and path[:1] == ["clipGroups"]:
+                version = max(version, 8)
+    return version
 
 
 def validate_clip_groups(model, identity):
@@ -40,10 +54,13 @@ def validate_clip_groups(model, identity):
         if (not isinstance(label, str) or not label.strip() or len(label) > 128
                 or not isinstance(members, list) or len(members) < 2):
             raise ValueError("A clip group needs a label and at least two windows.")
+        within_group = set()
         for member in members:
-            if not isinstance(member, str) or member not in available:
-                raise ValueError("Clip group members must identify distinct, ungrouped windows.")
-            available.remove(member)
+            if not isinstance(member, str) or member not in available or member in within_group:
+                raise ValueError("Clip group members must identify distinct visible windows valid for this format.")
+            within_group.add(member)
+        if model["version"] < 9:
+            available.difference_update(within_group)
 
 
 def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
@@ -70,8 +87,9 @@ def validate_authored_clips(document, *, recovery=False):
     history = sequencer.get("clipHistory")
     entries = history.get("entries") if isinstance(history, dict) else None
     lane_history = isinstance(entries, list) and any(isinstance(e, dict) and "deviceChange" in e for e in entries)
-    if has_clip_group_history(document) and version < formats[7]:
-        raise ValueError("Clip group history requires performance v32 or app state v14.")
+    group_version = clip_group_history_version(document)
+    if group_version and version < formats[group_version - 1]:
+        raise ValueError("Clip group history requires a newer saved format.")
     if lane_history and version < formats[6]:
         raise ValueError("Instrument lanes require performance v31 or app state v13.")
     _integer(model.get("revision"))

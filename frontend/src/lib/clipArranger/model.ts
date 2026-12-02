@@ -27,7 +27,7 @@ export type ClipLane = {
   cycleTicks: number | null;
 };
 export type ClipGroup = { id: string; label: string; memberIds: string[] };
-export type ClipArrangement = { clipGroups?: ClipGroup[]; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8; revision: number; end: number; lanes: ClipLane[] };
+export type ClipArrangement = { clipGroups?: ClipGroup[]; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9; revision: number; end: number; lanes: ClipLane[] };
 export type OccurrenceTarget = { laneId: string; clipId: string; path: string[]; pass: number; loopIteration?: number };
 export type DefinitionDraft = { provisionalDuplicate?: boolean; editIntent?: EditIntent; target: OccurrenceTarget; baseRevision: number; baseFingerprint?: string; definition: Definition; additions?: Definition[]; transposeEdits?: import("./transposeEdits").TransposeEdit[]; auditionContext?: { lane: ClipLane; patterns: Record<string, PatternDefinition> } };
 export type ClipHistoryChange =
@@ -138,7 +138,7 @@ export function resolveClip(lane: ClipLane, clip: Clip, from: number, to: number
 
 /** No JSON normalization here: malformed authored content must not be silently discarded. */
 export function validateArrangement(arrangement: ClipArrangement, timings: LaneTiming = {}, auditionLaneId?: string): void {
-  if (![1, 2, 3, 4, 5, 6, 7, 8].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
   exactTick(arrangement.end, true);
   if (arrangement.lanes.length > CLIP_LIMITS.lanes) throw new ClipError("limit", "Too many lanes.");
   const identities = new Set<string>();
@@ -152,8 +152,9 @@ export function validateArrangement(arrangement: ClipArrangement, timings: LaneT
     for (const group of arrangement.clipGroups) {
       identity(group.id);
       if (typeof group.label !== "string" || !group.label.trim() || group.label.length > 128 ||
-        !Array.isArray(group.memberIds) || group.memberIds.length < 2 || !group.memberIds.every(id => available.delete(id))) {
-        throw new ClipError("invalid", "A clip group needs a label and at least two distinct, ungrouped windows.");
+        !Array.isArray(group.memberIds) || group.memberIds.length < 2 || new Set(group.memberIds).size !== group.memberIds.length ||
+        !group.memberIds.every(id => arrangement.version >= 9 ? available.has(id) : available.delete(id))) {
+        throw new ClipError("invalid", "A clip group needs a label and at least two distinct window placements valid for this format.");
       }
     }
   }

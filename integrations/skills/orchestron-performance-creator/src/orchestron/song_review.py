@@ -38,7 +38,10 @@ def review(config, lane_id, clip_id, start, end, offset, limit):
     from .song_inspect import inspect, page
 
     arrangement = model(config)
-    memberships = {i: g for g in arrangement.get("clipGroups", []) for i in g["memberIds"]}
+    memberships = defaultdict(list)
+    for group in arrangement.get("clipGroups", []):
+        for member in group["memberIds"]:
+            memberships[member].append(group)
     owners = {part: window for window, part in window_parts(arrangement)}
     if clip_id is None:
         rows = []
@@ -53,7 +56,8 @@ def review(config, lane_id, clip_id, start, end, offset, limit):
                     and clip["start"] >= end
                 ):
                     continue
-                group = memberships.get(owners[clip["id"]], {})
+                groups = memberships[owners[clip["id"]]]
+                group = groups[0] if groups else {}
                 rows.append(
                     {
                         "laneId": lane["id"],
@@ -63,6 +67,7 @@ def review(config, lane_id, clip_id, start, end, offset, limit):
                         "length": clip["length"],
                         "groupId": group.get("id"),
                         "section": group.get("label"),
+                        "groups": [{"id": g["id"], "label": g["label"]} for g in groups],
                     }
                 )
         return page(rows, offset, limit)

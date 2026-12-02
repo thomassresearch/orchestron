@@ -67,4 +67,4 @@ Limits remain the app's: 72 lanes, 512 definitions and 2048 clips per lane,
 Score pattern/50,000 authored Score notes, and at most 10 points per owned curve.
 Long loops remain scalar windows. Explicit materialization checks capacity first.
 
-Named clip groups use `{id,label,memberIds}`. Supply at least two distinct visible window IDs. Each window belongs to at most one group. Joined windows use their first part ID. Omitted groups retain their membership through edits.
+Named clip groups use `{id,label,memberIds}`. Supply at least two distinct visible window IDs. A window can belong to multiple groups. Moving a group moves each member once. Copying it reproduces all fully contained groups with fresh IDs and one new placement per original window. Joined windows use their first part ID. Omitted groups retain their membership through edits.

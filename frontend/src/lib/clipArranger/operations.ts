@@ -1,4 +1,4 @@
-import { reconcileClipGroups } from "./clipGroups";
+import { reconcileClipGroups, updateClipGroupVersion } from "./clipGroups";
 import { contentFingerprint } from "./comparison";
 import { ClipError, clipWindows, occurrenceLoop, contentLength, definitionMap, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ClipGroup, type ContentItem, type Definition, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from "./model";
 import { offsetAt } from "./transposition";
@@ -412,15 +412,26 @@ function sliceWindow(clip: Clip, start: number, end: number, id: IdFactory): Cli
 }
 export function copyClipRange(model: ClipArrangement, laneIds: string[], start: number, length: number, id: IdFactory = newClipId): ClipSection {
   exactTick(start); exactTick(length, true);
-  return { length, lanes: laneIds.map(identity => {
+  const complete = new Map<string, string>();
+  const lanes = laneIds.map(identity => {
     const lane = laneFor(model, identity);
     if (lane.cycleTicks !== null) throw new ClipError("invalid", "Convert the repeating legacy cycle before copying song time.");
     const slices = lane.clips.flatMap(clip => {
       const left = Math.max(start, clip.start), right = Math.min(start + length, clip.start + clip.length);
       return right > left ? [{ ...clip, start: left - start, length: right - left, offset: clip.offset + left - clip.start }] : [];
     });
-    return { id: identity, clips: copyClipWindows(slices, id) };
-  }) };
+    const copies = copyClipWindows(slices, id);
+    if (model.clipGroups?.length) {
+      const copiedIds = new Map(slices.map((part, index) => [part.id, copies[index].id]));
+      for (const window of clipWindows(lane)) {
+        if (window.clip.start >= start && window.end <= start + length) complete.set(window.clip.id, copiedIds.get(window.clip.id)!);
+      }
+    }
+    return { id: identity, clips: copies };
+  });
+  const clipGroups = model.clipGroups?.filter(g => g.memberIds.every(member => complete.has(member)))
+    .map(g => ({ ...g, memberIds: g.memberIds.map(member => complete.get(member)!) }));
+  return { length, lanes, ...(clipGroups?.length && { clipGroups }) };
 }
 export function pasteClipRange(model: ClipArrangement, section: ClipSection, at: number, mode: "place" | "overwrite" | "insert", timings: LaneTiming, id: IdFactory = newClipId): ClipArrangement {
   exactTick(at);
@@ -448,8 +459,8 @@ export function pasteClipRange(model: ClipArrangement, section: ClipSection, at:
   for (const group of section.clipGroups ?? []) {
     const memberIds = group.memberIds.map(member => copies.get(member)!);
     (next.clipGroups ??= []).push({ id: id(), label: group.label, memberIds });
-    next.version = 8;
   }
+  if (section.clipGroups?.length) updateClipGroupVersion(next, timings);
   next.end = Math.max(next.end, at + section.length);
   return finish(next, timings);
 }

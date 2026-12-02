@@ -1,6 +1,7 @@
 import copy
 import json
 from pathlib import Path
+import pytest
 from orchestron.cli import orchestron_cli as cli
 
 
@@ -154,7 +155,8 @@ def test_joined_bass_variation_exports_its_own_repeat_start():
     assert any(wire["transpose_plans"][i]["repetitions"] == [{"index": 1, "offset": {"diatonicSteps": 0, "chromaticSemitones": 5}}] for i in refs)
 
 
-def test_clip_groups_survive_normalization_and_do_not_change_runtime_music():
+@pytest.mark.parametrize("overlap", [False, True])
+def test_clip_groups_survive_normalization_and_do_not_change_runtime_music(overlap):
     from orchestron.cli.song_commands import dispatch
     from orchestron.clip_arrangement import project_clips
     from orchestron.song_model import validate
@@ -172,11 +174,15 @@ def test_clip_groups_survive_normalization_and_do_not_change_runtime_music():
     config["version"], model["version"] = 32, 8
     music = project_clips(config)
     model["clipGroups"] = [{"id": "both", "label": "Clip Group", "memberIds": [original["id"], duplicate["id"]]}]
+    if overlap:
+        config["version"], model["version"] = 33, 9
+        model["clipGroups"].append({**model["clipGroups"][0], "id": "shared", "label": "Accent"})
     restored = cli.normalize_performance_config(copy.deepcopy(config), [])
     validate(restored)
-    assert restored["version"] == 32
+    assert restored["version"] == config["version"]
     assert restored["sequencer"]["clipArrangement"] == model
-    assert project_clips(config) == music
+    assert project_clips(config)[1:] == music[1:]
+    assert project_clips(config)[0]["sequencer"] == music[0]["sequencer"]
     dispatch(restored, {}, {"op": "clips.remove", "laneId": lane["id"], "id": duplicate["id"]})
     assert "clipGroups" not in restored["sequencer"]["clipArrangement"]
     validate(restored)

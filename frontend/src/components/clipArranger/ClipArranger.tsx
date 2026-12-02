@@ -1,5 +1,5 @@
-import { ClipGroupFrames, groupText, layoutGroupLabels } from "./ClipGroupFrames";
-import { createClipGroup, editClipGroup } from "../../lib/clipArranger/clipGroups";
+import { ClipGroupFrames, groupText, layoutGroupFrames } from "./ClipGroupFrames";
+import { clipMemberships, createClipGroup, editClipGroup, sameMembership } from "../../lib/clipArranger/clipGroups";
 import { instrumentRows } from "../../lib/clipArranger/instrumentLanes";
 import { addInstrumentLane } from "../../store/clipActions";
 import { InstrumentTrackHeader, instrumentLaneCopy } from "./InstrumentTrackHeader";
@@ -173,7 +173,23 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const automationVisible = (row: typeof rows[number]) => !!row.ownerId && (automationOpen[row.ownerId] ?? row.automation.length > 0);
   const visibleRows = rows.reduce((count, row) => count + row.lanes.length + Number(!!row.ownerId)
     + (automationVisible(row) ? row.automation.length + row.placeholders.length : 0), 0);
-  const visibleLanes = useMemo(() => rows.flatMap(row => [...row.lanes, ...(row.ownerId && (automationOpen[row.ownerId] ?? row.automation.length > 0) ? row.automation : [])].map(l => l.id)), [rows, automationOpen]);
+  const frameRows = useMemo(() => {
+    const order: string[] = [], forLane = new Map<string, string>();
+    for (const row of rows) {
+      const header = "instrument:" + row.ownerId;
+      if (row.ownerId) order.push(header);
+      const open = row.ownerId && (automationOpen[row.ownerId] ?? row.automation.length > 0);
+      for (const lane of [...row.lanes, ...(open ? row.automation : [])]) {
+        const key = "lane:" + lane.id;
+        order.push(key);
+        forLane.set(lane.id, key);
+      }
+      if (!open && row.ownerId) for (const lane of row.automation) forLane.set(lane.id, header);
+    }
+    return { order, forLane };
+  }, [rows, automationOpen]);
+  const [hoveredGroup, hoverGroup] = useState<string | null>(null);
+  const [focusedGroup, focusGroup] = useState<string | null>(null);
   const shell = useContext(WorkspacePanels);
   const [fitTracks, setFitTracks] = usePerformanceEditorState("arranger", "fitTracks", false);
   const [followPlayhead, setFollowPlayhead] = usePerformanceEditorState("arranger", "followPlayhead", false);
@@ -435,12 +451,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const multiple = rangeIds.size > 1;
   const previewIds = marquee.preview && new Set(marquee.preview.hits.map(hit => hit.clipId));
   const gestureIds = (id: string) => multiple && rangeIds.has(id) ? rangeIds : new Set([id]);
-  const groupedWindows = useMemo(() => new Map(model.clipGroups?.flatMap(g => g.memberIds.map(id => [id, g] as const))), [model.clipGroups]);
-  const mergeCrossesGroup = new Set(range.map(w => groupedWindows.get(w.clip.id)?.id)).size > 1;
+  const groupedWindows = useMemo(() => clipMemberships(model.clipGroups), [model.clipGroups]);
+  const mergeCrossesGroup = range.some(w => !sameMembership(groupedWindows.get(w.clip.id), groupedWindows.get(range[0].clip.id)));
   const groupMembers = useMemo(() => new Map([...windowsByLane].flatMap(([laneId, windows]) =>
     windows.filter(w => groupedWindows.has(w.clip.id)).map(window => [window.clip.id, { laneId, window }] as const))), [windowsByLane, groupedWindows]);
-  const groupLabels = useMemo(() => layoutGroupLabels(model.clipGroups ?? [], groupMembers, visibleLanes, unit),
-    [model.clipGroups, groupMembers, visibleLanes, unit]);
+  const groupLabels = useMemo(() => layoutGroupFrames(model.clipGroups ?? [], groupMembers, frameRows.forLane, frameRows.order, unit,
+    drag?.mode === "move" ? { ids: drag.ids, delta: drag.delta, copy, blocked: !!dropError } : null),
+    [model.clipGroups, groupMembers, frameRows, unit, drag, copy, dropError]);
   const copyWindows = (ids: Set<string>) => {
     try {
       const base = arrangementForCopy();
@@ -1004,7 +1021,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const owner = row.instrument;
           const ownerName = owner ? row.patch?.name ?? owner.patchId : instrumentLaneCopy[language].unassigned;
           const showAutomation = automationVisible(row);
-          const header = row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId}
+          const header = row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId} style={{ paddingTop: groupLabels.padding.get("instrument:" + row.ownerId) }}
             className="relative border-t border-t-slate-500 border-b border-b-slate-700 bg-[#05080c]">
             <div className="sticky left-0 z-20 border-r border-slate-700 bg-inherit px-2 py-1" style={{ width: laneHeaderWidth }}>
               <InstrumentTrackHeader ownerId={row.ownerId} owner={owner} name={ownerName}
@@ -1038,7 +1055,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           }) : [];
           return [header, ...[...row.lanes, ...(showAutomation ? row.automation : [])].map(trackLane => {
           const lane = trackLane;
-          const labelPadding = groupLabels.padding.get(lane.id) ?? 0;
+          const labelPadding = groupLabels.padding.get("lane:" + lane.id) ?? 0;
           const track = sequencer[sourceKeys[lane.source]].find(t => t.id === lane.id);
           const automation = track && "automationTarget" in track && track.automationTarget ? track : undefined;
           const controls = automation?.automationTarget?.controllerNodeIds;
@@ -1096,6 +1113,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 const colourStyle = whole.outlineColor
                   ? { borderColor: whole.outlineColor, "--clip-tint": whole.outlineColor + "33" } as CSSProperties
                   : undefined;
+                const groupHighlight = groupedWindows.get(whole.id)?.includes(hoveredGroup ?? focusedGroup ?? "");
                 const highlighted = previewIds ? previewIds.has(whole.id) : !hasContentSelection && (selectedWindow?.clip.id === whole.id || rangeIds.has(whole.id));
                 const moveDelta = moving?.mode === "move" && !moving.copy && (moving.ids.size > 1 || moving.destination === lane.id) ? moving.delta : 0;
                 const leftTrim = moving?.mode === "left" ? moving.delta : 0;
@@ -1109,7 +1127,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                     e.preventDefault(); editWindows(gestureIds(whole.id), edge, e.key === "ArrowLeft" ? -Q / 4 : Q / 4);
                   } }} />);
                 return <div key={whole.id} className={compound ? "arranger-compound" : "contents"}
-                  data-arranger-clip={compound ? whole.id : undefined} data-selected-window={compound && highlighted || undefined}
+                  data-group-highlight={compound && groupHighlight || undefined} data-arranger-clip={compound ? whole.id : undefined} data-selected-window={compound && highlighted || undefined}
                   data-colored-window={compound && !!whole.outlineColor || undefined}
                   style={compound ? {...colourStyle, left: windowStart * unit, width: Math.max(2, (window.end - whole.start + rightTrim - leftTrim) * unit),
                     height: detailed ? expandedHeight - 14 : 40} : undefined}
@@ -1191,7 +1209,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   if (at && !("index" in at.hit)) return { laneId: lane.id, clipId: clip.id, pass: at.pass, path: at.hit.path, loopIteration: at.loopIteration };
                   return firstVisibleTarget(lane, clip, timings[lane.id]);
                 };
-                return <div key={clip.id} data-arranger-clip={compound ? undefined : clip.id} data-window-part={compound ? clip.id : undefined} data-colored-window={!compound && !!clip.outlineColor || undefined} data-selected-window={!compound && highlighted || undefined} data-arranger-grab-body={grabClip || undefined} {...dragHandlers} data-arrangement-edited={impact?.get(lane.id)?.clips.has(clip.id) || undefined}
+                return <div key={clip.id} data-group-highlight={!compound && groupHighlight || undefined} data-arranger-clip={compound ? undefined : clip.id} data-window-part={compound ? clip.id : undefined} data-colored-window={!compound && !!clip.outlineColor || undefined} data-selected-window={!compound && highlighted || undefined} data-arranger-grab-body={grabClip || undefined} {...dragHandlers} data-arrangement-edited={impact?.get(lane.id)?.clips.has(clip.id) || undefined}
                   onContextMenuCapture={e => {
                     if ((e.target as Element).closest("[data-transpose-target]")) return;
                     if (!compound && (highlighted || e.target === e.currentTarget || (e.target as Element).closest('[data-clip-header]'))) {
@@ -1251,9 +1269,8 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           </div>{detailed && inlineEditor?.laneId === lane.id && <div data-clip-inline-editor className="sticky left-0 p-2" style={{ width: Math.min(viewportWidth, 1200) }}>{inlineEditor.content}</div>}</div>;
           }), ...placeholders];
         })}
-        {!!model.clipGroups?.length && <ClipGroupFrames groups={model.clipGroups} windows={groupMembers} offsets={groupLabels.offsets}
-          visibleLanes={visibleLanes} unit={unit} headerWidth={laneHeaderWidth} language={language} handlers={dragHandlers}
-          preview={drag && drag.mode === "move" ? { ids: drag.ids, delta: drag.delta, copy, blocked: !!dropError } : null}
+        {!!model.clipGroups?.length && <ClipGroupFrames frames={groupLabels.frames} rowOrder={frameRows.order}
+          headerWidth={laneHeaderWidth} language={language} handlers={dragHandlers} hover={hoverGroup} focus={focusGroup}
           start={(e, group) => {
             const member = groupMembers.get(group.memberIds[0]);
             const lane = member && model.lanes.find(l => l.id === member.laneId);
@@ -1280,7 +1297,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         copyWindows(gestureIds(clipMenu.clipId));
         setClipMenu(null);
       }}>{clipboardCopy[language].copy}</button>
-      {multiple && <button role="menuitem" className={clipButtonClass("add")} disabled={[...rangeIds].some(id => groupedWindows.has(id))}
+      {multiple && <button role="menuitem" className={clipButtonClass("add")}
         onClick={() => {
           const next = attempt(() => createClipGroup(model, rangeIds, timings), groupText[language].create);
           if (next) { select(null); structure.clearSelection(); }

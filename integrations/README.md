@@ -118,10 +118,10 @@ Composition Creator v1/v2 handoffs use explicit, retry-safe `edit adapt-score`.
 Legacy pad commands and `edit apply-score` remain available for legacy drafts.
 Migration is explicit and writes a recoverable original; creating or packaging this
 plugin does not change the arranger's preview rollout gate. The CLI supports
-performance v1–32 and clip v1–8. Named cross-lane clip groups use performance v32. Per-placement Once/Loop settings use performance v30.
+performance v1–33 and clip v1–9. Disjoint named clip groups use performance v32. Overlapping groups use performance v33. Per-placement Once/Loop settings use performance v30.
 
 Plugin **0.1.7** includes Performance Creator **0.5.0**. Run `capabilities` from the
-active installed skill and check `client.namedClipGroups.author`; backend capability absence is
+active installed skill and check `client.namedClipGroups.overlap` for overlapping-group support; backend capability absence is
 reported as unknown. A ZIP rebuild does not update an installed cached copy.
 For read-only installs put the environment outside the plugin using
 `UV_PROJECT_ENVIRONMENT=/absolute/path/to/work/venv`, alongside external session

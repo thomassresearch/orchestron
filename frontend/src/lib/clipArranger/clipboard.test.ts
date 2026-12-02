@@ -206,7 +206,7 @@ it("retains complete named groups across versions, mapping lanes and assigning f
   const partial = selectedClipSection(grouped, new Set([later.id, other.id]));
   expect(partial.clipGroups).toBeUndefined();
   const range = copyClipRange(grouped, grouped.lanes.map(l => l.id), 0, grouped.end);
-  expect(range.clipGroups).toBeUndefined();
+  expect(range.clipGroups?.map(g => g.id)).toEqual(grouped.clipGroups!.map(g => g.id));
   expect(() => prepareClipTransfer(grouped, state, new Set([first.id]), model.lanes[1].id)).toThrow(TransferError);
   expect(() => prepareClipTransfer(grouped, state, new Set([first.id]), model.lanes[1].id, true)).toThrow(TransferError);
   const map = new Map([[lane.id, model.lanes[1].id], [model.lanes[1].id, lane.id]]);
@@ -226,7 +226,7 @@ it("keeps membership on cuts, same-group merges, time edits and Undo across relo
   const first = lane.clips[0].id, other = model.lanes[1].clips[0].id;
   const grouped = createClipGroup(model, new Set([first, other]));
   const group = grouped.clipGroups![0];
-  expect(() => createClipGroup(grouped, new Set([other, "later"]))).toThrow();
+  expect(createClipGroup(grouped, new Set([other, "later"])).version).toBe(9);
   expect(() => mergeClips(grouped, lane.id, [first, "later"])).toThrow(/Ungroup/);
   const split = splitClip(grouped, lane.id, first, 2 * Q);
   expect(split.model.clipGroups![0].memberIds).toEqual([first, split.selected, other]);
@@ -264,4 +264,43 @@ it("prevents adjacent parts from joining automatically across a named group boun
   const grouped = createClipGroup(model, new Set([lane.clips[0].id, model.lanes[1].clips[0].id]));
   expect(() => editClipWindows(grouped, new Set(["later"]), "move", -4 * Q)).toThrow(/Ungroup/);
   expect(grouped.lanes[0].clips[2].start).toBe(8 * Q);
+});
+
+it("preserves intersecting memberships across window edits, copies, and redo", () => {
+  const { model, state, lane } = song();
+  const first = lane.clips[0].id, other = model.lanes[1].clips[0].id;
+  const a = createClipGroup(model, new Set([first, other]));
+  const b = createClipGroup(a, new Set([first, "later"]));
+  const both = createClipGroup(b, new Set([first, other]));
+  const ids = new Set([first, other]);
+  const moved = editClipWindows(both, ids, "move", 12 * Q);
+  expect(moved.clipGroups).toEqual(both.clipGroups);
+  expect(moved.lanes[0].clips.find(c => c.id === "later")?.start).toBe(8 * Q);
+  expect(moved.lanes[0].clips.find(c => c.id === first)?.start).toBe(12 * Q);
+  expect(() => mergeClips(both, lane.id, [first, "later"])).toThrow(/Ungroup/);
+  const cut = splitClip(both, lane.id, first, Q);
+  expect(cut.model.clipGroups!.every(g => g.memberIds.includes(cut.selected))).toBe(true);
+  expect(mergeClips(cut.model, lane.id, [first, cut.selected]).model.clipGroups).toEqual(both.clipGroups);
+  expect(editClipWindows(both, new Set([first]), "delete", 0).clipGroups).toBeUndefined();
+
+  const selected = selectedClipSection(both, ids);
+  const range = copyClipRange(both, model.lanes.map(l => l.id), 0, 4 * Q);
+  expect(copyClipRange(both, [lane.id], 0, 9 * Q).clipGroups).toBeUndefined();
+  expect(copyClipRange(both, model.lanes.map(l => l.id), Q, 3 * Q).clipGroups).toBeUndefined();
+  for (const section of [range, selected]) {
+    const captured = captureClips(both, state, section);
+    const pasted = pasteCapturedClips(both, state, captured, 20 * Q, "place", true);
+    expect(pasted.clipGroups).toHaveLength(5);
+    const copies = pasted.clipGroups!.slice(3);
+    expect(copies[0].id).not.toBe(copies[1].id);
+    expect(copies[0].memberIds).toEqual(copies[1].memberIds);
+    expect(copies[0].memberIds.every(id => !ids.has(id))).toBe(true);
+    expect(pasted.lanes.flatMap(l => l.clips.filter(c => c.start >= 20 * Q))).toHaveLength(3); // One window has two parts.
+  }
+  const noOverlap = editClipGroup(b, b.clipGroups![1].id, null);
+  expect(noOverlap.version).toBe(8);
+  const history = recordClipEdit(emptyClipHistory(), b, noOverlap, "Ungroup");
+  expect(authoredFormatVersions({ ...state, clipArrangement: noOverlap, clipHistory: history }, []))
+    .toEqual({ performance: 33, recovery: 15 });
+  expect(replayClipEdit(readClipHistory(history, noOverlap, {}), noOverlap, false).model).toEqual(b);
 });
