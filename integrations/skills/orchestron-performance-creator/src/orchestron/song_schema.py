@@ -129,6 +129,9 @@ SONG_SCHEMA = {
             "tempo": {"type": "integer", "minimum": 30, "maximum": 300},
             "end": TIME,
             "loop": {"type": "boolean"},
+            "clipGroups": {"type": "array", "items": object_schema(
+                {"id": ID, "label": ID, "memberIds": {"type": "array", "minItems": 2, "uniqueItems": True, "items": ID}},
+                ("id", "label", "memberIds"))},
             "instruments": {
                 "type": "array",
                 "items": object_schema(

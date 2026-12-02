@@ -91,3 +91,5 @@ mixer/rack edits preserve it. Invalid optional history is reported and reset
 without discarding music. Stale targets fail; inspect again. History preserves
 IDs and sharing through native/performance save and GUI reload. It does not
 recover unsaved GUI drafts, reverse external exports, or undo remote sessions.
+
+For a local edit to a generated placement loop, keep the returned `loopIteration` with its path and outer `pass`. The structure operation accepts `loopIteration` beside `pass`. The full and cropped auditions use the selected iteration's offset. See the [editable song example](editable_song.md) for whole-window groups, replacement, printing transposition and pitch review.

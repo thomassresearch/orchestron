@@ -101,20 +101,25 @@ def collect_files(root: Path) -> tuple[dict, dict[str, Path]]:
     return manifest, files
 
 
-def build_archive(root: Path) -> Path:
+def build_archive(root: Path, *, performance_update: bool = False) -> Path:
     manifest, files = collect_files(root)
     destination = root / "plugin-dist"
     if destination.is_symlink():
         raise PackageError(f"Distribution directory must not be a symlink: {destination}")
     destination.mkdir(exist_ok=True)
-    archive = destination / f"{manifest['name']}-{manifest['version']}.zip"
+    suffix = "-performance-update" if performance_update else ""
+    archive = destination / f"{manifest['name']}-{manifest['version']}{suffix}.zip"
+    if performance_update:
+        files = {name: path for name, path in files.items()
+                 if name == "plugin.json" or name.startswith("skills/orchestron-performance-creator/")}
+    prefix = "" if performance_update else manifest["name"] + "/"
     # Replace only after a successful build; never append to an earlier archive.
     with tempfile.NamedTemporaryFile(dir=destination, suffix=".zip", delete=False) as temporary:
         temporary_path = Path(temporary.name)
     try:
         with ZipFile(temporary_path, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
             for relative, source in sorted(files.items()):
-                info = ZipInfo(f"{manifest['name']}/{relative}", date_time=ZIP_TIMESTAMP)
+                info = ZipInfo(prefix + relative, date_time=ZIP_TIMESTAMP)
                 info.create_system = 3
                 mode = 0o755 if source.stat().st_mode & 0o111 else 0o644
                 info.external_attr = (stat.S_IFREG | mode) << 16
@@ -127,7 +132,10 @@ def build_archive(root: Path) -> Path:
 
 def main() -> int:
     try:
-        archive = build_archive(Path(__file__).resolve().parent)
+        root = Path(__file__).resolve().parent
+        archive = build_archive(root)
+        update = build_archive(root, performance_update=True)
+        print(f"Built {update}")
     except (OSError, ValueError) as exc:
         print(f"Plugin packaging failed: {exc}", file=sys.stderr)
         return 1

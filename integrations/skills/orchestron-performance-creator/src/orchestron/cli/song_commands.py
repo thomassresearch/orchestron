@@ -46,9 +46,10 @@ def capabilities(args, ctx):
             "responseSchemaVersion": 1,
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
-                "version": "0.4.0",
+                "version": "0.5.0",
                 "performanceVersions": list(range(1, 33)),
                 "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8],
+                "namedClipGroups": {"read": True, "author": True},
                 "historyVersion": 2,
                 "quarterTicks": QUARTER,
                 "commands": [
@@ -58,6 +59,7 @@ def capabilities(args, ctx):
                     "lanes",
                     "patterns",
                     "groups",
+                    "clip-groups",
                     "clips",
                     "song",
                     "transpose",
@@ -93,6 +95,12 @@ def dispatch(config, session, operation):
     fields(operation, {"op", "laneId", "id", "value", "target", "scope"}, {"op"}, "operation")
     op, value = operation["op"], operation.get("value", {})
     lane_id = operation.get("laneId")
+    if op.startswith("clip-groups."):
+        from ..song_clip_groups import command
+        return command(config, op.split(".")[1], value)
+    if op in ("structure.replace", "transpose.apply"):
+        from ..song_occurrences import change
+        return change(config, op, value)
     if op == "lanes.put":
         return put_lane(config, value)
     if op in ("patterns.put", "groups.put"):
@@ -319,7 +327,7 @@ def register(root, edit):
     read = edit.add_parser("inspect", help="Inspect authoritative definitions and bounded occurrence windows.")
     read.add_argument(
         "--view",
-        choices=["summary", "definitions", "payload", "usage", "clips", "tree", "window", "effective"],
+        choices=["summary", "definitions", "payload", "usage", "clips", "tree", "window", "effective", "clip-groups", "review"],
         default="summary",
     )
     for flag in ("lane", "clip", "definition", "target", "start", "end"):
@@ -366,9 +374,10 @@ def register(root, edit):
         "groups": ("put", "remove"),
         "clips": ("put", "trim", "fit", "remove"),
         "song": ("put", "fit"),
-        "transpose": ("put",),
+        "transpose": ("put", "apply"),
+        "clip-groups": ("create", "put", "rename", "move", "copy", "ungroup"),
         "automation": ("list", "generate", "map", "reconcile", "curve"),
-        "structure": ("edit", "copy", "convert-cycle"),
+        "structure": ("edit", "copy", "convert-cycle", "replace"),
         "sections": ("paste", "insert-time", "close-time"),
     }
     for family, actions in families.items():

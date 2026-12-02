@@ -82,6 +82,7 @@ MODE_INTERVALS = {
 }
 SCALE_TYPES = {"major", "neutral", "minor"}
 CHORD_INTERVALS = {
+    "5": [0, 7],
     "none": [0],
     "maj": [0, 4, 7],
     "min": [0, 3, 7],
@@ -2679,11 +2680,9 @@ def note_name_to_midi(value: str) -> int:
             retry=["Use note names with octave, for example C3, Eb4, F#2."],
         )
     letter, accidental, octave_text = match.groups()
-    name = letter.upper() + accidental
-    if name not in SCALE_ROOTS:
-        raise OrchestronCliError("invalid_note", f"Invalid note name '{value}'.")
+
     octave = int(octave_text)
-    midi = (octave + 1) * 12 + SCALE_ROOTS[name][0]
+    midi = (octave + 1) * 12 + SCALE_ROOTS[letter.upper()][0] + {"#": 1, "b": -1, "": 0}[accidental]
     if midi < 0 or midi > 127:
         raise OrchestronCliError(
             "note_out_of_range",
@@ -2794,7 +2793,7 @@ def apply_grid_pattern(steps: list[dict[str, Any]], pattern: str, *, velocity: i
 def chord_notes(note: int | None, chord: str) -> int | list[int] | None:
     if note is None:
         return None
-    intervals = CHORD_INTERVALS.get(chord, CHORD_INTERVALS["none"])
+    intervals = CHORD_INTERVALS[normalize_chord_label(chord)]
     notes = sorted({max(0, min(127, int(note) + interval)) for interval in intervals})
     if not notes:
         return None

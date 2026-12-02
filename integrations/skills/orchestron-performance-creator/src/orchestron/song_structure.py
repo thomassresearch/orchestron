@@ -129,7 +129,7 @@ def inherited(lane, roots, parent, initial):
 
 def edit(config, spec):
     fields(
-        spec, {"laneId", "clipId", "pass", "revision", "scope", "command"}, {"laneId", "clipId", "command"}, "structure"
+        spec, {"laneId", "clipId", "pass", "loopIteration", "revision", "scope", "command"}, {"laneId", "clipId", "command"}, "structure"
     )
     m = model(config)
     finish_groups = track_clip_groups(config)
@@ -139,6 +139,20 @@ def edit(config, spec):
     lane = lane_for(config, spec["laneId"])
     if lane["cycleTicks"] is not None:
         fail("Convert the independent cycle before editing song structure.", lane["id"])
+    if "loopIteration" in spec:
+        from .clip_transposition import occurrence_loop_path
+        from .song_authoring import isolate_pass
+        from .song_model import target_at
+
+        clip = find(lane["clips"], spec["clipId"])
+        loop = occurrence_loop_path(clip, {d["id"]: d for d in lane["definitions"]})
+        if loop is None:
+            fail("Select a placement loop.", "loopIteration")
+        selector = {k: spec[k] for k in ("laneId", "clipId", "pass", "loopIteration") if k in spec}
+        target_at(config, {**selector, "path": loop[0]})
+        if spec.get("scope", "local") == "local":
+            isolate_pass(config, lane, clip, 0, spec["loopIteration"])
+            finish_groups = track_clip_groups(config)
     original_lane = deepcopy(lane)
     original = deepcopy(find(lane["clips"], spec["clipId"]))
     roots = expand(lane, original["children"], original)

@@ -39,7 +39,7 @@ Drag across the position ruler above the arranger tracks to loop any passage. Re
 
 To play along, open **Keyboard** and click the MIDI channel and instrument name beside the piano roll name. Choose the instrument you want to play from the channel list. The keyboard follows the tonic and mode of playing patterns, so Db and Db minor agree when both use Aeolian. [Piano roll controls](documentation/performance/piano_rolls.md#piano-roll-controls)
 
-Performance Creator can save named takes, branch from earlier versions, and transfer a whole project between libraries. [Performance Creator guide](documentation/appendix/performance_creator_skill.md)
+Performance Creator can arrange and move named song sections across tracks, vary one loop repetition, review pitches, save named takes, branch from earlier versions, and transfer a whole project between libraries. [Performance Creator guide](documentation/appendix/performance_creator_skill.md)
 
 ### Perform · Mixer
 

@@ -131,7 +131,7 @@ class RealPluginPackageTests(unittest.TestCase):
                     "--session-file", str(session), *args], cwd=music, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return json.loads(result.stdout)["result"]
-            run("capabilities", "--offline")
+            self.assertTrue(run("capabilities", "--offline")["client"]["namedClipGroups"]["author"])
             run("edit", "schema")
             run("edit", "begin", "--new", "--offline", "--arranger", "clips", "--name", "Packaged song")
             run("edit", "apply-song", "--file", str(skill / "assets/complete-song.json"), "--offline")
@@ -141,6 +141,55 @@ class RealPluginPackageTests(unittest.TestCase):
             repeated = run("edit", "apply-song", "--file", str(skill / "assets/complete-song.json"), "--offline")
             self.assertFalse(repeated["state"]["changed"])
             self.assertEqual(session.read_bytes(), before)
+            def group(action, **value):
+                path = work / "operation.json"
+                path.write_text(json.dumps(value))
+                return run("edit", "clip-groups", action, "--file", str(path), "--offline")
+
+            group("copy", id="chorus", newId="encore", label="Encore", at="512b")
+            groups = run("edit", "inspect", "--view", "clip-groups")["items"]
+            self.assertEqual(len(groups), 3)
+            self.assertEqual(groups[-1]["label"], "Encore")
+            self.assertEqual(run("edit", "inspect")["counts"]["patterns"], 3)
+            before_collision = session.read_bytes()
+            collision = work / "collision.json"
+            collision.write_text(json.dumps({"id":"encore", "at":0}))
+            with self.assertRaisesRegex(AssertionError, "collision"):
+                run("edit","clip-groups","move","--file",str(collision))
+            self.assertEqual(session.read_bytes(), before_collision)
+            jiti = root.parent / "frontend/node_modules/.bin/jiti"
+            if jiti.exists():
+                actual = subprocess.run([jiti, root / "tests/grouped_song_roundtrip.ts", session],
+                                        check=True, text=True, capture_output=True)
+                gui = json.loads(actual.stdout)
+                # Open the GUI's saved response through the extracted CLI entry point.
+                gui_session = music / "gui.json"
+                reader = """
+import json, sys
+from unittest.mock import patch
+from orchestron.cli import orchestron_cli as cli
+saved = {"id": "gui", "updated_at": "2026-01-01", "name": "Return", "config": json.load(sys.stdin)}
+with patch.object(cli.ApiClient, "get", side_effect=[[saved], saved, []]):
+    sys.exit(cli.main(sys.argv[1:]))
+"""
+                subprocess.run([sys.executable, "-c", reader, "--json", "--session-file", str(gui_session),
+                                "edit", "begin", "--performance", "gui"], cwd=music, env=env, check=True,
+                               input=json.dumps(gui), text=True, capture_output=True)
+                reopened = json.loads(gui_session.read_text())["config"]["sequencer"]
+                self.assertEqual(reopened["clipArrangement"], gui["sequencer"]["clipArrangement"])
+                self.assertEqual(reopened["clipHistory"], gui["sequencer"]["clipHistory"])
+            run("edit", "undo")
+            self.assertEqual(len(run("edit","inspect","--view","clip-groups")["items"]), 2)
+            run("edit", "redo")
+            run("edit", "validate", "--offline")
+
+            update_dir = work / "update"
+            with ZipFile(build_archive(root, performance_update=True)) as bundle:
+                bundle.extractall(update_dir)
+            skill = update_dir / "skills/orchestron-performance-creator"
+            env["PYTHONPATH"] = str(skill / "src")
+            self.assertEqual(run("capabilities", "--offline")["client"]["version"], "0.5.0")
+            self.assertEqual(run("edit", "inspect", "--view", "clip-groups")["items"], groups)
             run("edit", "validate", "--offline")
 
 

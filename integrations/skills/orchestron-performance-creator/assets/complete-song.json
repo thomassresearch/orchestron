@@ -1,7 +1,7 @@
 {
   "schema": "orchestron-song",
   "version": 1,
-  "id": "test-song",
+  "id": "returning-tide",
   "songMeter": [
     4,
     4
@@ -17,8 +17,12 @@
           "id": "bass-main",
           "music": {
             "lengthBeats": 8,
-            "steps": "s0=C3/4s s4=G3/4s"
-          }
+            "scaleRoot": "D",
+            "scaleType": "minor",
+            "mode": "dorian",
+            "steps": "s0=D3/4s s6=A2/2s s12=C3/4s s16=D3/6s s24=F3/4s s30=A2/2s"
+          },
+          "name": "Tide motif"
         }
       ],
       "clips": [
@@ -28,7 +32,8 @@
           "repeat": 16,
           "children": [
             "bass-main"
-          ]
+          ],
+          "name": "Verse"
         },
         {
           "id": "section-1",
@@ -36,25 +41,72 @@
           "repeat": 16,
           "children": [
             "bass-main"
-          ]
+          ],
+          "name": "Chorus"
         },
         {
           "id": "section-2",
           "start": "64bar",
           "repeat": 16,
           "children": [
-            "bass-main"
-          ]
+            {
+              "definitionId": "bass-main",
+              "transpose": {
+                "base": {
+                  "diatonicSteps": 3,
+                  "chromaticSemitones": 0
+                },
+                "repetitions": []
+              }
+            }
+          ],
+          "name": "Chorus return"
         },
         {
           "id": "section-3",
           "start": "96bar",
-          "repeat": 16,
           "children": [
-            "bass-main"
+            {
+              "id": "coda-riff",
+              "definitionId": "bass-main",
+              "mode": "loop"
+            }
+          ],
+          "name": "Coda",
+          "length": "32bar",
+          "mode": "once",
+          "transposePlacements": [
+            {
+              "path": [
+                "coda-riff"
+              ],
+              "plan": {
+                "base": {
+                  "diatonicSteps": 0,
+                  "chromaticSemitones": 0
+                },
+                "repetitions": []
+              },
+              "loopPlan": {
+                "base": {
+                  "diatonicSteps": 0,
+                  "chromaticSemitones": 0
+                },
+                "repetitions": [
+                  {
+                    "index": 15,
+                    "offset": {
+                      "diatonicSteps": 0,
+                      "chromaticSemitones": 12
+                    }
+                  }
+                ]
+              }
+            }
           ]
         }
-      ]
+      ],
+      "name": "Bass"
     },
     {
       "id": "drums",
@@ -66,14 +118,16 @@
           "music": {
             "lengthBeats": 8,
             "groove": "backbeat"
-          }
+          },
+          "name": "Backbeat"
         },
         {
           "id": "fill",
           "music": {
             "lengthBeats": 8,
             "hits": "36@0:110 38@4:100"
-          }
+          },
+          "name": "Snare turnaround"
         },
         {
           "id": "phrase",
@@ -83,6 +137,16 @@
             "groove",
             "groove",
             "fill"
+          ],
+          "name": "Three grooves and a fill"
+        },
+        {
+          "id": "chorus-cycle",
+          "kind": "supergroup",
+          "name": "Chorus drum cycle",
+          "children": [
+            "phrase",
+            "phrase"
           ]
         }
       ],
@@ -90,35 +154,64 @@
         {
           "id": "drums-0",
           "start": "0bar",
-          "repeat": 4,
+          "repeat": 16,
           "children": [
-            "phrase"
-          ]
+            "groove"
+          ],
+          "name": "Verse"
         },
         {
           "id": "drums-1",
           "start": "32bar",
-          "repeat": 4,
+          "repeat": 2,
           "children": [
-            "phrase"
-          ]
+            "chorus-cycle"
+          ],
+          "name": "Chorus"
         },
         {
           "id": "drums-2",
           "start": "64bar",
-          "repeat": 4,
+          "repeat": 2,
           "children": [
-            "phrase"
-          ]
+            "chorus-cycle"
+          ],
+          "name": "Chorus return"
         },
         {
           "id": "drums-3",
           "start": "96bar",
-          "repeat": 4,
           "children": [
-            "phrase"
-          ]
+            "phrase",
+            "phrase",
+            {
+              "rest": "14bar"
+            },
+            "fill"
+          ],
+          "name": "Coda",
+          "length": "32bar"
         }
+      ],
+      "name": "Rhythm section"
+    }
+  ],
+  "tempo": 112,
+  "clipGroups": [
+    {
+      "id": "chorus",
+      "label": "Chorus",
+      "memberIds": [
+        "section-1",
+        "drums-1"
+      ]
+    },
+    {
+      "id": "chorus-return",
+      "label": "Chorus return",
+      "memberIds": [
+        "section-2",
+        "drums-2"
       ]
     }
   ]

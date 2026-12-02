@@ -22,9 +22,9 @@ Or run `make -C integrations` from the repository root. The build requires Make
 and Python 3.9 or newer, uses only the Python standard library, and needs no
 network or installed skill dependencies. Set `PYTHON=/path/to/python3` if needed.
 
-The output is `plugin-dist/orchestron-0.1.6.zip`; the filename comes from the
+The output is `plugin-dist/orchestron-0.1.7.zip`; the filename comes from the
 name and version in [`plugin.json`](plugin.json). Each build reports its path
-and compressed size. The archive contains one `orchestron/` directory with:
+and compressed size. The build also writes a performance-only update ZIP with the manifest and complete Performance Creator skill at the archive root. The full archive contains one `orchestron/` directory with:
 
 - The portable plugin manifest, the repository license, and plugin branding in `assets/`.
   The bundled Orchestron icon is copied from `frontend/src/assets/orchestron-icon.png`
@@ -118,10 +118,10 @@ Composition Creator v1/v2 handoffs use explicit, retry-safe `edit adapt-score`.
 Legacy pad commands and `edit apply-score` remain available for legacy drafts.
 Migration is explicit and writes a recoverable original; creating or packaging this
 plugin does not change the arranger's preview rollout gate. The CLI supports
-performance v1–30 and clip v1–6. Per-placement Once/Loop settings use performance v30.
+performance v1–32 and clip v1–8. Named cross-lane clip groups use performance v32. Per-placement Once/Loop settings use performance v30.
 
-Plugin **0.1.6** includes Performance Creator **0.4.0**. Run `capabilities` from the
-active installed skill and compare `client.version`; backend capability absence is
+Plugin **0.1.7** includes Performance Creator **0.5.0**. Run `capabilities` from the
+active installed skill and check `client.namedClipGroups.author`; backend capability absence is
 reported as unknown. A ZIP rebuild does not update an installed cached copy.
 For read-only installs put the environment outside the plugin using
 `UV_PROJECT_ENVIRONMENT=/absolute/path/to/work/venv`, alongside external session

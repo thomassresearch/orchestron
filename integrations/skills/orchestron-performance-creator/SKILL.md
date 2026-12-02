@@ -49,16 +49,16 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
    Start from [minimal](assets/minimal-song.json) or [128 bars](assets/complete-song.json).
    Use `edit adapt-score --file PATH --id HANDOFF` for accepted Composition Creator
    v1/v2 documents; do not reinterpret their notes or use append retries.
-5. For pitch-only variation use shared, parent or placement transposition plans.
+5. For pitch-only variation use shared, parent, placement or individual loop-iteration transposition.
    Fork musical definitions only for intentional note/rhythm/dynamics changes.
-   Groups are lane-local; sections coordinate song time across selected lanes.
+   Use groups and supergroups for one lane’s phrases. Bind the clip windows of a verse or chorus across instruments and automation with a named clip group.
    Clip libraries are not limited to eight pads.
 6. For an instrument sweep read [automation](references/song_automation.md),
    discover controller nodes/mappings, generate owned lanes and edit one long
    curve. MIDI channel and CC follow the rack instance. Fixed `perf_controller`
    settings remain separate per-instance I-rate values.
 7. Inspect summary, definitions, clips and occurrence trees. Use returned
-   revision/fingerprint targets for scoped edits. Read
+   revision/fingerprint targets for scoped edits. Use the [editable song example](references/editable_song.md) to review sounding registers, reuse and section membership. Read
    [editing/history](references/song_editing.md) for cell edits, structural edits,
    sections, batch transactions, dry runs and undo. Check that original notes,
    hidden cells, unused definitions, trailing silence and sharing are retained.
