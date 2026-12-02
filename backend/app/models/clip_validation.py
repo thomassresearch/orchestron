@@ -5,8 +5,8 @@ from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 # Indexed by authored clip version, starting at v1.
-PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33)
-RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15)
+PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33, 34)
+RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16)
 
 
 def clip_group_history_version(document):
@@ -18,7 +18,7 @@ def clip_group_history_version(document):
             continue
         if history.get("version") == 1:
             for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9):
+                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10):
                     version = max(version, snapshot["version"])
         if not isinstance(entry.get("changes"), list):
             continue
@@ -26,8 +26,10 @@ def clip_group_history_version(document):
             if not isinstance(change, dict):
                 continue
             path = change.get("path")
-            if path == ["version"] and 9 in (change.get("before"), change.get("after")):
-                return 9
+            if path == ["version"]:
+                for value in (change.get("before"), change.get("after")):
+                    if value in (9, 10):
+                        version = max(version, value)
             if isinstance(path, list) and path[:1] == ["clipGroups"]:
                 version = max(version, 8)
     return version
@@ -240,6 +242,13 @@ def validate_authored_clips(document, *, recovery=False):
                 raise ValueError("Invalid clip name or mode.")
             previous_end = finish
             duration, _ = resolve(clip.get("children"), 3, True)
+            if "placementCount" in clip:
+                if model["version"] < 10:
+                    raise ValueError("Finite placements require clip model v10.")
+                _integer(clip["placementCount"], 1, 2 * MAX_CLIP_TICKS)
+                from backend.app.models.clip_transposition_validation import occurrence_loop_path
+                if clip["mode"] != "loop" and not occurrence_loop_path(clip, defs):
+                    raise ValueError("A counted sequence needs a repeat source.")
             base = _integer(clip.get("repeatIndexBase", 0), 0, 40320000000)
             _integer(base + ((clip["offset"] + clip["length"] - 1) // duration if clip["mode"] == "loop" else 0), 0, 40320000000)
     from backend.app.models.clip_transposition_validation import validate_transpositions

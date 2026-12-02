@@ -34,7 +34,7 @@ Drag a clip header to move its window and its edges to trim it. Hold the right t
 
 When a clip looks narrow, drag anywhere on it to move the whole window. Zoom in to show its trim handles and the **+** and **↕** buttons. You can also press Tab to reach a hidden control.
 
-Start, length and source offset use master beats. **Once** plays content once, then leaves silence; **Loop** repeats it inside the fixed window. Trimming retains hidden content. **Fit clip to content** explicitly changes the window. Moving or deleting a clip leaves other clips in place; clips on the same lane cannot overlap.
+Trimming hides content. Extending a clip reveals retained placements, then silence. **Fit clip to content** fits its window.
 
 ### Zoom and grid
 
@@ -78,13 +78,13 @@ New, Load and Import ask before replacing pending work.
 
 ## Patterns and variations
 
-Select a pattern, group or supergroup and choose **Once** or **Loop** under its name in the Inspector. A looped final item fills the remaining time in its clip part. A following item or explicit rest keeps its start beat. Only generated repeats show ↻. Click ↕ on the original or a repeat to transpose that occurrence.
+Drag the repeat handle or choose **Repeat…** and enter the total number of placements. **Fill to clip end** crops the last placement if needed. Shift-select several placements and choose **Create variation for selection** to give them a shared variation. **Group** combines adjacent patterns or groups.
 
-Loop repetitions use a lighter fill and ↻; ↔ marks shared content. Selecting one occurrence highlights its linked uses without selecting them for moving or deleting. Counts include arranged repetitions and off-screen clips; unused references and repeating lane cycles are shown separately. The selection toolbar and context menu offer the same editing actions.
+↔ marks shared content. Selecting one occurrence highlights its linked uses without selecting them for moving or deleting. Counts include arranged repetitions and off-screen clips; unused references and repeating lane cycles are shown separately. The selection toolbar and context menu offer the same editing actions.
 
 ### Edit linked occurrences
 
-Double-click a pattern, group or supergroup, or focus its name and press Enter. The original loop pass opens its linked definition directly. On a later pass, choose **Edit linked** to update every use or **Create variation here** to give this occurrence its own definition.
+Double-click a pattern to edit its linked uses. Their count appears in the editor. Choose **Create variation here** for one placement. To detach a copied section, choose **Make selected clips independent** on its clip headers or named clip group.
 
 You can save it immediately with identical content. Undo restores the linked occurrence. The editor keeps the scope visible; **Change scope** preserves your edits. **Play edit** auditions the draft. Save uses the chosen scope without asking again. A local loop variation splits the clip into before, edited and after windows.
 
@@ -131,7 +131,7 @@ Den Clip-Kopf ziehen, um sein Fenster zu verschieben; die Ränder ziehen, um es 
 
 Schmale Clips lassen sich an jeder Stelle als Ganzes verschieben. Zoome hinein, um die Griffe an den Rändern und die Schaltflächen **+** und **↕** einzublenden. Mit der Tabulatortaste erreichst du auch ausgeblendete Bedienelemente.
 
-Start, Länge und Quellversatz verwenden Master-Schläge. **Einmal** spielt den Inhalt einmal und lässt danach Stille; **Schleife** wiederholt ihn im festen Fenster. Beschneiden erhält verborgene Inhalte. **Clip an Inhalt anpassen** ändert das Fenster ausdrücklich. Verschieben oder Löschen lässt andere Clips an ihrer Position; Clips derselben Spur dürfen sich nicht überlappen.
+Kürzen blendet Inhalte aus. Beim Verlängern werden vorhandene Platzierungen wieder hörbar, danach folgt Stille.
 
 ### Zoom und Raster
 
@@ -175,13 +175,13 @@ Neu, Laden und Importieren fragen vor dem Ersetzen eines Entwurfs nach.
 
 ## Patterns und Variationen
 
-Wähle ein Pattern, eine Gruppe oder eine Supergruppe. Unter dem Namen im Inspektor stellst du **Einmal** oder **Wiederholen** für dieses Vorkommen ein. Das letzte Element kann sich bis zum Ende des Clip-Teils wiederholen. Nachfolgende Elemente und Pausen behalten ihre Startposition. Nur erzeugte Wiederholungen zeigen ↻. Klicke beim Original oder einer Wiederholung auf ↕, um dieses Vorkommen zu transponieren.
+Ziehe den Wiederholungsgriff oder gib unter **Wiederholen…** die Gesamtzahl der Platzierungen ein. **Bis zum Clipende füllen** schneidet die letzte Platzierung bei Bedarf ab. Wähle mehrere Platzierungen mit Umschalt und erstelle mit **Variation für Auswahl erstellen** eine gemeinsame Variation. **Gruppe** fasst benachbarte Patterns oder Gruppen zusammen.
 
-Wiederholungen erscheinen heller mit ↻; ↔ kennzeichnet verknüpften Inhalt. Ein ausgewähltes Vorkommen hebt seine Verknüpfungen hervor, ohne sie zum Verschieben oder Löschen auszuwählen. Zähler enthalten angeordnete Wiederholungen und nicht sichtbare Clips; ungenutzte Verweise und Spurzyklen werden separat angezeigt. Auswahlleiste und Kontextmenü bieten dieselben Bearbeitungsaktionen.
+↔ kennzeichnet verknüpften Inhalt. Ein ausgewähltes Vorkommen hebt seine Verknüpfungen hervor, ohne sie zum Verschieben oder Löschen auszuwählen. Zähler enthalten angeordnete Wiederholungen und nicht sichtbare Clips; ungenutzte Verweise und Spurzyklen werden separat angezeigt. Auswahlleiste und Kontextmenü bieten dieselben Bearbeitungsaktionen.
 
 ### Verknüpfte Vorkommen bearbeiten
 
-Ein Pattern, eine Gruppe oder Supergruppe doppelklicken oder den Namen fokussieren und Enter drücken. Im ersten Schleifendurchlauf öffnet sich die verknüpfte Definition direkt. Bei einer Wiederholung ändert **Verknüpftes Pattern bearbeiten** alle Vorkommen.
+Ein Doppelklick auf ein Pattern bearbeitet seine verknüpften Vorkommen. Die Anzahl steht im Editor. Erstelle für eine einzelne Platzierung eine lokale Variation. Für einen kopierten Abschnitt wähle im Menü der Clipköpfe oder der benannten Clipgruppe **Ausgewählte Clips unabhängig machen**.
 
 **Hier eine Variante erstellen** gibt diesem Vorkommen eine eigene Definition. Du kannst sie mit identischem Inhalt sofort speichern. Rückgängig stellt die Verknüpfung wieder her. Das gilt auch für Gruppen und Supergruppen. Der Umfang bleibt sichtbar; **Umfang ändern** erhält die Bearbeitung. **Entwurf abspielen** hört vor. Speichern verwendet den gewählten Umfang ohne erneute Abfrage. Eine lokale Schleifenvariante teilt den Clip in Fenster davor, bearbeitet und danach.
 
@@ -228,7 +228,7 @@ Glissez l’en-tête d’un clip pour déplacer sa fenêtre et ses bords pour la
 
 Quand un clip est étroit, saisissez-le à un endroit quelconque pour le déplacer en entier. Zoomez pour afficher les poignées et les boutons **+** et **↕**. La touche Tab permet aussi d’atteindre une commande masquée.
 
-Début, durée et décalage de source utilisent les temps maîtres. **Une fois** joue le contenu une fois, puis laisse du silence ; **Boucle** le répète dans la fenêtre fixe. Rogner conserve le contenu masqué. **Ajuster le clip au contenu** modifie explicitement la fenêtre. Déplacer ou supprimer un clip laisse les autres en place ; les clips d’une même piste ne peuvent pas se chevaucher.
+Raccourcir un clip masque son contenu. Le prolonger révèle les placements conservés, puis du silence.
 
 ### Zoom et grille
 
@@ -272,13 +272,13 @@ Nouveau, Charger et Importer demandent confirmation avant de remplacer les modif
 
 ## Motifs et variations
 
-Sélectionnez un motif, un groupe ou un supergroupe, puis choisissez **Une fois** ou **Boucle** sous son nom dans l’inspecteur. Le dernier élément peut se répéter jusqu’à la fin de cette partie du clip. Les éléments et les silences suivants conservent leur position. Seules les répétitions affichent ↻. Cliquez sur ↕ sur l’original ou sur une répétition pour transposer cette occurrence.
+Faites glisser la poignée de répétition ou saisissez le nombre total de placements dans **Répéter…**. **Remplir jusqu’à la fin du clip** coupe le dernier placement si nécessaire. Sélectionnez plusieurs placements avec Maj et choisissez **Créer une variation pour la sélection**. Groupez des motifs ou des groupes adjacents avec la même commande.
 
-Les répétitions ont un fond plus clair et ↻ ; ↔ indique le contenu partagé. Sélectionner une occurrence met ses utilisations liées en évidence sans les sélectionner pour un déplacement ou une suppression. Les compteurs incluent les répétitions placées et les clips hors écran ; les références inutilisées et cycles de piste sont indiqués séparément. La barre de sélection et le menu contextuel proposent les mêmes actions.
+↔ indique le contenu partagé. Sélectionner une occurrence met ses utilisations liées en évidence sans les sélectionner pour un déplacement ou une suppression. Les compteurs incluent les répétitions placées et les clips hors écran ; les références inutilisées et cycles de piste sont indiqués séparément. La barre de sélection et le menu contextuel proposent les mêmes actions.
 
 ### Modifier les occurrences liées
 
-Double-cliquez sur un motif, groupe ou supergroupe, ou focalisez son nom et appuyez sur Entrée. Le premier passage de la boucle ouvre directement la définition liée. Sur une répétition, choisissez **Modifier le motif lié** pour modifier toutes les occurrences ou **Créer une variante ici** pour donner à cette occurrence sa propre définition.
+Double-cliquez sur un motif pour modifier ses utilisations liées. Leur nombre figure dans l’éditeur. Créez une variation locale pour un seul placement. Pour détacher une section copiée, choisissez **Rendre les clips sélectionnés indépendants** dans le menu de leurs en-têtes ou du groupe de clips.
 
 Vous pouvez l’enregistrer immédiatement avec un contenu identique. Annuler la modification rétablit le lien. Ce choix vaut aussi pour les groupes et supergroupes. La portée reste visible ; **Changer la portée** conserve vos modifications. **Écouter le brouillon** permet de l’auditionner. L’enregistrement utilise la portée choisie sans nouvelle question. Une variante locale de boucle sépare le clip en fenêtres avant, modifiée et après.
 
@@ -325,7 +325,7 @@ Arrastra la cabecera de un clip para mover su ventana y sus bordes para recortar
 
 Cuando un clip se ve estrecho, arrástralo desde cualquier punto para moverlo entero. Acerca el zoom para mostrar los tiradores y los botones **+** y **↕**. También puedes pulsar Tab para acceder a un control oculto.
 
-Inicio, duración y desplazamiento de origen usan pulsos maestros. **Una vez** reproduce el contenido una vez y después deja silencio; **Bucle** lo repite dentro de la ventana fija. Recortar conserva el contenido oculto. **Ajustar clip al contenido** cambia la ventana explícitamente. Mover o eliminar un clip deja los demás en su sitio; los clips de una misma pista no pueden solaparse.
+Acortar el clip oculta su contenido. Ampliarlo revela las colocaciones conservadas y después deja silencio.
 
 ### Zoom y cuadrícula
 
@@ -369,13 +369,13 @@ Nuevo, Cargar e Importar piden confirmación antes de sustituir los cambios pend
 
 ## Patrones y variaciones
 
-Selecciona un patrón, un grupo o un supergrupo y elige **Una vez** o **Bucle** bajo su nombre en el inspector. El último elemento puede repetirse hasta el final de esa parte del clip. Los elementos y silencios siguientes conservan su posición. Solo las repeticiones muestran ↻. Pulsa ↕ en el original o en una repetición para transponer esa aparición.
+Arrastra el control de repetición o introduce el número total de colocaciones en **Repetir…**. **Rellenar hasta el final del clip** recorta la última colocación si es necesario. Selecciona varias con Mayús y elige **Crear variación de la selección**. La misma acción de agrupación combina patrones o grupos adyacentes.
 
-Las repeticiones usan un fondo más claro y ↻; ↔ indica contenido compartido. Seleccionar una aparición resalta sus usos vinculados sin seleccionarlos para moverlos o eliminarlos. Los contadores incluyen repeticiones colocadas y clips fuera de pantalla; las referencias sin usar y los ciclos de pista aparecen por separado. La barra de selección y el menú contextual ofrecen las mismas acciones.
+↔ indica contenido compartido. Seleccionar una aparición resalta sus usos vinculados sin seleccionarlos para moverlos o eliminarlos. Los contadores incluyen repeticiones colocadas y clips fuera de pantalla; las referencias sin usar y los ciclos de pista aparecen por separado. La barra de selección y el menú contextual ofrecen las mismas acciones.
 
 ### Editar apariciones vinculadas
 
-Haz doble clic en un patrón, grupo o supergrupo, o enfoca su nombre y pulsa Enter. La primera pasada del bucle abre directamente la definición vinculada. En una repetición, elige **Editar patrón vinculado** para cambiar todas las apariciones o **Crear variación aquí** para darle a esa aparición su propia definición.
+Haz doble clic en un patrón para editar sus usos vinculados. El editor muestra cuántos hay. Crea una variación local para una sola colocación. Para independizar una sección copiada, elige **Independizar los clips seleccionados** en el menú de las cabeceras o del grupo de clips.
 
 Puedes guardarla de inmediato con el mismo contenido. Deshacer restablece el vínculo. Lo mismo se aplica a los grupos y supergrupos. El alcance permanece visible; **Cambiar alcance** conserva tus cambios. **Reproducir edición** permite escuchar el borrador. Guardar utiliza el alcance elegido sin volver a preguntar. Una variación local de bucle separa el clip en ventanas anterior, editada y posterior.
 

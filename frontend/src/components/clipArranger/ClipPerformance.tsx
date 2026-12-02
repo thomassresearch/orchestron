@@ -1,3 +1,4 @@
+import { placementView } from '../../lib/clipArranger/finitePlacements';
 import { equalContent } from "../../lib/clipArranger/comparison";
 import { editCopy } from "../../lib/clipArranger/editCopy";
 import { ArrangeEditControls } from "./ArrangeEditControls";
@@ -179,7 +180,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
       return { model: resolveArrangement({ model, drafts, structure: structure.draft, editor: key }).model, error: "" };
     } catch (error) { return { model, error: error instanceof Error ? error.message : String(error) }; }
   }, [model, drafts, structure.draft, key, session?.basis, sequencer]);
-  const basis = authored.clipArrangement ?? model;
+  const basis = authored.clipArrangement ? placementView(authored.clipArrangement, timings) : model;
   const impact = useMemo(() => {
     const result = arrangementImpact(basis, proposal.model, timings);
     if (proposal.error) {

@@ -1,6 +1,7 @@
+import { freezeCopiedPlacements, placementCount, placementPeers } from './finitePlacements';
 import { reconcileClipGroups, updateClipGroupVersion } from "./clipGroups";
 import { contentFingerprint } from "./comparison";
-import { ClipError, clipWindows, occurrenceLoop, contentLength, definitionMap, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ClipGroup, type ContentItem, type Definition, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from "./model";
+import { ClipError, clipWindows, occurrenceLoop, patternDuration, contentLength, definitionMap, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ClipGroup, type ContentItem, type Definition, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from "./model";
 import { offsetAt } from "./transposition";
 import { remapPlacementChildren } from './transposeEdits';
 
@@ -49,6 +50,14 @@ function finish(next: ClipArrangement, timings: LaneTiming): ClipArrangement {
   validateArrangement(next, timings);
   return next;
 }
+function keepPlacementCount(model: ClipArrangement, lane: ClipLane, clip: Clip, timing: LaneTiming[string]) {
+  if (clip.placementCount === undefined && (clip.mode === 'loop' || occurrenceLoop(lane, clip, timing))) {
+    const peers = placementPeers(lane, clip);
+    const count = Math.max(...peers.map(c => placementCount(lane,c,timing)));
+    for (const peer of peers) peer.placementCount ??= count;
+    model.version = 10;
+  }
+}
 export function updateClip(model: ClipArrangement, laneId: string, clipId: string, patch: Partial<Omit<Clip, "id" | "children">>, timings: LaneTiming = {}): ClipArrangement {
   const next = clone(model), lane = laneFor(next, laneId), clip = clipFor(lane, clipId);
   if (patch.start !== undefined && Object.keys(patch).length === 1 && clip.windowGroupId) {
@@ -59,6 +68,7 @@ export function updateClip(model: ClipArrangement, laneId: string, clipId: strin
       next.end = Math.max(next.end, window.end + delta);
     }
   }
+  if (patch.length !== undefined || patch.offset !== undefined) keepPlacementCount(next, lane, clip, timings[laneId]);
   Object.assign(clip, patch);
   if (clip.windowGroupId && (patch.start !== undefined || patch.length !== undefined)) reconcileClipGroups(model, next, undefined, timings);
   next.end = Math.max(next.end, clip.start + clip.length);
@@ -181,11 +191,13 @@ export function editClipWindows(model: ClipArrangement, ids: ReadonlySet<string>
           for (const part of parts) part.start += delta;
           break;
         case "left":
+          keepPlacementCount(next, lane, clip, timings[lane.id]);
           clip.start += delta;
           clip.offset += delta;
           clip.length -= delta;
           break;
         case "right":
+          keepPlacementCount(next, lane, last, timings[lane.id]);
           last.length += delta;
           break;
         case "delete":
@@ -202,7 +214,9 @@ export function editClipWindows(model: ClipArrangement, ids: ReadonlySet<string>
 }
 export function fitClip(model: ClipArrangement, laneId: string, clipId: string, timings: LaneTiming = {}): ClipArrangement {
   const lane = laneFor(model, laneId), clip = clipFor(lane, clipId);
-  const remaining = contentLength(lane, clip.children, timings[laneId]) - clip.offset;
+  const timing = timings[laneId];
+  const duration = contentLength(lane, clip.children, timing);
+  const remaining = duration + ((clip.placementCount ?? 1) - 1) * (duration - (occurrenceLoop(lane, clip, timing)?.start ?? 0)) - clip.offset;
   if (remaining <= 0) throw new ClipError("offset", "Reset the source offset before fitting this clip.");
   return updateClip(model, laneId, clipId, { length: remaining }, timings);
 }
@@ -259,6 +273,8 @@ export function duplicateClip(model: ClipArrangement, laneId: string, clipId: st
     start = other.end;
   }
   const copies = copyClipWindows(source.parts, id);
+  freezeCopiedPlacements(lane,copies,timings[laneId]);
+  if (copies.some(c => c.placementCount !== undefined)) next.version = 10;
   for (const part of copies) part.start += start - source.clip.start;
   lane.clips.push(...copies);
   next.end = Math.max(next.end, start + length);
@@ -274,7 +290,7 @@ export function isolatePass(lane: ClipLane, clip: Clip, target: OccurrenceTarget
   const duration = contentLength(lane, clip.children, timing);
   const scoped = target.loopIteration !== undefined && occurrenceLoop(lane, clip, timing);
   const pass = scoped ? target.loopIteration! : target.pass;
-  if (!Number.isSafeInteger(pass) || pass < 0 || !duration) throw new ClipError("invalid", "Invalid repeat pass.");
+  if (!Number.isSafeInteger(pass) || pass < 0 || pass >= (clip.placementCount ?? Infinity) || !duration) throw new ClipError("invalid", "Invalid repeat pass.");
   if (clip.mode === "once" && !scoped) {
     if (pass !== 0) throw new ClipError("missing", "That pass is not present.");
     return clip;
@@ -288,6 +304,7 @@ export function isolatePass(lane: ClipLane, clip: Clip, target: OccurrenceTarget
   if (start > clip.start) parts.push({ ...freshClip(clip, id), ...(clip.windowGroupId && {windowGroupId: clip.windowGroupId}), id: id(), length: start - clip.start });
   const selected = { ...clip, start, length: end - start, offset: start - origin, mode: "once" as const,
     ...(lane.transposeProfiles || clip.repeatIndexBase !== undefined || clip.transposePlacements ? { repeatIndexBase: (clip.repeatIndexBase ?? 0) + target.pass } : {}) };
+  delete selected.placementCount;
   if (scoped && pass > 0 && selected.transposePlacements) {
     selected.transposePlacements = selected.transposePlacements.map(placement =>
       placement.loopPlan && scoped.path.every((id, i) => id === placement.path[i])
@@ -297,6 +314,10 @@ export function isolatePass(lane: ClipLane, clip: Clip, target: OccurrenceTarget
   parts.push(selected);
   if (end < clip.start + clip.length) parts.push({ ...freshClip(clip, id), ...(clip.windowGroupId && {windowGroupId: clip.windowGroupId}), id: id(), start: end, length: clip.start + clip.length - end,
     offset: clip.offset + end - clip.start });
+  if (clip.placementCount && parts.length > 1) {
+    const group = clip.windowGroupId ?? id();
+    for (const part of parts) part.windowGroupId = group;
+  }
   for (const part of parts) origins?.set(part.id, clip.id);
   lane.clips.splice(lane.clips.indexOf(clip), 1, ...parts);
   return selected;
@@ -311,6 +332,15 @@ export function saveDraft(model: ClipArrangement, draft: DefinitionDraft, scope:
   lane.definitions.push(...clone(draft.additions ?? []));
   const replacement = clone(draft.definition);
   replacement.revision = previous.revision + 1;
+  if (scope === 'all' && previous.kind === 'pattern' && replacement.kind === 'pattern' &&
+      patternDuration(previous, timings[lane.id]) !== patternDuration(replacement, timings[lane.id])) {
+    const contains = (items: ContentItem[]): boolean => items.some(item => {
+      if (!('definitionId' in item)) return false;
+      const child = lane.definitions.find(d => d.id === item.definitionId)!;
+      return child.id === previous.id || child.kind !== 'pattern' && contains(child.children);
+    });
+    for (const candidate of lane.clips) if (contains(candidate.children)) keepPlacementCount(next, lane, candidate, timings[lane.id]);
+  }
   if (scope === "all") lane.definitions[lane.definitions.findIndex(d => d.id === previous.id)] = replacement;
   else {
     const clip = isolatePass(lane, clipFor(lane, draft.target.clipId), draft.target, timings[lane.id], id, origins);
@@ -449,6 +479,8 @@ export function pasteClipRange(model: ClipArrangement, section: ClipSection, at:
       return pieces;
     });
     const pasted = copyClipWindows(copied.clips, id);
+    freezeCopiedPlacements(lane,pasted,timings[lane.id]);
+    if (pasted.some(c => c.placementCount !== undefined)) next.version = 10;
     pasted.forEach((part, index) => copies.set(copied.clips[index].id, part.id));
     if (next.version < 6 && pasted.some(clip => clip.children.some(item => "mode" in item))) next.version = 6;
     if (next.version < 5 && pasted.some(clip => clip.windowGroupId || clip.continuityId)) next.version = 5;

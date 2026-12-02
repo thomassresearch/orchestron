@@ -201,3 +201,50 @@ def test_cross_lane_copy_uses_destination_timing_and_independent_definitions():
     other = lane_for(c, "other")
     assert other["definitions"][0]["id"] != "p"
     assert other["clips"][0]["length"] == 8 * QUARTER
+
+
+def test_linked_placements_fill_vary_detach_and_edit_large_range():
+    c, _ = fixture()
+    lane = model(c)["lanes"][0]
+    clip = lane["clips"][0]
+    clip.update(mode="once", length=10*20160)
+    clip.pop("placementCount")
+    def change(command, clip_id="c"):
+        return structure(c, "structure.edit", {"laneId":"lead", "clipId":clip_id, "command":command})
+    change({"kind":"fill", "ids":[clip["children"][0]["id"]]})
+    assert clip["length"] == 10*20160
+    assert [n["definitionId"] for n in clip["children"]] == ["p"]*3
+    change({"kind":"vary", "ids":[n["id"] for n in clip["children"][1:]]})
+    refs = [n["definitionId"] for n in clip["children"]]
+    assert refs[0] == "p" and refs[1] == refs[2] != "p"
+    structure(c, "structure.independent", {"clipIds":["c"]})
+    copied = [n["definitionId"] for n in clip["children"]]
+    assert not set(refs).intersection(copied) and copied[1] == copied[2]
+    put_clip(c, "lead", {"id":"long", "start":"12b", "children":["p"], "repeat":100000})
+    long = lane["clips"][-1]
+    root = long["children"][0]["id"]
+    change({"kind":"vary-repetitions", "range":{"first":{"pass":99995,"id":root},"last":{"pass":99997,"id":root}}}, "long")
+    assert lane["clips"][-3]["id"] == "long"
+    assert [len(p["children"]) for p in lane["clips"][-3:]] == [1,1,1]
+    assert lane["clips"][-2]["placementCount"] == 3
+    assert lane["clips"][-2]["children"][0]["definitionId"] != "p"
+    validate(c)
+
+
+@pytest.mark.parametrize("kind", ["group-repetitions", "vary-repetitions"])
+def test_edit_nested_tail_placements(kind):
+    c, _ = fixture()
+    lane = model(c)["lanes"][0]
+    clip = lane["clips"][0]
+    lane["definitions"].append({"id":"verse","kind":"group","name":"Verse","revision":0,
+                                "children":[{"id":"lead-in","restTicks":QUARTER*4},{"id":"tail","definitionId":"p","mode":"loop"}]})
+    clip.update(mode="once",length=24*QUARTER,children=[{"id":"placed-verse","definitionId":"verse"}])
+    clip.pop("placementCount")
+    model(c)["end"] = 24*QUARTER
+    command = {"kind":kind,"range":{"first":{"pass":2,"id":"tail"},"last":{"pass":3,"id":"tail"}}}
+    if kind == "group-repetitions":
+        command["name"] = "Break"
+    structure(c, "structure.edit", {"laneId":"lead","clipId":"c","command":command})
+    assert [w["length"] for w in lane["clips"]] == [12*QUARTER, 8*QUARTER, 4*QUARTER]
+    assert len({w["windowGroupId"] for w in lane["clips"]}) == 1
+    validate(c)

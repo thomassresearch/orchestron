@@ -3,6 +3,7 @@
 from copy import deepcopy
 
 from .clip_arrangement import track_clip_groups
+from .clip_transposition import occurrence_loop_path
 from .song_model import (
     KEYS,
     QUARTER,
@@ -402,6 +403,21 @@ def put_definition(config, lane_id, spec):
     }
 
 
+def retained_count(clip, duration, period):
+    return clip.get("placementCount", 1 + max(0, (clip["offset"] + clip["length"] - duration + period - 1) // period))
+
+
+def same_placement_source(clip, other):
+    if clip is other:
+        return True
+    if not clip.get("continuityId") or clip["continuityId"] != other.get("continuityId"):
+        return False
+    def references(c):
+        return [{k:v for k,v in n.items() if k != "id"} for n in c["children"]]
+    return (clip["mode"] == other["mode"] and clip.get("repeatIndexBase") == other.get("repeatIndexBase")
+            and clip["start"]-clip["offset"] == other["start"]-other["offset"] and references(clip) == references(other))
+
+
 def put_clip(config, lane_id, spec, meter=None):
     fields(
         spec,
@@ -438,12 +454,33 @@ def put_clip(config, lane_id, spec, meter=None):
     if "children" not in result:
         fail("A new clip needs children.", "clip.children")
     duration = content_length(config, lane, result["children"])
+    definitions = {d["id"]: d for d in lane["definitions"]}
     if "repeat" in spec:
         if "length" in spec:
             fail("Choose repeat or length, not both.", "clip.repeat")
         repetitions = integer(spec["repeat"], 1, 40320000000, "clip.repeat")
-        result.update(mode="loop", length=integer(duration * repetitions - result["offset"], 1))
+        result.update(mode="loop", placementCount=repetitions, length=integer(duration * repetitions - result["offset"], 1))
+        upgrade(config, 10)
+    elif previous and ("length" in spec or "offset" in spec) and "placementCount" not in previous:
+        tail = occurrence_loop_path(previous, definitions)
+        old_duration = content_length(config, lane, previous["children"])
+        if previous["mode"] == "loop" or tail:
+            period = content_length(config, lane, [{"id": tail[0][-1], "definitionId":tail[1]}]) if tail else old_duration
+            peers = [c for c in lane["clips"] if same_placement_source(previous,c)]
+            count = max(retained_count(c,old_duration,period) for c in peers)
+            result["placementCount"] = count
+            for peer in peers:
+                peer.setdefault("placementCount", count)
+            upgrade(config, 10)
+    tail = occurrence_loop_path(result, definitions)
+    if result["mode"] == "once" and not tail:
+        result.pop("placementCount", None)
     result.setdefault("length", duration)
+    if "placementCount" not in result and (previous is None or "mode" in spec or "children" in spec):
+        if result["mode"] == "loop" or tail:
+            period = content_length(config, lane, [{"id":tail[0][-1],"definitionId":tail[1]}]) if tail else duration
+            result["placementCount"] = retained_count(result,duration,period)
+            upgrade(config, 10)
     if "repeatIndexBase" in result or "transposePlacements" in result:
         upgrade(config, 6 if any(isinstance(p, dict) and "loopPlan" in p for p in result.get("transposePlacements", [])) else 3)
     finish_groups = track_clip_groups(config)
@@ -459,7 +496,8 @@ def put_clip(config, lane_id, spec, meter=None):
         "created": previous is None,
         "window": {k: result[k] for k in ("start", "length", "offset", "mode")},
         "contentTicks": duration,
-        "virtualPasses": (result["offset"] + result["length"] + duration - 1) // duration
+        **({"placementCount": result["placementCount"]} if "placementCount" in result else {}),
+        "virtualPasses": min(result.get("placementCount", 40320000001), (result["offset"] + result["length"] + duration - 1) // duration)
         if result["mode"] == "loop"
         else 1,
     }
@@ -503,6 +541,7 @@ def isolate_pass(config, lane, clip, source_pass, iteration=None):
     selected.update(
         start=start, length=end - start, offset=start - origin, mode="once"
     )
+    selected.pop("placementCount", None)
     if model(config)["version"] >= 3:
         selected["repeatIndexBase"] = clip.get("repeatIndexBase", 0) + source_pass
     if iteration:
@@ -516,6 +555,10 @@ def isolate_pass(config, lane, clip, source_pass, iteration=None):
         parts.append(last)
     index = lane["clips"].index(clip)
     finish_groups = track_clip_groups(config)
+    if "placementCount" in clip and len(parts) > 1:
+        group = clip.get("windowGroupId") or uid()
+        for part in parts:
+            part["windowGroupId"] = group
     lane["clips"][index : index + 1] = parts
     finish_groups({part["id"]: clip["id"] for part in parts})
     return selected

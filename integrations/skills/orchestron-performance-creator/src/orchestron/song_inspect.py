@@ -225,6 +225,7 @@ def inspect(
 
     first = pass_at(clip["offset"] + start - clip["start"])
     last = pass_at(clip["offset"] + end - clip["start"] - 1)
+    last = min(last, clip.get("placementCount", last + 1) - 1)
     # The first pass contains the prefix. Page through later passes using only the repeated subtree.
     prefix_count = len(spans) if first == 0 and end > start else 0
     first_repeat = max(first, 1)

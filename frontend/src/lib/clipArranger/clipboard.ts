@@ -1,4 +1,5 @@
 import { versionWithoutClipGroups } from "./clipGroups";
+import { freezeCopiedPlacements } from "./finitePlacements";
 import type { ScorePadState, SequencerState, SequencerTimingConfig } from "../../types";
 import { SCORE_MAX_BEATS, SCORE_TICKS_PER_QUARTER } from "../scoreSequencer";
 import { equalContent } from "./comparison";
@@ -138,6 +139,23 @@ function importDefinitions(source: ClipboardLane, lane: ClipLane, state: Sequenc
     ...(clip.transposePlacements && { transposePlacements: clip.transposePlacements.map(p => ({ ...p, path: p.path.map(fresh) })) }) }));
 }
 
+/** Detach a selection in place, using one definition map per lane even across clip groups. */
+export function independentClips(model: ClipArrangement, state: SequencerState, ids: ReadonlySet<string>) {
+  const captured = captureClips(model, state, selectedClipSection(model, ids));
+  const next = structuredClone(model);
+  for (const source of captured.lanes) {
+    const lane = laneFor(next, source.id);
+    const detached = new Map(importDefinitions(source, lane, state).map(clip => [clip.id, clip]));
+    lane.clips = lane.clips.map(clip => {
+      const replacement = detached.get(clip.id);
+      return replacement ? { ...clip, children: replacement.children, transposePlacements: replacement.transposePlacements } : clip;
+    });
+  }
+  next.revision++;
+  validateArrangement(next, arrangementTimings(state));
+  return next;
+}
+
 /** Build the lane intervals once. Each pointer sample tests the proposed horizontal offset. */
 export function selectionDropCheck(model: ClipArrangement, ids: ReadonlySet<string>, copy: boolean) {
   const lanes = model.lanes.flatMap(lane => {
@@ -194,6 +212,7 @@ export function prepareClipTransfer(model: ClipArrangement, state: SequencerStat
   const scoreTiming = source.source === "score" ? { from: timings[source.id]!, to: timings[target.id]! } : undefined;
   const originals = source === target ? section.lanes[0].clips : importDefinitions(captureClips(model, state, section).lanes[0], destination, state, scoreTiming);
   const parts = copy ? copyClipWindows(originals, newClipId) : originals;
+  if (copy) freezeCopiedPlacements(destination,parts,timings[target.id]);
   const partIds = new Set(parts.map(part => part.id));
   const selected = parts[0].id;
   const start = clipFor(source, originals[0].id).start;
@@ -212,6 +231,7 @@ export function prepareClipTransfer(model: ClipArrangement, state: SequencerStat
       return lane;
     });
     const next = { ...model, revision: model.revision + 1, end: Math.max(model.end, start + delta + section.length), lanes };
+    if (parts.some(part => part.placementCount !== undefined)) next.version = 10;
     validateArrangement(next, timings);
     return { model: next, selected };
   }

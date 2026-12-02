@@ -130,6 +130,8 @@ export const APP_STATE_VERSION = 4 as const;
 
 export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[]) {
   const clipVersion = sequencer.clipArrangement?.version ?? 0;
+  if (clipVersion === 10 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
+    c.path.length === 1 && c.path[0] === "version" && (c.before === 10 || c.after === 10)))) return { performance: 34, recovery: 16 } as const;
   if (clipVersion === 9 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
     c.path.length === 1 && c.path[0] === "version" && (c.before === 9 || c.after === 9)))) return { performance: 33, recovery: 15 } as const;
   if (clipVersion === 8 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c => c.path[0] === "clipGroups"))) return { performance: 32, recovery: 14 } as const;
@@ -3248,14 +3250,15 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34
   ) {
     throw new Error("Unsupported sequencer config version.");
   }
 
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
-  if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30 || clipVersion === 7 && payload.version < 31 || clipVersion === 8 && payload.version < 32 || clipVersion === 9 && payload.version < 33)) throw new Error("This clip arrangement requires a newer performance format.");
+  if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30 || clipVersion === 7 && payload.version < 31 || clipVersion === 8 && payload.version < 32 || clipVersion === 9 && payload.version < 33 || clipVersion === 10 && payload.version < 34)) throw new Error("This clip arrangement requires a newer performance format.");
   const sequencer = normalizeSequencerState(payload.sequencer);
+  if (payload.version < 34 && authoredFormatVersions(sequencer, []).performance === 34) throw Error("Finite placements require performance version 34.");
   if (payload.version < 33 && authoredFormatVersions(sequencer, []).performance === 33) throw Error("Overlapping clip groups require performance version 33.");
   if (payload.version < 32 && authoredFormatVersions(sequencer, []).performance === 32) throw Error("Clip groups require performance version 32.");
   if (payload.version < 31 && sequencer.clipHistory?.entries.some(entry => entry.deviceChange)) throw Error("Instrument lane history requires performance version 31.");

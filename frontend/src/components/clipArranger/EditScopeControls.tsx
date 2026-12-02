@@ -24,7 +24,7 @@ export function EditScopeControls({ scope, language, onChoose, relationship, kin
       {(scope || kind !== "pattern") && <RelationshipSummary relationship={relationship} language={language} />}
       {scope && !localOnly && (repeat || !relationship || relationship.shared) && <button className={clipButton} onClick={() => setChanging(!changing)} aria-expanded={changing}>{t.change}</button>}
     </div>
-    {(!scope || changing) && <div className="flex flex-wrap gap-2">
+    {(!scope || changing || kind === 'pattern' && scope === 'all' && relationship?.shared) && <div className="flex flex-wrap gap-2">
       <button className={clipButtonClass('edit')} disabled={localOnly} aria-pressed={scope === 'all'} onClick={() => choose('all')}>{kind === 'structure' ? t.allDefinitions : t[kind]}{relationship ? ` (${relationship.occurrences})` : ''}</button>
       <button className={clipButtonClass('add')} aria-pressed={scope === 'local'} onClick={() => choose('local')}>{kind === 'structure' ? c.local : t.variation}</button>
     </div>}

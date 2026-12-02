@@ -63,7 +63,7 @@ export function mergeClips(model: ClipArrangement, laneId: string, ids: string[]
     const firstContent = source && JSON.stringify(comparableContent(first));
     if (source && parts.every((part, i) => !i || (
       part.continuityId === source && part.offset === first.offset + part.start - first.start &&
-      part.mode === first.mode && part.repeatIndexBase === first.repeatIndexBase &&
+      part.mode === first.mode && part.placementCount === first.placementCount && part.repeatIndexBase === first.repeatIndexBase &&
       JSON.stringify(comparableContent(part)) === firstContent
     ))) {
       const removed = new Set(parts.slice(1).map(p => p.id));
@@ -75,7 +75,7 @@ export function mergeClips(model: ClipArrangement, laneId: string, ids: string[]
     first.name = clipDisplayName(lane, first);
     first.nameIsExplicit = true;
     // Whole, untransformed sequences can remain one ordinary editable content list.
-    if (parts.every(c => !c.offset && !c.continuityId && !c.repeatIndexBase &&
+    if (parts.every(c => c.placementCount === undefined && !c.offset && !c.continuityId && !c.repeatIndexBase &&
       !c.transposePlacements?.length && c.length === contentLength(lane, c.children, timings[laneId])) &&
       parts.reduce((n, c) => n + c.children.length, 0) <= CLIP_LIMITS.children) {
       const removed = new Set(parts.slice(1).map(c => c.id));
@@ -112,7 +112,15 @@ export function splitClip(model: ClipArrangement, laneId: string, clipId: string
     right.offset = Math.min(CLIP_LIMITS.ticks, offset);
     if (offset > CLIP_LIMITS.ticks && right.mode === "loop") {
       const duration = contentLength(lane, part.children, timings[laneId]);
-      right.offset = offset % duration;
+      const consumed = Math.floor(offset / duration);
+      if (right.placementCount !== undefined && consumed >= right.placementCount) {
+        right.mode = "once";
+        right.offset = duration;
+        delete right.placementCount;
+      } else {
+        right.offset = offset % duration;
+        if (right.placementCount !== undefined) right.placementCount -= consumed;
+      }
       right.repeatIndexBase = (part.repeatIndexBase ?? 0) + Math.floor(offset / duration);
     }
     right.continuityId = part.continuityId ?? part.id;

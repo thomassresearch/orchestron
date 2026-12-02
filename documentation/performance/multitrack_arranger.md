@@ -105,17 +105,19 @@ When a clip looks narrow at your current zoom, the hand cursor covers the whole 
 
 ![A short melodic clip moved in the full-song overview, with its former position hatched](../../screenshots/arranger-overview-drag.png)
 
-The clip window and content duration are independent. **Once** plays the content from its source offset and leaves silence after its end. **Loop** repeats content within the window. Trimming preserves the original notes and content; **Fit clip to content** explicitly changes the window. A local edit of one generated repeat splits its original window into before, edited and after parts.
+Trimming a clip hides content. Extending its window reveals retained placements, followed by silence. **Fit clip to content** fits the window to the available phrase.
 
-Select a pattern, group or supergroup to set **Once** or **Loop** for that placement in the Inspector. Its name appears above the dropdown. A following item or explicit rest keeps its start beat. When a clip part has time left after its final item, **Loop** repeats that item up to the part boundary. A looped group or supergroup repeats its children in order, including their rests.
+### Repeat a pattern or phrase
 
-For example, Group 8357 plays a bassline at beat 48 and a rest at beat 52. A four-beat Bassline variation follows at 56. Leave the group on **Once**, select the variation and choose **Loop**. Its original starts at 15.1, its ↻ repeat starts at 16.1, and the chorus starts at 17.1 (beat 64). Both start with the pitch inherited from the placement. Click ↕ on either bar to set its own offset. In the example below the original is up two semitones and the repeat is down three.
+Expand the track and drag the repeat handle on a pattern, group or supergroup to the right. Each step adds another linked placement. For an exact count, select the content and choose **Repeat…**. Enter **4** for the original plus three repeats. Shift-select consecutive items to repeat a phrase with its internal rests. The clip and song grow as needed, up to the next occupied position.
 
-![Group 8357 followed by the Bassline variation and its four-beat repeat before the chorus, with Loop selected for the variation](../../screenshots/arranger-occurrence-loop.png)
+Choose **Fill to clip end** to fill the current window. A partial final placement is cropped at the clip edge. One **Undo** reverses the gesture. Groups and supergroups can hold up to 256 direct items. For longer runs, place the phrase in its own clip and repeat it there.
 
-To repeat a whole phrase across the rest of its window, delete its trailing rest, select the clip header, choose **Loop** in the clip Inspector, then **Save**. Before saving, one **Undo** restores the previous playback mode and a second restores the rest.
+For a four-bar bass ending, double-click any bar to edit the shared notes. To vary the last three bars, click the second, Shift-click the fourth, and choose **Create variation for selection**. Those bars now share one new bass pattern. For one bar, choose **Create variation here**. Click the arranger’s **Save** to commit the edits together.
 
-![The remaining four-beat drum pattern repeats twice in the selected eight-beat clip, with Loop selected in the Inspector and Save active](../../screenshots/arranger-delete-rest-loop.png)
+![Three bass placements selected with the range variation command in their context menu](../../screenshots/arranger-linked-placements.png)
+
+To detach a copied section, select its clip headers or right-click its named clip group and choose **Make selected clips independent**. The section gets its own patterns, groups, supergroups and pitch profiles. Repeated uses inside it remain linked to each other. A variation of a single group gives that group its own child order and keeps the links to its child patterns.
 
 ![Expanded clip hierarchy and contextual supergroup editor](../../screenshots/clip-arranger-nested.png)
 
@@ -203,7 +205,7 @@ You can also right-click a pattern name or its preview and choose **Rename patte
 
 ![Editing scope for the second pass of a looping bass pattern](../../screenshots/arranger-pattern-scope.png)
 
-Double-click the original pass of a loop to edit its linked definition directly. Saving updates all linked uses. Double-click a later pass to choose **Edit linked pattern** for every use or **Create variation here** for that pass alone. You can also select the repeat and choose **Create variation here** from its context menu or the Inspector. The change count appears in the header and **Save** becomes available immediately. Save to give the occurrence its own definition with the same contents. **Undo** restores the linked repeat.
+Double-click any pattern placement to edit its shared definition. The editor shows the number of uses. **Create variation here** gives the selected placement its own pattern and enables **Save** immediately.
 
 ![A bass repeat selected for a variation, with the arranger change count and Save button active](../../screenshots/arranger-pending-variation.png)
 
@@ -278,17 +280,15 @@ For the current scope controls, see [Edit and save](pattern_pads_and_pad_looper.
 
 ## Assemble content directly on the timeline
 
-Expand a track and click a content header to select it. Shift-click another header to select the inclusive chronological range. Shift+Left/Right extends or contracts the range, including across loop repetitions and beyond the visible area. **Group** combines consecutive patterns/rests; **Supergroup** combines consecutive groups. Enter a name in the selection toolbar before grouping. Right-click provides the same grouping actions. Double-click opens the musical/container editor.
+Expand a track and click a content header to select it. Shift-click another header to select the inclusive chronological range. Shift+Left/Right extends or contracts the range, including across loop repetitions and beyond the visible area. **Group** combines consecutive patterns and rests. Select adjacent groups and use **Group** to create a supergroup. Enter a name in the selection toolbar before grouping. Right-click provides the same grouping actions. Double-click opens the musical/container editor.
 
-Base content uses a stronger fill; generated loop repetitions use a lighter fill and **↻**. **↔** marks shared content independently of repetition. Selecting one occurrence gives it a strong outline and every visible use of the same definition on the track a dashed cyan border, including uses nested inside groups in other clips. Compact tracks show these borders on pattern previews. Related uses are not selected for dragging, deleting or grouping. The summary counts nested occurrences, partial repetitions and off-screen clips. Unused saved references are indicated separately, as are repeating lane cycles. Names and colors do not determine sharing. Selecting several items disables the single-content editing actions.
+**↔** marks shared content. Selecting one occurrence gives it a strong outline and every visible use of the same definition on the track a dashed cyan border, including uses nested inside groups in other clips. Compact tracks show these borders on pattern previews. Related uses are not selected for dragging, deleting or grouping. The summary counts nested occurrences, partial repetitions and off-screen clips. Unused saved references are indicated separately, as are repeating lane cycles. Names and colors do not determine sharing. Selecting several items disables the single-content editing actions.
 
 ![Related occurrences highlighted without multi-selection](../../screenshots/clip-arranger-relationships.png)
 
 **Content · 1, Content · 2, …** label loop repetitions. For four repetitions `A A A A`, click the pattern in Content 2, Shift-click the pattern in Content 3, choose **Group**, then **Save**. The result is one clip containing `A [A A] A`. The outer clip keeps its name, start and length; the selected occurrences become a group. Its patterns remain linked to their original definitions.
 
-Grouping across repetitions converts the clip to **Once** with explicit ordered content. Complete source content from cropped first/last repetitions is retained, including hidden notes and rests. Timing, neighboring clips and Song end stay unchanged. Repetition-specific transposition remains attached to the original occurrences, including after later edits to shared profiles. This save applies only to this clip; it does not offer an all-clips scope. One draft Undo reverses the grouping. After Save, Undo reverses the whole batch.
-
-Cross-repetition selection applies to content directly inside one clip. Nested selection stays within one container occurrence; selection cannot cross clips or tracks. Command/Control and Option/Alt are not range-selection shortcuts. While a selection spans repetitions, dragging, reordering, removing and ungrouping are disabled. Group it first to obtain ordinary editable content. Existing hierarchy limits still apply. If a previous edit splits the loop, select the range again in the updated windows. Capacity rejection preserves the selection and existing drafts.
+Grouping keeps the source content of cropped placements, their rests and their transposition. Shift-select within a container or across root placements in one clip. One **Undo** reverses grouping.
 
 ![Middle two repetitions grouped inside one unchanged clip](../../screenshots/clip-arranger-repetition-grouping.png)
 
@@ -304,7 +304,7 @@ In **Add content**, patterns appear in green, groups in rose and supergroups in 
 
 Right-click a pattern, group or supergroup and choose **Duplicate** to append a linked occurrence at the clip root, immediately after its last musical item. Consecutive sibling selections retain their order and internal rests. Trailing silence is used first; unused silence remains. The clip grows only when needed, and neighboring clips stay in place. **Ungroup** appears only when all selected items are groups or supergroups. Rest-only and cross-repetition selections cannot be duplicated.
 
-For a looped clip, Duplicate appends **once after the final repetition**, converting the original repetitions to explicit content in one Once clip. Complete cropped source content is retained; the duplicate follows the full retained final item. Existing repetition-specific transposition and definition links are preserved. This structural save affects only the selected clip, and one Undo restores the loop. Reselect the content if an earlier structural edit split the loop. Capacity rejection retains the selection; a collision leaves the draft available for correction.
+**Duplicate** appends the selection once after the final retained item, including any cropped ending. Existing placements keep their pitches and links. One Undo restores the previous structure. To place several copies directly after a phrase, use **Repeat…**.
 
 ![Pattern context menu with Rename pattern and Duplicate](../../screenshots/clip-arranger-duplicate.png)
 
@@ -323,7 +323,7 @@ Use arranger **Play** to hear a duplicate where it was added. Drag a pattern and
 Use **Cancel** to restore the committed arrangement at the current song position, or **Save** to keep the whole batch as one Undo step.
 
 
-Double-click a duplicated pattern before saving to open its note editor. The copy starts linked to the source. Editing its notes gives the copy its own pattern. Use arranger **Play** to hear the original phrase followed by your variation, or **Play edit** to loop the copy on its own. Closing the note editor keeps the edits pending. Use the shared **Save** to keep the copy and its edits.
+Double-click a duplicated pattern to open its note editor. The copy starts linked to the source. Choose **Create variation here** to give it its own notes. Use arranger **Play** to hear the original phrase followed by the variation, or **Play edit** to audition the copy on its own. Closing the note editor keeps the edits pending. Use arranger **Save** to keep the copy and its edits together.
 
 
 Longer content grows the affected windows if space permits. Loop windows preserve their full and partial repetition span. Saving all linked occurrences evaluates every affected clip together. A collision rejects the complete save, retains the draft and names the blocking clips; later independent clips are never shifted. Shortening content does not automatically shrink clips. Valid growth extends Song end when necessary.

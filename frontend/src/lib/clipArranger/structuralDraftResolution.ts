@@ -46,7 +46,7 @@ export function remapMusicalTarget(before: ClipArrangement, after: ClipArrangeme
 }
 
 export function remapStructureCommand(command: StructureCommand, before: StructureNode[], after: StructureNode[]): StructureCommand {
-  if(command.kind==='groupRepetitions') {
+  if(command.kind==='groupRepetitions'||command.kind==='varyRepetitions') {
     const point=(p:{pass:number;id:string})=>{const index=before.findIndex(n=>n.id===p.id);if(index<0||!after[index])throw Error('The structural selection changed.');return {...p,id:after[index].id};};
     return {...command,range:{first:point(command.range.first),last:point(command.range.last)}};
   }

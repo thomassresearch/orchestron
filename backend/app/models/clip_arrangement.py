@@ -34,6 +34,7 @@ class RuntimeClip(BaseModel):
     length: Duration
     offset: Tick = 0
     mode: Literal["once", "loop"] = "once"
+    placement_count: Annotated[int, Field(strict=True, gt=0, le=2 * MAX_CLIP_TICKS)] | None = None
     loop_start: Tick | None = None
     loop_transpose_by_iteration: bool = Field(default=False, strict=True)
     content: list[ClipSpan] = Field(min_length=1, max_length=65536)
@@ -58,7 +59,7 @@ class RuntimeClip(BaseModel):
 
 class ClipSchedule(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    version: Literal[1, 2, 3] = 1
+    version: Literal[1, 2, 3, 4] = 1
     transpose_plans: list[OffsetPlan] = Field(default_factory=list, max_length=65536)
     clips: list[RuntimeClip] = Field(default_factory=list, max_length=2048)
     cycle_ticks: Duration | None = None
@@ -72,6 +73,8 @@ class ClipSchedule(BaseModel):
             raise ValueError("Transposition requires runtime schedule v2.")
         if self.version < 3 and any(c.loop_start is not None for c in self.clips):
             raise ValueError("Occurrence loop starts require runtime schedule v3.")
+        if any(c.placement_count is not None and (self.version < 4 or c.mode != "loop") for c in self.clips):
+            raise ValueError("Counted placements require a repeated source in runtime schedule v4.")
         previous_end = 0
         ids = set()
         leaves = 0
@@ -121,7 +124,7 @@ class PreparedClipSchedule:
 
     def __init__(self, schedule: ClipSchedule):
         self.schedule = schedule
-        self.phase_signature = (schedule.end, schedule.cycle_ticks, tuple((c.id,c.start,c.length,c.offset,c.mode,c.loop_start,tuple((s.pad,s.length) for s in c.content)) for c in schedule.clips))
+        self.phase_signature = (schedule.end, schedule.cycle_ticks, tuple((c.id,c.start,c.length,c.offset,c.mode,c.loop_start,c.placement_count,tuple((s.pad,s.length) for s in c.content)) for c in schedule.clips))
         self.starts = tuple(c.start for c in schedule.clips)
         self.content_ends = []
         self.effective = {}
@@ -164,8 +167,11 @@ class PreparedClipSchedule:
         raw = clip.offset + position - clip.start
         duration = ends[-1]
         clip_end = cycle_origin + clip.start + clip.length
-        if clip.mode == "once" and raw >= duration:
-            rest_start = cycle_origin + clip.start + max(0, duration - clip.offset)
+        source_end = duration if clip.mode == "once" else None
+        if clip.placement_count is not None:
+            source_end = duration + (clip.placement_count - 1) * (duration - (clip.loop_start or 0))
+        if source_end is not None and raw >= source_end:
+            rest_start = cycle_origin + clip.start + max(0, source_end - clip.offset)
             return ClipPosition(None, rest_start, clip_end, (clip.id, 0, -1))
         loop_start = clip.loop_start or 0
         period = duration - loop_start

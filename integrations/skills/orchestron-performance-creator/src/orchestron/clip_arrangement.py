@@ -11,7 +11,7 @@ from .clip_transposition import occurrence_loop_path
 KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 
 
-PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33}
+PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34}
 
 
 def _continuous_source(left, right, duration):
@@ -46,7 +46,7 @@ def clip_group_history_version(document):
             continue
         if history.get("version") == 1:
             for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9):
+                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10):
                     version = max(version, snapshot["version"])
         if not isinstance(entry.get("changes"), list):
             continue
@@ -54,8 +54,10 @@ def clip_group_history_version(document):
             if not isinstance(change, dict):
                 continue
             path = change.get("path")
-            if path == ["version"] and 9 in (change.get("before"), change.get("after")):
-                return 9
+            if path == ["version"]:
+                for value in (change.get("before"), change.get("after")):
+                    if value in (9, 10):
+                        version = max(version, value)
             if isinstance(path, list) and path[:1] == ["clipGroups"]:
                 version = max(version, 8)
     return version
@@ -101,6 +103,11 @@ def _version_without_groups(sequencer):
 
 def update_group_version(sequencer):
     model = sequencer["clipArrangement"]
+    if any("placementCount" in c for lane in model["lanes"] for c in lane["clips"]):
+        model["version"] = 10
+        if not model.get("clipGroups"):
+            model.pop("clipGroups", None)
+        return
     if not model.get("clipGroups"):
         model.pop("clipGroups", None)
         model["version"] = _version_without_groups(sequencer)
@@ -189,7 +196,7 @@ def project_clips(config):
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
     version = model.get("version")
-    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 34):
+    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 35):
         raise ValueError("Unsupported clip arrangement version.")
     minimum = PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]
     if config["version"] < minimum:
@@ -338,6 +345,11 @@ def project_clips(config):
             loop_path = tuple(loop[0]) if loop and any("loopPlan" in p for p in records.values()) else ()
             clips.append({**{k: clip[k] for k in ("id", "start", "length", "offset", "mode")}, "content": leaves(clip["children"], placements=records, repeat_index=clip.get("repeatIndexBase", 0) if loop_path else None), **({"repeat_index_base": clip.get("repeatIndexBase", 0)} if model["version"] >= 3 else {})})
             duration = sum(s["length"] for s in clips[-1]["content"])
+            if "placementCount" in clip:
+                count = clip["placementCount"]
+                if version < 10 or type(count) is not int or not 1 <= count <= 40320000000 or not (loop or clip["mode"] == "loop"):
+                    raise ValueError("Invalid finite placement count.")
+                clips[-1]["placement_count"] = count
             if clip.get("repeatIndexBase", 0) + ((clip["offset"] + clip["length"] - 1) // duration if clip["mode"] == "loop" else 0) > 40320000000:
                 raise ValueError("Logical repetition extent exceeded.")
             if loop_path:
@@ -348,12 +360,12 @@ def project_clips(config):
             if source and source == previous_source and len(clips) > 1:
                 left, right = clips[-2:]
                 if (left["start"] + left["length"] == right["start"]
-                        and left["mode"] == right["mode"] and left.get("loop_transpose_by_iteration") == right.get("loop_transpose_by_iteration") and left.get("loop_start") == right.get("loop_start") and left["content"] == right["content"]
+                        and left["mode"] == right["mode"] and left.get("placement_count") == right.get("placement_count") and left.get("loop_transpose_by_iteration") == right.get("loop_transpose_by_iteration") and left.get("loop_start") == right.get("loop_start") and left["content"] == right["content"]
                         and _continuous_source(left, right, duration)):
                     left["length"] += right["length"]
                     clips.pop()
             previous_source = source
-        schedules[lane["id"]] = {"version": 3 if any("loop_start" in c for c in clips) or any("loopPlan" in p for c in lane["clips"] for p in c.get("transposePlacements", [])) else 2 if model["version"] >= 3 else 1, **({"transpose_plans": plans} if model["version"] >= 3 else {}), "end": model["end"], "cycle_ticks": lane["cycleTicks"], "clips": clips}
+        schedules[lane["id"]] = {"version": 4 if any("placement_count" in c for c in clips) else 3 if any("loop_start" in c for c in clips) or any("loopPlan" in p for c in lane["clips"] for p in c.get("transposePlacements", [])) else 2 if model["version"] >= 3 else 1, **({"transpose_plans": plans} if model["version"] >= 3 else {}), "end": model["end"], "cycle_ticks": lane["cycleTicks"], "clips": clips}
         # A newly created empty lane still owns a silent source clock. Its empty
         # schedule prevents the fallback shadow pad from emitting notes.
         projected_pads = [deepcopy(d["payload"]) for d in patterns] or deepcopy(track.get("pads", [])[:1])

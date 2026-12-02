@@ -3,6 +3,7 @@ import { ClipError, clipWindows, newClipId, validateArrangement, type ClipArrang
 
 /** The lowest authored format that retains the musical fields after the last group is removed. */
 export function versionWithoutClipGroups(model: ClipArrangement, timings: LaneTiming): ClipArrangement["version"] {
+  if (model.lanes.some(l => l.clips.some(c => c.placementCount !== undefined))) return 10;
   if (model.version < 8) return model.version;
   let version: ClipArrangement["version"] = 1;
   const content = (children: ContentItem[]) => {
@@ -48,7 +49,7 @@ export function sameMembership(a: readonly string[] = [], b: readonly string[] =
 export function updateClipGroupVersion(model: ClipArrangement, timings: LaneTiming) {
   if (model.clipGroups?.length) {
     const memberships = clipMemberships(model.clipGroups);
-    model.version = Array.from(memberships.values()).some(groups => groups.length > 1) ? 9 : 8;
+    model.version = model.lanes.some(l => l.clips.some(c => c.placementCount !== undefined)) ? 10 : Array.from(memberships.values()).some(groups => groups.length > 1) ? 9 : 8;
   } else if (model.clipGroups) {
     delete model.clipGroups;
     model.version = versionWithoutClipGroups(model, timings);

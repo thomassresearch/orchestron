@@ -165,11 +165,11 @@ it("edits the second automation repetition inline and previews its local curve o
   clip.length *= 2;
   model.end = Math.max(model.end, clip.start + clip.length);
   useAppStore.setState({ sequencer: seq });
-  openClipEditor({ laneId: lane.id, clipId: clip.id, path: [item.id], pass: 0, loopIteration: 1 }, "local");
+  const second = workingArrangement(seq)!.lanes[1].clips[0].children[1];
+  openClipEditor({ laneId: lane.id, clipId: clip.id, path: [second.id], pass: 0 }, "local");
   const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
   const track = view.container.querySelector<HTMLElement>(`[data-clip-lane="${lane.id}"]`)!;
-  const repeat = () => track.querySelector('[data-occurrence-repeat="1"]')!;
-  const editor = repeat().querySelector("svg:has(circle)")!;
+  const editor = track.querySelector("svg:has(circle)")!;
   expect(editor).toBeTruthy();
   expect(track.querySelectorAll("svg:has(circle)")).toHaveLength(1);
   fireEvent.pointerDown(editor.querySelector("rect")!, { button: 0, clientX: 480, clientY: 12 });

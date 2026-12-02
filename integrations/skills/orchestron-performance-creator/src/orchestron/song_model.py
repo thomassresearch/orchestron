@@ -187,6 +187,8 @@ def target_at(config, target):
         items = definition.get("children", [])
     source_pass = integer(target.get("pass", 0), 0, 40320000000, "target.pass")
     length = content_length(config, lane, clip["children"])
+    if source_pass >= clip.get("placementCount", 40320000001):
+        fail("That placement is beyond the authored sequence.", "target.pass", "missing")
     if clip["mode"] == "once":
         if source_pass != 0:
             fail("A Once clip has only pass zero.", "target.pass", "missing")
@@ -196,6 +198,8 @@ def target_at(config, target):
         from .clip_transposition import occurrence_loop_path
         iteration = integer(target["loopIteration"], 0, 40320000000, "target.loopIteration")
         loop = occurrence_loop_path(clip, {d["id"]: d for d in lane["definitions"]})
+        if iteration >= clip.get("placementCount", 40320000001):
+            fail("That placement is beyond the authored sequence.", "target.loopIteration", "missing")
         if not loop or target["path"][:len(loop[0])] != loop[0]:
             fail("Select an item in the repeating branch.", "target.loopIteration")
         owner = ancestry[len(loop[0]) - 1][0]
@@ -434,7 +438,7 @@ def validate(config):
     m = model(config)
     version = m.get("version")
     if (type(version) is not int or version not in PERFORMANCE_FORMATS
-            or config.get("version") not in range(23, 34)
+            or config.get("version") not in range(23, 35)
             or config["version"] < PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]):
         fail("Unsupported or incompatible performance/clip version.", "version")
     if config["version"] < 31 and has_lane_history(config):
@@ -527,6 +531,8 @@ def validate(config):
             identity(c.get("name"))
             integer(c.get("length"), 1)
             integer(c.get("offset"))
+            if "placementCount" in c and (version < 10 or type(c["placementCount"]) is not int or not 1 <= c["placementCount"] <= 20160000000):
+                fail("Invalid finite placement count.", c["id"])
             if c.get("mode") not in ("once", "loop"):
                 fail("Clip mode is once or loop.", c["id"])
             end = integer(c["start"] + c["length"], 1)
@@ -540,6 +546,10 @@ def validate(config):
             if end > m["end"] or lane.get("cycleTicks") is not None and end > lane["cycleTicks"]:
                 fail("Clip exceeds song/cycle end; extend explicitly.", c["id"])
             children(c.get("children"), 3)
+            if "placementCount" in c and c["mode"] != "loop":
+                from .clip_transposition import occurrence_loop_path
+                if not occurrence_loop_path(c, {d["id"]: d for d in lane["definitions"]}):
+                    fail("A counted sequence needs a repeat source.", c["id"])
             length = content_length(config, lane, c["children"])
             integer(
                 c.get("repeatIndexBase", 0) + ((c["offset"] + c["length"] - 1) // length if c["mode"] == "loop" else 0),

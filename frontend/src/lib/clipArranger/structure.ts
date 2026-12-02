@@ -1,3 +1,4 @@
+import { repeatNodes, repeatSpace } from './placementRepeat';
 import { reconcileClipGroups } from "./clipGroups";
 import { contentFingerprint, equalContent } from "./comparison";
 import { isolatePass } from "./operations";
@@ -12,12 +13,15 @@ export type StructureNode = { id: string; duplicate?: boolean; mode?: Clip["mode
 export type ContainerTarget = { path: string[]; index: number; ticks?: number };
 // Generated occurrence loops share an authored pass but occupy distinct song times.
 export type StructureFocus = { laneId: string; clipId: string; pass: number; parent: string[]; repeatOffset?: number; loopIteration?: number };
-export type StructureSelection = { parent: string[]; ids: string[]; anchor: string; anchorPass?: number; tip?: {pass:number;id:string}; range?: {first:number;last:number} };
+export type StructureSelection = { parent: string[]; ids: string[]; anchor: string; anchorPass?: number; tip?: {pass:number;id:string}; range?: {first:number;last:number;tail?:true} };
 export type RepetitionRange = { first: {pass:number;id:string}; last: {pass:number;id:string} };
 export type StructureCommand =
   | { kind: 'duplicate'; parent: string[]; ids: string[]; sourcePass?: number }
+  | { kind: 'repeat'; parent: string[]; ids: string[]; count: number | 'fill'; compactCount?: number }
+  | { kind: 'vary'; parent: string[]; ids: string[]; suffix: string }
   | { kind: 'resizeRest'; parent: string[]; ids: string[]; ticks: number }
   | { kind: 'timed'; parent: string[]; ids: string[]; target: ContainerTarget; nodes?: StructureNode[]; resize?: { edge: 'left'|'right'; delta: number } }
+  | { kind: 'varyRepetitions'; range: RepetitionRange; suffix:string }
   | { kind: 'groupRepetitions'; range: RepetitionRange; level:'group'|'supergroup'; name:string }
   | { kind: 'insert'; target: ContainerTarget; definition: Definition; variation: boolean }
   | { kind: 'rest'; target: ContainerTarget; ticks: number }
@@ -135,7 +139,7 @@ function clean(nodes: StructureNode[], emptied: Set<string>): StructureNode[] {
   return nodes.flatMap(n => { if (!n.children) return [n]; n.children = clean(n.children, emptied); if (!n.children.length && n.definition) emptied.add(n.definition.id); return n.children.length ? [n] : []; });
 }
 export function applyStructure(draft: StructureDraft, command: StructureCommand, timings: LaneTiming = {}, model?: ClipArrangement): StructureDraft {
-  if (command.kind === 'groupRepetitions') return groupRepetitions(draft, command, timings, model);
+  if (command.kind === 'groupRepetitions' || command.kind === 'varyRepetitions') return groupRepetitions(draft, command, timings, model);
   if (command.kind === 'duplicate' && command.sourcePass!==undefined && !isExpandedStructure(draft) && structureClip(draft).mode!=='loop')fail('The selected repetitions changed. Select the content again.');
   if (command.kind === 'duplicate' && !isExpandedStructure(draft) && structureClip(draft).mode === 'loop') return duplicateRepetitions(draft, command, timings, model);
   if(draft.expanded&&!isExpandedStructure(draft))draft={...draft,expanded:undefined};
@@ -189,7 +193,41 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
   } else {
     const items = structureChildren(roots, command.parent), indices = selection(items, command.ids), start = indices[0];
     const chosen = items.slice(start, start + indices.length);
-    if (command.kind === 'duplicate') {
+    if (command.kind === 'vary') {
+      const copies = new Map<string, Definition>();
+      for (const node of chosen) {
+        if (!node.definition) continue;
+        const source = node.definition;
+        let variation = copies.get(source.id);
+        if (!variation) {
+          const names = new Set([...draft.basis.definitions, ...copies.values()].map(d => d.name));
+          let number = 1, name: string;
+          do { const tail = ' ' + command.suffix + ' ' + number++; name = source.name.slice(0, 128 - tail.length) + tail; } while (names.has(name));
+          variation = { ...source, id: newClipId(), revision: 0, name };
+          copies.set(source.id, variation);
+        }
+        node.variationOf = source.id;
+        node.definition = variation;
+      }
+    } else if (command.kind === 'repeat') {
+      const sourceClip = structureClip(draft, timings);
+      const space = repeatSpace(roots, command.parent, command.ids, sourceClip, draft.basis, timings[draft.laneId], draft.pass, draft.editorTarget?.loopIteration);
+      const count = command.count === 'fill' ? space.fillCount : Math.min(command.count, space.maximum);
+      if (!Number.isSafeInteger(count) || count < 1) fail('Enter a positive total placement count.');
+      if (count === 1) return draft;
+      // A full root phrase can be addressed by pass and path even for a million placements.
+      if (sourceClip.mode === 'loop' && sourceClip.placementCount === draft.pass + 1 && !command.parent.length &&
+          chosen.length === roots.length && roots.every(n => !n.definition || n.repeatIndex !== undefined)) {
+        recordedCommand = {...command, compactCount: sourceClip.placementCount + count - 1};
+      } else if (count * chosen.length > CLIP_LIMITS.children && command.parent.length === 0 && start === 0 &&
+          roots.slice(chosen.length).every(n => !n.definition) && structureClip(draft).mode === 'once') {
+        const index = (structureClip(draft).repeatIndexBase ?? 0) + draft.pass;
+        roots = chosen.map(n => n.definition ? {...n, repeatIndex:n.repeatIndex ?? index} : n);
+        recordedCommand = {...command, compactCount: count};
+      } else {
+        repeatNodes(space, count, timings[draft.laneId]);
+      }
+    } else if (command.kind === 'duplicate') {
       if (!chosen.some(n => n.definition)) fail('Select musical content to duplicate.');
       let inherited = (structureClip(draft).repeatIndexBase ?? 0) + draft.pass;
       let ancestors = roots;
@@ -280,7 +318,7 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
       recordedCommand = {...command, selectedPassOnly};
     }
   }
-  if(command.kind==='timed'||command.kind==='resizeRest') {
+  if(command.kind==='timed'||command.kind==='repeat'||command.kind==='resizeRest') {
     // Rebuild only enclosing rows at their old positions; nested growth consumes
     // neighboring silence instead of pushing another container along the song.
     const paths=command.kind==='timed'?[command.parent,command.target.path]:[command.parent];
@@ -301,7 +339,7 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
   }
   const emptied = new Set(draft.emptied);
   roots = clean(roots, emptied);
-  if (equalContent(roots, draft.roots)) return draft;
+  if (equalContent(roots, draft.roots) && !(recordedCommand.kind === 'repeat' && recordedCommand.compactCount)) return draft;
   return { ...draft, roots, history:[...draft.history.slice(0,draft.cursor+1),copy(roots)], commands:[...draft.commands.slice(0,draft.cursor),recordedCommand], cursor:draft.cursor+1, emptied:[...emptied], emptyHistory:[...draft.emptyHistory.slice(0,draft.cursor+1),[...emptied]] };
 }
 export function stepStructure(draft: StructureDraft, direction: number): StructureDraft {
@@ -316,14 +354,20 @@ function musicalEnd(nodes:StructureNode[], timing:LaneTiming[string]):number {
 }
 export function structureClip(draft:StructureDraft, timings:LaneTiming={}):Clip {
   const original = draft.basis.clips.find(c=>c.id===draft.clipId)!;
-  const clip = isExpandedStructure(draft) ? {...original,mode:'once' as const,offset:draft.expanded!.offset,repeatIndexBase:draft.expanded!.repeatIndexBase} : original;
+  const clip = isExpandedStructure(draft) ? {...original,mode:'once' as const,placementCount:undefined,offset:draft.expanded!.offset,repeatIndexBase:draft.expanded!.repeatIndexBase} : original;
+  const last = draft.commands[draft.cursor-1];
+  if (last?.kind === 'repeat' && last.compactCount) {
+    const duration = draft.roots.reduce((sum, node) => sum + nodeTicks(node, timings[draft.laneId]), 0);
+    return {...clip, mode: 'loop', placementCount: last.compactCount,
+      length: last.count === 'fill' ? clip.length : Math.max(clip.length, duration * last.compactCount - clip.offset)};
+  }
   return draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate')
     ? {...clip,length:Math.max(clip.length,musicalEnd(draft.roots,timings[draft.laneId])-clip.offset)} : clip;
 }
 
 function groupRepetitions(
   draft: StructureDraft,
-  command: Extract<StructureCommand, {kind:'groupRepetitions'}>,
+  command: Extract<StructureCommand, {kind:'groupRepetitions'|'varyRepetitions'}>,
   timings: LaneTiming,
   model?: ClipArrangement
 ): StructureDraft {
@@ -332,7 +376,7 @@ function groupRepetitions(
   if (original.mode !== 'loop') fail('The selected repetitions no longer exist.');
   const duration = contentLength(draft.basis, original.children, timings[draft.laneId]);
   const firstPass = Math.floor(original.offset / duration);
-  const lastPass = Math.floor((original.offset + original.length - 1) / duration);
+  const lastPass = Math.min((original.placementCount ?? Infinity)-1, Math.floor((original.offset + original.length - 1) / duration));
   const passes = lastPass - firstPass + 1;
   const locate = (point: {pass:number;id:string}) => {
     const index = original.children.findIndex(i => i.id === point.id);
@@ -347,7 +391,7 @@ function groupRepetitions(
   // Bound the complete materialized source before cloning any virtual occurrences.
   const count = passes * original.children.length;
   const leaves = resolveContentCount(draft.basis, original.children);
-  if (count - (end-start) > CLIP_LIMITS.children || end-start+1 > CLIP_LIMITS.children ||
+  if ((command.kind === 'varyRepetitions' ? count : count - (end-start)) > CLIP_LIMITS.children || end-start+1 > CLIP_LIMITS.children ||
       leaves * passes > CLIP_LIMITS.leaves || draft.basis.definitions.length+1 > CLIP_LIMITS.definitions ||
       duration * passes > CLIP_LIMITS.ticks || (original.transposePlacements?.length??0) * passes > TRANSPOSE_LIMITS.placements) {
     fail('Grouping repetitions exceeds the clip content limit. Shorten the clip first.');
@@ -355,11 +399,12 @@ function groupRepetitions(
   preflightRepeatedPlans(model?.lanes ?? [draft.basis], original, passes);
 
   const {roots,expanded}=expandRepetitions(draft,duration,firstPass,lastPass);
-  const grouped = applyStructure({...draft, roots, expanded:undefined}, {
-    kind:'group', parent:[], ids:roots.slice(start,end+1).map(n => n.id), level:command.level, name:command.name
-  }, timings);
+  const ids=roots.slice(start,end+1).map(n => n.id);
+  const grouped = applyStructure({...draft, roots, expanded:undefined}, command.kind==='groupRepetitions'
+    ? {kind:'group', parent:[], ids, level:command.level, name:command.name}
+    : {kind:'vary',parent:[],ids,suffix:command.suffix}, timings);
   // A leading rest has no reference on which to carry its logical index.
-  grouped.roots[start].repeatIndex = roots[start].repeatIndex??(original.repeatIndexBase??0)+command.range.first.pass;
+  if(command.kind==='groupRepetitions')grouped.roots[start].repeatIndex = roots[start].repeatIndex??(original.repeatIndexBase??0)+command.range.first.pass;
   return {...grouped, expanded, pass:0,
     history:[...draft.history.slice(0,draft.cursor+1),copy(grouped.roots)],
     commands:[...draft.commands.slice(0,draft.cursor),command]
@@ -394,7 +439,7 @@ function duplicateRepetitions(draft:StructureDraft, command:Extract<StructureCom
   if(draft.cursor || draft.basis.cycleTicks!==null)fail('Save or discard the current structure before duplicating repetitions.');
   const sourcePass=command.sourcePass??draft.pass;
   const original=structureClip(draft),duration=contentLength(draft.basis,original.children,timings[draft.laneId]);
-  const firstPass=Math.floor(original.offset/duration),lastPass=Math.floor((original.offset+original.length-1)/duration),passes=lastPass-firstPass+1;
+  const firstPass=Math.floor(original.offset/duration),lastPass=Math.min((original.placementCount??Infinity)-1, Math.floor((original.offset+original.length-1)/duration)),passes=lastPass-firstPass+1;
   if(sourcePass<firstPass||sourcePass>lastPass)fail('The selected repetition no longer exists.');
   const items=structureChildren(draft.roots,command.parent),indices=selection(items,command.ids);
   const chosen=items.slice(indices[0],indices[0]+indices.length);
@@ -439,6 +484,7 @@ function resolveContentCount(lane: ClipLane, items: ContentItem[]): number {
 }
 
 function structureVersion(model: ClipArrangement, draft: StructureDraft, timed: boolean): ClipArrangement["version"] {
+  if (draft.commands.slice(0, draft.cursor).some(c => c.kind === 'repeat' && c.compactCount)) return 10;
   if (model.version >= 4) return model.version;
   const duplicated = draft.commands.slice(0, draft.cursor).some(command => command.kind === "duplicate");
   return isExpandedStructure(draft) || duplicated || (timed && model.version >= 3) ? 4 : model.version;
@@ -459,7 +505,7 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
     fail('Ungrouping this transposition depends on the selected repetition. Save only this occurrence.');
   }
   const lane = copy(draft.basis), changes = new Map<string,string>(); let shared=false;
-  const linkedCopies=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate')?new Map<string,string>():null;
+  const linkedCopies=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'||c.kind==='repeat'||c.kind==='vary'||c.kind==='varyRepetitions')?new Map<string,string>():null;
   const pathRules = new Map<string, {before:string[];after:string[]}[]>();
   const visit = (nodes: StructureNode[]): ContentItem[] => nodes.map(n=> {
     if (!n.definition) return {id:n.id,restTicks:n.restTicks!};
@@ -532,7 +578,7 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
 
 /** Scope eligibility is independent of clip-growth/collision validation. */
 export function structureDefinitionChanges(draft: StructureDraft): { definitions: Definition[]; localOnly: boolean; issue?: string } {
-  if (isExpandedStructure(draft)) return { definitions: [], localOnly: true };
+  if (isExpandedStructure(draft) || draft.commands.slice(0,draft.cursor).some(c => c.kind === 'vary')) return { definitions: [], localOnly: true };
   try {
     const { lane } = materialize(draft, 'all', true);
     const definitions = draft.basis.definitions.filter(before => draft.emptied.includes(before.id) || !equalContent(lane.definitions.find(d => d.id === before.id), before));
@@ -585,7 +631,7 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
     }
     draft = { ...draft, basis, roots };
   }
-  const timed=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'||c.kind==='timed'||c.kind==='resizeRest'||('target' in c&&c.target.ticks!==undefined));
+  const timed=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='repeat'||c.kind==='duplicate'||c.kind==='timed'||c.kind==='resizeRest'||('target' in c&&c.target.ticks!==undefined));
   const materialized=materialize(draft,scope); const lane=materialized.lane, shared=materialized.shared||draft.emptied.length>0; let children=materialized.children;
   if(scope==='all' && draft.emptied.length){
     const removed=new Set(draft.emptied);
@@ -659,7 +705,10 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
   const timing=timings[lane.id], before=contentLength(draft.basis,original.children,timing);
   const after=children.length ? contentLength(lane,children,timing) : 0;
   if (original.transposePlacements || materialized.placements.length) clip.transposePlacements=materialized.placements;
-  if(isExpandedStructure(draft)) {
+  const lastCommand = draft.commands[draft.cursor-1];
+  if (lastCommand?.kind === 'repeat' && lastCommand.compactCount) {
+    Object.assign(clip, structureClip(draft, timings), {children});
+  } else if(isExpandedStructure(draft)) {
     Object.assign(clip,structureClip(draft,timings),{children,...(original.transposePlacements||materialized.placements.length?{transposePlacements:materialized.placements}:{})});
     if(after>draft.expanded!.contentTicks)clip.length=Math.max(clip.length,after-clip.offset);
   } else if (scope==='local' && clip.mode==='loop') {
@@ -667,8 +716,12 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
     const fresh=(items:ContentItem[])=>items.map(i=>({...i,id:newClipId()}));
     const pieces: Clip[] = [
       ...(start>original.start?[{...remapPlacementChildren(copy(original),fresh(original.children)),id:newClipId(),length:start-original.start}]:[]),
-      ...(after?[{...clip,start,length,offset:newOffset,mode:'once' as const,children,...(model.version>=3?{repeatIndexBase:(original.repeatIndexBase??0)+draft.pass}:{})}]:[]),
+      ...(after?[{...clip,start,length,offset:newOffset,placementCount:undefined,mode:'once' as const,children,...(model.version>=3?{repeatIndexBase:(original.repeatIndexBase??0)+draft.pass}:{})}]:[]),
       ...(end<original.start+original.length?[{...remapPlacementChildren(copy(original),fresh(original.children)),id:newClipId(),start:end+(timed?0:growth),length:original.start+original.length-end,offset:original.offset+end-original.start}]:[])];
+    if (original.placementCount !== undefined && pieces.length > 1) {
+      const windowGroupId = original.windowGroupId ?? newClipId();
+      for (const piece of pieces) piece.windowGroupId = windowGroupId;
+    }
     for (const piece of pieces) origins.set(piece.id, clip.id);
     lane.clips.splice(lane.clips.indexOf(clip), 1, ...pieces);
   } else {
@@ -684,6 +737,7 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
       } else candidate.length=Math.max(old.length,duration-old.offset);
     }
   }
+  if (draft.commands[draft.cursor-1]?.kind === 'repeat' && (draft.commands[draft.cursor-1] as {count?: number|'fill'}).count === 'fill') clip.length = original.length;
   if(draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'))clip.length=Math.max(clip.length,structureClip(draft,timings).length);
   // A musical local save can split the source loop while resolving a conflict.
   // These session-only IDs retain which following windows came from that source.
@@ -702,11 +756,11 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
 /** Preview uses a private lane; it never enters authored state or audio configuration. */
 export function structurePreview(model:ClipArrangement,draft:StructureDraft,timings:LaneTiming={}):ClipArrangement {
   draft = currentStructureDraft(model, draft) ?? draft;
-  const timed=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'||c.kind==='timed'||c.kind==='resizeRest'||('target' in c&&c.target.ticks!==undefined));
+  const timed=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='repeat'||c.kind==='duplicate'||c.kind==='timed'||c.kind==='resizeRest'||('target' in c&&c.target.ticks!==undefined));
   const {lane,children,placements}=materialize(draft,'local',true);
   const original=structureClip(draft,timings);
   const before=isExpandedStructure(draft)?draft.expanded!.contentTicks:contentLength(draft.basis,original.children,timings[lane.id]),after=contentLength(lane,children,timings[lane.id]);
   const growth=original.mode==='once'&&after>before?Math.max(0,after-original.offset-original.length):0;
-  lane.clips=lane.clips.map(c=>c.id===draft.clipId?{...c,...(isExpandedStructure(draft)?original:{}),children,...(c.transposePlacements||placements.length?{transposePlacements:placements}:{})}:draft.followingPassClipIds?.includes(c.id)?{...c,start:c.start+growth}:c);
+  lane.clips=lane.clips.map(c=>c.id===draft.clipId?{...c,...(isExpandedStructure(draft)||original.placementCount?original:{}),children,...(c.transposePlacements||placements.length?{transposePlacements:placements}:{})}:draft.followingPassClipIds?.includes(c.id)?{...c,start:c.start+growth}:c);
   return {...model,version:structureVersion(model, draft, timed),lanes:model.lanes.map(l=>l.id===lane.id?lane:l)};
 }

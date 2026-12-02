@@ -82,7 +82,7 @@ def test_standalone_audition_past_song_end_does_not_flood_transport_events(peer)
 
 
 @pytest.mark.parametrize("change", [
-    {"version": 4}, {"end": 0}, {"cycle_ticks": 8 * Q},
+    {"version": 5}, {"end": 0}, {"cycle_ticks": 8 * Q},
     {"clips": [{"id": "bad", "start": 0.5, "length": Q, "content": [{"pad": 0, "length": Q}]}]},
     {"clips": [{"id": "bad", "start": 0, "length": Q, "content": [{"pad": 1024, "length": Q}]}]},
 ])
@@ -483,3 +483,19 @@ def test_named_group_counts_a_joined_window_once():
     members[1] = "1"
     with pytest.raises(ValueError, match="distinct"):
         validate_clip_groups(model, lambda _: None)
+
+
+def test_finite_placements_seek_and_stop_inside_extended_window():
+    value = schedule().model_dump()
+    value.update(version=4, end=900000*Q)
+    clip = value["clips"][0]
+    value["clips"] = [clip]
+    clip.update(length=value["end"], offset=0, placement_count=100000, loop_start=4*Q)
+    prepared = PreparedClipSchedule(ClipSchedule.model_validate(value))
+    end = (4+4*100000)*Q
+    assert len(prepared.content_ends[0]) == 2
+    assert prepared.locate(end-1).pad == 9
+    assert prepared.locate(end-1).boundary == end
+    assert prepared.locate(end).pad is None
+    assert prepared.locate(end).source_start == end
+    assert prepared.locate(end).boundary == value["end"]

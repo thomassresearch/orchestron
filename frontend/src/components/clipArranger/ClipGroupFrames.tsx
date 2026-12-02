@@ -1,3 +1,4 @@
+import { placementCopy } from './placementCopy';
 import { useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type PointerEvent } from "react";
 import type { ClipGroup, ClipWindow } from "../../lib/clipArranger/model";
 import type { GuiLanguage } from "../../types";
@@ -93,10 +94,11 @@ type Props = {
   start: (event: PointerEvent, group: ClipGroup) => void;
   nudge: (group: ClipGroup, direction: number) => void;
   edit: (group: ClipGroup, label: string | null) => void;
+  detach: (group: ClipGroup) => void;
   copy: (group: ClipGroup) => void; copyLabel: string;
 };
 
-export function ClipGroupFrames({ frames, rowOrder, headerWidth, language, hover, focus, handlers, start, nudge, edit, copy, copyLabel }: Props) {
+export function ClipGroupFrames({ frames, rowOrder, headerWidth, language, hover, focus, handlers, start, nudge, edit, detach, copy, copyLabel }: Props) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [rows, setRows] = useState(new Map<string, Bounds>());
   const [rename, setRename] = useState<string | null>(null);
@@ -166,6 +168,7 @@ export function ClipGroupFrames({ frames, rowOrder, headerWidth, language, hover
     </div>;
   })}
   {menu && frames.some(f => f.group.id === menu.group.id) && <ArrangerContextMenu target={menu.target} title={menu.group.label} onClose={() => setMenu(null)}>
+    <button role="menuitem" className="block w-full p-1 text-left" onClick={() => { detach(menu.group); setMenu(null); }}>{placementCopy[language].independent}</button>
     <button role="menuitem" className="block w-full p-1 text-left" onClick={() => { copy(menu.group); setMenu(null); }}>{copyLabel}</button>
     <button role="menuitem" className="block w-full p-1 text-left" onClick={() => { edit(menu.group, null); setMenu(null); }}>{text.ungroup}</button>
   </ArrangerContextMenu>}</>;

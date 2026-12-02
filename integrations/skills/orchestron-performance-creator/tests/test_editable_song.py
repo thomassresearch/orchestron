@@ -130,7 +130,7 @@ def test_group_move_copy_preserves_gaps_automation_and_shared_music():
         return dispatch(config, {}, {"op": "clip-groups." + action, "value": values})
 
     group("create", id="layer", label="Layer", memberIds=["section-1", "rise"])
-    assert model(config)["version"] == 9
+    assert model(config)["version"] == 10
     group("move", id="chorus", at="512b")
     group("copy", id="chorus", at="640b", newId="other", label="Encore")
     validate(config)

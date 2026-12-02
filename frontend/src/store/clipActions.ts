@@ -9,7 +9,7 @@ import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
 import { contentFingerprint } from "../lib/clipArranger/comparison";
 import { reconcileClipGroups } from "../lib/clipArranger/clipGroups";
 import { workingArrangement } from "../lib/clipArranger/editSession";
-import { stageArrangement, withTrackSetup } from "./arrangementEdits";
+import { flushArrangementEditors, stageArrangement, withTrackSetup } from "./arrangementEdits";
 import { definitionRelationships, effectiveScope, uniqueVariationName, type EditScope } from "../lib/clipArranger/relationships";
 import { scopeCopy } from "../lib/clipArranger/scopeCopy";
 import { hasChangedClipDrafts, occurrenceEditIntent } from "../lib/clipArranger/draftResolution";
@@ -61,11 +61,22 @@ export function commitClipArrangement(next: ClipArrangement, label: string) {
   useAppStore.setState({ sequencer: { ...state.sequencer, clipArrangement: next,
     clipHistory: before ? recordClipEdit(state.sequencer.clipHistory ?? emptyClipHistory(), before, next, label, arrangementTimings(state.sequencer)) : emptyClipHistory() }, sequencerEditRevision: state.sequencerEditRevision + 1 });
 }
-export function openClipEditor(target: OccurrenceTarget, scope?: EditScope) {
+export function openClipEditor(target: OccurrenceTarget, scope?: EditScope): void {
   const state = useAppStore.getState(), model = workingArrangement(state.sequencer);
   if (!model) return;
   const key = draftKey({ target });
   const copy = duplicatePattern(useStructureDraft.getState().draft, target);
+  // Keyboard and device shortcuts can open a newly duplicated item directly.
+  // Resolve its draft path before opening the ordinary shared pattern editor.
+  if (copy && scope !== 'local') {
+    const resolved = flushArrangementEditors();
+    const mapped = resolved.review.result?.previewPaths.find(p =>
+      p.before.length === target.path.length && p.before.every((id,i) => target.path[i] === id));
+    if (!mapped) throw Error('The selected pattern was removed.');
+    const clip = resolved.model.lanes.find(l=>l.id===target.laneId)?.clips.find(c=>c.id===target.clipId);
+    openClipEditor({...target, path:mapped.after, pass:clip?.mode==='once' ? 0 : target.pass},scope);
+    return;
+  }
   if (copy) {
     useAppStore.setState({ clipEditingKey: key, clipDrafts: { ...state.clipDrafts, [key]: {
       target, definition: copy, baseRevision: copy.revision, provisionalDuplicate: true, editIntent: { scope: 'local', explicit: true }
@@ -78,6 +89,7 @@ export function openClipEditor(target: OccurrenceTarget, scope?: EditScope) {
   const loopPass = clip.mode === "loop" ? (clip.repeatIndexBase ?? 0) + target.pass : undefined;
   const relationship = definitionRelationships(lane, arrangementTimings(state.sequencer)[lane.id]).get(draft.definition.id);
   let editIntent = scope !== undefined ? { ...draft.editIntent, scope, explicit: true, createVariation: scope === "local" }
+    : draft.definition.kind === 'pattern' && relationship?.shared && !draft.editIntent?.explicit ? { ...draft.editIntent, scope: 'all' as const, explicit: true }
     : occurrenceEditIntent(model, draft, state.clipEditingKey === key, relationship, loopPass);
   editIntent = { ...editIntent, variationName: editIntent.variationName ?? uniqueVariationName(lane, draft.definition.name, scopeCopy(state.guiLanguage).variationSuffix) };
   if (draft.definition.kind !== 'pattern') {

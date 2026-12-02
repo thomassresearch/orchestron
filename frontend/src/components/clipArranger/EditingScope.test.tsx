@@ -229,7 +229,7 @@ it('opens the original loop pass directly and saves its edit to the linked defin
   expect(lane.clips.map(c => c.id)).toEqual(['loop', 'other']);
   expect(lane.definitions.filter(d => d.name.startsWith('Phrase'))).toEqual([phrase]);
 });
-it('asks again after canceling the pending variation of a loop repetition', async () => {
+it('returns to editing the shared pattern after canceling a variation', async () => {
   show();
   fireEvent.doubleClick(patterns()[1]);
   fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
@@ -237,14 +237,12 @@ it('asks again after canceling the pending variation of a loop repetition', asyn
   expect(patterns()).toHaveLength(5);
   fireEvent.doubleClick(patterns()[1]);
   expect(editor().getByRole('button', { name: 'Create variation here' })).toBeTruthy();
-  expect(editor().queryByRole('button', { name: 'Change note' })).toBeNull();
+  expect(editor().getByRole('button', { name: 'Change note' })).toBeTruthy();
 });
-it.each(['doubleClick','keyboard'] as const)('asks before editing shared content through %s', method => {
+it.each(['doubleClick','keyboard'] as const)('opens shared content directly through %s', method => {
   show(); const before = model();
   if (method === 'doubleClick') fireEvent.doubleClick(patterns()[1]); else fireEvent.keyDown(patterns()[1], { key: 'Enter' });
-  expect(editor().queryByRole('button', { name: 'Change note' })).toBeNull();
-  expect(editor().getByText('Loop details').closest('details')?.open).toBe(false);
-  expect(editor().getByText(/isolated into before/)).toBeTruthy();
+  expect(editor().getByRole('button', { name: 'Change note' })).toBeTruthy();
   fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
   expect(editor().getByRole('button', { name: 'Change note' })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Save" }).hasAttribute('disabled')).toBe(false);
@@ -320,16 +318,15 @@ it.each(["pattern", "group", "supergroup"] as const)("saves an identical %s vari
   else expect(variation).toMatchObject({ children: source.children.map(child => ({
     ...child, id: expect.any(String)
   })) });
-  expect(saved.clips.slice(0, 3).map(c => [c.start / Q, c.length / Q])).toEqual([[0,5],[5,4],[9,7]]);
-  expect(saved.clips.slice(0, 3).map(c => c.children[1])).toMatchObject([
-    { definitionId: source.id }, { definitionId: variation.id }, { definitionId: source.id }
-  ]);
+  expect(saved.clips.map(c => [c.start / Q, c.length / Q])).toEqual([[0,16],[20,4]]);
+  expect(saved.clips[0].children.slice(1).map(item => 'definitionId' in item && item.definitionId))
+    .toEqual([source.id,variation.id,source.id,source.id]);
   const rendered = (l: typeof lane) => l.clips.flatMap(c => resolveClip(l, c, c.start, c.start + c.length).map(s => [
     s.start, s.length, s.sourceOffset,
-    s.definition && transposePlans(l, c, s.path, s.loopIteration).map(plan => offsetAt(plan, 0))
+    s.definition && transposePlans(l, c, s.path, s.loopIteration).reduce((n, plan) => n + offsetAt(plan, 0).chromaticSemitones, 0)
   ]));
   expect(rendered(saved)).toEqual(rendered(before.lanes[0]));
-  expect(saved.clips[3]).toEqual(before.lanes[0].clips[1]);
+  expect(saved.clips[1]).toEqual(before.lanes[0].clips[1]);
   fireEvent.click(button("Undo"));
   expect(model().lanes).toEqual(before.lanes);
   fireEvent.click(button("Redo"));

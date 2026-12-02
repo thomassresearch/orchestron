@@ -40,14 +40,15 @@ export function definitionRelationships(lane: ClipLane, timing?: PatternTiming):
   for (const clip of lane.clips) {
     const cycle = itemsLength(clip.children);
     const scoped = occurrenceLoop(lane, clip, timing);
+    const lengthInWindow = Math.max(0, Math.min(clip.length, cycle + ((clip.placementCount ?? Infinity) - 1) * (cycle - (scoped?.start ?? 0)) - clip.offset));
     const visit = (items: ContentItem[], start: number, inheritedShared: boolean, inLoop = false): void => {
       for (const item of items) {
         if (!('definitionId' in item)) { start += item.restTicks; continue; }
         const d = definitions.get(item.definitionId)!, ticks = length(d), entry = result.get(d.id)!;
         const repeats = inLoop || !!scoped && item === scoped.item && start === scoped.start;
-        const count = repeats && scoped
-          ? intersectingPasses(clip.offset - scoped.start, clip.length, start - scoped.start, ticks, cycle - scoped.start, true)
-          : intersectingPasses(clip.offset, clip.length, start, ticks, cycle, clip.mode === 'loop');
+        const count = !lengthInWindow ? 0 : repeats && scoped
+          ? intersectingPasses(clip.offset - scoped.start, lengthInWindow, start - scoped.start, ticks, cycle - scoped.start, true)
+          : intersectingPasses(clip.offset, lengthInWindow, start, ticks, cycle, clip.mode === 'loop');
         entry.occurrences += count;
         if (count && !entry.clipIds.includes(clip.id)) entry.clipIds.push(clip.id);
         entry.shared ||= inheritedShared || entry.references > 1 || count > 1 || entry.retained;

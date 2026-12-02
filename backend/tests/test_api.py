@@ -10528,7 +10528,7 @@ def test_clip_performance_round_trip_and_atomic_invalid_reference_rejection(tmp_
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-@pytest.mark.parametrize("grouped", [0, 1, 2])
+@pytest.mark.parametrize("grouped", [0, 1, 2, 3])
 def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source, grouped):
     payload = _performance_csd_export_payload()
     payload["eventSource"] = event_source
@@ -10542,12 +10542,20 @@ def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source,
     if grouped == 2:
         authored["version"], model["version"] = 33, 9
         model["clipGroups"].append({**model["clipGroups"][0], "id": "second-group"})
+    if grouped == 3:
+        authored["version"], model["version"] = 34, 10
+        clips[0].update(mode="loop", placementCount=1)
     payload["performanceExport"]["performance"]["config"].update(authored)
     runtime = _score_fixture()["runtime"]
     runtime.update(pad_loop_enabled=True, pad_loop_sequence=[], queued_pad=None)
     length = runtime["pads"][0]["length_beats"]
     runtime["pads"][0]["notes"] = [{"id": "long", "pitch": 60, "velocity": 96, "start_ticks": 0, "duration_ticks": 2 * 20160}]
     runtime["clip_schedule"] = {"version": 1, "end": 2 * 20160, "clips": [{"id": "crop", "start": 0, "length": 10080, "offset": 10080, "mode": "once", "content": [{"pad": 0, "length": length * 20160}]}]}
+    if grouped == 3:
+        # The extended window contains half a placement followed by three silent half-beats.
+        runtime["pads"][0]["length_beats"] = 1
+        runtime["clip_schedule"]["version"] = 4
+        runtime["clip_schedule"]["clips"][0].update(mode="loop", placement_count=1, length=2 * 20160, content=[{"pad": 0, "length": 20160}])
     payload["sequencerConfig"].update(tracks=[], score_tracks=[runtime], playback_start_step=0, playback_end_step=16)
     with _client(tmp_path) as client:
         response = client.post("/api/bundles/export/performance-csd", json=payload)
@@ -12509,5 +12517,33 @@ def test_named_clip_groups_round_trip_and_validate_membership(tmp_path, overlap)
         for members in ([first["id"]], [first["id"], "missing"], [first["id"], first["id"] if overlap else "clip-2"]):
             bad = deepcopy(config)
             bad["sequencer"]["clipArrangement"]["clipGroups"][0]["memberIds"] = members
+            assert client.put(endpoint, json={"config": bad}).status_code == 422
+        assert client.get(endpoint).json()["config"] == config
+
+
+def test_counted_clip_round_trip_and_atomic_validation(tmp_path):
+    from copy import deepcopy
+    config = _clip_score_config()
+    config["version"] = 34
+    model = config["sequencer"]["clipArrangement"]
+    model["version"] = 10
+    clip = model["lanes"][0]["clips"][0]
+    clip.update(mode="loop", placementCount=4)
+    with _client(tmp_path) as client:
+        result = client.post("/api/performances", json={"name": "Bass ending", "config": config})
+        assert result.status_code == 201, result.text
+        endpoint = f"/api/performances/{result.json()['id']}"
+        state = {"version": 16, "sequencer": config["sequencer"]}
+        assert client.put("/api/app-state", json={"state": state}).status_code == 200
+        assert client.get("/api/app-state").json()["state"] == state
+        bundle = client.post("/api/bundles/export/performance", json={"format": "orchestron.performance",
+                             "version": 1, "patch_definitions": [], "performance": {"name": "Bass ending", "config": config}})
+        assert bundle.status_code == 200, bundle.text
+        imported = client.post("/api/bundles/import/expand", content=bundle.content, headers={
+            "X-File-Name": "ending.orch.json", "Content-Type": "application/json"})
+        assert imported.json()["performance"]["config"] == config
+        for patch in ({"placementCount": 0}, {"mode": "once"}):
+            bad = deepcopy(config)
+            bad["sequencer"]["clipArrangement"]["lanes"][0]["clips"][0].update(patch)
             assert client.put(endpoint, json={"config": bad}).status_code == 422
         assert client.get(endpoint).json()["config"] == config

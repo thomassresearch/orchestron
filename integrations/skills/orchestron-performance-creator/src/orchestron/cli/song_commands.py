@@ -47,9 +47,10 @@ def capabilities(args, ctx):
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
                 "version": "0.5.0",
-                "performanceVersions": list(range(1, 34)),
-                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+                "performanceVersions": list(range(1, 35)),
+                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
                 "namedClipGroups": {"read": True, "author": True, "overlap": True},
+                "linkedPlacements": {"repeat": True, "fill": True, "rangeVariation": True, "independentClips": True},
                 "historyVersion": 2,
                 "quarterTicks": QUARTER,
                 "commands": [
@@ -377,7 +378,7 @@ def register(root, edit):
         "transpose": ("put", "apply"),
         "clip-groups": ("create", "put", "rename", "move", "copy", "ungroup"),
         "automation": ("list", "generate", "map", "reconcile", "curve"),
-        "structure": ("edit", "copy", "convert-cycle", "replace"),
+        "structure": ("edit", "copy", "independent", "convert-cycle", "replace"),
         "sections": ("paste", "insert-time", "close-time"),
     }
     for family, actions in families.items():

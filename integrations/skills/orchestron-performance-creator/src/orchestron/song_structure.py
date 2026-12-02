@@ -26,7 +26,8 @@ from .song_model import (
     upgrade,
 )
 from .song_authoring import fresh_clip
-from .song_transpose import offset_at, sum_plans
+from .song_transpose import contributions, offset_at, sum_plans
+from .clip_transposition import occurrence_loop_path
 
 
 def expand(lane, items, clip=None, path=()):
@@ -127,6 +128,109 @@ def inherited(lane, roots, parent, initial):
     return index, plans
 
 
+def split_placement_range(config, lane, original, start, stop, count):
+    finish_groups = track_clip_groups(config)
+    join = original.get("windowGroupId") or uid()
+    selected = {**deepcopy(original), "id": uid() if start else original["id"],
+                "start": original["start"] + start, "offset": original["offset"] + start,
+                "length": stop-start, "windowGroupId": join, "placementCount": count}
+    parts = []
+    if start:
+        parts.append({**fresh_clip(original, original["id"]), "length": start, "windowGroupId": join, "placementCount": count})
+    parts.append(selected)
+    if stop < original["length"]:
+        parts.append({**fresh_clip(original), "start": original["start"]+stop, "offset": original["offset"]+stop,
+                      "length": original["length"]-stop, "windowGroupId": join, "placementCount": count})
+    index = lane["clips"].index(original)
+    lane["clips"][index:index+1] = parts
+    upgrade(config, 10)
+    finish_groups({part["id"]:original["id"] for part in parts})
+    return selected
+
+
+def edit_tail_range(config, lane, original, loop, spec, before):
+    command = spec["command"]
+    path, definition_id = loop
+    first, last = command["range"]["first"], command["range"]["last"]
+    if first["id"] != path[-1] or last["id"] != path[-1] or spec.get("scope", "local") != "local":
+        fail("Select placements of the same repeating phrase for a local edit.")
+    period = content_length(config, lane, [{"id": path[-1], "definitionId": definition_id}])
+    prefix = before - period
+    count = original.get("placementCount", 1 + max(0, (original["offset"] + original["length"] - before + period - 1) // period))
+    start_pass = integer(first["pass"], max(0, (original["offset"] - prefix) // period), count - 1)
+    end_pass = integer(last["pass"], start_pass, min(count - 1, (original["offset"] + original["length"] - 1 - prefix) // period))
+    start = max(0, prefix + start_pass * period - original["offset"])
+    stop = min(original["length"], prefix + (end_pass + 1) * period - original["offset"])
+    if stop <= start:
+        fail("The selected range is outside the clip.")
+    if command["kind"] == "vary-repetitions":
+        selected = split_placement_range(config, lane, original, start, stop, count)
+        action = {"kind": "vary", "parent": path[:-1], "ids": [path[-1]]}
+    else:
+        if end_pass - start_pass + 1 > 256:
+            fail("A group can contain up to 256 placements.", code="limit")
+        target = {"laneId": lane["id"], "clipId": original["id"], "path": path}
+        from .song_model import target_at
+        _, _, ancestry = target_at(config, target)
+        owner = ancestry[-1][0]
+        index = original.get("repeatIndexBase", 0)
+        for node, _ in ancestry:
+            index = node.get("repeatIndex", index)
+        inherited = [dict(base=c["offset"], repetitions=[]) for c in contributions(config, target)["contributions"] if len(c["path"]) < len(path)]
+        entries = [p for p in original.get("transposePlacements", []) if p["path"][:len(path)] == path]
+        add_inherited = bool(inherited) and not any(len(e["path"]) == len(path) for e in entries)
+        if (end_pass - start_pass + 1) * (len(entries) + int(add_inherited)) > 1024:
+            fail("The selected pitch plans exceed clip capacity.", code="limit")
+        children, placements = [], []
+        for iteration in range(start_pass, end_pass + 1):
+            item = {**deepcopy(owner), "id": uid(), "repeatIndex": index}
+            item.pop("mode", None)
+            children.append(item)
+            for entry in entries:
+                root = len(entry["path"]) == len(path)
+                record = {"path": [item["id"], *entry["path"][len(path):]], "plan": sum_plans([*inherited, entry["plan"]]) if root and inherited else deepcopy(entry["plan"])}
+                if "loopPlan" in entry:
+                    record["loopPlan"] = {"base": offset_at(entry["loopPlan"], iteration), "repetitions":[]}
+                placements.append(record)
+            if add_inherited:
+                placements.append({"path": [item["id"]], "plan": sum_plans(inherited)})
+        selected = split_placement_range(config, lane, original, start, stop, count)
+        selected.update(mode="once", children=children, offset=original["offset"]+start-prefix-start_pass*period, transposePlacements=placements)
+        selected.pop("placementCount")
+        action = {**command, "kind":"group", "parent":[], "ids":[i["id"] for i in children]}
+        del action["range"]
+    return edit(config, {"laneId":lane["id"], "clipId":selected["id"], "command":action})
+
+
+def edit_large_range(config, lane, original, spec, duration, count):
+    """Isolate the selected bounded source range while retaining one visible clip."""
+    command = spec["command"]
+    first, last = command["range"]["first"], command["range"]["last"]
+    start_pass = integer(first["pass"], original["offset"] // duration, count - 1)
+    end_pass = integer(last["pass"], start_pass, min(count - 1, (original["offset"] + original["length"] - 1) // duration))
+    start = max(0, start_pass * duration - original["offset"])
+    stop = min(original["length"], (end_pass + 1) * duration - original["offset"])
+    if stop <= start:
+        fail("That placement range is outside the clip.")
+    full_phrase = first["id"] == original["children"][0]["id"] and last["id"] == original["children"][-1]["id"]
+    vary_full = command["kind"] == "vary-repetitions" and full_phrase
+    if not vary_full and (end_pass - start_pass + 1) * len(original["children"]) > 256:
+        fail("The selected group exceeds container capacity.", code="limit")
+    selected = split_placement_range(config, lane, original, start, stop, count)
+    sub = {**spec, "clipId":selected["id"], "pass":start_pass}
+    if vary_full:
+        selected.update(mode="once", offset=selected["offset"]-start_pass*duration,
+                        repeatIndexBase=original.get("repeatIndexBase", 0)+start_pass)
+        selected.pop("placementCount")
+        selected["length"] = min(selected["length"], duration-selected["offset"])
+        sub.update({"pass":0, "command":{"kind":"vary","ids":[i["id"] for i in selected["children"]]}})
+    result = edit(config, sub)
+    if vary_full:
+        edited = find(lane["clips"], selected["id"])
+        edited.update(mode="loop", placementCount=end_pass-start_pass+1, length=stop-start)
+    return result
+
+
 def edit(config, spec):
     fields(
         spec, {"laneId", "clipId", "pass", "loopIteration", "revision", "scope", "command"}, {"laneId", "clipId", "command"}, "structure"
@@ -140,7 +244,6 @@ def edit(config, spec):
     if lane["cycleTicks"] is not None:
         fail("Convert the independent cycle before editing song structure.", lane["id"])
     if "loopIteration" in spec:
-        from .clip_transposition import occurrence_loop_path
         from .song_authoring import isolate_pass
         from .song_model import target_at
 
@@ -173,25 +276,35 @@ def edit(config, spec):
             "range",
             "edge",
             "delta",
+            "count",
         },
         {"kind"},
         "command",
     )
     kind, scope, source_pass = command["kind"], spec.get("scope", "local"), spec.get("pass", 0)
+    if "pass" not in spec and kind in ("group-repetitions", "vary-repetitions"):
+        source_pass = command.get("range", {}).get("first", {}).get("pass", 0)
     if scope not in ("local", "shared"):
         fail("Scope must be local or shared.")
     before = content_length(config, lane, original["children"])
+    if original["mode"] == "once" and kind in ("group-repetitions", "vary-repetitions"):
+        loop = occurrence_loop_path(original, {d["id"]: d for d in lane["definitions"]})
+        if loop:
+            return edit_tail_range(config, lane, original, loop, spec, before)
+    compact_count = None
     expanded = False
     parent, ids = list(command.get("parent", [])), list(command.get("ids", []))
     expanded_offset, expanded_base, expanded_ticks = 0, 0, 0
-    if original["mode"] == "loop" and kind in ("group-repetitions", "duplicate"):
+    if original["mode"] == "loop" and kind in ("group-repetitions", "vary-repetitions", "duplicate"):
         if scope != "local":
             fail("Materializing repetitions edits only this clip; definitions stay linked.", "scope")
         first = original["offset"] // before
-        last = (original["offset"] + original["length"] - 1) // before
+        last = min(original.get("placementCount", 40320000001)-1, (original["offset"] + original["length"] - 1) // before)
         if not first <= source_pass <= last:
             fail("The selected repetition is outside the clip.", "pass")
         passes = last - first + 1
+        if kind in ("group-repetitions", "vary-repetitions") and passes * len(roots) > 256:
+            return edit_large_range(config, lane, original, spec, before, original.get("placementCount", last+1))
         root_count = len(roots) * passes
         if (
             root_count > 256
@@ -223,14 +336,14 @@ def edit(config, spec):
                 fail("The repetition selection changed.", "range")
             return expanded_roots[(p - first) * len(roots) + index]["id"]
 
-        if kind == "group-repetitions":
+        if kind in ("group-repetitions", "vary-repetitions"):
             r = command["range"]
             a, b = mapped_id(r["first"]["id"], r["first"]["pass"]), mapped_id(r["last"]["id"], r["last"]["pass"])
             start = next(i for i, n in enumerate(expanded_roots) if n["id"] == a)
             end = next(i for i, n in enumerate(expanded_roots) if n["id"] == b)
             if end <= start:
                 fail("Select adjacent content across repetitions.", "range")
-            parent, ids, kind = [], [n["id"] for n in expanded_roots[start : end + 1]], "group"
+            parent, ids, kind = [], [n["id"] for n in expanded_roots[start : end + 1]], ("group" if kind == "group-repetitions" else "vary")
         elif parent:
             parent[0] = mapped_id(parent[0], source_pass)
         else:
@@ -243,7 +356,7 @@ def edit(config, spec):
     fields(target, {"path", "index", "ticks"})
     destination_path = target.get("path", [])
     nodes = row(roots, parent)
-    timed = kind in ("timed", "resize", "resize-rest", "duplicate") or "ticks" in target
+    timed = kind in ("timed", "resize", "resize-rest", "duplicate", "repeat", "fill") or "ticks" in target
     if kind in ("insert", "rest"):
         if kind == "rest":
             n = {"id": uid(), "restTicks": ticks(command["ticks"], beat=beat_ticks(config, lane))}
@@ -274,10 +387,84 @@ def edit(config, spec):
     else:
         start, count = selection(nodes, ids)
         chosen = nodes[start : start + count]
-        if kind == "remove":
+        if kind in ("repeat", "fill"):
+            if not any("definition" in n for n in chosen):
+                fail("Select musical content to repeat.")
+            def span(items):
+                return sum(node_ticks(config, lane, n) for n in items)
+            at = source_pass * before if original["mode"] == "loop" else 0
+            occupied, siblings = 40320000000, roots
+            passes = original.get("placementCount", (original["offset"] + original["length"] + before - 1) // before)
+            if original["mode"] == "loop" and source_pass + 1 < passes:
+                occupied = at + before
+                for n in roots:
+                    if "definition" in n:
+                        break
+                    occupied += node_ticks(config, lane, n)
+            for keys in [[key] for key in parent] + [ids]:
+                index, size = selection(siblings, keys)
+                at += span(siblings[:index])
+                cursor = at + span(siblings[index:index+size])
+                for n in siblings[index+size:]:
+                    if "definition" in n:
+                        occupied = min(occupied, cursor)
+                        break
+                    cursor += node_ticks(config, lane, n)
+                siblings = siblings[index].get("children", [])
+            period = span(chosen)
+            stop = min((c["start"] for c in lane["clips"] if c["start"] > original["start"]), default=20160000000)
+            boundary = min(stop, lane.get("cycleTicks") or stop) - original["start"] + original["offset"]
+            if kind == "fill":
+                end = min(boundary, original["offset"] + original["length"])
+                total = min((end - at + period - 1)//period, (occupied-at)//period)
+            else:
+                total = min(integer(command["count"], 1), (min(boundary,occupied)-at)//period)
+            if total <= 1:
+                return {"summary": "The selected placement already fills the available space.", "laneId": lane["id"], "clipId": original["id"]}
+            if (total > 1 and original["mode"] == "loop" and source_pass + 1 == original.get("placementCount")
+                and not parent and len(chosen) == len(roots) and all("definition" not in n or "repeatIndex" in n for n in roots)):
+                compact_count = passes + total - 1
+            elif total > 1 and len(chosen)*total > 256:
+                if parent or start or any("definition" in n for n in nodes[count:]) or original["mode"] != "once":
+                    fail("The selected phrase exceeds the container capacity.", code="limit")
+                roots = chosen
+                for n in roots:
+                    if "definition" in n:
+                        n.setdefault("repeatIndex", original.get("repeatIndexBase", 0) + source_pass)
+                compact_count = total
+            elif total > 1:
+                copies = [{**deepcopy(n), "id": uid()} for _ in range(total-1) for n in chosen]
+                nodes[:] = place_at(config, lane, nodes, copies, span(nodes[:start+count]))
+        elif kind == "vary":
+            if scope != "local":
+                fail("A selection variation needs local scope.")
+            variations = {}
+            names = {d["name"] for d in lane["definitions"]}
+            for n in chosen:
+                if "definition" not in n:
+                    continue
+                d = n["definition"]
+                if d["id"] not in variations:
+                    index = 1
+                    while True:
+                        suffix = f" variation {index}"
+                        name = d["name"][:128-len(suffix)] + suffix
+                        if name not in names:
+                            break
+                        index += 1
+                    names.add(name)
+                    v = {**deepcopy(d), "name": name, "id": uid(), "revision": 0}
+                    if d.get("transposeProfileId"):
+                        profile = deepcopy(find(lane["transposeProfiles"], d["transposeProfileId"]))
+                        profile.update(id=uid(), revision=0)
+                        lane["transposeProfiles"].append(profile)
+                        v["transposeProfileId"] = profile["id"]
+                    variations[d["id"]] = v
+                n["definition"] = variations[d["id"]]
+        elif kind == "remove":
             del nodes[start : start + count]
         elif kind == "group":
-            level = command.get("level", "group")
+            level = command.get("level", "supergroup" if any(rank(n) == 1 for n in chosen) else "group")
             required = {"group": 0, "supergroup": 1}.get(level)
             if (
                 required is None
@@ -440,8 +627,8 @@ def edit(config, spec):
                 destination[:] = place_at(config, lane, destination, chosen, at)
         else:
             fail("Unknown structure command.", "command.kind")
-    if kind in ("timed", "resize", "resize-rest"):
-        paths = [parent] if kind == "resize-rest" else [parent, destination_path]
+    if kind in ("timed", "resize", "resize-rest", "repeat", "fill"):
+        paths = [parent] if kind in ("resize-rest", "repeat", "fill") else [parent, destination_path]
 
         def repair(before_nodes, after_nodes, path):
             if not any(p[: len(path)] == path for p in paths):
@@ -658,7 +845,13 @@ def edit(config, spec):
     def scaled(value, old, new):
         return (value * new + old // 2) // old
 
-    if expanded:
+    if compact_count:
+        clip.update(mode="loop", placementCount=compact_count)
+        if kind != "fill":
+            clip["length"] = max(clip["length"], after * compact_count - clip["offset"])
+        upgrade(config, 10)
+    elif expanded:
+        clip.pop("placementCount", None)
         clip.update(mode="once", offset=expanded_offset, repeatIndexBase=expanded_base)
         if after > expanded_ticks:
             clip["length"] = max(clip["length"], after - clip["offset"])
@@ -673,6 +866,7 @@ def edit(config, spec):
         new_offset = scaled(offset, before, after) if after > before else offset
         length = scaled(offset + end - start, before, after) - new_offset if after > before else end - start
         growth = length - (end - start)
+        clip.pop("placementCount", None)
         clip.update(start=start, length=length, offset=new_offset, mode="once")
         if m["version"] >= 3:
             clip["repeatIndexBase"] = original.get("repeatIndexBase", 0) + source_pass
@@ -718,6 +912,8 @@ def edit(config, spec):
                     )
                 else:
                     candidate["length"] = max(old["length"], new_duration - old["offset"])
+    if kind == "fill":
+        clip["length"] = original["length"]
     finish_groups(origins)
     if kind == "duplicate" or timed and m["version"] >= 3:
         upgrade(config, 4)
@@ -780,6 +976,8 @@ def slice_clip(clip, start, end):
 
 
 def command(config, op, spec):
+    if op == "structure.independent":
+        return independent_clips(config, spec)
     if op == "structure.edit":
         return edit(config, spec)
     if op == "structure.convert-cycle":
@@ -965,3 +1163,43 @@ def copy_clip(config, spec):
     dest["clips"].append(copied)
     model(config)["end"] = max(model(config)["end"], copied["start"] + copied["length"])
     return {"laneId": dest["id"], "clipId": copied["id"], "independentDefinitions": source is not dest}
+
+
+def independent_clips(config, spec):
+    """Clone the reachable graph once per track while preserving selected window identities."""
+    from .song_automation import clone_lane
+    fields(spec, {"clipIds", "groupId"})
+    m = model(config)
+    if ("clipIds" in spec) == ("groupId" in spec):
+        fail("Specify the selected clip IDs or one named group ID.")
+    ids = spec["clipIds"] if "clipIds" in spec else find(m.get("clipGroups", []), spec["groupId"])["memberIds"]
+    if not isinstance(ids, list) or not ids or not all(isinstance(i, str) for i in ids):
+        fail("Select at least one clip window.")
+    windows = dict((part, window) for window, part in window_parts(m))
+    if not set(ids).issubset(windows.values()):
+        fail("The selected clip windows have changed.")
+    for lane in m["lanes"]:
+        clips = [c for c in lane["clips"] if windows[c["id"]] in ids]
+        if not clips:
+            continue
+        definitions = {d["id"]: d for d in lane["definitions"]}
+        used = set()
+        def visit(items):
+            for item in items:
+                key = item.get("definitionId")
+                if key is not None and key not in used:
+                    used.add(key)
+                    visit(definitions[key].get("children", []))
+        for clip in clips:
+            visit(clip["children"])
+        profiles = {definitions[key].get("transposeProfileId") for key in used}
+        cloned = clone_lane({**lane, "clips": clips, "definitions": [d for d in definitions.values() if d["id"] in used],
+                             "transposeProfiles": [p for p in lane.get("transposeProfiles", []) if p["id"] in profiles]}, lane["id"])
+        lane["definitions"].extend(cloned["definitions"])
+        if cloned["transposeProfiles"]:
+            lane.setdefault("transposeProfiles", []).extend(cloned["transposeProfiles"])
+        for before, after in zip(clips, cloned["clips"], strict=True):
+            before["children"] = after["children"]
+            if "transposePlacements" in after:
+                before["transposePlacements"] = after["transposePlacements"]
+    return {"clipIds": ids, "summary": "Made the selected clips independent."}

@@ -203,20 +203,25 @@ it.each(['pattern','group'] as const)('uses the context menu for %s ranges and c
  const boxes=()=>screen.getAllByRole('button').filter(b=>b.title.startsWith(`${kind}:`));const buttons=boxes();
  fireEvent.click(buttons[1]);fireEvent.keyDown(buttons[1],{key:'ArrowRight',shiftKey:true});fireEvent.keyDown(buttons[2],{key:'ArrowRight',shiftKey:true});fireEvent.keyDown(buttons[3],{key:'ArrowLeft',shiftKey:true});
  expect(boxes().map(b=>!!(b.closest('[data-structure-node]') as HTMLElement).style.outline.startsWith('2px'))).toEqual([false,true,true,false]);
- fireEvent.contextMenu(buttons[2]);fireEvent.click(screen.getByRole('menuitem',{name:kind==='group'?'Supergroup':'Group'}));
+ fireEvent.contextMenu(buttons[2]);fireEvent.click(screen.getByRole('menuitem',{name:'Group'}));
  const draft=useStructureDraft.getState().draft!;expect(draft.roots).toHaveLength(3);expect(draft.roots[1].definition?.kind).toBe(kind==='group'?'supergroup':'group');
  expect(screen.getByRole('button',{name:'Remove selected'}).hasAttribute('disabled')).toBe(false);
 });
-it('retains an oversized range and authored state when grouping exceeds capacity',()=>{
+it('groups two placements inside a long sequence while preserving one visible clip',()=>{
  const state=structuredClone(useAppStore.getState().sequencer),clip=state.clipArrangement!.lanes[0].clips[0];
  clip.children=clip.children.slice(0,1);clip.mode='loop';clip.length=20160*4*300;state.clipArrangement!.end=clip.length;
  useAppStore.setState({sequencer:state});render(<ClipPerformance language="english" renderEditor={()=>null}/>);
  fireEvent.click(screen.getByRole('button',{expanded:false,name:/▸/}));
  const buttons=screen.getAllByRole('button').filter(b=>b.title.startsWith('pattern:'));
  fireEvent.click(buttons[1]);fireEvent.click(buttons[2],{shiftKey:true});fireEvent.click(screen.getByRole('button',{name:'Group'}));
- expect(screen.getByRole('alert').textContent).toContain('content limit');
- expect(buttons.slice(1,3).every(b=>(b.closest('[data-structure-node]') as HTMLElement).style.outline.startsWith('2px'))).toBe(true);
- expect(useStructureDraft.getState().draft).toBeNull();expect(useAppStore.getState().sequencer).toBe(state);
+ expect(screen.queryByRole('alert')?.textContent).toBeFalsy();
+ expect(useAppStore.getState().sequencer).toBe(state);
+ fireEvent.click(screen.getByRole('button',{name:'Save'}));
+ const saved=useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+ expect(saved.clips.map(c=>c.length/20160)).toEqual([4,8,1188]);
+ expect(new Set(saved.clips.map(c=>c.windowGroupId)).size).toBe(1);
+ expect(saved.clips[2].children).toHaveLength(1);
+
 });
 it.each(['discard','save'])('resolves a dirty single-pass structure and revalidates after %s',async choice=>{
  const state=structuredClone(useAppStore.getState().sequencer),clip=state.clipArrangement!.lanes[0].clips[0];

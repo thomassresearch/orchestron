@@ -180,7 +180,7 @@ def test_long_loop_inspection_and_scalar_growth():
     lane = lane_for(config, "bass")
     lane["clips"] = lane["clips"][:1]
     original_definitions = copy.deepcopy(lane["definitions"])
-    put_clip(config, "bass", {"id": "section-0", "length": "800000b"})
+    put_clip(config, "bass", {"id": "section-0", "repeat": 100000})
     result = inspect(
         config, view="window", lane_id="bass", clip_id="section-0", start=0, end=800000 * QUARTER, limit=3, offset=90000
     )
@@ -200,7 +200,7 @@ def test_instrument_lane_history_and_routing_survive_cli_round_trip():
         "schema": "orchestron-song", "version": 1, "id": "parallel-lanes",
         "lanes": [{"id": "harmony", "source": "score", "name": "Harmony", "instrumentId": binding["id"]}],
     })
-    assert model(config)["version"] == 7 and config["version"] == 31
+    assert model(config)["version"] == 10 and config["version"] == 34
     song_history.record(config, model(before), "Add instrument lane", before)
     assert song_history.read(config)[1] is None
     restored = copy.deepcopy(config)
@@ -231,5 +231,5 @@ def test_migrate_parallel_direct_routes_preserves_prior_cli_undo():
     song_history.prepare_instrument_lanes(config)
     assert {l["id"] for l in model(config)["lanes"] if l.get("instrumentId") == "piano"} == {"bass", "chords"}
     song_history.replay(config, False)
-    assert model(config)["end"] == before["end"] and config["version"] == 31
+    assert model(config)["end"] == before["end"] and config["version"] == 34
     assert lane_for(config, "bass")["instrumentId"] == "piano"
