@@ -33,7 +33,7 @@ In melodic patterns, the step number, properties menu and **HOLD** share one row
 
 Drag a selection rectangle from anywhere on the arranger background, including an instrument header row or the space below the tracks. Hold the mouse near the bottom edge while selecting to scroll to lower lanes. Drag a selected header to move them together, drag an outer edge to resize them, or press **Delete** to leave gaps.
 
-Recover a chorus or drum fill from an earlier take with **Project → History → Browse clips**. Select the clips, then paste them into the open arrangement. Copies from a checkpoint keep their own patterns. [Copy clips between versions](documentation/performance/multitrack_arranger.md#copy-clips-between-versions)
+Recover a chorus or drum fill from an earlier take with **Project → History → Browse clips**. Find the take by its full version name and choose **Browse clips** on the right. Select the clips, then paste them into the open arrangement. Copies from a checkpoint keep their own patterns. [Copy clips between versions](documentation/performance/multitrack_arranger.md#copy-clips-between-versions)
 
 Drag across the position ruler above the arranger tracks to loop any passage. Release to enable **Loop**, and turn it off to clear the range. To repeat several clips across all tracks, click the first clip header, Shift-click the last on the same track, and turn on **Loop** in the playback controls. Playback includes any gaps between the clips.
 
