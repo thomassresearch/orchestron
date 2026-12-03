@@ -232,17 +232,20 @@ it('opens the original loop pass directly and saves its edit to the linked defin
 it('returns to editing the shared pattern after canceling a variation', async () => {
   show();
   fireEvent.doubleClick(patterns()[1]);
+  fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
   fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })));
   expect(patterns()).toHaveLength(5);
   fireEvent.doubleClick(patterns()[1]);
-  expect(editor().getByRole('button', { name: 'Create variation here' })).toBeTruthy();
+  expect(editor().getByRole('button', { name: 'Shared content (5)', expanded: false })).toBeTruthy();
+  expect(editor().queryByRole('button', { name: 'Create variation here' })).toBeNull();
   expect(editor().getByRole('button', { name: 'Change note' })).toBeTruthy();
 });
 it.each(['doubleClick','keyboard'] as const)('opens shared content directly through %s', method => {
   show(); const before = model();
   if (method === 'doubleClick') fireEvent.doubleClick(patterns()[1]); else fireEvent.keyDown(patterns()[1], { key: 'Enter' });
   expect(editor().getByRole('button', { name: 'Change note' })).toBeTruthy();
+  fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
   fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
   expect(editor().getByRole('button', { name: 'Change note' })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Save" }).hasAttribute('disabled')).toBe(false);
@@ -250,6 +253,7 @@ it.each(['doubleClick','keyboard'] as const)('opens shared content directly thro
 });
 it.each(['local','all'] as const)('saves the established %s scope without another dialog and undoes atomically', async scope => {
   show(); const before = structuredClone(model()); fireEvent.doubleClick(patterns()[1]);
+  fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
   fireEvent.click(editor().getByRole('button', { name: scope === 'local' ? 'Create variation here' : 'Edit linked pattern (5)' }));
   fireEvent.click(editor().getByRole('button', { name: 'Change note' }));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
@@ -261,13 +265,14 @@ it.each(['local','all'] as const)('saves the established %s scope without anothe
   act(() => clipHistoryStep(false)); expect(model().lanes).toEqual(before.lanes);
 });
 it('keeps note edits and scope when continuing from Close, and does not apply a variation name to shared content', () => {
-  show(); fireEvent.doubleClick(patterns()[1]); fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
+  show(); fireEvent.doubleClick(patterns()[1]); fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
+  fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
   fireEvent.change(editor().getByRole('textbox', { name: 'Variation name' }), { target: { value: 'Fill' } });
   fireEvent.click(editor().getByRole('button', { name: 'Change note' }));
   fireEvent.click(editor().getByRole('button', { name: 'Close editor' }));
   fireEvent.doubleClick(screen.getByTitle('pattern: Fill'));
   expect((editor().getByRole('textbox', { name: 'Variation name' }) as HTMLInputElement).value).toBe('Fill');
-  fireEvent.click(editor().getByRole('button', { name: 'Change scope' })); fireEvent.click(editor().getByRole('button', { name: 'Edit linked pattern (5)' }));
+  fireEvent.click(editor().getByRole('button', { name: 'Editing this occurrence only' })); fireEvent.click(editor().getByRole('button', { name: 'Edit linked pattern (5)' }));
   act(() => saveClipDraftWithIntent()); expect(model().lanes[0].definitions[0].name).toBe('Phrase');
   const d=model().lanes[0].definitions[0]; expect(d.kind==='pattern'&&d.source==='sequencer'&&d.payload.steps[0].note).toBe(73);
 });
@@ -424,6 +429,7 @@ it("renames a later occurrence from its menu using the chosen local scope", asyn
   fireEvent.click(patterns()[2]);
   fireEvent.contextMenu(patterns()[2]);
   fireEvent.click(screen.getByRole("menuitem", { name: "Rename pattern" }));
+  fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
   fireEvent.click(editor().getByRole("button", { name: "Create variation here" }));
   const input = editor().getByRole("textbox", { name: "Variation name" });
   expect(document.activeElement).toBe(input);
@@ -457,6 +463,7 @@ it("cancels all pending occurrence edits", async () => {
 it("resolves an overlapping linked edit before opening another occurrence", async () => {
   show();
   fireEvent.doubleClick(patterns()[1]);
+  fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
   fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
   fireEvent.click(editor().getByRole('button', { name: 'Change note' }));
   const original = model();
@@ -470,4 +477,36 @@ it("resolves an overlapping linked edit before opening another occurrence", asyn
   expect(reopened.start).toBe(0);
   expect(state.clipDrafts[state.clipEditingKey!].editIntent?.scope).toBe('all');
   expect(model().lanes[0].clips.some(c => c.mode === 'once' && c.start === 4 * Q)).toBe(true);
+});
+
+it("keeps nested patterns editable when switching scope and dismisses choices with Escape", () => {
+  const lane = model().lanes[0], clip = lane.clips[0];
+  clip.mode = "once";
+  clip.length = 8 * Q;
+  lane.definitions.push(
+    { id: "a", name: "A", kind: "group", revision: 0, children: clip.children },
+    { id: "i", name: "I", kind: "supergroup", revision: 0, children: [
+      { id: "first", definitionId: "a" }, { id: "second", definitionId: "a" },
+    ] },
+  );
+  clip.children = [{ id: "intro", definitionId: "i" }];
+  show();
+  fireEvent.doubleClick(patterns()[0]);
+  const shared = editor().getByRole("button", { name: "Shared content (3)", expanded: false });
+  expect(editor().queryByText("Editing shared content")).toBeNull();
+  expect(editor().queryByRole("button", { name: "Create variation here" })).toBeNull();
+  fireEvent.click(shared);
+  const variation = editor().getByRole("button", { name: "Create variation here" });
+  fireEvent.keyDown(variation, { key: "Escape" });
+  expect(document.activeElement).toBe(shared);
+  expect(shared.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(shared);
+  fireEvent.click(editor().getByRole("button", { name: "Create variation here" }));
+  fireEvent.click(editor().getByRole("button", { name: "Change note" }));
+  fireEvent.click(editor().getByRole("button", { name: "Editing this occurrence only", expanded: false }));
+  fireEvent.click(editor().getByRole("button", { name: "Edit linked pattern (3)" }));
+  expect(shared.getAttribute("aria-expanded")).toBe("false");
+  const state = useAppStore.getState(), draft = state.clipDrafts[state.clipEditingKey!];
+  expect(draft.definition).toMatchObject({ kind: "pattern", payload: { steps: expect.arrayContaining([expect.objectContaining({ note: 73 })]) } });
+  expect(draft.editIntent?.scope).toBe("all");
 });

@@ -19,6 +19,7 @@ import { LivePadBank } from "./LivePadBank";
 import { useLiveDeviceReorder } from "./useLiveDeviceReorder";
 import { copyArpeggiatorPad, LIVE_LAUNCH_GESTURE, livePadLabel, livePatternNames } from "../../lib/livePads";
 import { usePerformanceAudition } from "./PerformanceAudition";
+import { SEQUENCER_UI_COPY } from "./sequencerUiCopy";
 import { liveCopy } from "./liveCopy";
 import { WorkspacePanel } from "./WorkspacePanels";
 import { PlaybackSourceToggle } from "./PlaybackSourceToggle";
@@ -27,7 +28,7 @@ import type { DeviceEditorRenderer } from "./PerformWorkspace";
 import { ScoreTransportContext } from "./ScoreTransportContext";
 import type { SequencerPageArpeggiatorActions, SequencerPageControllerSequencerActions, SequencerPageDrummerTrackActions, SequencerPageMelodicTrackActions } from "./sequencerPageContracts";
 
-type Actions = Pick<SequencerPageMelodicTrackActions, "onSequencerTrackReorder" | "onRemoveSequencerTrack" | "onSequencerPadPress" | "onSequencerPadCopy" | "onSequencerPadTransposeShort" | "onSequencerPadTransposeLong" | "onSequencerTrackEnabledChange" | "onSequencerTrackPadLoopEnabledChange">
+type Actions = Pick<SequencerPageMelodicTrackActions, "onSequencerTrackSyncTargetChange" | "onSequencerTrackReorder" | "onRemoveSequencerTrack" | "onSequencerPadPress" | "onSequencerPadCopy" | "onSequencerPadTransposeShort" | "onSequencerPadTransposeLong" | "onSequencerTrackEnabledChange" | "onSequencerTrackPadLoopEnabledChange">
   & Pick<SequencerPageDrummerTrackActions, "onRemoveDrummerSequencerTrack" | "onDrummerSequencerPadPress" | "onDrummerSequencerPadCopy" | "onDrummerSequencerTrackEnabledChange" | "onDrummerSequencerTrackPadLoopEnabledChange">
   & Pick<SequencerPageControllerSequencerActions, "onRemoveControllerSequencer" | "onControllerSequencerPadPress" | "onControllerSequencerPadCopy" | "onControllerSequencerEnabledChange" | "onControllerSequencerPadLoopEnabledChange">
   & Pick<SequencerPageArpeggiatorActions, "onRemoveArpeggiator" | "onArpeggiatorCommand" | "onArpeggiatorEnabledChange" | "onArpeggiatorChange">;
@@ -78,7 +79,7 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
   const play = (kind: SourceKind, track: Device, enabled: boolean, pad: number) => {
     const id = track.id;
     switch (kind) {
-      case "sequencer": return actions.onSequencerTrackEnabledChange(id, enabled);
+      case "sequencer": return actions.onSequencerTrackEnabledChange(id, enabled, true);
       case "drummer": return actions.onDrummerSequencerTrackEnabledChange(id, enabled);
       case "controller": return actions.onControllerSequencerEnabledChange(id, enabled);
       case "score": return void score?.play(id, enabled).catch(fail);
@@ -195,6 +196,15 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
         <span className="ws-live-instrument" title={instrument}>{instrument}</span>
         <span>{liveArp ? a.live : manual ? source.manual : source.arrangement}{manual && <> · {boundary}</>}</span>
         {melodicIndex >= 0 && sequencer.tracks.length > 1 && <div className="ws-device-order">
+          <label className="flex min-w-0 flex-[1_1_10rem] items-center gap-2 text-xs text-slate-300">
+            {SEQUENCER_UI_COPY[language].syncToSequencer}
+            <select className="min-w-0 flex-1 rounded border border-slate-600 bg-slate-950 px-1 py-1"
+              value={sequencer.tracks[melodicIndex].syncToTrackId ?? ""}
+              onChange={event => actions.onSequencerTrackSyncTargetChange(track.id, event.target.value || null)}>
+              <option value="">{SEQUENCER_UI_COPY[language].none}</option>
+              {authored.tracks.filter(t => t.id !== track.id).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
           {!compact && <span draggable onDragStart={e => reorder.start(e, track.id)} title={c("reorder")} aria-label={c("reorder")} role="img">⠿</span>}
           {([-1, 1] as const).map(direction => {
             const neighbor = sequencer.tracks[melodicIndex + direction];

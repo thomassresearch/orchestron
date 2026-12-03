@@ -1213,6 +1213,8 @@ Melodic steps and drummer cells save `timingOffsetPercent`; the session API acce
 
 ### Independent device transport
 
+The persisted melodic `sync_to_track_id` applies only when both devices are playing Live launches. Manual Play from Live uses `live_launch: true` on the device transport request. A launched pattern uses the applied `live-launcher` workspace gesture. The launch origin survives view changes. Song schedules, ordinary device starts, editor auditions, speaker previews and offline rendering never trigger or follow these resets.
+
 Optional performance/app-state `sequencer.arrangerSongLoopEnabled` defaults to false in the frontend. The frontend maps whole-song looping to the existing finite `playback_start_step`, `playback_end_step` and `playback_loop` configuration; a marked range takes precedence and loops regardless of this flag. Live toggles preserve the current song position. Storage and native bundles retain the field without a version change, and CSD exports remain finite.
 
 `device_transport` on the browser-clock WebSocket and the matching HTTP route accept `action: play|stop`, exactly one of `arranger: true`, `track_ids` (one device, all drummer rows), or `arpeggiator_id`, plus optional `config`, `pad_index` and `position_step`. Configuration preparation and the command apply atomically at a render boundary. Stop invalidates pending commands for its target; arranger commands invalidate all older device starts. Failed preparation retains the previous runtime. Clients serialize starts for different devices and ignore superseded responses.

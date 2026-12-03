@@ -124,6 +124,17 @@ function firstVisibleTarget(lane: ClipLane, clip: Clip, timing?: PatternTiming):
   }
 }
 
+// A pending variation can fork a child in a group as well as at the clip root.
+// Keep the selectable path in the preview tree while projecting placement edits.
+function displayChildren(original: ContentItem[], projected: ContentItem[]) {
+  const byId = new Map(projected.map(item => [item.id, item]));
+  return original.map(item => {
+    const placed = byId.get(item.id);
+    return placed && "definitionId" in placed && "definitionId" in item
+      ? { ...placed, definitionId: item.definitionId } : item;
+  });
+}
+
 export function ClipArranger({ editedNames, projected, impact, songEdits = [], onHelpRequest, instrumentName, model, sequencer, language, onChange, onEdit, structure, zoom, minZoom, setZoom, viewport, viewportWidth, laneHeaderWidth, editingTarget, transport, laneControls, onAddLane, inlineEditor, renderAutomation, position = 0, onSeek, onLoopChange, onRemoveLane, requestClose, stopAudition = async () => {} }: ClipArrangerProps) {
   const c = clipCopy(language), t = structureCopy(language), timings = useMemo(() => arrangementTimings(sequencer), [sequencer]);
   const displayDraft = structure.previewDraft ?? structure.draft;
@@ -145,16 +156,16 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       return { ...lane, transposeProfiles,
         definitions: lane.definitions.map(d => {
           const updated = definitions.get(d.id);
+          if (updated && updated !== d && updated.kind !== "pattern" && d.kind !== "pattern") {
+            return { ...updated, children: displayChildren(d.children, updated.children) };
+          }
           return updated ?? d;
         }),
         clips: lane.clips.map(clip => {
           const updated = windows.get(clip.id);
           if (!updated || updated.mode !== clip.mode) return clip;
           return { ...clip, transposePlacements: updated.transposePlacements,
-            children: clip.children.map(item => {
-              const placed = updated.children.find(i => i.id === item.id);
-              return placed && "definitionId" in placed && "definitionId" in item ? { ...placed, definitionId: item.definitionId } : item;
-            }) };
+            children: displayChildren(clip.children, updated.children) };
         }) };
     }) };
   }, [model, projected, displayDraft, timings]);

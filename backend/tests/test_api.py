@@ -8140,7 +8140,10 @@ def test_device_transport_http_and_browser_clock_preserve_manual_lane(tmp_path):
     with _client(tmp_path) as client:
         session = _create_running_session(client)
         base = f"/api/sessions/{session}/sequencer"
-        response = client.post(base + "/device-transport", json={"action": "play", "track_ids": ["manual"], "pad_index": 1, "config": config})
+        assert client.post(base + "/device-transport", json={
+            "action": "play", "arranger": True, "live_launch": True, "config": config,
+        }).status_code == 422
+        response = client.post(base + "/device-transport", json={"action": "play", "track_ids": ["manual"], "live_launch": True, "pad_index": 1, "config": config})
         assert response.status_code == 200, response.text
         assert response.json()["independent_sources"] and not response.json()["arranger_active"]
         assert next(t for t in response.json()["tracks"] if t["track_id"] == "manual")["active_pad"] == 1

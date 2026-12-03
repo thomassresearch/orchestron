@@ -29,7 +29,7 @@ Groups and supergroups are reusable definitions. **Ungroup** opens one level and
 
 Double-click a pattern, group or supergroup to edit it. The breadcrumb identifies the selected occurrence. Musical and structural edits share one arrangement-wide Save and Cancel.
 
-Double-click any pattern placement to edit the shared pattern. The editor shows its use count. Choose **Create variation here** to give one placement its own pattern. To give several bars the same new pattern, Shift-select them and choose **Create variation for selection**. You can save a variation immediately and edit its notes later. **Undo** restores the original links.
+Double-click any pattern placement to edit the shared pattern. The **Shared content** button in the editor toolbar shows the number of linked uses. Open it to see how many clips are affected and choose **Create variation here** to give one placement its own pattern. To switch back, open **Editing this occurrence only** and choose **Edit linked pattern**. Your note edits stay in the draft. Press Escape to close the choices without changing scope. To give several bars the same new pattern, Shift-select them and choose **Create variation for selection**. You can save a variation immediately and edit its notes later. **Undo** restores the original links.
 
 ![Choosing linked or local scope for a repeated pattern](../../screenshots/arranger-pattern-scope.png)
 

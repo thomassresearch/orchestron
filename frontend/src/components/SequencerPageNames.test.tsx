@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Suspense } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../backend/tests/fixtures/performances/device_names.json";
@@ -24,9 +25,9 @@ const actionProps = {
   arpeggiatorActions: actions<SequencerPageProps["arpeggiatorActions"]>()
 };
 
-function Page({ performanceId = "first" }: { performanceId?: string }) {
+function Page({ performanceId = "first", workspace = false }: { performanceId?: string; workspace?: boolean }) {
   const { sequencer, renamePerformanceDevice } = useAppStore();
-  return <SequencerPage {...actionProps} collapsedPanels={INITIAL_PANEL_COLLAPSE_STATE} onPanelCollapsedChange={() => {}}
+  return <SequencerPage {...actionProps} performWorkspace={workspace} collapsedPanels={INITIAL_PANEL_COLLAPSE_STATE} onPanelCollapsedChange={() => {}}
     performanceActions={new Proxy({ onRenamePerformanceDevice: renamePerformanceDevice }, {
       get: (target, key) => key === "onRenamePerformanceDevice" ? target.onRenamePerformanceDevice : () => {}
     }) as SequencerPageProps["performanceActions"]}
@@ -59,7 +60,7 @@ it.each([1, 8])("keeps the arranger visible when a performance contains only %i 
   for (const track of scoreTracks) expect(arranger.textContent).toContain(track.name);
 });
 
-it("shows editable names for all seven types and updates sync choices and arranger titles", () => {
+it("shows editable names for all seven types and keeps sync out of the editor", () => {
   useAppStore.getState().addSequencerTrack();
   const { container } = render(<Page />);
   for (const kind of performanceDeviceKinds) {
@@ -73,7 +74,7 @@ it("shows editable names for all seven types and updates sync choices and arrang
       expect(screen.getAllByText(`Renamed ${kind}`).length).toBeGreaterThanOrEqual(2);
     }
   }
-  expect(screen.getByRole("option", { name: "Renamed tracks" })).toBeTruthy();
+  expect(screen.queryByLabelText("Sync To")).toBeNull();
   expect(screen.queryByText("Warm Lead")).toBeNull();
 }, 15_000);
 
@@ -88,4 +89,20 @@ it("discards the editor on a performance switch or device removal", () => {
   expect((container.querySelector('input[aria-invalid]') as HTMLInputElement).value).toBe("Warm Lead");
   act(() => useAppStore.getState().removeSequencerTrack(useAppStore.getState().sequencer.tracks[0].id));
   expect(container.querySelector('input[aria-invalid]')).toBeNull();
+});
+
+it("shows renamed melodic sync choices only in Live and excludes the current track", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  useAppStore.getState().addSequencerTrack();
+  const [leader, follower] = useAppStore.getState().sequencer.tracks;
+  render(<Suspense fallback={null}><Page workspace /></Suspense>);
+  fireEvent.click(await screen.findByRole("button", { name: "Live" }, { timeout: 4000 }));
+  const selects = await screen.findAllByRole("combobox", { name: "Sync To" });
+  expect(selects).toHaveLength(2);
+  const sync = within(selects[1]);
+  expect(sync.queryByRole("option", { name: follower.name })).toBeNull();
+  act(() => useAppStore.getState().renamePerformanceDevice("tracks", leader.id, "Renamed lead"));
+  expect(sync.getByRole("option", { name: "Renamed lead" })).toBeTruthy();
+  fireEvent.change(selects[1], { target: { value: leader.id } });
+  expect(actionProps.melodicTrackActions.onSequencerTrackSyncTargetChange).toHaveBeenCalledWith(follower.id, leader.id);
 });

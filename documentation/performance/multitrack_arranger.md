@@ -201,11 +201,11 @@ With one item selected, the Inspector shows two pencils. **Clip name** changes t
 
 ![Inspector showing separate pencils for the clip name and the selected group name](../../screenshots/arranger-inspector-names.png)
 
-You can also right-click a pattern name or its preview and choose **Rename pattern**. Type the new **Pattern name** in the editor and save. Choose **Create variation here** and edit **Variation name** to rename just this occurrence. The saved pattern name appears inside each occurrence, including on compact tracks. Use **Loop details** for the beat ranges affected by a local edit.
+You can also right-click a pattern name or its preview and choose **Rename pattern**. Type the new **Pattern name** in the editor and save. To rename just this occurrence, open **Shared content** in the editor toolbar, choose **Create variation here**, then edit **Variation name** in **Settings**. The saved pattern name appears inside each occurrence, including on compact tracks. Use **Loop details** for the beat ranges affected by a local edit.
 
-![Editing scope for the second pass of a looping bass pattern](../../screenshots/arranger-pattern-scope.png)
+![The Shared content button showing two occurrences in one clip and both editing choices](../../screenshots/arranger-pattern-scope.png)
 
-Double-click any pattern placement to edit its shared definition. The editor shows the number of uses. **Create variation here** gives the selected placement its own pattern and enables **Save** immediately.
+Double-click any pattern placement to edit its shared definition. The toolbar shows the number of uses. Open **Shared content** to see the choices without leaving the note grid. **Create variation here** gives the selected placement its own pattern and enables **Save** immediately.
 
 ![A bass repeat selected for a variation, with the arranger change count and Save button active](../../screenshots/arranger-pending-variation.png)
 

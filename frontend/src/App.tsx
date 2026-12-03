@@ -974,8 +974,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     setSelection({ nodeIds: [], connections: [] });
   }, [draftViewKey]);
 
-  const onSequencerTrackEnabledChange = useCallback((id: string, enabled: boolean) => {
-    void transportDevice(id, enabled);
+  const onSequencerTrackEnabledChange = useCallback((id: string, enabled: boolean, liveLaunch?: boolean) => {
+    void transportDevice(id, enabled, undefined, liveLaunch);
   }, [transportDevice]);
   const onDrummerSequencerTrackEnabledChange = onSequencerTrackEnabledChange;
   const startArrangerTransportFromUserAction = useCallback(() => {

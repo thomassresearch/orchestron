@@ -1054,6 +1054,7 @@ export interface SessionSequencerStartRequest {
 }
 
 export interface SessionDeviceTransportRequest {
+  live_launch?: boolean;
   action: "play" | "stop";
   arranger?: boolean;
   track_ids?: string[];

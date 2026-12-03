@@ -150,7 +150,7 @@
 .ws-live-row[data-selected] { border-color: #56818f; }
 .ws-live-row[data-drop-position=before] { box-shadow: 0 -3px #7cdef4; }
 .ws-live-row[data-drop-position=after] { box-shadow: 0 3px #7cdef4; }
-.ws-device-order { display: flex; align-items: center; gap: 4px; }
+.ws-device-order { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ws-device-order button, .ws-device-order [draggable] { display: grid; place-items: center; min-width: 28px; min-height: 24px; line-height: 1; }
 .ws-device-order button { border: 1px solid #405269; border-radius: 4px; background: #182537; }
 .ws-device-order [draggable] { cursor: grab; user-select: none; font-size: 1.05rem; }

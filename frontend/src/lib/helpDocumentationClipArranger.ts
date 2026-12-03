@@ -86,7 +86,7 @@ Drag the repeat handle or choose **Repeat…** and enter the total number of pla
 
 Double-click a pattern to edit its linked uses. Their count appears in the editor. Choose **Create variation here** for one placement. To detach a copied section, choose **Make selected clips independent** on its clip headers or named clip group.
 
-You can save it immediately with identical content. Undo restores the linked occurrence. The editor keeps the scope visible; **Change scope** preserves your edits. **Play edit** auditions the draft. Save uses the chosen scope without asking again. A local loop variation splits the clip into before, edited and after windows.
+You can save it immediately with identical content. Undo restores the linked occurrence. Open **Shared content** in the pattern toolbar to see both choices. Switching scope keeps your edits. **Play edit** auditions the draft. Save uses the chosen scope without asking again. A local loop variation splits the clip into before, edited and after windows.
 
 The first direct structural action waits for a scope choice when it changes shared definitions.
 
@@ -183,7 +183,7 @@ Ziehe den Wiederholungsgriff oder gib unter **Wiederholen…** die Gesamtzahl de
 
 Ein Doppelklick auf ein Pattern bearbeitet seine verknüpften Vorkommen. Die Anzahl steht im Editor. Erstelle für eine einzelne Platzierung eine lokale Variation. Für einen kopierten Abschnitt wähle im Menü der Clipköpfe oder der benannten Clipgruppe **Ausgewählte Clips unabhängig machen**.
 
-**Hier eine Variante erstellen** gibt diesem Vorkommen eine eigene Definition. Du kannst sie mit identischem Inhalt sofort speichern. Rückgängig stellt die Verknüpfung wieder her. Das gilt auch für Gruppen und Supergruppen. Der Umfang bleibt sichtbar; **Umfang ändern** erhält die Bearbeitung. **Entwurf abspielen** hört vor. Speichern verwendet den gewählten Umfang ohne erneute Abfrage. Eine lokale Schleifenvariante teilt den Clip in Fenster davor, bearbeitet und danach.
+**Hier eine Variante erstellen** gibt diesem Vorkommen eine eigene Definition. Du kannst sie mit identischem Inhalt sofort speichern. Rückgängig stellt die Verknüpfung wieder her. Das gilt auch für Gruppen und Supergruppen. Öffne **Verknüpfter Inhalt** in der Musterleiste, um beide Optionen zu sehen. Beim Wechsel bleiben deine Änderungen erhalten. **Entwurf abspielen** hört vor. Speichern verwendet den gewählten Umfang ohne erneute Abfrage. Eine lokale Schleifenvariante teilt den Clip in Fenster davor, bearbeitet und danach.
 
 Die erste direkte Strukturaktion wartet bei gemeinsam genutzten Definitionen auf die Umfangswahl.
 
@@ -280,7 +280,7 @@ Faites glisser la poignée de répétition ou saisissez le nombre total de place
 
 Double-cliquez sur un motif pour modifier ses utilisations liées. Leur nombre figure dans l’éditeur. Créez une variation locale pour un seul placement. Pour détacher une section copiée, choisissez **Rendre les clips sélectionnés indépendants** dans le menu de leurs en-têtes ou du groupe de clips.
 
-Vous pouvez l’enregistrer immédiatement avec un contenu identique. Annuler la modification rétablit le lien. Ce choix vaut aussi pour les groupes et supergroupes. La portée reste visible ; **Changer la portée** conserve vos modifications. **Écouter le brouillon** permet de l’auditionner. L’enregistrement utilise la portée choisie sans nouvelle question. Une variante locale de boucle sépare le clip en fenêtres avant, modifiée et après.
+Vous pouvez l’enregistrer immédiatement avec un contenu identique. Annuler la modification rétablit le lien. Ce choix vaut aussi pour les groupes et supergroupes. Ouvrez **Contenu partagé** dans la barre du motif pour afficher les deux options. Vos modifications sont conservées quand vous changez de portée. **Écouter le brouillon** permet de l’auditionner. L’enregistrement utilise la portée choisie sans nouvelle question. Une variante locale de boucle sépare le clip en fenêtres avant, modifiée et après.
 
 La première action structurelle directe attend un choix de portée si elle modifie des définitions partagées.
 
@@ -377,7 +377,7 @@ Arrastra el control de repetición o introduce el número total de colocaciones 
 
 Haz doble clic en un patrón para editar sus usos vinculados. El editor muestra cuántos hay. Crea una variación local para una sola colocación. Para independizar una sección copiada, elige **Independizar los clips seleccionados** en el menú de las cabeceras o del grupo de clips.
 
-Puedes guardarla de inmediato con el mismo contenido. Deshacer restablece el vínculo. Lo mismo se aplica a los grupos y supergrupos. El alcance permanece visible; **Cambiar alcance** conserva tus cambios. **Reproducir edición** permite escuchar el borrador. Guardar utiliza el alcance elegido sin volver a preguntar. Una variación local de bucle separa el clip en ventanas anterior, editada y posterior.
+Puedes guardarla de inmediato con el mismo contenido. Deshacer restablece el vínculo. Lo mismo se aplica a los grupos y supergrupos. Abre **Contenido compartido** en la barra del patrón para ver ambas opciones. Al cambiar el alcance se conservan tus cambios. **Reproducir edición** permite escuchar el borrador. Guardar utiliza el alcance elegido sin volver a preguntar. Una variación local de bucle separa el clip en ventanas anterior, editada y posterior.
 
 La primera acción estructural directa espera un alcance si modifica definiciones compartidas.
 

@@ -56,6 +56,7 @@ async page => {
   await button("Close", dock).click();
   await button("Editor").click();
   if (clipBased) {
+    await dock.getByRole("button", { name: /^Shared content/, expanded: false }).click();
     await button("Create variation here", dock).click();
     await button("HOLD", dock).nth(2).click();
   }

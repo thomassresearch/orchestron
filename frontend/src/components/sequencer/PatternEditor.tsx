@@ -5,6 +5,14 @@ import { RetainedScroll, type EditorOwner } from "./PerformanceEditorState";
 import { arrangeCopy } from "../clipArranger/arrangeCopy";
 import { WorkspacePanels } from "./WorkspacePanels";
 
+const ToolbarHost = createContext<HTMLElement | null | undefined>(undefined);
+
+export function PatternToolbar({ children }: { children: ReactNode }) {
+  const host = useContext(ToolbarHost);
+  if (host === undefined) return <>{children}</>;
+  return host && createPortal(children, host);
+}
+
 const SettingsHost = createContext<HTMLElement | null | undefined>(undefined);
 
 export function usePatternEditor() { return useContext(SettingsHost) !== undefined; }
@@ -17,13 +25,14 @@ export function PatternSettings({ children }: { children: ReactNode }) {
 }
 
 type Props = {
-  language: GuiLanguage; title: string; label?: string; actions?: ReactNode; scopeLabel?: string;
+  language: GuiLanguage; title: string; label?: string; actions?: ReactNode;
   owner: EditorOwner; scrollField: string; children: ReactNode; hasSettings?: boolean; onRevealSettings?: () => void;
 };
 
-export function PatternEditor({ language, title, label, actions, scopeLabel, owner, scrollField, children, hasSettings = true, onRevealSettings }: Props) {
+export function PatternEditor({ language, title, label, actions, owner, scrollField, children, hasSettings = true, onRevealSettings }: Props) {
   const shell = useContext(WorkspacePanels);
   const [settings, setSettings] = useState(false);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const settingsId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -32,20 +41,22 @@ export function PatternEditor({ language, title, label, actions, scopeLabel, own
     if (host && onRevealSettings) { setSettings(true); onRevealSettings(); }
   }, [host, onRevealSettings]);
   return <section className="ws-pattern-editor" aria-label={label ?? title} onKeyDown={e => {
-    if (open && e.key === "Escape" && !e.defaultPrevented) {
+    if (open && e.key === "Escape" && !e.defaultPrevented && !(e.target instanceof Element && e.target.closest("dialog"))) {
       e.preventDefault(); setSettings(false); toggle.current?.focus();
     }
   }}>
-    <header className="ws-pattern-toolbar">
-      <h3 title={title}>{title}</h3>
-      {scopeLabel && <button type="button" aria-expanded={open} aria-controls={settingsId} onClick={() => setSettings(!open)}>{scopeLabel}</button>}
-      {actions}
-      {hasSettings && <button type="button" ref={toggle} aria-controls={settingsId} aria-expanded={open} onClick={() => setSettings(!open)}>{arrangeCopy(language).settings}</button>}
-      {shell?.paneActions}
-    </header>
-    <div id={settingsId} className="ws-pattern-settings" hidden={!open} ref={setHost} />
     <SettingsHost.Provider value={open ? host : null}>
-      <RetainedScroll owner={owner} field={scrollField} className="ws-dock-scroll ws-pattern-surface" hidden={open}>{children}</RetainedScroll>
+      <header className="ws-pattern-toolbar">
+        <h3 title={title}>{title}</h3>
+        {actions}
+        <div className="contents" ref={setToolbar} />
+        {hasSettings && <button type="button" ref={toggle} aria-controls={settingsId} aria-expanded={open} onClick={() => setSettings(!open)}>{arrangeCopy(language).settings}</button>}
+        {shell?.paneActions}
+      </header>
+      <div id={settingsId} className="ws-pattern-settings" hidden={!open} ref={setHost} />
+      <ToolbarHost.Provider value={toolbar}>
+        <RetainedScroll owner={owner} field={scrollField} className="ws-dock-scroll ws-pattern-surface" hidden={open}>{children}</RetainedScroll>
+      </ToolbarHost.Provider>
     </SettingsHost.Provider>
   </section>;
 }

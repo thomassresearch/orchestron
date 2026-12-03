@@ -168,7 +168,6 @@ class SessionSequencerRuntime:
                 next_config.playback_start_subunit = 0
                 next_config.playback_end_subunit = 2**60
                 next_config.playback_loop = False
-            changed_note_tracks: set[str] = set()
             for kind in ("tracks", "controller_tracks"):
                 old_tracks = getattr(previous, kind) if previous else {}
                 for identity, track in getattr(next_config, kind).items():
@@ -189,8 +188,6 @@ class SessionSequencerRuntime:
                         if isinstance(track, ControllerSequencerTrackRuntime):
                             track.last_value = old.last_value
                     else:
-                        if kind == "tracks":
-                            changed_note_tracks.add(identity)
                         origin = audition.get("origin", 0) if audition and audition.get("sequence") else (
                             self.sources.track_origin(track) if self.sources.active else 0)
                         self.sources.locate(track, self._absolute_subunit, origin=origin)
@@ -233,7 +230,6 @@ class SessionSequencerRuntime:
                         track.enabled = False
                     if track.queued_pad not in track.pads:
                         track.queued_pad = None
-            self._reposition_changed_sync_tracks(next_config, changed_note_tracks)
             self._release_reconfigured_track_notes_locked(previous, next_config)
             _controllers.reconcile_step_controllers(self, previous, next_config)
             self._config = next_config
@@ -274,36 +270,6 @@ class SessionSequencerRuntime:
             self._reset_render_event_cursor_locked(next_config)
             return self._status_locked()
 
-    def _reposition_changed_sync_tracks(self, config: SequencerRuntimeConfig, changed: set[str]) -> None:
-        if self.sources.active:
-            return
-        visited: set[str] = set()
-
-        def position(track_id: str) -> None:
-            if track_id in visited:
-                return
-            visited.add(track_id)
-            track = config.tracks[track_id]
-            master = config.tracks.get(track.sync_to_track_id)
-            if master is None:
-                return
-            position(master.track_id)
-            if track_id not in changed and master.track_id not in changed:
-                return
-            changed.add(track_id)
-            if not master.enabled:
-                return
-            anchor = master.phase_offset_subunit
-            if master.pad_loop_enabled and master.pad_loop_position is not None:
-                for token in master.pad_loop_sequence[:master.pad_loop_position]:
-                    anchor -= (self._transport_subunit_count_for_pad(master, token) if token >= 0
-                               else self._transport_subunit_count_for_length(abs(token), master.timing))
-            self._position_prepared_track(track, max(0, self._absolute_subunit - anchor))
-            track.phase_offset_subunit += anchor
-
-        for track_id in config.tracks:
-            position(track_id)
-
     @staticmethod
     def _phase_signature(track: SequencerTrackRuntime | ControllerSequencerTrackRuntime) -> tuple:
         return (
@@ -312,7 +278,6 @@ class SessionSequencerRuntime:
             track.clip_schedule.phase_signature if track.clip_schedule else None,
             track.timing.beat_rate_numerator, track.timing.beat_rate_denominator, track.timing.beat_unit,
             tuple((index, pad.transport_subunit_count) for index, pad in sorted(track.pads.items())),
-            getattr(track, "sync_to_track_id", None),
         )
 
     def _position_prepared_track(self, track: SequencerTrackRuntime | ControllerSequencerTrackRuntime, position: int) -> None:
@@ -378,7 +343,6 @@ class SessionSequencerRuntime:
         track.queued_pad = None
         if isinstance(track, SequencerTrackRuntime):
             track.queued_enabled = None
-            track.sync_to_track_id = None
 
     def audition_status(self):
         result = {}
@@ -1227,6 +1191,16 @@ class SessionSequencerRuntime:
 
     _track_cycle_boundary_reached_for_next_subunit = staticmethod(_playback_kernel._track_cycle_boundary_reached_for_next_subunit)
 
+    def _live_sync_participant(self, track: SequencerTrackRuntime) -> bool:
+        if not track.enabled or track.clip_schedule is not None:
+            return False
+        state = self._auditions.get(track.track_id)
+        if state:
+            workspace = state.get("workspace") or {}
+            return (not state.get("preview") and workspace.get("applied", False)
+                    and workspace.get("gesture") == "live-launcher")
+        return not track.pad_loop_enabled and track.track_id in self.sources.live_manual
+
     @staticmethod
     def _track_at_sync_boundary_locked(track: SequencerTrackRuntime, next_subunit: int) -> bool:
         if not track.enabled:
@@ -1430,7 +1404,7 @@ class SessionSequencerRuntime:
 
         for track_id in config.sync_master_track_ids:
             track = config.tracks.get(track_id)
-            if track_id not in self._auditions and track is not None and self._track_at_sync_boundary_locked(track, next_subunit):
+            if track is not None and self._live_sync_participant(track) and self._track_at_sync_boundary_locked(track, next_subunit):
                 sync_master_triggered_ids.add(track_id)
 
         if sync_master_triggered_ids:
@@ -1439,10 +1413,20 @@ class SessionSequencerRuntime:
                 if (
                     master_track_id is None
                     or master_track_id not in sync_master_triggered_ids
-                    or not track.enabled
+                    or not self._live_sync_participant(track)
                 ):
                     continue
                 previous_active_pad = track.active_pad
+                if track_id in self._auditions:
+                    self._auditions[track_id]["origin"] = next_subunit
+                else:
+                    # A shorter leader can prevent the follower reaching its own end.
+                    # Treat the forced restart as a launch boundary for queued pads.
+                    if track.queued_pad is not None:
+                        track.active_pad = track.configured_active_pad = track.queued_pad
+                        self.sources.manual_pads[track_id] = track.active_pad
+                        track.queued_pad = None
+                    self.sources.manual_origins[track_id] = next_subunit
                 self._reset_track_for_sync_locked(
                     track_id,
                     track,
@@ -2076,7 +2060,7 @@ class SessionSequencerRuntime:
             current = next_config.tracks.get(track_id)
             if current is None or previous_track.midi_channel != current.midi_channel or (
                 previous_track.configured_enabled and not current.configured_enabled
-            ) or previous_track.pad_loop_enabled != current.pad_loop_enabled or previous_track.sync_to_track_id != current.sync_to_track_id:
+            ) or previous_track.pad_loop_enabled != current.pad_loop_enabled:
                 self._cancel_sample_sources({f"lane:{track_id}"})
             active_notes = self._active_notes.get(track_id)
             if not active_notes and track_id not in self._ratchet_rolls and track_id not in self._strum_states:

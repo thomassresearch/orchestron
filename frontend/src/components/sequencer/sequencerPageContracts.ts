@@ -79,7 +79,7 @@ export interface SequencerPageTransportActions {
 export interface SequencerPageMelodicTrackActions {
   onAddSequencerTrack: () => void;
   onRemoveSequencerTrack: (trackId: string) => void;
-  onSequencerTrackEnabledChange: (trackId: string, enabled: boolean) => void;
+  onSequencerTrackEnabledChange: (trackId: string, enabled: boolean, liveLaunch?: boolean) => void;
   onSequencerTrackChannelChange: (trackId: string, channel: number) => void;
   onSequencerTrackSyncTargetChange: (trackId: string, syncToTrackId: string | null) => void;
   onSequencerTrackScaleChange: (trackId: string, scaleRoot: SequencerScaleRoot, scaleType: SequencerScaleType) => void;
