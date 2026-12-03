@@ -92,7 +92,7 @@ The first direct structural action waits for a scope choice when it changes shar
 
 ### Rename and reorder
 
-Right-click a pattern and choose **Rename pattern**, edit **Pattern name** and save. Select the clip header to rename the clip in the Inspector. Select content to rename it, move it one place earlier or later, or move it to the end of a destination. **Move track up** and **Move track down** reorder whole tracks. To remove a track and its clips, choose the removal button below the divider and confirm the track name.
+Right-click a pattern and choose **Rename pattern**, edit **Pattern name** and save. Select the clip header to rename the clip in the Inspector. Select a pattern, group or supergroup and click its pencil to rename all linked uses. To give one occurrence its own name, create a variation first. Use the move controls to shift the selection one place earlier or later or to the end of a destination. **Move track up** and **Move track down** reorder whole tracks. To remove a track and its clips, choose the removal button below the divider and confirm the track name.
 
 ### Transpose and replace
 
@@ -189,7 +189,7 @@ Die erste direkte Strukturaktion wartet bei gemeinsam genutzten Definitionen auf
 
 ### Umbenennen und umsortieren
 
-Klicke mit der rechten Maustaste auf ein Pattern, wähle **Pattern umbenennen**, ändere den **Patternnamen** und speichere. Wähle den Clipkopf, um den Clip im Inspektor umzubenennen. Wähle einen Inhalt, um ihn umzubenennen, um eine Position zu verschieben oder ans Ende eines Ziels zu setzen. **Spur nach oben** und **Spur nach unten** ändern die Reihenfolge der Spuren. Um eine Spur mit ihren Clips zu entfernen, klicke unter der Trennlinie auf die Schaltfläche zum Entfernen und bestätige den Spurnamen.
+Klicke mit der rechten Maustaste auf ein Pattern, wähle **Pattern umbenennen**, ändere den **Patternnamen** und speichere. Wähle den Clipkopf, um den Clip im Inspektor umzubenennen. Wähle ein Pattern, eine Gruppe oder eine Supergruppe und klicke auf den Stift, um alle verknüpften Vorkommen umzubenennen. Für einen eigenen Namen an einer Stelle erstelle zuerst eine Variation. Mit den Verschiebebefehlen bewegst du die Auswahl um eine Position oder ans Ende eines Ziels. **Spur nach oben** und **Spur nach unten** ändern die Reihenfolge der Spuren. Um eine Spur mit ihren Clips zu entfernen, klicke unter der Trennlinie auf die Schaltfläche zum Entfernen und bestätige den Spurnamen.
 
 ### Transponieren und ersetzen
 
@@ -286,7 +286,7 @@ La première action structurelle directe attend un choix de portée si elle modi
 
 ### Renommer et réordonner
 
-Faites un clic droit sur un motif, choisissez **Renommer le motif**, modifiez le **Nom du motif** et enregistrez. Sélectionnez l’en-tête du clip pour le renommer dans l’inspecteur. Sélectionnez un élément pour le renommer, le déplacer d’une place ou le placer à la fin de la destination choisie. **Monter la piste** et **Descendre la piste** changent l’ordre des pistes. Pour retirer une piste et ses clips, utilisez la commande de suppression sous le séparateur et confirmez le nom de la piste.
+Faites un clic droit sur un motif, choisissez **Renommer le motif**, modifiez le **Nom du motif** et enregistrez. Sélectionnez l’en-tête du clip pour le renommer dans l’inspecteur. Sélectionnez un motif, un groupe ou un supergroupe et cliquez sur son crayon pour renommer toutes les occurrences liées. Pour nommer une seule occurrence, créez d’abord une variation. Les commandes de déplacement décalent la sélection d’une place ou la placent à la fin de la destination choisie. **Monter la piste** et **Descendre la piste** changent l’ordre des pistes. Pour retirer une piste et ses clips, utilisez la commande de suppression sous le séparateur et confirmez le nom de la piste.
 
 ### Transposer et remplacer
 
@@ -383,7 +383,7 @@ La primera acción estructural directa espera un alcance si modifica definicione
 
 ### Renombrar y reordenar
 
-Haz clic derecho en un patrón, elige **Renombrar patrón**, edita el **Nombre del patrón** y guarda. Selecciona la cabecera del clip para renombrarlo en el Inspector. Selecciona un elemento para renombrarlo, adelantarlo o retrasarlo un puesto, o moverlo al final del destino elegido. **Subir pista** y **Bajar pista** cambian el orden de las pistas. Para quitar una pista y sus clips, usa el botón de eliminación bajo la línea divisoria y confirma el nombre de la pista.
+Haz clic derecho en un patrón, elige **Renombrar patrón**, edita el **Nombre del patrón** y guarda. Selecciona la cabecera del clip para renombrarlo en el Inspector. Selecciona un patrón, grupo o supergrupo y pulsa su lápiz para renombrar todas las apariciones vinculadas. Para dar un nombre propio a una sola aparición, crea primero una variación. Usa los controles de movimiento para adelantar o retrasar la selección un puesto o moverla al final del destino elegido. **Subir pista** y **Bajar pista** cambian el orden de las pistas. Para quitar una pista y sus clips, usa el botón de eliminación bajo la línea divisoria y confirma el nombre de la pista.
 
 ### Transportar y reemplazar
 

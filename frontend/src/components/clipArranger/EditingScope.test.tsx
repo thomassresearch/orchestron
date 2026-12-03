@@ -77,7 +77,7 @@ it.each(["clip", "pattern"] as const)("cancels the Inspector %s name on Escape a
   expect(model().lanes).toEqual(before.lanes);
 });
 
-it.each(["group", "supergroup"] as const)("renames a selected %s below the clip name and respects occurrence scope", kind => {
+it.each(["group", "supergroup"] as const)("renames a selected %s below the clip name across all linked uses", kind => {
   const lane = model().lanes[0], clip = lane.clips[0];
   lane.definitions.push({ id: "container", kind, name: "Intro", revision: 0, children: clip.children });
   clip.children = [{ id: "section", definitionId: "container" }];
@@ -98,8 +98,7 @@ it.each(["group", "supergroup"] as const)("renames a selected %s below the clip 
   expect(inspector.getByRole("button", { name: "Rename clip" }).compareDocumentPosition(pencil()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const edit = () => {
     fireEvent.click(pencil());
-    const choices = within(inspector.getByRole("dialog", { name: "Choose editing scope" }));
-    fireEvent.click(choices.getByRole("button", { name: kind === "group" ? "Create variation here" : /Edit linked supergroup/ }));
+    expect(inspector.queryByRole("dialog")).toBeNull();
     return inspector.getByRole("textbox", { name: label });
   };
   const canceled = edit();
@@ -112,7 +111,7 @@ it.each(["group", "supergroup"] as const)("renames a selected %s below the clip 
   expect(pencil().textContent).toContain("Refrain");
   expect(model()).toEqual(before);
   act(() => saveArrangementEdits());
-  expect(screen.getAllByTitle(`${kind}: Refrain`)).toHaveLength(kind === "group" ? 1 : 4);
+  expect(screen.getAllByTitle(`${kind}: Refrain`)).toHaveLength(4);
   expect(model().lanes[0].clips[0].name).toBe("Verse");
   expect(model().lanes[0].definitions[0].name).toBe("Phrase");
   act(() => clipHistoryStep(false));
@@ -179,21 +178,36 @@ it("distinguishes an inherited pattern title from an explicitly numbered clip na
   expect(pencil().textContent).toContain("Phrase");
 });
 
-it.each([false, true])("keeps a local Inspector rename on its loop pass with an existing note draft = %s", hasDraft => {
+it("renames a repeated pattern directly across loops and clips without detaching it", () => {
+  const inspector = showInspector(), before = structuredClone(model().lanes[0]);
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
+  fireEvent.click(patterns()[1]);
+  fireEvent.click(inspector.getByRole("button", { name: "Rename pattern" }));
+  expect(inspector.queryByRole("dialog")).toBeNull();
+  const input = inspector.getByRole("textbox", { name: "Pattern name" });
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input, { target: { value: "Backbeat" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(screen.getAllByTitle("pattern: Backbeat")).toHaveLength(5);
+  act(() => saveArrangementEdits());
+  const lane = model().lanes[0];
+  expect(lane.clips).toEqual(before.clips);
+  expect(lane.definitions.map(d => d.id)).toEqual(before.definitions.map(d => d.id));
+  expect(lane.definitions[0].name).toBe("Backbeat");
+  expect(useAppStore.getState().clipEditingKey).toBeNull();
+});
+
+it("renames an explicitly chosen variation without losing its pending notes", () => {
   const inspector = showInspector();
   fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸/ }));
   fireEvent.click(patterns()[1]);
   const lane = model().lanes[0], clip = lane.clips[0];
   const target = { laneId: lane.id, clipId: clip.id, pass: 1, path: [clip.children[0].id] };
-  if (hasDraft) act(() => {
+  act(() => {
     openClipEditor(target, "local");
     useAppStore.getState().setSequencerTrackStepNote(lane.id, 0, 79);
   });
   fireEvent.click(inspector.getByRole("button", { name: "Rename pattern" }));
-  if (!hasDraft) {
-    const scope = within(inspector.getByRole("dialog", { name: "Choose editing scope" }));
-    fireEvent.click(scope.getByRole("button", { name: "Create variation here" }));
-  }
   const input = inspector.getByRole("textbox", { name: "Pattern name" });
   fireEvent.change(input, { target: { value: "Turnaround" } });
   fireEvent.blur(input);
@@ -202,12 +216,10 @@ it.each([false, true])("keeps a local Inspector rename on its loop pass with an 
   expect(variation?.kind === "pattern" && variation.source === "sequencer" && variation.payload.steps[0].note).not.toBe(79);
   expect(saved.definitions[0].name).toBe("Phrase");
   expect(inspector.getByRole("button", { name: "Rename pattern" }).textContent).toContain("Turnaround");
-  if (hasDraft) {
-    act(() => saveArrangementEdits());
-    const edited = model().lanes[0].definitions.find(d => d.id === variation?.id);
-    expect(edited?.kind === "pattern" && edited.source === "sequencer" && edited.payload.steps[0].note).toBe(79);
-    expect(model().lanes[0].definitions).toHaveLength(saved.definitions.length);
-  } else expect(useAppStore.getState().clipEditingKey).toBeNull();
+  act(() => saveArrangementEdits());
+  const edited = model().lanes[0].definitions.find(d => d.id === variation?.id);
+  expect(edited?.kind === "pattern" && edited.source === "sequencer" && edited.payload.steps[0].note).toBe(79);
+  expect(model().lanes[0].definitions).toHaveLength(saved.definitions.length);
 });
 it('separates relationship highlighting from selection and shows repetition indicators', () => {
   show(); fireEvent.click(patterns()[1]);

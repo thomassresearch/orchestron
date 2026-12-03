@@ -30,9 +30,8 @@ import { WorkspacePanels, WorkspacePanel, shellCopy } from "../sequencer/Workspa
 import { draftKey } from "../../lib/clipArranger/editorAdapter";
 import { arrangeCopy } from "./arrangeCopy";
 import { InspectorName } from "./InspectorName";
-import { EditScopeControls, EditScopeDialog } from "./EditScopeControls";
 import { type MidiDevice } from "../../lib/midiControllerChannels";
-import { localLoopWindows, type EditScope } from "../../lib/clipArranger/relationships";
+import type { EditScope } from "../../lib/clipArranger/relationships";
 import { occurrenceEditIntent } from "../../lib/clipArranger/draftResolution";
 import { scopeCopy } from "../../lib/clipArranger/scopeCopy";
 import { clipButton, clipButtonClass, clipButtonTone } from "./buttonStyles";
@@ -1376,13 +1375,9 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       </div>
       {laneActions}
       {shell && namedDefinition && selectedOccurrence && <InspectorName key={nameKey}
-        {...nameLabels[namedDefinition.kind]} name={draftName || namedDefinition.name} scope={nameScope} detail={selectedPass}
-        chooseScope={(choose, cancel) => <EditScopeDialog language={language} onCancel={cancel}>
-          <EditScopeControls language={language} kind={namedDefinition.kind} scope={null} relationship={nameRelationship} repeat={selectedClip.mode === "loop"}
-            splitWindows={localLoopWindows(selectedLane, selectedClip.id, selectedOccurrence.pass, selectedTiming)} onChoose={choose} />
-        </EditScopeDialog>}
-        onSave={(name, scope) => structure.guardEdit(selectedOccurrence, target => {
-          const renamed = saveInspectorDefinitionName(target, name, scope);
+        {...nameLabels[namedDefinition.kind]} name={draftName || namedDefinition.name} detail={selectedPass}
+        onSave={name => structure.guardEdit(selectedOccurrence, target => {
+          const renamed = saveInspectorDefinitionName(target, name, nameScope ?? "all");
           if (renamed) {
             const { path, ...focus } = renamed;
             structure.select({ ...focus, parent: path.slice(0, -1) }, path[path.length - 1], false);

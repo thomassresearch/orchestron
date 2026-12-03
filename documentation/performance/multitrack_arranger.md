@@ -197,9 +197,11 @@ To delete a track and its clips, choose **Remove track** below the divider and c
 
 Select a pattern, group or supergroup inside the clip to show its content actions. **Move earlier** and **Move later** shift the selection by one place among its siblings. **Move selection to end of…** appends it to the clip, group or supergroup you choose.
 
-With one item selected, the Inspector shows two pencils. **Clip name** changes the name of the clip window. The pencil below it changes the name of the selected pattern, group or supergroup. If prompted, choose whether to edit all linked uses or create a variation here. Type the new name and press Enter or Tab, or click elsewhere, to stage it. Esc cancels typing. Click **Save** in the arranger toolbar to keep the change.
+With one item selected, the Inspector shows two pencils. **Clip name** changes the name of the clip window. Click the lower pencil to edit the name of the selected pattern, group or supergroup immediately. The new name applies to every linked use, including loop repeats. If you already chose **Create variation here**, the pencil renames that variation. Type the new name and press Enter or Tab, or click elsewhere, to stage it. Esc cancels typing. Click **Save** in the arranger toolbar to keep the change.
 
 ![Inspector showing separate pencils for the clip name and the selected group name](../../screenshots/arranger-inspector-names.png)
+
+![Renaming a drummer pattern to Backbeat on the second loop pass](../../screenshots/arranger-inspector-rename.png)
 
 You can also right-click a pattern name or its preview and choose **Rename pattern**. Type the new **Pattern name** in the editor and save. To rename just this occurrence, open **Shared content** in the editor toolbar, choose **Create variation here**, then edit **Variation name** in **Settings**. The saved pattern name appears inside each occurrence, including on compact tracks. Use **Loop details** for the beat ranges affected by a local edit.
 
