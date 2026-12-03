@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Dx7VoiceEditor } from "./Dx7VoiceEditor";
-import { dx7Algorithms, dx7Offset, dx7Voice, encodeDx7 } from "../lib/dx7";
+import { dx7Algorithms, dx7Envelope, dx7Offset, dx7Voice, encodeDx7 } from "../lib/dx7";
 import { dx7Copy } from "../lib/dx7Copy";
 import { fm6Copy } from "../lib/fm6Copy";
 import bank from "../../../backend/app/data/dx7-presets.json";
@@ -69,6 +69,8 @@ it("keeps Custom while browsing, reopens an applied preset and rolls back edits 
 
 it("retains imported bytes, supports spaces in a voice name and applies the draft", () => {
   const bytes = dx7Voice({}); bytes[8] = 127; bytes[19] = 127; bytes[144] = 36;
+  bytes[dx7Offset(5)] = 127;
+  bytes[dx7Offset(5) + 6] = 127;
   bytes[dx7Offset(5) + 7] = 127; // ROM4A HORNS, OP5 envelope level 4.
   const change = vi.fn(), close = vi.fn();
   render(<Dx7VoiceEditor language="english" node={{ ...base, params: { voice: encodeDx7(bytes) } }} onClose={close} onChange={change} />);
@@ -77,6 +79,8 @@ it("retains imported bytes, supports spaces in a voice name and applies the draf
   const inspector = within(screen.getByRole("region", { name: `${fm.operator} 5` }));
   const release = inspector.getByRole("slider", { name: `${copy.levelEG} 4` }) as HTMLInputElement;
   expect(release.valueAsNumber).toBe(127);
+  expect((inspector.getByRole("slider", { name: `${copy.rate} 1` }) as HTMLInputElement).valueAsNumber).toBe(127);
+  expect(dx7Envelope(bytes, dx7Offset(5))).toEqual(dx7Envelope(bytes.map(v => Math.min(v, 99)), dx7Offset(5)));
   const points = inspector.getByRole("img").querySelector("polyline")!.getAttribute("points")!.split(" ");
   expect(points[points.length - 1].split(",")[1]).toBe(points[1].split(",")[1]); // Same height as L1 = 99.
   const name = screen.getByRole("textbox", { name: "Voice name" });

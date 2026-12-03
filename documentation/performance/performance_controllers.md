@@ -21,7 +21,7 @@ To manage a rack instance’s cartridges, stop the instruments and open **Manage
 2. To update an occupied slot, choose **Replace .syx** or **Remove**. Removing the selected bank returns the selector to the factory bank.
 3. Click **Save** to keep your changes in the performance. It appears after a cartridge change and disappears after a successful save. You can edit several slots and save once. Use the main **Save Performance** command to keep changes to the bank and preset selections alone.
 
-Both CSD export modes include the selected settings and imported cartridges.
+Both CSD export modes include the selected settings and imported cartridges. Saving a performance keeps the original cartridge bytes. Operator envelope rates and levels from 100 to 127 play at 99.
 
 ![DX7 instrument controls in Arrange with search results showing bank and preset names](../../screenshots/performance_dx7_banks.png)
 

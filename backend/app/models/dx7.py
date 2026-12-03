@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_vali
 DATA = Path(__file__).resolve().parents[1] / "data"
 DX7 = json.loads((DATA / "dx7.json").read_text())
 
-# Preserve seven-bit operator L4 (ROM4A HORNS), scaling breakpoint and fine tuning.
+# Preserve seven-bit operator envelopes, scaling breakpoint and fine tuning.
 OP_MAX = tuple(DX7["operatorMax"])
 VOICE_MAX = OP_MAX * 6 + (99,) * 8 + (31, 7, 1, 99, 99, 99, 99, 1, 5, 7, 48) + (127,) * 10
 MAX_DUMP_BYTES = 4104
@@ -24,9 +24,28 @@ DX7_PREVIEW_KEYS = tuple(f"dx7_{i}" for i in range(145))
 DX7_PREVIEW_LIMITS = dict(zip(DX7_PREVIEW_KEYS, VOICE_MAX[:145], strict=True))
 
 
-def validate_voice(data: bytes) -> bytes:
-    if len(data) != 155 or any(v > m for v, m in zip(data, VOICE_MAX, strict=True)):
-        raise ValueError("Invalid DX7 voice length or parameter value.")
+OP_FIELDS = (
+    "rate 1", "rate 2", "rate 3", "rate 4", "level 1", "level 2", "level 3", "level 4",
+    "breakpoint", "left depth", "right depth", "left curve", "right curve", "rate scaling",
+    "amplitude modulation sensitivity", "velocity sensitivity", "output level", "oscillator mode",
+    "coarse tuning", "fine tuning", "detune",
+)
+GLOBAL_FIELDS = (
+    "pitch rate 1", "pitch rate 2", "pitch rate 3", "pitch rate 4",
+    "pitch level 1", "pitch level 2", "pitch level 3", "pitch level 4",
+    "algorithm", "feedback", "oscillator sync", "LFO speed", "LFO delay", "pitch modulation depth",
+    "amplitude modulation depth", "LFO sync", "LFO waveform", "pitch modulation sensitivity", "transpose",
+) + ("name",) * 10
+
+
+def validate_voice(data: bytes, *, slot: int = 1) -> bytes:
+    if len(data) != len(VOICE_MAX):
+        raise ValueError(f"DX7 voice {slot}: expected 155 bytes, got {len(data)}.")
+    for index, (value, maximum) in enumerate(zip(data, VOICE_MAX, strict=True)):
+        if value > maximum:
+            op, field = divmod(index, len(OP_MAX))
+            label = f"OP{6 - op} {OP_FIELDS[field]}" if op < 6 else GLOBAL_FIELDS[index - 6 * len(OP_MAX)]
+            raise ValueError(f"DX7 voice {slot}: {label} is {value}, maximum {maximum}.")
     return data
 
 
@@ -101,7 +120,7 @@ def read_sysex(dump: bytes) -> list[bytes]:
         raise ValueError("Invalid DX7 SysEx checksum.")
     if len(data) == 155:
         return [validate_voice(data)]
-    return [validate_voice(_unpack(data[i : i + 128])) for i in range(0, 4096, 128)]
+    return [validate_voice(_unpack(data[i : i + 128]), slot=i // 128 + 1) for i in range(0, 4096, 128)]
 
 
 def describe_voice(data: bytes) -> dict[str, str | int]:

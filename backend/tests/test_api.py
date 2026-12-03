@@ -11811,6 +11811,12 @@ def test_dx7_opcode_import_and_save(tmp_path: Path) -> None:
         horns[145:] = b"HORNS     "
         horns[21 + 7] = 127  # ROM4A program 8, OP5 envelope level 4.
         programs = [INIT_VOICE] * 31 + read_sysex(dump)
+        grand = bytearray(INIT_VOICE)
+        grand[0] = 127  # ROM3B program 2, OP6 rate 1.
+        timpani = bytearray(INIT_VOICE)
+        timpani[4 * 21 + 6] = 127  # ROM3A program 20, OP2 level 3.
+        programs[1] = grand
+        programs[19] = timpani
         programs[7] = horns
         programs[22] = extended
         imported = client.post(path, content=bank(programs))
@@ -11819,6 +11825,10 @@ def test_dx7_opcode_import_and_save(tmp_path: Path) -> None:
         assert [b64decode(program["voice"]) for program in entries] == programs
         assert entries[7]["name"] == "HORNS"
         assert entries[31] == entry
+        timpani[4 * 21 + 16] = 100
+        invalid = client.post(path, content=bank(programs))
+        assert invalid.status_code == 422
+        assert invalid.json()["detail"] == "DX7 voice 20: OP2 output level is 100, maximum 99."
         assert client.post(path, content=dump[:-1]).status_code == 422
         assert client.post(path, content=bytes(4105)).status_code == 413
         payload = load_patch_fixture("dx7").model_dump(mode="json", exclude={"id", "created_at", "updated_at"})
@@ -11929,7 +11939,9 @@ def test_dx7_cartridges_save_recover_and_validate(tmp_path):
     from backend.tests.csound_test_support import load_patch_fixture
     from backend.tests.test_dx7 import FIXTURES, bank, read_sysex
     single = (FIXTURES / "tine_keys.syx").read_bytes()
-    dump = bank(read_sysex(single) * 32)
+    voice = bytearray(read_sysex(single)[0])
+    voice[0] = voice[4 * 21 + 6] = 127
+    dump = bank([voice] * 32)
     entry = {"name": "keys.syx", "data": b64encode(dump).decode()}
     row = {"id": "keys", "patchId": "patch-1", "midiChannel": 1, "dx7Banks": {"16": entry}}
     exported = _performance_csd_export_payload()["performanceExport"]
