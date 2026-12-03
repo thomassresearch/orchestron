@@ -259,10 +259,9 @@ and other benchmark platforms outside timing runs. Run quota experiments separat
 
 Processing headroom is not an observed dropout rate. Check AudioWorklet
 `underrunCount`, browser `queuedFrames` and backend `render_service_time_ms` during
-real playback with live edits/CPU load before lowering watermarks. This change
-preserves all buffering defaults. CI builds/tests both implementations on Linux
-ARM64/AMD64 and Apple Silicon/Intel macOS; measurements on one architecture do
-not establish a speedup on another.
+real playback with live edits/CPU load before lowering watermarks. Measure each
+architecture independently. See [Playback CI and benchmarks](DEVELOPMENT.md#playback-ci-and-benchmarks)
+for the platform matrix and regression coverage.
 
 ## Persistence and Runtime State
 

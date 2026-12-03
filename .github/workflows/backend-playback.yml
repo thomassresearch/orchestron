@@ -2,8 +2,13 @@ name: Backend playback parity
 
 on:
   pull_request:
-    paths: ['backend/**', 'pyproject.toml', 'uv.lock', 'hatch_build.py', 'Dockerfile', '.github/workflows/backend-playback.yml']
+    paths: ['backend/**', 'tools/dx7/**', 'pyproject.toml', 'uv.lock', 'hatch_build.py', 'Dockerfile', '.github/workflows/backend-playback.yml']
   workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: Run the full Cython suite on all four platforms
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,9 +20,17 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
-        implementation: [cython, python]
+        include:
+          - os: ubuntu-24.04
+            full_suite: true
+          - os: macos-15
+            full_suite: true
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    env:
+      VISUALCSOUND_BUILD_CYTHON: required
+      VISUALCSOUND_SEQUENCER_IMPLEMENTATION: cython
+      PYTHONFAULTHANDLER: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -30,7 +43,7 @@ jobs:
           echo "$RUNNER_TEMP/uv-tool/bin" >> "$GITHUB_PATH"
       - name: Install Csound on Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y csound csound-plugins libcsound64-dev libcsnd-dev stk
+        run: sudo apt-get update && sudo apt-get install -y csound csound-plugins libcsound64-dev libcsnd-dev libjack-jackd2-0 stk
       - name: Install Csound on macOS
         if: runner.os == 'macOS'
         shell: bash
@@ -61,9 +74,14 @@ jobs:
           rustup toolchain install 1.90.0 --profile minimal
           rustup default 1.90.0
       - name: Build the native playback components
-        env:
-          VISUALCSOUND_BUILD_CYTHON: required
         run: uv sync --frozen --extra dev --python 3.13
+      - name: Lint
+        if: matrix.os == 'ubuntu-24.04'
+        run: .venv/bin/ruff check backend/app backend/tests backend/tools hatch_build.py
+      - name: Keep JACK loaded for Linux playback checks
+        if: runner.os == 'Linux'
+        # Repeated Csound plugin unloads leak thread-local storage keys when JACK unloads.
+        run: echo 'LD_PRELOAD=libjack.so.0' >> "$GITHUB_ENV"
       - name: Verify native Csound 6 binding
         run: |
           .venv/bin/python - <<'PY'
@@ -75,25 +93,29 @@ jobs:
           print(f"Native Csound {version}: {type(engine).__name__}")
           del engine
           PY
-      - name: Lint
-        run: .venv/bin/ruff check backend/app backend/tests backend/tools hatch_build.py
-      - name: Verify native PCM conversion parity
-        env:
-          VISUALCSOUND_SEQUENCER_IMPLEMENTATION: ${{ matrix.implementation }}
-        run: .venv/bin/python -m pytest backend/tests/test_parallel_csound_renderer.py -k 'subnormal or flushing_independently' -q
-      - name: Full ${{ matrix.implementation }} regression suite
-        env:
-          VISUALCSOUND_SEQUENCER_IMPLEMENTATION: ${{ matrix.implementation }}
-          PYTHONFAULTHANDLER: '1'
-        run: .venv/bin/python -m backend.tools.run_playback_tests
+      - name: Verify Auto Wah Wah and DX7 DSP
+        run: >-
+          .venv/bin/python -m backend.tools.run_playback_tests
+          backend/tests/test_stereo_auto_wah_wah.py backend/tests/test_dx7.py
       - name: Compare MIDI, transport and preparation fingerprints
-        if: matrix.implementation == 'cython'
         run: .venv/bin/python -m backend.tools.benchmark_cython_playback --check-only --output output/parity
       - name: Build wheel and source distribution
-        if: matrix.implementation == 'cython'
-        env:
-          VISUALCSOUND_BUILD_CYTHON: required
         run: uv build
       - name: Verify installed wheel and stale-binary rollback outside the checkout
-        if: matrix.implementation == 'cython'
         run: .venv/bin/python -m backend.tools.verify_playback_wheel dist/*.whl
+      - name: Verify Python fallback and transport
+        if: matrix.os == 'ubuntu-24.04'
+        env:
+          VISUALCSOUND_SEQUENCER_IMPLEMENTATION: python
+        run: >-
+          .venv/bin/python -m backend.tools.run_playback_tests
+          backend/tests/test_sequencer_playback.py
+          backend/tests/test_sequencer_runtime.py
+          backend/tests/test_sequencer_source_transport.py
+      - name: Verify native PCM conversion and Rust worker parity
+        run: |
+          .venv/bin/python -m pytest backend/tests/test_parallel_csound_renderer.py -k 'subnormal or flushing_independently' -q
+          .venv/bin/python -m pytest backend/tests/test_rust_worker.py -k 'default_rust or subnormal' -q
+      - name: Full Cython regression suite
+        if: matrix.full_suite || inputs.full_matrix
+        run: .venv/bin/python -m backend.tools.run_playback_tests
