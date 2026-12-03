@@ -27,11 +27,12 @@ beforeEach(()=>{
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 function show(expand=true){render(<ClipPerformance language="english" renderEditor={()=> <p>Musical editor</p>}/>);if(expand)fireEvent.click(screen.getByRole('button',{name:'▸ Long Score'}));}
 
-it('shows inherited totals on patterns, groups and supergroups and opens directly without editing music',()=>{
+it('shows local group offsets and root-relative pattern totals and opens directly without editing music',()=>{
  show();
- expect(badge(target(['as'])).getAttribute('aria-label')).toContain('+1 Diatonic steps · 0 Semitones');
- expect(badge(target(['as','sg'])).getAttribute('aria-label')).toContain('+1 Diatonic steps · +12 Semitones');
+ expect(badge(target(['as'])).getAttribute('aria-label')).toContain('This level: +1 Diatonic step');
+ expect(badge(target(['as','sg'])).getAttribute('aria-label')).toContain('This level: +12 Semitones');
  const b=badge(target());expect(b.getAttribute('aria-label')).toContain('+3 Diatonic steps · +24 Semitones');expect(b.dataset.transposeActive).toBe('true');
+ expect(b.textContent).toContain('Σ+17');
  const state=useAppStore.getState();fireEvent.pointerDown(b,{button:0});fireEvent.click(b);
  expect(panel().getByRole('spinbutton',{name:'Diatonic steps'})).toHaveProperty('value','2');
  expect(useAppStore.getState().clipEditingKey).toBeNull();expect(screen.queryByText('Musical editor')).toBeNull();
@@ -89,12 +90,12 @@ it.each([true, false])('keeps both children at pitch through two Ungroups and Cr
       .toEqual(expectedSteps.map(diatonicSteps => ({diatonicSteps, chromaticSemitones: 2})));
     expectedSteps.forEach((steps, i) => {
       const button = badge(target(pathAt(i), pass));
-      const effective = `Effective offset: +${steps} Diatonic steps · +2 Semitones`;
+      const effective = i === 0 ? '+2 Diatonic steps' : '+13 Semitones';
       expect(button.dataset.transposeActive).toBe('true');
-      expect(button.textContent).toBe(`↕D+${steps} C+2`);
+      expect(button.textContent).toContain(i === 0 ? '+2' : '+13');
       expect(button.getAttribute('aria-label')).toContain(effective);
       fireEvent.click(button);
-      expect(panel().getByText(effective)).toBeTruthy();
+      expect(panel().getAllByText(effective).length).toBeGreaterThan(0);
       fireEvent.click(panel().getByRole('button', {name: 'Close'}));
     });
   };
@@ -116,14 +117,14 @@ it.each([true, false])('keeps both children at pitch through two Ungroups and Cr
   expect(resolveContent(savedLane(), selectedClip().children)[0].definition!.id).not.toBe('p');
   checkPitches(0);
 });
-it('saves the chosen shared repetition, updates both clips and supports one undo/redo',async()=>{
+it('saves the chosen level locally, preserves linked clips and supports one undo/redo',async()=>{
  show();const before=structuredClone(useAppStore.getState().sequencer.clipArrangement);
  fireEvent.click(badge(target()));fireEvent.change(panel().getByRole('spinbutton'),{target:{value:'5'}});
  fireEvent.click(panel().getByRole('button',{name:'Close'}));
  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save'})));
  expect(screen.queryByRole('dialog',{name:'Transpose in arranger'})).toBeNull();
- expect(badge(target()).getAttribute('aria-label')).toContain('+6 Diatonic steps');expect(badge(target(['bs','sg','gp'],1,'b')).getAttribute('aria-label')).toContain('+6 Diatonic steps');
- const after=useAppStore.getState().sequencer.clipArrangement!;expect(after.lanes[0].clips).toEqual(before!.lanes[0].clips);
+ expect(badge(target()).getAttribute('aria-label')).toContain('+6 Diatonic steps · +12 Semitones');expect(badge(target(['bs','sg','gp'],1,'b')).getAttribute('aria-label')).toContain('+3 Diatonic steps · +12 Semitones');
+ const after=useAppStore.getState().sequencer.clipArrangement!;expect(after.lanes[0].clips[1]).toEqual(before!.lanes[0].clips[1]);
  act(()=>clipHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
  act(()=>clipHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(after);
 });
@@ -148,18 +149,19 @@ it.each(["offset", "left trim"])("keeps a pending transposition when changing th
   fireEvent.click(save);
   const after = useAppStore.getState().sequencer.clipArrangement!;
   expect(after.lanes[0].clips[0].offset).toBe(original.offset + 5040);
-  expect(after.lanes[0].transposeProfiles).not.toEqual(before.lanes[0].transposeProfiles);
+  expect(after.lanes[0].transposeProfiles).toEqual(before.lanes[0].transposeProfiles);
+  expect(after.lanes[0].clips[0].transposePlacements).not.toEqual(original.transposePlacements);
   act(() => clipHistoryStep(false));
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
 });
 it.each([{path:['as']},{path:['as','sg']}])('edits a container placement directly and keeps the linked clip independent ($path)',async({path})=>{
  show();fireEvent.click(badge(target(path)));
- fireEvent.change(panel().getByRole('combobox',{name:'Transposition scope'}),{target:{value:'placement'}});
- fireEvent.change(panel().getByRole('combobox',{name:'Transposition component'}),{target:{value:'chromaticSemitones'}});
+ expect(panel().queryByRole('combobox')).toBeNull();
+ fireEvent.click(panel().getByRole('button',{name:'Semitones'}));
  fireEvent.change(panel().getByRole('spinbutton'),{target:{value:'7'}});
  fireEvent.click(panel().getByRole('button',{name:'Close'}));
  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save'})));
- expect(badge(target()).getAttribute('aria-label')).toContain('+31 Semitones');
+ expect(badge(target()).getAttribute('aria-label')).toContain(path.length===1?'+31 Semitones':'+19 Semitones');
  expect(badge(target(['bs','sg','gp'],1,'b')).getAttribute('aria-label')).toContain('+12 Semitones');
 });
 it('compact lanes allow editing, closing retains the draft, and discard leaves music unchanged',async()=>{
@@ -206,10 +208,38 @@ it('applies the pending offset from the compact badge and saves an independent p
   const saved = useAppStore.getState().sequencer.clipArrangement!;
   const lane = saved.lanes[0], clip = lane.clips.find(c => c.id === 'a')!;
   const leaf = resolveContent(lane, clip.children)[0];
-  expect(leaf.definition?.name).toBe('Motif trans +6D +24');
+  expect(leaf.definition?.name).toBe('Motif trans +6D +12');
   expect(badge(target(leaf.path, 0)).dataset.transposeActive).toBe('false');
   act(() => clipHistoryStep(false));
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(original);
   act(() => clipHistoryStep(true));
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
+});
+
+it('opens an existing parent offset directly and preserves linked notes and other passes',async()=>{
+ const model=useAppStore.getState().sequencer.clipArrangement!;
+ const lane=model.lanes[0], clip=lane.clips[0];
+ const pattern=lane.definitions.find(d=>d.kind==='pattern')!;
+ delete pattern.transposeProfileId;
+ lane.transposeProfiles=lane.transposeProfiles!.filter(p=>p.id!=='pp');
+ clip.children=[{id:'bass',definitionId:pattern.id,transpose:{base:{diatonicSteps:0,chromaticSemitones:-4},repetitions:[]}}];
+ delete clip.transposePlacements;
+ const before=structuredClone(model);
+ show();
+ const handle=badge(target(['bass'],0));
+ expect(handle.textContent).toContain('-4');
+ expect(handle.textContent).not.toContain('Σ');
+ fireEvent.click(handle);
+ expect(panel().getByRole('spinbutton',{name:'Semitones'})).toHaveProperty('value','-4');
+ expect(model).toEqual(before);
+ fireEvent.click(panel().getByRole('button',{name:'Diatonic steps'}));
+ expect(panel().getByRole('spinbutton')).toHaveProperty('value','-4');
+ fireEvent.click(panel().getByRole('button',{name:'Close'}));
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save'})));
+ const saved=useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+ expect(saved.definitions).toEqual(before.lanes[0].definitions);
+ const schedule=runtimeSchedule(useAppStore.getState().sequencer,saved);
+ const refs=schedule.clips[0].content[0].transpose_refs!;
+ expect([0,1].map(pass=>addOffsets(refs.map(ref=>offsetAt(schedule.transpose_plans![ref],pass)))))
+   .toEqual([{diatonicSteps:-4,chromaticSemitones:0},{diatonicSteps:0,chromaticSemitones:-4}]);
 });

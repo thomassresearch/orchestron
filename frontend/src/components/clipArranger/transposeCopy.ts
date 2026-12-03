@@ -1,13 +1,113 @@
+import { signed } from '../../lib/clipArranger/transposeDisplay';
+import type { PitchOffset } from '../../lib/clipArranger/transposition';
+
 import type { GuiLanguage } from '../../types';
 const en = {
-  loop:'Offset in this loop occurrence',laneTitle:'Transpose in arranger',laneHelp:'Edit transposition directly in the lane.',close:'Close',closeHelp:'Close or Escape keeps your unsaved transposition draft. Use Save or Discard to resolve it.',scope:'Transposition scope',component:'Transposition component',pending:'Pending until', omitted:'Notes outside MIDI range', title: 'Transpose', shared: 'Shared transposition', parent: 'Offset in parent', placement: 'Offset in this placement',
-  base: 'Default', repeat: 'Repetition', diatonic: 'Diatonic steps', chromatic: 'Semitones', save: 'Save transposition', discard: 'Discard transposition',
-  inherit: 'Inherit default', zero: 'Set repetition to zero', reset: 'Reset plan', resetComponent: 'Reset component', effective: 'Effective offset', linked: 'linked references',
-  help: 'Offsets add across pattern, group and supergroup. Diatonic steps use each pattern’s configured scale; semitones apply afterward. Notes in the editor stay unchanged.',
-  arp: 'The new diatonic offset uses this pattern’s configured scale after the existing arpeggiator transpose and quantizer. Bypass remains unchanged.',
-  draft: 'Unsaved transposition', live: 'During playback, saved changes start at the next uncommitted occurrence.',
+  oneStep: "Diatonic step", oneSemi: "Semitone",
+  laneTitle: "Transpose in arranger",
+  laneHelp: "Edit transposition directly in the lane.",
+  close: "Close",
+  pending: "Pending until",
+  omitted: "Notes outside MIDI range",
+  title: "Transpose",
+  repeat: "Repetition",
+  diatonic: "Diatonic steps",
+  chromatic: "Semitones",
+  arp: "The new diatonic offset uses this pattern’s configured scale after the existing arpeggiator transpose and quantizer. Bypass remains unchanged.",
+  draft: "Unsaved transposition",
+  live: "During playback, saved changes start at the next uncommitted occurrence.",
+  reset: "Reset",
+  effective: "Effective transposition",
+  semi: "semi",
+  step: "step",
+  root: "Scale root",
+  mixed: "Changing the value replaces both offsets here.",
+  help: "Only this occurrence changes. Steps follow the scale, then semitones apply.",
+  closeHelp: "Close or Escape keeps the draft. Use arranger Save or Cancel.",
+  local: "This level",
+  limit: "The local adjustment exceeds ±127.",
 };
-const de: typeof en = { loop:'Versatz in diesem Loop-Vorkommen',laneTitle:'Im Arranger transponieren',laneHelp:'Transposition direkt in der Spur bearbeiten.',close:'Schließen',closeHelp:'Schließen oder Escape behält den ungespeicherten Transpositionsentwurf. Mit Speichern oder Verwerfen abschließen.',scope:'Geltungsbereich der Transposition',component:'Transpositionskomponente',pending:'Ausstehend bis',omitted:'Noten außerhalb des MIDI-Bereichs',title:'Transponieren',shared:'Gemeinsame Transposition',parent:'Versatz im übergeordneten Element',placement:'Versatz in dieser Platzierung',base:'Standard',repeat:'Wiederholung',diatonic:'Diatonische Schritte',chromatic:'Halbtöne',save:'Transposition speichern',discard:'Transposition verwerfen',inherit:'Standard übernehmen',zero:'Wiederholung auf null setzen',reset:'Plan zurücksetzen',resetComponent:'Komponente zurücksetzen',effective:'Wirksamer Versatz',linked:'verknüpfte Referenzen',help:'Versätze von Pattern, Gruppe und Supergruppe werden addiert. Diatonische Schritte verwenden die konfigurierte Skala jedes Patterns; Halbtöne folgen danach. Die Noten im Editor bleiben unverändert.',arp:'Der neue diatonische Versatz nutzt die konfigurierte Pattern-Skala nach der bisherigen Arpeggiator-Transposition und Quantisierung. Bypass bleibt unverändert.',draft:'Ungespeicherte Transposition',live:'Während der Wiedergabe beginnen gespeicherte Änderungen beim nächsten noch nicht festgelegten Vorkommen.' };
-const fr: typeof en = { loop:'Décalage de cette occurrence de boucle',laneTitle:'Transposer dans l’arrangeur',laneHelp:'Modifier la transposition directement dans la piste.',close:'Fermer',closeHelp:'Fermer ou Échap conserve le brouillon de transposition. Utilisez Enregistrer ou Annuler pour le résoudre.',scope:'Portée de la transposition',component:'Composante de transposition',pending:'En attente jusqu’à',omitted:'Notes hors de la plage MIDI',title:'Transposer',shared:'Transposition partagée',parent:'Décalage dans le parent',placement:'Décalage dans ce placement',base:'Par défaut',repeat:'Répétition',diatonic:'Degrés diatoniques',chromatic:'Demi-tons',save:'Enregistrer la transposition',discard:'Annuler la transposition',inherit:'Hériter de la valeur par défaut',zero:'Mettre cette répétition à zéro',reset:'Réinitialiser le plan',resetComponent:'Réinitialiser la composante',effective:'Décalage effectif',linked:'références liées',help:'Les décalages du motif, du groupe et du supergroupe s’additionnent. Les degrés utilisent la gamme configurée de chaque motif, puis les demi-tons s’appliquent. Les notes de l’éditeur restent inchangées.',arp:'Le nouveau décalage diatonique utilise la gamme du motif après la transposition et la quantification existantes de l’arpégiateur. Le bypass reste inchangé.',draft:'Transposition non enregistrée',live:'Pendant la lecture, les modifications enregistrées commencent à la prochaine occurrence non engagée.' };
-const es: typeof en = { loop:'Desplazamiento de esta aparición del bucle',laneTitle:'Transponer en el arreglador',laneHelp:'Editar la transposición directamente en la pista.',close:'Cerrar',closeHelp:'Cerrar o Escape conserva el borrador de transposición. Use Guardar o Descartar para resolverlo.',scope:'Ámbito de transposición',component:'Componente de transposición',pending:'Pendiente hasta',omitted:'Notas fuera del rango MIDI',title:'Transponer',shared:'Transposición compartida',parent:'Desplazamiento en el elemento superior',placement:'Desplazamiento en esta ubicación',base:'Predeterminado',repeat:'Repetición',diatonic:'Pasos diatónicos',chromatic:'Semitonos',save:'Guardar transposición',discard:'Descartar transposición',inherit:'Heredar el valor predeterminado',zero:'Poner esta repetición a cero',reset:'Restablecer plan',resetComponent:'Restablecer componente',effective:'Desplazamiento efectivo',linked:'referencias vinculadas',help:'Los desplazamientos del patrón, grupo y supergrupo se suman. Los pasos diatónicos usan la escala configurada de cada patrón; los semitonos se aplican después. Las notas del editor no cambian.',arp:'El nuevo desplazamiento diatónico usa la escala del patrón después de la transposición y cuantización existentes del arpegiador. Bypass no cambia.',draft:'Transposición sin guardar',live:'Durante la reproducción, los cambios guardados comienzan en la siguiente aparición aún no comprometida.' };
+const de: typeof en = {
+  oneStep: "Diatonischer Schritt", oneSemi: "Halbton",
+  laneTitle: "Im Arranger transponieren",
+  laneHelp: "Transposition direkt in der Spur bearbeiten.",
+  close: "Schließen",
+  pending: "Ausstehend bis",
+  omitted: "Noten außerhalb des MIDI-Bereichs",
+  title: "Transponieren",
+  repeat: "Wiederholung",
+  diatonic: "Diatonische Schritte",
+  chromatic: "Halbtöne",
+  arp: "Der neue diatonische Versatz nutzt die konfigurierte Pattern-Skala nach der bisherigen Arpeggiator-Transposition und Quantisierung. Bypass bleibt unverändert.",
+  draft: "Ungespeicherte Transposition",
+  live: "Während der Wiedergabe beginnen gespeicherte Änderungen beim nächsten noch nicht festgelegten Vorkommen.",
+  reset: "Zurücksetzen",
+  effective: "Effektive Transposition",
+  semi: "HT",
+  step: "Stufe",
+  root: "Grundton",
+  mixed: "Eine Änderung ersetzt hier beide Versätze.",
+  help: "Nur dieses Vorkommen ändert sich. Zuerst gelten Tonleiterstufen, dann Halbtöne.",
+  closeHelp: "Schließen oder Escape behält den Entwurf. Im Arranger speichern oder abbrechen.",
+  local: "Diese Ebene",
+  limit: "Die lokale Änderung überschreitet ±127.",
+};
+const fr: typeof en = {
+  oneStep: "Degré diatonique", oneSemi: "Demi-ton",
+  laneTitle: "Transposer dans l’arrangeur",
+  laneHelp: "Modifier la transposition directement dans la piste.",
+  close: "Fermer",
+  pending: "En attente jusqu’à",
+  omitted: "Notes hors de la plage MIDI",
+  title: "Transposer",
+  repeat: "Répétition",
+  diatonic: "Degrés diatoniques",
+  chromatic: "Demi-tons",
+  arp: "Le nouveau décalage diatonique utilise la gamme du motif après la transposition et la quantification existantes de l’arpégiateur. Le bypass reste inchangé.",
+  draft: "Transposition non enregistrée",
+  live: "Pendant la lecture, les modifications enregistrées commencent à la prochaine occurrence non engagée.",
+  reset: "Réinitialiser",
+  effective: "Transposition effective",
+  semi: "demi-ton",
+  step: "degré",
+  root: "Tonique",
+  mixed: "Modifier la valeur remplace ici les deux décalages.",
+  help: "Seule cette occurrence change. Les degrés de la gamme s’appliquent avant les demi-tons.",
+  closeHelp: "Fermer ou Échap conserve le brouillon. Enregistrez ou annulez dans l’arrangeur.",
+  local: "Ce niveau",
+  limit: "Le décalage local dépasse ±127.",
+};
+const es: typeof en = {
+  oneStep: "Paso diatónico", oneSemi: "Semitono",
+  laneTitle: "Transponer en el arreglador",
+  laneHelp: "Editar la transposición directamente en la pista.",
+  close: "Cerrar",
+  pending: "Pendiente hasta",
+  omitted: "Notas fuera del rango MIDI",
+  title: "Transponer",
+  repeat: "Repetición",
+  diatonic: "Pasos diatónicos",
+  chromatic: "Semitonos",
+  arp: "El nuevo desplazamiento diatónico usa la escala del patrón después de la transposición y cuantización existentes del arpegiador. Bypass no cambia.",
+  draft: "Transposición sin guardar",
+  live: "Durante la reproducción, los cambios guardados comienzan en la siguiente aparición aún no comprometida.",
+  reset: "Restablecer",
+  effective: "Transposición efectiva",
+  semi: "semi",
+  step: "grado",
+  root: "Tónica",
+  mixed: "Cambiar el valor sustituye aquí ambos desplazamientos.",
+  help: "Solo cambia esta aparición. Primero se aplican los grados de la escala y luego los semitonos.",
+  closeHelp: "Cerrar o Escape conserva el borrador. Guarda o cancela en el arreglador.",
+  local: "Este nivel",
+  limit: "El ajuste local supera ±127.",
+};
 export const transposeCopy = (language: GuiLanguage) => ({ english: en, german: de, french: fr, spanish: es })[language];
+
+export function pitchLabel(pair: PitchOffset, c: typeof en, size: 'full' | 'short' | 'tiny' | 'number' = 'full') {
+  const unit = (long: string, short: string) => size === 'full' ? ' ' + long : size === 'short' ? ' ' + short : size === 'tiny' ? (short === c.step ? "d" : "s") : '';
+  return [
+    pair.diatonicSteps && signed(pair.diatonicSteps) + unit(Math.abs(pair.diatonicSteps) === 1 ? c.oneStep : c.diatonic, c.step),
+    pair.chromaticSemitones && signed(pair.chromaticSemitones) + unit(Math.abs(pair.chromaticSemitones) === 1 ? c.oneSemi : c.chromatic, c.semi)
+  ].filter(Boolean).join(' · ') || '0';
+}

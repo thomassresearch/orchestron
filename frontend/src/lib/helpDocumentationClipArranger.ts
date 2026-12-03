@@ -96,9 +96,9 @@ Right-click a pattern and choose **Rename pattern**, edit **Pattern name** and s
 
 ### Transpose and replace
 
-Use **↕** to transpose patterns, groups or supergroups without changing their notes. Shared repetition settings and local placement offsets can combine; review the scope before saving. Ungrouping one repetition keeps each child’s sounding pitch. The ↕ badge shows the inspector’s effective offset.
+Click a transposition badge to edit only that occurrence. Switching between semitones and diatonic steps keeps the number. **Reset** clears this level. A pattern shows its total at the scale root in steps when in scale, otherwise in semitones. **Σ** includes enclosing groups. Playback keeps the entered intervals.
 
-Right-click **↕** on a melodic or Score pattern and choose **Apply transposition** to write its sounding pitches into an independent pattern with a signed trans suffix. Right-click a pattern, group or supergroup and choose **Replace with…** to use compatible content of the same length from that track.`,
+Right-click the transposition badge on a melodic or Score pattern and choose **Apply transposition** to write its sounding pitches into an independent pattern with a signed trans suffix. Right-click a pattern, group or supergroup and choose **Replace with…** to use compatible content of the same length from that track.`,
   german: `## Spur und Clip anlegen
 
 Ein Clip legt fest, wo eine Phrase auf der Zeitleiste erklingt. Seine Patterns enthalten die Musik. Dasselbe Pattern kann in mehreren Clips vorkommen.
@@ -193,9 +193,9 @@ Klicke mit der rechten Maustaste auf ein Pattern, wähle **Pattern umbenennen**,
 
 ### Transponieren und ersetzen
 
-Mit **↕** Patterns, Gruppen oder Supergruppen transponieren, ohne ihre Noten zu ändern. Gemeinsame Wiederholungseinstellungen und lokale Platzierungsversätze können sich addieren; vor dem Speichern den Geltungsbereich prüfen. Beim Auflösen einer einzelnen Wiederholung behält jedes enthaltene Pattern seine klingende Tonhöhe. Die Anzeige ↕ zeigt den effektiven Versatz aus dem Inspektor.
+Klicke auf die Transpositionsschaltfläche, um nur dieses Vorkommen zu ändern. Beim Wechsel zwischen Halbtönen und diatonischen Schritten bleibt die Zahl erhalten. **Zurücksetzen** löscht den Versatz dieser Ebene. Das Pattern zeigt die Summe am Grundton in Stufen, bei skalenfremdem Ziel in Halbtönen. **Σ** schließt übergeordnete Gruppen ein. Die Wiedergabe behält die eingegebenen Intervalle bei.
 
-Klicke mit der rechten Maustaste auf **↕** bei einem Melodie- oder Score-Pattern. **Transposition anwenden** schreibt die klingenden Tonhöhen in ein eigenständiges Pattern mit einem trans-Zusatz im Namen. Über **Ersetzen durch…** im Kontextmenü eines Patterns, einer Gruppe oder einer Supergruppe kannst du einen passenden Inhalt derselben Spur und Länge wählen.`,
+Klicke mit der rechten Maustaste auf die Transpositionsschaltfläche bei einem Melodie- oder Score-Pattern. **Transposition anwenden** schreibt die klingenden Tonhöhen in ein eigenständiges Pattern mit einem trans-Zusatz im Namen. Über **Ersetzen durch…** im Kontextmenü eines Patterns, einer Gruppe oder einer Supergruppe kannst du einen passenden Inhalt derselben Spur und Länge wählen.`,
   french: `## Créer une piste et un clip
 
 Un clip détermine où une phrase est jouée sur la ligne de temps. Ses motifs contiennent la musique. Un même motif peut servir dans plusieurs clips.
@@ -290,9 +290,9 @@ Faites un clic droit sur un motif, choisissez **Renommer le motif**, modifiez le
 
 ### Transposer et remplacer
 
-Utilisez **↕** pour transposer motifs, groupes ou supergroupes sans modifier leurs notes. Les réglages de répétition partagés et les décalages locaux peuvent s’additionner ; vérifiez la portée avant d’enregistrer. Dégrouper une seule répétition conserve la hauteur de chaque motif. Le bouton ↕ affiche le décalage effectif indiqué dans l’inspecteur.
+Cliquez sur le bouton de transposition pour modifier uniquement cette occurrence. Le nombre reste le même en passant des demi-tons aux degrés diatoniques. **Réinitialiser** remet ce niveau à zéro. Le motif affiche le total depuis la tonique en degrés si la note appartient à la gamme, sinon en demi-tons. **Σ** inclut les groupes parents. La lecture conserve les intervalles saisis.
 
-Faites un clic droit sur **↕** dans un motif mélodique ou de partition. **Appliquer la transposition** inscrit les hauteurs entendues dans un motif indépendant dont le nom porte le suffixe trans et le décalage signé. Dans le menu d’un motif, d’un groupe ou d’un supergroupe, **Remplacer par…** propose les contenus compatibles de même durée sur cette piste.`,
+Faites un clic droit sur le bouton de transposition dans un motif mélodique ou de partition. **Appliquer la transposition** inscrit les hauteurs entendues dans un motif indépendant dont le nom porte le suffixe trans et le décalage signé. Dans le menu d’un motif, d’un groupe ou d’un supergroupe, **Remplacer par…** propose les contenus compatibles de même durée sur cette piste.`,
   spanish: `## Crear una pista y un clip
 
 Un clip determina dónde suena una frase en la línea de tiempo. Sus patrones contienen la música. Puedes usar el mismo patrón en varios clips.
@@ -387,7 +387,7 @@ Haz clic derecho en un patrón, elige **Renombrar patrón**, edita el **Nombre d
 
 ### Transportar y reemplazar
 
-Usa **↕** para transponer patrones, grupos o supergrupos sin cambiar sus notas. Los ajustes compartidos de repetición y los desplazamientos locales pueden sumarse; revisa el alcance antes de guardar. Al desagrupar una sola repetición, cada patrón conserva su altura. El botón ↕ muestra el desplazamiento efectivo del inspector.
+Pulsa el botón de transposición para cambiar solo esa aparición. Cambiar entre semitonos y pasos diatónicos conserva el número. **Restablecer** pone este nivel a cero. El patrón muestra el total desde la tónica en grados si la nota pertenece a la escala y en semitonos si queda fuera. **Σ** incluye los grupos superiores. La reproducción conserva los intervalos introducidos.
 
-Haz clic derecho en **↕** en un patrón melódico o de partitura. **Aplicar transposición** escribe las alturas que suenan en un patrón independiente con el sufijo trans y el desplazamiento con signo. En el menú de un patrón, grupo o supergrupo, **Reemplazar por…** muestra contenido compatible de la misma duración en esa pista.`
+Haz clic derecho en el botón de transposición en un patrón melódico o de partitura. **Aplicar transposición** escribe las alturas que suenan en un patrón independiente con el sufijo trans y el desplazamiento con signo. En el menú de un patrón, grupo o supergrupo, **Reemplazar por…** muestra contenido compatible de la misma duración en esa pista.`
 };

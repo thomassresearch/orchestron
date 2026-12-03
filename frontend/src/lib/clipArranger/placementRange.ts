@@ -1,40 +1,10 @@
-import { reconcileClipGroups } from './clipGroups';
-import { CLIP_LIMITS, ClipError, contentLength, newClipId, occurrenceLoop, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ContentItem, type LaneTiming } from './model';
-import { retainedPlacementCount } from './finitePlacements';
+import { CLIP_LIMITS, ClipError, contentLength, newClipId, occurrenceLoop, validateArrangement, type Clip, type ClipArrangement, type ContentItem, type LaneTiming } from './model';
 import { offsetAt, sumPlans, TRANSPOSE_LIMITS } from './transposition';
 import { logicalRepeatIndex, transposeContributions } from './transposeModel';
-import { freshClip } from './operations';
+import { splitPlacementRange } from './operations';
 import { applyStructure, beginStructure, prepareStructure, type StructureCommand } from './structure';
 
 type RangeCommand = Extract<StructureCommand, {kind:'groupRepetitions'|'varyRepetitions'}>;
-
-function splitPlacementRange(model: ClipArrangement, lane: ClipLane, original: Clip, start: number, end: number, timings: LaneTiming) {
-  const group = original.windowGroupId ?? newClipId();
-  const count = retainedPlacementCount(lane, original, timings[lane.id]);
-  const parts: Clip[] = [];
-  function part(offset: number, length: number, keepPaths: boolean): Clip {
-    const source = keepPaths ? original : freshClip(original, newClipId);
-    return {
-      ...source,
-      id: offset === 0 ? original.id : newClipId(),
-      start: original.start + offset,
-      offset: original.offset + offset,
-      length,
-      placementCount: count,
-      windowGroupId: group,
-      continuityId: original.continuityId
-    };
-  }
-  if (start > 0) parts.push(part(0, start, false));
-  const selected = part(start, end - start, true);
-  parts.push(selected);
-  if (end < original.length) parts.push(part(end, original.length - end, false));
-
-  const clips = lane.clips.flatMap(c => c === original ? parts : [c]);
-  const next: ClipArrangement = {...model, version: 10, lanes: model.lanes.map(l => l === lane ? {...lane, clips} : l)};
-  reconcileClipGroups(model, next, new Map(parts.map(c => [c.id, original.id])), timings);
-  return {next, selected};
-}
 
 /** A legacy nested occurrence can repeat a suffix of a shared group. Split only at
  * the requested boundaries so every untouched use retains its original ancestry. */

@@ -17,20 +17,21 @@ beforeEach(()=>{
  useAppStore.setState({sequencer});openClipEditor({laneId:'transpose-score',clipId:'a',pass:1,path:['as','sg','gp']});
 });
 afterEach(cleanup);
-it('U06–U08 mode selection is inert, preserves both components, and zero differs from inherit',async()=>{
+it('preserves mixed legacy values until editing, switches units without losing the number and resets locally',()=>{
  const stop=vi.fn(async()=>{});render(<TransposeInspector language="english" stopAudition={stop}/>);
  const before=useAppStore.getState().sequencer;
- const selectors=screen.getAllByRole('combobox');
- fireEvent.change(selectors[2],{target:{value:'chromaticSemitones'}});
- expect(useAppStore.getState().sequencer).toBe(before);expect(stop).not.toHaveBeenCalled();
- fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'12'}});
- let draft=Object.values(useAppStore.getState().clipDrafts)[0];
- expect(draft.transposeEdits?.[0].plan.repetitions[1].offset).toEqual({diatonicSteps:2,chromaticSemitones:12});
- fireEvent.click(screen.getByRole('button',{name:'Set repetition to zero'}));
- draft=Object.values(useAppStore.getState().clipDrafts)[0];
- expect(draft.transposeEdits?.[0].plan.repetitions[1].offset).toEqual({diatonicSteps:0,chromaticSemitones:0});
- fireEvent.click(screen.getByRole('button',{name:'Inherit default'}));
- expect(Object.values(useAppStore.getState().clipDrafts)[0].transposeEdits?.[0].plan.repetitions.some(r=>r.index===1)).toBe(false);
+ expect(screen.queryByRole('combobox')).toBeNull();
+ expect(screen.getByText(/Changing the value replaces both/)).toBeTruthy();
+ expect(Object.values(useAppStore.getState().clipDrafts)[0].transposeEdits).toBeUndefined();
+ fireEvent.click(screen.getByRole('button',{name:'Semitones'}));
+ expect(screen.getByRole('spinbutton')).toHaveProperty('value','2');
+ expect(useAppStore.getState().sequencer).toBe(before);
+ fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'-4'}});
+ fireEvent.click(screen.getByRole('button',{name:'Diatonic steps'}));
+ expect(screen.getByRole('spinbutton')).toHaveProperty('value','-4');
+ fireEvent.click(screen.getByRole('button',{name:'Reset'}));
+ const draft=Object.values(useAppStore.getState().clipDrafts)[0];
+ expect(draft.transposeEdits?.[0]).toMatchObject({scope:'placement',plan:{repetitions:[{index:1,offset:{diatonicSteps:-2,chromaticSemitones:0}}]}});
  act(() => saveArrangementEdits());
  expect(stop).not.toHaveBeenCalled();expect(useAppStore.getState().sequencer.clipArrangement?.lanes[0].clips).toHaveLength(2);
  expect(Object.values(useAppStore.getState().clipDrafts)[0].transposeEdits).toBeUndefined();
@@ -43,5 +44,5 @@ it('U08 discard retains authored configuration and combined musical Save commits
  fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'4'}});
  act(()=>saveClipDraft('all','Renamed motif'));
  const state=useAppStore.getState();expect(state.sequencer.clipArrangement?.lanes[0].definitions.find(d=>d.id==='p')?.name).toBe('Renamed motif');
- expect(state.sequencer.clipArrangement?.lanes[0].transposeProfiles?.find(p=>p.id==='pp')?.plan.repetitions[1].offset.diatonicSteps).toBe(4);
+ expect(state.sequencer.clipArrangement?.lanes[0].clips[0].transposePlacements?.[0].plan.repetitions[0].offset).toEqual({diatonicSteps:2,chromaticSemitones:0});
 });

@@ -355,42 +355,27 @@ Right-click a pattern, group or supergroup and choose **Replace with…**. The p
 
 Click the transposition badge on a pattern, group or supergroup in the expanded arranger lane. This opens **Transpose in arranger** for that occurrence without opening or replacing the musical editor. Compact lanes also offer badges on their pattern previews; expand the lane to edit a group or supergroup directly. The existing **Transpose** controls in the detail editor remain available.
 
-Transposition buttons always show a larger **↕** symbol with an indigo outline and background. Active buttons also show the effective signed offset when space permits: **D** means diatonic steps and **C** means chromatic semitones. Enclosing offsets are included, so each pattern shows its complete total. Hover or focus a button to identify the occurrence and its effective offset. Narrow active buttons retain their brighter indigo highlight. Click any button to add or change a transposition, including on a generated repetition.
+An indigo **↕** marks an untransposed item. Group and supergroup badges show their own settings. Pattern badges show the total at the pattern’s scale root. **Σ** means that an enclosing level contributes, even if the offsets cancel to **Σ0**. As you zoom out, **semi** and **step** shorten to **s** and **d**, then only the number remains. Hover over a badge for the full units.
 
 ![Effective transposition badges on patterns, groups and supergroups in the arranger lane](../../screenshots/clip-transposition-lane.png)
 
-To write the sounding pitches into a melodic or Score pattern, right-click its **↕** handle and choose **Apply transposition**. With the handle focused, **Shift+F10** opens the same menu. The selected occurrence gets an independent pattern, and its effective offset returns to zero. For example, applying three semitones to **Theme** creates **Theme trans +3**. A **D** in the suffix marks diatonic steps. You can edit the new notes immediately and keep the change with arranger **Save**.
+To write the sounding pitches into a melodic or Score pattern, right-click its transposition badge and choose **Apply transposition**. With the handle focused, **Shift+F10** opens the same menu. The selected occurrence gets an independent pattern, and its effective offset returns to zero. For example, applying three semitones to **Theme** creates **Theme trans +3**. A **D** in the suffix marks diatonic steps. You can edit the new notes immediately and keep the change with arranger **Save**.
 
 The copy uses the combined offsets for the selected repetition, including enclosing groups. Notes beyond MIDI range drop out as they do during playback. If a melodic step cannot reproduce the resulting chord or strum exactly, the editor keeps the original phrase and explains why.
 
 ![Apply transposition on the selected pattern’s transposition handle](../../screenshots/arranger-apply-transposition.png)
 
-Choose **Diatonic steps** to move through each pattern’s configured scale and mode, or **Semitones** for chromatic movement. Negative values move down. Switching the displayed component preserves the other value. All pattern, group and supergroup contributions add; diatonic steps apply first, then semitones. Notes outside MIDI 0–127 after the complete transform are silent. The musical editor continues to show the original notes; timeline Note maps show the sounding pitches.
+Click the badge at the level you want to change. Type a signed number or use **−** and **+**. Choose **Semitones** for chromatic movement or **Diatonic steps** to move along the scale. Switching units keeps the number. **Reset** sets just this level to zero. Other linked placements keep their settings.
 
-![Editing a shared repetition directly from its arranger badge](../../screenshots/clip-transposition-lane-editor.png)
+The read-only rows show each enclosing level and the selected item. To change a group, close the dialog and click that group’s badge. **Effective transposition** includes the selected level and everything above it. A group can contain several scales, so its total keeps steps and semitones separate.
 
-Choose the owner before changing a value:
+![A pattern set to minus four semitones with contributions from Rhythm and Chorus](../../screenshots/clip-transposition-lane-editor.png)
 
-- **Shared transposition** changes the selected definition everywhere it is used, including other clips. Its repetition settings are shared too.
-- **Offset in parent** belongs to this reference inside its parent. Reusing that parent also reuses this offset.
-- **Offset in this placement** belongs only to this nested location in this clip. It adds to the shared and parent settings and does not create a new pattern or split the clip.
-- **Offset in this loop occurrence** opens by default for a looped item and its repeats. Repetition 1 is the original, and Repetition 2 is the first ↻ repeat. Each adds its own offset to the placement’s inherited pitch. Choose **Default** to adjust all repetitions that still inherit the default.
+On a pattern, the total shows steps when the transposed root belongs to the scale, and semitones otherwise. In C Ionian, **+2 semitones** moves C to D, so the badge reads **+1 step**. The input still shows **+2 semitones**. An E in that same pattern moves to F♯ because playback keeps the authored interval. Playback adds all diatonic steps first, then all semitones. Notes outside MIDI 0–127 are silent. The musical editor keeps the original notes, and timeline Note maps show the sounding pitches.
 
-The contribution list shows the selected item and its enclosing offsets. The inspector lists affected linked clips, compares saved and draft totals, and reports selected-pattern notes that fall outside the MIDI range. Each leaf pattern uses its own scale and mode, including when a group contains patterns with different scales.
+Older performances can combine both units at one level. The dialog shows both contributions and warns before an edit replaces the pair. Opening and closing the dialog preserves those values. **Ungroup** preserves sounding pitches, including offsets from earlier repetitions. Shortening a clip keeps hidden repetition settings for later extension.
 
-![Shared repetition transposition with independent enclosing offsets](../../screenshots/clip-transposition-shared.png)
-
-Choose **Default** for the plan’s base value, or select a generated repetition in the timeline and edit that **Repetition**. Repetition numbers follow the source content: a cropped clip can begin partway through repetition 2. They do not count how often transport has played. Descendants normally inherit their enclosing reference’s repetition number. Grouping across repetitions retains each child’s original number: a new group uses the first selected occurrence’s number, while its children can retain different numbers. Each enclosing offset is evaluated at its own reference’s number.
-
-When you **Ungroup** a single repetition, each child keeps its position and sounding pitch. For example, if a supergroup adds two semitones on repetition 2, its children keep those two semitones even after you ungroup the inner group and choose **Create variation here**. If a child has a fixed repetition number and the removed container’s offset varies by repetition, use **Only this occurrence** to preserve the selected pass. Compare the **↕** badge with **Effective offset** in the inspector. The numeric input edits just the selected scope’s contribution.
-
-![The middle pass after both Ungroups. The variation’s badge shows C+2 and the inspector shows an effective offset of +2 semitones.](../../screenshots/clip-transposition-ungrouped-variation.png)
-
-An explicit repetition replaces its own plan’s default; other plans still add. **Set repetition to zero** stores an explicit zero pair. **Inherit default** removes that repetition entry. **Reset component** clears only the displayed component; **Reset plan** clears the default and every repetition entry. Shortening a clip keeps hidden repetition settings for later extension.
-
-![Independent offset for one nested placement](../../screenshots/clip-transposition-placement.png)
-
-Use the arranger **Save** to keep transposition, musical edits and placements together. Shared transposition keeps its chosen scope when notes are saved as a local variation. The variation receives its own copy of the profile.
+Use the arranger **Save** to keep transposition, musical edits and placements together.
 
 Close the transposition dialog with **Close** or Escape to continue editing. An asterisk marks pending transposition. Reopen a badge with Enter or Space.
 

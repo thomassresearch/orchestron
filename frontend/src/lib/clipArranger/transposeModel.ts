@@ -10,7 +10,7 @@ export function transposePlans(lane: ClipLane, clip: Clip, path: string[], loopI
 }
 
 export function transposeContributions(lane: ClipLane, clip: Clip, path: string[]) {
-  const plans: { owner: string; scope: 'shared' | 'parent' | 'placement' | 'loop'; plan: OffsetPlan; repeatIndex?: number }[] = [];
+  const plans: { depth: number; owner: string; scope: 'shared' | 'parent' | 'placement' | 'loop'; plan: OffsetPlan; repeatIndex?: number }[] = [];
   let items = clip.children;
   let repeatIndex: number | undefined;
   path.forEach((id, index) => {
@@ -22,15 +22,15 @@ export function transposeContributions(lane: ClipLane, clip: Clip, path: string[
     if (definition.transposeProfileId) {
       const profile = lane.transposeProfiles?.find(p => p.id === definition.transposeProfileId);
       if (!profile) throw Error('Missing transposition profile.');
-      plans.push({owner: definition.name, scope:'shared', plan:profile.plan, repeatIndex});
+      plans.push({depth:index,owner: definition.name, scope:'shared', plan:profile.plan, repeatIndex});
     }
-    if (item.transpose) plans.push({owner:definition.name,scope:'parent',plan:item.transpose, repeatIndex});
+    if (item.transpose) plans.push({depth:index,owner:definition.name,scope:'parent',plan:item.transpose, repeatIndex});
     const placement = clip.transposePlacements?.find(p => p.path.length === index+1 && p.path.every((v,i) => v === path[i]));
-    if (placement) plans.push({owner:definition.name,scope:'placement',plan:placement.plan, repeatIndex});
+    if (placement) plans.push({depth:index,owner:definition.name,scope:'placement',plan:placement.plan, repeatIndex});
     if (placement?.loopPlan) {
       const root = occurrenceLoopOwner(lane,clip)?.path;
       const active = root && root.length <= index+1 && root.every((part,i) => path[i] === part);
-      plans.push({owner:definition.name, scope:'loop', plan:placement.loopPlan, repeatIndex:active ? undefined : 0});
+      plans.push({depth:index,owner:definition.name, scope:'loop', plan:placement.loopPlan, repeatIndex:active ? undefined : 0});
     }
     items = definition.kind === 'pattern' ? [] : definition.children;
   });

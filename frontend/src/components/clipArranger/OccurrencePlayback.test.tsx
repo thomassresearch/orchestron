@@ -79,8 +79,6 @@ it('independently transposes the Ch1 melodic Bassline at 15.1 and 16.1 through o
   const setOffset = (iteration:number, amount:number) => {
     fireEvent.click(badges()[iteration]);
     const dialog = within(screen.getByRole('dialog', {name:'Transpose in arranger'}));
-    fireEvent.change(dialog.getByRole('combobox',{name:'Transposition scope'}),{target:{value:'placement'}});
-    fireEvent.change(dialog.getByRole('combobox',{name:'Transposition component'}),{target:{value:'chromaticSemitones'}});
     fireEvent.change(dialog.getByRole('spinbutton'),{target:{value:String(amount)}});
     fireEvent.click(dialog.getByRole('button',{name:'Close'}));
   };
@@ -90,15 +88,13 @@ it('independently transposes the Ch1 melodic Bassline at 15.1 and 16.1 through o
   const saved = useAppStore.getState().sequencer;
   const schedule = runtimeSchedule(saved,saved.clipArrangement!.lanes[0]), ending = schedule.clips[1];
   const notes = ending.content.slice(-2).map(span => addOffsets(span.transpose_refs!.map(ref => offsetAt(schedule.transpose_plans![ref],0))).chromaticSemitones);
-  expect(notes).toEqual([1,7]);
+  expect(notes).toEqual([-1,5]);
   expect(saved.clipArrangement!.lanes[0].definitions).toEqual(lane.definitions);
   fireEvent.click(screen.getByRole('button', {name:'▾ Bass Ch1'}));
   fireEvent.click(badges()[1]);
   const compact = within(screen.getByRole('dialog', {name:'Transpose in arranger'}));
-  fireEvent.change(compact.getByRole('combobox',{name:'Transposition scope'}),{target:{value:'placement'}});
-  fireEvent.change(compact.getByRole('combobox',{name:'Transposition component'}),{target:{value:'chromaticSemitones'}});
   expect(compact.getByRole<HTMLInputElement>('spinbutton').value).toBe('5');
-  expect(compact.getByText('Effective offset: 0 Diatonic steps · +7 Semitones')).toBeTruthy();
+  expect(compact.queryByRole('combobox')).toBeNull();
   fireEvent.click(compact.getByRole('button',{name:'Close'}));
   fireEvent.click(screen.getByRole('button',{name:'Undo'}));
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(state.clipArrangement);

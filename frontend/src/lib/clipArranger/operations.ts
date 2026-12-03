@@ -1,4 +1,4 @@
-import { freezeCopiedPlacements, placementCount, placementPeers } from './finitePlacements';
+import { freezeCopiedPlacements, placementCount, placementPeers, retainedPlacementCount } from './finitePlacements';
 import { reconcileClipGroups, updateClipGroupVersion } from "./clipGroups";
 import { contentFingerprint } from "./comparison";
 import { ClipError, clipWindows, occurrenceLoop, patternDuration, contentLength, definitionMap, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ClipGroup, type ContentItem, type Definition, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from "./model";
@@ -236,6 +236,35 @@ export function deleteClip(model: ClipArrangement, laneId: string, clipId: strin
   return finish(next, timings); // preserve trailing space and all definitions
 }
 const freshChildren = (items: ContentItem[], id: IdFactory) => items.map(item => ({ ...clone(item), id: id() }));
+export function splitPlacementRange(model: ClipArrangement, lane: ClipLane, original: Clip, start: number, end: number, timings: LaneTiming, selectedId?: IdFactory) {
+  const id = selectedId ?? newClipId;
+  const group = original.windowGroupId ?? id();
+  const count = retainedPlacementCount(lane, original, timings[lane.id]);
+  const parts: Clip[] = [];
+  function part(offset: number, length: number, keepPaths: boolean): Clip {
+    const source = keepPaths ? original : freshClip(original, id);
+    return {
+      ...source,
+      id: (selectedId ? keepPaths : offset === 0) ? original.id : id(),
+      start: original.start + offset,
+      offset: original.offset + offset,
+      length,
+      placementCount: count,
+      windowGroupId: group,
+      continuityId: original.continuityId
+    };
+  }
+  if (start > 0) parts.push(part(0, start, false));
+  const selected = part(start, end - start, true);
+  parts.push(selected);
+  if (end < original.length) parts.push(part(end, original.length - end, false));
+
+  const clips = lane.clips.flatMap(c => c === original ? parts : [c]);
+  const next: ClipArrangement = {...model, version: 10, lanes: model.lanes.map(l => l === lane ? {...lane, clips} : l)};
+  reconcileClipGroups(model, next, new Map(parts.map(c => [c.id, original.id])), timings);
+  return {next, selected};
+}
+
 export function freshClip(clip: Clip, id: IdFactory) {
   const copy = remapPlacementChildren(clone(clip), freshChildren(clip.children, id));
   delete copy.windowGroupId;

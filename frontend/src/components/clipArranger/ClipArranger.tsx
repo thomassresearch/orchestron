@@ -42,8 +42,8 @@ import { ArrangerFollowPlayhead, followPlayheadOffset } from "../sequencer/Arran
 import { structureDropLayout, structureContentAt, STRUCTURE_TREE_TOP } from '../../lib/clipArranger/structureHitTest';
 import { structureCopy } from './structureCopy';
 import { transposeCopy } from "./transposeCopy";
-import { addOffsets, offsetAt } from "../../lib/clipArranger/transposition";
-import { logicalRepeatIndex, transposePlans } from "../../lib/clipArranger/transposeModel";
+import { addOffsets } from "../../lib/clipArranger/transposition";
+import { transposeLevels } from "../../lib/clipArranger/transposeDisplay";
 import { AutomationGenerator } from "./AutomationControls";
 import { automationCopy } from "./automationCopy";
 import type { useStructureEditor } from "./StructureEditor";
@@ -878,7 +878,8 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       const relationship = def ? structure.relationships.get(lane.id)?.get(def.id) : undefined;
       const repeated = !!repeatOffset || clip.mode === 'loop' && (clip.repeatIndexBase ?? 0) + pass > 0;
       const sc = scopeCopy(language);
-      const offset = def ? addOffsets(transposePlans(lane,clip,itemPath,loopIteration).map(p=>offsetAt(p,(clip.repeatIndexBase??0)+pass))) : undefined;
+      const levels = def ? transposeLevels(lane, clip, occurrence) : [];
+      const offset = addOffsets(levels);
       return <div data-arranger-grab-body={grabItem || undefined}
         onPointerDown={grabItem ? e => structure.pointerDown(e, target, item.id) : undefined}
         data-structure-node={JSON.stringify({ focus: target, index: itemIndex })} key={item.id} onContextMenu={event => {
@@ -895,7 +896,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
             contentMenu(lane, clip, pass, itemPath, rect.left, rect.bottom, repeatOffset, loopIteration); return;
           } if (!e.shiftKey && ["ArrowLeft","ArrowRight"].includes(e.key)) {e.preventDefault();e.stopPropagation();structure.nudge(target,item.id,(e.key==="ArrowLeft"?-1:1)*Q/4);} if (["Delete", "Backspace"].includes(e.key)) { e.preventDefault(); e.stopPropagation(); structure.remove(target, item.id); } if (e.shiftKey && ["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); const next = structure.extendSelection(target,item.id,e.key === "ArrowLeft" ? -1 : 1); if(next)focusStructureOccurrence(lane,clip,next.focus.pass,[...next.focus.parent,next.id],next.focus.repeatOffset); } if (e.key === "Enter" && def) { e.stopPropagation(); open(lane, clip, itemPath, pass, true, loopIteration, repeatOffset); } }}>{def ? `${contentSymbols[def.kind]} ${editedName ?? def.name}` : c.rest}</button>
         {def && !crowdedHeader && structure.repeatHandle(target, item.id)}
-        {def && ['sequencer','score','arpeggiator'].includes(lane.source) && headerRight>headerLeft && <LaneTransposeBadge target={occurrence} name={def.name} index={loopIteration ?? logicalRepeatIndex(lane,clip,itemPath,pass)} offset={offset!} width={Math.max(0,headerRight-headerLeft-(itemIndex===items.length-1?46:23))} language={language} onMenu={def.kind === "pattern" && lane.source !== "arpeggiator" ? showTransposeMenu : undefined} onOpen={openTranspose}/>}
+        {def && ['sequencer','score','arpeggiator'].includes(lane.source) && headerRight>headerLeft && <LaneTransposeBadge target={occurrence} definition={def} levels={levels} width={Math.max(0,headerRight-headerLeft-(itemIndex===items.length-1?46:23))} language={language} onMenu={def.kind === "pattern" && lane.source !== "arpeggiator" ? showTransposeMenu : undefined} onOpen={openTranspose}/>}
         {itemIndex===items.length-1 && structure.boundary(target, items.length)}</div>
         {def?.kind==='pattern' && (['left','right'] as const).map(edge=><div key={edge} role="separator" aria-label={`${c.length}: ${def.name} ${edge==='left'?t.leftEdge:t.rightEdge}`} aria-orientation="vertical" tabIndex={0} className={`absolute bottom-0 top-5 z-20 w-2 cursor-ew-resize ${edge==='left'?'left-0':'right-0'} hover:bg-cyan-300/50 focus:bg-cyan-300/50`} onPointerDown={e=>structure.resizeDown(e,target,item.id,edge)} onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();e.stopPropagation();structure.resize(target,item.id,edge,(e.key==='ArrowLeft'?-1:1)*localBeatTicks(timings[lane.id]));}}}/>)}
         {!def && itemIndex===items.length-1 && visibleRight>visibleLeft && <div role="separator" aria-label={`${c.length}: ${c.rest}`} title={t.restResize} aria-orientation="vertical" tabIndex={0} aria-valuenow={duration/Q} aria-valuetext={`${duration/Q} ${c.beats}`} className="absolute bottom-0 top-5 z-20 w-2 cursor-ew-resize bg-slate-500/40 hover:bg-cyan-300/50 focus:bg-cyan-300/50" style={{left:restEnd*unit-10}} onPointerDown={e=>structure.resizeDown(e,target,item.id,'right',restEnd)} onKeyDown={e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();e.stopPropagation();structure.resize(target,item.id,'right',(e.key==='ArrowLeft'?-1:1)*Q/4,restEnd);}}}/>}
@@ -1178,6 +1179,8 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 if (!clip || (!moving && ((clip.start + clip.length) * unit <= scroll - laneHeaderWidth || clip.start * unit >= scroll + renderAhead))) return null;
                 const lane = linkedLane ?? trackLane;
                 const editingStructure = displayDraft?.laneId === lane.id && displayDraft.clipId === clip.id ? displayDraft : null;
+                const projectedPart = projected !== model && clip.mode === 'loop'
+                  ? projected?.lanes.find(l => l.id === lane.id)?.clips.find(part => part.id === clip.id) : undefined;
                 const originalClip = editingStructure ? structureClip(editingStructure, timings) : clip;
                 const duration = Math.max(1, contentLength(lane, originalClip.children, timings[lane.id]));
                 const draftDuration = contentLength(lane, clip.children, timings[lane.id]);
@@ -1263,7 +1266,11 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                       const itemFocus = (path: string[]) => ({laneId: lane.id, clipId: clip.id, parent: path.slice(0, -1), pass, repeatOffset, loopIteration: scopedLoop?.path.every((id,i) => path[i] === id) ? iteration : undefined});
                       const left = tail ? loopStart + iteration * period - clip.offset : geometry.left(pass);
                       const otherIteration = editedIteration !== undefined && editedIteration !== iteration;
-                      const source = editingStructure && (pass !== editingStructure.pass || otherIteration) ? originalClip : clip;
+                      const outsidePart = projectedPart && projectedPart.length < clip.length &&
+                        ((pass + 1) * duration <= projectedPart.offset || pass * duration >= projectedPart.offset + projectedPart.length);
+                      const source = outsidePart
+                        ? model.lanes.find(l => l.id === lane.id)?.clips.find(part => part.id === clip.id) ?? clip
+                        : editingStructure && (pass !== editingStructure.pass || otherIteration) ? originalClip : clip;
                       const drawnTail = tail && editedIteration === iteration ? draftLoop : tail;
                       if (tail && !drawnTail) return null;
                       const parent = drawnTail?.path.slice(0, -1) ?? [];
@@ -1456,7 +1463,8 @@ function CompactContent({
     const itemPath = [...path, item.id];
     const loopIteration = loopPath?.every((part, i) => itemPath[i] === part) ? iteration : undefined;
     const occurrence = { laneId: lane.id, clipId: clip.id, path: itemPath, pass, loopIteration };
-    const offset=addOffsets(transposePlans(lane,clip,itemPath,loopIteration).map(p=>offsetAt(p,(clip.repeatIndexBase??0)+pass)));
+    const levels = transposeLevels(lane, clip, occurrence);
+    const offset = addOffsets(levels);
     const visibleLeft=Math.max(0,from-left,windowStart-left), visibleWidth=Math.max(0,Math.min(duration*unit,to-left,windowStart+clip.length*unit-left)-visibleLeft);
     const preview = previewPattern(songEdits, occurrence, def);
     const editedName = editedNames?.get(draftKey({ target: occurrence }));
@@ -1479,7 +1487,7 @@ function CompactContent({
       onDoubleClick={event => { event.stopPropagation(); onOpen([...path, item.id]); }}>
       <div style={{ width: preview === def ? undefined : patternDuration(preview, timing) * unit }}><PatternPreview definition={preview} offset={offset} timing={timing} controllerMode={sequencer.controllerSequencers.find(t => t.id === lane.id)?.controllerMode} /></div>
       {visibleWidth > 0 && (clip.children.length > 1 || clip.length > duration || clipDisplayName(lane, clip) !== def.name) && <span className="pointer-events-none absolute bottom-0 truncate rounded bg-slate-950/80 px-1 text-[10px] leading-tight text-slate-100" style={{ left: visibleLeft, maxWidth: visibleWidth }} title={name}>{itemChanged && <span aria-hidden className="text-amber-300">✎ </span>}{name}</span>}
-      {['sequencer','score','arpeggiator'].includes(lane.source) && visibleWidth>0 && <div className="pointer-events-none absolute top-0 flex justify-end" style={{left:visibleLeft,width:visibleWidth}}><LaneTransposeBadge compact target={occurrence} name={def.name} index={loopIteration ?? logicalRepeatIndex(lane,clip,[...path,item.id],pass)} offset={offset} width={visibleWidth} language={language} onMenu={lane.source !== "arpeggiator" ? onTransposeMenu : undefined} onOpen={onTranspose}/></div>}
+      {['sequencer','score','arpeggiator'].includes(lane.source) && visibleWidth>0 && <div className="pointer-events-none absolute top-0 flex justify-end" style={{left:visibleLeft,width:visibleWidth}}><LaneTransposeBadge compact target={occurrence} definition={def} levels={levels} width={visibleWidth} language={language} onMenu={lane.source !== "arpeggiator" ? onTransposeMenu : undefined} onOpen={onTranspose}/></div>}
     </div>];
   });
   return <>{render(items, parent)}</>;
