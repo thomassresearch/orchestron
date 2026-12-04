@@ -1,3 +1,4 @@
+import { songPatternScale } from "../../lib/clipArranger/patternScale";
 import { useEffect, useState } from "react";
 import type { GuiLanguage, SequencerState } from "../../types";
 import { newClipId, type ClipLane, type PatternDefinition } from "../../lib/clipArranger/model";
@@ -11,13 +12,21 @@ import { clipCopy } from "./copy";
 
 export function newStructurePattern(lane: ClipLane, sequencer: SequencerState, language: GuiLanguage): PatternDefinition {
   const c = clipCopy(language);
-    const track = sequencer[sourceKeys[lane.source]].find(t => t.id === lane.id)!;
+  const track = sequencer[sourceKeys[lane.source]].find(t => t.id === lane.id)!;
+  const timing = "timing" in track ? track.timing : undefined;
+  const createPayload = () => {
+    if (lane.source === "sequencer") {
+      const { scaleRoot, scaleType, mode } = songPatternScale(sequencer.clipArrangement);
+      return defaultSequencerPads(scaleRoot, scaleType, mode, 4, timing)[0];
+    }
+    if (lane.source === "drummer" && "rows" in track) return defaultDrummerSequencerPads(track.rows, 4, track.timing)[0];
+    if (lane.source === "controller") return defaultControllerSequencerPad(4, timing);
+    if (lane.source === "arpeggiator") return defaultArpeggiator().pads[0];
     const existing = lane.definitions.find((d): d is PatternDefinition => d.kind === "pattern")!;
-    const payload = lane.source === "sequencer" ? defaultSequencerPads(undefined, undefined, undefined, 4, "timing" in track ? track.timing : undefined)[0]
-      : lane.source === "drummer" && "rows" in track ? defaultDrummerSequencerPads(track.rows, 4, track.timing)[0]
-      : lane.source === "controller" ? defaultControllerSequencerPad(4, "timing" in track ? track.timing : undefined)
-      : lane.source === "arpeggiator" ? defaultArpeggiator().pads[0] : { ...existing.payload, notes: [] };
-    const definition = { id: newClipId(), kind: "pattern", source: lane.source, payload, revision: 0, name: `${c.newPattern} ${lane.definitions.filter(d => d.kind === "pattern").length + 1}` } as PatternDefinition;
+    return { ...existing.payload, notes: [] };
+  };
+  const payload = createPayload();
+  const definition = { id: newClipId(), kind: "pattern", source: lane.source, payload, revision: 0, name: `${c.newPattern} ${lane.definitions.filter(d => d.kind === "pattern").length + 1}` } as PatternDefinition;
   return definition;
 }
 

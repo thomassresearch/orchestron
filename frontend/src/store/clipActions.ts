@@ -1,3 +1,4 @@
+import { songPatternScale } from "../lib/clipArranger/patternScale";
 import { rackRemovalUpdate } from "./appStoreSequencerTracksSlice";
 import { tracksUsingRackInstrument } from "../lib/rackTrackUsage";
 import { bindArpRoutes, bindInstrumentLanes } from "../lib/clipArranger/rackLaneRouting";
@@ -242,6 +243,8 @@ function createClipLane(source: import("../lib/clipArranger/model").SourceKind, 
     if (!report.model) throw new Error(report.reasons.join(", "));
     const lane = report.model.lanes[0];
     const first = lane.definitions[0];
+    if (first.kind === "pattern" && first.source === "sequencer")
+      first.payload = { ...first.payload, ...songPatternScale(before.sequencer.clipArrangement) };
     // Fresh tracks start with one definition. No eight-slot navigation/storage constraint.
     lane.definitions = [first];
     lane.clips = [{ id: crypto.randomUUID(), name: first.name, start: 0,
@@ -302,6 +305,7 @@ function addBoundLane(source: NoteSource, instrumentId: string, chord: boolean) 
     const sequencer = applyLaneDevice(base, change, true);
     const first = { id: crypto.randomUUID(), name: "#1", kind: "pattern", revision: 0, source,
       payload: structuredClone(device.pads[0]) } as import("../lib/clipArranger/model").PatternDefinition;
+    if (first.source === "sequencer") Object.assign(first.payload, songPatternScale(model));
     const lane: ClipArrangement["lanes"][number] = { id: device.id, source,
       ...(chord ? { arpeggiatorId: instrumentId } : { instrumentId }), cycleTicks: null, definitions: [first], clips: [] };
     const window = chord && model.lanes.find(l => l.id === instrumentId)?.clips[0];

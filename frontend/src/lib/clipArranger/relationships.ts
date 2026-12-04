@@ -13,6 +13,15 @@ export function intersectingPasses(offset: number, length: number, start: number
   return Math.max(0, last - first + 1);
 }
 
+export function reachableDefinitionIds(lane: ClipLane, definitions = definitionMap(lane)): Set<string> {
+  const reachable = new Set<string>();
+  const mark = (items: ContentItem[]) => { for (const item of items) if ('definitionId' in item && !reachable.has(item.definitionId)) {
+    reachable.add(item.definitionId); const d = definitions.get(item.definitionId)!; if (d.kind !== 'pattern') mark(d.children);
+  } };
+  lane.clips.forEach(c => mark(c.children));
+  return reachable;
+}
+
 /** Walk authored paths, never allocate generated repetitions or sample the playback clock. */
 export function definitionRelationships(lane: ClipLane, timing?: PatternTiming): Map<string, DefinitionRelationship> {
   const definitions = definitionMap(lane), lengths = new Map<string, number>();
@@ -27,11 +36,7 @@ export function definitionRelationships(lane: ClipLane, timing?: PatternTiming):
   for (const items of [...lane.clips.map(c => c.children), ...lane.definitions.flatMap(d => d.kind === 'pattern' ? [] : [d.children])]) {
     for (const item of items) if ('definitionId' in item) result.get(item.definitionId)!.references++;
   }
-  const reachable = new Set<string>();
-  const mark = (items: ContentItem[]) => { for (const item of items) if ('definitionId' in item && !reachable.has(item.definitionId)) {
-    reachable.add(item.definitionId); const d = definitions.get(item.definitionId)!; if (d.kind !== 'pattern') mark(d.children);
-  } };
-  lane.clips.forEach(c => mark(c.children));
+  const reachable = reachableDefinitionIds(lane, definitions);
   const retained = (items: ContentItem[]) => { for (const item of items) if ('definitionId' in item) {
     const entry = result.get(item.definitionId)!; if (entry.retained) continue; entry.retained = true;
     const d = definitions.get(item.definitionId)!; if (d.kind !== 'pattern') retained(d.children);

@@ -82,6 +82,8 @@ New, Load and Import ask before replacing pending work.
 
 ## Patterns and variations
 
+Each melodic sequencer gets one vote for the scale and mode of a new pattern. Its vote comes from the most common combination among its distinct patterns used in clips. A sequencer with a tie or no placed patterns skips the vote. If the song has no clear winner, the new pattern starts in C major (Ionian).
+
 Right-click a pattern, group or supergroup and choose **Mute**. Grey stripes mark the silent span. Timing stays unchanged. Expand the track and choose **Unmute** on the same item to restore it. Individually muted children stay silent. Use **Save** to keep the change.
 
 Drag the repeat handle or choose **Repeat…** and enter the total number of placements. **Fill to clip end** crops the last placement if needed. Shift-select several placements and choose **Create variation for selection** to give them a shared variation. **Group** combines adjacent patterns or groups.
@@ -184,6 +186,8 @@ Bei ausstehenden Änderungen erhält die Bearbeitungsleiste im Arranger einen be
 Neu, Laden und Importieren fragen vor dem Ersetzen eines Entwurfs nach.
 
 ## Patterns und Variationen
+
+Jeder melodische Sequencer hat eine Stimme für Tonleiter und Modus eines neuen Patterns. Dafür zählt die häufigste Kombination seiner in Clips verwendeten Patterns. Jedes Pattern zählt dabei nur einmal. Bei Gleichstand oder ohne platzierte Patterns enthält sich der Sequencer. Gibt es im Song keinen eindeutigen Sieger, gilt C-Dur (Ionisch).
 
 Klicke mit der rechten Maustaste auf ein Pattern, eine Gruppe oder eine Supergruppe und wähle **Stummschalten**. Graue Streifen markieren den stummen Abschnitt. Der Zeitablauf bleibt gleich. Klappe die Spur auf und wähle am selben Element **Stummschaltung aufheben**. Einzeln stummgeschaltete Elemente bleiben stumm. Mit **Speichern** übernimmst du die Änderung.
 
@@ -288,6 +292,8 @@ Nouveau, Charger et Importer demandent confirmation avant de remplacer les modif
 
 ## Motifs et variations
 
+Chaque séquenceur mélodique a une voix pour choisir la gamme et le mode du nouveau motif. Il vote pour la combinaison la plus fréquente parmi ses motifs distincts utilisés dans des clips. Il s’abstient en cas d’égalité ou sans motif placé. Si aucune combinaison ne l’emporte dans le morceau, le motif commence en do majeur (ionien).
+
 Faites un clic droit sur un motif, un groupe ou un supergroupe et choisissez **Couper le son**. Des hachures grises indiquent le passage silencieux. Le rythme reste inchangé. Dépliez la piste et choisissez **Rétablir le son** sur le même élément. Les éléments coupés séparément restent muets. Choisissez **Enregistrer** pour garder la modification.
 
 Faites glisser la poignée de répétition ou saisissez le nombre total de placements dans **Répéter…**. **Remplir jusqu’à la fin du clip** coupe le dernier placement si nécessaire. Sélectionnez plusieurs placements avec Maj et choisissez **Créer une variation pour la sélection**. Groupez des motifs ou des groupes adjacents avec la même commande.
@@ -390,6 +396,8 @@ Un borde ámbar rodea los controles de edición del arreglador cuando hay cambio
 Nuevo, Cargar e Importar piden confirmación antes de sustituir los cambios pendientes.
 
 ## Patrones y variaciones
+
+Cada secuenciador melódico tiene un voto para elegir la escala y el modo del nuevo patrón. Vota por la combinación más frecuente entre sus patrones distintos usados en clips. Si hay empate o no tiene patrones colocados, se abstiene. Si no hay un ganador claro en la canción, se usa do mayor (jónico).
 
 Haz clic derecho en un patrón, grupo o supergrupo y elige **Silenciar**. Las franjas grises indican el pasaje silenciado. El resto de la música sigue en su sitio. Despliega la pista y elige **Activar sonido** en el mismo elemento. Los elementos silenciados por separado siguen en silencio. Pulsa **Guardar** para conservar el cambio.
 
