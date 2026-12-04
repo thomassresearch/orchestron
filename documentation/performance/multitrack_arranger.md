@@ -175,6 +175,16 @@ On the original track in the open arrangement, copies share their patterns by de
 
 Use arranger **Play** to hear the result, **Undo** to reverse the paste or **Save** to commit your pending edits. **Save Version** then creates a child of the loaded checkpoint. You can also copy whole clips first and load another version of the same performance before pasting. Loading a different performance clears the clipboard.
 
+## Mute part of a clip
+
+Right-click a pattern, group or supergroup and choose **Mute**. You can also focus its name and press **Shift+F10**. The music falls silent for that span, and everything after it stays on the same beat. Grey diagonal stripes and a crossed-out speaker mark the muted content. You can still see and edit the notes.
+
+![The muted first group and its Unmute command beside a linked group that still plays](../../screenshots/arranger-content-mute.png)
+
+Expand the track to see which group or supergroup carries the speaker symbol. Right-click its name and choose **Unmute**. Any patterns you muted individually stay silent. If the arranger asks about shared content, choose **Only this occurrence** to leave other uses unchanged.
+
+Use arranger **Play** to compare the result, **Cancel** to discard the draft or **Save** to keep it. Unlike temporary lane mute, saved content mutes are part of the performance and its exports.
+
 ## Temporary lane mute and solo
 
 Use **Mute** to silence a track or **Solo** to hear it on its own. These controls leave the track's clock and place in the song unchanged. Soloing a musical lane also plays its instrument’s automation. Sibling notes stay silent unless you solo them too. Several lanes can be soloed together. Muting a curve silences it even when its instrument has a soloed lane. Drum rows are controlled together.
@@ -201,7 +211,7 @@ Melodic and Score clips use compact Note maps. Drums use step dots with a fixed 
 
 Click a clip header to see its name beside the instrument in the Inspector. Its pencil renames the clip. Use **Move track up** and **Move track down** to reorder sibling lanes. At the edge of an instrument group, the arrow moves the group past its neighbor. You can click the arrow repeatedly to move farther.
 
-To delete a track and its clips, choose **Remove track** below the divider and confirm the track name. Removing a standalone track clears arranger undo history. Instrument lane changes have their own Undo entries.
+To delete a track and its clips, choose **Remove track** below the divider and confirm the track name. With the engine stopped, choose **Undo** once to restore the track in its original position, including its settings, clips and sync links. Earlier edits remain available. **Redo** removes the track again. This works for both standalone tracks and instrument lanes.
 
 ![Track inspector with the two move buttons above a divider and Remove track below it](../../screenshots/arranger-track-actions.png)
 

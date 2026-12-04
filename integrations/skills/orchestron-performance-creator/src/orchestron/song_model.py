@@ -438,7 +438,7 @@ def validate(config):
     m = model(config)
     version = m.get("version")
     if (type(version) is not int or version not in PERFORMANCE_FORMATS
-            or config.get("version") not in range(23, 36)
+            or config.get("version") not in range(23, 37)
             or config["version"] < PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]):
         fail("Unsupported or incompatible performance/clip version.", "version")
     if config["version"] < 31 and has_lane_history(config):
@@ -524,7 +524,9 @@ def validate(config):
                 fail("Content needs 1–256 children.", lane["id"], "limit")
             for item in items:
                 unique(item.get("id"))
-                fields(item, {"id", "definitionId", "restTicks", "repeatIndex", "transpose", "mode"}, {"id"}, item["id"])
+                fields(item, {"id", "definitionId", "restTicks", "repeatIndex", "transpose", "mode", "muted"}, {"id"}, item["id"])
+                if "muted" in item and (version < 12 or "restTicks" in item or item["muted"] is not True):
+                    fail("Invalid occurrence mute.", item["id"])
                 if "mode" in item and (m["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
                     fail("Invalid occurrence playback mode.", item["id"])
                 if ("restTicks" in item) == ("definitionId" in item):

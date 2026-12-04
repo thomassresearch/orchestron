@@ -36,7 +36,7 @@ export function bindArpRoutes(state: SequencerState, bindings: SequencerInstrume
       return id && !lane.arpeggiatorId && arpIds.has(id) && snapshot.lanes.some(a => a.id === id)
         ? { ...lane, arpeggiatorId: id } : lane;
     });
-    return lanes.some((l,i) => l !== snapshot.lanes[i]) ? { ...snapshot, lanes, version: 11 } : snapshot;
+    return lanes.some((l,i) => l !== snapshot.lanes[i]) ? { ...snapshot, lanes, version: snapshot.version < 11 ? 11 : snapshot.version } : snapshot;
   };
   const next = bind(model);
   return next === model ? state : { ...state, clipArrangement: next, clipHistory: mapClipHistory(state.clipHistory, model, bind) };

@@ -10573,8 +10573,13 @@ def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source,
                 assert events == [[0, .25, 60, 96]]
 
 
-def test_clip_native_bundle_retains_shared_definitions_and_fixed_windows(tmp_path):
+@pytest.mark.parametrize("muted", [False, True])
+def test_clip_native_bundle_retains_shared_definitions_and_fixed_windows(tmp_path, muted):
     config = _clip_score_config()
+    if muted:
+        model = config["sequencer"]["clipArrangement"]
+        config["version"], model["version"] = 36, 12
+        model["lanes"][0]["clips"][0]["children"][0]["muted"] = True
     payload = {"format": "orchestron.performance", "version": 1,
         "performance": {"name": "Clip round trip", "description": "", "config": config}, "patch_definitions": []}
     with _client(tmp_path) as client:
@@ -12595,3 +12600,29 @@ def test_arp_chord_bindings_require_v11_and_round_trip(tmp_path):
         imported = client.post("/api/bundles/import/expand", content=bundle.content, headers={
             "X-File-Name": "arp.orch.json", "Content-Type": "application/json"})
         assert imported.json()["performance"]["config"] == config
+
+
+def test_clip_mute_round_trip_and_version_checks(tmp_path):
+    config = _clip_score_config()
+    config["version"] = 36
+    seq = config["sequencer"]
+    model = seq["clipArrangement"]
+    model["version"] = 12
+    item = model["lanes"][0]["clips"][0]["children"][0]
+    item["muted"] = True
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Mute", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        assert client.get(endpoint).json()["config"] == config
+        for version, expected in ((17, 422), (18, 200)):
+            assert client.put("/api/app-state", json={"state": {"version": version, "sequencer": seq}}).status_code == expected
+        assert client.put(endpoint, json={"config": {**config, "version": 35}}).status_code == 422
+        model["version"] = 11
+        assert client.put(endpoint, json={"config": config}).status_code == 422
+        model["version"] = 12
+        item["muted"] = 1
+        assert client.put(endpoint, json={"config": config}).status_code == 422
+        item.update(muted=True, restTicks=20160)
+        del item["definitionId"]
+        assert client.put(endpoint, json={"config": config}).status_code == 422

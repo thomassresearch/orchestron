@@ -22,7 +22,7 @@ import { newStructurePattern } from "./ContentEditor";
 import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { reviewStructureDraft, useStructureDraft } from '../../lib/clipArranger/structureStore';
 import type { GuiLanguage, SequencerState } from '../../types';
-import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, hasStructureEdits, applyStructure, structureDefinitionChanges, isExpandedStructure, sameStructureOccurrence, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
+import { type ContainerTarget, type StructureNode, type StructureSelection, type StructureCommand, linkedMuteOverrides, hasStructureEdits, applyStructure, structureDefinitionChanges, isExpandedStructure, sameStructureOccurrence, beginStructure, prepareStructure, structureChildren, structurePreview, type StructureDraft } from '../../lib/clipArranger/structure';
 import type { ClipArrangement, ClipLane, Definition, LaneTiming, OccurrenceTarget } from '../../lib/clipArranger/model';
 import { ClipError, contentLength, occurrenceLoop, occurrenceLoopOwner, QUARTER_TICKS } from '../../lib/clipArranger/model';
 import { useAppStore } from '../../store/useAppStore';
@@ -201,7 +201,8 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    const changes=structureDefinitionChanges(next);
    const shared=changes.definitions.some(d=>relationships.get(f.laneId)?.get(d.id)?.shared);
    const intent=base.editIntent;
-   const incompatible=!!intent?.explicit&&intent.scope==='all'&&changes.localOnly;
+   const undoingLinkedMute = command.kind === 'mute' && command.parent.length && !changes.issue;
+   const incompatible=!!intent?.explicit&&intent.scope==='all'&&changes.localOnly&&!undoingLinkedMute;
    if(incompatible || !intent?.explicit && shared) {
     setPendingScope({next,focus:f,model:workingArrangement(state.sequencer)!,previous:useStructureDraft.getState().draft,incompatible});setError(null);return;
    }
@@ -456,6 +457,12 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   previousRoots.current=draft?.roots;
   if(!draft || (shell && opening && !draft.cursor))return;
   const last=draft?.cursor?draft.commands[draft.cursor-1]:undefined;
+  // Keep the same content menu available for repeated A/B comparisons.
+  if (last?.kind === 'mute') {
+    setSelection({parent:last.parent, ids:last.ids, anchor:last.ids[0]});
+    setFocus(current => current && {...current, parent:last.parent, pass:draft.pass});
+    return;
+  }
   if(last?.kind==='rename'&&selection?.ids.length===1&&equal([...selection.parent,selection.ids[0]],last.path))return;
   const previousDefinitions=new Set<string>();
   const collect=(nodes:StructureNode[])=>{for(const node of nodes){if(node.definition)previousDefinitions.add(node.definition.id);if(node.children)collect(node.children);}};
@@ -488,9 +495,11 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   return selectionSize>=2&&compatible&&definitions>=(level==='group'?1:2)&&parentAllows;
  };
  const canUngroup=!!selection&&!spansPasses&&selectedNodes.length>0&&selectedNodes.every(n=>!!n.children);
- const canDuplicate=!!selection&&!spansPasses&&selectedNodes.some(n=>!!n.definition);
+ const linkedMutes = useMemo(() => draft?.editIntent?.scope === 'all' ? linkedMuteOverrides(draft) : undefined, [draft]);
+ const unmute = selectedNodes.every(node => !node.definition || (linkedMutes?.get(node.id) ?? node.muted));
+ const musicalSelection = !!selection && !spansPasses && selectedNodes.some(n => !!n.definition);
  const duplicate=()=>{
-  if(!selection||!focus||!canDuplicate)return;
+  if(!selection||!focus||!musicalSelection)return;
   const command:StructureCommand={kind:'duplicate',parent:selection.parent,ids:selection.ids};
   const clip=model.lanes.find(l=>l.id===focus.laneId)?.clips.find(c=>c.id===focus.clipId);
   if(clip?.mode==='loop'&&draft?.cursor&&!isExpandedStructure(draft)){
@@ -653,11 +662,15 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
      setMenu(null);
      guardEdit(selectedTarget, target=>guardPattern(target, undefined, onRenamePattern));
    }}>{arrangeCopy(language).renamePattern}</button>}
+   {selection && musicalSelection && <button role="menuitem" className={clipButtonClass("edit")}
+     onClick={() => run({kind:"mute", parent:selection.parent, ids:selection.ids, muted:!unmute})}>
+     {unmute ? t.unmute : t.mute}
+   </button>}
    {selectedTarget && <button role="menuitem" className={clipButtonClass("edit")} onClick={() => openReplacement(selectedTarget)}>{t.replaceWith}</button>}
    {editButtons(true)}
    <button role="menuitem" disabled={!canGroup("group")&&!canGroup("supergroup")} className={clipButtonClass("add")} onClick={() => group(canGroup("group")?"group":"supergroup")}>{c.group}</button>
    {canUngroup && <button role="menuitem" className={clipButtonClass("edit")} onClick={() => selection && run({kind:"ungroup", parent:selection.parent, ids:selection.ids})}>{c.ungroup}</button>}
-   <button role="menuitem" className={clipButtonClass("add")} disabled={!canDuplicate} onClick={duplicate}>{t.duplicate}</button>
+   <button role="menuitem" className={clipButtonClass("add")} disabled={!musicalSelection} onClick={duplicate}>{t.duplicate}</button>
    <button role="menuitem" className={clipButtonClass("add")} onClick={() => { setMenu(null); if (focus) add(focus,items.length); }}>{c.addContent}</button>
    <div className="arranger-remove-actions">
      <button role="menuitem" className={clipButtonClass("remove")} disabled={!selection || spansPasses} onClick={() => remove()}>{t.remove}</button>

@@ -340,7 +340,7 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
       const preceding = next.lanes[i - 1];
       lanes.splice(preceding ? lanes.findIndex(l => l.id === preceding.id) + 1 : 0, 0, lane);
     }
-    const rebased = { ...model, version: Math.max(next.version, model.version) as ClipArrangement["version"],
+    const rebased = { ...model, hiddenInstrumentIds: next.hiddenInstrumentIds, version: Math.max(next.version, model.version) as ClipArrangement["version"],
       revision: model.revision + 1, end: Math.max(model.end, ...lanes.flatMap(l => l.clips.map(c => c.start + c.length))), lanes };
     reconcileClipGroups(model, rebased);
     return rebased;

@@ -1186,7 +1186,7 @@ export function createPerformanceControlStoreActions(
       const lane = model?.lanes.find(l => l.id === arpeggiatorId);
       const target = instruments.find(b => b.midiChannel === requestedTarget);
       const nextModel = model && lane && update.targetChannel !== undefined && target && lane.targetInstrumentId !== target.id
-        ? { ...model, version: 11 as const, revision: model.revision + 1,
+        ? { ...model, version: model.version < 11 ? 11 as const : model.version, revision: model.revision + 1,
           lanes: model.lanes.map(l => l === lane ? { ...l, targetInstrumentId: target.id } : l) } : undefined;
 
       const nextSequencer = {

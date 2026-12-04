@@ -3,7 +3,7 @@ import { ClipError, clipWindows, newClipId, validateArrangement, type ClipArrang
 
 /** The lowest authored format that retains the musical fields after the last group is removed. */
 export function versionWithoutClipGroups(model: ClipArrangement, timings: LaneTiming): ClipArrangement["version"] {
-  if (model.version >= 11) return 11;
+  if (model.version >= 11) return model.version;
   if (model.lanes.some(l => l.clips.some(c => c.placementCount !== undefined))) return 10;
   if (model.version < 8) return model.version;
   let version: ClipArrangement["version"] = 1;

@@ -194,3 +194,19 @@ def test_clip_groups_survive_normalization_and_do_not_change_runtime_music(overl
     assert "clipGroups" not in model
     assert model["version"] == 2
     validate(config)
+
+
+def test_muted_container_projects_silence_without_changing_source_duration():
+    from orchestron.clip_arrangement import project_clips
+    root = Path(__file__).resolve().parents[4] / "backend/tests/fixtures/clip_transposition"
+    config = json.loads((root / "performance.json").read_text())
+    lane = config["sequencer"]["clipArrangement"]["lanes"][0]
+    original = project_clips(config)[1][lane["id"]]["clips"][0]["content"]
+    config["version"] = 36
+    config["sequencer"]["clipArrangement"]["version"] = 12
+    for item in lane["clips"][0]["children"]:
+        if "definitionId" in item:
+            item["muted"] = True
+    normalized = cli.normalize_performance_config(config, [])
+    content = project_clips(normalized)[1][lane["id"]]["clips"][0]["content"]
+    assert content == [{"pad": None, "length": span["length"], "transpose_refs": []} for span in original]

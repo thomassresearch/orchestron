@@ -12,7 +12,7 @@ A clip sets where a phrase plays on the timeline. Its patterns hold the music. Y
 
 ## Tracks and instruments
 
-With the engine stopped, use **Add lane** on an instrument to layer Melodic, Score and Drummer clips. Each lane has its own editor, Mute and Solo. Drag clips to a compatible lane on either instrument. Undo restores a deleted child lane. Right-click the instrument header and choose **Delete instrument lane** to remove the rack instance, tracks, clips and automation. Only rows with tracks require confirmation. One **Undo** restores the whole row. Removing the instrument from the rack instead keeps its lanes for reassignment.
+With the engine stopped, use **Add lane** on an instrument to layer Melodic, Score and Drummer clips. Each lane has its own editor, Mute and Solo. Drag clips to a compatible lane on either instrument. Undo restores a deleted child lane. Right-click the instrument header and choose **Delete instrument lane** to remove the rack instance, tracks, clips and automation. Only rows with tracks require confirmation. With the engine stopped, **Undo** restores a deleted instrument row or standalone track with all its clips. Removing the instrument from the rack instead keeps its lanes for reassignment.
 
 The instrument header shows its name, shared MIDI channel and **Controllers**. A divider marks each instrument. Each sequencer’s clips line up with its name on the row below the header.
 
@@ -80,6 +80,8 @@ New, Load and Import ask before replacing pending work.
 
 ## Patterns and variations
 
+Right-click a pattern, group or supergroup and choose **Mute**. Grey stripes mark the silent span. Timing stays unchanged. Expand the track and choose **Unmute** on the same item to restore it. Individually muted children stay silent. Use **Save** to keep the change.
+
 Drag the repeat handle or choose **Repeat…** and enter the total number of placements. **Fill to clip end** crops the last placement if needed. Shift-select several placements and choose **Create variation for selection** to give them a shared variation. **Group** combines adjacent patterns or groups.
 
 ↔ marks shared content. Selecting one occurrence highlights its linked uses without selecting them for moving or deleting. Counts include arranged repetitions and off-screen clips; unused references and repeating lane cycles are shown separately. The selection toolbar and context menu offer the same editing actions.
@@ -111,7 +113,7 @@ Ein Clip legt fest, wo eine Phrase auf der Zeitleiste erklingt. Seine Patterns e
 
 ## Spuren und Instrumente
 
-Bei gestoppter Audio-Engine kannst du über **Spur hinzufügen** am Instrument Melodie-, Score- und Schlagzeugspuren übereinanderlegen. Jede Spur hat einen eigenen Editor, Mute und Solo. Ziehe Clips auf eine passende Spur desselben oder eines anderen Instruments. Rückgängig stellt gelöschte Unterspuren wieder her. Rechtsklick auf den Instrumentenkopf und **Instrumentenspur löschen** entfernt die Rack-Instanz samt Spuren, Clips und Automation. Nur bei vorhandenen Spuren ist eine Bestätigung nötig. **Rückgängig** stellt die ganze Zeile wieder her. Beim Entfernen über das Rack bleiben die Spuren erhalten.
+Bei gestoppter Audio-Engine kannst du über **Spur hinzufügen** am Instrument Melodie-, Score- und Schlagzeugspuren übereinanderlegen. Jede Spur hat einen eigenen Editor, Mute und Solo. Ziehe Clips auf eine passende Spur desselben oder eines anderen Instruments. Rückgängig stellt gelöschte Unterspuren wieder her. Rechtsklick auf den Instrumentenkopf und **Instrumentenspur löschen** entfernt die Rack-Instanz samt Spuren, Clips und Automation. Nur bei vorhandenen Spuren ist eine Bestätigung nötig. Bei gestoppter Audio-Engine stellt **Rückgängig** eine gelöschte Instrumentenzeile oder einzelne Spur mit allen Clips wieder her. Beim Entfernen über das Rack bleiben die Spuren erhalten.
 
 Der Instrumentenkopf zeigt Namen, gemeinsamen MIDI-Kanal und **Regler**. Eine Trennlinie markiert jedes Instrument. Darunter stehen die Clips jedes Sequenzers in der Zeile seines Namens.
 
@@ -179,6 +181,8 @@ Neu, Laden und Importieren fragen vor dem Ersetzen eines Entwurfs nach.
 
 ## Patterns und Variationen
 
+Klicke mit der rechten Maustaste auf ein Pattern, eine Gruppe oder eine Supergruppe und wähle **Stummschalten**. Graue Streifen markieren den stummen Abschnitt. Der Zeitablauf bleibt gleich. Klappe die Spur auf und wähle am selben Element **Stummschaltung aufheben**. Einzeln stummgeschaltete Elemente bleiben stumm. Mit **Speichern** übernimmst du die Änderung.
+
 Ziehe den Wiederholungsgriff oder gib unter **Wiederholen…** die Gesamtzahl der Platzierungen ein. **Bis zum Clipende füllen** schneidet die letzte Platzierung bei Bedarf ab. Wähle mehrere Platzierungen mit Umschalt und erstelle mit **Variation für Auswahl erstellen** eine gemeinsame Variation. **Gruppe** fasst benachbarte Patterns oder Gruppen zusammen.
 
 ↔ kennzeichnet verknüpften Inhalt. Ein ausgewähltes Vorkommen hebt seine Verknüpfungen hervor, ohne sie zum Verschieben oder Löschen auszuwählen. Zähler enthalten angeordnete Wiederholungen und nicht sichtbare Clips; ungenutzte Verweise und Spurzyklen werden separat angezeigt. Auswahlleiste und Kontextmenü bieten dieselben Bearbeitungsaktionen.
@@ -210,7 +214,7 @@ Un clip détermine où une phrase est jouée sur la ligne de temps. Ses motifs c
 
 ## Pistes et instruments
 
-Moteur arrêté, choisissez **Ajouter une piste** sur un instrument pour superposer des clips mélodiques, de partition ou de batterie. Chaque piste possède son éditeur et ses commandes Muet et Solo. Glissez un clip vers une piste compatible de cet instrument ou d’un autre. Annuler restaure une piste supprimée. Faites un clic droit sur l’en-tête et choisissez **Supprimer la piste d’instrument** pour retirer l’instance du rack avec ses pistes, clips et automatisations. Seules les lignes avec des pistes demandent confirmation. **Annuler** restaure toute la ligne. Le retrait depuis le rack conserve les pistes.
+Moteur arrêté, choisissez **Ajouter une piste** sur un instrument pour superposer des clips mélodiques, de partition ou de batterie. Chaque piste possède son éditeur et ses commandes Muet et Solo. Glissez un clip vers une piste compatible de cet instrument ou d’un autre. Annuler restaure une piste supprimée. Faites un clic droit sur l’en-tête et choisissez **Supprimer la piste d’instrument** pour retirer l’instance du rack avec ses pistes, clips et automatisations. Seules les lignes avec des pistes demandent confirmation. Moteur arrêté, **Annuler** restaure la ligne d’instrument ou la piste indépendante supprimée avec tous ses clips. Le retrait depuis le rack conserve les pistes.
 
 L’en-tête de l’instrument affiche son nom, le canal MIDI commun et **Contrôleurs**. Une ligne sépare les instruments. Sous l’en-tête, les clips de chaque séquenceur figurent sur la même ligne que son nom.
 
@@ -278,6 +282,8 @@ Nouveau, Charger et Importer demandent confirmation avant de remplacer les modif
 
 ## Motifs et variations
 
+Faites un clic droit sur un motif, un groupe ou un supergroupe et choisissez **Couper le son**. Des hachures grises indiquent le passage silencieux. Le rythme reste inchangé. Dépliez la piste et choisissez **Rétablir le son** sur le même élément. Les éléments coupés séparément restent muets. Choisissez **Enregistrer** pour garder la modification.
+
 Faites glisser la poignée de répétition ou saisissez le nombre total de placements dans **Répéter…**. **Remplir jusqu’à la fin du clip** coupe le dernier placement si nécessaire. Sélectionnez plusieurs placements avec Maj et choisissez **Créer une variation pour la sélection**. Groupez des motifs ou des groupes adjacents avec la même commande.
 
 ↔ indique le contenu partagé. Sélectionner une occurrence met ses utilisations liées en évidence sans les sélectionner pour un déplacement ou une suppression. Les compteurs incluent les répétitions placées et les clips hors écran ; les références inutilisées et cycles de piste sont indiqués séparément. La barre de sélection et le menu contextuel proposent les mêmes actions.
@@ -309,7 +315,7 @@ Un clip determina dónde suena una frase en la línea de tiempo. Sus patrones co
 
 ## Pistas e instrumentos
 
-Con el motor detenido, usa **Añadir pista** en el instrumento para superponer clips melódicos, de partitura y de batería. Cada pista tiene su propio editor y controles de silencio y solo. Arrastra clips a una pista compatible del mismo instrumento o de otro. Deshacer recupera una pista eliminada. Haz clic derecho en la cabecera y elige **Eliminar pista de instrumento** para eliminar la instancia del rack con sus pistas, clips y automatizaciones. Solo se pide confirmación si hay pistas. **Deshacer** recupera toda la fila. Al retirar el instrumento desde el rack se conservan las pistas.
+Con el motor detenido, usa **Añadir pista** en el instrumento para superponer clips melódicos, de partitura y de batería. Cada pista tiene su propio editor y controles de silencio y solo. Arrastra clips a una pista compatible del mismo instrumento o de otro. Deshacer recupera una pista eliminada. Haz clic derecho en la cabecera y elige **Eliminar pista de instrumento** para eliminar la instancia del rack con sus pistas, clips y automatizaciones. Solo se pide confirmación si hay pistas. Con el motor detenido, **Deshacer** recupera la fila de instrumento o la pista independiente eliminada con todos sus clips. Al retirar el instrumento desde el rack se conservan las pistas.
 
 La cabecera del instrumento muestra su nombre, el canal MIDI compartido y **Controladores**. Una línea separa los instrumentos. Bajo la cabecera, los clips de cada secuenciador aparecen en la misma fila que su nombre.
 
@@ -376,6 +382,8 @@ Un borde ámbar rodea los controles de edición del arreglador cuando hay cambio
 Nuevo, Cargar e Importar piden confirmación antes de sustituir los cambios pendientes.
 
 ## Patrones y variaciones
+
+Haz clic derecho en un patrón, grupo o supergrupo y elige **Silenciar**. Las franjas grises indican el pasaje silenciado. El resto de la música sigue en su sitio. Despliega la pista y elige **Activar sonido** en el mismo elemento. Los elementos silenciados por separado siguen en silencio. Pulsa **Guardar** para conservar el cambio.
 
 Arrastra el control de repetición o introduce el número total de colocaciones en **Repetir…**. **Rellenar hasta el final del clip** recorta la última colocación si es necesario. Selecciona varias con Mayús y elige **Crear variación de la selección**. La misma acción de agrupación combina patrones o grupos adyacentes.
 

@@ -11,7 +11,7 @@ from .clip_transposition import occurrence_loop_path
 KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 
 
-PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34, 11: 35}
+PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34, 11: 35, 12: 36}
 
 
 def _continuous_source(left, right, duration):
@@ -46,7 +46,7 @@ def clip_group_history_version(document):
             continue
         if history.get("version") == 1:
             for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11):
+                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11, 12):
                     version = max(version, snapshot["version"])
         if not isinstance(entry.get("changes"), list):
             continue
@@ -56,7 +56,7 @@ def clip_group_history_version(document):
             path = change.get("path")
             if path == ["version"]:
                 for value in (change.get("before"), change.get("after")):
-                    if value in (9, 10, 11):
+                    if value in (9, 10, 11, 12):
                         version = max(version, value)
             if isinstance(path, list) and path[:1] == ["clipGroups"]:
                 version = max(version, 8)
@@ -200,7 +200,7 @@ def project_clips(config):
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
     version = model.get("version")
-    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 36):
+    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 37):
         raise ValueError("Unsupported clip arrangement version.")
     minimum = PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]
     if config["version"] < minimum:
@@ -213,23 +213,27 @@ def project_clips(config):
         if not isinstance(value, str) or not 1 <= len(value) <= 128 or value in identities:
             raise ValueError("Clip identities must be unique nonempty strings.")
         identities.add(value)
+
+    def validate_item(item):
+        identity(item["id"])
+        if "muted" in item and (version < 12 or "restTicks" in item or item["muted"] is not True):
+            raise ValueError("Invalid occurrence mute.")
+        if "mode" in item and (version < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
+            raise ValueError("Invalid occurrence playback mode.")
+
     for lane in model["lanes"]:
         identity(lane["id"])
         for definition in lane["definitions"]:
             identity(definition["id"])
             for item in definition.get("children", []):
-                identity(item["id"])
-                if "mode" in item and (model["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
-                    raise ValueError("Invalid occurrence playback mode.")
+                validate_item(item)
         for clip in lane["clips"]:
             identity(clip["id"])
             for key in ("windowGroupId", "continuityId"):
                 if key in clip and (model["version"] < 5 or not isinstance(clip[key], str) or not 1 <= len(clip[key]) <= 128):
                     raise ValueError("Invalid clip window link.")
             for item in clip["children"]:
-                identity(item["id"])
-                if "mode" in item and (model["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
-                    raise ValueError("Invalid occurrence playback mode.")
+                validate_item(item)
     validate_transpositions(model, identity)
     validate_clip_groups(model, identity)
     schedules = {}
@@ -305,11 +309,12 @@ def project_clips(config):
                 plans.append(deepcopy(plan))
             return plan_indexes[key]
         loop_lengths = {}
-        def leaves(items, rank=3, path=(), refs=(), placements=None, repeat_index=None):
+        def leaves(items, rank=3, path=(), refs=(), placements=None, repeat_index=None, inherited_mute=False):
             if not 1 <= len(items) <= 256:
                 raise ValueError("Invalid clip child count.")
             spans = []
             for item in items:
+                muted = inherited_mute or item.get("muted", False)
                 index = item.get("repeatIndex", repeat_index)
                 if "repeatIndex" in item and (model["version"] < 4 or "restTicks" in item or type(index) is not int or not 0 <= index <= 40320000000):
                     raise ValueError("Invalid content repetition index.")
@@ -320,11 +325,11 @@ def project_clips(config):
                     first_span = len(spans)
                     item_path = (*path, item["id"])
                     contributions = list(refs)
-                    if definition.get("transposeProfileId"):
+                    if not muted and definition.get("transposeProfileId"):
                         contributions.append(intern(profiles[definition["transposeProfileId"]], index))
-                    if "transpose" in item:
+                    if not muted and "transpose" in item:
                         contributions.append(intern(item["transpose"], index))
-                    if item_path in placements:
+                    if not muted and item_path in placements:
                         record = placements[item_path]
                         contributions.append(intern(record["plan"], index))
                         if "loopPlan" in record:
@@ -343,9 +348,10 @@ def project_clips(config):
                             raise ValueError("Invalid instrument automation curve.")
                         if duration.denominator != 1:
                             raise ValueError("Clip duration must resolve to exact ticks.")
-                        spans.append({"pad": slots[definition["id"]], "length": int(duration), **({"transpose_refs": contributions} if model["version"] >= 3 else {})})
+                        spans.append({"pad": None if muted else slots[definition["id"]], "length": int(duration),
+                                      **({"transpose_refs": [] if muted else contributions} if version >= 3 else {})})
                     else:
-                        spans.extend(leaves(definition["children"], child_rank, item_path, contributions, placements, index))
+                        spans.extend(leaves(definition["children"], child_rank, item_path, contributions, placements, index, muted))
                     if item.get("mode") == "loop" and definition["id"] not in loop_lengths:
                         loop_lengths[definition["id"]] = sum(span["length"] for span in spans[first_span:])
                 if len(spans) > 65536:

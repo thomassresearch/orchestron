@@ -1,3 +1,4 @@
+import { authoredFormatVersions, buildSequencerConfigSnapshot, parseSequencerConfigSnapshot } from "../../store/appStoreModel";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { structureSaveButton } from './scope.testHelpers';
 // @vitest-environment jsdom
@@ -316,4 +317,83 @@ it('requires resolving pending structure before appending to a whole loop',()=>{
   expect(lane().clips[0]).toBe(clip);
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   fireEvent.click(patterns()[0]);fireEvent.click(context(patterns()[0]).getByRole('menuitem',{name:'Duplicate'}));expect(useStructureDraft.getState().draft?.expanded).toBeTruthy();
+});
+
+it("mutes just the chosen placement and restores it without moving the linked copy", async () => {
+  const clip = lane().clips[0];
+  clip.children = [clip.children[0], {...clip.children[0], id:"again"}];
+  show();
+  fireEvent.click(context(patterns()[0]).getByRole("menuitem", {name:"Mute"}));
+  expect(patterns()[0].getAttribute("aria-description")).toBe("Muted");
+  expect(patterns()[1].hasAttribute("aria-description")).toBe(false);
+  expect(playback().clips[0].content).toMatchObject([{pad:null,length:4*Q},{pad:0,length:4*Q}]);
+  await save();
+  expect(lane().clips[0].children[0]).toMatchObject({muted:true});
+  const state = useAppStore.getState().sequencer;
+  expect(authoredFormatVersions(state, [])).toEqual({performance:36, recovery:18});
+  const snapshot = JSON.parse(JSON.stringify(buildSequencerConfigSnapshot(state, [])));
+  const restored = parseSequencerConfigSnapshot(snapshot, [], null).sequencer;
+  expect(restored.clipArrangement).toEqual(state.clipArrangement);
+  expect(restored.clipHistory?.entries).toHaveLength(1);
+  fireEvent.click(context(patterns()[0]).getByRole("menuitem", {name:"Unmute"}));
+  expect(playback().clips[0].content.map(s=>s.pad)).toEqual([0,0]);
+  await save();
+  expect(lane().clips[0].children).toEqual(clip.children);
+});
+
+it.each(["group", "supergroup"] as const)("restores individual child mutes after unmuting a %s", kind => {
+  const track = lane(), clip = track.clips[0];
+  useAppStore.getState().sequencer.clipArrangement!.version = 12;
+  track.definitions.push({id:"phrase",name:"Phrase",kind,revision:0,children:[
+    {id:"a",definitionId:track.definitions[0].id,muted:true},
+    {id:"b",definitionId:track.definitions[1].id}
+  ]});
+  clip.children = [{id:"phrase-use",definitionId:"phrase"}];
+  show();
+  const header = () => document.querySelector<HTMLButtonElement>(`button[title="${kind}: Phrase"]`)!;
+  const pads = () => playback().clips[0].content.map(s=>s.pad);
+  expect(pads()).toEqual([null,1]);
+  fireEvent.click(context(header()).getByRole("menuitem",{name:"Mute"}));
+  expect(pads()).toEqual([null,null]);
+  expect(patterns().every(p=>p.getAttribute("aria-description")==="Muted")).toBe(true);
+  const controls = within(structureSaveButton().parentElement!);
+  fireEvent.click(controls.getByRole("button",{name:"Undo"}));
+  expect(pads()).toEqual([null,1]);
+  fireEvent.click(controls.getByRole("button",{name:"Redo"}));
+  expect(pads()).toEqual([null,null]);
+  fireEvent.click(context(header()).getByRole("menuitem",{name:"Unmute"}));
+  expect(pads()).toEqual([null,1]);
+  expect(context(header()).getByRole("menuitem",{name:"Mute"})).toBeTruthy();
+});
+
+it.each(["Only this occurrence", "All linked definitions"])("previews nested mutes with %s", scope => {
+  const track = lane();
+  track.definitions.push({id:"g", name:"Phrase", kind:"group", revision:0,
+    children:[{id:"child",definitionId:track.definitions[0].id}]});
+  track.clips[0].children = [{id:"first",definitionId:"g"},{id:"second",definitionId:"g"}];
+  show();
+  fireEvent.click(context(patterns()[0]).getByRole("menuitem",{name:"Mute"}));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button",{name:scope}));
+  const linked = scope === "All linked definitions";
+  expect(playback().clips[0].content.map(s=>s.pad)).toEqual([null,linked ? null : 0]);
+  expect(patterns().map(p=>p.getAttribute("aria-description"))).toEqual(["Muted",linked ? "Muted" : null]);
+  fireEvent.click(context(patterns()[linked ? 1 : 0]).getByRole("menuitem",{name:"Unmute"}));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(playback().clips[0].content.map(s=>s.pad)).toEqual([0,0]);
+});
+
+it("mutes one loop pass without moving its neighbours and restores playback on Cancel", () => {
+  const clip = lane().clips[0];
+  clip.children = [clip.children[0]];
+  clip.mode = "loop";
+  show();
+  fireEvent.click(context(patterns()[1]).getByRole("menuitem",{name:"Mute"}));
+  expect(playback().clips.map(c => [c.start, c.length, c.content[0].pad])).toEqual([
+    [0,4*Q,0], [4*Q,4*Q,null], [8*Q,4*Q,0]
+  ]);
+  expect(patterns().map(p=>p.getAttribute("aria-description"))).toEqual([null,"Muted",null]);
+  fireEvent.click(within(structureSaveButton().parentElement!).getByRole("button",{name:"Cancel"}));
+  expect(playback().clips).toHaveLength(1);
+  expect(playback().clips[0].content[0].pad).toBe(0);
+  expect(document.querySelector("[data-content-muted]")).toBeNull();
 });

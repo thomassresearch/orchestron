@@ -9,13 +9,14 @@ import { remapPlacementChildren } from "./transposeEdits";
 import { CLIP_LIMITS, ClipError, occurrenceLoopOwner, resolveContent, contentLength, definitionMap, newClipId, validateArrangement, type ClipArrangement, type Clip, type ClipLane, type ContentItem, type Definition, type LaneTiming, type OccurrenceTarget, type PatternDefinition } from './model';
 
 /** Nodes represent occurrences, including repeated uses of the same definition. */
-export type StructureNode = { id: string; duplicate?: boolean; mode?: Clip["mode"]; repeatIndex?: number; originalPass?: number; definition?: Definition; restTicks?: number; children?: StructureNode[]; transpose?: OffsetPlan; placement?: OffsetPlan; loopPlan?: OffsetPlan; originalPath?: string[]; variationOf?: string };
+export type StructureNode = { id: string; muted?: true; duplicate?: boolean; mode?: Clip["mode"]; repeatIndex?: number; originalPass?: number; definition?: Definition; restTicks?: number; children?: StructureNode[]; transpose?: OffsetPlan; placement?: OffsetPlan; loopPlan?: OffsetPlan; originalPath?: string[]; variationOf?: string };
 export type ContainerTarget = { path: string[]; index: number; ticks?: number };
 // Generated occurrence loops share an authored pass but occupy distinct song times.
 export type StructureFocus = { laneId: string; clipId: string; pass: number; parent: string[]; repeatOffset?: number; loopIteration?: number };
 export type StructureSelection = { parent: string[]; ids: string[]; anchor: string; anchorPass?: number; tip?: {pass:number;id:string}; range?: {first:number;last:number;tail?:true} };
 export type RepetitionRange = { first: {pass:number;id:string}; last: {pass:number;id:string} };
 export type StructureCommand =
+  | { kind: 'mute'; parent: string[]; ids: string[]; muted: boolean }
   | { kind: 'duplicate'; parent: string[]; ids: string[]; sourcePass?: number }
   | { kind: 'repeat'; parent: string[]; ids: string[]; count: number | 'fill'; compactCount?: number }
   | { kind: 'vary'; parent: string[]; ids: string[]; suffix: string }
@@ -45,7 +46,7 @@ function expand(lane: ClipLane, items: ContentItem[], clip?: Clip, path: string[
     const itemPath = [...path, item.id];
     const placement = clip?.transposePlacements?.find(p => equalContent(p.path, itemPath));
     return {
-      id:item.id, mode:item.mode, repeatIndex:item.repeatIndex, definition:copy(definition), transpose:copy(item.transpose),
+      id:item.id, muted:item.muted, mode:item.mode, repeatIndex:item.repeatIndex, definition:copy(definition), transpose:copy(item.transpose),
       ...(clip && {originalPath:itemPath, placement:copy(placement?.plan), loopPlan:copy(placement?.loopPlan)}),
       ...(definition.kind !== 'pattern' && {children:expand(lane, definition.children, clip, itemPath)})
     };
@@ -193,7 +194,13 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
   } else {
     const items = structureChildren(roots, command.parent), indices = selection(items, command.ids), start = indices[0];
     const chosen = items.slice(start, start + indices.length);
-    if (command.kind === 'vary') {
+    if (command.kind === 'mute') {
+      for (const node of chosen) {
+        if (!node.definition) continue;
+        if (command.muted) node.muted = true;
+        else delete node.muted;
+      }
+    } else if (command.kind === 'vary') {
       const copies = new Map<string, Definition>();
       for (const node of chosen) {
         if (!node.definition) continue;
@@ -302,6 +309,7 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
         return container.children!.map(child => {
           const node = {...child, id: newClipId()};
           if (!node.definition) return node;
+          if (container.muted) node.muted = true;
           // A pinned child reads every plan on its reference at its own index.
           // Resolve the removed owner's contribution before transferring it there.
           const index = child.repeatIndex !== undefined ? ownerIndex : container.repeatIndex;
@@ -339,7 +347,8 @@ export function applyStructure(draft: StructureDraft, command: StructureCommand,
   }
   const emptied = new Set(draft.emptied);
   roots = clean(roots, emptied);
-  if (equalContent(roots, draft.roots) && !(recordedCommand.kind === 'repeat' && recordedCommand.compactCount)) return draft;
+  // A linked sibling can already have the requested local state.
+  if (command.kind !== 'mute' && equalContent(roots, draft.roots) && !(recordedCommand.kind === 'repeat' && recordedCommand.compactCount)) return draft;
   return { ...draft, roots, history:[...draft.history.slice(0,draft.cursor+1),copy(roots)], commands:[...draft.commands.slice(0,draft.cursor),recordedCommand], cursor:draft.cursor+1, emptied:[...emptied], emptyHistory:[...draft.emptyHistory.slice(0,draft.cursor+1),[...emptied]] };
 }
 export function stepStructure(draft: StructureDraft, direction: number): StructureDraft {
@@ -484,19 +493,38 @@ function resolveContentCount(lane: ClipLane, items: ContentItem[]): number {
 }
 
 function structureVersion(model: ClipArrangement, draft: StructureDraft, timed: boolean): ClipArrangement["version"] {
-  if (draft.commands.slice(0, draft.cursor).some(c => c.kind === 'repeat' && c.compactCount)) return 10;
+  const commands = draft.commands.slice(0, draft.cursor);
+  if (commands.some(c => c.kind === 'mute')) return 12;
+  if (model.version < 10 && commands.some(c => c.kind === 'repeat' && c.compactCount)) return 10;
   if (model.version >= 4) return model.version;
-  const duplicated = draft.commands.slice(0, draft.cursor).some(command => command.kind === "duplicate");
+  const duplicated = commands.some(command => command.kind === "duplicate");
   return isExpandedStructure(draft) || duplicated || (timed && model.version >= 3) ? 4 : model.version;
 }
 
 function contentReference(node: StructureNode, definitionId: string): ContentItem {
   return {
     id: node.id, definitionId,
+    ...(node.muted && {muted: true}),
     ...(node.mode && {mode: node.mode}),
     ...(node.repeatIndex !== undefined && {repeatIndex: node.repeatIndex}),
     ...(node.transpose && {transpose: copy(node.transpose)})
   };
+}
+
+// Expanded copies of the same container share child IDs. Keep the original
+// per-occurrence edits in the draft so switching back to local scope is reversible.
+export function linkedMuteOverrides(draft: StructureDraft) {
+  const overrides = new Map<string, boolean>();
+  for (const command of draft.commands.slice(0, draft.cursor)) {
+    if (command.kind === 'mute' && command.parent.length) {
+      for (const id of command.ids) overrides.set(id, command.muted);
+    }
+  }
+  return overrides;
+}
+
+function onlyMuteChanges(draft: StructureDraft) {
+  return draft.cursor > 0 && draft.commands.slice(0, draft.cursor).every(command => command.kind === 'mute');
 }
 
 /** Materialize occurrence changes without mutating the shared baseline. */
@@ -507,7 +535,13 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
   const lane = copy(draft.basis), changes = new Map<string,string>(); let shared=false;
   const linkedCopies=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'||c.kind==='repeat'||c.kind==='vary'||c.kind==='varyRepetitions')?new Map<string,string>():null;
   const pathRules = new Map<string, {before:string[];after:string[]}[]>();
-  const visit = (nodes: StructureNode[]): ContentItem[] => nodes.map(n=> {
+  // Muting does not reorder or replace placements. Retain their IDs and pitch paths.
+  const keepIds = preview || onlyMuteChanges(draft);
+  const linkedMutes = scope === 'all' || (preview && draft.editIntent?.scope === 'all')
+    ? linkedMuteOverrides(draft) : undefined;
+  const visit = (nodes: StructureNode[]): ContentItem[] => nodes.map(node => {
+    const mute = linkedMutes?.get(node.id);
+    const n = mute === undefined ? node : {...node, muted: mute || undefined};
     if (!n.definition) return {id:n.id,restTicks:n.restTicks!};
     const original = draft.basis.definitions.find(d=>d.id===n.definition!.id);
     const def = copy(n.definition);
@@ -529,10 +563,10 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
     if (localTarget && draft.editIntent?.variationName?.trim()) def.name=draft.editIntent.variationName.trim();
     if (original) shared=true;
     if (scope==='all' && original && !n.duplicate) {
-      const signature=contentFingerprint(def.kind==='pattern'?def:{...def,children:def.children.map(i=>'definitionId' in i?{definitionId:i.definitionId,mode:i.mode,transpose:i.transpose,repeatIndex:i.repeatIndex}:{restTicks:i.restTicks})});
+      const signature=contentFingerprint(def.kind==='pattern'?def:{...def,children:def.children.map(i=>'definitionId' in i?{definitionId:i.definitionId,muted:i.muted,mode:i.mode,transpose:i.transpose,repeatIndex:i.repeatIndex}:{restTicks:i.restTicks})});
       if (changes.has(def.id) && changes.get(def.id)!==signature) fail('Different occurrences require incompatible structures. Save only this occurrence.');
       changes.set(def.id,signature); def.revision=original.revision+1;
-      if (def.kind!=='pattern') def.children=def.children.map(i=>({...i,id:newClipId()}));
+      if (!keepIds && def.kind!=='pattern') def.children=def.children.map(i=>({...i,id:newClipId()}));
       lane.definitions[lane.definitions.findIndex(d=>d.id===def.id)]=def;
     } else {
       const signature=linkedCopies ? contentFingerprint(def) : "",linkedId=linkedCopies?.get(signature);
@@ -561,7 +595,7 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
     }
     return contentReference(n, def.id);
   });
-  const children=visit(draft.roots).map(i=>preview?i:{...i,id:newClipId()});
+  const children=visit(draft.roots).map(i=>keepIds?i:{...i,id:newClipId()});
   const placements: NonNullable<Clip['transposePlacements']> = [];
   const occurrences: {from:OccurrenceTarget;to:OccurrenceTarget}[]=[];
   const previewPaths: {before:string[];after:string[]}[]=[];
@@ -757,7 +791,8 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
 export function structurePreview(model:ClipArrangement,draft:StructureDraft,timings:LaneTiming={}):ClipArrangement {
   draft = currentStructureDraft(model, draft) ?? draft;
   const timed=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='repeat'||c.kind==='duplicate'||c.kind==='timed'||c.kind==='resizeRest'||('target' in c&&c.target.ticks!==undefined));
-  const {lane,children,placements}=materialize(draft,'local',true);
+  const linkedMuteOnly = draft.editIntent?.scope === 'all' && onlyMuteChanges(draft);
+  const {lane,children,placements}=materialize(draft,linkedMuteOnly ? 'all' : 'local',true);
   const original=structureClip(draft,timings);
   const before=isExpandedStructure(draft)?draft.expanded!.contentTicks:contentLength(draft.basis,original.children,timings[lane.id]),after=contentLength(lane,children,timings[lane.id]);
   const growth=original.mode==='once'&&after>before?Math.max(0,after-original.offset-original.length):0;

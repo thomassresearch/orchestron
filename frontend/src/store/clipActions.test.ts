@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from "vitest";
 import { useAppStore } from "./useAppStore";
-import { addClipLane, openClipEditor, removeClipLane, saveClipDraft } from "./clipActions";
+import { addClipLane, clipHistoryStep, openClipEditor, removeClipLane, saveClipDraft } from "./clipActions";
 import { migrateClipArrangement } from "../lib/clipArranger/migration";
 import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot } from "./appStoreModel";
 import { attachClipSchedules, clipAuditionState, clipRuntimeView, runtimeSchedule } from "../lib/clipArranger/runtime";
@@ -115,6 +115,10 @@ it("removes a source and its drafts without leaving dependent sync references", 
   expect(useAppStore.getState().sequencer.tracks[0].syncToTrackId).toBeNull();
   expect(useAppStore.getState().clipEditingKey).toBeNull();
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes.some(l => l.id === added)).toBe(false);
+  clipHistoryStep(false);
+  expect(useAppStore.getState().sequencer.tracks[0].syncToTrackId).toBe(added);
+  clipHistoryStep(true);
+  expect(useAppStore.getState().sequencer.tracks[0].syncToTrackId).toBeNull();
 });
 
 it.each((["sequencer", "score", "controller", "arpeggiator"] as SourceKind[]).flatMap(kind =>
@@ -411,3 +415,33 @@ it("refuses occupied ARP inputs and reports exhausted channel capacity", () => {
   expect(state().sequencer.arpeggiators).toHaveLength(1);
   expect(state().error).toBeTruthy();
 });
+
+it.each(["sequencer", "score", "drummer", "controller"] as const)(
+  "keeps earlier edits and restores a standalone %s track after reload", async kind => {
+    const { commitClipArrangement, clipHistoryStep } = await import("./clipActions");
+    const state = useAppStore.getState;
+    const actions = state();
+    const create = { sequencer: actions.addSequencerTrack, score: () => addScoreTrack("Score"),
+      drummer: actions.addDrummerSequencerTrack, controller: actions.addControllerSequencer };
+    const { laneId } = addClipLane(kind, create[kind])!;
+    const initial = state().sequencer.clipArrangement!;
+    commitClipArrangement({ ...initial, revision: initial.revision + 1, end: initial.end + 20160 }, "Extend song");
+    const before = state().sequencer;
+    const key = sourceKeys[kind];
+    removeClipLane(laneId);
+    const removed = state().sequencer;
+    expect(removed.clipHistory?.entries.map(e => e.label)).toEqual(["Extend song", "Remove track"]);
+    expect(removed[key].some(t => t.id === laneId)).toBe(false);
+    const snapshot = JSON.parse(JSON.stringify(buildSequencerConfigSnapshot(removed, [])));
+    useAppStore.setState({ sequencer: parseSequencerConfigSnapshot(snapshot, [], null).sequencer });
+    clipHistoryStep(false);
+    expect(state().sequencer.clipArrangement).toEqual(before.clipArrangement);
+    expect(state().sequencer[key].map(t => t.id)).toEqual(before[key].map(t => t.id));
+    clipHistoryStep(false);
+    expect(state().sequencer.clipArrangement).toEqual(initial);
+    clipHistoryStep(true);
+    clipHistoryStep(true);
+    expect(state().sequencer.clipArrangement).toEqual(removed.clipArrangement);
+    expect(state().sequencer[key].some(t => t.id === laneId)).toBe(false);
+  }
+);

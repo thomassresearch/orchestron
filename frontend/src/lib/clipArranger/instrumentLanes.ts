@@ -76,7 +76,9 @@ export function instrumentRows(lanes: ClipLane[], state: SequencerState, binding
     else if (owner) group(owner).lanes.push(lane);
     else rows.push({ lanes: [lane], automation: [] });
   }
-  for (const id of instruments.keys()) group(id);
+  // Only suppress empty headers. Notes and automation always expose their owner.
+  const hidden = new Set(state.clipArrangement?.hiddenInstrumentIds);
+  for (const id of instruments.keys()) if (!hidden.has(id)) group(id);
   return rows;
 }
 
@@ -147,13 +149,14 @@ export function applyLaneDevice(state: SequencerState, change: LaneDeviceChange,
     const { device, index } = change;
     const controllers = [...state.controllerSequencers];
     const current = controllers.findIndex(t => t.id === device.id);
-    if (!device.id || !device.automationTarget || !Number.isInteger(index) || index < 0 || index >= 72 ||
-        change.action !== "delete" || change.syncIds.length) throw Error("Invalid automation history.");
+    if (!device.id || !device.timing || !Array.isArray(device.pads) || !Number.isInteger(index) || index < 0 || index >= 72 ||
+        change.action !== "delete" || change.syncIds.length) throw Error("Invalid controller history.");
     if (forward) {
-      if (current < 0) throw Error("Missing automation device.");
+      if (current < 0) throw Error("Missing controller device.");
       controllers.splice(current, 1);
     } else {
-      if (current >= 0 || index > controllers.length || controllers.length >= 72) throw Error("Automation history conflict.");
+      if (current >= 0 || index > controllers.length || controllers.length >= 72 ||
+          (!device.automationTarget && controllers.filter(t => !t.automationTarget).length >= 16)) throw Error("Controller history conflict.");
       controllers.splice(index, 0, structuredClone(device));
     }
     return { ...state, controllerSequencers: controllers };

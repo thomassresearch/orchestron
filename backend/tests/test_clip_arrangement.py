@@ -499,3 +499,13 @@ def test_finite_placements_seek_and_stop_inside_extended_window():
     assert prepared.locate(end).pad is None
     assert prepared.locate(end).source_start == end
     assert prepared.locate(end).boundary == value["end"]
+
+
+def test_muted_content_rest_preserves_next_attack_and_loop_phase():
+    prepared = PreparedClipSchedule(schedule(clips=[{
+        "id": "phrase", "start": 0, "length": 16 * Q, "offset": 0, "mode": "loop",
+        "content": [{"pad": None, "length": 4 * Q}, {"pad": 0, "length": 4 * Q}],
+    }]))
+    for start in (0, 8 * Q):
+        assert prepared.locate(start).pad is None
+        assert prepared.locate(start + 4 * Q).pad == 0

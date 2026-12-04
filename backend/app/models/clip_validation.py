@@ -5,8 +5,8 @@ from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 # Indexed by authored clip version, starting at v1.
-PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35)
-RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17)
+PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35, 36)
+RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18)
 
 
 def clip_group_history_version(document):
@@ -18,7 +18,7 @@ def clip_group_history_version(document):
             continue
         if history.get("version") == 1:
             for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11):
+                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11, 12):
                     version = max(version, snapshot["version"])
         if not isinstance(entry.get("changes"), list):
             continue
@@ -28,7 +28,7 @@ def clip_group_history_version(document):
             path = change.get("path")
             if path == ["version"]:
                 for value in (change.get("before"), change.get("after")):
-                    if value in (9, 10, 11):
+                    if value in (9, 10, 11, 12):
                         version = max(version, value)
             if isinstance(path, list) and path[:1] == ["clipGroups"]:
                 version = max(version, 8)
@@ -187,6 +187,8 @@ def validate_authored_clips(document, *, recovery=False):
             for item in items:
                 if not isinstance(item, dict):
                     raise ValueError("Invalid clip child.")
+                if "muted" in item and (clip_version < 12 or "restTicks" in item or item["muted"] is not True):
+                    raise ValueError("Invalid occurrence mute.")
                 if "mode" in item and (model["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
                     raise ValueError("Invalid occurrence playback mode.")
                 if check_ids:

@@ -170,7 +170,7 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
 
 export function requiresStoppedEngine(entry?: ClipHistoryEntry) {
   if (!entry) return false;
-  if (entry.deviceChange || entry.instrumentDeletion) return true;
+  if (entry.deviceChange || entry.instrumentDeletion || entry.changes.some(c => c.path[0] === "hiddenInstrumentIds")) return true;
   const lanes = entry.changes.filter(change => change.path[0] === "lanes");
   return lanes.length > 0 && lanes.some(change => change.path.length === 3 && ["instrumentId", "arpeggiatorId", "targetInstrumentId"].includes(String(change.path[2])));
 }
