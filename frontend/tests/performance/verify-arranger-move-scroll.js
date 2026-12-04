@@ -33,13 +33,20 @@ async page => {
   const slow = await scrollAt(right - 36);
   const fast = await scrollAt(right);
   if (!(slow > 0 && slow < fast / 2 && fast <= 425)) throw Error("Unexpected forward speeds " + [slow, fast]);
-  await page.waitForFunction(() => document.querySelector("[data-arranger-viewport]").scrollLeft > 1600);
+  const medium = await scrollAt(right + 60);
+  const maximum = await scrollAt(right + 180);
+  if (!(medium > 2 * fast && medium < 5 * fast && maximum > 8 * fast && maximum < 12 * fast))
+    throw Error("Unexpected outside speeds " + [fast, medium, maximum]);
+  await page.waitForFunction(() => document.querySelector("[data-arranger-viewport]").scrollLeft > 3400);
   await page.getByRole("region", {name: "Multitrack arranger"}).screenshot({path: "screenshots/arranger-move-scroll.png"});
   const before = await position();
   const reverseSlow = await scrollAt(left + 36);
   const reverseFast = await scrollAt(left - 5);
   if (!(reverseSlow < 0 && reverseSlow > reverseFast / 2 && reverseFast >= -425 && await position() < before))
     throw Error("Unexpected reverse speeds " + [reverseSlow, reverseFast]);
+  const reverseMaximum = await scrollAt(left - 120);
+  if (!(reverseMaximum < 8 * reverseFast && reverseMaximum > 12 * reverseFast))
+    throw Error("Unexpected reverse maximum " + reverseMaximum);
   if (await scrollAt(left + 150) !== 0) throw Error("Scrolling continued away from the edge");
   const preview = await position();
   await page.mouse.up();

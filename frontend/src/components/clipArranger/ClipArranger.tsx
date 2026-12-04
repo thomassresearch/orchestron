@@ -68,6 +68,7 @@ import "./ClipArranger.css";
 // Two 8px trim handles still need to leave a usable grab target between them.
 const MIN_CLIP_CONTROL_WIDTH = 48;
 const MAX_ZOOM = 100;
+const MOVE_SCROLL_MAX_DISTANCE = 120; // pixels beyond the timeline edge at 10x speed
 const EDGE_SCROLL_ZONE = 48; // pixels inside either edge of the visible timeline
 
 type ClipDrag = {
@@ -767,8 +768,12 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       const leftDistance = pointerX.current - (left + laneHeaderWidth);
       const zone = Math.min(EDGE_SCROLL_ZONE, (node.clientWidth - laneHeaderWidth) / 2);
       const edgeSpeed = (distance: number) => zone > 0 ? Math.min(1, Math.max(0, 1 - distance / zone)) : 0;
+      // A quadratic ramp keeps small overshoots close to one measure per second.
+      const moveSpeed = (distance: number) => distance < 0 && zone > 0
+        ? 1 + 9 * Math.min(1, -distance / MOVE_SCROLL_MAX_DISTANCE) ** 2
+        : edgeSpeed(distance);
       const speed = active.mode === "move"
-        ? (moveStarted.current ? edgeSpeed(rightDistance) - edgeSpeed(leftDistance) : 0)
+        ? (moveStarted.current ? moveSpeed(rightDistance) - moveSpeed(leftDistance) : 0)
         : (pointerX.current > active.x ? edgeSpeed(rightDistance) : 0);
       if (speed) {
         // Carry fractional pixels across frames, including at overview zoom.
@@ -1124,7 +1129,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 {instrument && <div className="truncate text-[11px] leading-tight text-slate-300" title={instrument}>{instrument}</div>}
               </div>}
               <div className="text-[10px] text-slate-400">{c[lane.source === "sequencer" ? "melodic" : lane.source]} {track && "automationSuspended" in track && track.automationSuspended && <span title={automationCopy(language).suspended} aria-label={automationCopy(language).suspended} className="text-amber-300">⚠</span>}</div>
-              <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">{laneControls?.(lane.id)}{!row.ownerId && shell?.laneControllers(lane.id)}<button disabled={automation?.automationSuspended} className={`ml-auto rounded border px-2 text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${clipButtonTone.add}`} aria-label={`${c.add}: ${track?.name}`} onClick={() => { createEmpty(lane,Math.max(0,...lane.clips.map(cl=>cl.start+cl.length))); }}>+</button></div>
+              <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">{laneControls?.(lane.id)}{!row.ownerId && !arp && shell?.laneControllers(lane.id)}<button disabled={automation?.automationSuspended} className={`ml-auto rounded border px-2 text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${clipButtonTone.add}`} aria-label={`${c.add}: ${track?.name}`} onClick={() => { createEmpty(lane,Math.max(0,...lane.clips.map(cl=>cl.start+cl.length))); }}>+</button></div>
             </div>
             <div data-clip-timeline tabIndex={-1} className="relative flex-1 select-none" onDoubleClick={e => {
               if (e.target === e.currentTarget) { createEmpty(lane,snappedStart(e.clientX - e.currentTarget.getBoundingClientRect().left)); }

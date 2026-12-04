@@ -116,16 +116,27 @@ async page => {
   await expectCards("routed", insert);
 
   await button("Arrange").click();
-  await page.evaluate(() => {
+  const arpId = await page.evaluate(async () => {
     const store = window.__workspaceTest.store;
-    store.getState().addArpeggiator();
+    const { addClipLane, assignNoteDestination } = await import("/src/store/clipActions.ts");
+    if (store.getState().sequencer.clipArrangement) addClipLane("arpeggiator", store.getState().addArpeggiator);
+    else store.getState().addArpeggiator();
     const s = store.getState(), arp = s.sequencer.arpeggiators.at(-1);
     s.updateArpeggiator(arp.id, { targetChannel: 1 });
-    s.setSequencerTrackMidiChannel("manual", arp.inputChannel);
+    if (s.sequencer.clipArrangement) assignNoteDestination("manual", arp.inputChannel);
+    else s.setSequencerTrackMidiChannel("manual", arp.inputChannel);
+    return arp.id;
   });
-  await (await controllers("manual")).click();
+  const arpControls = await controllers(clipBased ? arpId : "manual");
+  if (clipBased) {
+    const header = page.locator(`[data-arp-header="${arpId}"]`);
+    await header.locator("[data-lane-controllers]").waitFor();
+    check(!await page.locator(`[data-clip-lane="manual"] [data-lane-controllers], [data-clip-lane="${arpId}"] [data-lane-controllers]`).count(), "Repeated ARP controls");
+    await header.getByRole("button", { name: /ARP ·/ }).click();
+  }
+  await arpControls.click();
   await expectCards("routed", insert);
-  await (await controllers("manual")).click();
+  await arpControls.click();
   const controller = await page.evaluate(async () => {
     const store = window.__workspaceTest.store, s = store.getState();
     if (s.sequencer.clipArrangement) {

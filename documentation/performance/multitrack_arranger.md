@@ -101,7 +101,7 @@ To extend a clip beyond **Song end**, drag its right trim handle toward the righ
 
 ![Extending a clip while the timeline scrolls](../../screenshots/arranger-extend-song.png)
 
-To move a whole clip across several measures, drag its header and hold the pointer near either edge of the visible timeline. Use the edge beside the track names to scroll toward the start, or the right edge to scroll toward and beyond Song end. Moving closer to either edge increases the speed up to one master measure per second. Release to place the clip at the previewed position.
+To move a whole clip across several measures, drag its header and hold the pointer near either edge of the visible timeline. Use the edge beside the track names to scroll toward the start, or the right edge to scroll toward and beyond Song end. At either edge the timeline scrolls by one master measure per second. Drag farther past the edge to speed up to ten measures per second. Bring the pointer back toward the edge for precise placement. Release to place the clip at the previewed position.
 
 ![Moving the Warm Lead clip beyond its original position](../../screenshots/arranger-move-scroll.png)
 

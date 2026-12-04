@@ -266,7 +266,7 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
       const pressed = !!controlsIds && controlsId === id && controlsKind === kind;
       return <button type="button" data-lane-controllers={kind === "lane" ? id : undefined} data-instrument-controllers={kind === "instrument" ? id : undefined} aria-pressed={pressed} aria-controls={dockId}
         className="ws-lane-controllers" disabled={!route.enabled}
-        title={route.enabled ? copy("openControls") : route.ids.length ? copy("noControls") : copy("noDestination")}
+        title={route.enabled ? `${route.name} · ${copy("openControls")}` : route.ids.length ? copy("noControls") : copy("noDestination")}
         onClick={() => { setControlsTarget(pressed ? null : kind === "instrument" ? { instrumentId: id } : { laneId: id }); setOverviewClipKey(null); change({ drawerOpen: false }); }}>
         {copy("controllers")}
       </button>;

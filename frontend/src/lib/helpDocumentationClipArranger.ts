@@ -20,7 +20,7 @@ The instrument header shows its name, shared MIDI channel and **Controllers**. A
 
 The channel menu shows the instrument name beside each occupied channel. Stop the engine to choose a free channel for all its lanes.
 
-In Arrange, set IN once for the whole ARP and choose a rack instrument under OUT. Use **Add chord lane** for a Melodic or Score part, or send notes from a keyboard or external MIDI to IN. **CH05 · ARP · Rising** feeds the ARP. Removing the ARP sends the chords directly to its instrument. If the target is missing, the lanes stay silent until reassigned.
+In Arrange, set IN once for the whole ARP and choose a rack instrument under OUT. Choose **Controllers** beside OUT to adjust the sound shared by all chord lanes. Use **Add chord lane** for a Melodic or Score part, or send notes from a keyboard or external MIDI to IN. **CH05 · ARP · Rising** feeds the ARP. Removing the ARP sends the chords directly to its instrument. If the target is missing, the lanes stay silent until reassigned.
 
 Standalone controllers retain their target channels and arpeggiators show input → output. Use **Assign instrument** to reconnect an unassigned group. Its menu can also add a playable instrument. On standalone tracks, the channel badge still lets you choose a sound by category.
 
@@ -32,7 +32,7 @@ Lane Mute/Solo is temporary, independent of Mixer Mute/Solo, and excluded from s
 
 ## Move and trim clips
 
-Drag a clip header to move its window and its edges to trim it. Hold the right trim handle near the right edge of the timeline to extend the song. When moving a whole clip, hold it near either timeline edge to scroll in that direction. Scrolling speeds up toward the edge, up to one measure per second.
+Drag a clip header to move its window and its edges to trim it. Hold the right trim handle near the right edge of the timeline to extend the song. When moving a whole clip, hold it near either timeline edge to scroll in that direction. Drag farther past either edge to accelerate from one to ten measures per second.
 
 When a clip looks narrow, drag anywhere on it to move the whole window. Zoom in to show its trim handles and the **+** and **↕** buttons. You can also press Tab to reach a hidden control.
 
@@ -119,7 +119,7 @@ Der Instrumentenkopf zeigt Namen, gemeinsamen MIDI-Kanal und **Regler**. Eine Tr
 
 Im Kanalmenü steht neben jedem belegten Kanal der Instrumentenname. Bei gestoppter Engine lässt sich ein freier Kanal für alle Spuren wählen.
 
-Im Arranger gilt IN für alle Patterns des Arpeggiators. Unter OUT das Rack-Instrument wählen. Über **Akkordspur hinzufügen** eine Melodie- oder Score-Spur anlegen oder Noten per Tastatur oder externem MIDI an IN senden. **CH05 · ARP · Rising** steuert den Arpeggiator an. Nach dem Entfernen spielen die Akkordspuren das Zielinstrument direkt. Fehlt das Ziel, bleiben sie bis zur Zuweisung stumm.
+Im Arranger gilt IN für alle Patterns des Arpeggiators. Unter OUT das Rack-Instrument wählen. Mit **Regler** neben OUT den gemeinsamen Klang aller Akkordspuren einstellen. Über **Akkordspur hinzufügen** eine Melodie- oder Score-Spur anlegen oder Noten per Tastatur oder externem MIDI an IN senden. **CH05 · ARP · Rising** steuert den Arpeggiator an. Nach dem Entfernen spielen die Akkordspuren das Zielinstrument direkt. Fehlt das Ziel, bleiben sie bis zur Zuweisung stumm.
 
 Eigenständige Controller behalten ihre Zielkanäle, Arpeggiatoren zeigen Eingang → Ausgang. Mit **Instrument zuweisen** lässt sich die ganze Gruppe erneut verbinden oder ein spielbares Instrument hinzufügen. Auf eigenständigen Spuren lässt sich über das Kanalfeld weiterhin ein Klang nach Kategorie auswählen.
 
@@ -131,7 +131,7 @@ Spur-Stumm/Solo ist temporär, unabhängig vom Mischpult und wird nicht mit der 
 
 ## Clips verschieben und kürzen
 
-Den Clip-Kopf ziehen, um sein Fenster zu verschieben; die Ränder ziehen, um es zu beschneiden. Halte den rechten Griff nahe am rechten Rand der Zeitleiste, um den Song zu verlängern. Beim Verschieben eines ganzen Clips kannst du ihn nahe am linken oder rechten Rand der Zeitleiste halten, um in diese Richtung zu scrollen. Je näher der Zeiger am Rand ist, desto schneller scrollt die Zeitleiste, bis zu einem Takt pro Sekunde.
+Den Clip-Kopf ziehen, um sein Fenster zu verschieben; die Ränder ziehen, um es zu beschneiden. Halte den rechten Griff nahe am rechten Rand der Zeitleiste, um den Song zu verlängern. Beim Verschieben eines ganzen Clips kannst du ihn nahe am linken oder rechten Rand der Zeitleiste halten, um in diese Richtung zu scrollen. Ziehe den Zeiger weiter über den jeweiligen Rand hinaus, um von einem auf bis zu zehn Takte pro Sekunde zu beschleunigen.
 
 Schmale Clips lassen sich an jeder Stelle als Ganzes verschieben. Zoome hinein, um die Griffe an den Rändern und die Schaltflächen **+** und **↕** einzublenden. Mit der Tabulatortaste erreichst du auch ausgeblendete Bedienelemente.
 
@@ -218,7 +218,7 @@ L’en-tête de l’instrument affiche son nom, le canal MIDI commun et **Contr�
 
 Le menu affiche le nom de l’instrument à côté de chaque canal occupé. Arrêtez le moteur pour choisir un canal libre pour toutes ses pistes.
 
-Dans l’arrangeur, IN est commun à tous les motifs de l’arpégiateur. Sélectionnez un instrument du rack sous OUT. Utilisez **Ajouter une piste d’accords** pour une piste mélodique ou de partition, ou envoyez des notes à IN depuis le clavier ou une source MIDI externe. **CH05 · ARP · Rising** alimente l’arpégiateur. Si vous le supprimez, les pistes jouent directement sur l’instrument cible. Sans cible, elles restent silencieuses jusqu’à leur réaffectation.
+Dans l’arrangeur, IN est commun à tous les motifs de l’arpégiateur. Sélectionnez un instrument du rack sous OUT. Cliquez sur **Contrôleurs** à côté de OUT pour régler le son commun à toutes les pistes d’accords. Utilisez **Ajouter une piste d’accords** pour une piste mélodique ou de partition, ou envoyez des notes à IN depuis le clavier ou une source MIDI externe. **CH05 · ARP · Rising** alimente l’arpégiateur. Si vous le supprimez, les pistes jouent directement sur l’instrument cible. Sans cible, elles restent silencieuses jusqu’à leur réaffectation.
 
 Les contrôleurs indépendants conservent leurs canaux cibles et les arpégiateurs affichent entrée → sortie. Utilisez **Assigner un instrument** pour reconnecter tout le groupe ou ajouter un instrument jouable. Sur une piste indépendante, le sélecteur de canal permet aussi de choisir un son par catégorie.
 
@@ -230,7 +230,7 @@ Muet/Solo de piste est temporaire, indépendant du mixeur et exclu des performan
 
 ## Déplacer et rogner les clips
 
-Glissez l’en-tête d’un clip pour déplacer sa fenêtre et ses bords pour la rogner. Maintenez la poignée droite près du bord droit de la chronologie pour prolonger le morceau. Pour déplacer un clip entier, maintenez-le près du bord gauche ou droit de la chronologie pour la faire défiler dans cette direction. Le défilement accélère à l’approche du bord, jusqu’à une mesure par seconde.
+Glissez l’en-tête d’un clip pour déplacer sa fenêtre et ses bords pour la rogner. Maintenez la poignée droite près du bord droit de la chronologie pour prolonger le morceau. Pour déplacer un clip entier, maintenez-le près du bord gauche ou droit de la chronologie pour la faire défiler dans cette direction. Éloignez le pointeur au-delà du bord pour passer d’une à dix mesures par seconde.
 
 Quand un clip est étroit, saisissez-le à un endroit quelconque pour le déplacer en entier. Zoomez pour afficher les poignées et les boutons **+** et **↕**. La touche Tab permet aussi d’atteindre une commande masquée.
 
@@ -317,7 +317,7 @@ La cabecera del instrumento muestra su nombre, el canal MIDI compartido y **Cont
 
 El menú muestra el nombre del instrumento junto a cada canal ocupado. Detén el motor para elegir un canal libre para todas sus pistas.
 
-En el arreglador, IN se aplica a todos los patrones del arpegiador. Elige un instrumento del rack en OUT. Usa **Añadir pista de acordes** para crear una pista melódica o de partitura, o envía notas a IN desde el teclado o MIDI externo. **CH05 · ARP · Rising** alimenta el arpegiador. Al eliminarlo, las pistas tocan directamente el instrumento de destino. Si falta el destino, permanecen en silencio hasta que se reasignen.
+En el arreglador, IN se aplica a todos los patrones del arpegiador. Elige un instrumento del rack en OUT. Pulsa **Controladores** junto a OUT para ajustar el sonido compartido por todas las pistas de acordes. Usa **Añadir pista de acordes** para crear una pista melódica o de partitura, o envía notas a IN desde el teclado o MIDI externo. **CH05 · ARP · Rising** alimenta el arpegiador. Al eliminarlo, las pistas tocan directamente el instrumento de destino. Si falta el destino, permanecen en silencio hasta que se reasignen.
 
 Los controladores independientes conservan sus canales de destino y los arpegiadores muestran entrada → salida. Usa **Asignar instrumento** para volver a conectar todo el grupo o añadir un instrumento. En las pistas independientes puedes elegir un sonido por categoría desde el selector de canal.
 
@@ -329,7 +329,7 @@ Silencio/Solo de pista es temporal, independiente del mezclador y no se guarda c
 
 ## Mover y recortar clips
 
-Arrastra la cabecera de un clip para mover su ventana y sus bordes para recortarla. Mantén el tirador derecho cerca del borde derecho de la línea de tiempo para prolongar la canción. Al mover un clip entero, mantenlo cerca del borde izquierdo o derecho de la línea de tiempo para desplazarte en esa dirección. La vista avanza más rápido al acercarte al borde, hasta un compás por segundo.
+Arrastra la cabecera de un clip para mover su ventana y sus bordes para recortarla. Mantén el tirador derecho cerca del borde derecho de la línea de tiempo para prolongar la canción. Al mover un clip entero, mantenlo cerca del borde izquierdo o derecho de la línea de tiempo para desplazarte en esa dirección. Aleja el puntero más allá del borde para acelerar de uno a diez compases por segundo.
 
 Cuando un clip se ve estrecho, arrástralo desde cualquier punto para moverlo entero. Acerca el zoom para mostrar los tiradores y los botones **+** y **↕**. También puedes pulsar Tab para acceder a un control oculto.
 

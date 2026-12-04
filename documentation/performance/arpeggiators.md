@@ -11,7 +11,9 @@ An arpeggiator turns a chord into a pattern of notes. In **Perform → Arrange**
 3. Choose **Add chord lane → Melodic** to program chord steps or **Score** to draw overlapping notes. Double-click the new clip and enter a chord. You can add more than one lane.
 4. Place the chord and ARP clips at the same song position. Start playback. The dots beside **IN** and **OUT** show held input and sounding output notes.
 
-![An arpeggiator with separate input and output selectors and two chord lanes](../../screenshots/arranger-arp-routing.png)
+Click **Controllers** beside **OUT** to adjust the target instrument and its dedicated inserts. All chord lanes share those settings. The button stays visible when you collapse the ARP.
+
+![Controllers beside OUT in the arpeggiator header above two chord lanes](../../screenshots/arranger-arp-routing.png)
 
 To reuse a Melodic or Score lane, choose **CH05 · ARP · Arpeggiator 1** in its destination menu. It moves under the ARP with its clips intact. Selecting **CH06 · Ambient Rounded Sub** plays the instrument directly. You can also play the ARP from the keyboard or external MIDI on CH05.
 
