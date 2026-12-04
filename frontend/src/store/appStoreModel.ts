@@ -21,7 +21,7 @@ import { readRoutingLayout } from "../lib/routingLayout";
 import type { AudioGraph, MixerState, RoutingLayout } from "../types";
 import { readDx7Banks } from "../lib/dx7Banks";
 import { hasSampleMaps, parseSampleAssets, readSampleBinding, sampleManifest, wireSampleMap, sampleMapSignature } from "../lib/samplePlayer";
-import { emptyAudioGraph, emptyMixer, cleanBindings, migrateAudio } from "../lib/audioRouting";
+import { validateAudioState, emptyAudioGraph, emptyMixer, cleanBindings, migrateAudio } from "../lib/audioRouting";
 import { api } from "../api/client";
 import {
   CLIP_STEP_QUANTUM, normalizeArrangerLoopSelection,
@@ -2218,6 +2218,7 @@ export function normalizeSequencerState(raw: unknown): SequencerState {
       Object.assign(result, { [sourceKeys[lane.source]]: result[sourceKeys[lane.source]].map(track => track.id === lane.id ? { ...track, padLoopEnabled: true } : track) });
     }
     result.clipHistory = readClipHistory(sequencer.clipHistory, result.clipArrangement!, arrangementTimings(result), result, change => {
+      if (change.source === "controller") return normalizeControllerSequencerState(change.device, change.index + 1, timing);
       if (change.source === "arpeggiator") return normalizeArpeggiatorState(change.device, change.index + 1);
       const normalizer = { score: normalizeScoreTrack, sequencer: normalizeSequencerTrackWithTiming, drummer: normalizeDrummerSequencerTrack }[change.source];
       const device = normalizer(change.device, change.index + 1, timing);
@@ -2229,6 +2230,20 @@ export function normalizeSequencerState(raw: unknown): SequencerState {
         device.padLoopSequence = [];
       }
       return device;
+    }, (rack, ownerId) => {
+      if (!Array.isArray(rack.bindings) || rack.bindings.length > 64 || !Array.isArray(rack.routes) || rack.routes.length > 1024 ||
+          !rack.layout || !rack.banks || !rack.bindings.some(b => b.binding.id === ownerId)) throw Error("Invalid rack history.");
+      validateAudioState({ masterId: null, routes: rack.routes.map(r => r.route), insertOwners: rack.insertOwners }, rack.mixer);
+      for (const item of rack.bindings) {
+        const { binding, index } = item;
+        if (!Number.isInteger(index) || index < 0 || index >= 64 || typeof binding.id !== "string" || !binding.id ||
+            !Number.isInteger(binding.midiChannel) || binding.midiChannel < 0 || binding.midiChannel > 16) throw Error("Invalid rack history.");
+        const [normalized] = normalizePersistedSequencerInstruments([binding], [], null, binding.sampleAssets);
+        if (!normalized) throw Error("Invalid rack history.");
+        if (binding.performanceControllerValues === undefined) delete normalized.performanceControllerValues;
+        item.binding = { ...normalized, ...(binding.performanceControllerNotice === true && { performanceControllerNotice: true }) };
+      }
+      for (const banks of Object.values(rack.banks)) readDx7Banks(banks);
     });
   }
   else if (result.controllerSequencers.some(t => t.automationTarget)) throw new Error("Instrument automation requires a clip arrangement.");

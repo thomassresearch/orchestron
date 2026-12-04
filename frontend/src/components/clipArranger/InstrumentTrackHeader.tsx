@@ -1,7 +1,9 @@
 import { useContext, useState } from "react";
 import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
 import { noteSources, type NoteSource } from "../../lib/clipArranger/instrumentLanes";
-import { assignInstrumentGroup } from "../../store/clipActions";
+import { confirmDelete } from "../../lib/confirmDelete";
+import { ArrangerContextMenu, type ArrangerMenuTarget } from "../sequencer/ArrangerContextMenu";
+import { assignInstrumentGroup, deleteInstrumentGroup } from "../../store/clipActions";
 import { useAppStore } from "../../store/useAppStore";
 import type { GuiLanguage, SequencerInstrumentBinding } from "../../types";
 import { addArrangeInstrument } from "../sequencer/ArrangeTrackRouting";
@@ -18,13 +20,21 @@ export const instrumentLaneCopy = {
   spanish: { add: "Añadir pista", unassigned: "Instrumento sin asignar", assign: "Asignar instrumento", automation: "Automatización", generate: "Generar para el clip seleccionado", curve: "Añadir curva de cuatro pulsos" },
 };
 
+const deletion = {
+  english: { label: "Delete instrument lane", message: "Delete all tracks, clips and automation in this row? This also removes any assigned rack instance. You can undo this deletion." },
+  german: { label: "Instrumentenspur löschen", message: "Alle Spuren, Clips und Automationen dieser Zeile löschen? Dabei wird auch eine zugewiesene Rack-Instanz entfernt. Du kannst das Löschen rückgängig machen." },
+  french: { label: "Supprimer la piste d’instrument", message: "Supprimer toutes les pistes, tous les clips et toutes les automatisations de cette ligne ? Toute instance associée sera retirée du rack. Vous pouvez annuler cette suppression." },
+  spanish: { label: "Eliminar pista de instrumento", message: "¿Eliminar todas las pistas, clips y automatizaciones de esta fila? También se eliminará la instancia del rack si está asignada. Puedes deshacer esta acción." },
+};
+
 interface Props {
+  laneIds: string[];
   ownerId: string; owner?: SequencerInstrumentBinding; name: string; language: GuiLanguage;
   hasAutomation: boolean; open: boolean; toggle: () => void; generate?: () => void;
   add: (kind: NoteSource) => void; error: (message: string) => void;
 }
 
-export function InstrumentTrackHeader({ ownerId, owner, name, language, hasAutomation, open, toggle, generate, add, error }: Props) {
+export function InstrumentTrackHeader({ laneIds, ownerId, owner, name, language, hasAutomation, open, toggle, generate, add, error }: Props) {
   const shell = useContext(WorkspacePanels);
   const bindings = useAppStore(s => s.sequencerInstruments), patches = useAppStore(s => s.patches);
   const arps = useAppStore(s => s.sequencer.arpeggiators);
@@ -32,7 +42,27 @@ export function InstrumentTrackHeader({ ownerId, owner, name, language, hasAutom
   const [addingInstrument, setAddingInstrument] = useState(false);
   const assign = (id: string) => void assignInstrumentGroup(ownerId, id).catch(e => error(String(e)));
   const c = instrumentLaneCopy[language], kinds = clipCopy(language), ui = SEQUENCER_UI_COPY[language];
-  return <div data-instrument-header={ownerId} role="group" aria-label={name} className="arranger-instrument-header">
+  const [menu, setMenu] = useState<ArrangerMenuTarget | null>(null);
+  const copy = deletion[language];
+  const remove = () => {
+    setMenu(null);
+    const apply = () => {
+      try { deleteInstrumentGroup(ownerId, laneIds); } catch (e) { error(e instanceof Error ? e.message : String(e)); }
+    };
+    if (laneIds.length) confirmDelete(copy.label, name, apply, name + " · " + copy.message);
+    else apply();
+  };
+  return <div tabIndex={0} aria-haspopup="menu" onContextMenu={e => {
+    e.preventDefault();
+    e.stopPropagation();
+    setMenu({ anchor: e.currentTarget, x: e.clientX, y: e.clientY });
+  }} onKeyDown={e => {
+    if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMenu({ anchor: e.currentTarget, x: rect.left, y: rect.bottom });
+  }} data-instrument-header={ownerId} role="group" aria-label={name} className="arranger-instrument-header">
     <div className="flex min-w-0 items-center gap-1">
       <strong className="min-w-0 flex-1 truncate" title={name}>{name}</strong>
       {owner && <label className="ws-channel-trigger" title={ui.midiChannel}>
@@ -70,6 +100,10 @@ export function InstrumentTrackHeader({ ownerId, owner, name, language, hasAutom
       </button>}
       {hasAutomation && open && generate && <button className={clipButtonClass("add")} onClick={generate}>{c.generate}</button>}
     </div>
+    {menu && <ArrangerContextMenu target={menu} title={name} onClose={() => setMenu(null)}>
+      <button type="button" role="menuitem" disabled={running} onClick={remove}
+        className="w-full rounded px-2 py-2 text-left text-rose-200 hover:bg-slate-800 disabled:opacity-50">{copy.label}</button>
+    </ArrangerContextMenu>}
     {addingInstrument && <RackAddDialog language={language} playableOnly onClose={() => setAddingInstrument(false)} onAdd={patchId => {
       const binding = addArrangeInstrument(patchId);
       if (binding) assign(binding.id);

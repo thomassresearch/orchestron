@@ -7,7 +7,7 @@ export const noteSources = ["sequencer", "score", "drummer"] as const;
 export type NoteSource = typeof noteSources[number];
 export type NoteDevice = SequencerTrackState | ScoreTrackState | DrummerSequencerTrackState;
 export type LaneDeviceChange = { action: "add" | "delete"; index: number; syncIds: string[] } &
-  ({ source: NoteSource; device: NoteDevice } | { source: "arpeggiator"; device: ArpeggiatorState });
+  ({ source: "controller"; device: SequencerState["controllerSequencers"][number] } | { source: NoteSource; device: NoteDevice } | { source: "arpeggiator"; device: ArpeggiatorState });
 
 export function arpTarget(lane: ClipLane | undefined, arp: ArpeggiatorState, bindings: SequencerInstrumentBinding[]) {
   const matches = bindings.filter(b => b.midiChannel > 0 && (lane?.targetInstrumentId === undefined
@@ -142,6 +142,21 @@ export function applyLaneDevice(state: SequencerState, change: LaneDeviceChange,
       arpeggiators.splice(current, 1);
     }
     return { ...state, arpeggiators };
+  }
+  if (change.source === "controller") {
+    const { device, index } = change;
+    const controllers = [...state.controllerSequencers];
+    const current = controllers.findIndex(t => t.id === device.id);
+    if (!device.id || !device.automationTarget || !Number.isInteger(index) || index < 0 || index >= 72 ||
+        change.action !== "delete" || change.syncIds.length) throw Error("Invalid automation history.");
+    if (forward) {
+      if (current < 0) throw Error("Missing automation device.");
+      controllers.splice(current, 1);
+    } else {
+      if (current >= 0 || index > controllers.length || controllers.length >= 72) throw Error("Automation history conflict.");
+      controllers.splice(index, 0, structuredClone(device));
+    }
+    return { ...state, controllerSequencers: controllers };
   }
   if (!isNoteSource(change.source) || !Array.isArray(change.syncIds) || change.syncIds.length > 16 ||
       change.syncIds.some(id => typeof id !== "string" || !id.length || id.length > 128) ||

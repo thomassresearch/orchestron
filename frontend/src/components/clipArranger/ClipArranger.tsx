@@ -1069,7 +1069,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           </div> : row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId} style={{ paddingTop: groupLabels.padding.get("instrument:" + row.ownerId) }}
             className="relative border-t border-t-slate-500 border-b border-b-slate-700 bg-[#05080c]">
             <div className="sticky left-0 z-20 border-r border-slate-700 bg-inherit px-2 py-1" style={{ width: laneHeaderWidth }}>
-              <InstrumentTrackHeader ownerId={row.ownerId} owner={owner} name={ownerName}
+              <InstrumentTrackHeader laneIds={[...row.lanes, ...row.automation].map(l => l.id)} ownerId={row.ownerId} owner={owner} name={ownerName}
                 language={language} error={setError} hasAutomation={row.hasMappings || !!row.automation.length} open={showAutomation}
                 toggle={() => setAutomationOpen(previous => ({ ...previous, [row.ownerId!]: !showAutomation }))}
                 generate={owner && row.hasMappings && selectedClip && selectedLane && row.lanes.some(l => l.id === selectedLane.id)

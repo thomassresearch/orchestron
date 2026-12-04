@@ -1,8 +1,13 @@
+import { rackRemovalUpdate } from "./appStoreSequencerTracksSlice";
+import { tracksUsingRackInstrument } from "../lib/rackTrackUsage";
+import { arrangeCopy } from "../components/clipArranger/arrangeCopy";
 import { bindArpRoutes, bindInstrumentLanes } from "../lib/clipArranger/rackLaneRouting";
-import { arpTarget, alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
+import { instrumentRows, arpTarget, alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
 import { AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
 import { chooseAutomationMerge } from "../lib/clipArranger/automationMerge";
-import { mapClipHistory, replayArrangement } from "../lib/clipArranger/history";
+import { arrangementReplayUpdate, captureRack } from "./instrumentDeletionHistory";
+import { deletedDevices, applyDeletedDevices } from "../lib/clipArranger/instrumentDeletion";
+import { mapClipHistory } from "../lib/clipArranger/history";
 import { defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreModel";
 import { defaultScoreTrack } from "../lib/scoreSequencer";
 import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
@@ -206,10 +211,11 @@ function commitDefinitionEdit(model: ClipArrangement, next: ClipArrangement, key
 export function clipHistoryStep(forward: boolean) {
   const state = useAppStore.getState(), model = state.sequencer.clipArrangement;
   if (!model) return;
-  const sequencer = replayArrangement(state.sequencer, forward, state.activeSessionState === "running", state.sequencerInstruments);
+  const update = arrangementReplayUpdate(state, forward);
+  const { sequencer } = update;
   const structural=useStructureDraft.getState().draft;
   if(structural)useStructureDraft.setState({draft:currentStructureDraft(sequencer.clipArrangement!,structural) ?? structural});
-  useAppStore.setState({ sequencer, sequencerEditRevision: state.sequencerEditRevision + 1 });
+  useAppStore.setState({ ...update, sequencerEditRevision: state.sequencerEditRevision + 1 });
 }
 
 /** Keep source creation atomic with its first clip; existing factories own musical defaults. */
@@ -329,6 +335,38 @@ export function assignNoteDestination(laneId: string, channel: number) {
       if (previous) clipHistory.entries[clipHistory.cursor - 1].previousChannel = { laneId, channel: previous.midiChannel };
     }
     useAppStore.setState({ sequencer: alignInstrumentLaneChannels({ ...base, clipArrangement: next, clipHistory }, bindings) });
+  });
+}
+
+export function deleteInstrumentGroup(ownerId: string, expectedIds: string[]) {
+  const state = useAppStore.getState(), { sequencer, sequencerInstruments } = state;
+  const model = sequencer.clipArrangement;
+  if (!model || state.activeSessionState === "running") return;
+  const row = instrumentRows(model.lanes, sequencer, sequencerInstruments).find(r => r.ownerId === ownerId);
+  if (!row) return;
+  const ids = new Set([...row.lanes, ...row.automation].map(l => l.id));
+  if (ids.size !== expectedIds.length || expectedIds.some(id => !ids.has(id))) return;
+  if (row.instrument) {
+    const users = tracksUsingRackInstrument(sequencer, sequencerInstruments, state.audioGraph.insertOwners, ownerId);
+    if (users.length) throw Error(arrangeCopy(state.guiLanguage).usedBy + ": " + users.join(", "));
+  }
+  withTrackSetup([...ids], () => {
+    const update = row.instrument ? rackRemovalUpdate(state, ownerId) : { sequencer };
+    const devices = deletedDevices(sequencer, ids);
+    const base = update.sequencer;
+    const arrangement = { ...base.clipArrangement!, revision: model.revision + 1, lanes: base.clipArrangement!.lanes.filter(l => !ids.has(l.id)) };
+    const next = { ...applyDeletedDevices(base, devices, true), clipArrangement: arrangement };
+    const timings = arrangementTimings(next);
+    reconcileClipGroups(model, arrangement, undefined, timings);
+    validateArrangement(arrangement, timings);
+    next.clipHistory = recordClipEdit(sequencer.clipHistory ?? emptyClipHistory(), model, arrangement,
+      "Delete instrument lane", arrangementTimings(sequencer));
+    next.clipHistory.entries[next.clipHistory.cursor - 1].instrumentDeletion = {
+      ownerId, devices, ...(row.instrument && { rack: captureRack(state, ownerId) })
+    };
+    const clipDrafts = Object.fromEntries(Object.entries(state.clipDrafts).filter(([, d]) => !ids.has(d.target.laneId)));
+    useAppStore.setState({ ...update, sequencer: next, sequencerEditRevision: state.sequencerEditRevision + 1,
+      clipDrafts, clipEditingKey: state.clipEditingKey && clipDrafts[state.clipEditingKey] ? state.clipEditingKey : null });
   });
 }
 

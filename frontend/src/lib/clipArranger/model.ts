@@ -36,6 +36,7 @@ export type ClipHistoryChange =
   | { kind: "replace"; path: (string | number)[]; before?: unknown; after?: unknown }
   | { kind: "splice"; path: (string | number)[]; index: number; before: unknown[]; after: unknown[] };
 export type ClipHistoryEntry = {
+  instrumentDeletion?: import("./instrumentDeletion").InstrumentDeletion;
   deviceChange?: import("./instrumentLanes").LaneDeviceChange;
   previousChannel?: { laneId: string; channel: number };
   label: string;

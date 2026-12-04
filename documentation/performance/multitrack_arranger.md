@@ -20,7 +20,15 @@ Each playable rack instrument also has an **Add lane** control. With the engine 
 
 Clips on different lanes can play at the same time through the same mixer strip. When two lanes hold the same pitch, it stays held until both release it. Drag a clip vertically between compatible lanes to keep its start beat, including between instruments. The receiving instrument plays it. Hold Alt/Option to copy.
 
-With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If the instrument is removed, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.
+With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If you use **Remove instrument** in the rack, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.
+
+To delete the entire row, stop the engine and right-click the instrument header or focus it and press **Shift+F10**. Choose **Delete instrument lane**. This removes the rack instance from the performance and leaves the library instrument available. Reassign any separate tracks listed in a warning first.
+
+An empty row disappears immediately. If the row has any tracks, even without clips, confirm to delete all its tracks, clips and automation, including hidden curves. Choose **Cancel** or press **Escape** to keep everything.
+
+With the engine stopped, choose **Undo** once to restore the entire row, including its rack settings, routing and automation. This works for empty rows too. Earlier edits remain available in the arranger history. **Redo** removes the row again. If another instrument now uses the original MIDI channel, free that channel before retrying **Undo**.
+
+![Delete instrument lane on the Studio Piano header above two tracks](../../screenshots/arranger-delete-instrument.png)
 
 Click the pencil beside a track title to rename it. Enter a name such as **Bassline** and press **Enter** to save, or **Escape** to cancel. The device uses the same name throughout the performance.
 

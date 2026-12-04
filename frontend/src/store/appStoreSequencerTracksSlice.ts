@@ -228,18 +228,7 @@ export function createSequencerTrackStoreActions(
       if (get().activeSessionState === "running") return;
       const state = get();
       if (!state.sequencerInstruments.some(binding => binding.id === bindingId)) return;
-      const next = removeRackInstrument(state.audioGraph, state.mixer, state.sequencerInstruments, state.patches, bindingId);
-      withTrackSetup([], () => set({
-        sequencer: reconcileRackLanes(state.sequencer, state.sequencerInstruments, next.bindings),
-        dx7BankEdits: Object.fromEntries(Object.entries(state.dx7BankEdits).filter(([id]) => id !== bindingId)),
-        routingLayout: readRoutingLayout(state.routingLayout, next.bindings, next.audioGraph),
-        audioGraph: next.audioGraph,
-        mixer: next.mixer,
-        sequencerInstruments: normalizeEffectRoutesForBindings(
-          next.bindings,
-          performablePatches(state.patches)
-        )
-      }));
+      withTrackSetup([], () => set(rackRemovalUpdate(state, bindingId)));
     },
 
     moveSequencerInstrument: (sourceId, targetId, position = "before") => {
@@ -2070,5 +2059,20 @@ export function createSequencerTrackStoreActions(
       });
     },
 
+  };
+}
+
+export function rackRemovalUpdate(state: AppStore, bindingId: string) {
+  const next = removeRackInstrument(state.audioGraph, state.mixer, state.sequencerInstruments, state.patches, bindingId);
+  return {
+    sequencer: reconcileRackLanes(state.sequencer, state.sequencerInstruments, next.bindings),
+    dx7BankEdits: Object.fromEntries(Object.entries(state.dx7BankEdits).filter(([id]) => id !== bindingId)),
+    routingLayout: readRoutingLayout(state.routingLayout, next.bindings, next.audioGraph),
+    audioGraph: next.audioGraph,
+    mixer: next.mixer,
+    sequencerInstruments: normalizeEffectRoutesForBindings(
+      next.bindings,
+      performablePatches(state.patches)
+    )
   };
 }

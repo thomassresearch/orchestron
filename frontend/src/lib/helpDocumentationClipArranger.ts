@@ -12,7 +12,7 @@ A clip sets where a phrase plays on the timeline. Its patterns hold the music. Y
 
 ## Tracks and instruments
 
-With the engine stopped, use **Add lane** on an instrument to layer Melodic, Score and Drummer clips. Each lane has its own editor, Mute and Solo. Drag clips to a compatible lane on either instrument. Undo restores a deleted child lane. Removing the instrument keeps its lanes silent until you reassign them.
+With the engine stopped, use **Add lane** on an instrument to layer Melodic, Score and Drummer clips. Each lane has its own editor, Mute and Solo. Drag clips to a compatible lane on either instrument. Undo restores a deleted child lane. Right-click the instrument header and choose **Delete instrument lane** to remove the rack instance, tracks, clips and automation. Only rows with tracks require confirmation. One **Undo** restores the whole row. Removing the instrument from the rack instead keeps its lanes for reassignment.
 
 The instrument header shows its name, shared MIDI channel and **Controllers**. A divider marks each instrument. Each sequencer’s clips line up with its name on the row below the header.
 
@@ -111,7 +111,7 @@ Ein Clip legt fest, wo eine Phrase auf der Zeitleiste erklingt. Seine Patterns e
 
 ## Spuren und Instrumente
 
-Bei gestoppter Audio-Engine kannst du über **Spur hinzufügen** am Instrument Melodie-, Score- und Schlagzeugspuren übereinanderlegen. Jede Spur hat einen eigenen Editor, Mute und Solo. Ziehe Clips auf eine passende Spur desselben oder eines anderen Instruments. Rückgängig stellt gelöschte Unterspuren wieder her. Nach Entfernen des Instruments bleiben sie bis zur Neuzuweisung stumm.
+Bei gestoppter Audio-Engine kannst du über **Spur hinzufügen** am Instrument Melodie-, Score- und Schlagzeugspuren übereinanderlegen. Jede Spur hat einen eigenen Editor, Mute und Solo. Ziehe Clips auf eine passende Spur desselben oder eines anderen Instruments. Rückgängig stellt gelöschte Unterspuren wieder her. Rechtsklick auf den Instrumentenkopf und **Instrumentenspur löschen** entfernt die Rack-Instanz samt Spuren, Clips und Automation. Nur bei vorhandenen Spuren ist eine Bestätigung nötig. **Rückgängig** stellt die ganze Zeile wieder her. Beim Entfernen über das Rack bleiben die Spuren erhalten.
 
 Der Instrumentenkopf zeigt Namen, gemeinsamen MIDI-Kanal und **Regler**. Eine Trennlinie markiert jedes Instrument. Darunter stehen die Clips jedes Sequenzers in der Zeile seines Namens.
 
@@ -210,7 +210,7 @@ Un clip détermine où une phrase est jouée sur la ligne de temps. Ses motifs c
 
 ## Pistes et instruments
 
-Moteur arrêté, choisissez **Ajouter une piste** sur un instrument pour superposer des clips mélodiques, de partition ou de batterie. Chaque piste possède son éditeur et ses commandes Muet et Solo. Glissez un clip vers une piste compatible de cet instrument ou d’un autre. Annuler restaure une piste supprimée. Si vous retirez l’instrument, ses pistes restent silencieuses jusqu’à leur réaffectation.
+Moteur arrêté, choisissez **Ajouter une piste** sur un instrument pour superposer des clips mélodiques, de partition ou de batterie. Chaque piste possède son éditeur et ses commandes Muet et Solo. Glissez un clip vers une piste compatible de cet instrument ou d’un autre. Annuler restaure une piste supprimée. Faites un clic droit sur l’en-tête et choisissez **Supprimer la piste d’instrument** pour retirer l’instance du rack avec ses pistes, clips et automatisations. Seules les lignes avec des pistes demandent confirmation. **Annuler** restaure toute la ligne. Le retrait depuis le rack conserve les pistes.
 
 L’en-tête de l’instrument affiche son nom, le canal MIDI commun et **Contrôleurs**. Une ligne sépare les instruments. Sous l’en-tête, les clips de chaque séquenceur figurent sur la même ligne que son nom.
 
@@ -309,7 +309,7 @@ Un clip determina dónde suena una frase en la línea de tiempo. Sus patrones co
 
 ## Pistas e instrumentos
 
-Con el motor detenido, usa **Añadir pista** en el instrumento para superponer clips melódicos, de partitura y de batería. Cada pista tiene su propio editor y controles de silencio y solo. Arrastra clips a una pista compatible del mismo instrumento o de otro. Deshacer recupera una pista eliminada. Al retirar el instrumento, sus pistas quedan en silencio hasta que las reasignes.
+Con el motor detenido, usa **Añadir pista** en el instrumento para superponer clips melódicos, de partitura y de batería. Cada pista tiene su propio editor y controles de silencio y solo. Arrastra clips a una pista compatible del mismo instrumento o de otro. Deshacer recupera una pista eliminada. Haz clic derecho en la cabecera y elige **Eliminar pista de instrumento** para eliminar la instancia del rack con sus pistas, clips y automatizaciones. Solo se pide confirmación si hay pistas. **Deshacer** recupera toda la fila. Al retirar el instrumento desde el rack se conservan las pistas.
 
 La cabecera del instrumento muestra su nombre, el canal MIDI compartido y **Controladores**. Una línea separa los instrumentos. Bajo la cabecera, los clips de cada secuenciador aparecen en la misma fila que su nombre.
 

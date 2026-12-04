@@ -1,5 +1,5 @@
 import { changedGroupMembers, reconcileClipGroups } from "../lib/clipArranger/clipGroups";
-import { replayArrangement } from "../lib/clipArranger/history";
+import { arrangementReplayUpdate } from "./instrumentDeletionHistory";
 import { contentFingerprint, equalContent } from "../lib/clipArranger/comparison";
 import { hasStructureEdits, currentStructureDraft } from "../lib/clipArranger/structure";
 import { useAppStore } from "./useAppStore";
@@ -260,10 +260,11 @@ export function arrangementHistoryStep(redo: boolean) {
   endArrangementGesture();
   const state = useAppStore.getState(), session = useArrangementEdits.getState().session;
   if (!session) {
-    const sequencer = replayArrangement(state.sequencer, redo, state.activeSessionState === "running", state.sequencerInstruments);
+    const update = arrangementReplayUpdate(state, redo);
+    const { sequencer } = update;
     if (sequencer !== state.sequencer) atomic(() => {
       useStructureDraft.setState({ draft: null });
-      useAppStore.setState({ sequencer, ...cleanEditors(frame(state), sequencer.clipArrangement!, new Map()),
+      useAppStore.setState({ ...update, ...cleanEditors(frame(state), sequencer.clipArrangement!, new Map()),
         sequencerEditRevision: state.sequencerEditRevision + 1 });
     });
     return;
