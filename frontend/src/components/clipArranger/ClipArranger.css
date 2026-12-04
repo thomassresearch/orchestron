@@ -112,3 +112,13 @@
   backdrop-filter: grayscale(90%);
   background: repeating-linear-gradient(135deg, rgb(203 213 225 / .26) 0 3px, rgb(71 85 105 / .16) 3px 9px);
 }
+
+[data-folded-instrument] > .sticky { padding-block: 0; }
+[data-folded-instrument] .arranger-instrument-header button { min-height: 26px; }
+[data-instrument-overview] { position: relative; flex: 1; overflow: hidden; }
+[data-instrument-overview]:hover { background: rgb(103 232 249 / .06); }
+[data-instrument-overview] i { position: absolute; top: calc(50% - 3px); height: 6px; background: #67e8f9; }
+[data-instrument-overview] .instrument-automation-line i { top: calc(50% + 5px); height: 2px; background: #c4b5fd; }
+@media (pointer: coarse) {
+  [data-folded-instrument] .arranger-instrument-header button { min-height: 42px; }
+}

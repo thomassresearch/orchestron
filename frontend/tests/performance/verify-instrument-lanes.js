@@ -64,7 +64,7 @@ async (page, capture = true) => {
   }
   check(await page.locator("[data-instrument-channel]").count() === 2, "Expected exactly one channel per instrument");
   check(await page.locator("[data-instrument-controllers]").count() === 2, "Expected exactly one Controllers button per instrument");
-  check(!await destination.locator("select,[data-lane-controllers]").count(), "Shared controls repeated on a child lane");
+  check(!await destination.locator("[data-instrument-channel],[data-lane-controllers]").count(), "Shared controls repeated on a child lane");
   check(await channel.locator('option[value="2"]').isDisabled(), "Occupied rack channel was available");
   check(await channel.getByRole("option", { name: "CH01 · Studio Piano", exact: true }).count() === 1, "Current instrument name missing");
   check(await channel.getByRole("option", { name: "CH02 · Strings", exact: true }).isDisabled(), "Expected the occupied channel to name its instrument");
@@ -101,6 +101,27 @@ async (page, capture = true) => {
   check(await snapshot() === generated, "Generating twice changed existing curves");
   await page.evaluate(() => getSelection()?.removeAllRanges());
   if (capture) await timeline.screenshot({path:"screenshots/arranger-parallel-instrument-lanes.png"});
+  const pianoToggle = header.locator("[data-instrument-toggle]");
+  const stringsToggle = page.locator('[data-instrument-header="strings"] [data-instrument-toggle]');
+  const summary = page.locator('[data-instrument-row="piano"] [data-instrument-overview]');
+  await page.getByRole("button", {name:"Collapse all", exact:true}).click();
+  check(await page.locator("[data-folded-instrument]").count() === 2, "Collapse all missed an instrument");
+  check(await summary.locator(".instrument-music-line i").count() === 1, "Overlapping music should form one span");
+  check(await summary.locator(".instrument-automation-line i").count() === 1, "Expected merged automation");
+  check((await summary.boundingBox()).height <= 28, "Folded row is too tall");
+  await stringsToggle.click({modifiers:["Alt"]});
+  check(await summary.isVisible() && await stringsToggle.getAttribute("aria-expanded") === "true", "Alt-click did not isolate Strings");
+  if (capture) {
+    const box = await page.locator("[data-clip-performance]").boundingBox();
+    const bottom = await page.locator('[data-clip-lane="strings-score"]').boundingBox();
+    await page.screenshot({path:"screenshots/arranger-folded-instruments.png", clip:{...box, height:bottom.y + bottom.height - box.y + 2}});
+  }
+  await summary.click();
+  check(await generate.isVisible(), "Expanding the overview lost automation or selection");
+  await pianoToggle.click({modifiers:["Alt"]});
+  check(await stringsToggle.getAttribute("aria-expanded") === "false", "Alt-click on an open instrument did not fold its siblings");
+  await page.getByRole("button", {name:"Expand all", exact:true}).click();
+  check(await snapshot() === generated, "Folding instruments modified the song");
   await header.locator("[data-instrument-controllers]").click();
   await page.locator('.ws-dock [data-mix-detail-instance="piano"]').waitFor();
   if (capture) await page.locator(".ws-shell").screenshot({path:"screenshots/perform-arrange-instrument-controls.png"});
@@ -126,14 +147,21 @@ async (page, capture = true) => {
   await timeline.evaluate(el => { el.scrollLeft = 0; });
   await clip.locator("[data-clip-header]").hover();
   const initialLeft = await clip.evaluate(el => el.style.left);
-  async function move(target) {
-    await target.scrollIntoViewIfNeeded();
+  async function move(target, foldedHeader) {
+    if (foldedHeader) await foldedHeader.click();
+    else await target.scrollIntoViewIfNeeded();
     await clip.locator("[data-clip-header]").hover();
     const frame = await clip.locator("[data-clip-header]").boundingBox();
-    const box = await target.locator("[data-clip-timeline]").boundingBox();
+
     const x = frame.x + frame.width/2;
     await page.mouse.move(x, frame.y + frame.height/2);
     await page.mouse.down();
+    if (foldedHeader) {
+      const folded = await foldedHeader.boundingBox();
+      await page.mouse.move(x, folded.y + folded.height / 2, {steps:8});
+      await target.waitFor({timeout:2500});
+    }
+    const box = await target.locator("[data-clip-timeline]").boundingBox();
     await page.mouse.move(x, box.y + 18, {steps:8});
     await target.locator(".arranger-clip-drop").waitFor();
     await page.mouse.up();
@@ -141,7 +169,7 @@ async (page, capture = true) => {
     if (await clip.evaluate(el => el.style.left) !== initialLeft) throw Error("Vertical move changed song time");
   }
   await move(destination);
-  await move(page.locator('[data-clip-lane="strings-score"]'));
+  await move(page.locator('[data-clip-lane="strings-score"]'), stringsToggle);
   const controls = page.getByRole("group", {name:"Arrangement changes"});
   await controls.getByRole("button", {name:"Undo",exact:true}).click();
   await destination.locator('[data-arranger-clip="chords"]').waitFor();

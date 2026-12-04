@@ -1,3 +1,4 @@
+import { foldCopy } from "./InstrumentOverview";
 import { useContext, useState } from "react";
 import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
 import { noteSources, type NoteSource } from "../../lib/clipArranger/instrumentLanes";
@@ -29,13 +30,14 @@ const deletion = {
 };
 
 interface Props {
+  folded: boolean; changed: boolean; onFold: (only: boolean, target: HTMLElement) => void;
   laneIds: string[];
   ownerId: string; owner?: SequencerInstrumentBinding; name: string; language: GuiLanguage;
   hasAutomation: boolean; open: boolean; toggle: () => void; generate?: () => void;
   add: (kind: NoteSource) => void; error: (message: string) => void;
 }
 
-export function InstrumentTrackHeader({ laneIds, ownerId, owner, name, language, hasAutomation, open, toggle, generate, add, error }: Props) {
+export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerId, owner, name, language, hasAutomation, open, toggle, generate, add, error }: Props) {
   const shell = useContext(WorkspacePanels);
   const bindings = useAppStore(s => s.sequencerInstruments), patches = useAppStore(s => s.patches);
   const arps = useAppStore(s => s.sequencer.arpeggiators);
@@ -67,8 +69,14 @@ export function InstrumentTrackHeader({ laneIds, ownerId, owner, name, language,
     setMenu({ anchor: e.currentTarget, x: rect.left, y: rect.bottom });
   }} data-instrument-header={ownerId} role="group" aria-label={name} className="arranger-instrument-header">
     <div className="flex min-w-0 items-center gap-1">
-      <strong className="min-w-0 flex-1 truncate" title={name}>{name}</strong>
-      {owner && <label className="ws-channel-trigger" title={ui.midiChannel}>
+      <button type="button" data-instrument-toggle aria-expanded={!folded} aria-label={name} title={name + " · " + foldCopy[language].hint}
+        className="flex min-w-0 flex-1 items-center gap-1 text-left hover:text-cyan-200"
+        onClick={event => onFold(event.altKey, event.currentTarget)}>
+        <span aria-hidden="true">{folded ? "▸" : "▾"}</span><strong className="truncate">{name}</strong>
+        {folded && changed && <span className="text-amber-300" title={kinds.unsaved}>✎</span>}
+      </button>
+      {owner && folded && <span className="font-mono text-xs text-cyan-200">{channelLabel(owner.midiChannel)}</span>}
+      {owner && !folded && <label className="ws-channel-trigger" title={ui.midiChannel}>
         <span aria-hidden="true">{channelLabel(owner.midiChannel)} ▾</span>
         <select data-instrument-channel={owner.id} aria-label={ui.midiChannel + " · " + name} disabled={running}
           value={owner.midiChannel} onChange={e => useAppStore.getState().updateSequencerInstrumentChannel(owner.id, Number(e.target.value))}>
@@ -80,7 +88,7 @@ export function InstrumentTrackHeader({ laneIds, ownerId, owner, name, language,
         </select>
       </label>}
     </div>
-    <div className="arranger-instrument-actions">
+    {!folded && <div className="arranger-instrument-actions">
       {owner ? <>
         <label className={clipButtonClass("add") + " arranger-select-action"} title={c.add}>
           <span aria-hidden="true">＋ {c.add}</span>
@@ -102,7 +110,7 @@ export function InstrumentTrackHeader({ laneIds, ownerId, owner, name, language,
         <span aria-hidden="true">{open ? "▾" : "▸"}</span> {c.automation}
       </button>}
       {hasAutomation && open && generate && <button className={clipButtonClass("add")} onClick={generate}>{c.generate}</button>}
-    </div>
+    </div>}
     {menu && <ArrangerContextMenu target={menu} title={name} onClose={() => setMenu(null)}>
       <button type="button" role="menuitem" disabled={running} onClick={remove}
         className="w-full rounded px-2 py-2 text-left text-rose-200 hover:bg-slate-800 disabled:opacity-50">{copy.label}</button>

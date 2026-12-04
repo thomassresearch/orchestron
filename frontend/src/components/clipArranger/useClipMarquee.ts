@@ -29,7 +29,7 @@ export function useClipMarquee(laneHeaderWidth: number, onSelect: (hits: Hit[]) 
   function start(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.pointerType === "touch" || gesture.current || event.defaultPrevented) return;
     const target = event.target;
-    if (!(target instanceof Element) || !canvas.current?.contains(target) || target.closest(interactiveTargets)) return;
+    if (!(target instanceof Element) || !canvas.current?.contains(target) || (target.closest(interactiveTargets) && !target.closest("[data-instrument-toggle]"))) return;
     const origin = localPoint(event, canvas.current.getBoundingClientRect(), event.currentTarget);
     gesture.current = { id: event.pointerId, origin, clientX: event.clientX, clientY: event.clientY, active: false, boxes: new Map() };
     event.preventDefault(); // Dragging from an instrument name should not select its text.

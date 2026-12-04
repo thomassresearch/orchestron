@@ -18,6 +18,14 @@ Each playable rack instrument also has an **Add lane** control. With the engine 
 
 ![Studio Piano with a shared channel selector, overlapping melody and Score clips, and two automation curves](../../screenshots/arranger-parallel-instrument-lanes.png)
 
+Choose **Collapse all** beside the zoom controls to see one narrow row per instrument. The cyan line shows where any track has a musical clip. Overlapping clips form a single line. Gaps show where there are no clips. A thinner violet line shows automation, including curves hidden by the **Automation** button. Dim sections indicate muted clips or lanes. An amber pencil marks pending edits.
+
+Click an instrument name, its arrow or the compact timeline to open that instrument. **Alt/Option-click** the name or arrow to open just that instrument and fold the others. Choose **Expand all** to reopen every instrument. Your track detail and automation choices are preserved. Standalone tracks and arpeggiators keep their own view.
+
+![Studio Piano collapsed above an open Strings track, with separate lines for music and automation](../../screenshots/arranger-folded-instruments.png)
+
+Folding keeps playback and the open editor running. To move a clip to a folded instrument, hold it over the compact row briefly, then drop it on a compatible track.
+
 Clips on different lanes can play at the same time through the same mixer strip. When two lanes hold the same pitch, it stays held until both release it. Drag a clip vertically between compatible lanes to keep its start beat, including between instruments. The receiving instrument plays it. Hold Alt/Option to copy.
 
 With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If you use **Remove instrument** in the rack, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.

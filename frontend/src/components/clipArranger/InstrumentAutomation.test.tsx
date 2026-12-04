@@ -11,6 +11,7 @@ import { workingArrangement } from "../../lib/clipArranger/editSession";
 import { QUARTER_TICKS } from "../../lib/clipArranger/model";
 import { songDraftPlayback } from "../../lib/clipArranger/songDrafts";
 import { buildPersistedAppStateSnapshot, capturePersistWatchState, shouldDeferSequencerPersistence } from "../../store/appStoreModel";
+import { InstrumentOverview } from "./InstrumentOverview";
 import { ClipPerformance } from "./ClipPerformance";
 import { audioTemplate } from "../../lib/audioTemplates";
 import { toPatchListItem } from "../../lib/patchCatalog";
@@ -178,4 +179,49 @@ it("edits the second automation repetition inline and previews its local curve o
   const paths = track.querySelectorAll("[data-clip-content] svg[role=img] path");
   expect(paths).toHaveLength(2);
   expect(paths[0].getAttribute("d")).not.toBe(paths[1].getAttribute("d"));
+});
+
+it("folds instrument groups independently of track details, automation visibility and authored state", () => {
+  const { sequencer, sequencerInstruments, sequencerEditRevision } = useAppStore.getState();
+  useAppStore.setState({ sequencerInstruments: [...sequencerInstruments, { ...sequencerInstruments[0], id: "other", midiChannel: 16 }] });
+  const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const row = (id: string) => view.container.querySelector<HTMLElement>(`[data-instrument-row="${id}"]`)!;
+  const toggle = (id: string) => row(id).querySelector("[data-instrument-toggle]")!;
+  const notes = () => view.container.querySelector(`[data-clip-lane="${sequencer.tracks[0].id}"]`);
+  fireEvent.click(notes()!.querySelector("button[aria-expanded]")!);
+  fireEvent.click(within(row("rack")).getByRole("button", { name: "Automation" }));
+  fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+  expect(notes()).toBeNull();
+  expect(row("rack").querySelectorAll(".instrument-music-line i")).toHaveLength(1);
+  expect(row("rack").querySelectorAll(".instrument-automation-line i")).toHaveLength(1);
+  expect(row("other").querySelectorAll("i")).toHaveLength(0);
+  fireEvent.click(row("rack").querySelector("[data-instrument-overview]")!);
+  expect(notes()?.getAttribute("data-expanded")).toBe("true");
+  expect(within(row("rack")).getByRole("button", { name: "Automation" }).getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle("other"), { altKey: true });
+  expect(notes()).toBeNull();
+  expect(toggle("other").getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+  fireEvent.click(toggle("rack"), { altKey: true });
+  expect(toggle("rack").getAttribute("aria-expanded")).toBe("true");
+  expect(toggle("other").getAttribute("aria-expanded")).toBe("false");
+  expect(useAppStore.getState().sequencer).toBe(sequencer);
+  expect(useAppStore.getState().sequencerEditRevision).toBe(sequencerEditRevision);
+});
+
+it("merges touching and overlapping windows but keeps gaps, muted content and independent curve lengths", () => {
+  const [lane, automation] = useAppStore.getState().sequencer.clipArrangement!.lanes;
+  const clip = lane.clips[0];
+  const music = { ...lane, clips: [
+    { ...clip, start: 8, length: 2, children: clip.children.map(item => ({ ...item, muted: true as const })) },
+    { ...clip, start: 3, length: 2 }, { ...clip, start: 0, length: 3 }
+  ] };
+  const other = { ...lane, clips: [{ ...clip, start: 1, length: 3 }] };
+  const curve = { ...automation, clips: [{ ...automation.clips[0], start: 2, length: 10 }] };
+  const view = render(<InstrumentOverview lanes={[music, other]} automation={[curve]} unit={2}
+    name="Piano" onExpand={() => {}}>{null}</InstrumentOverview>);
+  const bars = (kind: string) => Array.from(view.container.querySelectorAll<HTMLElement>(`.instrument-${kind}-line i`),
+    ({ style }) => [style.left, style.width, style.opacity]);
+  expect(bars("music")).toEqual([["16px", "4px", "0.35"], ["0px", "10px", "1"]]);
+  expect(bars("automation")).toEqual([["4px", "20px", "1"]]);
 });

@@ -16,6 +16,8 @@ With the engine stopped, use **Add lane** on an instrument to layer Melodic, Sco
 
 The instrument header shows its name, shared MIDI channel and **Controllers**. A divider marks each instrument. Each sequencer’s clips line up with its name on the row below the header.
 
+Click the instrument name or arrow to hide its tracks. The cyan line shows musical clips and the thinner violet line shows automation. Click the overview to reopen the instrument. **Collapse all** and **Expand all** affect instrument groups. Alt/Option-click a name to expand only that instrument. Hold a dragged clip over a closed group to open it.
+
 ### Channels and assignments
 
 The channel menu shows the instrument name beside each occupied channel. Stop the engine to choose a free channel for all its lanes.
@@ -116,6 +118,8 @@ Ein Clip legt fest, wo eine Phrase auf der Zeitleiste erklingt. Seine Patterns e
 Bei gestoppter Audio-Engine kannst du über **Spur hinzufügen** am Instrument Melodie-, Score- und Schlagzeugspuren übereinanderlegen. Jede Spur hat einen eigenen Editor, Mute und Solo. Ziehe Clips auf eine passende Spur desselben oder eines anderen Instruments. Rückgängig stellt gelöschte Unterspuren wieder her. Rechtsklick auf den Instrumentenkopf und **Instrumentenspur löschen** entfernt Spuren, Clips und Automation. Nutzt ein ARP oder eine andere Spur das Instrument, bleibt es im Rack. Weise ihm eine Spur zu, um die Zeile wieder einzublenden. Nur bei vorhandenen Spuren ist eine Bestätigung nötig. Bei gestoppter Audio-Engine stellt **Rückgängig** eine gelöschte Instrumentenzeile oder einzelne Spur mit allen Clips wieder her. Beim Entfernen über das Rack bleiben die Spuren erhalten.
 
 Der Instrumentenkopf zeigt Namen, gemeinsamen MIDI-Kanal und **Regler**. Eine Trennlinie markiert jedes Instrument. Darunter stehen die Clips jedes Sequenzers in der Zeile seines Namens.
+
+Klicke auf den Instrumentennamen oder den Pfeil, um die Spuren einzuklappen. Die türkise Linie zeigt Musikclips, die dünnere violette Linie die Automation. Klicke auf die Übersicht, um das Instrument wieder zu öffnen. **Alle einklappen** und **Alle ausklappen** gelten für Instrumentengruppen. Mit Alt-/Wahltaste und Klick öffnest du nur dieses Instrument. Halte einen Clip beim Ziehen über eine eingeklappte Gruppe, um sie zu öffnen.
 
 ### Kanäle und Zuweisungen
 
@@ -218,6 +222,8 @@ Moteur arrêté, choisissez **Ajouter une piste** sur un instrument pour superpo
 
 L’en-tête de l’instrument affiche son nom, le canal MIDI commun et **Contrôleurs**. Une ligne sépare les instruments. Sous l’en-tête, les clips de chaque séquenceur figurent sur la même ligne que son nom.
 
+Cliquez sur le nom de l’instrument ou la flèche pour masquer ses pistes. Le trait cyan indique les clips musicaux et le trait violet plus fin indique l’automation. Cliquez sur l’aperçu pour rouvrir l’instrument. **Tout réduire** et **Tout développer** s’appliquent aux groupes d’instruments. Alt/Option + clic sur un nom développe uniquement cet instrument. Pendant un déplacement, maintenez le clip sur un groupe réduit pour l’ouvrir.
+
 ### Canaux et affectations
 
 Le menu affiche le nom de l’instrument à côté de chaque canal occupé. Arrêtez le moteur pour choisir un canal libre pour toutes ses pistes.
@@ -318,6 +324,8 @@ Un clip determina dónde suena una frase en la línea de tiempo. Sus patrones co
 Con el motor detenido, usa **Añadir pista** en el instrumento para superponer clips melódicos, de partitura y de batería. Cada pista tiene su propio editor y controles de silencio y solo. Arrastra clips a una pista compatible del mismo instrumento o de otro. Deshacer recupera una pista eliminada. Haz clic derecho en la cabecera y elige **Eliminar pista de instrumento** para eliminar sus pistas, clips y automatizaciones. Si un arpegiador u otra pista usa el instrumento, se mantiene en el rack. Asígnale una pista para volver a mostrar la fila. Solo se pide confirmación si hay pistas. Con el motor detenido, **Deshacer** recupera la fila de instrumento o la pista independiente eliminada con todos sus clips. Al retirar el instrumento desde el rack se conservan las pistas.
 
 La cabecera del instrumento muestra su nombre, el canal MIDI compartido y **Controladores**. Una línea separa los instrumentos. Bajo la cabecera, los clips de cada secuenciador aparecen en la misma fila que su nombre.
+
+Haz clic en el nombre del instrumento o en la flecha para ocultar sus pistas. La línea cian muestra los clips musicales y la línea violeta más fina, la automatización. Haz clic en el resumen para volver a abrir el instrumento. **Contraer todo** y **Expandir todo** afectan a los grupos de instrumentos. Usa Alt/Opción + clic en un nombre para expandir solo ese instrumento. Al arrastrar un clip, mantenlo sobre un grupo contraído para abrirlo.
 
 ### Canales y asignaciones
 
