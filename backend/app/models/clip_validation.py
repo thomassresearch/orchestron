@@ -5,8 +5,64 @@ from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 # Indexed by authored clip version, starting at v1.
-PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31)
-RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13)
+PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35, 36)
+RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18)
+
+
+def clip_group_history_version(document):
+    history = document.get("sequencer", {}).get("clipHistory")
+    entries = history.get("entries") if isinstance(history, dict) else None
+    version = 0
+    for entry in entries if isinstance(entries, list) else ():
+        if not isinstance(entry, dict):
+            continue
+        if history.get("version") == 1:
+            for snapshot in (entry.get("before"), entry.get("after")):
+                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11, 12):
+                    version = max(version, snapshot["version"])
+        if not isinstance(entry.get("changes"), list):
+            continue
+        for change in entry["changes"]:
+            if not isinstance(change, dict):
+                continue
+            path = change.get("path")
+            if path == ["version"]:
+                for value in (change.get("before"), change.get("after")):
+                    if value in (9, 10, 11, 12):
+                        version = max(version, value)
+            if isinstance(path, list) and path[:1] == ["clipGroups"]:
+                version = max(version, 8)
+    return version
+
+
+def validate_clip_groups(model, identity):
+    if "clipGroups" not in model:
+        return
+    groups = model["clipGroups"]
+    if model["version"] < 8 or not isinstance(groups, list):
+        raise ValueError("Invalid clip groups.")
+    available = set()
+    for lane in model["lanes"]:
+        end, join = None, None
+        for clip in sorted(lane["clips"], key=lambda c: c["start"]):
+            if not join or join != clip.get("windowGroupId") or end != clip["start"]:
+                available.add(clip["id"])
+            end, join = clip["start"] + clip["length"], clip.get("windowGroupId")
+    for group in groups:
+        if not isinstance(group, dict):
+            raise ValueError("Invalid clip group.")
+        identity(group.get("id"))
+        label, members = group.get("label"), group.get("memberIds")
+        if (not isinstance(label, str) or not label.strip() or len(label) > 128
+                or not isinstance(members, list) or len(members) < 2):
+            raise ValueError("A clip group needs a label and at least two windows.")
+        within_group = set()
+        for member in members:
+            if not isinstance(member, str) or member not in available or member in within_group:
+                raise ValueError("Clip group members must identify distinct visible windows valid for this format.")
+            within_group.add(member)
+        if model["version"] < 9:
+            available.difference_update(within_group)
 
 
 def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
@@ -33,6 +89,9 @@ def validate_authored_clips(document, *, recovery=False):
     history = sequencer.get("clipHistory")
     entries = history.get("entries") if isinstance(history, dict) else None
     lane_history = isinstance(entries, list) and any(isinstance(e, dict) and "deviceChange" in e for e in entries)
+    group_version = clip_group_history_version(document)
+    if group_version and version < formats[group_version - 1]:
+        raise ValueError("Clip group history requires a newer saved format.")
     if lane_history and version < formats[6]:
         raise ValueError("Instrument lanes require performance v31 or app state v13.")
     _integer(model.get("revision"))
@@ -64,6 +123,17 @@ def validate_authored_clips(document, *, recovery=False):
         track = next((t for t in tracks if t.get("id") == lane["id"]), None)
         if track is None:
             raise ValueError("Missing clip source lane.")
+        if "arpeggiatorId" in lane:
+            arp_id = lane["arpeggiatorId"]
+            if (clip_version < 11 or source not in ("sequencer", "score") or "instrumentId" in lane
+                    or not isinstance(arp_id, str) or not 1 <= len(arp_id) <= 128
+                    or not any(isinstance(a, dict) and a.get("source") == "arpeggiator" and a.get("id") == arp_id for a in lanes)):
+                raise ValueError("Invalid chord lane binding.")
+        if "targetInstrumentId" in lane:
+            target_id = lane["targetInstrumentId"]
+            if (clip_version < 11 or source != "arpeggiator"
+                    or target_id is not None and (not isinstance(target_id, str) or not 1 <= len(target_id) <= 128)):
+                raise ValueError("Invalid arpeggiator destination.")
         if "instrumentId" in lane:
             owner = lane["instrumentId"]
             if model["version"] < 7 or source not in ("sequencer", "drummer", "score") or not isinstance(owner, str) or not 1 <= len(owner) <= 128:
@@ -117,6 +187,8 @@ def validate_authored_clips(document, *, recovery=False):
             for item in items:
                 if not isinstance(item, dict):
                     raise ValueError("Invalid clip child.")
+                if "muted" in item and (clip_version < 12 or "restTicks" in item or item["muted"] is not True):
+                    raise ValueError("Invalid occurrence mute.")
                 if "mode" in item and (model["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
                     raise ValueError("Invalid occurrence playback mode.")
                 if check_ids:
@@ -183,10 +255,18 @@ def validate_authored_clips(document, *, recovery=False):
                 raise ValueError("Invalid clip name or mode.")
             previous_end = finish
             duration, _ = resolve(clip.get("children"), 3, True)
+            if "placementCount" in clip:
+                if model["version"] < 10:
+                    raise ValueError("Finite placements require clip model v10.")
+                _integer(clip["placementCount"], 1, 2 * MAX_CLIP_TICKS)
+                from backend.app.models.clip_transposition_validation import occurrence_loop_path
+                if clip["mode"] != "loop" and not occurrence_loop_path(clip, defs):
+                    raise ValueError("A counted sequence needs a repeat source.")
             base = _integer(clip.get("repeatIndexBase", 0), 0, 40320000000)
             _integer(base + ((clip["offset"] + clip["length"] - 1) // duration if clip["mode"] == "loop" else 0), 0, 40320000000)
     from backend.app.models.clip_transposition_validation import validate_transpositions
     validate_transpositions(model, identity)
+    validate_clip_groups(model, identity)
     return document
 
 

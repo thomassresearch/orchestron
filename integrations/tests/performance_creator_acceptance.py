@@ -84,6 +84,21 @@ def main():
     assert retry["state"]["changed"] is False
     summary = call("edit", "inspect")
     assert summary["counts"]["patterns"] == 3
+    chorus = next(g for g in call("edit", "inspect", "--view", "clip-groups")["items"] if g["id"] == "chorus")
+    controllers = call("edit", "automation", "list", "--instrument", "synth")["controllers"]
+    node = controllers[0]["node_id"]
+    operation("automation", "map", {"instrumentId": "synth", "mappings": {node: 10}})
+    generated = operation("automation", "generate", {"instrumentId": "synth", "laneId":"bass", "clipId":"section-1"})
+    curve = generated["targets"][0]["clipId"]
+    operation("clip-groups", "put", {**chorus, "memberIds": [*chorus["memberIds"], curve]})
+    operation("clip-groups", "move", {"id":"chorus","at":"512b"})
+    operation("clip-groups", "copy", {"id":"chorus","newId":"encore","at":"640b"})
+    call("edit", "undo")
+    call("edit", "undo")
+    # The whole-song sweep below needs the same owner's timeline.
+    target_curve = generated["targets"][0]
+    call("edit", "clips", "remove", "--lane", target_curve["laneId"], "--id", curve)
+    call("edit", "patterns", "remove", "--lane", target_curve["laneId"], "--id", target_curve["definitionId"])
     operation(
         "sections",
         "paste",

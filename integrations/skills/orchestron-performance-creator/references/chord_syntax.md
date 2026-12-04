@@ -5,7 +5,7 @@ Orchestron melodic sequencer steps persist GUI-compatible root note plus chord l
 Supported chord labels:
 
 ```text
-none, maj, min, dim, aug, sus2, sus4, maj7, min7, dom7, m7b5, dim7, minmaj7
+none, 5, maj, min, dim, aug, sus2, sus4, maj7, min7, dom7, m7b5, dim7, minmaj7
 ```
 
 Accepted aliases include:
@@ -17,7 +17,7 @@ C3m7    -> C3:min7
 C3min7  -> C3:min7
 C3M7    -> C3:maj7
 C3maj7  -> C3:maj7
-C37     -> C3:dom7
+C3:5    -> C3 and G3
 C3:7    -> C3:dom7
 ```
 

@@ -34,7 +34,11 @@ Each checkpoint keeps the song, rack, mix, instrument definitions and referenced
 
 ![Renaming a version of Evening variations in its two-branch history](../../screenshots/perform-project-actions.png)
 
-Click the trash button beside **Load** to delete a checkpoint. For a version with descendants, **Delete and keep branches** moves its immediate children to its parent. If you remove a top-level version, each child becomes a top-level version. **Delete with all descendants** permanently removes the selected version and every version below it. The confirmation shows how many descendants are affected. Your working arrangement stays available even if you delete every checkpoint.
+Long version names wrap within the tree. **Load**, **Browse clips** and the trash button stay aligned on the right.
+
+![Project history with a long version name on a nested branch](../../screenshots/perform-version-history.png)
+
+Click the trash button to delete a checkpoint. For a version with descendants, **Delete and keep branches** moves its immediate children to its parent. If you remove a top-level version, each child becomes a top-level version. **Delete with all descendants** permanently removes the selected version and every version below it. The confirmation shows how many descendants are affected. Your working arrangement stays available even if you delete every checkpoint.
 
 ![Version deletion dialog offering Cancel, Delete and keep branches, and Delete with all descendants for Original take](../../screenshots/perform-delete-version.png)
 
@@ -105,6 +109,12 @@ For a legacy performance, double-click a pad occurrence to edit that physical pa
 <a id="launch-pads-in-the-live-preview"></a>
 
 ## Launch pads in Live
+
+**Sync To** appears beside each melodic sequencer when you have at least two. On the sequencer you want to restart, choose the one it should follow. Launch both from Live. Each time the leader returns to its first step, the follower releases its notes and starts again at step one. With an eight-step leader and a sixteen-step follower at the same speed and subdivision, you hear only the first eight steps of the follower.
+
+Choose **none** to let the follower run freely. The performance remembers your choice. Switching views leaves running Live launches alone. Song playback, **Play edit** and speaker previews do not participate in sync.
+
+![The second melodic sequencer follows Warm Lead in Live](../../screenshots/live-sequencer-sync.png)
 
 Open **Live** and find the device you want to play. The MIDI channel sits beside its name, with the assigned rack instrument underneath. The compact launcher keeps both in view above the keyboard. Arpeggiators show input → output. Controller devices list their target channels, or **MIDI 1–16** for all channels. Open the **Inspector** to read a long instrument list.
 

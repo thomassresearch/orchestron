@@ -6,7 +6,7 @@ import json
 import math
 from uuid import uuid4
 
-from .clip_arrangement import KEYS, has_lane_history, instrument_lane_channel
+from .clip_arrangement import KEYS, PERFORMANCE_FORMATS, clip_group_history_version, has_lane_history, instrument_lane_channel, track_clip_groups, validate_clip_groups
 from .clip_transposition import validate_transpositions
 
 QUARTER = 20160
@@ -108,7 +108,9 @@ def source_for(config, lane):
 def remove_lane(config, lane):
     sequencer = config["sequencer"]
     sequencer[KEYS[lane["source"]]].remove(source_for(config, lane))
+    finish_groups = track_clip_groups(config)
     model(config)["lanes"].remove(lane)
+    finish_groups()
     for track in sequencer.get("tracks", []):
         if track.get("syncToTrackId") == lane["id"]:
             track["syncToTrackId"] = None
@@ -185,6 +187,8 @@ def target_at(config, target):
         items = definition.get("children", [])
     source_pass = integer(target.get("pass", 0), 0, 40320000000, "target.pass")
     length = content_length(config, lane, clip["children"])
+    if source_pass >= clip.get("placementCount", 40320000001):
+        fail("That placement is beyond the authored sequence.", "target.pass", "missing")
     if clip["mode"] == "once":
         if source_pass != 0:
             fail("A Once clip has only pass zero.", "target.pass", "missing")
@@ -194,6 +198,8 @@ def target_at(config, target):
         from .clip_transposition import occurrence_loop_path
         iteration = integer(target["loopIteration"], 0, 40320000000, "target.loopIteration")
         loop = occurrence_loop_path(clip, {d["id"]: d for d in lane["definitions"]})
+        if iteration >= clip.get("placementCount", 40320000001):
+            fail("That placement is beyond the authored sequence.", "target.loopIteration", "missing")
         if not loop or target["path"][:len(loop[0])] != loop[0]:
             fail("Select an item in the repeating branch.", "target.loopIteration")
         owner = ancestry[len(loop[0]) - 1][0]
@@ -381,7 +387,7 @@ def validate_source(track, source):
     timing = track.get("timing", {})
     integer(timing.get("tempoBPM", 120), 30, 300, path + ".timing.tempoBPM")
     for key, default, choices in [
-        ("meterNumerator", 4, (2, 3, 4, 5, 6, 7)),
+        ("meterNumerator", 4, (2, 3, 4, 5, 6, 7, 8, 9)),
         ("meterDenominator", 4, (4, 8)),
         ("stepsPerBeat", 4, (1, 2, 3, 4, 6, 8)),
     ]:
@@ -430,15 +436,10 @@ def validate_source(track, source):
 
 def validate(config):
     m = model(config)
-    if (
-        config.get("version") not in (23, 24, 25, 26, 27, 28, 29, 30, 31)
-        or type(m.get("version")) is not int
-        or m["version"] not in (1, 2, 3, 4, 5, 6, 7)
-        or m["version"] == 7 and config["version"] != 31
-        or m["version"] == 6 and config["version"] < 30
-        or m["version"] == 5 and config["version"] not in (28, 29, 30, 31)
-        or config["version"] < m["version"] + 22
-    ):
+    version = m.get("version")
+    if (type(version) is not int or version not in PERFORMANCE_FORMATS
+            or config.get("version") not in range(23, 37)
+            or config["version"] < PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]):
         fail("Unsupported or incompatible performance/clip version.", "version")
     if config["version"] < 31 and has_lane_history(config):
         fail("Instrument lane history requires performance v31.", "version")
@@ -460,6 +461,15 @@ def validate(config):
             fail("Unknown source kind.", lane["id"])
         track = source_for(config, lane)
         instrument_lane_channel(lane, m["version"], config.get("instruments", []))
+        if "arpeggiatorId" in lane and (version < 11 or lane["source"] not in ("sequencer", "score")
+                or "instrumentId" in lane or not any(a.get("source") == "arpeggiator" and a.get("id") == lane["arpeggiatorId"]
+                                                     for a in m["lanes"])):
+            fail("Invalid chord lane binding.", lane["id"])
+        if "targetInstrumentId" in lane:
+            if version < 11 or lane["source"] != "arpeggiator":
+                fail("Invalid arpeggiator target.", lane["id"])
+            if lane["targetInstrumentId"] is not None:
+                identity(lane["targetInstrumentId"])
         validate_source(track, lane["source"])
         beat_ticks(config, lane)
         if lane.get("cycleTicks") is not None:
@@ -514,7 +524,9 @@ def validate(config):
                 fail("Content needs 1–256 children.", lane["id"], "limit")
             for item in items:
                 unique(item.get("id"))
-                fields(item, {"id", "definitionId", "restTicks", "repeatIndex", "transpose", "mode"}, {"id"}, item["id"])
+                fields(item, {"id", "definitionId", "restTicks", "repeatIndex", "transpose", "mode", "muted"}, {"id"}, item["id"])
+                if "muted" in item and (version < 12 or "restTicks" in item or item["muted"] is not True):
+                    fail("Invalid occurrence mute.", item["id"])
                 if "mode" in item and (m["version"] < 6 or "restTicks" in item or item["mode"] not in ("once", "loop")):
                     fail("Invalid occurrence playback mode.", item["id"])
                 if ("restTicks" in item) == ("definitionId" in item):
@@ -530,6 +542,8 @@ def validate(config):
             identity(c.get("name"))
             integer(c.get("length"), 1)
             integer(c.get("offset"))
+            if "placementCount" in c and (version < 10 or type(c["placementCount"]) is not int or not 1 <= c["placementCount"] <= 20160000000):
+                fail("Invalid finite placement count.", c["id"])
             if c.get("mode") not in ("once", "loop"):
                 fail("Clip mode is once or loop.", c["id"])
             end = integer(c["start"] + c["length"], 1)
@@ -543,6 +557,10 @@ def validate(config):
             if end > m["end"] or lane.get("cycleTicks") is not None and end > lane["cycleTicks"]:
                 fail("Clip exceeds song/cycle end; extend explicitly.", c["id"])
             children(c.get("children"), 3)
+            if "placementCount" in c and c["mode"] != "loop":
+                from .clip_transposition import occurrence_loop_path
+                if not occurrence_loop_path(c, {d["id"]: d for d in lane["definitions"]}):
+                    fail("A counted sequence needs a repeat source.", c["id"])
             length = content_length(config, lane, c["children"])
             integer(
                 c.get("repeatIndexBase", 0) + ((c["offset"] + c["length"] - 1) // length if c["mode"] == "loop" else 0),
@@ -555,6 +573,7 @@ def validate(config):
     if sum(not t.get("automationTarget") for t in config["sequencer"].get("controllerSequencers", [])) > 16:
         fail("At most 16 generic controller sequencers.", code="limit")
     try:
+        validate_clip_groups(m, unique)
         validate_transpositions(m, unique)
     except ValueError as exc:
         fail(str(exc), "transposition")
@@ -564,7 +583,7 @@ def validate(config):
 def upgrade(config, version=1):
     m = model(config)
     m["version"] = max(m["version"], version)
-    config["version"] = max(config.get("version", 22), 31 if m["version"] == 7 else 30 if m["version"] == 6 else 28 if m["version"] == 5 else 22 + m["version"])
+    config["version"] = max(config.get("version", 22), PERFORMANCE_FORMATS[m["version"]])
 
 
 def empty_clip_config(tempo=120):

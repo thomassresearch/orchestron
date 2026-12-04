@@ -72,7 +72,11 @@ def audition_wire(config, target, scope="full"):
     config = normalize_performance_config(deepcopy(config), [])
     lane, clip, ancestry = target_at(config, target)
     spans = leaves(config, lane, clip["children"])
+    # Keep this source part addressable even when playback coalesces adjacent cuts.
+    continuity = clip.pop("continuityId", None)
     _, schedules, _ = project_clips(config)
+    if continuity is not None:
+        clip["continuityId"] = continuity
     schedule = schedules[lane["id"]]
     source_clip = next(c for c in schedule["clips"] if c["id"] == clip["id"])
     matching = [i for i, s in enumerate(spans) if s["path"][: len(target["path"])] == target["path"]]
@@ -80,12 +84,19 @@ def audition_wire(config, target, scope="full"):
         fail("Selected context has no audition content.", "target")
     content = deepcopy([source_clip["content"][i] for i in matching])
     logical = clip.get("repeatIndexBase", 0) + target.get("pass", 0)
+    if source_clip.get("loop_transpose_by_iteration"):
+        logical = target.get("loopIteration", 0)
     plans = [{"base": deepcopy(offset_at(p, logical)), "repetitions": []} for p in schedule.get("transpose_plans", [])]
     length = sum(s["length"] for s in content)
     offset = 0
     if scope == "cropped":
         duration = content_length(config, lane, clip["children"])
         start = clip["start"] - clip["offset"] + target.get("pass", 0) * duration + spans[matching[0]]["start"]
+        if "loopIteration" in target:
+            from .clip_transposition import occurrence_loop_path
+            path, _ = occurrence_loop_path(clip, {d["id"]: d for d in lane["definitions"]})
+            period = sum(s["length"] for s in spans if s["path"][:len(path)] == path)
+            start += target["loopIteration"] * period
         left, right = max(clip["start"], start), min(clip["start"] + clip["length"], start + length)
         if right <= left:
             fail("This occurrence is hidden outside the clip window.")

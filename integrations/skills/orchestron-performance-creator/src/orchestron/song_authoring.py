@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 
+from .clip_arrangement import track_clip_groups
+from .clip_transposition import occurrence_loop_path
 from .song_model import (
     KEYS,
     QUARTER,
@@ -45,9 +47,12 @@ def children(items, parent, config, lane, meter=None):
     result = []
     for i, raw in enumerate(items):
         raw = {"definitionId": raw} if isinstance(raw, str) else raw
-        fields(
-            raw, {"id", "definitionId", "rest", "restTicks", "transpose", "repeatIndex", "mode"}, path=f"{parent}.children[{i}]"
-        )
+        path = f"{parent}.children[{i}]"
+        fields(raw, {"id", "definitionId", "rest", "restTicks", "transpose", "repeatIndex", "mode", "muted"}, path=path)
+        if "muted" in raw:
+            if raw["muted"] is not True or "definitionId" not in raw or "rest" in raw or "restTicks" in raw:
+                fail("Use muted: true on a definition reference. Omit muted to unmute.", f"{path}.muted")
+            upgrade(config, 12)
         item = deepcopy(raw)
         item.setdefault("id", stable_id(parent, f"ref{i}"))
         if "rest" in item:
@@ -225,9 +230,9 @@ def make_payload(config, lane, spec, previous=None):
         payload = cli.configured_melodic_pad(
             {
                 "length_beats": length,
-                "scale_root": music.get("scaleRoot", "C"),
-                "scale_type": music.get("scaleType", "minor"),
-                "mode": music.get("mode", "aeolian"),
+                "scale_root": music.get("scaleRoot", (previous or {}).get("scaleRoot", "C")),
+                "scale_type": music.get("scaleType", (previous or {}).get("scaleType", "minor")),
+                "mode": music.get("mode", (previous or {}).get("mode", "aeolian")),
                 "steps_pattern": music.get("steps"),
                 "grid_pattern": music.get("grid"),
                 "velocity": music.get("velocity", 100),
@@ -254,9 +259,9 @@ def make_payload(config, lane, spec, previous=None):
     elif source == "score":
         payload = {
             "lengthBeats": length,
-            "scaleRoot": music.get("scaleRoot", "C"),
-            "scaleType": music.get("scaleType", "minor"),
-            "mode": music.get("mode", "aeolian"),
+            "scaleRoot": music.get("scaleRoot", (previous or {}).get("scaleRoot", "C")),
+            "scaleType": music.get("scaleType", (previous or {}).get("scaleType", "minor")),
+            "mode": music.get("mode", (previous or {}).get("mode", "aeolian")),
             "notes": deepcopy(music.get("notes", [])),
         }
     elif source == "controller":
@@ -401,6 +406,21 @@ def put_definition(config, lane_id, spec):
     }
 
 
+def retained_count(clip, duration, period):
+    return clip.get("placementCount", 1 + max(0, (clip["offset"] + clip["length"] - duration + period - 1) // period))
+
+
+def same_placement_source(clip, other):
+    if clip is other:
+        return True
+    if not clip.get("continuityId") or clip["continuityId"] != other.get("continuityId"):
+        return False
+    def references(c):
+        return [{k:v for k,v in n.items() if k != "id"} for n in c["children"]]
+    return (clip["mode"] == other["mode"] and clip.get("repeatIndexBase") == other.get("repeatIndexBase")
+            and clip["start"]-clip["offset"] == other["start"]-other["offset"] and references(clip) == references(other))
+
+
 def put_clip(config, lane_id, spec, meter=None):
     fields(
         spec,
@@ -437,18 +457,41 @@ def put_clip(config, lane_id, spec, meter=None):
     if "children" not in result:
         fail("A new clip needs children.", "clip.children")
     duration = content_length(config, lane, result["children"])
+    definitions = {d["id"]: d for d in lane["definitions"]}
     if "repeat" in spec:
         if "length" in spec:
             fail("Choose repeat or length, not both.", "clip.repeat")
         repetitions = integer(spec["repeat"], 1, 40320000000, "clip.repeat")
-        result.update(mode="loop", length=integer(duration * repetitions - result["offset"], 1))
+        result.update(mode="loop", placementCount=repetitions, length=integer(duration * repetitions - result["offset"], 1))
+        upgrade(config, 10)
+    elif previous and ("length" in spec or "offset" in spec) and "placementCount" not in previous:
+        tail = occurrence_loop_path(previous, definitions)
+        old_duration = content_length(config, lane, previous["children"])
+        if previous["mode"] == "loop" or tail:
+            period = content_length(config, lane, [{"id": tail[0][-1], "definitionId":tail[1]}]) if tail else old_duration
+            peers = [c for c in lane["clips"] if same_placement_source(previous,c)]
+            count = max(retained_count(c,old_duration,period) for c in peers)
+            result["placementCount"] = count
+            for peer in peers:
+                peer.setdefault("placementCount", count)
+            upgrade(config, 10)
+    tail = occurrence_loop_path(result, definitions)
+    if result["mode"] == "once" and not tail:
+        result.pop("placementCount", None)
     result.setdefault("length", duration)
+    if "placementCount" not in result and (previous is None or "mode" in spec or "children" in spec):
+        if result["mode"] == "loop" or tail:
+            period = content_length(config, lane, [{"id":tail[0][-1],"definitionId":tail[1]}]) if tail else duration
+            result["placementCount"] = retained_count(result,duration,period)
+            upgrade(config, 10)
     if "repeatIndexBase" in result or "transposePlacements" in result:
         upgrade(config, 6 if any(isinstance(p, dict) and "loopPlan" in p for p in result.get("transposePlacements", [])) else 3)
+    finish_groups = track_clip_groups(config)
     if previous:
         lane["clips"][lane["clips"].index(previous)] = result
     else:
         lane["clips"].append(result)
+    finish_groups()
     model(config)["end"] = max(model(config)["end"], result["start"] + result["length"])
     return {
         "laneId": lane_id,
@@ -456,7 +499,8 @@ def put_clip(config, lane_id, spec, meter=None):
         "created": previous is None,
         "window": {k: result[k] for k in ("start", "length", "offset", "mode")},
         "contentTicks": duration,
-        "virtualPasses": (result["offset"] + result["length"] + duration - 1) // duration
+        **({"placementCount": result["placementCount"]} if "placementCount" in result else {}),
+        "virtualPasses": min(result.get("placementCount", 40320000001), (result["offset"] + result["length"] + duration - 1) // duration)
         if result["mode"] == "loop"
         else 1,
     }
@@ -473,12 +517,22 @@ def fresh_clip(clip, new_id=None):
     return result
 
 
-def isolate_pass(config, lane, clip, source_pass):
-    if clip["mode"] == "once":
+def isolate_pass(config, lane, clip, source_pass, iteration=None):
+    from .clip_transposition import occurrence_loop_path
+    from .song_transpose import offset_at
+
+    if clip["mode"] == "once" and iteration is None:
         return clip
     length = content_length(config, lane, clip["children"])
-    start = max(clip["start"], clip["start"] - clip["offset"] + source_pass * length)
-    end = min(clip["start"] + clip["length"], clip["start"] - clip["offset"] + (source_pass + 1) * length)
+    period = length
+    loop_path = []
+    if iteration is not None:
+        loop_path, owner = occurrence_loop_path(clip, {d["id"]: d for d in lane["definitions"]})
+        period = content_length(config, lane, [{"id": "duration", "definitionId": owner}])
+    index = source_pass if iteration is None else iteration
+    origin = clip["start"] - clip["offset"] + index * period
+    start = max(clip["start"], origin + (length - period if index else 0))
+    end = min(clip["start"] + clip["length"], origin + length)
     if end <= start:
         fail("The selected pass does not intersect the clip.", code="missing")
     parts = []
@@ -488,17 +542,28 @@ def isolate_pass(config, lane, clip, source_pass):
         parts.append(first)
     selected = deepcopy(clip)
     selected.update(
-        start=start, length=end - start, offset=(clip["offset"] + start - clip["start"]) % length, mode="once"
+        start=start, length=end - start, offset=start - origin, mode="once"
     )
+    selected.pop("placementCount", None)
     if model(config)["version"] >= 3:
         selected["repeatIndexBase"] = clip.get("repeatIndexBase", 0) + source_pass
+    if iteration:
+        for placement in selected.get("transposePlacements", []):
+            if "loopPlan" in placement and placement["path"][:len(loop_path)] == loop_path:
+                placement["loopPlan"] = {"base": offset_at(placement["loopPlan"], iteration), "repetitions": []}
     parts.append(selected)
     if end < clip["start"] + clip["length"]:
         last = fresh_clip(clip)
         last.update(start=end, length=clip["start"] + clip["length"] - end, offset=clip["offset"] + end - clip["start"])
         parts.append(last)
     index = lane["clips"].index(clip)
+    finish_groups = track_clip_groups(config)
+    if "placementCount" in clip and len(parts) > 1:
+        group = clip.get("windowGroupId") or uid()
+        for part in parts:
+            part["windowGroupId"] = group
     lane["clips"][index : index + 1] = parts
+    finish_groups({part["id"]: clip["id"] for part in parts})
     return selected
 
 
@@ -518,10 +583,8 @@ def edit_occurrence(config, target, patch, scope):
         k: v for k, v in original.items() if k != "revision"
     }:
         return {"definitionId": original["id"], "summary": "Selected music is unchanged."}
-    old_lane, old_clip = deepcopy(lane), deepcopy(clip)
     if lane["source"] == "drummer":
         source_for(config, lane)["rows"] = deepcopy(source_for(preview, lane_for(preview, lane["id"]))["rows"])
-    clip = isolate_pass(config, lane, clip, target.get("pass", 0))
     replacement = deepcopy(candidate)
     replacement.update(id=uid(), revision=0)
     if replacement.get("transposeProfileId"):
@@ -535,6 +598,13 @@ def edit_occurrence(config, target, patch, scope):
     lane["definitions"].append(replacement)
     forks = [replacement["id"]]
 
+    return link_occurrence(config, target, replacement, forks)
+
+
+def link_occurrence(config, target, replacement, forks, *, discard_descendants=False):
+    lane, clip, _ = target_at(config, {k: v for k, v in target.items() if k not in ("revision", "fingerprint")})
+    old_lane, old_clip = deepcopy(lane), deepcopy(clip)
+    clip = isolate_pass(config, lane, clip, target.get("pass", 0), target.get("loopIteration"))
     def fork(items, depth, shared_parent=False):
         item = find(items, target["path"][depth])
         if depth == len(target["path"]) - 1:
@@ -572,6 +642,10 @@ def edit_occurrence(config, target, patch, scope):
             after = find(lane["definitions"], b["definitionId"]).get("children", [])
         return result
 
+    if discard_descendants and "transposePlacements" in clip:
+        path = target["path"]
+        clip["transposePlacements"] = [p for p in clip["transposePlacements"]
+            if p["path"][:len(path)] != path or p["path"] == path]
     for placement in clip.get("transposePlacements", []):
         placement["path"] = remap(placement["path"])
     return {

@@ -6,7 +6,11 @@ Open **Perform → Arrange**. The multitrack arranger brings melodic, Score, dru
 
 **New** creates an empty arrangement and one piano keyboard. Choose **+ Add track** below the last lane. The new track has a first clip and pattern, and its channel dropdown has keyboard focus. Choose a channel to use the instruments already on it, or **Add Instrument…** to find a playable sound by category or search. Choosing a sound adds it to the rack and assigns the track to its channel. Double-click the clip when you are ready to edit. Double-click empty track space to add another clip. Use a clip’s **+** to add a new pattern or reuse existing content.
 
-The instrument header shows its name and MIDI channel once for all its lanes. Stop the engine and choose a free channel from **CH01 ▾** to move the instrument and all its notes and automation together. Occupied channels show their instrument name, for example **CH01 · Studio Piano**. Free channels show just the number, for example **CH05**. Hover over a truncated name to read it in full. The header stays in view as you scroll across the song. An unassigned channel shows **No rack instrument**. Controller lanes list their target channels, with **CH01–16** for all channels. An arpeggiator shows its input and output in order, for example **CH03 → CH07**.
+The instrument header shows its name and MIDI channel once for all its lanes. Stop the engine and choose a free channel from **CH01 ▾** to move the instrument and all its notes and automation together. Occupied channels show their instrument name, for example **CH01 · Studio Piano**. Free channels show just the number, for example **CH05**. Hover over a truncated name to read it in full. The header stays in view as you scroll across the song. An unassigned channel shows **No rack instrument**. Controller lanes list their target channels, with **CH01–16** for all channels.
+
+Each [arpeggiator](arpeggiators.md) has separate **IN** and **OUT** menus. Use **Add chord lane** to create a Melodic or Score part beneath it. To move an existing part, select its destination in the lane, for example **CH05 · ARP · Arpeggiator 1**.
+
+![ARP input, target instrument and associated chord lanes](../../screenshots/arranger-arp-routing.png)
 
 ![Track channel dropdowns, named patterns and the Add track control below the lanes](../../screenshots/arranger-track-channels.png)
 
@@ -14,9 +18,29 @@ Each playable rack instrument also has an **Add lane** control. With the engine 
 
 ![Studio Piano with a shared channel selector, overlapping melody and Score clips, and two automation curves](../../screenshots/arranger-parallel-instrument-lanes.png)
 
+Choose **Collapse all** beside the zoom controls to see one narrow row per instrument. The cyan line shows where any track has a musical clip. Overlapping clips form a single line. Gaps show where there are no clips. A thinner violet line shows automation, including curves hidden by the **Automation** button. Dim sections indicate muted clips or lanes. An amber pencil marks pending edits.
+
+Click an instrument name, its arrow or the compact timeline to open that instrument. **Alt/Option-click** the name or arrow to open just that instrument and fold the others. Choose **Expand all** to reopen every instrument. Your track detail and automation choices are preserved. Standalone tracks and arpeggiators keep their own view.
+
+![Studio Piano collapsed above an open Strings track, with separate lines for music and automation](../../screenshots/arranger-folded-instruments.png)
+
+Folding keeps playback and the open editor running. To move a clip to a folded instrument, hold it over the compact row briefly, then drop it on a compatible track.
+
 Clips on different lanes can play at the same time through the same mixer strip. When two lanes hold the same pitch, it stays held until both release it. Drag a clip vertically between compatible lanes to keep its start beat, including between instruments. The receiving instrument plays it. Hold Alt/Option to copy.
 
-With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If the instrument is removed, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.
+With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If you use **Remove instrument** in the rack, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.
+
+To delete the entire row, stop the engine and right-click the instrument header or focus it and press **Shift+F10**. Choose **Delete instrument lane**. If no other track uses the instrument, the rack instance is removed. The library instrument stays available.
+
+If an ARP or another track uses the instrument, the row disappears while the rack instance, mixer settings and routing stay in place. The ARP keeps its **OUT** selection and all its chord lanes. The row stays hidden when you reopen the performance. To show it again, assign a Melodic, Score or Drummer track to the instrument.
+
+![Studio Piano remains selected under ARP OUT after its separate instrument row was deleted](../../screenshots/arranger-shared-arp-target.png)
+
+An empty row disappears immediately. If the row has any tracks, even without clips, confirm to delete all its tracks, clips and automation, including hidden curves. Choose **Cancel** or press **Escape** to keep everything.
+
+With the engine stopped, choose **Undo** once to restore the entire row, including its rack settings, routing and automation. This works for empty rows too. Earlier edits remain available in the arranger history. **Redo** removes the row again. If another instrument now uses the original MIDI channel, free that channel before retrying **Undo**.
+
+![Delete instrument lane on the Studio Piano header above two tracks](../../screenshots/arranger-delete-instrument.png)
 
 Click the pencil beside a track title to rename it. Enter a name such as **Bassline** and press **Enter** to save, or **Escape** to cancel. The device uses the same name throughout the performance.
 
@@ -52,16 +76,36 @@ Hold **Option** (Mac) or **Alt** (Windows/Linux) before dragging a clip header t
 
 ![Copy preview on the destination Score track with the original clip visible above](../../screenshots/arranger-drag-copy.png)
 
-To select whole clips across tracks, drag from empty track space in any direction. Every clip the rectangle touches gets a cyan outline. Release the mouse to keep the selection, or press Escape while dragging to cancel.
+To select whole clips across tracks, drag in any direction from the arranger background. You can start on an instrument name, in its header row, in a gap between clips, or below the last track. Hold the mouse near or beyond the bottom edge to scroll down through more lanes. Hold near the top edge to scroll back up. Every clip the rectangle touches gets a cyan outline. Release the mouse to keep the selection, or press Escape while dragging to cancel.
 
 - Drag any selected clip header left or right to move the clips together. Each clip keeps its track and its spacing from the others.
 - Hold **Option** (Mac) or **Alt** (Windows/Linux) before dragging a selected header to copy the whole selection. Each copy stays on its original track and shares its patterns. Gaps between copies can contain other clips. If any copy would overlap a clip, the entire drop is blocked. One **Undo** removes the copies together.
 - Drag the left or right outer edge of a selected clip to resize the same edge on every selected clip by the same number of beats. Zoom in if the handles are hidden. If an edit would overlap clips on a track or produce an invalid length or source offset, the whole selection stays in place.
 - Press **Delete** or **Backspace**, or right-click a selected clip and choose **Delete selected clips**. The clips leave gaps on their tracks. One **Undo** reverses the whole gesture.
 
-![Six clips on three tracks outlined as the selection rectangle crosses them](../../screenshots/arranger-rectangle-selection.png)
+![A rectangle starting in the instrument header row selects six clips across three tracks](../../screenshots/arranger-rectangle-selection.png)
+
+![A rectangle extended to a lower lane by holding the mouse below the track window](../../screenshots/arranger-rectangle-scroll.png)
 
 ![Six copy previews in the free spaces on three tracks](../../screenshots/arranger-selection-copy.png)
+
+<!-- pagebreak -->
+
+### Named clip groups
+
+Select two or more whole clips across tracks, right-click a selected clip and choose **Group clips**. A clip can belong to several groups. Click the pencil beside **Clip Group**, enter a name and press **Enter**. **Escape** cancels the rename. Groups can share a name.
+
+Each outline spans its members from the earliest start to the latest end and across their rows. Overlapping groups have contrasting outlines, separate strokes along shared edges and stacked labels where needed. Hover over a label or focus it with the keyboard to highlight its member clips. Gaps and other clips can lie inside the box. Collapsed automation appears at its instrument header.
+
+Drag a group label to move its members along their lanes. With the label focused, Left/Right moves them by a quarter master beat. A shared clip moves once and every group containing it follows its new position. Other clips stay in place. A collision on any member lane, including hidden automation, blocks the whole move.
+
+Hold **Option/Alt** while dragging the label to copy the group's placements. Every group whose members were all copied gets a new label and outline. If two copied groups share a clip, they share its new placement too. Copies on their original lanes share the original patterns.
+
+Drag a clip’s own name to move it individually. Splitting it gives both pieces all its memberships. Merging requires the selected clips to belong to exactly the same groups. Right-click a label and choose **Ungroup clips** to remove that group. Deleting a clip removes it from every group. A group dissolves when fewer than two members remain. Group edits support **Save**, **Cancel**, **Undo** and **Redo**.
+
+![Overlapping clip groups with stacked labels, separate outlines and the two Pulse members highlighted](../../screenshots/arranger-named-clip-groups.png)
+
+### Merge and split clips
 
 To **merge clips**, click the first clip header, then Shift-click the last header on the same track. Every clip between the two is selected, in either direction. Right-click any selected header and choose **Merge clips**. The merged window takes the first clip’s name and spans the entire selection. Gaps become rests. Patterns keep their links, and cropped or looping passages keep their source timing and transposition.
 
@@ -77,7 +121,7 @@ To extend a clip beyond **Song end**, drag its right trim handle toward the righ
 
 ![Extending a clip while the timeline scrolls](../../screenshots/arranger-extend-song.png)
 
-To move a whole clip across several measures, drag its header and hold the pointer near either edge of the visible timeline. Use the edge beside the track names to scroll toward the start, or the right edge to scroll toward and beyond Song end. Moving closer to either edge increases the speed up to one master measure per second. Release to place the clip at the previewed position.
+To move a whole clip across several measures, drag its header and hold the pointer near either edge of the visible timeline. Use the edge beside the track names to scroll toward the start, or the right edge to scroll toward and beyond Song end. At either edge the timeline scrolls by one master measure per second. Drag farther past the edge to speed up to ten measures per second. Bring the pointer back toward the edge for precise placement. Release to place the clip at the previewed position.
 
 ![Moving the Warm Lead clip beyond its original position](../../screenshots/arranger-move-scroll.png)
 
@@ -85,17 +129,19 @@ When a clip looks narrow at your current zoom, the hand cursor covers the whole 
 
 ![A short melodic clip moved in the full-song overview, with its former position hatched](../../screenshots/arranger-overview-drag.png)
 
-The clip window and content duration are independent. **Once** plays the content from its source offset and leaves silence after its end. **Loop** repeats content within the window. Trimming preserves the original notes and content; **Fit clip to content** explicitly changes the window. A local edit of one generated repeat splits its original window into before, edited and after parts.
+Trimming a clip hides content. Extending its window reveals retained placements, followed by silence. **Fit clip to content** fits the window to the available phrase.
 
-Select a pattern, group or supergroup to set **Once** or **Loop** for that placement in the Inspector. Its name appears above the dropdown. A following item or explicit rest keeps its start beat. When a clip part has time left after its final item, **Loop** repeats that item up to the part boundary. A looped group or supergroup repeats its children in order, including their rests.
+### Repeat a pattern or phrase
 
-For example, Group 8357 plays a bassline at beat 48 and a rest at beat 52. A four-beat Bassline variation follows at 56. Leave the group on **Once**, select the variation and choose **Loop**. Its original starts at 15.1, its ↻ repeat starts at 16.1, and the chorus starts at 17.1 (beat 64). Both start with the pitch inherited from the placement. Click ↕ on either bar to set its own offset. In the example below the original is up two semitones and the repeat is down three.
+Expand the track and drag the repeat handle on a pattern, group or supergroup to the right. Each step adds another linked placement. For an exact count, select the content and choose **Repeat…**. Enter **4** for the original plus three repeats. Shift-select consecutive items to repeat a phrase with its internal rests. The clip and song grow as needed, up to the next occupied position.
 
-![Group 8357 followed by the Bassline variation and its four-beat repeat before the chorus, with Loop selected for the variation](../../screenshots/arranger-occurrence-loop.png)
+Choose **Fill to clip end** to fill the current window. A partial final placement is cropped at the clip edge. One **Undo** reverses the gesture. Groups and supergroups can hold up to 256 direct items. For longer runs, place the phrase in its own clip and repeat it there.
 
-To repeat a whole phrase across the rest of its window, delete its trailing rest, select the clip header, choose **Loop** in the clip Inspector, then **Save**. Before saving, one **Undo** restores the previous playback mode and a second restores the rest.
+For a four-bar bass ending, double-click any bar to edit the shared notes. To vary the last three bars, click the second, Shift-click the fourth, and choose **Create variation for selection**. Those bars now share one new bass pattern. For one bar, choose **Create variation here**. Click the arranger’s **Save** to commit the edits together.
 
-![The remaining four-beat drum pattern repeats twice in the selected eight-beat clip, with Loop selected in the Inspector and Save active](../../screenshots/arranger-delete-rest-loop.png)
+![Three bass placements selected with the range variation command in their context menu](../../screenshots/arranger-linked-placements.png)
+
+To detach a copied section, select its clip headers or right-click its named clip group and choose **Make selected clips independent**. The section gets its own patterns, groups, supergroups and pitch profiles. Repeated uses inside it remain linked to each other. A variation of a single group gives that group its own child order and keeps the links to its child patterns.
 
 ![Expanded clip hierarchy and contextual supergroup editor](../../screenshots/clip-arranger-nested.png)
 
@@ -123,11 +169,11 @@ Arrange **Play** previews valid edits together. You can edit a copy, move it, cl
 
 ## Copy clips between versions
 
-Open the performance or version you want to edit. In **Project → History**, choose **Browse clips** beside the take that contains the music. Select one or more clips and choose **Copy clips**. You can browse any branch while keeping your current edits open. To copy from the timeline instead, select clip headers, then right-click a selected header and choose **Copy clips**.
+Open the performance or version you want to edit. In **Project → History**, choose **Browse clips** beside the take that contains the music. Under **Clip groups**, check a group by name to select all its clips across tracks, then choose **Copy clips**. The beat beside the name marks its start in the source version. You can also select individual clips. You can browse any branch while keeping your current edits open. To copy from the timeline instead, select clip headers, then right-click a selected header and choose **Copy clips**.
 
-![Two bass clips selected from Acoustic chorus while Live mix is the current branch](../../screenshots/checkpoint-clip-browser.png)
+![Verse Variant 1 selected in Acoustic chorus, with two clips copied for Live mix](../../screenshots/checkpoint-clip-browser.png)
 
-Close the Project menu and click the ruler at the destination beat. Right-click the vertical playhead or click its triangular handle to open the paste commands. The clips keep their spacing, crops, loops and transposition. You can paste the same clipboard contents again at another beat.
+Close the Project menu and click the ruler at the destination beat. Right-click the vertical playhead or click its triangular handle to open the paste commands. The clips keep their spacing, crops, loops and transposition. You can paste the same clipboard contents again at another beat. **Copy clips** preserves each complete group in the selection, including when copying from a saved version. A partially selected group contributes its selected clips. **Copy section** on the ruler also preserves every group whose complete windows fit inside the chosen time range and tracks. Right-click a group label and choose **Copy clips** to capture all its members.
 
 - **Paste clips** places the selected windows into free space. A collision leaves your draft available to edit.
 - **Paste and insert** opens time for the whole copied span on the destination tracks.
@@ -140,6 +186,16 @@ On the original track in the open arrangement, copies share their patterns by de
 **Destination track** initially matches each original track. Choose another track of the same device type if the original has been removed or you want another instrument to play the part. Each source needs its own destination. Beat length and step subdivision must match. Drum hits map by key. Controller modes and assignments must be compatible. The destination supplies the sound, mix and tempo.
 
 Use arranger **Play** to hear the result, **Undo** to reverse the paste or **Save** to commit your pending edits. **Save Version** then creates a child of the loaded checkpoint. You can also copy whole clips first and load another version of the same performance before pasting. Loading a different performance clears the clipboard.
+
+## Mute part of a clip
+
+Right-click a pattern, group or supergroup and choose **Mute**. You can also focus its name and press **Shift+F10**. The music falls silent for that span, and everything after it stays on the same beat. Grey diagonal stripes and a crossed-out speaker mark the muted content. You can still see and edit the notes.
+
+![The muted first group and its Unmute command beside a linked group that still plays](../../screenshots/arranger-content-mute.png)
+
+Expand the track to see which group or supergroup carries the speaker symbol. Right-click its name and choose **Unmute**. Any patterns you muted individually stay silent. If the arranger asks about shared content, choose **Only this occurrence** to leave other uses unchanged.
+
+Use arranger **Play** to compare the result, **Cancel** to discard the draft or **Save** to keep it. Unlike temporary lane mute, saved content mutes are part of the performance and its exports.
 
 ## Temporary lane mute and solo
 
@@ -167,7 +223,7 @@ Melodic and Score clips use compact Note maps. Drums use step dots with a fixed 
 
 Click a clip header to see its name beside the instrument in the Inspector. Its pencil renames the clip. Use **Move track up** and **Move track down** to reorder sibling lanes. At the edge of an instrument group, the arrow moves the group past its neighbor. You can click the arrow repeatedly to move farther.
 
-To delete a track and its clips, choose **Remove track** below the divider and confirm the track name. Removing a standalone track clears arranger undo history. Instrument lane changes have their own Undo entries.
+To delete a track and its clips, choose **Remove track** below the divider and confirm the track name. With the engine stopped, choose **Undo** once to restore the track in its original position, including its settings, clips and sync links. Earlier edits remain available. **Redo** removes the track again. This works for both standalone tracks and instrument lanes.
 
 ![Track inspector with the two move buttons above a divider and Remove track below it](../../screenshots/arranger-track-actions.png)
 
@@ -175,15 +231,17 @@ To delete a track and its clips, choose **Remove track** below the divider and c
 
 Select a pattern, group or supergroup inside the clip to show its content actions. **Move earlier** and **Move later** shift the selection by one place among its siblings. **Move selection to end of…** appends it to the clip, group or supergroup you choose.
 
-With one item selected, the Inspector shows two pencils. **Clip name** changes the name of the clip window. The pencil below it changes the name of the selected pattern, group or supergroup. If prompted, choose whether to edit all linked uses or create a variation here. Type the new name and press Enter or Tab, or click elsewhere, to stage it. Esc cancels typing. Click **Save** in the arranger toolbar to keep the change.
+With one item selected, the Inspector shows two pencils. **Clip name** changes the name of the clip window. Click the lower pencil to edit the name of the selected pattern, group or supergroup immediately. The new name applies to every linked use, including loop repeats. If you already chose **Create variation here**, the pencil renames that variation. Type the new name and press Enter or Tab, or click elsewhere, to stage it. Esc cancels typing. Click **Save** in the arranger toolbar to keep the change.
 
 ![Inspector showing separate pencils for the clip name and the selected group name](../../screenshots/arranger-inspector-names.png)
 
-You can also right-click a pattern name or its preview and choose **Rename pattern**. Type the new **Pattern name** in the editor and save. Choose **Create variation here** and edit **Variation name** to rename just this occurrence. The saved pattern name appears inside each occurrence, including on compact tracks. Use **Loop details** for the beat ranges affected by a local edit.
+![Renaming a drummer pattern to Backbeat on the second loop pass](../../screenshots/arranger-inspector-rename.png)
 
-![Editing scope for the second pass of a looping bass pattern](../../screenshots/arranger-pattern-scope.png)
+You can also right-click a pattern name or its preview and choose **Rename pattern**. Type the new **Pattern name** in the editor and save. To rename just this occurrence, open **Shared content** in the editor toolbar, choose **Create variation here**, then edit **Variation name** in **Settings**. The saved pattern name appears inside each occurrence, including on compact tracks. Use **Loop details** for the beat ranges affected by a local edit.
 
-Double-click the original pass of a loop to edit its linked definition directly. Saving updates all linked uses. Double-click a later pass to choose **Edit linked pattern** for every use or **Create variation here** for that pass alone. You can also select the repeat and choose **Create variation here** from its context menu or the Inspector. The change count appears in the header and **Save** becomes available immediately. Save to give the occurrence its own definition with the same contents. **Undo** restores the linked repeat.
+![The Shared content button showing two occurrences in one clip and both editing choices](../../screenshots/arranger-pattern-scope.png)
+
+Double-click any pattern placement to edit its shared definition. The toolbar shows the number of uses. Open **Shared content** to see the choices without leaving the note grid. **Create variation here** gives the selected placement its own pattern and enables **Save** immediately.
 
 ![A bass repeat selected for a variation, with the arranger change count and Save button active](../../screenshots/arranger-pending-variation.png)
 
@@ -258,19 +316,19 @@ For the current scope controls, see [Edit and save](pattern_pads_and_pad_looper.
 
 ## Assemble content directly on the timeline
 
-Expand a track and click a content header to select it. Shift-click another header to select the inclusive chronological range. Shift+Left/Right extends or contracts the range, including across loop repetitions and beyond the visible area. **Group** combines consecutive patterns/rests; **Supergroup** combines consecutive groups. Enter a name in the selection toolbar before grouping. Right-click provides the same grouping actions. Double-click opens the musical/container editor.
+Expand a track and click a content header to select it. Shift-click another header to select the inclusive chronological range. Shift+Left/Right extends or contracts the range, including across loop repetitions and beyond the visible area. **Group** combines consecutive patterns and rests. Select adjacent groups and use **Group** to create a supergroup. Enter a name in the selection toolbar before grouping. Right-click provides the same grouping actions. Double-click opens the musical/container editor.
 
-Base content uses a stronger fill; generated loop repetitions use a lighter fill and **↻**. **↔** marks shared content independently of repetition. Selecting one occurrence gives it a strong outline and every visible use of the same definition on the track a dashed cyan border, including uses nested inside groups in other clips. Compact tracks show these borders on pattern previews. Related uses are not selected for dragging, deleting or grouping. The summary counts nested occurrences, partial repetitions and off-screen clips. Unused saved references are indicated separately, as are repeating lane cycles. Names and colors do not determine sharing. Selecting several items disables the single-content editing actions.
+**↔** marks shared content. Selecting one occurrence gives it a strong outline and every visible use of the same definition on the track a dashed cyan border, including uses nested inside groups in other clips. Compact tracks show these borders on pattern previews. Related uses are not selected for dragging, deleting or grouping. The summary counts nested occurrences, partial repetitions and off-screen clips. Unused saved references are indicated separately, as are repeating lane cycles. Names and colors do not determine sharing. Selecting several items disables the single-content editing actions.
 
 ![Related occurrences highlighted without multi-selection](../../screenshots/clip-arranger-relationships.png)
 
 **Content · 1, Content · 2, …** label loop repetitions. For four repetitions `A A A A`, click the pattern in Content 2, Shift-click the pattern in Content 3, choose **Group**, then **Save**. The result is one clip containing `A [A A] A`. The outer clip keeps its name, start and length; the selected occurrences become a group. Its patterns remain linked to their original definitions.
 
-Grouping across repetitions converts the clip to **Once** with explicit ordered content. Complete source content from cropped first/last repetitions is retained, including hidden notes and rests. Timing, neighboring clips and Song end stay unchanged. Repetition-specific transposition remains attached to the original occurrences, including after later edits to shared profiles. This save applies only to this clip; it does not offer an all-clips scope. One draft Undo reverses the grouping. After Save, Undo reverses the whole batch.
-
-Cross-repetition selection applies to content directly inside one clip. Nested selection stays within one container occurrence; selection cannot cross clips or tracks. Command/Control and Option/Alt are not range-selection shortcuts. While a selection spans repetitions, dragging, reordering, removing and ungrouping are disabled. Group it first to obtain ordinary editable content. Existing hierarchy limits still apply. If a previous edit splits the loop, select the range again in the updated windows. Capacity rejection preserves the selection and existing drafts.
+Grouping keeps the source content of cropped placements, their rests and their transposition. Shift-select within a container or across root placements in one clip. One **Undo** reverses grouping.
 
 ![Middle two repetitions grouped inside one unchanged clip](../../screenshots/clip-arranger-repetition-grouping.png)
+
+Each melodic sequencer gets one vote for the scale and mode of a new pattern. Its vote comes from the most common combination among its distinct patterns used in clips. A sequencer with a tie or no placed patterns skips the vote. If the song has no clear winner, the new pattern starts in C major (Ionian).
 
 Use **Add content** or the **+** insertion markers before, between or after boxes to search the track's existing definitions. **Adopt linked** retains sharing; **Create variation** gives the inserted definition its own identity. The picker also offers **New pattern** and explicit rests. Unused saved definitions remain available. Double-click an empty area or rest inside a clip to open the same picker at the clicked position, snapped to a quarter master beat. Inside a group or supergroup, the insertion belongs to that container. Existing content stays in place; an insertion that overlaps it is rejected. Content headers still open their editors on double-click, and automation curves retain their point-editing gestures.
 
@@ -284,7 +342,7 @@ In **Add content**, patterns appear in green, groups in rose and supergroups in 
 
 Right-click a pattern, group or supergroup and choose **Duplicate** to append a linked occurrence at the clip root, immediately after its last musical item. Consecutive sibling selections retain their order and internal rests. Trailing silence is used first; unused silence remains. The clip grows only when needed, and neighboring clips stay in place. **Ungroup** appears only when all selected items are groups or supergroups. Rest-only and cross-repetition selections cannot be duplicated.
 
-For a looped clip, Duplicate appends **once after the final repetition**, converting the original repetitions to explicit content in one Once clip. Complete cropped source content is retained; the duplicate follows the full retained final item. Existing repetition-specific transposition and definition links are preserved. This structural save affects only the selected clip, and one Undo restores the loop. Reselect the content if an earlier structural edit split the loop. Capacity rejection retains the selection; a collision leaves the draft available for correction.
+**Duplicate** appends the selection once after the final retained item, including any cropped ending. Existing placements keep their pitches and links. One Undo restores the previous structure. To place several copies directly after a phrase, use **Repeat…**.
 
 ![Pattern context menu with Rename pattern and Duplicate](../../screenshots/clip-arranger-duplicate.png)
 
@@ -303,7 +361,7 @@ Use arranger **Play** to hear a duplicate where it was added. Drag a pattern and
 Use **Cancel** to restore the committed arrangement at the current song position, or **Save** to keep the whole batch as one Undo step.
 
 
-Double-click a duplicated pattern before saving to open its note editor. The copy starts linked to the source. Editing its notes gives the copy its own pattern. Use arranger **Play** to hear the original phrase followed by your variation, or **Play edit** to loop the copy on its own. Closing the note editor keeps the edits pending. Use the shared **Save** to keep the copy and its edits.
+Double-click a duplicated pattern to open its note editor. The copy starts linked to the source. Choose **Create variation here** to give it its own notes. Use arranger **Play** to hear the original phrase followed by the variation, or **Play edit** to audition the copy on its own. Closing the note editor keeps the edits pending. Use arranger **Save** to keep the copy and its edits together.
 
 
 Longer content grows the affected windows if space permits. Loop windows preserve their full and partial repetition span. Saving all linked occurrences evaluates every affected clip together. A collision rejects the complete save, retains the draft and names the blocking clips; later independent clips are never shifted. Shortening content does not automatically shrink clips. Valid growth extends Song end when necessary.
@@ -335,42 +393,27 @@ Right-click a pattern, group or supergroup and choose **Replace with…**. The p
 
 Click the transposition badge on a pattern, group or supergroup in the expanded arranger lane. This opens **Transpose in arranger** for that occurrence without opening or replacing the musical editor. Compact lanes also offer badges on their pattern previews; expand the lane to edit a group or supergroup directly. The existing **Transpose** controls in the detail editor remain available.
 
-Transposition buttons always show a larger **↕** symbol with an indigo outline and background. Active buttons also show the effective signed offset when space permits: **D** means diatonic steps and **C** means chromatic semitones. Enclosing offsets are included, so each pattern shows its complete total. Hover or focus a button to identify the occurrence and its effective offset. Narrow active buttons retain their brighter indigo highlight. Click any button to add or change a transposition, including on a generated repetition.
+An indigo **↕** marks an untransposed item. Group and supergroup badges show their own settings. Pattern badges show the total at the pattern’s scale root. **Σ** means that an enclosing level contributes, even if the offsets cancel to **Σ0**. As you zoom out, **semi** and **step** shorten to **s** and **d**, then only the number remains. Hover over a badge for the full units.
 
 ![Effective transposition badges on patterns, groups and supergroups in the arranger lane](../../screenshots/clip-transposition-lane.png)
 
-To write the sounding pitches into a melodic or Score pattern, right-click its **↕** handle and choose **Apply transposition**. With the handle focused, **Shift+F10** opens the same menu. The selected occurrence gets an independent pattern, and its effective offset returns to zero. For example, applying three semitones to **Theme** creates **Theme trans +3**. A **D** in the suffix marks diatonic steps. You can edit the new notes immediately and keep the change with arranger **Save**.
+To write the sounding pitches into a melodic or Score pattern, right-click its transposition badge and choose **Apply transposition**. With the handle focused, **Shift+F10** opens the same menu. The selected occurrence gets an independent pattern, and its effective offset returns to zero. For example, applying three semitones to **Theme** creates **Theme trans +3**. A **D** in the suffix marks diatonic steps. You can edit the new notes immediately and keep the change with arranger **Save**.
 
 The copy uses the combined offsets for the selected repetition, including enclosing groups. Notes beyond MIDI range drop out as they do during playback. If a melodic step cannot reproduce the resulting chord or strum exactly, the editor keeps the original phrase and explains why.
 
 ![Apply transposition on the selected pattern’s transposition handle](../../screenshots/arranger-apply-transposition.png)
 
-Choose **Diatonic steps** to move through each pattern’s configured scale and mode, or **Semitones** for chromatic movement. Negative values move down. Switching the displayed component preserves the other value. All pattern, group and supergroup contributions add; diatonic steps apply first, then semitones. Notes outside MIDI 0–127 after the complete transform are silent. The musical editor continues to show the original notes; timeline Note maps show the sounding pitches.
+Click the badge at the level you want to change. Type a signed number or use **−** and **+**. Choose **Semitones** for chromatic movement or **Diatonic steps** to move along the scale. Switching units keeps the number. **Reset** sets just this level to zero. Other linked placements keep their settings.
 
-![Editing a shared repetition directly from its arranger badge](../../screenshots/clip-transposition-lane-editor.png)
+The read-only rows show each enclosing level and the selected item. To change a group, close the dialog and click that group’s badge. **Effective transposition** includes the selected level and everything above it. A group can contain several scales, so its total keeps steps and semitones separate.
 
-Choose the owner before changing a value:
+![A pattern set to minus four semitones with contributions from Rhythm and Chorus](../../screenshots/clip-transposition-lane-editor.png)
 
-- **Shared transposition** changes the selected definition everywhere it is used, including other clips. Its repetition settings are shared too.
-- **Offset in parent** belongs to this reference inside its parent. Reusing that parent also reuses this offset.
-- **Offset in this placement** belongs only to this nested location in this clip. It adds to the shared and parent settings and does not create a new pattern or split the clip.
-- **Offset in this loop occurrence** opens by default for a looped item and its repeats. Repetition 1 is the original, and Repetition 2 is the first ↻ repeat. Each adds its own offset to the placement’s inherited pitch. Choose **Default** to adjust all repetitions that still inherit the default.
+On a pattern, the total shows steps when the transposed root belongs to the scale, and semitones otherwise. In C Ionian, **+2 semitones** moves C to D, so the badge reads **+1 step**. The input still shows **+2 semitones**. An E in that same pattern moves to F♯ because playback keeps the authored interval. Playback adds all diatonic steps first, then all semitones. Notes outside MIDI 0–127 are silent. The musical editor keeps the original notes, and timeline Note maps show the sounding pitches.
 
-The contribution list shows the selected item and its enclosing offsets. The inspector lists affected linked clips, compares saved and draft totals, and reports selected-pattern notes that fall outside the MIDI range. Each leaf pattern uses its own scale and mode, including when a group contains patterns with different scales.
+Older performances can combine both units at one level. The dialog shows both contributions and warns before an edit replaces the pair. Opening and closing the dialog preserves those values. **Ungroup** preserves sounding pitches, including offsets from earlier repetitions. Shortening a clip keeps hidden repetition settings for later extension.
 
-![Shared repetition transposition with independent enclosing offsets](../../screenshots/clip-transposition-shared.png)
-
-Choose **Default** for the plan’s base value, or select a generated repetition in the timeline and edit that **Repetition**. Repetition numbers follow the source content: a cropped clip can begin partway through repetition 2. They do not count how often transport has played. Descendants normally inherit their enclosing reference’s repetition number. Grouping across repetitions retains each child’s original number: a new group uses the first selected occurrence’s number, while its children can retain different numbers. Each enclosing offset is evaluated at its own reference’s number.
-
-When you **Ungroup** a single repetition, each child keeps its position and sounding pitch. For example, if a supergroup adds two semitones on repetition 2, its children keep those two semitones even after you ungroup the inner group and choose **Create variation here**. If a child has a fixed repetition number and the removed container’s offset varies by repetition, use **Only this occurrence** to preserve the selected pass. Compare the **↕** badge with **Effective offset** in the inspector. The numeric input edits just the selected scope’s contribution.
-
-![The middle pass after both Ungroups. The variation’s badge shows C+2 and the inspector shows an effective offset of +2 semitones.](../../screenshots/clip-transposition-ungrouped-variation.png)
-
-An explicit repetition replaces its own plan’s default; other plans still add. **Set repetition to zero** stores an explicit zero pair. **Inherit default** removes that repetition entry. **Reset component** clears only the displayed component; **Reset plan** clears the default and every repetition entry. Shortening a clip keeps hidden repetition settings for later extension.
-
-![Independent offset for one nested placement](../../screenshots/clip-transposition-placement.png)
-
-Use the arranger **Save** to keep transposition, musical edits and placements together. Shared transposition keeps its chosen scope when notes are saved as a local variation. The variation receives its own copy of the profile.
+Use the arranger **Save** to keep transposition, musical edits and placements together.
 
 Close the transposition dialog with **Close** or Escape to continue editing. An asterisk marks pending transposition. Reopen a badge with Enter or Space.
 

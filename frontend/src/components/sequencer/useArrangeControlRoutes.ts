@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { arpTarget } from "../../lib/clipArranger/instrumentLanes";
 import { sourceKeys } from "../../lib/clipArranger/migration";
 import { deviceRackChannels } from "../../lib/midiControllerChannels";
 import { useAppStore } from "../../store/useAppStore";
@@ -19,11 +20,18 @@ export function useArrangeControlRoutes(active: boolean) {
         ids: [binding.id], enabled: !!patch?.performance_controllers?.some(control => !control.error) });
     }
     const arpOutputs = new Map(sequencer.arpeggiators.map(a => [a.inputChannel, a.targetChannel]));
-    const clipLanes = sequencer.clipArrangement && new Set(sequencer.clipArrangement.lanes.map(lane => lane.id));
+    const clipLanes = sequencer.clipArrangement && new Map(sequencer.clipArrangement.lanes.map(lane => [lane.id, lane]));
     for (const key of Object.values(sourceKeys)) {
       for (const track of sequencer[key]) {
         if (clipLanes ? !clipLanes.has(track.id) : "playbackMode" in track && track.playbackMode === "live") continue;
-        const owner = sequencer.clipArrangement?.lanes.find(l => l.id === track.id)?.instrumentId;
+        const lane = clipLanes?.get(track.id);
+        if (lane && "targetChannel" in track) {
+          const output = arpTarget(lane, track, bindings);
+          const route = output && routes.instrument.get(output.id);
+          routes.lane.set(track.id, route ?? { name: track.name, ids: [], enabled: false });
+          continue;
+        }
+        const owner = lane?.instrumentId;
         const target = "automationTarget" in track ? track.automationTarget : undefined;
         const outputs = deviceRackChannels(track, arpOutputs);
         const instruments = bindings.filter(b => owner ? b.id === owner : target ? b.id === target.instrumentId

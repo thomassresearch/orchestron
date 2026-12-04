@@ -5,9 +5,13 @@ import fixture from "../../../../backend/tests/fixtures/sequencers/instrument_au
 import { useAppStore } from "../../store/useAppStore";
 import { generateAutomation } from "../../store/automationActions";
 import { openClipEditor, clipHistoryStep } from "../../store/clipActions";
-import { migrateClipArrangement } from "../../lib/clipArranger/migration";
+import { arrangementTimings, migrateClipArrangement } from "../../lib/clipArranger/migration";
+import { createClipGroup, editClipGroup } from "../../lib/clipArranger/clipGroups";
+import { workingArrangement } from "../../lib/clipArranger/editSession";
+import { QUARTER_TICKS } from "../../lib/clipArranger/model";
 import { songDraftPlayback } from "../../lib/clipArranger/songDrafts";
 import { buildPersistedAppStateSnapshot, capturePersistWatchState, shouldDeferSequencerPersistence } from "../../store/appStoreModel";
+import { InstrumentOverview } from "./InstrumentOverview";
 import { ClipPerformance } from "./ClipPerformance";
 import { audioTemplate } from "../../lib/audioTemplates";
 import { toPatchListItem } from "../../lib/patchCatalog";
@@ -35,6 +39,37 @@ beforeEach(() => {
   generateAutomation(source.id, source.clips[0].id, "rack");
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("moves hidden automation with the group and blocks the whole move on a hidden collision", async () => {
+  const seq = structuredClone(useAppStore.getState().sequencer);
+  const model = seq.clipArrangement!, [notes, automation] = model.lanes;
+  const note = notes.clips[0], curve = automation.clips[0], step = QUARTER_TICKS / 4;
+  automation.cycleTicks = null;
+  automation.clips.push({ ...curve, id: "blocker", start: curve.start + curve.length + step,
+    children: curve.children.map(child => ({ ...child, id: "blocker-" + child.id })) });
+  model.end = Math.max(model.end, curve.start + 2 * curve.length + step);
+  seq.clipArrangement = createClipGroup(model, new Set([note.id, curve.id]), arrangementTimings(seq));
+  const withHidden = createClipGroup(seq.clipArrangement, new Set([curve.id, "blocker"]), arrangementTimings(seq));
+  seq.clipArrangement = editClipGroup(withHidden, withHidden.clipGroups![1].id, "Sweep", arrangementTimings(seq));
+  useAppStore.setState({ sequencer: seq });
+  const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const automationToggle = screen.getByRole("button", { name: "Automation" });
+  fireEvent.click(automationToggle);
+  expect(view.container.querySelector(`[data-clip-lane="${automation.id}"]`)).toBeNull();
+  expect(screen.getByRole("button", { name: "Move clip group · Sweep" })).toBeTruthy();
+  const handle = screen.getByRole("button", { name: "Move clip group · Clip Group" });
+  const working = () => workingArrangement(useAppStore.getState().sequencer)!;
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  const moved = working();
+  expect(moved.lanes[0].clips[0].start).toBe(note.start + step);
+  expect(moved.lanes[1].clips[0].start).toBe(curve.start + step);
+  fireEvent.keyDown(handle, { key: "ArrowRight" });
+  expect(working()).toBe(moved);
+  fireEvent.click(automationToggle);
+  expect(view.container.querySelector(`[data-clip-lane="${automation.id}"]`)).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+  expect(working()).toEqual(seq.clipArrangement);
+});
 
 it.each(["local", "all"] as const)("edits points inside the clip, saves %s scope and supports Undo/Redo and discard", async scope => {
   const seq = structuredClone(useAppStore.getState().sequencer), model = seq.clipArrangement!, lane = model.lanes[1], clip = lane.clips[0];
@@ -131,11 +166,11 @@ it("edits the second automation repetition inline and previews its local curve o
   clip.length *= 2;
   model.end = Math.max(model.end, clip.start + clip.length);
   useAppStore.setState({ sequencer: seq });
-  openClipEditor({ laneId: lane.id, clipId: clip.id, path: [item.id], pass: 0, loopIteration: 1 }, "local");
+  const second = workingArrangement(seq)!.lanes[1].clips[0].children[1];
+  openClipEditor({ laneId: lane.id, clipId: clip.id, path: [second.id], pass: 0 }, "local");
   const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
   const track = view.container.querySelector<HTMLElement>(`[data-clip-lane="${lane.id}"]`)!;
-  const repeat = () => track.querySelector('[data-occurrence-repeat="1"]')!;
-  const editor = repeat().querySelector("svg:has(circle)")!;
+  const editor = track.querySelector("svg:has(circle)")!;
   expect(editor).toBeTruthy();
   expect(track.querySelectorAll("svg:has(circle)")).toHaveLength(1);
   fireEvent.pointerDown(editor.querySelector("rect")!, { button: 0, clientX: 480, clientY: 12 });
@@ -144,4 +179,49 @@ it("edits the second automation repetition inline and previews its local curve o
   const paths = track.querySelectorAll("[data-clip-content] svg[role=img] path");
   expect(paths).toHaveLength(2);
   expect(paths[0].getAttribute("d")).not.toBe(paths[1].getAttribute("d"));
+});
+
+it("folds instrument groups independently of track details, automation visibility and authored state", () => {
+  const { sequencer, sequencerInstruments, sequencerEditRevision } = useAppStore.getState();
+  useAppStore.setState({ sequencerInstruments: [...sequencerInstruments, { ...sequencerInstruments[0], id: "other", midiChannel: 16 }] });
+  const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const row = (id: string) => view.container.querySelector<HTMLElement>(`[data-instrument-row="${id}"]`)!;
+  const toggle = (id: string) => row(id).querySelector("[data-instrument-toggle]")!;
+  const notes = () => view.container.querySelector(`[data-clip-lane="${sequencer.tracks[0].id}"]`);
+  fireEvent.click(notes()!.querySelector("button[aria-expanded]")!);
+  fireEvent.click(within(row("rack")).getByRole("button", { name: "Automation" }));
+  fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+  expect(notes()).toBeNull();
+  expect(row("rack").querySelectorAll(".instrument-music-line i")).toHaveLength(1);
+  expect(row("rack").querySelectorAll(".instrument-automation-line i")).toHaveLength(1);
+  expect(row("other").querySelectorAll("i")).toHaveLength(0);
+  fireEvent.click(row("rack").querySelector("[data-instrument-overview]")!);
+  expect(notes()?.getAttribute("data-expanded")).toBe("true");
+  expect(within(row("rack")).getByRole("button", { name: "Automation" }).getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle("other"), { altKey: true });
+  expect(notes()).toBeNull();
+  expect(toggle("other").getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+  fireEvent.click(toggle("rack"), { altKey: true });
+  expect(toggle("rack").getAttribute("aria-expanded")).toBe("true");
+  expect(toggle("other").getAttribute("aria-expanded")).toBe("false");
+  expect(useAppStore.getState().sequencer).toBe(sequencer);
+  expect(useAppStore.getState().sequencerEditRevision).toBe(sequencerEditRevision);
+});
+
+it("merges touching and overlapping windows but keeps gaps, muted content and independent curve lengths", () => {
+  const [lane, automation] = useAppStore.getState().sequencer.clipArrangement!.lanes;
+  const clip = lane.clips[0];
+  const music = { ...lane, clips: [
+    { ...clip, start: 8, length: 2, children: clip.children.map(item => ({ ...item, muted: true as const })) },
+    { ...clip, start: 3, length: 2 }, { ...clip, start: 0, length: 3 }
+  ] };
+  const other = { ...lane, clips: [{ ...clip, start: 1, length: 3 }] };
+  const curve = { ...automation, clips: [{ ...automation.clips[0], start: 2, length: 10 }] };
+  const view = render(<InstrumentOverview lanes={[music, other]} automation={[curve]} unit={2}
+    name="Piano" onExpand={() => {}}>{null}</InstrumentOverview>);
+  const bars = (kind: string) => Array.from(view.container.querySelectorAll<HTMLElement>(`.instrument-${kind}-line i`),
+    ({ style }) => [style.left, style.width, style.opacity]);
+  expect(bars("music")).toEqual([["16px", "4px", "0.35"], ["0px", "10px", "1"]]);
+  expect(bars("automation")).toEqual([["4px", "20px", "1"]]);
 });

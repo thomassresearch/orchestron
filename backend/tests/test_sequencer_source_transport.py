@@ -541,3 +541,62 @@ def test_physical_pad_preview_returns_to_clip_boundary_on_the_shared_clock():
     expected = restored.clip_schedule.locate(engine._absolute_subunit - origin)
     assert restored.active_pad == expected.pad == 0
     assert restored.clip_boundary == expected.boundary + origin
+
+
+@pytest.mark.parametrize("mode", ["song", "legacy", "manual", "live-manual", "live", "edit", "edit-master", "mixed"])
+def test_sync_restarts_only_two_live_launches(mode):
+    engine, _, midi = runtime()
+    beat = TRANSPORT_SUBUNITS_PER_BEAT
+    tracks = []
+    for channel, length in enumerate((2, 4), start=1):
+        schedule = {"end": 8 * beat, "clips": [{"id": "phrase", "start": 0, "length": 8 * beat,
+            "mode": "loop", "content": [{"pad": 0, "length": length * beat}]}]}
+        device = {"track_id": str(channel), "midi_channel": channel, "enabled": False,
+                  "pad_loop_enabled": mode not in ("manual", "live-manual"),
+                  "pad_loop_sequence": [0] if mode == "legacy" else [], "pad_loop_repeat": True,
+                  "pads": [{"pad_index": 0, "length_beats": length, "steps": list(range(60, 60 + 4 * length))}]}
+        if mode not in ("manual", "live-manual", "legacy"):
+            device.update(clip_schedule=schedule, audition_schedule=schedule)
+        tracks.append(device)
+    tracks[1]["sync_to_track_id"] = "1"
+    engine.configure(SessionSequencerConfigRequest.model_validate({"playback_end_step": 64, "tracks": tracks}))
+    if mode in ("manual", "live-manual"):
+        for identity in ("1", "2"):
+            command(engine, track=identity, live_launch=mode == "live-manual")
+    else:
+        command(engine, track=None)
+    if mode in ("live", "edit", "edit-master", "mixed"):
+        for identity in ("1", "2"):
+            if mode == "mixed" and identity == "1":
+                continue
+            edit = (mode == "edit" and identity == "2") or (mode == "edit-master" and identity == "1")
+            engine.audition(SessionAuditionRequest(action="workspace_start", track_ids=[identity],
+                gesture_id="editor" if edit else "live-launcher", revision=1, sequence=[0], clip_context=edit))
+    # Both queued launches have entered by beat four. Check the next two-beat wrap.
+    advance(engine, 46)
+    midi.calls.clear()
+    advance(engine, 4)
+    notes = [message[1] for message in _note_on_messages(midi) if message[0] == 0x91]
+    assert notes == ([60, 61] if mode in ("live", "live-manual") else [68, 69])
+
+
+def test_live_manual_sync_launches_queued_pad_and_ends_on_ordinary_restart():
+    engine, config, _ = runtime()
+    leader, _, follower = config.tracks
+    leader.pad_loop_enabled = False
+    leader.pads[0].length_beats = 2
+    leader.pads[0].steps = [60] * 8
+    follower.sync_to_track_id = leader.track_id
+    engine.configure(config)
+    command(engine, track="lead", live_launch=True)
+    command(engine, track="manual", live_launch=True)
+    advance(engine, 2)
+    engine.queue_pad("manual", 1)
+    advance(engine, 14)
+    manual = track(engine, "manual")
+    assert (manual.active_pad, manual.queued_pad) == (1, None)
+    assert engine.sources.manual_pads["manual"] == 1
+    command(engine, action="stop", track="manual")
+    command(engine, track="manual")
+    advance(engine, 18)
+    assert engine._local_transport_offset_for(track(engine, "manual"), engine._absolute_subunit) == 18 * TRANSPORT_SUBUNITS_PER_STEP

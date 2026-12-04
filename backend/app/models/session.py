@@ -900,6 +900,7 @@ class SessionSequencerStartRequest(BaseModel):
 class SessionDeviceTransportRequest(BaseModel):
     """Explicit, session-only transport intent for one device or the arranger."""
     action: Literal["play", "stop"]
+    live_launch: bool = False
     arranger: bool = False
     track_ids: list[str] = Field(default_factory=list, max_length=128)
     arpeggiator_id: str | None = Field(default=None, min_length=1, max_length=256)
@@ -910,6 +911,8 @@ class SessionDeviceTransportRequest(BaseModel):
 
     @model_validator(mode="after")
     def valid_target(self):
+        if self.live_launch and (self.action != "play" or not self.track_ids):
+            raise ValueError("Live launches require a track Play command.")
         if self.reset_position_subunit is not None and not (self.arranger and self.action == "stop"):
             raise ValueError("Only arranger Stop can reset the song cursor.")
         if sum((self.arranger, bool(self.track_ids), bool(self.arpeggiator_id))) != 1:

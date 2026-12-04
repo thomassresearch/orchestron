@@ -1,3 +1,4 @@
+import { withTrackSetup } from "./arrangementEdits";
 import { sequencerEditAccess } from "./sequencerEdits";
 import { createArrangementRangeActions } from "./appStoreArrangementRange";
 import { validatePerformanceDeviceName } from "../lib/performanceDeviceNames";
@@ -34,6 +35,7 @@ export function createSequencerStoreActions(
   const playback = sequencerEditAccess(set, get, false);
   const transport = createTransportStoreActions(set, get);
   const controls = createPerformanceControlStoreActions(set, get);
+  const editControls = createPerformanceControlStoreActions(edit.set, edit.get);
   return {
     ...createArrangementRangeActions(get),
     renamePerformanceDevice: (kind, id, name) => {
@@ -50,7 +52,12 @@ export function createSequencerStoreActions(
       return result;
     },
     ...createSequencerTrackStoreActions(edit.set, edit.get),
-    ...createPerformanceControlStoreActions(edit.set, edit.get),
+    ...editControls,
+    updateArpeggiator: (id, update) => {
+      if (update.inputChannel !== undefined || update.targetChannel !== undefined)
+        return withTrackSetup([], () => controls.updateArpeggiator(id, update));
+      editControls.updateArpeggiator(id, update);
+    },
     ...createTransportStoreActions(edit.set, edit.get),
     setSequencerTrackActivePad: createSequencerTrackStoreActions(playback.set, playback.get).setSequencerTrackActivePad,
     setDrummerSequencerTrackActivePad: createSequencerTrackStoreActions(playback.set, playback.get).setDrummerSequencerTrackActivePad,

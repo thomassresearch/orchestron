@@ -9,7 +9,7 @@ import type { SequencerRuntimeState, SequencerState } from "../../types";
 import { arrangementTimings, sourceKeys } from "./migration";
 import { CLIP_LIMITS, localBeatTicks, occurrenceLoop, resolveClip, resolveContent, validateArrangement, type ClipLane, type PatternTiming, type DefinitionDraft, type PatternDefinition } from "./model";
 
-export type RuntimeClipSchedule = { version: 1 | 2 | 3; transpose_plans?: OffsetPlan[]; end: number; cycle_ticks: number | null; clips: { id: string; start: number; length: number; offset: number; mode: "once" | "loop"; repeat_index_base?: number; loop_start?: number; loop_transpose_by_iteration?: true; content: { pad: number | null; length: number; transpose_refs?: number[] }[] }[] };
+export type RuntimeClipSchedule = { version: 1 | 2 | 3 | 4; transpose_plans?: OffsetPlan[]; end: number; cycle_ticks: number | null; clips: { id: string; start: number; length: number; offset: number; mode: "once" | "loop"; repeat_index_base?: number; placement_count?: number; loop_start?: number; loop_transpose_by_iteration?: true; content: { pad: number | null; length: number; transpose_refs?: number[] }[] }[] };
 export type LivePreviews = ReadonlyMap<string, { padIndex?: number }>;
 type AuditionContext = { laneId: string; schedule: RuntimeClipSchedule };
 type AuditionState = SequencerState & { livePreviewSlots?: Record<string, number>; clipAuditionContext?: AuditionContext; padAuditionContext?: AuditionContext };
@@ -27,7 +27,8 @@ export function playingClipPattern(lane: ClipLane, end: number, runtime: Sequenc
   if (position >= end) return null;
   const at = lane.cycleTicks ? position % lane.cycleTicks : position;
   const clip = lane.clips.find(c => c.start <= at && at < c.start + c.length);
-  return clip ? resolveClip(lane, clip, at, at + 1, timing)[0]?.definition ?? null : null;
+  const segment = clip && resolveClip(lane, clip, at, at + 1, timing)[0];
+  return segment?.muted ? null : segment?.definition ?? null;
 }
 
 type ScheduledWindow = RuntimeClipSchedule["clips"][number];
@@ -57,18 +58,19 @@ export function runtimeSchedule(state: SequencerState, lane: ClipLane): RuntimeC
     const localClock = !!loop && !!clip.transposePlacements?.some(p => p.loopPlan);
     const window: RuntimeClipSchedule["clips"][number] = {
       id: clip.id, start: clip.start, length: clip.length, offset: clip.offset, mode: loop ? "loop" : clip.mode,
+      ...(clip.placementCount !== undefined && {placement_count: clip.placementCount}),
       ...(loop && {loop_start: loop.start}),
       ...(localClock && {loop_transpose_by_iteration: true}),
       ...(version === 2 ? { repeat_index_base: clip.repeatIndexBase ?? 0 } : {}),
       content: resolveContent(lane, clip.children, timing).map(leaf => ({
-        pad: leaf.definition ? slots.get(leaf.definition.id)! : null, length: leaf.length,
-        ...(version === 2 ? { transpose_refs: leaf.definition ? scheduleContributions(lane, clip, leaf.path, localClock).map(c => intern(c.repeatIndex === undefined ? c.plan : {base:offsetAt(c.plan,c.repeatIndex),repetitions:[]})) : [] } : {})
+        pad: !leaf.muted && leaf.definition ? slots.get(leaf.definition.id)! : null, length: leaf.length,
+        ...(version === 2 ? { transpose_refs: !leaf.muted && leaf.definition ? scheduleContributions(lane, clip, leaf.path, localClock).map(c => intern(c.repeatIndex === undefined ? c.plan : {base:offsetAt(c.plan,c.repeatIndex),repetitions:[]})) : [] } : {})
       }))
     };
     const previous = clips[clips.length - 1];
     // A visual cut inside a note must never become a playback boundary.
     if (previous && clip.continuityId && previousSource === clip.continuityId &&
-        previous.start + previous.length === window.start && previous.mode === window.mode && previous.loop_start === window.loop_start && previous.loop_transpose_by_iteration === window.loop_transpose_by_iteration &&
+        previous.start + previous.length === window.start && previous.mode === window.mode && previous.placement_count === window.placement_count && previous.loop_start === window.loop_start && previous.loop_transpose_by_iteration === window.loop_transpose_by_iteration &&
         JSON.stringify(previous.content) === JSON.stringify(window.content) &&
         continuousSource(previous, window)) {
       previous.length += window.length;
@@ -77,7 +79,7 @@ export function runtimeSchedule(state: SequencerState, lane: ClipLane): RuntimeC
     }
     previousSource = clip.continuityId;
   }
-  return { version: clips.some(c => c.loop_start !== undefined) || lane.clips.some(c => c.transposePlacements?.some(p => p.loopPlan)) ? 3 : version, end: state.clipArrangement!.end, cycle_ticks: lane.cycleTicks, clips, ...(version === 2 ? { transpose_plans: plans } : {}) };
+  return { version: clips.some(c => c.placement_count !== undefined) ? 4 : clips.some(c => c.loop_start !== undefined) || lane.clips.some(c => c.transposePlacements?.some(p => p.loopPlan)) ? 3 : version, end: state.clipArrangement!.end, cycle_ticks: lane.cycleTicks, clips, ...(version === 2 ? { transpose_plans: plans } : {}) };
 }
 
 /** Compilation view only. Existing musical serializers remain the single payload authority. */
@@ -198,9 +200,9 @@ export function clipAuditionState(state: SequencerState, draft: DefinitionDraft,
     const parent = draft.target.path.slice(0, -1);
     const root = { id: draft.target.path[draft.target.path.length - 1], definitionId: draft.definition.id };
     content = resolveContent(sourceLane, [root], timing).map(leaf => ({
-      pad: leaf.definition ? slots.get(snapshot.patterns[leaf.definition.id].id)! : null,
+      pad: !leaf.muted && leaf.definition ? slots.get(snapshot.patterns[leaf.definition.id].id)! : null,
       length: leaf.length,
-      transpose_refs: leaf.definition ? transposePlans(sourceLane, sourceClip, [...parent, ...leaf.path], draft.target.loopIteration).map(intern) : []
+      transpose_refs: !leaf.muted && leaf.definition ? transposePlans(sourceLane, sourceClip, [...parent, ...leaf.path], draft.target.loopIteration).map(intern) : []
     }));
   } else {
     const definition = lane.definitions[lane.definitions.length - 1];
@@ -220,8 +222,12 @@ export function clipAuditionState(state: SequencerState, draft: DefinitionDraft,
       }
       return [{...p,path:[root.id,...suffix]}];
     }) };
-    content = resolveContent(lane,[root],timing).map(leaf=>({pad:leaf.definition?slots.get(leaf.definition.id)!:null,length:leaf.length,
-      transpose_refs:leaf.definition?[...inherited,...transposePlans(auditionLane,contextClip,leaf.path,draft.target.loopIteration)].map(intern):[]}));
+    content = resolveContent(lane, [root], timing).map(leaf => ({
+      pad: !leaf.muted && leaf.definition ? slots.get(leaf.definition.id)! : null,
+      length: leaf.length,
+      transpose_refs: !leaf.muted && leaf.definition
+        ? [...inherited, ...transposePlans(auditionLane, contextClip, leaf.path, draft.target.loopIteration)].map(intern) : []
+    }));
   }
   const duration=content.reduce((sum,l)=>sum+l.length,0);
   const schedule: RuntimeClipSchedule = {version:content.some(s => (s.transpose_refs?.length ?? 0) > 9) ? 3 : 2,end:duration,cycle_ticks:duration,transpose_plans:plans,

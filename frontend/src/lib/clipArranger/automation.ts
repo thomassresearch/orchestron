@@ -1,3 +1,4 @@
+import { reconcileClipGroups } from "./clipGroups";
 import type { AutomationTarget, ControllerSequencerState, PatchListItem, PerformanceControllerDefinition, SequencerInstrumentBinding, SequencerState } from "../../types";
 import { CLIP_LIMITS, ClipError, type ClipLane } from "./model";
 import { arrangementTimings, sourceKeys } from "./migration";
@@ -36,6 +37,9 @@ export function automationCandidates(state: SequencerState, laneId: string, bind
   const lane = state.clipArrangement?.lanes.find(l => l.id === laneId);
   if (!lane || lane.source === "controller") return [];
   if (lane.instrumentId) return bindings.filter(b => b.id === lane.instrumentId && mappedControls(b, patches).length);
+  const arpLane = lane.arpeggiatorId ? state.clipArrangement?.lanes.find(l => l.id === lane.arpeggiatorId) : lane;
+  if (arpLane?.targetInstrumentId !== undefined)
+    return bindings.filter(b => b.id === arpLane.targetInstrumentId && mappedControls(b, patches).length);
   const track = state[sourceKeys[lane.source]].find(t => t.id === laneId);
   let channel = track && ("targetChannel" in track ? track.targetChannel : "midiChannel" in track ? track.midiChannel : null);
   const arp = state.arpeggiators.find(a => a.inputChannel === channel && a.enabled && a.processingMode !== "mute");
@@ -149,6 +153,7 @@ export function reconcileAutomation(state: SequencerState, bindings: SequencerIn
   const sameLanes = JSON.stringify(lanes) === JSON.stringify(model.lanes);
   if (JSON.stringify(tracks) === JSON.stringify(state.controllerSequencers) && sameLanes) return state;
   const next = { ...state, controllerSequencers: tracks, clipArrangement: sameLanes ? model : { ...model, revision: model.revision + 1, lanes }, clipHistory: sameLanes ? state.clipHistory : undefined };
+  if (!sameLanes) reconcileClipGroups(model, next.clipArrangement, undefined, arrangementTimings(next));
   validateArrangement(next.clipArrangement, arrangementTimings(next));
   return next;
 }

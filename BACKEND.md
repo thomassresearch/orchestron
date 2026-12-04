@@ -259,10 +259,9 @@ and other benchmark platforms outside timing runs. Run quota experiments separat
 
 Processing headroom is not an observed dropout rate. Check AudioWorklet
 `underrunCount`, browser `queuedFrames` and backend `render_service_time_ms` during
-real playback with live edits/CPU load before lowering watermarks. This change
-preserves all buffering defaults. CI builds/tests both implementations on Linux
-ARM64/AMD64 and Apple Silicon/Intel macOS; measurements on one architecture do
-not establish a speedup on another.
+real playback with live edits/CPU load before lowering watermarks. Measure each
+architecture independently. See [Playback CI and benchmarks](DEVELOPMENT.md#playback-ci-and-benchmarks)
+for the platform matrix and regression coverage.
 
 ## Persistence and Runtime State
 
@@ -1158,13 +1157,18 @@ and [sequencer tests](backend/tests/test_api_sequencer.py), alongside the
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–31 and recovery readers
-accept v1–13. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–36 and recovery readers
+accept v1–18. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Muted placements or their reversible history | 36 | 18 |
+| ARP routing or its reversible history | 35 | 17 |
+| Finite placement counts or their reversible history | 34 | 16 |
+| Overlapping clip groups or their reversible history | 33 | 15 |
+| Named clip groups or their reversible history | 32 | 14 |
 | Instrument lane bindings or reversible child device history | 31 | 13 |
 | Clip model v6, per-occurrence playback modes | 30 | 12 |
 | DX7 cartridges | 29 | 11 |
@@ -1175,6 +1179,16 @@ identify the format in which a feature first appeared.
 | Clip model v2, instrument automation | 24 | 6 |
 | Clip model v1 | 23 | 5 |
 | No feature above | 22 | 4 |
+
+Clip model v8 adds optional `clipGroups` records with a stable `id`, editable `label`, and `memberIds` identifying whole clip windows. A joined window uses its leading part ID. Labels can repeat. Each group requires at least two distinct windows. In v8 each window can belong to one group. Clip model v9 allows the same window ID in multiple groups. A reversible transition to or from v9 retains the overlapping-group format even when the current groups are disjoint. Group metadata is excluded from musical schedules.
+
+Clip model v10 supports a positive `placementCount` including the first pass. Runtime schedule v4 sends `placement_count`. A phrase ends at its source duration times the count. A repeating tail ends at the first source duration plus the tail duration times the number of subsequent passes. Crops and offsets apply to this finite source. The scheduler seeks arithmetically and returns silence through the end of an extended window.
+
+Clip model v12 (performance v36, recovery v18) allows `muted: true` on a musical placement. Omit the property to unmute. A muted ancestor silences every descendant without rewriting its own mute state. Project each affected leaf as a rest of the same duration with empty transposition references. Runtime schedules and native envelopes keep their existing versions.
+
+Clip model v11 (performance v35, recovery v17) adds mutually exclusive `arpeggiatorId` and `instrumentId` ownership for Melodic and Score lanes. An ARP lane retains `targetInstrumentId` (null for an unassigned output). Resolve the chord source against the ARP device input and the ARP output against its rack instance for playback and both offline modes. Missing targets consume notes silently. Removing the ARP transfers its chord lanes to its target in the same reversible device edit. The native envelope and runtime schedule formats are unchanged.
+
+When a destination edit starts on an unassigned MIDI channel, the history entry retains `previousChannel` with the lane ID (`laneId`) and `channel` (1–16). Undo restores that channel only if the restored lane has no owner.
 
 See the [frontend serializer and readers](frontend/src/store/appStoreModel.ts)
 and [Performance Creator normalization](integrations/skills/orchestron-performance-creator/src/orchestron/cli/orchestron_cli.py).
@@ -1205,6 +1219,8 @@ Status reports playing/queued pads, manual takeover, phrase cycle/step, held and
 Melodic steps and drummer cells save `timingOffsetPercent`; the session API accepts strict integer `timing_offset_percent` in −50..50, default 0. The shared note scheduler shifts attacks and owned releases in transport subunits. It retains HOLD length, clips against the next attack, and anticipates early first steps only on confirmed same-pad repeats. Fresh starts and different-pad launches clamp the first attack to the boundary. Later logical steps win equal-time collisions. Live edits preserve transport and do not replay consumed note occurrences. MIDI/SCORE offline capture shares the event path. Arpeggiator migration must not downgrade v16 snapshots.
 
 ### Independent device transport
+
+The persisted melodic `sync_to_track_id` applies only when both devices are playing Live launches. Manual Play from Live uses `live_launch: true` on the device transport request. A launched pattern uses the applied `live-launcher` workspace gesture. The launch origin survives view changes. Song schedules, ordinary device starts, editor auditions, speaker previews and offline rendering never trigger or follow these resets.
 
 Optional performance/app-state `sequencer.arrangerSongLoopEnabled` defaults to false in the frontend. The frontend maps whole-song looping to the existing finite `playback_start_step`, `playback_end_step` and `playback_loop` configuration; a marked range takes precedence and loops regardless of this flag. Live toggles preserve the current song position. Storage and native bundles retain the field without a version change, and CSD exports remain finite.
 

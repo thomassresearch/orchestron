@@ -3,7 +3,7 @@ import type { GuiLanguage } from "../types";
 export const arpeggiatorHelp: Record<GuiLanguage, string> = {
   english: `## Arpeggiator
 
-Send notes to the unique Input Channel; the named Target Channel receives the generated MIDI and plays an existing rack instrument. Both controls are always visible in the top row as Input Channel → Target Channel. Inputs can come from sequencers, keyboards or external MIDI. Arpeggiators cannot chain.
+In Arrange, set IN once for the whole ARP and choose a rack instrument under OUT. Choose **Controllers** beside OUT to adjust the sound shared by all chord lanes. Use **Add chord lane** for a Melodic or Score part, or send notes from a keyboard or external MIDI to IN. **CH05 · ARP · Rising** feeds the ARP. Removing the ARP sends the chords directly to its instrument. If the target is missing, the lanes stay silent until reassigned.
 
 ### Playback and Hold
 
@@ -28,7 +28,7 @@ Presets apply to the editing pad only. Modified, Update preset and Save as prese
 Version 15 migrates older settings into #1, accents into velocity steps, and other pads to defaults. Existing performances adopt Arranger, Hold Off, Continue, corrected swing and full-range ordering. Save/export persists the migration; runtime held notes and queued launches are not saved.`,
   german: `## Arpeggiator
 
-Noten an den eindeutigen Eingangskanal senden; der benannte Zielkanal spielt ein vorhandenes Rack-Instrument. Beide Bedienelemente sind in der obersten Zeile als Eingangskanal → Zielkanal immer sichtbar. Quellen können Sequencer, Bildschirmtastatur oder externes MIDI sein. Arpeggiatoren lassen sich nicht verketten.
+Im Arranger gilt IN für alle Patterns des Arpeggiators. Unter OUT das Rack-Instrument wählen. Mit **Regler** neben OUT den gemeinsamen Klang aller Akkordspuren einstellen. Über **Akkordspur hinzufügen** eine Melodie- oder Score-Spur anlegen oder Noten per Tastatur oder externem MIDI an IN senden. **CH05 · ARP · Rising** steuert den Arpeggiator an. Nach dem Entfernen spielen die Akkordspuren das Zielinstrument direkt. Fehlt das Ziel, bleiben sie bis zur Zuweisung stumm.
 
 ### Wiedergabe und Halten
 
@@ -53,7 +53,7 @@ Presets gelten nur für das bearbeitete Pad. Geändert, Preset aktualisieren und
 Version 15 übernimmt alte Einstellungen nach #1, Akzente als Velocity-Schritte und Standardwerte für andere Pads. Bestehende Performances verwenden Arranger, Halten Aus, Weiterlaufen, korrigierten Swing und den gesamten Oktavbereich. Speichern/Export schreibt die Migration; gehaltene Noten und vorgemerkte Starts werden nicht gespeichert.`,
   french: `## Arpégiateur
 
-Envoyez des notes au canal d’entrée unique ; le canal cible nommé joue un instrument existant du rack. Les deux commandes restent visibles sur la première ligne : Canal entree → Canal cible. Les sources peuvent être les séquenceurs, le clavier ou le MIDI externe. Les arpégiateurs ne se chaînent pas.
+Dans l’arrangeur, IN est commun à tous les motifs de l’arpégiateur. Sélectionnez un instrument du rack sous OUT. Cliquez sur **Contrôleurs** à côté de OUT pour régler le son commun à toutes les pistes d’accords. Utilisez **Ajouter une piste d’accords** pour une piste mélodique ou de partition, ou envoyez des notes à IN depuis le clavier ou une source MIDI externe. **CH05 · ARP · Rising** alimente l’arpégiateur. Si vous le supprimez, les pistes jouent directement sur l’instrument cible. Sans cible, elles restent silencieuses jusqu’à leur réaffectation.
 
 ### Lecture et maintien
 
@@ -78,7 +78,7 @@ Les presets s’appliquent au pad édité. Modifié, Actualiser le preset et Enr
 La version 15 migre les anciens réglages vers #1, les accents vers les vélocités et initialise les autres pads. Les performances adoptent Arrangeur, maintien désactivé, Continuer, swing corrigé et tessiture complète. Enregistrer/exporter persiste cette migration ; les notes maintenues et lancements en attente ne sont pas sauvegardés.`,
   spanish: `## Arpegiador
 
-Envíe notas al canal de entrada exclusivo; el canal destino con nombre toca un instrumento existente del rack. Ambos controles están siempre visibles en la fila superior como Canal de entrada → Canal destino. Las fuentes pueden ser secuenciadores, teclado o MIDI externo. Los arpegiadores no se encadenan.
+En el arreglador, IN se aplica a todos los patrones del arpegiador. Elige un instrumento del rack en OUT. Pulsa **Controladores** junto a OUT para ajustar el sonido compartido por todas las pistas de acordes. Usa **Añadir pista de acordes** para crear una pista melódica o de partitura, o envía notas a IN desde el teclado o MIDI externo. **CH05 · ARP · Rising** alimenta el arpegiador. Al eliminarlo, las pistas tocan directamente el instrumento de destino. Si falta el destino, permanecen en silencio hasta que se reasignen.
 
 ### Reproducción y retención
 

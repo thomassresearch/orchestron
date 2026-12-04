@@ -80,7 +80,7 @@ def test_unsorted_duplicate_entries_and_v1_references_rejected():
     for entries in [[(1, 0, 0), (1, 1, 0)], [(2, 0, 0), (1, 0, 0)], [(-1, 0, 0)]]:
         with pytest.raises(ValidationError):
             OffsetPlan.model_validate(plan(entries=entries))
-    for change in [dict(version=1), dict(transpose_plans=[]), dict(version=4)]:
+    for change in [dict(version=1), dict(transpose_plans=[]), dict(version=5)]:
         with pytest.raises(ValidationError):
             ClipSchedule.model_validate({**wire(), **change})
 

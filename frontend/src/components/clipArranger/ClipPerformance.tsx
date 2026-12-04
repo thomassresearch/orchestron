@@ -1,3 +1,4 @@
+import { placementView } from '../../lib/clipArranger/finitePlacements';
 import { equalContent } from "../../lib/clipArranger/comparison";
 import { editCopy } from "../../lib/clipArranger/editCopy";
 import { ArrangeEditControls } from "./ArrangeEditControls";
@@ -179,7 +180,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
       return { model: resolveArrangement({ model, drafts, structure: structure.draft, editor: key }).model, error: "" };
     } catch (error) { return { model, error: error instanceof Error ? error.message : String(error) }; }
   }, [model, drafts, structure.draft, key, session?.basis, sequencer]);
-  const basis = authored.clipArrangement ?? model;
+  const basis = authored.clipArrangement ? placementView(authored.clipArrangement, timings) : model;
   const impact = useMemo(() => {
     const result = arrangementImpact(basis, proposal.model, timings);
     if (proposal.error) {
@@ -222,7 +223,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
     try {
       const names = occurrenceNames(lane, draft.target);
       const clipTitle = selectedClip && clipDisplayName(lane, selectedClip);
-      breadcrumb = [name, ...(clipTitle && clipTitle !== names[0] ? [clipTitle] : []), ...names, ...(passLabel ? [passLabel] : [])].join(" / ");
+      breadcrumb = [name, ...(clipTitle && clipTitle !== name && clipTitle !== names[0] ? [clipTitle] : []), ...names, ...(passLabel ? [passLabel] : [])].join(" / ");
     }
     catch { breadcrumb = `${name} / ${draft.definition.name}`; }
   }
@@ -252,13 +253,13 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
         onChoose={next => structure.guardPattern(draft.target, next, ready =>
           setClipEditIntent(next, draft.editIntent?.variationName ?? uniqueVariationName(lane, draft.definition.name, sc.variationSuffix), draftKey({ target: ready })))}
         patternName={draft.definition.name} nameInputRef={nameInput} onNameChange={renameClipPattern} /> : structure.scopeControls;
-    const settings = <>
-      {!draft.provisionalDuplicate && (shell ? ["sequencer", "score", "arpeggiator"].includes(lane.source) && <EditorDetails owner={`device:${lane.id}`} field="clipTranspose" className="mb-2 text-xs" summary={transposeCopy(language).title}>
+    const settings = <div className="inline-flex max-w-full flex-wrap items-baseline gap-x-4 gap-y-1 align-middle">
+      {!draft.provisionalDuplicate && (shell ? ["sequencer", "score", "arpeggiator"].includes(lane.source) && <EditorDetails owner={`device:${lane.id}`} field="clipTranspose" className="min-w-0 max-w-full text-xs" summary={transposeCopy(language).title}>
         {() => <TransposeInspector key={key} language={language} stopAudition={stopEdit} />}
       </EditorDetails> : <TransposeInspector key={key} language={language} stopAudition={stopEdit} />)}
       <AutomationDuration language={language} />
-      <p className="mb-2 text-[10px] text-slate-500">{c.laneSettings}</p>
-    </>;
+      <p className="text-[11px] text-slate-400">{c.laneSettings}</p>
+    </div>;
     const surface = !scope ? null : <>
       {draft.definition.kind === "pattern" ? <ClipEditorTargetContext.Provider key={shell ? key : undefined} value={shell ? key : null}><ClipEditingContext.Provider value>{renderEditor(draft.definition.source, lane.id, clipEditorPlaybackView(playback, draft, auditionDraft, songEdits))}</ClipEditingContext.Provider></ClipEditorTargetContext.Provider>
         : container?.children ? <ContentEditor showName={scope!=='local'} lane={lane} nodes={container.children} path={draft.target.path} name={container.definition!.name} level={draft.definition.kind} sequencer={sequencer} language={language} onCommand={command=>structure.run(command,{laneId:lane.id,clipId:draft.target.clipId,pass:draft.target.pass,loopIteration:draft.target.loopIteration,parent:draft.target.path})}/> : <p>{t.containerRemoved}</p>}
@@ -268,11 +269,10 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
       {chooseScope}{scope && <>{settings}{surface}</>}
     </section>;
     const pattern = draft.definition.kind === "pattern";
-    const scopeLabel = scope === "local" ? sc.editingLocal : relationship?.shared ? `${sc.linked} (${relationship.occurrences})` : sc.independent;
-    return <PatternEditor key={key} language={language} title={breadcrumb} label={c.path} actions={actions}
+    return <PatternEditor key={key} language={language} title={breadcrumb} label={c.path} actions={<>{pattern && scope && chooseScope}{actions}</>}
       owner={`device:${lane.id}`} scrollField={`clipDock:${key}`} hasSettings={!!scope}
-      onRevealSettings={scope && renameKey !== null && renameKey === key ? focusPatternName : undefined} scopeLabel={pattern && scope ? scopeLabel : undefined}>
-      {pattern && scope ? <PatternSettings>{chooseScope}</PatternSettings> : chooseScope}
+      onRevealSettings={scope && renameKey !== null && renameKey === key ? focusPatternName : undefined}>
+      {(!pattern || !scope) && chooseScope}
       {scope && <><PatternSettings>{settings}</PatternSettings>{surface}</>}
     </PatternEditor>;
   };

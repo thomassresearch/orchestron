@@ -109,7 +109,7 @@ interface UseSequencerRuntimeControllerParams {
 
 interface UseSequencerRuntimeControllerResult {
   previewScoreNote: PreviewScoreNote;
-  transportDevice: (deviceId: string | null, playing: boolean, resetToStart?: boolean) => Promise<void>;
+  transportDevice: (deviceId: string | null, playing: boolean, resetToStart?: boolean, liveLaunch?: boolean) => Promise<void>;
   auditionDevice: AuditionDevice;
   cancelPendingArpeggiatorEdits: () => void;
   browserAudioError: string | null;
@@ -885,7 +885,7 @@ export function useSequencerRuntimeController({
     ]
   );
 
-  const transportDevice = useCallback((deviceId: string | null, playing: boolean, resetToStart?: boolean): Promise<void> => {
+  const transportDevice = useCallback((deviceId: string | null, playing: boolean, resetToStart?: boolean, liveLaunch?: boolean): Promise<void> => {
     const key = deviceId ?? "$arranger";
     if (!deviceId) {
       for (const [id, version] of deviceCommandVersions.current) deviceCommandVersions.current.set(id, version + 1);
@@ -944,6 +944,7 @@ export function useSequencerRuntimeController({
         const config = playing ? buildBackendSequencerConfig(store.sequencer, "runtime", true) : undefined;
         const request: SessionDeviceTransportRequest = {
           action: playing ? "play" : "stop", config,
+          ...(playing && liveLaunch ? { live_launch: true } : {}),
           ...(resetToStep !== undefined ? { reset_position_subunit: Math.round(resetToStep * sequencerTransportSubunitsPerStep()) } : {}),
           ...(device ? "playbackMode" in device ? { arpeggiator_id: device.id } :
             { track_ids: "rows" in device ? device.rows.map(row => drummerRowRuntimeTrackId(device.id, row.id)) : [device.id] }

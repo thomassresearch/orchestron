@@ -6,7 +6,7 @@ runtime schedule and native bundle formats.
 The runtime performs additional source-specific and relational checks.
 
 Root fields: `schema`, `version`, `id`, optional `songMeter: [4,4]`, `tempo`,
-`end`, `loop`, `instruments`, `lanes`, `automation`. Unknown authoring fields fail.
+`end`, `loop`, `instruments`, `lanes`, `automation`, `clipGroups`. Unknown authoring fields fail.
 Use stable IDs across retries. `create` rejects existing unrelated identities;
 retrying its identical document is safe. `update` preserves omitted objects;
 `replace --scope LANE` replaces only explicitly managed lanes, reports removals,
@@ -27,8 +27,16 @@ Definitions have `id`, optional `name`, `kind` (default `pattern`), and `music`
 or a source-specific `payload` patch. Container definitions have `children`.
 Children are definition-ID strings or objects with `definitionId` or `rest`.
 References can have an explicit `id`, additive `transpose` plan and fixed
-`repeatIndex`. Groups hold patterns/rests; supergroups hold groups/rests.
+`repeatIndex` and placement `mode: once|loop`. In a Once clip, the outermost looped placement on its final branch repeats to the window boundary. A following rest ends that branch. Groups hold patterns/rests; supergroups hold groups/rests.
 Unused definitions are retained and validated.
+
+To silence one placement while keeping its timing and shared music, supply
+`"children": ["riff", {"definitionId": "riff", "muted": true}, "riff"]`.
+The second riff stays editable and the third starts on its original beat.
+A muted group or supergroup silences all descendants. To unmute, resubmit
+the children with the same IDs and omit `muted` on that reference. Any mutes
+inside the group remain. Rests cannot be muted. Only literal `true` is valid.
+The first mute upgrades the clip model to v12 and the performance to v36.
 
 | Source | Convenient `music` fields | Detailed payload controls |
 | --- | --- | --- |
@@ -66,3 +74,5 @@ Limits remain the app's: 72 lanes, 512 definitions and 2048 clips per lane,
 256 children per container, 65,536 leaves per content cycle, 10,000 notes per
 Score pattern/50,000 authored Score notes, and at most 10 points per owned curve.
 Long loops remain scalar windows. Explicit materialization checks capacity first.
+
+Named clip groups use `{id,label,memberIds}`. Supply at least two distinct visible window IDs. A window can belong to multiple groups. Moving a group moves each member once. Copying it reproduces all fully contained groups with fresh IDs and one new placement per original window. Joined windows use their first part ID. Omitted groups retain their membership through edits.

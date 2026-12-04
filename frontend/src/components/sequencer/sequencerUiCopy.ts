@@ -54,6 +54,7 @@ export type SequencerUiCopy = {
   noAudioSources: string;
   effectRouteLoop: string;
   remove: string;
+  patternActions: string;
   clearSteps: string;
   rackTransport: string;
   startInstruments: string;
@@ -281,6 +282,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     noAudioSources: "No audio sources",
     effectRouteLoop: "Would create an effect routing loop",
     remove: "Remove",
+    patternActions: "Actions",
     clearSteps: "Clear Steps",
     rackTransport: "Rack Transport",
     startInstruments: "Start Instruments",
@@ -481,6 +483,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     noAudioSources: "Keine Audio-Quellen",
     effectRouteLoop: "Wuerde eine Effekt-Routing-Schleife erzeugen",
     remove: "Entfernen",
+    patternActions: "Aktionen",
     clearSteps: "Steps loeschen",
     rackTransport: "Rack-Transport",
     startInstruments: "Instrumente starten",
@@ -682,6 +685,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     noAudioSources: "Aucune source audio",
     effectRouteLoop: "Creerait une boucle de routage d'effet",
     remove: "Supprimer",
+    patternActions: "Actions",
     clearSteps: "Effacer pas",
     rackTransport: "Transport du rack",
     startInstruments: "Demarrer instruments",
@@ -883,6 +887,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     noAudioSources: "Sin fuentes de audio",
     effectRouteLoop: "Crearia un bucle de ruta de efecto",
     remove: "Eliminar",
+    patternActions: "Acciones",
     clearSteps: "Limpiar pasos",
     rackTransport: "Transporte del rack",
     startInstruments: "Iniciar instrumentos",

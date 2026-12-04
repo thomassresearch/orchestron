@@ -55,6 +55,11 @@ def inspect(
         "endMasterBeats": str(m["end"] / QUARTER),
         "counts": counts(config),
     }
+    if view == "clip-groups":
+        return {**base, **page(m.get("clipGroups", []), offset, limit)}
+    if view == "review":
+        from .song_review import review
+        return {**base, **review(config, lane_id, clip_id, start, end, offset, limit)}
     if view == "summary":
         return {
             **base,
@@ -137,7 +142,7 @@ def inspect(
                         {
                             "id": i["id"],
                             **(
-                                {"definitionId": i["definitionId"]}
+                                {"definitionId": i["definitionId"], "mode": i.get("mode", "once")}
                                 if "definitionId" in i
                                 else {"restTicks": i["restTicks"]}
                             ),
@@ -220,6 +225,7 @@ def inspect(
 
     first = pass_at(clip["offset"] + start - clip["start"])
     last = pass_at(clip["offset"] + end - clip["start"] - 1)
+    last = min(last, clip.get("placementCount", last + 1) - 1)
     # The first pass contains the prefix. Page through later passes using only the repeated subtree.
     prefix_count = len(spans) if first == 0 and end > start else 0
     first_repeat = max(first, 1)

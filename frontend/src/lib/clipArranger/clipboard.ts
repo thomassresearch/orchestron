@@ -1,3 +1,5 @@
+import { versionWithoutClipGroups } from "./clipGroups";
+import { freezeCopiedPlacements } from "./finitePlacements";
 import type { ScorePadState, SequencerState, SequencerTimingConfig } from "../../types";
 import { SCORE_MAX_BEATS, SCORE_TICKS_PER_QUARTER } from "../scoreSequencer";
 import { equalContent } from "./comparison";
@@ -34,7 +36,8 @@ export function selectedClipSection(model: ClipArrangement, ids: ReadonlySet<str
     return clips.length ? [{ id: lane.id, clips }] : [];
   });
   if (!found || found !== ids.size) throw Error("The clip selection has changed.");
-  return { length: end - start, lanes: lanes.map(l => ({ ...l, clips: l.clips.map(c => ({ ...c, start: c.start - start })) })) };
+  const clipGroups = model.clipGroups?.filter(g => g.memberIds.every(id => ids.has(id)));
+  return { ...(clipGroups?.length && { clipGroups }), length: end - start, lanes: lanes.map(l => ({ ...l, clips: l.clips.map(c => ({ ...c, start: c.start - start })) })) };
 }
 
 export function captureClips(model: ClipArrangement, state: SequencerState, section: ClipSection) {
@@ -58,12 +61,13 @@ export function captureClips(model: ClipArrangement, state: SequencerState, sect
       definitions: capturedDefinitions, presets: state.arpeggiatorPresets.filter(p => presetIds.has(p.id)),
       profiles: lane.transposeProfiles?.filter(p => profiles.has(p.id)) ?? [] };
   });
-  return structuredClone({ version: model.version, length: section.length, lanes });
+  const version = section.clipGroups?.length ? model.version : versionWithoutClipGroups(model, arrangementTimings(state));
+  return structuredClone({ version, length: section.length, lanes, clipGroups: section.clipGroups });
 }
 
 type Captured = ReturnType<typeof captureClips>;
 type ClipboardLane = Captured["lanes"][number];
-export type TransferIssue = "track" | "timing" | "controller" | "drums" | "typeMismatch" | "scoreTiming" | "occupied" | "cycle";
+export type TransferIssue = "track" | "timing" | "controller" | "drums" | "typeMismatch" | "scoreTiming" | "occupied" | "cycle" | "groupLane";
 export class TransferError extends Error {
   constructor(public issue: TransferIssue, public track: string) { super(track); }
 }
@@ -135,21 +139,51 @@ function importDefinitions(source: ClipboardLane, lane: ClipLane, state: Sequenc
     ...(clip.transposePlacements && { transposePlacements: clip.transposePlacements.map(p => ({ ...p, path: p.path.map(fresh) })) }) }));
 }
 
+/** Detach a selection in place, using one definition map per lane even across clip groups. */
+export function independentClips(model: ClipArrangement, state: SequencerState, ids: ReadonlySet<string>) {
+  const captured = captureClips(model, state, selectedClipSection(model, ids));
+  const next = structuredClone(model);
+  for (const source of captured.lanes) {
+    const lane = laneFor(next, source.id);
+    const detached = new Map(importDefinitions(source, lane, state).map(clip => [clip.id, clip]));
+    lane.clips = lane.clips.map(clip => {
+      const replacement = detached.get(clip.id);
+      return replacement ? { ...clip, children: replacement.children, transposePlacements: replacement.transposePlacements } : clip;
+    });
+  }
+  next.revision++;
+  validateArrangement(next, arrangementTimings(state));
+  return next;
+}
+
+/** Build the lane intervals once. Each pointer sample tests the proposed horizontal offset. */
+export function selectionDropCheck(model: ClipArrangement, ids: ReadonlySet<string>, copy: boolean) {
+  const lanes = model.lanes.flatMap(lane => {
+    const windows = clipWindows(lane);
+    const selected = windows.filter(w => ids.has(w.clip.id));
+    if (!selected.length) return [];
+    return [{ selected, occupied: copy ? windows : windows.filter(w => !ids.has(w.clip.id)), cycle: lane.cycleTicks }];
+  });
+  return (delta: number) => {
+    for (const { selected, occupied, cycle } of lanes) {
+      let index = 0;
+      for (const { clip, end } of selected) {
+        const left = clip.start + delta, right = end + delta;
+        if (cycle !== null && right > cycle) return "cycle";
+        while (index < occupied.length && occupied[index].end <= left) index++;
+        if (index < occupied.length && occupied[index].clip.start < right) return "occupied";
+      }
+    }
+  };
+}
+
 /** Copy selected windows on their own lanes. Empty space between windows stays available. */
 export function prepareSelectionCopy(model: ClipArrangement, state: SequencerState, ids: ReadonlySet<string>) {
   const section = selectedClipSection(model, ids);
   const lanes = section.lanes.map(entry => ({ lane: laneFor(model, entry.id), clips: entry.clips }));
   const first = lanes[0];
   const start = clipFor(first.lane, first.clips[0].id).start - first.clips[0].start;
-  function issueAt(delta: number) {
-    for (const { lane, clips } of lanes) {
-      for (const clip of clips) {
-        const left = start + delta + clip.start, right = left + clip.length;
-        if (lane.cycleTicks !== null && right > lane.cycleTicks) return "cycle";
-        if (lane.clips.some(other => other.start < right && left < other.start + other.length)) return "occupied";
-      }
-    }
-  }
+  const issueAt = selectionDropCheck(model, ids, true);
   function place(delta: number) {
     const issue = issueAt(delta);
     if (issue) throw new TransferError(issue, first.lane.id);
@@ -168,6 +202,9 @@ export function prepareClipTransfer(model: ClipArrangement, state: SequencerStat
   const section = selectedClipSection(model, ids);
   const source = laneFor(model, section.lanes[0].id), target = laneFor(model, destinationId);
   const name = trackContext(state, target).name;
+  if (source !== target && model.clipGroups?.some(g => g.memberIds.some(id => ids.has(id)))) {
+    throw new TransferError("groupLane", name);
+  }
   if (section.lanes.length !== 1 || (source === target && !copy) || source.source !== target.source) throw new TransferError("typeMismatch", name);
   const destination = { ...target, definitions: [...target.definitions],
     ...(target.transposeProfiles && { transposeProfiles: [...target.transposeProfiles] }) };
@@ -175,6 +212,7 @@ export function prepareClipTransfer(model: ClipArrangement, state: SequencerStat
   const scoreTiming = source.source === "score" ? { from: timings[source.id]!, to: timings[target.id]! } : undefined;
   const originals = source === target ? section.lanes[0].clips : importDefinitions(captureClips(model, state, section).lanes[0], destination, state, scoreTiming);
   const parts = copy ? copyClipWindows(originals, newClipId) : originals;
+  if (copy) freezeCopiedPlacements(destination,parts,timings[target.id]);
   const partIds = new Set(parts.map(part => part.id));
   const selected = parts[0].id;
   const start = clipFor(source, originals[0].id).start;
@@ -193,6 +231,7 @@ export function prepareClipTransfer(model: ClipArrangement, state: SequencerStat
       return lane;
     });
     const next = { ...model, revision: model.revision + 1, end: Math.max(model.end, start + delta + section.length), lanes };
+    if (next.version < 10 && parts.some(part => part.placementCount !== undefined)) next.version = 10;
     validateArrangement(next, timings);
     return { model: next, selected };
   }
@@ -217,5 +256,5 @@ export function pasteCapturedClips(model: ClipArrangement, state: SequencerState
     next.lanes[index] = destination;
     return { id, clips: importDefinitions(source, destination, state) };
   });
-  return pasteClipRange(next, { lanes, length: captured.length }, at, mode, arrangementTimings(state));
+  return pasteClipRange(next, { lanes, length: captured.length, clipGroups: captured.clipGroups }, at, mode, arrangementTimings(state));
 }

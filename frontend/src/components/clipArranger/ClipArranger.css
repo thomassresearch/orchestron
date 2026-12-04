@@ -91,3 +91,34 @@
 .arranger-select-action select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .arranger-select-action:focus-within { outline: 2px solid #8bd7e1; }
 .arranger-select-action:has(select:disabled) { opacity: .5; }
+
+.arranger-group-frame { position: absolute; z-index: 16; pointer-events: none; color: var(--group-colour); }
+.arranger-group-frame::before { content: ""; position: absolute; inset: var(--group-edge-insets); min-width: 2px; min-height: 2px; border: 2px var(--group-line) currentColor; border-radius: 3px; }
+.arranger-group-copy-preview::before { background: color-mix(in srgb, currentColor 9%, transparent); }
+.arranger-group-frame[data-blocked] { color: #fb7185; }
+.arranger-group-tag { position: absolute; left: 0; display: flex; align-items: center; height: 17px; pointer-events: auto; border-radius: 3px; background: #252b38; box-shadow: inset 0 -2px currentColor; font-size: 11px; }
+[data-arranger-clip][data-group-highlight] > [data-clip-header] { background: #fff4ca; color: #171923; }
+[data-arranger-clip][data-group-highlight] { outline: 2px solid #fff4ca; outline-offset: -2px; }
+.arranger-group-tag button { height: 100%; padding: 0 4px; }
+.arranger-group-handle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: grab; touch-action: none; }
+.arranger-group-tag input { min-width: 0; width: 9rem; background: #171a27; color: white; }
+
+/* One veil per muted subtree keeps nested previews legible and interactive. */
+.arranger-mute-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  backdrop-filter: grayscale(90%);
+  background: repeating-linear-gradient(135deg, rgb(203 213 225 / .26) 0 3px, rgb(71 85 105 / .16) 3px 9px);
+}
+
+[data-folded-instrument] > .sticky { padding-block: 0; }
+[data-folded-instrument] .arranger-instrument-header button { min-height: 26px; }
+[data-instrument-overview] { position: relative; flex: 1; overflow: hidden; }
+[data-instrument-overview]:hover { background: rgb(103 232 249 / .06); }
+[data-instrument-overview] i { position: absolute; top: calc(50% - 3px); height: 6px; background: #67e8f9; }
+[data-instrument-overview] .instrument-automation-line i { top: calc(50% + 5px); height: 2px; background: #c4b5fd; }
+@media (pointer: coarse) {
+  [data-folded-instrument] .arranger-instrument-header button { min-height: 42px; }
+}

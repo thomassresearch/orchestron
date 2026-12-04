@@ -126,10 +126,11 @@ def capture(plan, compilation, targets, target, batch, rate, frames=8192):
             meters.append((renderer.last_meters.copy(), renderer.drain_meter_frames()))
             index += 1
         assert renderer.committed_sample == renderer.published_sample == frames
+        float32_mode = renderer._float32_mode
     finally:
         renderer.stop()
     assert_released(renderer, name, pids)
-    return b"".join(audio), meters, calls
+    return b"".join(audio), meters, calls, float32_mode
 
 
 @pytest.mark.parametrize("case,ksmps,batch,rate", [
@@ -172,11 +173,22 @@ def amplitude_fixture(amplitude):
 @pytest.mark.parametrize("rate", [48000, 44100, 96000])
 def test_rust_pcm_preserves_subnormal_conversion_and_resampling(rust_library, amplitude, rate):
     targets, plan, compilation = amplitude_fixture(amplitude)
-    a = capture(plan, compilation, targets, run_python_worker, 256, rate)
-    b = capture(plan, compilation, targets, partial(run_rust_worker, library=rust_library), 256, rate)
-    assert a[1:] == b[1:]
-    np.testing.assert_array_equal(np.frombuffer(a[0], "<u4"), np.frombuffer(b[0], "<u4"))
-    assert np.any(np.frombuffer(a[0], "<u4") & 0x7fffffff)
+    reference = capture(plan, compilation, targets, run_python_worker, 256, rate)
+    candidate = capture(plan, compilation, targets, partial(run_rust_worker, library=rust_library), 256, rate)
+    assert reference[1:] == candidate[1:]
+    reference_pcm, _, _, float32_mode = reference
+    bits = np.frombuffer(reference_pcm, "<u4")
+    np.testing.assert_array_equal(bits, np.frombuffer(candidate[0], "<u4"))
+
+    magnitude = bits & 0x7fffffff
+    if amplitude == 1e-39:
+        # Output flushing applies at the engine rate too. Input flushing only
+        # drops the narrowed subnormals when resampling widens them again.
+        flush_mask = 1 if rate == plan.graph.engine.sample_rate else 3
+        assert bool(np.any(magnitude)) == (not (float32_mode & flush_mask))
+        assert np.all(magnitude < 0x00800000)
+    else:
+        assert np.any(magnitude >= 0x00800000)
 
 
 @pytest.mark.parametrize("arm", ["python", "rust"])

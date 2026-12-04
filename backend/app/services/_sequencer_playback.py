@@ -206,7 +206,8 @@ def _timed_attacks(self, track: SequencerTrackRuntime, now: int, config: Sequenc
             # an occurrence that may be a rest, another pad, or beyond song end.
             following = None
         master = config.tracks.get(track.sync_to_track_id)
-        sync_reset = master is not None and self._track_at_sync_boundary_locked(master, boundary)
+        sync_reset = (master is not None and self._live_sync_participant(track)
+                      and self._live_sync_participant(master) and self._track_at_sync_boundary_locked(master, boundary))
         if (following is not None and following.active_pad == track.active_pad
                 and _active_pad_runtime(following) is not None and not sync_reset
                 and track.queued_enabled is not True):

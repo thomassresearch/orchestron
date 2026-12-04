@@ -53,6 +53,7 @@ type Props = {
   timing: SequencerTimingConfig;
   language: GuiLanguage;
   rows?: DrummerSequencerRowState[];
+  renderTrigger?: (label: string, open: () => void) => React.ReactNode;
   onScoreApply?: (p: ScorePadState) => boolean;
 };
 const emptyRows: DrummerSequencerRowState[] = [];
@@ -99,11 +100,13 @@ export function MarkovGenerator(props: Props) {
     "markov:" + setupKey,
     null,
   );
+  const launch = () => setOpen(identity);
+  const label = markovCopy[props.language].title;
   return (
     <>
-      <button type="button" className="mk-launch" onClick={() => setOpen(identity)}>
-        {markovCopy[props.language].title}
-      </button>
+      {props.renderTrigger ? props.renderTrigger(label, launch) : (
+        <button type="button" className="mk-launch" onClick={launch}>{label}</button>
+      )}
       {open === identity && (
         <GeneratorDialog
           key={setupKey}

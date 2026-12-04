@@ -19,7 +19,7 @@ Pattern duration and clip duration are independent. Trimming a clip hides conten
 
 ## Groups and supergroups
 
-Expand a track to see the patterns and rests inside its clips. Click one content header, then Shift-click another or use Shift+Left/Right to select adjacent content. **Group** combines patterns and rests; **Supergroup** combines groups. Name the phrase before grouping.
+Expand a track to see the patterns and rests inside its clips. Click one content header, then Shift-click another or use Shift+Left/Right to select adjacent content. Choose **Group** and name the phrase. Patterns and rests form a group. Selecting two or more groups creates a supergroup.
 
 Groups and supergroups are reusable definitions. **Ungroup** opens one level and retains the definition. Use the content picker to insert saved phrases into another clip on the track. See [Assemble content directly on the timeline](multitrack_arranger.md#assemble-content-directly-on-the-timeline) for selection across repetitions, rests, movement and duplication.
 
@@ -29,7 +29,7 @@ Groups and supergroups are reusable definitions. **Ungroup** opens one level and
 
 Double-click a pattern, group or supergroup to edit it. The breadcrumb identifies the selected occurrence. Musical and structural edits share one arrangement-wide Save and Cancel.
 
-Double-click the original loop pass to edit the linked pattern, group or supergroup directly. On a later pass, choose **Edit linked** to update every use or **Create variation here** to change only that occurrence. Choosing **Create variation here** marks the arrangement as changed immediately. You can press **Save** with the original notes or children intact. **Undo** restores the link to the original. Separate placements of a shared definition also offer this choice. **Change scope** keeps the current draft, and Save applies the selected scope. The first structural action that changes shared definitions also waits for a scope choice. Cancel keeps the draft and selection.
+Double-click any pattern placement to edit the shared pattern. The **Shared content** button in the editor toolbar shows the number of linked uses. Open it to see how many clips are affected and choose **Create variation here** to give one placement its own pattern. To switch back, open **Editing this occurrence only** and choose **Edit linked pattern**. Your note edits stay in the draft. Press Escape to close the choices without changing scope. To give several bars the same new pattern, Shift-select them and choose **Create variation for selection**. You can save a variation immediately and edit its notes later. **Undo** restores the original links.
 
 ![Choosing linked or local scope for a repeated pattern](../../screenshots/arranger-pattern-scope.png)
 

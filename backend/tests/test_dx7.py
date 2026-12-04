@@ -112,28 +112,29 @@ def test_cartridge_and_invalid_dumps():
     assert node_voice({}) == INIT_VOICE
 
 
-@pytest.mark.parametrize("parameter", [8, 19], ids=["scaling-breakpoint", "fine-tuning"])
+@pytest.mark.parametrize("parameter", [*range(9), 19])
 def test_cartridge_preserves_extended_operator_values(parameter):
     extended = bytearray(INIT_VOICE)
     extended[4 * 21 + parameter] = 127
     assert read_sysex(bank([INIT_VOICE] * 31 + [extended]))[-1] == bytes(extended)
 
 
-def test_extended_operator_release_level_renders_at_the_nominal_maximum():
-    # Isolate the audible carrier to exercise the ROM4A HORNS L4 value on release.
+@pytest.mark.parametrize("parameter", [0, 6, 7], ids=["rate-1", "level-3", "level-4"])
+def test_extended_operator_envelope_renders_at_the_nominal_maximum(parameter):
+    # Exercise the extended values on an audible carrier.
     voice = bytearray(INIT_VOICE)
     op1 = 5 * 21
     voice[op1 + 3] = 99  # Fast release to L4.
     voice[op1 + 6] = 50  # Sustain below both release targets.
     events = note_events([(0, 60, 112, .064)])
 
-    def play(level):
-        voice[op1 + 7] = level
+    def play(value):
+        voice[op1 + parameter] = value
         artifact, targets = compile_guitars([patch(voice)], mode="host", ksmps=32)
         return render(artifact, targets, events, .16, mode="host")[0]
 
     nominal = play(99)
-    assert np.max(abs(nominal[3200:3456])) > .001
+    assert np.max(abs(nominal[3200:3456] if parameter == 7 else nominal)) > .001
     np.testing.assert_array_equal(play(127), nominal)
 
 

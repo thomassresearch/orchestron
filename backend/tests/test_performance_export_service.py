@@ -379,3 +379,42 @@ def test_score_compaction_renders_identical_samples_with_controller_initializati
     before, after = render(original), render(compact)
     assert np.isfinite(before).all() and np.max(before) > 0
     np.testing.assert_array_equal(after, before)
+
+
+@pytest.mark.parametrize("event_source", ["midiFile", "score"])
+def test_export_resolves_chord_and_arp_routes_by_identity(event_source):
+    from backend.app.models.export import PerformanceCsdExportRequest
+    from backend.app.services.performance_export_selection import resolve_export_lane_channels
+    from backend.tests.test_api import _performance_csd_export_payload
+
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = event_source
+    config = payload["performanceExport"]["performance"]["config"]
+    config["instruments"][0].update(id="synth", midiChannel=6)
+    config.update(version=35, sequencer={
+        "tracks": [{"id": "voice-1", "midiChannel": 5}],
+        "arpeggiators": [{"id": "arp", "inputChannel": 5, "targetChannel": 6}],
+        "clipArrangement": {"version": 11, "revision": 0, "end": 20160, "lanes": [
+            {"id": "voice-1", "source": "sequencer", "arpeggiatorId": "arp", "definitions": [], "clips": []},
+            {"id": "arp", "source": "arpeggiator", "targetInstrumentId": "synth", "definitions": [], "clips": []},
+        ]},
+    })
+    payload["sequencerConfig"]["arpeggiators"] = [
+        {"arpeggiator_id": "arp", "input_channel": 5, "target_channel": 2, "enabled": True}]
+    request = PerformanceCsdExportRequest.model_validate(payload)
+    resolved = resolve_export_lane_channels(request)
+    assert resolved.sequencer_config.tracks[0].midi_channel == 5
+    assert resolved.sequencer_config.arpeggiators[0].target_channel == 6
+    config["instruments"][0]["id"] = "replacement"
+    missing = resolve_export_lane_channels(PerformanceCsdExportRequest.model_validate(payload))
+    assert missing.sequencer_config.arpeggiators[0].processing_mode == "mute"
+
+    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)
+
+    def sounding_channels(routed):
+        events = exporter._capture_offline_midi_events(request=routed, controller_default_channels=(6,))
+        return {(e.message[0] & 0x0F) + 1 for e in events
+                if e.message[0] & 0xF0 == 0x90 and e.message[2] > 0}
+
+    assert sounding_channels(resolved) == {6}
+    assert sounding_channels(missing) == set()

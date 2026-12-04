@@ -118,7 +118,7 @@ describe("transactional scope saves", () => {
     const model = fixture(), draft = beginDraft(model, target);
     if (draft.definition.kind === "pattern") draft.definition.payload.lengthBeats = 2;
     const next = saveDraft(model, draft, "all");
-    expect(next.lanes[0].clips).toEqual(model.lanes[0].clips);
+    expect(next.lanes[0].clips).toEqual([{...model.lanes[0].clips[0],placementCount:3}, model.lanes[0].clips[1]]);
     expect(contentLength(next.lanes[0], next.lanes[0].clips[0].children)).toBe(4 * Q);
     expect(() => saveDraft(next, draft, "all")).toThrow(/changed after/);
   });
@@ -212,9 +212,10 @@ describe("arranger clip merge and split", () => {
     const split = splitClip(original, "lane", "c", 2 * Q).model;
     const copied = copyClipRange(split, ["lane"], 0, 20 * Q);
     const pasted = pasteClipRange(original, copied, 40 * Q, mode, {});
-    expect(pasted.version).toBe(5);
+    expect(pasted.version).toBe(10);
     const windows = pasted.lanes[0].clips.filter(clip => clip.start >= 40 * Q);
     expect(windows).toHaveLength(2);
+    expect(windows[0].placementCount).toBe(windows[1].placementCount);
     expect(windows[0].continuityId).toBeTruthy();
     expect(windows[1].continuityId).toBe(windows[0].continuityId);
     expect(windows[0].continuityId).not.toBe(split.lanes[0].clips[0].continuityId);

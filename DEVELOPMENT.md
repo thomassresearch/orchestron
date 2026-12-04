@@ -3,6 +3,12 @@
 Run these commands from the repository root. The [Makefile](Makefile) defines the
 targets and the [frontend scripts](frontend/package.json) define the browser checks.
 
+For a local frontend build, run `nvm install` from the repository root, then
+`make frontend-install frontend-build`. Frontend Make targets select the installed
+nvm version pinned in [.nvmrc](.nvmrc), including when run by the stop hook.
+If you use another Node version manager, put the pinned version on your PATH. Keep that version
+in sync with the frontend build stage in the [Dockerfile](Dockerfile).
+
 | Change or check | Command |
 | --- | --- |
 | Full local code gate | `make check` runs backend lint, backend tests and frontend checks. |
@@ -18,12 +24,20 @@ frontend and Docker build checks in the [agent guide](AGENTS.md#working-rules).
 
 ## Playback CI and benchmarks
 
-The [playback workflow](.github/workflows/backend-playback.yml) runs the Python and
-Cython sequencer implementations on Linux and macOS. It checks the native Csound 6
-binding before testing. The [CI test runner](backend/tools/run_playback_tests.py)
-runs each backend test module in a fresh process because native Csound state can
-survive engine cleanup. Trance Gate stress cases run in separate processes as well.
-Failed or crashed processes fail the suite.
+The [playback workflow](.github/workflows/backend-playback.yml) checks the Csound 6
+binding, DSP, native PCM and Rust worker parity, sequencer fingerprints in both
+modes, and wheel loading on Linux AMD64/ARM64 and Apple Silicon/Intel macOS. Pull
+requests run the full Cython suite on Ubuntu AMD64 and Apple Silicon, with focused
+Python fallback and transport tests on Ubuntu AMD64. Before a release or after a
+native build change, run the workflow manually with **Run the full Cython suite on
+all four platforms** enabled.
+
+Linux checks preload `libjack.so.0` so Csound plugin reloads cannot exhaust
+thread-local storage keys by repeatedly unloading JACK. The
+[CI test runner](backend/tools/run_playback_tests.py) isolates backend modules in
+fresh processes because native Csound state can survive engine cleanup. Trance Gate
+stress cases run in separate processes as well. Failed or crashed processes fail
+the suite.
 
 | Measurement | Command |
 | --- | --- |

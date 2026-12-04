@@ -33,6 +33,7 @@ async page => {
     await inspector.getByText("Pattern name · Pass 2", { exact: true }).isVisible(), "Inspector lost nested target");
   await button("Loop", transport).click();
   await button("Editor").click();
+  await edit.getByRole("button", { name: /^Shared content/, expanded: false }).click();
   await button("Create variation here", edit).click();
   await button("Start Instruments").click();
   await page.waitForFunction(() => window.__workspaceTest.store.getState().activeSessionState === "running");
@@ -156,6 +157,7 @@ async page => {
       return verse === before && verse === after && verse.id !== variation.id && verse.payload.steps[2].hold !== variation.payload.steps[2].hold;
     }), "Local save changed a sibling or missed its own repeat");
     await verse.getByTitle("pattern: #1", { exact: true }).dblclick();
+    await edit.getByRole("button", { name: /^Shared content/, expanded: false }).click();
     await button("Edit linked pattern (3)", edit).click();
     await button("Save linked pattern (3 uses)", edit).waitFor();
     // Starting a structural edit while this musical draft is dirty must require explicit resolution.

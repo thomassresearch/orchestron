@@ -13,6 +13,15 @@ export function intersectingPasses(offset: number, length: number, start: number
   return Math.max(0, last - first + 1);
 }
 
+export function reachableDefinitionIds(lane: ClipLane, definitions = definitionMap(lane)): Set<string> {
+  const reachable = new Set<string>();
+  const mark = (items: ContentItem[]) => { for (const item of items) if ('definitionId' in item && !reachable.has(item.definitionId)) {
+    reachable.add(item.definitionId); const d = definitions.get(item.definitionId)!; if (d.kind !== 'pattern') mark(d.children);
+  } };
+  lane.clips.forEach(c => mark(c.children));
+  return reachable;
+}
+
 /** Walk authored paths, never allocate generated repetitions or sample the playback clock. */
 export function definitionRelationships(lane: ClipLane, timing?: PatternTiming): Map<string, DefinitionRelationship> {
   const definitions = definitionMap(lane), lengths = new Map<string, number>();
@@ -27,11 +36,7 @@ export function definitionRelationships(lane: ClipLane, timing?: PatternTiming):
   for (const items of [...lane.clips.map(c => c.children), ...lane.definitions.flatMap(d => d.kind === 'pattern' ? [] : [d.children])]) {
     for (const item of items) if ('definitionId' in item) result.get(item.definitionId)!.references++;
   }
-  const reachable = new Set<string>();
-  const mark = (items: ContentItem[]) => { for (const item of items) if ('definitionId' in item && !reachable.has(item.definitionId)) {
-    reachable.add(item.definitionId); const d = definitions.get(item.definitionId)!; if (d.kind !== 'pattern') mark(d.children);
-  } };
-  lane.clips.forEach(c => mark(c.children));
+  const reachable = reachableDefinitionIds(lane, definitions);
   const retained = (items: ContentItem[]) => { for (const item of items) if ('definitionId' in item) {
     const entry = result.get(item.definitionId)!; if (entry.retained) continue; entry.retained = true;
     const d = definitions.get(item.definitionId)!; if (d.kind !== 'pattern') retained(d.children);
@@ -40,14 +45,15 @@ export function definitionRelationships(lane: ClipLane, timing?: PatternTiming):
   for (const clip of lane.clips) {
     const cycle = itemsLength(clip.children);
     const scoped = occurrenceLoop(lane, clip, timing);
+    const lengthInWindow = Math.max(0, Math.min(clip.length, cycle + ((clip.placementCount ?? Infinity) - 1) * (cycle - (scoped?.start ?? 0)) - clip.offset));
     const visit = (items: ContentItem[], start: number, inheritedShared: boolean, inLoop = false): void => {
       for (const item of items) {
         if (!('definitionId' in item)) { start += item.restTicks; continue; }
         const d = definitions.get(item.definitionId)!, ticks = length(d), entry = result.get(d.id)!;
         const repeats = inLoop || !!scoped && item === scoped.item && start === scoped.start;
-        const count = repeats && scoped
-          ? intersectingPasses(clip.offset - scoped.start, clip.length, start - scoped.start, ticks, cycle - scoped.start, true)
-          : intersectingPasses(clip.offset, clip.length, start, ticks, cycle, clip.mode === 'loop');
+        const count = !lengthInWindow ? 0 : repeats && scoped
+          ? intersectingPasses(clip.offset - scoped.start, lengthInWindow, start - scoped.start, ticks, cycle - scoped.start, true)
+          : intersectingPasses(clip.offset, lengthInWindow, start, ticks, cycle, clip.mode === 'loop');
         entry.occurrences += count;
         if (count && !entry.clipIds.includes(clip.id)) entry.clipIds.push(clip.id);
         entry.shared ||= inheritedShared || entry.references > 1 || count > 1 || entry.retained;

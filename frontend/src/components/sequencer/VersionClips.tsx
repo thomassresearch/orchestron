@@ -30,19 +30,45 @@ export function VersionClips({ version, language, loading, close }: {
     }).catch(cause => { if (active) setError(String(cause)); });
     return () => { active = false; };
   }, [version.performance_id, version.id]);
+  function toggleClips(ids: string[], checked: boolean) {
+    setSelected(previous => {
+      const next = new Set(previous);
+      for (const id of ids) {
+        if (checked) next.add(id); else next.delete(id);
+      }
+      return next;
+    });
+    setCopied(false);
+  }
+  const starts = new Map<string, number>();
+  if (source?.model?.clipGroups?.length) {
+    for (const lane of source.model.lanes) {
+      for (const clip of lane.clips) starts.set(clip.id, clip.start);
+    }
+  }
   return <section className="version-clips" aria-label={t.browse}>
     <header><strong>{t.browse} · {version.label}</strong><button type="button" onClick={close}>{t.close}</button></header>
     {error && <p role="alert">{error}</p>}
     {!error && !source && <p role="status">{loading}</p>}
     {source && <>{!source.model?.lanes.some(l => l.clips.length) ? <p>{t.empty}</p> :
-      <div className="version-clip-list">{source.model.lanes.filter(l => l.clips.length).map(lane => <fieldset key={lane.id}>
+      <div className="version-clip-list">
+        {!!source.model.clipGroups?.length && <fieldset>
+          <legend>{t.groups}</legend>
+          {source.model.clipGroups.map(group => {
+            const count = group.memberIds.filter(id => selected.has(id)).length;
+            const start = group.memberIds.reduce((min, id) => Math.min(min, starts.get(id)!), Infinity);
+            return <label key={group.id}>
+              <input type="checkbox" checked={count === group.memberIds.length}
+                ref={el => { if (el) el.indeterminate = count > 0 && count < group.memberIds.length; }}
+                onChange={e => toggleClips(group.memberIds, e.target.checked)} />
+              {group.label} <small>{start / QUARTER_TICKS} · {clipCopy(language).beats}</small>
+            </label>;
+          })}
+        </fieldset>}
+        {source.model.lanes.filter(l => l.clips.length).map(lane => <fieldset key={lane.id}>
         <legend>{source.state[sourceKeys[lane.source]].find(track => track.id === lane.id)?.name}</legend>
         {clipWindows(lane).map(({ clip }) => <label key={clip.id}>
-          <input type="checkbox" checked={selected.has(clip.id)} onChange={e => {
-            const next = new Set(selected);
-            if (e.target.checked) next.add(clip.id); else next.delete(clip.id);
-            setSelected(next); setCopied(false);
-          }} />
+          <input type="checkbox" checked={selected.has(clip.id)} onChange={e => toggleClips([clip.id], e.target.checked)} />
           {clipDisplayName(lane, clip)} <small>{clip.start / QUARTER_TICKS} · {clipCopy(language).beats}</small>
         </label>)}
       </fieldset>)}</div>}

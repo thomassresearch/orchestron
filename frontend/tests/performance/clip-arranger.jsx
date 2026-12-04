@@ -43,7 +43,7 @@ window.__clipTest = { store: useAppStore, report, openClipEditor };
 const noop = () => {};
 const action = new Proxy({}, { get: (_, key) => {
   const name = String(key);
-  const explicit = { onSequencerTrackStepChange: "setSequencerTrackStep", onSequencerTrackVelocityChange: "setSequencerTrackStepVelocity", onAddSequencerTrack: "addSequencerTrack", onAddDrummerSequencerTrack: "addDrummerSequencerTrack", onAddControllerSequencer: "addControllerSequencer", onAddArpeggiator: "addArpeggiator" };
+  const explicit = { onSequencerTrackClearSteps: "clearSequencerTrackSteps", onSequencerTrackStepChange: "setSequencerTrackStep", onSequencerTrackVelocityChange: "setSequencerTrackStepVelocity", onAddSequencerTrack: "addSequencerTrack", onAddDrummerSequencerTrack: "addDrummerSequencerTrack", onAddControllerSequencer: "addControllerSequencer", onAddArpeggiator: "addArpeggiator" };
   return (...args) => {
     const state = useAppStore.getState();
     const method = explicit[name] ?? (name.endsWith("Change") ? `set${name.slice(2, -6)}` : name.slice(2, 3).toLowerCase() + name.slice(3));

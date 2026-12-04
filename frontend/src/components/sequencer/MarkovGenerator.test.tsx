@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PatternEditor, PatternSettings, PatternToolbar } from "./PatternEditor";
+import { MelodicPatternActions } from "./MelodicPatternActions";
+import { SEQUENCER_UI_COPY } from "./sequencerUiCopy";
+import { confirmDelete } from "../../lib/confirmDelete";
 import { MarkovGenerator } from "./MarkovGenerator";
 import { PerformanceAuditionContext, type AuditionDevice } from "./PerformanceAudition";
 import { ClipEditingContext } from "../clipArranger/context";
@@ -8,6 +12,7 @@ import { useAppStore } from "../../store/useAppStore";
 import { migrateClipArrangement } from "../../lib/clipArranger/migration";
 import { openClipEditor } from "../../store/clipActions";
 
+vi.unmock("../../lib/confirmDelete");
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
   HTMLDialogElement.prototype.showModal = function () {
@@ -273,4 +278,42 @@ it("keeps the native range drag active when the browser focuses the outer dialog
   fireEvent.pointerCancel(reopened);
   fireEvent.focusIn(outer);
   expect(dialog.queryByRole("slider")).toBeNull();
+});
+
+it("keeps melodic actions accessible from the grid and settings and confirms clearing", () => {
+  const track = useAppStore.getState().sequencer.tracks[0];
+  const ui = SEQUENCER_UI_COPY.english;
+  const clear = vi.fn();
+  render(<PatternEditor language="english" title={track.name} owner="page" scrollField="steps">
+    <PatternToolbar>
+      <MarkovGenerator id={track.id} name={track.name} language="english" timing={track.timing}
+        padIndex={0} pattern={{ source: "sequencer", payload: track.pads[0] }}
+        renderTrigger={(label, launch) => <MelodicPatternActions ui={ui} generatorLabel={label}
+          onGenerate={launch} onClear={() => confirmDelete(ui.clearSteps, track.name, clear)} />} />
+    </PatternToolbar>
+    <PatternSettings>Timing controls</PatternSettings>
+  </PatternEditor>);
+  const actions = screen.getByRole("button", { name: "Actions" });
+  const item = (name: string) => screen.getByRole("menuitem", { name });
+  fireEvent.click(actions);
+  expect(document.activeElement).toBe(item("Markov Generator"));
+  fireEvent.keyDown(item("Markov Generator"), { key: "ArrowDown" });
+  expect(document.activeElement).toBe(item("Clear Steps"));
+  fireEvent.keyDown(item("Clear Steps"), { key: "Escape" });
+  expect(document.activeElement).toBe(actions);
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(actions);
+  fireEvent.click(item("Markov Generator"));
+  expect(screen.queryByRole("menu")).toBeNull();
+  const dialog = screen.getByRole("dialog", { name: "Markov Generator" });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  expect(screen.getByText("Timing controls")).toBeTruthy();
+  for (const action of ["Cancel", "Clear Steps"]) {
+    fireEvent.click(actions);
+    fireEvent.click(item("Clear Steps"));
+    expect(clear).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: action }));
+  }
+  expect(clear).toHaveBeenCalledTimes(1);
 });

@@ -1,11 +1,11 @@
 import { contentFingerprint } from "./comparison";
-import { occurrenceLoopOwner, validateArrangement, newClipId, type ClipArrangement, type ClipLane, type ContentItem, type LaneTiming, type OccurrenceTarget } from './model';
-import { definitionAt, clipFor, laneFor } from './operations';
+import { contentLength, occurrenceLoopOwner, validateArrangement, newClipId, type ClipArrangement, type ClipLane, type ContentItem, type LaneTiming, type OccurrenceTarget } from './model';
+import { splitPlacementRange, definitionAt, clipFor, laneFor } from './operations';
 import { emptyOffsetPlan, validateOffsetPlan, type OffsetPlan } from './transposition';
-import { transposeContributions } from './transposeModel';
+import { logicalRepeatIndex, transposeContributions } from './transposeModel';
 
 export type TransposeScope = 'shared' | 'parent' | 'placement' | 'loop';
-export type TransposeEdit = { scope: TransposeScope; plan: OffsetPlan; fingerprint: string };
+export type TransposeEdit = { occurrenceOnly?: boolean; scope: TransposeScope; plan: OffsetPlan; fingerprint: string };
 function reference(lane: ClipLane, target: OccurrenceTarget) {
   let items = clipFor(lane, target.clipId).children, parent;
   for (const id of target.path.slice(0,-1)) {
@@ -32,12 +32,28 @@ export function transposeFingerprint(model: ClipArrangement, target: OccurrenceT
     return [def.id, def.revision, def.transposeProfileId, lane.transposeProfiles?.find(p => p.id === def.transposeProfileId), reference(lane, partial).item];
   }), transposeContributions(lane, clip, target.path)]);
 }
-/** One validated transaction, no split or musical copy-on-write for transpose-only edits. */
+/** Only compact repeats with a pinned index need a separate window part. */
 export function saveTransposeEdits(model: ClipArrangement, target: OccurrenceTarget, edits: TransposeEdit[], timings: LaneTiming = {}, id: () => string = newClipId): ClipArrangement {
   if (!edits.length) return model;
   const fingerprint = transposeFingerprint(model, target);
   for (const edit of edits) { validateOffsetPlan(edit.plan); if (edit.fingerprint !== fingerprint) throw Error('Transposition dependencies changed. Reopen the draft before saving.'); }
-  const next = structuredClone(model), lane = laneFor(next, target.laneId), clip = clipFor(lane, target.clipId), definition = definitionAt(lane, target);
+  let next = structuredClone(model);
+  const lane = laneFor(next, target.laneId), definition = definitionAt(lane, target);
+  let clip = clipFor(lane, target.clipId);
+  // A pinned index addresses the same plan entry on every pass. Keep paths
+  // and the source clock on the selected part, and leave its neighbours intact.
+  if (clip.mode === 'loop' && edits.some(e => e.occurrenceOnly && e.scope === 'placement') &&
+      logicalRepeatIndex(lane,clip,target.path,0) === logicalRepeatIndex(lane,clip,target.path,1)) {
+    const duration = contentLength(lane,clip.children,timings[lane.id]);
+    const start = Math.max(0, target.pass * duration - clip.offset);
+    const end = Math.min(clip.length, (target.pass + 1) * duration - clip.offset);
+    if (start >= end) throw Error('The selected placement is outside the clip.');
+    if (start || end < clip.length) {
+      const split = splitPlacementRange(next,lane,clip,start,end,timings,id);
+      next = split.next;
+      clip = split.selected;
+    }
+  }
   if (next.version < 3) next.version = 3;
   next.revision++;
   for (const edit of edits) {

@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
+from ..clip_arrangement import track_clip_groups
 from ..song_model import (
     KEYS,
     QUARTER,
@@ -45,9 +46,12 @@ def capabilities(args, ctx):
             "responseSchemaVersion": 1,
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
-                "version": "0.4.0",
-                "performanceVersions": list(range(1, 32)),
-                "clipVersions": [1, 2, 3, 4, 5, 6, 7],
+                "version": "0.5.1",
+                "performanceVersions": list(range(1, 37)),
+                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+                "namedClipGroups": {"read": True, "author": True, "overlap": True},
+                "linkedPlacements": {"repeat": True, "fill": True, "rangeVariation": True, "independentClips": True},
+                "mutedPlacements": {"read": True, "author": True},
                 "historyVersion": 2,
                 "quarterTicks": QUARTER,
                 "commands": [
@@ -57,6 +61,7 @@ def capabilities(args, ctx):
                     "lanes",
                     "patterns",
                     "groups",
+                    "clip-groups",
                     "clips",
                     "song",
                     "transpose",
@@ -92,6 +97,12 @@ def dispatch(config, session, operation):
     fields(operation, {"op", "laneId", "id", "value", "target", "scope"}, {"op"}, "operation")
     op, value = operation["op"], operation.get("value", {})
     lane_id = operation.get("laneId")
+    if op.startswith("clip-groups."):
+        from ..song_clip_groups import command
+        return command(config, op.split(".")[1], value)
+    if op in ("structure.replace", "transpose.apply"):
+        from ..song_occurrences import change
+        return change(config, op, value)
     if op == "lanes.put":
         return put_lane(config, value)
     if op in ("patterns.put", "groups.put"):
@@ -133,9 +144,14 @@ def dispatch(config, session, operation):
         if op == "lanes.remove":
             remove_lane(config, lane)
             return {"removedId": lane_id, "summary": "Removed source lane; independent automation retained."}
-        key = "clips" if op == "clips.remove" else "definitions"
-        item = find(lane[key], operation["id"])
-        lane[key].remove(item)
+        if op == "clips.remove":
+            finish_groups = track_clip_groups(config)
+            item = find(lane["clips"], operation["id"])
+            lane["clips"].remove(item)
+            finish_groups()
+        else:
+            item = find(lane["definitions"], operation["id"])
+            lane["definitions"].remove(item)
         return {"removedId": item["id"], "summary": "Removed object; timeline and unused definitions retained."}
     if op == "song.put":
         fields(value, {"end", "loop", "loopSelection", "tempo"})
@@ -313,7 +329,7 @@ def register(root, edit):
     read = edit.add_parser("inspect", help="Inspect authoritative definitions and bounded occurrence windows.")
     read.add_argument(
         "--view",
-        choices=["summary", "definitions", "payload", "usage", "clips", "tree", "window", "effective"],
+        choices=["summary", "definitions", "payload", "usage", "clips", "tree", "window", "effective", "clip-groups", "review"],
         default="summary",
     )
     for flag in ("lane", "clip", "definition", "target", "start", "end"):
@@ -360,9 +376,10 @@ def register(root, edit):
         "groups": ("put", "remove"),
         "clips": ("put", "trim", "fit", "remove"),
         "song": ("put", "fit"),
-        "transpose": ("put",),
+        "transpose": ("put", "apply"),
+        "clip-groups": ("create", "put", "rename", "move", "copy", "ungroup"),
         "automation": ("list", "generate", "map", "reconcile", "curve"),
-        "structure": ("edit", "copy", "convert-cycle"),
+        "structure": ("edit", "copy", "independent", "convert-cycle", "replace"),
         "sections": ("paste", "insert-time", "close-time"),
     }
     for family, actions in families.items():

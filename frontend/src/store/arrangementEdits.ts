@@ -1,4 +1,5 @@
-import { replayArrangement } from "../lib/clipArranger/history";
+import { changedGroupMembers, reconcileClipGroups } from "../lib/clipArranger/clipGroups";
+import { arrangementReplayUpdate } from "./instrumentDeletionHistory";
 import { contentFingerprint, equalContent } from "../lib/clipArranger/comparison";
 import { hasStructureEdits, currentStructureDraft } from "../lib/clipArranger/structure";
 import { useAppStore } from "./useAppStore";
@@ -259,10 +260,11 @@ export function arrangementHistoryStep(redo: boolean) {
   endArrangementGesture();
   const state = useAppStore.getState(), session = useArrangementEdits.getState().session;
   if (!session) {
-    const sequencer = replayArrangement(state.sequencer, redo, state.activeSessionState === "running", state.sequencerInstruments);
+    const update = arrangementReplayUpdate(state, redo);
+    const { sequencer } = update;
     if (sequencer !== state.sequencer) atomic(() => {
       useStructureDraft.setState({ draft: null });
-      useAppStore.setState({ sequencer, ...cleanEditors(frame(state), sequencer.clipArrangement!, new Map()),
+      useAppStore.setState({ ...update, ...cleanEditors(frame(state), sequencer.clipArrangement!, new Map()),
         sequencerEditRevision: state.sequencerEditRevision + 1 });
     });
     return;
@@ -299,9 +301,19 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
   if (!session) return action();
   const state = useAppStore.getState(), basis = state.sequencer.clipArrangement!;
   if (!equalContent(basis, session.basis)) throw Error(editCopy(state.guiLanguage).stale);
-  const frames = [frame(state), ...session.past, ...session.future];
+  const current = frame(state);
+  // With every draft edit undone, a setup change starts a new history branch.
+  // Keep draft Redo available if the setup action fails or makes no change.
+  if (sameArrangement(current.model, basis) && !hasStructureEdits(current.structure) && !hasChangedClipDrafts(current.model, current.drafts)) {
+    const result = action();
+    if (useAppStore.getState().sequencer.clipArrangement !== basis) useArrangementEdits.setState({ session: null });
+    return result;
+  }
+  const frames = [current, ...session.past, ...session.future];
+  const groupEdits = frames.map(f => changedGroupMembers(basis, f.model));
   for (const id of affected) {
-    if (frames.some(f => f.model.lanes.findIndex(l => l.id === id) !== basis.lanes.findIndex(l => l.id === id) ||
+    const lane = basis.lanes.find(l => l.id === id);
+    if (groupEdits.some(ids => lane?.clips.some(c => ids.has(c.id))) || frames.some(f => f.model.lanes.findIndex(l => l.id === id) !== basis.lanes.findIndex(l => l.id === id) ||
       hasStructureEdits(f.structure) && f.structure.laneId === id ||
       Object.values(f.drafts).some(d => d.target.laneId === id && hasChangedClipDrafts(f.model, { d })) ||
       !equalContent(f.model.lanes.find(l => l.id === id), basis.lanes.find(l => l.id === id)))) {
@@ -317,14 +329,21 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
     const lanes = model.lanes.filter(l => surviving.has(l.id)).map(lane => {
       const committed = next.lanes.find(l => l.id === lane.id)!;
       if (affected.includes(lane.id)) return committed;
-      return committed.instrumentId === lane.instrumentId ? lane : { ...lane, instrumentId: committed.instrumentId };
+      const rebased = { ...lane };
+      for (const key of ["instrumentId", "arpeggiatorId", "targetInstrumentId"] as const) {
+        if (key in committed) Object.assign(rebased, { [key]: committed[key] });
+        else delete rebased[key];
+      }
+      return rebased;
     });
     for (const [i, lane] of next.lanes.entries()) if (!lanes.some(l => l.id === lane.id)) {
       const preceding = next.lanes[i - 1];
       lanes.splice(preceding ? lanes.findIndex(l => l.id === preceding.id) + 1 : 0, 0, lane);
     }
-    return { ...model, version: Math.max(next.version, model.version) as ClipArrangement["version"],
+    const rebased = { ...model, hiddenInstrumentIds: next.hiddenInstrumentIds, version: Math.max(next.version, model.version) as ClipArrangement["version"],
       revision: model.revision + 1, end: Math.max(model.end, ...lanes.flatMap(l => l.clips.map(c => c.start + c.length))), lanes };
+    reconcileClipGroups(model, rebased);
+    return rebased;
   }
   const surviving = new Set(next.lanes.map(l => l.id));
   function rebaseFrame(f: EditFrame): EditFrame {

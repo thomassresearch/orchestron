@@ -10,6 +10,8 @@ The agent discovers available patches, starts a staged edit, assigns rack instru
 
 Before saving, the agent validates the staged performance against the backend. Commit saves the result; creating or updating a live session is a separate, optional step. Existing insert chains are retained, while insert creation and reordering use the app.
 
+Ask the agent to group the bass, drums and automation for a chorus, then move or copy the chorus as one named clip group. A copy shares its musical patterns. Ask for a local variation when only one repeat should change. The agent can check pitch ranges and possible duplicate patterns before you reopen the song in Arrange.
+
 The skill selects a device for each part: Drummer Sequencers for drum-kit grooves and fills, Melodic Sequencers for repeating bass, riffs and chord patterns, and Score Sequencers for long passages or independently timed overlapping notes. Song length alone does not require Score Sequencers: reusable pads and arranger groups build longer sections. Explicit user choices and existing devices are preserved unless a change is requested.
 
 Custom Drummer patterns support individual MIDI keys, step positions and velocities, with different patterns on each pad. Use `edit add-drummer --hits "35@0:115 38@4:98" --pad-hits "2=35@0:120 54@7:65"` or `hits` lists in a YAML/JSON score. Steps start at zero, velocities range from 1 to 127, and new MIDI keys add rows automatically. An empty hits list creates silence. See [custom drum patterns](../../integrations/skills/orchestron-performance-creator/references/drummer_patterns.md) for examples, timing and rolls.
@@ -28,7 +30,7 @@ From the repository root, the agent starts a new edit with:
 
 ```bash
 uv run --project integrations/skills/orchestron-performance-creator \
-  orchestron_cli --json edit begin --new --name "Night Drive"
+  orchestron_cli --json edit begin --new --arranger clips --name "Night Drive"
 ```
 
 After populating the staged rack, routes and music, validate and save:
@@ -51,10 +53,10 @@ meter/subdivision/beat-rate timing. Version 2 checks explicit event overlap and 
 boundaries. Polyphonic parts become coordinated voice tracks on the instrument's
 MIDI channel, preserving normal editable note/chord cells.
 
-Start a new staged performance, bind the score's channels to suitable instruments,
-connect their outputs, then use `edit apply-score /absolute/path/orchestron-score.json`.
-Apply once: the command appends tracks. Validate and save using the commands above.
-The score is separate from a native `.orch.json` performance bundle.
+Start a new clip performance, bind the score’s channels to suitable instruments,
+connect their outputs, then use `edit adapt-score --file /absolute/path/orchestron-score.json --id night-drive`.
+The new song adopts the supplied tempo. Using the same handoff ID again keeps one copy of the music.
+Review the clips, then validate and save.
 
 ## Combine Both Skills
 

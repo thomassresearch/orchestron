@@ -6,6 +6,10 @@ Use this guide when tracks need different meters, triplet grids or playback spee
 
 ## Meter, pattern length and subdivision
 
+Open **Settings** in a melodic pattern. Scale, mode, meter, pattern length and subdivision share a row that wraps in narrower editors. Read the step count and song duration below it. Expand **Advanced timing** to change playback speed. To restart one pattern with another, use [Sync To in Live](performance.md#launch-pads-in-live).
+
+![Melodic settings with scale, mode and timing together](../../screenshots/sequencer-compact-settings.png)
+
 For a one-bar triplet bass alongside ordinary drums, choose **Meter 4/4**, **Pattern length 1 bar · 4 beats**, and **Subdivision Eighth-note triplets · 3 per beat**. The bass shows **12 steps in four labeled beat groups**. Leave Playback speed at 1×. At 120 BPM both one-bar patterns last two seconds.
 
 Pattern length applies to the selected pad: any integer from 1–16 local beats for melodic/drum pads, or 1–32 for controller pads. Whole bars show both bars and beats; partial bars show beats. Meter, subdivision and playback speed apply to all pads of that sequencer. Subdivision offers 1, 2, 3, 4, 6 or 8 steps per meter beat. Musical names follow the denominator: three steps per beat means eighth-note triplets in /4 and sixteenth-note triplets in /8.

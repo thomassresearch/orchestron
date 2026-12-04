@@ -16,23 +16,32 @@ export type PatternPayload = {
 };
 export type PatternDefinition = { [K in SourceKind]: DefinitionIdentity & { kind: "pattern"; source: K; payload: PatternPayload[K]; presetId?: string | null } }[SourceKind];
 export type DefinitionIdentity = { id: string; name: string; revision: number; color?: string; transposeProfileId?: string };
-export type ContentItem = { id: string; definitionId: string; mode?: Clip["mode"]; repeatIndex?: number; transpose?: OffsetPlan } | { id: string; restTicks: number };
+export type ContentItem = { id: string; definitionId: string; muted?: true; mode?: Clip["mode"]; repeatIndex?: number; transpose?: OffsetPlan } | { id: string; restTicks: number };
 export type ContainerDefinition = DefinitionIdentity & { kind: "group" | "supergroup"; children: ContentItem[] };
 export type Definition = PatternDefinition | ContainerDefinition;
-export type Clip = { id: string; name: string; nameIsExplicit?: true; outlineColor?: string; windowGroupId?: string; continuityId?: string; start: number; length: number; offset: number; mode: "once" | "loop"; children: ContentItem[]; repeatIndexBase?: number; transposePlacements?: { path: string[]; plan: OffsetPlan; loopPlan?: OffsetPlan }[] };
+export type Clip = { id: string; name: string; nameIsExplicit?: true; outlineColor?: string; placementCount?: number; windowGroupId?: string; continuityId?: string; start: number; length: number; offset: number; mode: "once" | "loop"; children: ContentItem[]; repeatIndexBase?: number; transposePlacements?: { path: string[]; plan: OffsetPlan; loopPlan?: OffsetPlan }[] };
 export type ClipLane = {
   instrumentId?: string;
+  arpeggiatorId?: string;
+  targetInstrumentId?: string | null;
   id: string; source: SourceKind; transposeProfiles?: TransposeProfile[]; definitions: Definition[]; clips: Clip[];
   /** Legacy repeating lanes repeat their authored cycle, independently of song looping. */
   cycleTicks: number | null;
 };
-export type ClipArrangement = { version: 1 | 2 | 3 | 4 | 5 | 6 | 7; revision: number; end: number; lanes: ClipLane[] };
+export type ClipGroup = { id: string; label: string; memberIds: string[] };
+export type ClipArrangement = { hiddenInstrumentIds?: string[]; clipGroups?: ClipGroup[]; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12; revision: number; end: number; lanes: ClipLane[] };
 export type OccurrenceTarget = { laneId: string; clipId: string; path: string[]; pass: number; loopIteration?: number };
 export type DefinitionDraft = { provisionalDuplicate?: boolean; editIntent?: EditIntent; target: OccurrenceTarget; baseRevision: number; baseFingerprint?: string; definition: Definition; additions?: Definition[]; transposeEdits?: import("./transposeEdits").TransposeEdit[]; auditionContext?: { lane: ClipLane; patterns: Record<string, PatternDefinition> } };
 export type ClipHistoryChange =
   | { kind: "replace"; path: (string | number)[]; before?: unknown; after?: unknown }
   | { kind: "splice"; path: (string | number)[]; index: number; before: unknown[]; after: unknown[] };
-export type ClipHistoryEntry = { deviceChange?: import("./instrumentLanes").LaneDeviceChange; label: string; changes: ClipHistoryChange[] };
+export type ClipHistoryEntry = {
+  instrumentDeletion?: import("./instrumentDeletion").InstrumentDeletion;
+  deviceChange?: import("./instrumentLanes").LaneDeviceChange;
+  previousChannel?: { laneId: string; channel: number };
+  label: string;
+  changes: ClipHistoryChange[];
+};
 /** One current-state basis detects external edits; entries contain only reversible changes. */
 export type ClipHistory = { version: 2; cursor: number; basis: ClipArrangement | null; entries: ClipHistoryEntry[] };
 export type PatternTiming = SequencerTimingConfig & { controllerMode?: "curve" | "step"; automation?: boolean };
@@ -41,7 +50,7 @@ export function patternDuration(definition: PatternDefinition, timing?: PatternT
   return exactTick(definition.source === "controller" && timing?.controllerMode !== "step" && definition.payload.curveDurationTicks !== undefined
     ? definition.payload.curveDurationTicks : definition.payload.lengthBeats * localBeatTicks(timing), true);
 }
-export type ResolvedLeaf = { definition: PatternDefinition | null; path: string[]; start: number; length: number };
+export type ResolvedLeaf = { muted?: true; definition: PatternDefinition | null; path: string[]; start: number; length: number };
 export type ClipSegment = ResolvedLeaf & { clipId: string; pass: number; loopIteration?: number; sourceOffset: number; sourceStart: number };
 export class ClipError extends Error {
   constructor(public code: "invalid" | "collision" | "limit" | "missing" | "conflict" | "offset", message: string) { super(message); }
@@ -60,20 +69,21 @@ export function definitionMap(lane: ClipLane): Map<string, Definition> { return 
 export function resolveContent(lane: ClipLane, children: ContentItem[], timing?: PatternTiming): ResolvedLeaf[] {
   const defs = definitionMap(lane), result: ResolvedLeaf[] = [];
   let cursor = 0;
-  const visit = (items: ContentItem[], level: number, path: string[]) => {
+  const visit = (items: ContentItem[], level: number, path: string[], inheritedMute = false) => {
     for (const item of items) {
       if (result.length >= CLIP_LIMITS.leaves) throw new ClipError("limit", "Content expansion limit exceeded.");
       const nextPath = [...path, item.id];
       if ("restTicks" in item) { result.push({ definition: null, path: nextPath, start: cursor, length: item.restTicks }); cursor += item.restTicks; }
       else {
+        const muted = inheritedMute || item.muted;
         const def = defs.get(item.definitionId);
         if (!def) throw new ClipError("missing", "Missing content definition.");
         const rank = def.kind === "pattern" ? 0 : def.kind === "group" ? 1 : 2;
         if (rank >= level) throw new ClipError("invalid", "Invalid nesting or cyclic content.");
         if (def.kind === "pattern") {
           const length = patternDuration(def, timing);
-          result.push({ definition: def, path: nextPath, start: cursor, length }); cursor += length;
-        } else visit(def.children, rank, nextPath);
+          result.push({ ...(muted && { muted }), definition: def, path: nextPath, start: cursor, length }); cursor += length;
+        } else visit(def.children, rank, nextPath, muted);
       }
       exactTick(cursor);
     }
@@ -122,7 +132,9 @@ export function resolveClip(lane: ClipLane, clip: Clip, from: number, to: number
   const loopStart = scoped?.start ?? 0;
   const repeat = scoped || clip.mode === "loop";
   const first = repeat ? sourcePassAt(clip.offset + start - clip.start, duration, loopStart) : 0;
-  const last = repeat ? sourcePassAt(clip.offset + end - clip.start - 1, duration, loopStart) : 0;
+  const last = repeat ? Math.min((clip.placementCount ?? Infinity) - 1,
+    sourcePassAt(clip.offset + end - clip.start - 1, duration, loopStart)) : 0;
+  if (first > last) return [];
   const repeated = scoped ? leaves.filter(leaf => leaf.start >= loopStart) : leaves;
   if ((first === 0 ? leaves.length : repeated.length) + (last - first) * repeated.length > CLIP_LIMITS.leaves) throw new ClipError("limit", "Resolve a smaller time interval.");
   const result: ClipSegment[] = [];
@@ -137,7 +149,11 @@ export function resolveClip(lane: ClipLane, clip: Clip, from: number, to: number
 
 /** No JSON normalization here: malformed authored content must not be silently discarded. */
 export function validateArrangement(arrangement: ClipArrangement, timings: LaneTiming = {}, auditionLaneId?: string): void {
-  if (![1, 2, 3, 4, 5, 6, 7].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
+  const hidden = arrangement.hiddenInstrumentIds;
+  if (hidden !== undefined && (!Array.isArray(hidden) || hidden.length > 64 ||
+      hidden.some(id => typeof id !== "string" || !id.length || id.length > 128) || new Set(hidden).size !== hidden.length))
+    throw new ClipError("invalid", "Invalid hidden instrument rows.");
   exactTick(arrangement.end, true);
   if (arrangement.lanes.length > CLIP_LIMITS.lanes) throw new ClipError("limit", "Too many lanes.");
   const identities = new Set<string>();
@@ -145,9 +161,28 @@ export function validateArrangement(arrangement: ClipArrangement, timings: LaneT
     if (typeof id !== "string" || !id.length || id.length > 128 || identities.has(id)) throw new ClipError("invalid", "Identities must be unique nonempty strings.");
     identities.add(id);
   };
+  if (arrangement.clipGroups !== undefined) {
+    if (arrangement.version < 8 || !Array.isArray(arrangement.clipGroups)) throw new ClipError("invalid", "Invalid clip groups.");
+    const available = new Set(arrangement.lanes.flatMap(l => clipWindows(l).map(w => w.clip.id)));
+    for (const group of arrangement.clipGroups) {
+      identity(group.id);
+      if (typeof group.label !== "string" || !group.label.trim() || group.label.length > 128 ||
+        !Array.isArray(group.memberIds) || group.memberIds.length < 2 || new Set(group.memberIds).size !== group.memberIds.length ||
+        !group.memberIds.every(id => arrangement.version >= 9 ? available.has(id) : available.delete(id))) {
+        throw new ClipError("invalid", "A clip group needs a label and at least two distinct window placements valid for this format.");
+      }
+    }
+  }
   validateTranspositions(arrangement, identity);
   for (const lane of arrangement.lanes) {
     identity(lane.id);
+    if (lane.arpeggiatorId !== undefined && (arrangement.version < 11 || lane.instrumentId !== undefined ||
+      !["sequencer", "score"].includes(lane.source) || typeof lane.arpeggiatorId !== "string" || !lane.arpeggiatorId.length ||
+      lane.arpeggiatorId.length > 128 || !arrangement.lanes.some(a => a.source === "arpeggiator" && a.id === lane.arpeggiatorId)))
+      throw new ClipError("invalid", "Invalid chord lane binding.");
+    if (lane.targetInstrumentId !== undefined && (arrangement.version < 11 || lane.source !== "arpeggiator" ||
+      lane.targetInstrumentId !== null && (typeof lane.targetInstrumentId !== "string" || !lane.targetInstrumentId.length || lane.targetInstrumentId.length > 128)))
+      throw new ClipError("invalid", "Invalid arpeggiator destination.");
     if (lane.instrumentId !== undefined && (arrangement.version < 7 || !["sequencer", "score", "drummer"].includes(lane.source) ||
       typeof lane.instrumentId !== "string" || !lane.instrumentId.length || lane.instrumentId.length > 128)) throw new ClipError("invalid", "Invalid instrument lane binding.");
     if (!["sequencer", "score", "drummer", "controller", "arpeggiator"].includes(lane.source)) throw new ClipError("invalid", "Unknown source type.");
@@ -158,6 +193,9 @@ export function validateArrangement(arrangement: ClipArrangement, timings: LaneT
       if (!items.length || items.length > CLIP_LIMITS.children) throw new ClipError("limit", "Content must contain 1–256 items.");
       for (const item of items) {
         identity(item.id);
+        if ("muted" in item && (arrangement.version < 12 || "restTicks" in item || item.muted !== true)) {
+          throw new ClipError("invalid", "Invalid occurrence mute.");
+        }
         if ("mode" in item && (arrangement.version < 6 || "restTicks" in item || !["once", "loop"].includes(item.mode!))) {
           throw new ClipError("invalid", "Invalid occurrence playback mode.");
         }
@@ -200,6 +238,11 @@ export function validateArrangement(arrangement: ClipArrangement, timings: LaneT
       if (previousEnd > arrangement.end || lane.cycleTicks !== null && previousEnd > lane.cycleTicks) throw new ClipError("invalid", "Clip extends beyond its song/cycle boundary.");
       children(clip.children, 3);
       const duration = contentLength(lane, clip.children, timings[lane.id]);
+      if (clip.placementCount !== undefined) {
+        if (arrangement.version < 10) throw new ClipError("invalid", "Finite placements require clip format 10.");
+        if (!Number.isSafeInteger(clip.placementCount) || clip.placementCount < 1 || clip.placementCount > 2 * CLIP_LIMITS.ticks) throw new ClipError("limit", "Invalid finite placement count.");
+        if (clip.mode !== "loop" && !occurrenceLoopOwner(lane, clip)) throw new ClipError("invalid", "A counted sequence needs a repeat source.");
+      }
       const last = (clip.repeatIndexBase ?? 0) + (clip.mode === "loop" ? Math.floor((clip.offset + clip.length - 1) / duration) : 0);
       if (last > 40320000000) throw new ClipError("limit", "Logical repetition extent exceeded.");
     }

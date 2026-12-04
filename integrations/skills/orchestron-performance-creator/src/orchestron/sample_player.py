@@ -4,6 +4,8 @@ from __future__ import annotations
 import hashlib
 import re
 
+from .clip_arrangement import PERFORMANCE_FORMATS
+
 VERSION = 27
 MAX_FILE_BYTES = 64 * 1024 * 1024
 
@@ -22,7 +24,7 @@ def canonicalize(config, *, enforce_version=True):
     maps = [row for row in instruments if isinstance(row, dict) and "sampleMap" in row]
     if not maps and "sampleAssets" not in config:
         return False
-    if enforce_version and config.get("version") not in (VERSION, 28, 29, 30, 31):
+    if enforce_version and config.get("version") not in (VERSION, 28, 29, 30, 31, 32, 33, 34, 35, 36):
         raise ValueError("Sample maps require performance version 27 or later.")
     assets = config.get("sampleAssets", {})
     if not isinstance(assets, dict) or len(assets) > 2048:
@@ -66,7 +68,7 @@ def canonicalize(config, *, enforce_version=True):
         return False
     config["sampleAssets"] = {identity: assets[identity] for identity in sorted(used)}
     clip_version = (config.get("sequencer", {}).get("clipArrangement") or {}).get("version")
-    config["version"] = 31 if clip_version == 7 else 30 if clip_version == 6 else 28 if clip_version == 5 else VERSION
+    config["version"] = max(VERSION, PERFORMANCE_FORMATS.get(clip_version, VERSION))
     if any(i.get("dx7Banks") for i in instruments):
         config["version"] = max(config["version"], 29)
     return True

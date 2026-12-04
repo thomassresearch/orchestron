@@ -108,13 +108,14 @@ def build_archive(root: Path) -> Path:
         raise PackageError(f"Distribution directory must not be a symlink: {destination}")
     destination.mkdir(exist_ok=True)
     archive = destination / f"{manifest['name']}-{manifest['version']}.zip"
+    prefix = manifest["name"] + "/"
     # Replace only after a successful build; never append to an earlier archive.
     with tempfile.NamedTemporaryFile(dir=destination, suffix=".zip", delete=False) as temporary:
         temporary_path = Path(temporary.name)
     try:
         with ZipFile(temporary_path, "w", compression=ZIP_DEFLATED, compresslevel=9) as bundle:
             for relative, source in sorted(files.items()):
-                info = ZipInfo(f"{manifest['name']}/{relative}", date_time=ZIP_TIMESTAMP)
+                info = ZipInfo(prefix + relative, date_time=ZIP_TIMESTAMP)
                 info.create_system = 3
                 mode = 0o755 if source.stat().st_mode & 0o111 else 0o644
                 info.external_attr = (stat.S_IFREG | mode) << 16
@@ -127,7 +128,8 @@ def build_archive(root: Path) -> Path:
 
 def main() -> int:
     try:
-        archive = build_archive(Path(__file__).resolve().parent)
+        root = Path(__file__).resolve().parent
+        archive = build_archive(root)
     except (OSError, ValueError) as exc:
         print(f"Plugin packaging failed: {exc}", file=sys.stderr)
         return 1

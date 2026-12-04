@@ -180,7 +180,7 @@ def test_long_loop_inspection_and_scalar_growth():
     lane = lane_for(config, "bass")
     lane["clips"] = lane["clips"][:1]
     original_definitions = copy.deepcopy(lane["definitions"])
-    put_clip(config, "bass", {"id": "section-0", "length": "800000b"})
+    put_clip(config, "bass", {"id": "section-0", "repeat": 100000})
     result = inspect(
         config, view="window", lane_id="bass", clip_id="section-0", start=0, end=800000 * QUARTER, limit=3, offset=90000
     )
@@ -200,7 +200,7 @@ def test_instrument_lane_history_and_routing_survive_cli_round_trip():
         "schema": "orchestron-song", "version": 1, "id": "parallel-lanes",
         "lanes": [{"id": "harmony", "source": "score", "name": "Harmony", "instrumentId": binding["id"]}],
     })
-    assert model(config)["version"] == 7 and config["version"] == 31
+    assert model(config)["version"] == 10 and config["version"] == 34
     song_history.record(config, model(before), "Add instrument lane", before)
     assert song_history.read(config)[1] is None
     restored = copy.deepcopy(config)
@@ -231,5 +231,47 @@ def test_migrate_parallel_direct_routes_preserves_prior_cli_undo():
     song_history.prepare_instrument_lanes(config)
     assert {l["id"] for l in model(config)["lanes"] if l.get("instrumentId") == "piano"} == {"bass", "chords"}
     song_history.replay(config, False)
-    assert model(config)["end"] == before["end"] and config["version"] == 31
+    assert model(config)["end"] == before["end"] and config["version"] == 34
     assert lane_for(config, "bass")["instrumentId"] == "piano"
+
+
+def test_apply_song_mutes_references_without_changing_shared_music_or_timing():
+    from orchestron.clip_arrangement import project_clips
+
+    config, session = built()
+    assert (model(config)["version"], config["version"]) == (10, 34)
+    spec = song()
+    drums = spec["lanes"][1]
+    drums["definitions"][2]["children"][1] = {"definitionId": "groove", "muted": True}
+    drums["clips"][0]["children"] = [{"definitionId": "phrase", "muted": True}]
+    original = project_clips(config)[1]["drums"]["clips"]
+    apply_song(config, session, spec)
+    validate(config)
+    assert (model(config)["version"], config["version"]) == (12, 36)
+    before = copy.deepcopy(config)
+    apply_song(config, session, spec)
+    assert config == before
+    clips = project_clips(config)[1]["drums"]["clips"]
+    assert [c["length"] for c in clips] == [c["length"] for c in original]
+    assert clips[0]["content"] == [
+        {"pad": None, "length": span["length"], "transpose_refs": []} for span in original[0]["content"]
+    ]
+    assert [span["pad"] for span in clips[1]["content"]] == [0, None, 0, 1]
+    del drums["clips"][0]["children"][0]["muted"]
+    apply_song(config, session, spec)
+    validate(config)
+    assert project_clips(config)[1]["drums"]["clips"][0]["content"] == clips[1]["content"]
+
+
+@pytest.mark.parametrize("child", [
+    {"definitionId": "bass-main", "muted": value} for value in (False, 1, "true", None)
+] + [{"rest": "1b", "muted": True}, {"restTicks": QUARTER, "muted": True}])
+def test_invalid_placement_mute_is_atomic(tmp_path, child):
+    path = tmp_path / "edit.json"
+    cli.save_edit_session(path, {"config": empty_clip_config()})
+    before = path.read_bytes()
+    spec = song()
+    spec["lanes"][0]["clips"][0]["children"] = [child]
+    with pytest.raises(SongError, match="muted"):
+        transaction(path, "apply-song", lambda c, s: apply_song(c, s, spec))
+    assert path.read_bytes() == before

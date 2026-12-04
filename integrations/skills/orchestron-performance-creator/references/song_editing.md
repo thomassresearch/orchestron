@@ -45,7 +45,7 @@ lie on 2520-tick transport boundaries.
 `parent` selects a container path; `ids` are consecutive children in that row.
 Supported kinds: `insert` (`definitionId`), `rest` (`ticks`), `rename` (`name`),
 `remove`, `group` (`level: group|supergroup`), `ungroup`, `duplicate`, `move`,
-`timed`, `resize`, `resize-rest`, `group-repetitions`. A destination `target`
+`timed`, `resize`, `resize-rest`, `group-repetitions`, `repeat`, `fill`, `vary` and `vary-repetitions`. A destination `target`
 uses `{path,index}` for reordering, or `{path,ticks}` for placement into silence.
 Timed movement leaves an equivalent source rest; it does not push occupied
 neighbors. Resize uses exact whole local beats, or independent ticks for owned
@@ -59,6 +59,10 @@ appends once after the last sounding content, even when the selection is inside
 a loop. Grouping across passes takes `range: {first:{pass,id},last:{pass,id}}`;
 it materializes complete intersecting passes into a Once clip with fixed indexes,
 retaining hidden cropped content and transposition paths. Ordinary edits retain loops.
+
+Use `{"kind":"repeat","parent":[],"ids":["bass-use"],"count":4}` for four linked placements including the original. `fill` repeats up to the clip end and crops the final placement there. `vary` gives all selected uses of each definition one new shared variation. For a compact sequence use `vary-repetitions` with the same inclusive range as grouping. The clip shorthand `repeat` sets a finite count. Trimming its window reveals existing placements and then silence.
+
+`edit structure independent --file PATH` takes `{"clipIds":["verse","bass"]}` or a named clip `groupId`. It detaches the reachable definitions and pitch profiles once per lane and preserves links inside the selection.
 
 `structure copy` accepts `laneId`, `clipId`, `destinationLaneId`, new `id`, `start`.
 Same-lane copies share definitions. Same-source cross-lane copies are independent
@@ -91,3 +95,5 @@ mixer/rack edits preserve it. Invalid optional history is reported and reset
 without discarding music. Stale targets fail; inspect again. History preserves
 IDs and sharing through native/performance save and GUI reload. It does not
 recover unsaved GUI drafts, reverse external exports, or undo remote sessions.
+
+For a local edit to a generated placement loop, keep the returned `loopIteration` with its path and outer `pass`. The structure operation accepts `loopIteration` beside `pass`. The full and cropped auditions use the selected iteration's offset. See the [editable song example](editable_song.md) for whole-window groups, replacement, printing transposition and pitch review.

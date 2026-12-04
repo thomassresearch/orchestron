@@ -1,3 +1,5 @@
+import { MIDI_CHANNELS } from "./lib/midiControllerChannels";
+import { arpTarget } from "./lib/clipArranger/instrumentLanes";
 import { clipAuditionSchedule, clipRuntimeView, runtimeSchedule, type LivePreviews } from "./lib/clipArranger/runtime";
 import { expandControlFlowDeletion } from "./lib/controlFlow";
 import { deleteAudioGraphItems, resolveStereoMembers } from "./lib/audioBlocks";
@@ -13,6 +15,7 @@ import type { AppCopy } from "./lib/appUiCopy";
 import { sequencerTransportStepsPerBeat, sequencerTransportSubunitsPerStep } from "./lib/sequencer";
 import { drummerRowRuntimeTrackId } from "./lib/sequencerRuntime";
 import type {
+  SequencerInstrumentBinding,
   ArpeggiatorPadState,
   SessionArpeggiatorPadConfig,
   Connection,
@@ -71,20 +74,28 @@ export function buildBackendArpeggiatorPad(pad: ArpeggiatorPadState): SessionArp
   };
 }
 
-export function buildBackendArpeggiatorConfigs(authored: SequencerState, previews?: LivePreviews): SessionArpeggiatorConfigRequest["arpeggiators"] {
+export function buildBackendArpeggiatorConfigs(authored: SequencerState, previews?: LivePreviews, bindings?: SequencerInstrumentBinding[]): SessionArpeggiatorConfigRequest["arpeggiators"] {
   const state = clipRuntimeView(authored, previews);
-  return state.arpeggiators.map(arp => ({
-    ...(state.livePreviewSlots?.[arp.id] !== undefined ? { live_preview_pad: state.livePreviewSlots[arp.id] } : {}),
-    ...(clipAuditionSchedule(state, arp.id) ? { audition_schedule: clipAuditionSchedule(state, arp.id) } : {}),
-    ...(state.clipArrangement?.lanes.find(l => l.id === arp.id) ? { clip_schedule: runtimeSchedule(state, state.clipArrangement.lanes.find(l => l.id === arp.id)!) } : {}),
-    ...buildBackendArpeggiatorPad(arp.pads[arp.activePad]),
-    arpeggiator_id: arp.id, enabled: arp.enabled, input_channel: arp.inputChannel, target_channel: arp.targetChannel,
-    latch: false, restart_mode: arp.restartMode, playback_mode: arp.playbackMode, processing_mode: arp.processingMode,
-    hold_mode: arp.holdMode, launch_quantize: arp.launchQuantize, active_pad: arp.activePad,
-    pad_loop_enabled: arp.padLoopEnabled, pad_loop_repeat: arp.padLoopRepeat,
-    pad_loop_sequence: compileArrangerTransportSequence(arp.padLoopPattern, arp.activePad),
-    pads: arp.pads.map(buildBackendArpeggiatorPad)
-  }));
+  const inputs = new Set(state.arpeggiators.map(a => a.inputChannel));
+  return state.arpeggiators.map(arp => {
+    const lane = state.clipArrangement?.lanes.find(l => l.id === arp.id);
+    const target = lane && bindings ? arpTarget(lane, arp, bindings)?.midiChannel : arp.targetChannel;
+    // Keep consuming the reserved input when a target goes missing, even if its channel is reused.
+    const suspended = !target || inputs.has(target) || bindings?.some(b => b.midiChannel === arp.inputChannel);
+    const output = target && !inputs.has(target) ? target : MIDI_CHANNELS.find(ch => !inputs.has(ch))!;
+    return {
+      ...(state.livePreviewSlots?.[arp.id] !== undefined ? { live_preview_pad: state.livePreviewSlots[arp.id] } : {}),
+      ...(clipAuditionSchedule(state, arp.id) ? { audition_schedule: clipAuditionSchedule(state, arp.id) } : {}),
+      ...(state.clipArrangement?.lanes.find(l => l.id === arp.id) ? { clip_schedule: runtimeSchedule(state, state.clipArrangement.lanes.find(l => l.id === arp.id)!) } : {}),
+      ...buildBackendArpeggiatorPad(arp.pads[arp.activePad]),
+      arpeggiator_id: arp.id, enabled: arp.enabled, input_channel: arp.inputChannel, target_channel: output,
+      latch: false, restart_mode: arp.restartMode, playback_mode: arp.playbackMode, processing_mode: suspended ? "mute" : arp.processingMode,
+      hold_mode: arp.holdMode, launch_quantize: arp.launchQuantize, active_pad: arp.activePad,
+      pad_loop_enabled: arp.padLoopEnabled, pad_loop_repeat: arp.padLoopRepeat,
+      pad_loop_sequence: compileArrangerTransportSequence(arp.padLoopPattern, arp.activePad),
+      pads: arp.pads.map(buildBackendArpeggiatorPad)
+    };
+  });
 }
 
 export type DeleteSelectionDialogState = {

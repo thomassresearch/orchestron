@@ -54,6 +54,14 @@ function buildBackendArpeggiatorRequest(state = useAppStore.getState().sequencer
   return { tempo_bpm: state.timing.tempoBPM, arpeggiators: buildBackendArpeggiatorConfigs(state) };
 }
 
+function addStoppedArp(clip = false) {
+  useAppStore.setState({ activeSessionState: "idle" });
+  const create = useAppStore.getState().addArpeggiator;
+  const target = clip ? addClipLane("arpeggiator", create) : create();
+  useAppStore.setState({ activeSessionState: "running" });
+  return target;
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", class { close() {} });
@@ -82,7 +90,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 it.each([false, true])("sends a range edit with arpeggiators as one live configuration, including preparation failure=%s", async fail => {
-  useAppStore.getState().addArpeggiator();
+  addStoppedArp();
   const arp = useAppStore.getState().sequencer.arpeggiators[0];
   useAppStore.getState().updateArpeggiator(arp.id, { playbackMode: "arranger", padLoopEnabled: true });
   const build = vi.fn((state = useAppStore.getState().sequencer): SessionSequencerConfigRequest => ({ ...config,
@@ -403,7 +411,7 @@ it.each(["transport", "performance"])("cancels workspace preparation on %s chang
 
 it.each(["controller", "arpeggiator"])("targets %s workspaces and preserves authored definitions", async kind => {
   if (kind === "controller") useAppStore.getState().addControllerSequencer();
-  else useAppStore.getState().addArpeggiator();
+  else addStoppedArp();
   const { result } = setup(false);
   const device = kind === "controller" ? useAppStore.getState().sequencer.controllerSequencers[0] : useAppStore.getState().sequencer.arpeggiators[0];
   const before = structuredClone(device.padLoopPattern);
@@ -414,7 +422,7 @@ it.each(["controller", "arpeggiator"])("targets %s workspaces and preserves auth
 });
 
 it.each(["workspace_start", "preview_start"] as const)("rejects prepared arpeggiator %s after a mode change", async action => {
-  useAppStore.getState().addArpeggiator();
+  addStoppedArp();
   let prepared!: (value: SessionSequencerStatus) => void;
   vi.mocked(api.configureSessionSequencer).mockImplementationOnce(() => new Promise(resolve => { prepared = resolve; }));
   const { result } = setup(false);
@@ -658,7 +666,7 @@ it("waits for an in-flight song Stop before starting clip audition instruments",
 it("keeps a disabled arpeggiator's clip audition clock running until Stop edit", async () => {
   useAppStore.setState(s => ({ sequencer: { ...s.sequencer, tracks: [], drummerTracks: [], scoreTracks: [], controllerSequencers: [], arpeggiators: [],
     clipArrangement: { version: 1, revision: 0, end: 322560, lanes: [] } } }));
-  openClipEditor(addClipLane("arpeggiator", useAppStore.getState().addArpeggiator)!);
+  openClipEditor(addStoppedArp(true)!);
   const draft = useAppStore.getState().clipDrafts[useAppStore.getState().clipEditingKey!], id = draft.target.laneId;
   useAppStore.setState(s => ({ clipAuditionDraft: draft,
     sequencer: { ...s.sequencer, arpeggiators: s.sequencer.arpeggiators.map(a => ({ ...a, enabled: false })) } }));

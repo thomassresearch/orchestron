@@ -33,7 +33,12 @@ async page => {
   await button("Edit", bass).click();
   await button("Settings", page.locator(".ws-dock")).click();
   await page.locator('.ws-dock summary', { hasText: "Pattern workspace" }).click();
-  check(await page.locator(".ws-dock").getByRole("combobox", { name: "Sync To" }).inputValue() === "phrase", "Editor lost the sync destination");
+  const sync = bass.getByRole("combobox", { name: "Sync To" });
+  check(await sync.inputValue() === "phrase", "Live lost the sync destination");
+  check(await page.locator(".ws-dock").getByRole("combobox", { name: "Sync To" }).count() === 0, "Sync leaked into the pattern editor");
+  await sync.selectOption("manual");
+  check(await sync.inputValue() === "manual", "Live did not apply the new sync destination");
+  await sync.selectOption("phrase");
   const workspace = page.getByRole("region", { name: "Pattern workspace" });
   await button("Group B", workspace).click();
   await workspace.getByRole("combobox", { name: "Insert pad…" }).selectOption("0");

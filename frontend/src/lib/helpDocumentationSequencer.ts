@@ -119,7 +119,7 @@ Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Es
 Program step-based melodic or rhythmic patterns.
 
 - Add/remove melodic sequencers.
-- Synchronize a melodic sequencer to another melodic sequencer with \`Sync To\`.
+- In Live, use \`Sync To\` to restart a melodic pattern whenever another Live pattern starts its cycle. Both must be launched in Live. Song playback and Play edit ignore this setting.
 - Reorder melodic sequencers by dragging the \`::\` handle on each sequencer card.
 - Copy a pattern pad by dragging one pad and dropping it onto another pad (copies notes and pad scale/mode settings).
 - Pad edge transpose buttons (\`-\` / \`+\`):
@@ -139,7 +139,7 @@ Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter üb
 Programmiert schrittbasierte melodische oder rhythmische Patterns.
 
 - Melodische Sequencer hinzufuegen/entfernen.
-- Einen melodischen Sequencer ueber \`Sync zu\` mit einem anderen melodischen Sequencer synchronisieren.
+- Mit \`Sync zu\` startet ein Melodiemuster bei jedem Zyklusbeginn des gewählten Sequenzers neu. Beide müssen in Live gestartet werden. Song und Bearbeitungsvorschau bleiben unabhängig.
 - Reihenfolge der melodischen Sequencer per Drag-and-drop am \`::\`-Handle jeder Sequencer-Karte aendern.
 - Ein Pattern-Pad per Drag-and-drop auf ein anderes Pad ziehen, um es zu kopieren (kopiert Noten sowie Pad-Skala/Modus-Einstellungen).
 - Transpositions-Tasten am Pad-Rand (\`-\` / \`+\`):
@@ -160,7 +160,7 @@ Programme des patterns mélodiques ou rythmiques par pas.
 
 - Ajouter/supprimer des sequenceurs melodiques.
 - Regler canal MIDI, gamme, mode, mesure/grille et ratio de temps propres a chaque sequenceur melodique.
-- Synchroniser un sequenceur melodique a un autre via \`Sync vers\`.
+- Dans Live, \`Sync vers\` relance le motif mélodique à chaque cycle du séquenceur choisi. Lancez les deux dans Live. Le morceau et la préécoute des modifications restent indépendants.
 - Reordonner les sequenceurs melodiques par glisser-deposer avec la poignee \`::\` de chaque carte.
 - Utiliser les pads #1..#8 pour file d'attente sur les sequenceurs en lecture et changement immediat sur les sequenceurs arretes.
 - Copier un pad de pattern en le glissant-deposant sur un autre pad (copie les notes et les réglages de gamme/mode du pad).
@@ -183,7 +183,7 @@ Programa patrones melódicos o rítmicos por pasos.
 
 - Agrega/elimina secuenciadores melodicos.
 - Ajusta canal MIDI, escala, modo, metrica/cuadricula y relacion de pulso propias de cada secuenciador melodico.
-- Sincroniza un secuenciador melodico con otro usando \`Sync con\`.
+- En Live, \`Sync con\` reinicia el patrón melódico al inicio de cada ciclo del secuenciador elegido. Inicia ambos en Live. La canción y la escucha de cambios siguen independientes.
 - Reordena los secuenciadores melodicos arrastrando el asa \`::\` en cada tarjeta.
 - Usa pads #1..#8 para cambios en cola en secuenciadores en reproduccion y cambios inmediatos en secuenciadores detenidos.
 - Copia un pad de patrón arrastrándolo y soltándolo sobre otro pad (copia notas y ajustes de escala/modo del pad).
@@ -207,7 +207,7 @@ Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Es
 This help applies to one melodic sequencer card.
 
 - Start/stop the sequencer independently while the arranger is stopped (Play starts the instrument engine when needed).
-- Set MIDI channel, \`Sync To\` target, scale root/type, and mode for note generation.
+- Set MIDI channel, scale root/type and mode for note generation.
 - Drag the sequencer \`::\` handle in the header to reorder melodic sequencers in the panel.
 - Clear all steps for the current sequencer.
 - Use pad transpose buttons for short-click degree transpose (also remaps configured step chords to matching diatonic chord types when available) and long-press tonic/key-step transpose.
@@ -224,7 +224,7 @@ Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter üb
 Diese Hilfe gilt fuer eine einzelne Karte eines melodischen Sequencers.
 
 - Sequencer separat starten/stoppen, waehrend der Arranger gestoppt ist (Play startet die Instrument-Engine bei Bedarf).
-- MIDI-Kanal, \`Sync zu\`-Ziel, Skalen-Grundton/-Typ und Modus für die Notenerzeugung setzen.
+- MIDI-Kanal, Grundton, Skalentyp und Modus für die Notenerzeugung setzen.
 - Das \`::\`-Handle in der Kopfzeile ziehen, um melodische Sequencer im Panel umzusortieren.
 - Alle Schritte dieses Sequencers loeschen.
 - Pad-Transpositionsknöpfe für kurzen Klick (Stufentransposition; aktualisiert konfigurierte Step-Akkorde wenn möglich auf passende diatonische Akkordtypen) und langen Druck (Tonika/Key-Step-Transpose) nutzen.
@@ -241,7 +241,7 @@ Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée appl
 Cette aide s'applique a une carte individuelle de sequenceur melodique.
 
 - Demarrer/arreter le sequenceur independamment pendant que l'arrangeur est arrete (Play démarre le moteur audio si nécessaire).
-- Régler canal MIDI, cible \`Sync vers\`, tonique/type de gamme et mode pour la génération de notes.
+- Régler le canal MIDI, la tonique, le type de gamme et le mode pour générer des notes.
 - Glisser la poignee \`::\` de l'en-tete pour reordonner les sequenceurs melodiques dans le panneau.
 - Effacer tous les pas de ce sequenceur.
 - Le ratio de temps change seulement la vitesse de lecture face au transport partage ; la longueur stockee du pad, la mesure et la grille restent identiques.
@@ -259,7 +259,7 @@ Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplic
 Esta ayuda se aplica a una tarjeta individual de secuenciador melodico.
 
 - Inicia/detiene el secuenciador de forma independiente mientras el arreglador esta detenido (Play inicia el motor de audio cuando es necesario).
-- Ajusta canal MIDI, destino \`Sync con\`, raíz/tipo de escala y modo para la generación de notas.
+- Ajusta el canal MIDI, la raíz, el tipo de escala y el modo para generar notas.
 - Arrastra el asa \`::\` del encabezado para reordenar los secuenciadores melodicos en el panel.
 - Borra todos los pasos de este secuenciador.
 - La relacion de pulso solo cambia la velocidad frente al transporte compartido; la longitud guardada del pad, el compas y la cuadricula siguen iguales.
@@ -590,7 +590,7 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
     english: `### Timing Model
 
 - Steps are derived as \`beats * grid\`; a \`4\`-beat pad at grid \`4\` yields \`16\` editable steps.
-- \`Sync To\` lets one sequencer follow another sequencer's cycle boundary instead of free-running against the shared transport.
+- In Live, use \`Sync To\` to restart a melodic pattern whenever another Live pattern starts its cycle. Both must be launched in Live. Song playback and Play edit ignore this setting.
 
 ### Step Programming Notes
 
@@ -601,7 +601,7 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
     german: `### Timing-Modell
 
 - Die Schrittzahl ergibt sich aus \`beats * grid\`; ein \`4\`-Beat-Pad mit Raster \`4\` ergibt \`16\` bearbeitbare Schritte.
-- \`Sync zu\` laesst einen Sequencer an der Zyklusgrenze eines anderen Sequencers folgen, statt frei gegen den gemeinsamen Transport zu laufen.
+- Mit \`Sync zu\` startet ein Melodiemuster bei jedem Zyklusbeginn des gewählten Sequenzers neu. Beide müssen in Live gestartet werden. Song und Bearbeitungsvorschau bleiben unabhängig.
 
 ### Hinweise zur Step-Programmierung
 
@@ -612,7 +612,7 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
     french: `### Modele temporel
 
 - Le nombre de pas vaut \`beats * grid\` ; un pad de \`4\` temps avec une grille \`4\` donne \`16\` pas editables.
-- \`Sync vers\` permet a un sequenceur de suivre la frontiere de cycle d'un autre sequenceur au lieu de tourner librement sur le transport partage.
+- Dans Live, \`Sync vers\` relance le motif mélodique à chaque cycle du séquenceur choisi. Lancez les deux dans Live. Le morceau et la préécoute des modifications restent indépendants.
 
 ### Notes sur l'edition des pas
 
@@ -623,7 +623,7 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
     spanish: `### Modelo temporal
 
 - Los pasos se derivan como \`beats * grid\`; un pad de \`4\` pulsos con cuadricula \`4\` produce \`16\` pasos editables.
-- \`Sync con\` permite que un secuenciador siga el limite de ciclo de otro en lugar de correr libremente contra el transporte compartido.
+- En Live, \`Sync con\` reinicia el patrón melódico al inicio de cada ciclo del secuenciador elegido. Inicia ambos en Live. La canción y la escucha de cambios siguen independientes.
 
 ### Notas sobre la programacion por pasos
 
@@ -636,7 +636,7 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
     english: `### Editing One Sequencer Card
 
 - \`Start\` and \`Stop\` control only this sequencer; Play starts the instrument engine when needed.
-- \`Clear Steps\` resets the selected editing pad of this sequencer, not every pad in the performance.
+- Open **Actions** in the melodic pattern toolbar to use **Markov Generator** or **Clear Steps**. Confirm clearing to reset only the pattern being edited.
 
 ### Pads And Copy Behavior
 
@@ -646,7 +646,7 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
     german: `### Eine Sequencer-Karte bearbeiten
 
 - \`Start\` und \`Stop\` steuern nur diesen Sequencer; Play startet die Instrument-Engine bei Bedarf.
-- \`Clear Steps\` setzt nur das zur Bearbeitung ausgewählte Pattern-Pad dieses Sequencers zurueck, nicht alle Pads der Performance.
+- Öffne **Aktionen** in der Melodie-Werkzeugleiste für **Markov-Generator** oder **Steps loeschen**. Nach Bestätigung wird nur das bearbeitete Pattern geleert.
 
 ### Pad- und Kopierverhalten
 
@@ -656,7 +656,7 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
     french: `### Edition d'une carte de sequenceur
 
 - \`Start\` et \`Stop\` commandent seulement ce séquenceur ; Play démarre le moteur audio si nécessaire.
-- \`Clear Steps\` reinitialise uniquement le pad de pattern actif de ce sequenceur, pas tous les pads de la performance.
+- Dans la barre du motif mélodique, ouvrez **Actions** pour choisir **Générateur de Markov** ou **Effacer pas**. La confirmation efface uniquement le motif en cours.
 
 ### Comportement des pads et copies
 
@@ -666,7 +666,7 @@ export const sequencerHelpAppendices: HelpDocumentAppendixSet<SequencerHelpDocId
     spanish: `### Edicion de una tarjeta de secuenciador
 
 - \`Start\` y \`Stop\` controlan solo este secuenciador; Play inicia el motor de audio cuando es necesario.
-- \`Clear Steps\` reinicia solo el pad de patron activo de este secuenciador, no todos los pads de la performance.
+- Abre **Acciones** en la barra del patrón melódico para elegir **Generador de Markov** o **Limpiar pasos**. Al confirmar se borra solo el patrón que estás editando.
 
 ### Comportamiento de pads y copias
 
@@ -1119,16 +1119,16 @@ Al cargar se selecciona un clip incluso sin bucle activo. La deselección explí
 const directStructureHelp = {
  english: `## Groups and nested patterns
 
-Expand a track. Shift-click or Shift+Left/Right selects an inclusive range across Content repetitions within one clip. Group turns A A A A into A [A A] A when the middle two are selected; adjacent groups become a supergroup. The clip becomes Once with explicit content, preserving its window, playback, linked patterns and each occurrence’s repetition transposition. The arranger Save changes only this clip; Undo restores the loop. Dragging, reordering and removal are disabled for a spanning selection until grouping. Nested selection stays in one container occurrence. If a previous edit splits the selected range, select the new occurrences. Capacity rejection keeps the draft and selection. Add content searches this track’s definitions. Groups appear in rose and supergroups in violet, with a strip showing their children in playback order. Other structural saves retain local/all-linked scope and collision checks. During playback, duplicates and moved patterns sound at their draft positions. Discard restores the saved structure.`,
+Expand a track. Shift-click or Shift+Left/Right selects consecutive placements. **Group** turns A A A A into A [A A] A when the middle two are selected. Select adjacent groups to make a supergroup. **Create variation for selection** gives the selected uses of a pattern one shared variation. Click **Save** to commit the arrangement.`,
  german: `## Gruppen und verschachtelte Patterns
 
-Spur erweitern. Umschalt-Klick oder Umschalt+Links/Rechts wählt einen zusammenhängenden Bereich über Inhaltswiederholungen innerhalb eines Clips. Gruppe macht aus A A A A die Folge A [A A] A, wenn die mittleren beiden ausgewählt sind; benachbarte Gruppen werden zur Supergruppe. Der Clip wird zu Einmal mit explizitem Inhalt; Zeitfenster, Wiedergabe, verknüpfte Pattern und Wiederholungstransposition bleiben erhalten. Struktur speichern ändert nur diesen Clip; Rückgängig stellt die Schleife wieder her. Ziehen, Umordnen und Entfernen sind bei einer wiederholungsübergreifenden Auswahl bis zur Gruppierung deaktiviert. Verschachtelte Auswahl bleibt in einem Container-Vorkommen. Teilt eine vorherige Bearbeitung den Bereich, wähle die Vorkommen erneut aus. Kapazitätsfehler erhalten Entwurf und Auswahl. Inhalt hinzufügen durchsucht die Definitionen dieser Spur. Gruppen erscheinen in Rosa und Supergruppen in Violett. Ein Streifen zeigt ihre Inhalte in Abspielreihenfolge. Andere Strukturspeicherungen behalten lokalen/verknüpften Geltungsbereich und Kollisionsprüfung. Bei der Wiedergabe hörst du Duplikate und verschobene Patterns an ihren neuen Positionen. Verwerfen stellt die gespeicherte Struktur wieder her.`,
+Erweitere eine Spur. Umschalt-Klick oder Umschalt+Links/Rechts wählt benachbarte Platzierungen. **Gruppe** fasst die mittleren zwei Patterns in A A A A zu A [A A] A zusammen. Wähle benachbarte Gruppen für eine Supergruppe. **Variation für Auswahl erstellen** erzeugt eine gemeinsame Variation für die gewählten Vorkommen eines Patterns.`,
  french: `## Groupes et motifs imbriqués
 
-Développez une piste. Maj-clic ou Maj+Gauche/Droite sélectionne une plage inclusive entre répétitions de Contenu dans un même clip. Groupe transforme A A A A en A [A A] A si les deux éléments centraux sont sélectionnés ; des groupes voisins forment un supergroupe. Le clip passe à Une fois avec un contenu explicite, en conservant sa fenêtre, la lecture, les motifs liés et la transposition de chaque répétition. Enregistrer la structure ne modifie que ce clip ; Annuler restaure la boucle. Glisser, réordonner et supprimer sont désactivés pour cette sélection jusqu’au regroupement. La sélection imbriquée reste dans une occurrence de conteneur. Si une modification précédente divise la plage, sélectionnez de nouveau les occurrences. Un dépassement de capacité conserve le brouillon et la sélection. Ajouter du contenu recherche les définitions de la piste. Les groupes apparaissent en rose et les supergroupes en violet. Un bandeau présente leur contenu dans l’ordre de lecture. Les autres sauvegardes conservent la portée locale/liée et les contrôles de collision. Pendant la lecture, les motifs dupliqués ou déplacés jouent à leur nouvelle position. Abandonner rétablit la structure enregistrée.`,
+Développez une piste. Maj-clic ou Maj+Gauche/Droite sélectionne des placements consécutifs. Grouper les deux motifs centraux transforme A A A A en A [A A] A. Groupez des groupes voisins pour créer un supergroupe. **Créer une variation pour la sélection** donne aux placements sélectionnés du même motif une variation commune.`,
  spanish: `## Grupos y patrones anidados
 
-Expande una pista. Mayús-clic o Mayús+Izquierda/Derecha selecciona un intervalo inclusivo entre repeticiones de Contenido dentro de un clip. Grupo convierte A A A A en A [A A] A al seleccionar los dos elementos centrales; los grupos contiguos forman un supergrupo. El clip pasa a Una vez con contenido explícito, conservando su ventana, reproducción, patrones vinculados y transposición de cada repetición. Guardar estructura solo cambia este clip; Deshacer restaura el bucle. Arrastrar, reordenar y eliminar quedan desactivados para esta selección hasta agruparla. La selección anidada permanece en una aparición de contenedor. Si una edición anterior divide el rango, vuelve a seleccionar las apariciones. Un exceso de capacidad conserva el borrador y la selección. Añadir contenido busca las definiciones de la pista. Los grupos aparecen en rosa y los supergrupos en violeta. Una franja muestra su contenido en orden de reproducción. Los demás guardados conservan el alcance local/vinculado y las comprobaciones de colisión. Durante la reproducción, los patrones duplicados o movidos suenan en su nueva posición. Descartar recupera la estructura guardada.`
+Expande una pista. Mayús-clic o Mayús+Izquierda/Derecha selecciona colocaciones consecutivas. Agrupar los dos patrones centrales convierte A A A A en A [A A] A. Agrupa grupos contiguos para formar un supergrupo. **Crear variación de la selección** vincula las colocaciones elegidas del mismo patrón a una variación compartida.`
 };
 
 const structureRemovalHelp = {

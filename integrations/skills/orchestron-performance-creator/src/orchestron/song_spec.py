@@ -1,10 +1,11 @@
 """Strict, retry-safe declarative song schema, distinct from composition score v1/v2."""
 
 from copy import deepcopy
+from .clip_arrangement import track_clip_groups
 from .song_model import fields, fail, fingerprint, identity, integer, lane_for, model, remove_lane, ticks
 from .song_authoring import put_lane, put_definition, put_clip
 
-SONG_KEYS = {"schema", "version", "id", "songMeter", "tempo", "end", "loop", "instruments", "lanes", "automation"}
+SONG_KEYS = {"schema", "version", "id", "songMeter", "tempo", "end", "loop", "instruments", "lanes", "automation", "clipGroups"}
 LANE_KEYS = {"id", "source", "name", "channel", "instrumentId", "timing", "settings", "automationTarget", "definitions", "clips"}
 
 
@@ -90,7 +91,9 @@ def apply_song(config, session, spec, *, mode="update", scope=None):
             removed.extend(d["id"] for d in lane["definitions"] if d["id"] not in ids)
             removed.extend(c["id"] for c in lane["clips"] if c["id"] not in clip_ids)
             lane["definitions"] = [d for d in lane["definitions"] if d["id"] in ids]
+            finish_groups = track_clip_groups(config)
             lane["clips"] = [c for c in lane["clips"] if c["id"] in clip_ids]
+            finish_groups()
     if mode == "replace":
         # Omission is destructive only inside an explicitly supplied scope.
         for lane_id in scope:
@@ -103,6 +106,22 @@ def apply_song(config, session, spec, *, mode="update", scope=None):
 
         for automation in spec["automation"]:
             results.append(generate(config, session.get("patchCatalog", []), automation))
+    if "clipGroups" in spec:
+        from .song_clip_groups import put
+        groups = spec["clipGroups"]
+        if not isinstance(groups, list):
+            fail("Expected a list of clip groups.", "song.clipGroups")
+        seen_groups = set()
+        for group in groups:
+            if not isinstance(group, dict) or identity(group.get("id")) in seen_groups:
+                fail("Expected distinct clip group IDs.", "song.clipGroups")
+            seen_groups.add(group["id"])
+            if mode == "replace":
+                allowed = {c["id"] for lane in model(config)["lanes"] if lane["id"] in scope for c in lane["clips"]}
+                prior = next((g for g in model(config).get("clipGroups", []) if g["id"] == group["id"]), {})
+                if any(i not in allowed for g in (prior, group) for i in g.get("memberIds", [])):
+                    fail("Include every member lane in the replacement scope.", "song.clipGroups")
+            results.append(put(config, group, create=mode == "create"))
     if "end" in spec:
         model(config)["end"] = ticks(spec["end"], meter=meter, path="song.end")
     if "loop" in spec:

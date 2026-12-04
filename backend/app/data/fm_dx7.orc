@@ -30,7 +30,7 @@ opcode vcs_dx7_operator, aaik, i[]iiikkkkki
  iLastAudibleStage = -1
  iStage = 0
  while iStage < 4 do
-  ; Imported L4 can exceed the nominal envelope ceiling (ROM4A HORNS uses 127).
+  ; Imported operator rates and levels may exceed 99. Limit them only during synthesis.
   iLevel vcs_dx7_level min(iV[iO+4+iStage], 99)
   iTargets[iStage] = max(16, int(iLevel/2)*64 + iOut - 4256)/256
   if iTargets[iStage] > 16/256 then

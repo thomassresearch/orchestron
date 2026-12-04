@@ -31,10 +31,14 @@ Choose **Add track → Melodic** in the arranger, choose the destination instrum
 
 ## Per-Sequencer Controls
 
+The title bar identifies the track and pattern. Open **Actions** from the note grid or from **Settings**. To rename the track, use the pencil beside its name in Arrange.
+
+![Melodic pattern toolbar with the Actions menu open](../../screenshots/melodic-pattern-actions.png)
+
 The melodic pattern editor provides:
 
 - sequencer state badge (running/stopped or queued start/stop state)
-- `Clear Steps`
+- **Actions** with **Markov Generator** and **Clear Steps**
 - `MIDI Channel` (`1..16`)
 - `Scale` (root + scale type)
 - `Mode` (Ionian, Dorian, Phrygian, Lydian, Mixolydian, Aeolian, Locrian)
@@ -83,6 +87,10 @@ Assemble patterns, groups, supergroups and rests directly inside clips. See [Pat
 
 ## Step Editor (Per-Step Note Programming)
 
+The drag handle, step number, properties menu (⋮) and **HOLD** share one row. The note, chord, octave and velocity fields line up across the pattern.
+
+![Melodic steps 98 through 101 with aligned headers and note fields](../../screenshots/melodic-step-headers.png)
+
 Each step cell supports:
 
 - Rest or note selection
@@ -129,7 +137,7 @@ Step cells visually indicate:
 
 ## Markov Generator
 
-In the pattern editor, open **Settings → Markov Generator**. **Pitch** uses the edited pattern’s scale and mode, its upper root and a rest. **Octave** chooses the register. **Duration** measures the time to the next event in local grid steps. A sustained note becomes one attack followed by HOLD steps.
+In the pattern editor, open **Actions → Markov Generator**. **Pitch** uses the edited pattern’s scale and mode, its upper root and a rest. **Octave** chooses the register. **Duration** measures the time to the next event in local grid steps. A sustained note becomes one attack followed by HOLD steps.
 
 On a pattern that contains notes, **Keep pitches** uses the exact pitches present when you opened the generator, including octaves and chord tones. **Keep durations** uses the existing note lengths, including HOLD steps. Each switch learns its own transition percentages. If C leads to D twice and to E once, the C row starts at 66.7% for D and 33.3% for E. The count includes the transition from the last event back to the first.
 
@@ -176,7 +184,7 @@ The panel edits the displayed pad and closes on pad changes, collapse, removal, 
 
 ## Clear Steps
 
-`Clear Steps` resets the current melodic sequencer step contents (for the active pad pattern context) so you can quickly reprogram it.
+Choose **Actions → Clear Steps** in the editor toolbar and confirm to empty the pattern you are editing. Choose **Cancel** to keep the steps. If the pattern is shared, check the editing scope before clearing.
 
 ## Related Features
 

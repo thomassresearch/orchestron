@@ -1,3 +1,5 @@
+import { placementView, placementBasis } from './finitePlacements';
+import { arrangementTimings } from './migration';
 import { equalContent } from "./comparison";
 import { create } from "zustand";
 import type { SequencerState } from "../../types";
@@ -16,13 +18,15 @@ export const useArrangementEdits = create<{ session: EditSession | null }>(() =>
 
 export function workingArrangement(sequencer: SequencerState) {
   const session = useArrangementEdits.getState().session;
-  return session && equalContent(sequencer.clipArrangement, session.basis) ? session.model : sequencer.clipArrangement;
+  if (session && equalContent(sequencer.clipArrangement, session.basis)) return session.model;
+  return sequencer.clipArrangement && placementView(sequencer.clipArrangement, arrangementTimings(sequencer));
 }
 export function workingSequencer(sequencer: SequencerState, session = useArrangementEdits.getState().session): SequencerState {
-  return session && equalContent(sequencer.clipArrangement, session.basis) && session.model !== session.basis
-    ? { ...sequencer, clipArrangement: session.model } : sequencer;
+  const model = session && equalContent(sequencer.clipArrangement, session.basis) ? session.model
+    : sequencer.clipArrangement && placementView(sequencer.clipArrangement, arrangementTimings(sequencer));
+  return model && model !== sequencer.clipArrangement ? {...sequencer, clipArrangement:model} : sequencer;
 }
 export function sameArrangement(a: ClipArrangement, b: ClipArrangement) {
   // Reversing a gesture manually can advance revision counters without changing any music.
-  return equalContent(a, b, true);
+  return equalContent(placementBasis(a), placementBasis(b), true);
 }

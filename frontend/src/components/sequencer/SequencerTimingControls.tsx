@@ -5,6 +5,7 @@ import { patternLengthLabel, sequencerBeatGroups, subdivisionLabel, timingCopy, 
 import { EditorDetails } from "./PerformanceEditorState";
 
 interface Props {
+  children?: React.ReactNode;
   score?: boolean;
   id: string;
   timing: SequencerTimingConfig;
@@ -58,6 +59,7 @@ export function SequencerTimingControls(p: Props) {
   const oversized = (grid: number) => !p.score && p.pads.some(pad => pad.lengthBeats * grid > MAX_STEPS_PER_PAD);
   return <div className="min-w-0 space-y-2">
     <div className="flex flex-wrap items-end gap-2">
+      {p.children}
       <fieldset className="min-w-0"><legend className="mb-1 text-xs text-slate-400">{c.meter}</legend>
         <div className="flex items-center gap-1">
           <select aria-label={`${c.meter} ${p.id} numerator`} className={field} value={p.timing.meterNumerator} onChange={e => p.onMeterNumerator(Number(e.target.value))}>
@@ -75,17 +77,19 @@ export function SequencerTimingControls(p: Props) {
       </label>
       {p.onSubdivision && <SubdivisionSelect timing={p.timing} language={p.language} onChange={p.onSubdivision} disabled={oversized} />}
     </div>
-    <div className="text-xs text-slate-200" aria-live="polite">{p.score ? `${patternLengthLabel(p.lengthBeats, p.timing.meterNumerator, p.language)} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : timingSummary(p.timing, p.lengthBeats, p.language)}</div>
-    <div className="text-[11px] text-slate-400">{c.scope}</div>
-    {(SEQUENCER_STEPS_PER_BEAT_OPTIONS.some(oversized) || p.controller && 32 * p.timing.stepsPerBeat > MAX_STEPS_PER_PAD) && <div className="text-[11px] text-slate-400">{c.limit}</div>}
-    {speed !== 1 && <div className="text-xs text-amber-300">{c.speed}: {Number(speed.toFixed(3))}× ({p.timing.beatRateNumerator}:{p.timing.beatRateDenominator})</div>}
-    <EditorDetails owner={`device:${p.id}`} field="timing" summary={c.advanced} summaryClassName="cursor-pointer text-xs text-slate-400">
-      {() => <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-300">{c.speed}
-        <select className={field} value={`${p.timing.beatRateNumerator}:${p.timing.beatRateDenominator}`} onChange={e => {
-          const [n,d] = e.target.value.split(":").map(Number); p.onSpeed(n,d);
-        }}>{SEQUENCER_BEAT_RATE_OPTIONS.map(r => <option key={r.label} value={r.label}>{Number((r.numerator / r.denominator).toFixed(3))}× ({r.label})</option>)}</select>
-      </label>}
-    </EditorDetails>
+    <div className={p.children ? "flex flex-wrap items-baseline gap-x-4 gap-y-1" : "space-y-2"}>
+      <div className="text-xs text-slate-200" aria-live="polite">{p.score ? `${patternLengthLabel(p.lengthBeats, p.timing.meterNumerator, p.language)} · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : timingSummary(p.timing, p.lengthBeats, p.language)}</div>
+      <div className="text-[11px] text-slate-400">{c.scope}</div>
+      {(SEQUENCER_STEPS_PER_BEAT_OPTIONS.some(oversized) || p.controller && 32 * p.timing.stepsPerBeat > MAX_STEPS_PER_PAD) && <div className="text-[11px] text-slate-400">{c.limit}</div>}
+      {speed !== 1 && <div className="text-xs text-amber-300">{c.speed}: {Number(speed.toFixed(3))}× ({p.timing.beatRateNumerator}:{p.timing.beatRateDenominator})</div>}
+      <EditorDetails owner={`device:${p.id}`} field="timing" summary={c.advanced} summaryClassName="cursor-pointer text-xs text-slate-400">
+        {() => <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-300">{c.speed}
+          <select className={field} value={`${p.timing.beatRateNumerator}:${p.timing.beatRateDenominator}`} onChange={e => {
+            const [n,d] = e.target.value.split(":").map(Number); p.onSpeed(n,d);
+          }}>{SEQUENCER_BEAT_RATE_OPTIONS.map(r => <option key={r.label} value={r.label}>{Number((r.numerator / r.denominator).toFixed(3))}× ({r.label})</option>)}</select>
+        </label>}
+      </EditorDetails>
+    </div>
   </div>;
 }
 

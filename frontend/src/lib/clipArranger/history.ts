@@ -1,5 +1,6 @@
 import type { SequencerInstrumentBinding, SequencerState } from "../../types";
-import { alignInstrumentLaneChannels, applyLaneDevice, type LaneDeviceChange, type NoteDevice } from "./instrumentLanes";
+import { alignInstrumentLaneChannels, applyLaneDevice, type LaneDeviceChange } from "./instrumentLanes";
+import { applyDeletedDevices } from "./instrumentDeletion";
 import { arrangementTimings, sourceKeys } from "./migration";
 import { equalContent as equal } from "./comparison";
 import { ClipError, validateArrangement, type ClipArrangement, type ClipHistory, type ClipHistoryChange, type ClipHistoryEntry, type LaneTiming } from "./model";
@@ -86,7 +87,8 @@ export function replayClipEdit(history: ClipHistory, model: ClipArrangement, for
 
 /** Validate both sides of the cursor, including every transition, before accepting optional metadata. */
 export function readClipHistory(value: unknown, model: ClipArrangement, timings: LaneTiming, sequencer?: SequencerState,
-  normalizeDevice?: (change: LaneDeviceChange) => NoteDevice): ClipHistory {
+  normalizeDevice?: (change: LaneDeviceChange) => LaneDeviceChange["device"],
+  validateRack?: (rack: import("./instrumentDeletion").DeletedRack, ownerId: string) => void): ClipHistory {
   try {
     if (!object(value) || value.version !== 1 && value.version !== 2 || !Array.isArray(value.entries) || value.entries.length > 25 ||
         !Number.isInteger(value.cursor) || Number(value.cursor) < 0 || Number(value.cursor) > value.entries.length) return emptyClipHistory();
@@ -110,6 +112,22 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
       if (!equal(history.basis, model)) conflict();
     }
     for (const entry of history.entries) {
+      const previous = entry.previousChannel;
+      if (previous !== undefined && (!previous || typeof previous.laneId !== "string" || !Number.isInteger(previous.channel) ||
+          previous.channel < 1 || previous.channel > 16)) conflict();
+      const group = entry.instrumentDeletion;
+      if (group && (entry.deviceChange || typeof group.ownerId !== "string" || !group.ownerId ||
+          !Array.isArray(group.devices) || group.devices.length > 72 || (!group.rack && !group.devices.length) ||
+          new Set(group.devices.map(d => d.device.id)).size !== group.devices.length)) conflict();
+      if (group?.rack) validateRack?.(group.rack, group.ownerId);
+      for (const change of group?.devices ?? []) {
+        if (normalizeDevice) {
+          const device = normalizeDevice(change);
+          if (device.id !== change.device.id) conflict();
+          change.device = device;
+        }
+        if (change.source === "controller" && change.device.automationTarget?.instrumentId !== group?.ownerId) conflict();
+      }
       if (entry.deviceChange && normalizeDevice) {
         const device = normalizeDevice(entry.deviceChange);
         if (device.id !== entry.deviceChange.device.id) conflict();
@@ -123,13 +141,23 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
       for (let i = forward ? cursor : cursor - 1; i >= 0 && i < history.entries.length; i += forward ? 1 : -1) {
         const entry = history.entries[i], next = applyEntry(snapshot, entry, forward);
         let expected = snapshot.lanes;
+        if (entry.instrumentDeletion) {
+          if (!devices) conflict();
+          const { devices: changes } = entry.instrumentDeletion;
+          devices = applyDeletedDevices(devices, changes, forward);
+          for (const change of changes) {
+            const lane = (forward ? snapshot : next).lanes.find(l => l.id === change.device.id && l.source === change.source);
+            if (!lane || lane.instrumentId && lane.instrumentId !== entry.instrumentDeletion.ownerId) conflict();
+            expected = forward ? expected.filter(l => l.id !== lane.id) : [...expected, lane];
+          }
+        }
         if (entry.deviceChange) {
           const change = entry.deviceChange;
           if (!devices) conflict();
           devices = applyLaneDevice(devices, change, forward);
           const adding = (change.action === "add") === forward;
           const owner = (adding ? next : snapshot).lanes.find(l => l.id === change.device.id && l.source === change.source);
-          if (!owner || Math.max(snapshot.version, next.version) < 7) conflict();
+          if (!owner || Math.max(snapshot.version, next.version) < (change.source === "arpeggiator" ? 11 : 7)) conflict();
           expected = adding ? [...expected, owner] : expected.filter(l => l.id !== owner.id);
         }
         validate(next, expected, devices ? arrangementTimings(devices) : timings);
@@ -142,9 +170,9 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
 
 export function requiresStoppedEngine(entry?: ClipHistoryEntry) {
   if (!entry) return false;
-  if (entry.deviceChange) return true;
+  if (entry.deviceChange || entry.instrumentDeletion || entry.changes.some(c => c.path[0] === "hiddenInstrumentIds")) return true;
   const lanes = entry.changes.filter(change => change.path[0] === "lanes");
-  return lanes.length > 0 && lanes.every(change => change.path.length === 3 && change.path[2] === "instrumentId");
+  return lanes.length > 0 && lanes.some(change => change.path.length === 3 && ["instrumentId", "arpeggiatorId", "targetInstrumentId"].includes(String(change.path[2])));
 }
 
 /** Apply the arranger and its affected device in the same store update. */
@@ -155,13 +183,26 @@ export function replayArrangement(state: SequencerState, forward: boolean, runni
   if (running && requiresStoppedEngine(entry)) throw Error("Stop the engine before changing instrument lanes.");
   const next = replayClipEdit(history, model, forward, arrangementTimings(state));
   if (next.model === model) return state;
-  const devices = change ? applyLaneDevice(state, change, forward) : state;
+  let devices = change ? applyLaneDevice(state, change, forward) : state;
+  if (entry?.instrumentDeletion) devices = applyDeletedDevices(devices, entry.instrumentDeletion.devices, forward);
+  const previous = entry?.previousChannel;
+  if (!forward && previous) {
+    const lane = next.model.lanes.find(l => l.id === previous.laneId);
+    if (lane && !lane.instrumentId && !lane.arpeggiatorId && (lane.source === "sequencer" || lane.source === "score")) {
+      const key = sourceKeys[lane.source];
+      devices = { ...devices, [key]: devices[key].map(t => t.id === lane.id ? { ...t, midiChannel: previous.channel } : t) };
+    }
+  }
+  if (change?.source === "arpeggiator" && (change.action === "add") === forward &&
+      (bindings.some(b => b.midiChannel === change.device.inputChannel) ||
+        state.arpeggiators.some(a => a.inputChannel === change.device.inputChannel)))
+    throw Error("The ARP input channel is already assigned.");
   if (change && (change.action === "add") !== forward) {
     // A device can be renamed or edited between setup and Undo. Keep the latest settings for Redo.
     const current = state[sourceKeys[change.source]].find(t => t.id === change.device.id)!;
     next.history.entries = next.history.entries.map(e => e === entry ? { ...e, deviceChange: {
       ...change, device: clone(current), syncIds: state.tracks.filter(t => t.syncToTrackId === current.id).map(t => t.id)
-    } } : e);
+    } as LaneDeviceChange } : e);
   }
   validateArrangement(next.model, arrangementTimings(devices));
   return alignInstrumentLaneChannels({ ...devices, clipArrangement: next.model, clipHistory: next.history }, bindings);

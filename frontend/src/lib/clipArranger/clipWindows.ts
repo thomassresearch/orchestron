@@ -1,9 +1,12 @@
+import { clipMemberships, sameMembership, reconcileClipGroups } from "./clipGroups";
 import { CLIP_LIMITS, ClipError, clipWindows, windowRange, type ClipWindow, contentLength, exactTick, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type LaneTiming } from "./model";
 import { clipDisplayName, freshClip, laneFor } from "./operations";
 
-function edit(model: ClipArrangement, laneId: string, timings: LaneTiming, action: (lane: ClipLane, windows: ClipWindow[]) => string) {
+function edit(model: ClipArrangement, laneId: string, timings: LaneTiming, action: (lane: ClipLane, windows: ClipWindow[], origins: Map<string, string>) => string) {
   const next = structuredClone(model), lane = laneFor(next, laneId);
-  const selected = action(lane, clipWindows(lane));
+  const origins = new Map<string, string>();
+  const selected = action(lane, clipWindows(lane), origins);
+  reconcileClipGroups(model, next, origins, timings);
   if (next.version < 5 && lane.clips.some(c => c.windowGroupId || c.continuityId)) next.version = 5;
   next.revision++;
   next.end = Math.max(next.end, ...lane.clips.map(c => c.start + c.length));
@@ -43,6 +46,8 @@ export function mergeClips(model: ClipArrangement, laneId: string, ids: string[]
     if (range.length < 2 || range.length !== ids.length || range.some((w, i) => w.clip.id !== ids[i])) {
       throw new ClipError("conflict", "Select consecutive clips on one track.");
     }
+    const owners = clipMemberships(model.clipGroups);
+    if (ids.some(id => !sameMembership(owners.get(id), owners.get(ids[0])))) throw new ClipError("conflict", "Ungroup the clips before merging across a clip group boundary.");
     const parts: Clip[] = [];
     for (const window of range) {
       const last = parts[parts.length - 1];
@@ -58,7 +63,7 @@ export function mergeClips(model: ClipArrangement, laneId: string, ids: string[]
     const firstContent = source && JSON.stringify(comparableContent(first));
     if (source && parts.every((part, i) => !i || (
       part.continuityId === source && part.offset === first.offset + part.start - first.start &&
-      part.mode === first.mode && part.repeatIndexBase === first.repeatIndexBase &&
+      part.mode === first.mode && part.placementCount === first.placementCount && part.repeatIndexBase === first.repeatIndexBase &&
       JSON.stringify(comparableContent(part)) === firstContent
     ))) {
       const removed = new Set(parts.slice(1).map(p => p.id));
@@ -70,7 +75,7 @@ export function mergeClips(model: ClipArrangement, laneId: string, ids: string[]
     first.name = clipDisplayName(lane, first);
     first.nameIsExplicit = true;
     // Whole, untransformed sequences can remain one ordinary editable content list.
-    if (parts.every(c => !c.offset && !c.continuityId && !c.repeatIndexBase &&
+    if (parts.every(c => c.placementCount === undefined && !c.offset && !c.continuityId && !c.repeatIndexBase &&
       !c.transposePlacements?.length && c.length === contentLength(lane, c.children, timings[laneId])) &&
       parts.reduce((n, c) => n + c.children.length, 0) <= CLIP_LIMITS.children) {
       const removed = new Set(parts.slice(1).map(c => c.id));
@@ -87,7 +92,7 @@ export function mergeClips(model: ClipArrangement, laneId: string, ids: string[]
 
 export function splitClip(model: ClipArrangement, laneId: string, clipId: string, at: number, timings: LaneTiming = {}) {
   exactTick(at);
-  return edit(model, laneId, timings, (lane, windows) => {
+  return edit(model, laneId, timings, (lane, windows, origins) => {
     const window = find(windows, clipId);
     if (at <= window.clip.start || at >= window.end) throw new ClipError("invalid", "Cut inside the clip.");
     const index = window.parts.findIndex(c => c.start + c.length > at);
@@ -100,13 +105,22 @@ export function splitClip(model: ClipArrangement, laneId: string, clipId: string
     const elapsed = at - part.start;
     const right = freshClip(part, newClipId);
     right.id = newClipId();
+    origins.set(right.id, part.id);
     right.start = at;
     right.length = part.length - elapsed;
     const offset = right.offset + elapsed;
     right.offset = Math.min(CLIP_LIMITS.ticks, offset);
     if (offset > CLIP_LIMITS.ticks && right.mode === "loop") {
       const duration = contentLength(lane, part.children, timings[laneId]);
-      right.offset = offset % duration;
+      const consumed = Math.floor(offset / duration);
+      if (right.placementCount !== undefined && consumed >= right.placementCount) {
+        right.mode = "once";
+        right.offset = duration;
+        delete right.placementCount;
+      } else {
+        right.offset = offset % duration;
+        if (right.placementCount !== undefined) right.placementCount -= consumed;
+      }
       right.repeatIndexBase = (part.repeatIndexBase ?? 0) + Math.floor(offset / duration);
     }
     right.continuityId = part.continuityId ?? part.id;

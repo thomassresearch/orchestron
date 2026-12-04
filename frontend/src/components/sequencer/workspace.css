@@ -150,7 +150,7 @@
 .ws-live-row[data-selected] { border-color: #56818f; }
 .ws-live-row[data-drop-position=before] { box-shadow: 0 -3px #7cdef4; }
 .ws-live-row[data-drop-position=after] { box-shadow: 0 3px #7cdef4; }
-.ws-device-order { display: flex; align-items: center; gap: 4px; }
+.ws-device-order { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ws-device-order button, .ws-device-order [draggable] { display: grid; place-items: center; min-width: 28px; min-height: 24px; line-height: 1; }
 .ws-device-order button { border: 1px solid #405269; border-radius: 4px; background: #182537; }
 .ws-device-order [draggable] { cursor: grab; user-select: none; font-size: 1.05rem; }
@@ -497,7 +497,7 @@
 .arranger-old-window { position: absolute; top: 4px; pointer-events: none; border: 1px dashed #aa814c; border-radius: 4px; background: repeating-linear-gradient(135deg,transparent 0 6px,#bc914524 6px 8px); }
 
 .ws-version-history { margin-top: .75rem; padding-top: .65rem; border-top: 1px solid #405269; }
-.ws-version-history header, .ws-version-history form, .version-row { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .65rem; }
+.ws-version-history header, .ws-version-history form { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .65rem; }
 .ws-version-history header { justify-content: space-between; }
 .ws-version-history h3 { font-weight: 650; }
 .ws-version-history p, .version-row time { color: #a6b6c9; }
@@ -508,10 +508,12 @@
 .ws-version-history > form button { color: #adf1d5; border-color: #368566; }
 .version-tree { max-height: 32dvh; overflow: auto; margin-top: .4rem; }
 .version-tree ul ul { margin-left: .55rem; padding-left: .7rem; border-left: 1px solid #496079; }
-.version-tree li { position: relative; }
+.version-tree li { position: relative; container-type: inline-size; }
 .version-tree ul ul > li::before { content: ""; position: absolute; left: -.7rem; top: .95rem; width: .65rem; border-top: 1px solid #496079; }
-.version-row { padding: .22rem .4rem; border-radius: 4px; }
+.version-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, max-content); align-items: center; gap: .4rem .65rem; padding: .22rem .4rem; border-radius: 4px; }
 .version-row[data-base] { background: #173540; }
+.version-details { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .65rem; }
+.version-row > .version-name-error { grid-column: 1 / -1; }
 .version-label { overflow-wrap: anywhere; font-weight: 600; }
 .version-name { display: inline-flex; align-items: center; gap: .3rem; min-width: 0; max-width: 100%; }
 .version-name .version-pencil { flex: none; padding: .25rem; border-color: transparent; background: transparent; color: #a9becf; }
@@ -520,7 +522,11 @@
 .version-name-editor input { width: min(15rem, 100%); flex: 1 1 6rem; }
 .ws-version-history .version-name-error { flex-basis: 100%; color: #fecaca; }
 .version-base { color: #9fe4ed; font-size: .72rem; }
-.version-row time { margin-left: auto; font-size: .72rem; }
+.version-row time { font-size: .72rem; }
+@container (max-width: 32rem) {
+  .version-row { grid-template-columns: minmax(5rem, 1fr) repeat(3, max-content); }
+  .version-row time { grid-column: 1 / -1; grid-row: 2; }
+}
 
 .project-folders { display: grid; grid-template-columns: minmax(0,1.5fr) repeat(2,minmax(0,1fr)); gap: .5rem .75rem; padding-block: .5rem; }
 .project-folders label { display: grid; gap: .25rem; min-width: 0; font-size: .65rem; color: #a7b8cb; }

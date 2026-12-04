@@ -8140,7 +8140,10 @@ def test_device_transport_http_and_browser_clock_preserve_manual_lane(tmp_path):
     with _client(tmp_path) as client:
         session = _create_running_session(client)
         base = f"/api/sessions/{session}/sequencer"
-        response = client.post(base + "/device-transport", json={"action": "play", "track_ids": ["manual"], "pad_index": 1, "config": config})
+        assert client.post(base + "/device-transport", json={
+            "action": "play", "arranger": True, "live_launch": True, "config": config,
+        }).status_code == 422
+        response = client.post(base + "/device-transport", json={"action": "play", "track_ids": ["manual"], "live_launch": True, "pad_index": 1, "config": config})
         assert response.status_code == 200, response.text
         assert response.json()["independent_sources"] and not response.json()["arranger_active"]
         assert next(t for t in response.json()["tracks"] if t["track_id"] == "manual")["active_pad"] == 1
@@ -10528,16 +10531,34 @@ def test_clip_performance_round_trip_and_atomic_invalid_reference_rejection(tmp_
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source):
+@pytest.mark.parametrize("grouped", [0, 1, 2, 3])
+def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source, grouped):
     payload = _performance_csd_export_payload()
     payload["eventSource"] = event_source
     authored = _clip_score_config()
+    model = authored["sequencer"]["clipArrangement"]
+    clips = model["lanes"][0]["clips"]
+    clips.append({**clips[0], "id": "rest-window", "start": 20160, "children": [{"id": "rest-use", "restTicks": 20160}]})
+    if grouped:
+        authored["version"] = 32
+        model.update(version=8, clipGroups=[{"id": "group", "label": "Clip Group", "memberIds": ["clip-window", "rest-window"]}])
+    if grouped == 2:
+        authored["version"], model["version"] = 33, 9
+        model["clipGroups"].append({**model["clipGroups"][0], "id": "second-group"})
+    if grouped == 3:
+        authored["version"], model["version"] = 34, 10
+        clips[0].update(mode="loop", placementCount=1)
     payload["performanceExport"]["performance"]["config"].update(authored)
     runtime = _score_fixture()["runtime"]
     runtime.update(pad_loop_enabled=True, pad_loop_sequence=[], queued_pad=None)
     length = runtime["pads"][0]["length_beats"]
     runtime["pads"][0]["notes"] = [{"id": "long", "pitch": 60, "velocity": 96, "start_ticks": 0, "duration_ticks": 2 * 20160}]
     runtime["clip_schedule"] = {"version": 1, "end": 2 * 20160, "clips": [{"id": "crop", "start": 0, "length": 10080, "offset": 10080, "mode": "once", "content": [{"pad": 0, "length": length * 20160}]}]}
+    if grouped == 3:
+        # The extended window contains half a placement followed by three silent half-beats.
+        runtime["pads"][0]["length_beats"] = 1
+        runtime["clip_schedule"]["version"] = 4
+        runtime["clip_schedule"]["clips"][0].update(mode="loop", placement_count=1, length=2 * 20160, content=[{"pad": 0, "length": 20160}])
     payload["sequencerConfig"].update(tracks=[], score_tracks=[runtime], playback_start_step=0, playback_end_step=16)
     with _client(tmp_path) as client:
         response = client.post("/api/bundles/export/performance-csd", json=payload)
@@ -10552,8 +10573,13 @@ def test_clip_exports_crop_score_sustain_at_fixed_window(tmp_path, event_source)
                 assert events == [[0, .25, 60, 96]]
 
 
-def test_clip_native_bundle_retains_shared_definitions_and_fixed_windows(tmp_path):
+@pytest.mark.parametrize("muted", [False, True])
+def test_clip_native_bundle_retains_shared_definitions_and_fixed_windows(tmp_path, muted):
     config = _clip_score_config()
+    if muted:
+        model = config["sequencer"]["clipArrangement"]
+        config["version"], model["version"] = 36, 12
+        model["lanes"][0]["clips"][0]["children"][0]["muted"] = True
     payload = {"format": "orchestron.performance", "version": 1,
         "performance": {"name": "Clip round trip", "description": "", "config": config}, "patch_definitions": []}
     with _client(tmp_path) as client:
@@ -11790,6 +11816,12 @@ def test_dx7_opcode_import_and_save(tmp_path: Path) -> None:
         horns[145:] = b"HORNS     "
         horns[21 + 7] = 127  # ROM4A program 8, OP5 envelope level 4.
         programs = [INIT_VOICE] * 31 + read_sysex(dump)
+        grand = bytearray(INIT_VOICE)
+        grand[0] = 127  # ROM3B program 2, OP6 rate 1.
+        timpani = bytearray(INIT_VOICE)
+        timpani[4 * 21 + 6] = 127  # ROM3A program 20, OP2 level 3.
+        programs[1] = grand
+        programs[19] = timpani
         programs[7] = horns
         programs[22] = extended
         imported = client.post(path, content=bank(programs))
@@ -11798,6 +11830,10 @@ def test_dx7_opcode_import_and_save(tmp_path: Path) -> None:
         assert [b64decode(program["voice"]) for program in entries] == programs
         assert entries[7]["name"] == "HORNS"
         assert entries[31] == entry
+        timpani[4 * 21 + 16] = 100
+        invalid = client.post(path, content=bank(programs))
+        assert invalid.status_code == 422
+        assert invalid.json()["detail"] == "DX7 voice 20: OP2 output level is 100, maximum 99."
         assert client.post(path, content=dump[:-1]).status_code == 422
         assert client.post(path, content=bytes(4105)).status_code == 413
         payload = load_patch_fixture("dx7").model_dump(mode="json", exclude={"id", "created_at", "updated_at"})
@@ -11908,7 +11944,9 @@ def test_dx7_cartridges_save_recover_and_validate(tmp_path):
     from backend.tests.csound_test_support import load_patch_fixture
     from backend.tests.test_dx7 import FIXTURES, bank, read_sysex
     single = (FIXTURES / "tine_keys.syx").read_bytes()
-    dump = bank(read_sysex(single) * 32)
+    voice = bytearray(read_sysex(single)[0])
+    voice[0] = voice[4 * 21 + 6] = 127
+    dump = bank([voice] * 32)
     entry = {"name": "keys.syx", "data": b64encode(dump).decode()}
     row = {"id": "keys", "patchId": "patch-1", "midiChannel": 1, "dx7Banks": {"16": entry}}
     exported = _performance_csd_export_payload()["performanceExport"]
@@ -12438,3 +12476,153 @@ def test_parallel_note_schedules_match_live_attacks_and_releases_in_export(tmp_p
                 exported = Counter((at, int(note), True) for at, _, note, _ in score)
                 exported.update((at + duration, int(note), False) for at, duration, note, _ in score)
             assert exported == live
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_named_clip_groups_round_trip_and_validate_membership(tmp_path, overlap):
+    from copy import deepcopy
+    config = _clip_score_config()
+    config["version"] = 33 if overlap else 32
+    model = config["sequencer"]["clipArrangement"]
+    model["version"] = 9 if overlap else 8
+    lane = model["lanes"][0]
+    first = lane["clips"][0]
+    for i in range(1, 4):
+        lane["clips"].append({**first, "id": f"clip-{i}", "start": i * first["length"],
+                              "children": [{**first["children"][0], "id": f"use-{i}"}]})
+    model["clipGroups"] = [
+        {"id": "a", "label": "Clip Group", "memberIds": [first["id"], "clip-1"]},
+        {"id": "b", "label": "Clip Group", "memberIds": ["clip-1" if overlap else "clip-2", "clip-3"]},
+    ]
+    with _client(tmp_path) as client:
+        created = client.post("/api/performances", json={"name": "Grouped", "config": config})
+        assert created.status_code == 201, created.text
+        endpoint = f"/api/performances/{created.json()['id']}"
+        take = client.post("/api/performances/versions", json={
+            "name": "Grouped", "label": "First take", "performance_id": created.json()["id"], "config": config
+        })
+        assert take.status_code == 201, take.text
+        browsed = client.get(f"{endpoint}/versions/{take.json()['id']}/clips")
+        assert browsed.json()["sequencer"]["clipArrangement"] == model
+        state = {"version": 15 if overlap else 14, "sequencer": config["sequencer"]}
+        assert client.put("/api/app-state", json={"state": state}).status_code == 200
+        assert client.get("/api/app-state").json()["state"] == state
+        payload = {"format": "orchestron.performance", "version": 1, "patch_definitions": [],
+                   "performance": {"name": "Grouped", "description": "", "config": config}}
+        bundle = client.post("/api/bundles/export/performance", json=payload)
+        assert bundle.status_code == 200, bundle.text
+        imported = client.post("/api/bundles/import/expand", content=bundle.content,
+                               headers={"X-File-Name": "groups.orch.json", "Content-Type": "application/json"})
+        assert imported.json()["performance"]["config"] == config
+        if overlap:
+            old = deepcopy(config)
+            old["version"] = 32
+            assert client.put(endpoint, json={"config": old}).status_code == 422
+            old["sequencer"]["clipArrangement"]["version"] = 8
+            assert client.put(endpoint, json={"config": old}).status_code == 422
+        if not overlap:
+            shared = deepcopy(model)
+            shared["version"] = 9
+            shared["clipGroups"][1]["memberIds"][0] = first["id"]
+            for history in (
+                {"version": 1, "cursor": 0, "entries": [{"label": "Group", "before": model, "after": shared}]},
+                {"version": 2, "cursor": 0, "basis": model, "entries": [{"label": "Group", "changes": [
+                    {"kind": "replace", "path": ["version"], "before": 8, "after": 9},
+                    {"kind": "replace", "path": ["clipGroups"], "before": model["clipGroups"], "after": shared["clipGroups"]},
+                ]}]},
+            ):
+                recoverable = {**config["sequencer"], "clipHistory": history}
+                assert client.put("/api/app-state", json={"state": {"version": 14, "sequencer": recoverable}}).status_code == 422
+                assert client.put("/api/app-state", json={"state": {"version": 15, "sequencer": recoverable}}).status_code == 200
+        for members in ([first["id"]], [first["id"], "missing"], [first["id"], first["id"] if overlap else "clip-2"]):
+            bad = deepcopy(config)
+            bad["sequencer"]["clipArrangement"]["clipGroups"][0]["memberIds"] = members
+            assert client.put(endpoint, json={"config": bad}).status_code == 422
+        assert client.get(endpoint).json()["config"] == config
+
+
+def test_counted_clip_round_trip_and_atomic_validation(tmp_path):
+    from copy import deepcopy
+    config = _clip_score_config()
+    config["version"] = 34
+    model = config["sequencer"]["clipArrangement"]
+    model["version"] = 10
+    clip = model["lanes"][0]["clips"][0]
+    clip.update(mode="loop", placementCount=4)
+    with _client(tmp_path) as client:
+        result = client.post("/api/performances", json={"name": "Bass ending", "config": config})
+        assert result.status_code == 201, result.text
+        endpoint = f"/api/performances/{result.json()['id']}"
+        state = {"version": 16, "sequencer": config["sequencer"]}
+        assert client.put("/api/app-state", json={"state": state}).status_code == 200
+        assert client.get("/api/app-state").json()["state"] == state
+        bundle = client.post("/api/bundles/export/performance", json={"format": "orchestron.performance",
+                             "version": 1, "patch_definitions": [], "performance": {"name": "Bass ending", "config": config}})
+        assert bundle.status_code == 200, bundle.text
+        imported = client.post("/api/bundles/import/expand", content=bundle.content, headers={
+            "X-File-Name": "ending.orch.json", "Content-Type": "application/json"})
+        assert imported.json()["performance"]["config"] == config
+        for patch in ({"placementCount": 0}, {"mode": "once"}):
+            bad = deepcopy(config)
+            bad["sequencer"]["clipArrangement"]["lanes"][0]["clips"][0].update(patch)
+            assert client.put(endpoint, json={"config": bad}).status_code == 422
+        assert client.get(endpoint).json()["config"] == config
+
+
+def test_arp_chord_bindings_require_v11_and_round_trip(tmp_path):
+    from copy import deepcopy
+    from backend.app.services.arpeggiator_migration import migrate_arpeggiators
+
+    config = _clip_score_config()
+    config["version"] = 35
+    seq = config["sequencer"]
+    seq["arpeggiators"] = [{"id": "arp", "inputChannel": 5, "targetChannel": 6}]
+    model = seq["clipArrangement"]
+    model["version"] = 11
+    model["lanes"][0]["arpeggiatorId"] = "arp"
+    model["lanes"].append({"source": "arpeggiator", "id": "arp", "targetInstrumentId": "synth",
+                           "cycleTicks": None, "definitions": [], "clips": []})
+    with _client(tmp_path) as client:
+        config = migrate_arpeggiators(config)
+        saved = client.post("/api/performances", json={"name": "ARP", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        for version, expected in ((16, 422), (17, 200)):
+            assert client.put("/api/app-state", json={"state": {"version": version, "sequencer": seq}}).status_code == expected
+        for patch in ({"instrumentId": "synth"}, {"arpeggiatorId": "unknown"}, {"targetInstrumentId": "synth"}):
+            bad = deepcopy(config)
+            bad["sequencer"]["clipArrangement"]["lanes"][0].update(patch)
+            assert client.put(endpoint, json={"config": bad}).status_code == 422
+        assert client.get(endpoint).json()["config"] == config
+        bundle = client.post("/api/bundles/export/performance", json={"format": "orchestron.performance", "version": 1,
+                             "patch_definitions": [], "performance": {"name": "ARP", "config": config}})
+        assert bundle.status_code == 200, bundle.text
+        imported = client.post("/api/bundles/import/expand", content=bundle.content, headers={
+            "X-File-Name": "arp.orch.json", "Content-Type": "application/json"})
+        assert imported.json()["performance"]["config"] == config
+
+
+def test_clip_mute_round_trip_and_version_checks(tmp_path):
+    config = _clip_score_config()
+    config["version"] = 36
+    seq = config["sequencer"]
+    model = seq["clipArrangement"]
+    model["version"] = 12
+    item = model["lanes"][0]["clips"][0]["children"][0]
+    item["muted"] = True
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Mute", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        assert client.get(endpoint).json()["config"] == config
+        for version, expected in ((17, 422), (18, 200)):
+            assert client.put("/api/app-state", json={"state": {"version": version, "sequencer": seq}}).status_code == expected
+        assert client.put(endpoint, json={"config": {**config, "version": 35}}).status_code == 422
+        model["version"] = 11
+        assert client.put(endpoint, json={"config": config}).status_code == 422
+        model["version"] = 12
+        item["muted"] = 1
+        assert client.put(endpoint, json={"config": config}).status_code == 422
+        item.update(muted=True, restTicks=20160)
+        del item["definitionId"]
+        assert client.put(endpoint, json={"config": config}).status_code == 422

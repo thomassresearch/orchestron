@@ -6,6 +6,7 @@ import { memo, useContext, useEffect, useMemo, useState } from "react";
 import { ScoreTransportContext } from "./ScoreTransportContext";
 import type { GuiLanguage, HelpDocId, ScorePadState, ScoreTrackState, SequencerState, SequencerTimingConfig } from "../../types";
 import { useAppStore } from "../../store/useAppStore";
+import { MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
 import { noteLaneOwnerId } from "../../lib/clipArranger/instrumentLanes";
 import { addScoreTrack, copyScorePad, removeScoreTrack, selectScorePad, updateScoreTrack } from "../../store/scoreActions";
 import { normalizeSequencerTiming } from "../../store/appStoreModel";
@@ -56,6 +57,10 @@ const ScoreCard = memo(function ScoreCard({ track, language, readPosition, sound
   const clipEditing = useContext(ClipEditingContext);
   const singlePattern = useSinglePatternEditor();
   const compact = usePatternEditor();
+  const bindings = useAppStore(s => s.sequencerInstruments);
+  const patches = useAppStore(s => s.patches);
+  const arps = useAppStore(s => s.sequencer.arpeggiators);
+  const engineRunning = useAppStore(s => s.activeSessionState === "running");
   const instrumentId = useAppStore(s => noteLaneOwnerId(track.id, s.sequencer, s.sequencerInstruments));
   const c = scoreCopy(language), transport = useContext(ScoreTransportContext);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +107,7 @@ const ScoreCard = memo(function ScoreCard({ track, language, readPosition, sound
         className="ml-auto rounded-md border border-rose-500/60 bg-rose-500/15 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50">{c.remove}</button>
     </div>
     <div className="flex flex-wrap items-center gap-3">
-      {!instrumentId && <label className="text-xs text-slate-400">{c.channel} <select className={input} value={track.midiChannel} onChange={e => attempt(() => updateScoreTrack(track.id, t => ({ ...t, midiChannel: Number(e.target.value) })))}>{Array.from({ length: 16 }, (_, i) => <option key={i}>{i + 1}</option>)}</select></label>}
+      {!instrumentId && <label className="text-xs text-slate-400">{c.channel} <select className={input} disabled={engineRunning} value={track.midiChannel} onChange={e => attempt(() => updateScoreTrack(track.id, t => ({ ...t, midiChannel: Number(e.target.value) })))}>{MIDI_CHANNELS.map(ch => <option key={ch} value={ch}>{midiChannelOptionLabel(ch, bindings, patches, arps)}</option>)}</select></label>}
       <label className="text-xs text-slate-400">{c.scale} <select className={input} value={`${pad.scaleRoot}:${pad.scaleType}`} onChange={e => {
         const option = SEQUENCER_SCALE_OPTIONS.find(o => o.value === e.target.value); if (option) changePad({ ...pad, scaleRoot: option.root, scaleType: option.type, mode: linkedModeForScaleType(option.type) ?? pad.mode });
       }}>{SEQUENCER_SCALE_OPTIONS.map(o => <option key={o.value} value={o.value}>{`${o.root} ${SCALE_TYPE_LABELS[language][o.type]}`.trim()}</option>)}</select></label>

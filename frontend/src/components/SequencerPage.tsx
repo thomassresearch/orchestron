@@ -8,7 +8,8 @@ import { LiveLauncher } from "./sequencer/LiveLauncher";
 import "./sequencer/workspace.css";
 import { createMidiInstrumentLookup, laneMidiLabel, MIDI_CHANNELS, midiChannelOptionLabel, type MidiDevice } from "../lib/midiControllerChannels";
 import { liveCopy } from "./sequencer/liveCopy";
-import { PatternSettings } from "./sequencer/PatternEditor";
+import { MelodicPatternActions } from "./sequencer/MelodicPatternActions";
+import { PatternSettings, PatternToolbar } from "./sequencer/PatternEditor";
 import { LegacyArrange, type LegacyPadAction } from "./sequencer/LegacyArrange";
 import { PerformWorkspace, type DeviceEditorRenderer, type ViewNavigation } from "./sequencer/PerformWorkspace";
 import { ClipTransport } from "./clipArranger/ClipTransport";
@@ -39,7 +40,8 @@ import { NoteTimingControl, noteTimingCopy, timingDescription } from "./sequence
 import { normalizeTimingOffset } from "../lib/sequencer";
 import { ArpeggiatorEditor } from "./sequencer/ArpeggiatorEditor";
 import { MidiChannelSelector } from "./sequencer/MidiChannelSelector";
-import { noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
+import { arpeggiatorCopy } from "./sequencer/arpeggiatorCopy";
+import { arpTarget, noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { useAppStore } from "../store/useAppStore";
 import { useSongPlaybackState } from "../hooks/useSongPlaybackState";
 import { pianoRollFollowingTheories } from "../lib/pianoRollFollowing";
@@ -1105,7 +1107,7 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
           actions={<button
             type="button"
             onClick={() => { onPanelCollapsedChange("arpeggiators", false); onAddArpeggiator(); }}
-            disabled={sequencer.arpeggiators.length >= 8}
+            disabled={instrumentsRunning || sequencer.arpeggiators.length >= 8}
             className="rounded-md border border-accent/60 bg-accent/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent transition hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {ui.addArpeggiator}
@@ -1355,6 +1357,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
 
 function RackBody({ context, showProject, selectable = false }: { context: ReturnType<typeof useSequencerPageContext>; showProject: boolean; selectable?: boolean }) {
   const sampleUploads = useAppStore(state => state.sampleUploads);
+  const arps = useAppStore(state => state.sequencer.arpeggiators);
   const {
     rackInstrumentRows,
     onInstrumentReorder,
@@ -1474,15 +1477,13 @@ function RackBody({ context, showProject, selectable = false }: { context: Retur
           ) : (
             <label className="flex flex-col gap-1">
               <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400">{ui.channel}</span>
-              <input
-                type="number"
-                min={1}
-                max={16}
-                value={binding.midiChannel}
-                onChange={(event) => onInstrumentChannelChange(binding.id, Number(event.target.value))}
-                disabled={instrumentsRunning}
-                className={rackAssignmentNumberInputClass}
-              />
+              <select value={binding.midiChannel} onChange={event => onInstrumentChannelChange(binding.id, Number(event.target.value))}
+                disabled={instrumentsRunning} className={rackAssignmentNumberInputClass}>
+                {MIDI_CHANNELS.map(ch => <option key={ch} value={ch}
+                  disabled={arps.some(a => a.inputChannel === ch) || instrumentBindings.some(b => b.id !== binding.id && b.midiChannel === ch)}>
+                  {midiChannelOptionLabel(ch, instrumentBindings, patches, arps)}
+                </option>)}
+              </select>
             </label>
           )}
           <button
@@ -1549,10 +1550,8 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
     onSequencerTrackClearSteps,
     onRemoveSequencerTrack,
     canRemovePerformDevice,
-    controlLabelClass,
     onSequencerTrackChannelChange,
     controlFieldClass,
-    onSequencerTrackSyncTargetChange,
     onSequencerTrackScaleChange,
     scaleOptions,
     onSequencerTrackModeChange,
@@ -1689,7 +1688,6 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
         const scaleValue = `${track.scaleRoot}:${track.scaleType}`;
         const stepIndices = Array.from({ length: track.stepCount }, (_, index) => index);
         const trackDisplayLabel = performanceDeviceDisplayName(track.name, ui.sequencerWithIndex(trackIndex + 1));
-        const syncTargetValue = track.syncToTrackId ?? "";
         const trackIsRunning = sequencer.isPlaying && track.enabled;
         const manualPlayback = trackIsRunning && !track.padLoopEnabled;
         const playingPad = playbackSequencer.tracks.find(t => t.id === track.id)?.activePad;
@@ -1702,6 +1700,11 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
           sequencer.isPlaying && playbackSequencer.tracks.find(t => t.id === track.id)?.activePad === track.activePad
         );
 
+        const clearSteps = () => confirmDelete(ui.clearSteps, track.name, () => onSequencerTrackClearSteps(track.id));
+        const generator = <MarkovGenerator id={track.id} name={track.name} language={guiLanguage} timing={track.timing} padIndex={track.activePad}
+          pattern={{ source: "sequencer", payload: track.pads[track.activePad] ?? track.pads[0] }}
+          renderTrigger={singlePattern ? (label, launch) => <MelodicPatternActions ui={ui} generatorLabel={label} onGenerate={launch} onClear={clearSteps} /> : undefined} />;
+        const status = <span className={transportStateClass}>{trackStateLabel(track, sequencer.isPlaying, ui)}</span>;
         return (
           <article
             key={track.id}
@@ -1726,6 +1729,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
             }}
             className="relative rounded-xl border border-slate-700 bg-slate-900/65 p-2.5 pr-10"
           >
+            {singlePattern && <PatternToolbar>{status}{generator}</PatternToolbar>}
             <PatternSettings>
             {onHelpRequest ? (
               <HelpIconButton
@@ -1734,8 +1738,8 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                 className="absolute right-2 top-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full border border-slate-500 bg-slate-950/90 text-xs font-bold text-slate-100 transition hover:border-accent hover:text-accent"
               />
             ) : null}
-            <div className="mb-2 flex flex-wrap items-center gap-2">
-              {!singlePattern && <div
+            {!singlePattern && <div className="mb-2 flex flex-wrap items-center gap-2">
+              <div
                 draggable
                 onDragStart={(event) => {
                   event.stopPropagation();
@@ -1749,12 +1753,11 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                 title="Drag to reorder sequencers"
               >
                 ::
-              </div>}
+              </div>
               {renderDeviceName("tracks", track, ui.sequencerWithIndex(trackIndex + 1))}
-              <MarkovGenerator id={track.id} name={track.name} language={guiLanguage} timing={track.timing} padIndex={track.activePad}
-                pattern={{ source: "sequencer", payload: track.pads[track.activePad] ?? track.pads[0] }} />
-              <span className={transportStateClass}>{trackStateLabel(track, sequencer.isPlaying, ui)}</span>
-              <button hidden={singlePattern}
+              {generator}
+              {status}
+              <button
                 type="button"
                 onClick={() => onSequencerTrackEnabledChange(track.id, !trackIsRunning)}
                 disabled={!instrumentsRunning && !trackIsRunning}
@@ -1764,12 +1767,12 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </button>
               <button
                 type="button"
-                onClick={() => confirmDelete(ui.clearSteps, track.name, () => onSequencerTrackClearSteps(track.id))}
+                onClick={clearSteps}
                 className="ml-2 rounded-md border border-slate-500/70 bg-slate-800/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-400 hover:bg-slate-700"
               >
                 {ui.clearSteps}
               </button>
-              <button hidden={singlePattern}
+              <button
                 type="button"
                 onClick={() => confirmDelete(ui.remove, track.name, () => onRemoveSequencerTrack(track.id))}
                 disabled={!canRemovePerformDevice}
@@ -1777,97 +1780,60 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               >
                 {ui.remove}
               </button>
-            </div>
+            </div>}
 
-            <div className="mb-2 grid gap-2 lg:grid-cols-[minmax(320px,420px)_minmax(0,1fr)] lg:items-start">
-              <div className="grid gap-2">
-                <div className="flex flex-wrap items-end gap-2">
-                  {!instrumentId && <label className="flex flex-col gap-1">
-                    <span className={controlLabelClass}>{ui.midiChannel}</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={16}
-                      value={track.midiChannel}
-                      onChange={(event) => onSequencerTrackChannelChange(track.id, Number(event.target.value))}
-                      className={`${controlFieldClass} w-24`}
-                    />
-                  </label>}
-
-                  <label className="flex min-w-[170px] flex-1 flex-col gap-1">
-                    <span className={controlLabelClass}>{ui.syncToSequencer}</span>
-                    <select
-                      value={syncTargetValue}
-                      onChange={(event) =>
-                        onSequencerTrackSyncTargetChange(
-                          track.id,
-                          event.target.value.trim().length > 0 ? event.target.value : null
-                        )
-                      }
-                      className={controlFieldClass}
-                    >
-                      <option value="">{ui.none}</option>
-                      {authored.tracks.map((candidateTrack, candidateIndex) => {
-                        if (candidateTrack.id === track.id) {
-                          return null;
-                        }
-                        return (
-                          <option key={`${track.id}-sync-${candidateTrack.id}`} value={candidateTrack.id}>
-                            {performanceDeviceDisplayName(candidateTrack.name, ui.sequencerWithIndex(candidateIndex + 1))}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-end gap-2">
-                  <label className="flex min-w-[180px] flex-1 flex-col gap-1">
-                    <span className={controlLabelClass}>{ui.scale}</span>
-                    <select
-                      value={scaleValue}
-                      onChange={(event) => {
-                        const selected = parseSequencerScaleValue(event.target.value);
-                        if (selected) {
-                          onSequencerTrackScaleChange(track.id, selected.root, selected.type);
-                        }
-                      }}
-                      className={controlFieldClass}
-                    >
-                      {scaleOptions.map((option) => (
-                        <option key={`${track.id}-${option.value}`} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="flex min-w-[160px] flex-1 flex-col gap-1">
-                    <span className={controlLabelClass}>{ui.mode}</span>
-                    <select
-                      value={track.mode}
-                      onChange={(event) => onSequencerTrackModeChange(track.id, event.target.value as SequencerMode)}
-                      className={controlFieldClass}
-                    >
-                      {modeOptions.map((option) => (
-                        <option key={`${track.id}-mode-${option.value}`} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap items-end gap-2">
-                  <SequencerTimingControls id={track.id} timing={track.timing} lengthBeats={track.lengthBeats} pads={track.pads} language={guiLanguage}
+            <div className="mb-2 grid min-w-0 gap-2">
+              <SequencerTimingControls id={track.id} timing={track.timing} lengthBeats={track.lengthBeats} pads={track.pads} language={guiLanguage}
                 onMeterNumerator={value => onSequencerTrackMeterNumeratorChange(track.id, value)}
                 onMeterDenominator={value => onSequencerTrackMeterDenominatorChange(track.id, value)}
                 onSubdivision={value => onSequencerTrackStepsPerBeatChange(track.id, value)}
                 onLength={value => onSequencerTrackStepCountChange(track.id, value)}
-                onSpeed={(n, d) => onSequencerTrackBeatRateChange(track.id, n, d)} />
-                </div>
-              </div>
+                onSpeed={(n, d) => onSequencerTrackBeatRateChange(track.id, n, d)}>
+                {!instrumentId && <label className="flex flex-col gap-1">
+                  <span className="text-xs text-slate-400">{ui.midiChannel}</span>
+                  <select value={track.midiChannel} disabled={instrumentsRunning}
+                    onChange={event => onSequencerTrackChannelChange(track.id, Number(event.target.value))}
+                    className={`${controlFieldClass} max-w-52`}>
+                    {MIDI_CHANNELS.map(ch => <option key={ch} value={ch}>
+                      {midiChannelOptionLabel(ch, context.instrumentBindings, context.patches, authored.arpeggiators)}
+                    </option>)}
+                  </select>
+                </label>}
+                <label className="flex min-w-0 w-36 max-w-full flex-col gap-1">
+                  <span className="text-xs text-slate-400">{ui.scale}</span>
+                  <select
+                    value={scaleValue}
+                    onChange={(event) => {
+                      const selected = parseSequencerScaleValue(event.target.value);
+                      if (selected) {
+                        onSequencerTrackScaleChange(track.id, selected.root, selected.type);
+                      }
+                    }}
+                    className={`${controlFieldClass} min-w-0`}
+                  >
+                    {scaleOptions.map((option) => (
+                      <option key={`${track.id}-${option.value}`} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
 
+                <label className="flex min-w-0 w-36 max-w-full flex-col gap-1">
+                  <span className="text-xs text-slate-400">{ui.mode}</span>
+                  <select
+                    value={track.mode}
+                    onChange={(event) => onSequencerTrackModeChange(track.id, event.target.value as SequencerMode)}
+                    className={`${controlFieldClass} min-w-0`}
+                  >
+                    {modeOptions.map((option) => (
+                      <option key={`${track.id}-mode-${option.value}`} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </SequencerTimingControls>
               <div className="min-w-0 space-y-2">
               <PerformanceAuditionControls hidden={singlePattern} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playbackSequencer.tracks.find(t => t.id === track.id)?.activePad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onSequencerTrackEnabledChange(track.id, true); }} />
               <PatternWorkspace track={track} padHasContent={index => melodicPadHasSound(track.pads[index])} language={guiLanguage}
@@ -1876,9 +1842,9 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
               </div>
             </div>
 
-            <div className="mb-2 text-[11px] text-slate-500">
+            {!singlePattern && <div className="mb-2 text-[11px] text-slate-500">
               {ui.notesInScaleMode(scaleLabel, modeLabel)}
-            </div>
+            </div>}
 
             <div className={singlePattern ? "hidden" : "mb-2"}>
               <div className="mb-1 text-xs uppercase tracking-[0.2em] text-slate-400">{ui.patternPads}</div>
@@ -2069,7 +2035,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                             : "border-slate-700 bg-slate-900"
                         }`}
                     >
-                      <div className="relative pl-5 pr-12 text-left font-mono text-[10px] uppercase tracking-[0.18em] text-slate-400">
+                      <div className="grid grid-cols-[auto_3ch_auto_1fr] items-center whitespace-nowrap text-left font-mono text-[10px] uppercase tracking-normal text-slate-400">
                         <div
                           draggable
                           onDragStart={(event) => {
@@ -2079,16 +2045,20 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                             event.dataTransfer.setData(SEQUENCER_STEP_DRAG_MIME, payload);
                             event.dataTransfer.setData("text/plain", payload);
                           }}
-                          className="absolute left-0 top-0 inline-flex cursor-grab select-none rounded px-1 py-0.5 text-[8px] text-slate-500 hover:bg-slate-800/80 hover:text-slate-300 active:cursor-grabbing"
+                          className="inline-flex cursor-grab select-none rounded px-1 py-0.5 text-[8px] text-slate-500 hover:bg-slate-800/80 hover:text-slate-300 active:cursor-grabbing"
                           aria-label={`Step ${step + 1}: drag to copy settings`}
                           title="Drag onto another step to copy note/chord/octave/velocity/timing/strum"
                         >
                           ::
                         </div>
+                        <span className="text-center">{step + 1}</span>
+                        <button type="button" className="rounded px-1 text-slate-400 hover:bg-slate-700 hover:text-white"
+                          aria-label={`${melodicStepCopy[guiLanguage].properties} ${step + 1}`} title={melodicStepCopy[guiLanguage].hint}
+                          onClick={event => openProperties(track.id, track.activePad, step, event.currentTarget)}>⋮</button>
                         <button
                           type="button"
                           onClick={() => onSequencerTrackStepHoldChange(track.id, step, !holdActive)}
-                          className="absolute right-0 top-0 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-300 transition hover:bg-slate-800/80"
+                          className="inline-flex justify-self-end items-center gap-1 rounded px-1 py-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-slate-300 transition hover:bg-slate-800/80"
                           title={ui.hold}
                           aria-label={ui.hold}
                           aria-pressed={holdActive}
@@ -2101,10 +2071,6 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                               }`}
                           />
                         </button>
-                        {step + 1}
-                        <button type="button" className="ml-1 rounded px-1 text-slate-400 hover:bg-slate-700 hover:text-white"
-                          aria-label={`${melodicStepCopy[guiLanguage].properties} ${step + 1}`} title={melodicStepCopy[guiLanguage].hint}
-                          onClick={event => openProperties(track.id, track.activePad, step, event.currentTarget)}>⋮</button>
                       </div>
 
                       <div className="relative mt-1" onContextMenu={event => {
@@ -3252,7 +3218,12 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
         const effectiveModeLabel = followsMixedMode ? ui.mixed : modeLabels[effectiveMode];
         const keyboardHighlightTheories =
           followSummary?.highlightTheories ?? [{ scaleRoot: roll.scaleRoot, mode: roll.mode }];
-        const destination = `${laneMidiLabel(roll)} · ${context.instrumentName(roll)}`;
+        const destination = midiChannelOptionLabel(roll.midiChannel, instrumentBindings, patches, sequencer.arpeggiators);
+        const arp = sequencer.arpeggiators.find(a => a.inputChannel === roll.midiChannel);
+        const target = arp && arpTarget(sequencer.clipArrangement?.lanes.find(l => l.id === arp.id), arp, instrumentBindings);
+        const route = arp ? destination + " → " + (target
+          ? midiChannelOptionLabel(target.midiChannel, instrumentBindings, patches)
+          : arpeggiatorCopy(context.guiLanguage).missing) : destination;
         const name = renderDeviceName("pianoRolls", roll, ui.pianoRollWithIndex(rollIndex + 1));
         return (
           <article key={roll.id} data-live-keyboard={compact ? roll.id : undefined} className="rounded-xl border border-slate-700 bg-slate-900/65 p-2.5">
@@ -3260,7 +3231,7 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
               {compact && sequencer.pianoRolls.length > 1 && <label className="ws-keyboard-picker">{ui.pianoRolls} <select value={roll.id} onChange={e => setKeyboardId(e.target.value)}>{sequencer.pianoRolls.map(item => <option key={item.id} value={item.id}>{laneMidiLabel(item)} · {item.name}</option>)}</select></label>}
               <div className="ws-keyboard-identity">
                 {name}
-                <label className="ws-channel-trigger ws-keyboard-destination" title={destination}>
+                <label className="ws-channel-trigger ws-keyboard-destination" title={route}>
                   <span aria-hidden="true">{destination}</span>
                   <span aria-hidden="true">▾</span>
                   <select aria-label={`${ui.midiChannel} · ${roll.name}`} value={roll.midiChannel}

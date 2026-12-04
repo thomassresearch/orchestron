@@ -88,13 +88,15 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
     if (!children) return null;
     return <ul>{children.map(v => <li key={v.id}>
       <div className="version-row" data-base={v.id === parent || undefined}>
-        <VersionLabelEditor version={v} language={language} editing={editing === v.id} disabled={busy}
-          edit={() => setEditing(v.id)} finish={() => setEditing(id => id === v.id ? null : id)}
-          onSaved={updated => {
-            setVersions(rows => rows?.map(row => row.id === updated.id ? updated : row) ?? null);
-            setAttempt(i => i + 1);
-          }} />
-        {v.id === parent && <span className="version-base">{text.base}</span>}
+        <div className="version-details">
+          <VersionLabelEditor version={v} language={language} editing={editing === v.id} disabled={busy}
+            edit={() => setEditing(v.id)} finish={() => setEditing(id => id === v.id ? null : id)}
+            onSaved={updated => {
+              setVersions(rows => rows?.map(row => row.id === updated.id ? updated : row) ?? null);
+              setAttempt(i => i + 1);
+            }} />
+          {v.id === parent && <span className="version-base">{text.base}</span>}
+        </div>
         <time dateTime={v.created_at}>{dateFormat.format(new Date(v.created_at))}</time>
         <button type="button" disabled={busy || running} aria-label={`${text.load} · ${v.label}`} onClick={() => load(v.id)}>{text.load}</button>
         <button type="button" aria-label={`${clipboardCopy[language].browse} · ${v.label}`} aria-expanded={browsing === v.id} onClick={() => setBrowsing(browsing === v.id ? null : v.id)}>{clipboardCopy[language].browse}</button>

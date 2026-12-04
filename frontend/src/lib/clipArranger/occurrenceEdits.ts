@@ -1,3 +1,4 @@
+import { reconcileClipGroups } from "./clipGroups";
 import { buildSequencerChordOptions, buildSequencerStepChordMidiNotes } from "../sequencer";
 import { ClipError, contentLength, newClipId, validateArrangement, type ClipArrangement, type Definition, type LaneTiming, type OccurrenceTarget, type PatternDefinition } from "./model";
 import { clipFor, definitionAt, isolatePass, laneFor, writableOccurrence } from "./operations";
@@ -11,7 +12,9 @@ function localReference(model: ClipArrangement, target: OccurrenceTarget, timing
   const lane = laneFor(next, target.laneId);
   if (lane.cycleTicks !== null) throw new ClipError("invalid", "Convert the repeating lane to song clips first.");
   const original = clipFor(lane, target.clipId);
-  const clip = isolatePass(lane, original, target, timings[lane.id], newClipId);
+  const origins = new Map<string, string>();
+  const clip = isolatePass(lane, original, target, timings[lane.id], newClipId, origins);
+  reconcileClipGroups(model, next, origins, timings);
   if (next.version >= 3 && original.mode === "loop") clip.repeatIndexBase = (original.repeatIndexBase ?? 0) + target.pass;
   const { item, path } = writableOccurrence(lane, clip, target);
   next.revision++;

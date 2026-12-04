@@ -28,7 +28,7 @@ legacy sessions and is not the song schema.
 Create a small library of named musical definitions; place references in fixed
 clip windows. `repeat` sets a compact Loop window. Groups join patterns on one
 lane; supergroups join groups. A section is a coordinated range of lanes, not a
-cross-lane group. Reuse a definition for repeated music, add a transposition plan
+persistent selection. Named clip groups bind whole windows across lanes. See the [editable song walkthrough](editable_song.md). Reuse a definition for repeated music, add a transposition plan
 for pitch changes, and fork only for changed notes, rhythm, dynamics or sound controls.
 Clip libraries are independent of the eight legacy pads.
 
@@ -49,8 +49,8 @@ inside `/work/transpose.json` with the operation fields:
 ```
 
 Run `edit transpose put --file /work/transpose.json`. This creates zero musical
-patterns. `scope` is `shared` (definition profile), `parent` (child reference), or
-`placement` (path inside this clip). Plans add along the hierarchy. An indexed
+patterns. `scope` is `shared` (definition profile), `parent` (child reference),
+`placement` (path inside this clip), or `loop` (one generated placement repetition). Plans add along the hierarchy. An indexed
 entry replaces that plan's base at that repetition; it does not accumulate.
 Use `action: zero` with `index` for an explicit zero, `action: inherit` to remove
 that override, or `reset-component`/`reset-plan`. Fixed repetition references
@@ -110,3 +110,5 @@ scoped edit, validate and commit. To migrate a legacy draft, first run
 `edit migrate --dry-run`, then `edit migrate --recovery /work/original.json`.
 Manual sources, live arpeggiators and multiple keyboards need explicit resolution;
 failed migration preserves the original. No saved performance migrates automatically.
+
+A fresh clip song adopts the tempo of an accepted score handoff. If an existing song has another tempo, choose the intended song tempo explicitly with `edit song put` before retrying. An adapted score retains referenced and explicitly authored patterns, including spare variations.

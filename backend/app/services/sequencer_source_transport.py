@@ -33,6 +33,7 @@ class SequencerSourceTransport:
         self.playing: set[str] = set()
         self.pending_starts: set[str] = set()
         self.manual_pads: dict[str, int] = {}
+        self.live_manual: set[str] = set()
         self.manual_origins: dict[str, int] = {}
 
     def tracks(self):
@@ -89,6 +90,7 @@ class SequencerSourceTransport:
         self.unbound(config)
         identities = set(config.tracks) | set(config.controller_tracks)
         self.playing.intersection_update(identities)
+        self.live_manual.intersection_update(key for key, track in config.tracks.items() if not track.pad_loop_enabled)
         self.pending_starts.intersection_update(identities)
         self.manual_pads = {key: pad for key, pad in self.manual_pads.items() if key in identities}
         self.manual_origins = {key: at for key, at in self.manual_origins.items() if key in identities}
@@ -223,6 +225,9 @@ class SequencerSourceTransport:
             if not self.arrangement_running:
                 self.begin(self.bounds[0] if self.bounds[2] else (request.position_step or 0) * TRANSPORT_SUBUNITS_PER_STEP)
         for track in targets:
+            self.live_manual.discard(track.track_id)
+            if request.live_launch and not track.pad_loop_enabled:
+                self.live_manual.add(track.track_id)
             self.set_playing(track, play, request.pad_index)
         router_command = getattr(runtime._midi_service, "source_device_transport", None)
         if router_command and (request.arpeggiator_id or request.arranger):
@@ -321,4 +326,5 @@ class SequencerSourceTransport:
         self.cursor = self.position()
         self.arrangement_running = self.arranger_active = False
         self.playing.clear()
+        self.live_manual.clear()
         self.pending_starts.clear()

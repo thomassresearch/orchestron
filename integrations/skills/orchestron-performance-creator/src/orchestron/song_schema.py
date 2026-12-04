@@ -40,10 +40,15 @@ CHILD = {
                 "rest": TIME,
                 "restTicks": {"type": "integer", "minimum": 1},
                 "mode": {"enum": ["once", "loop"]},
+                "muted": {"const": True},
                 "repeatIndex": {"type": "integer", "minimum": 0, "maximum": 40320000000},
                 "transpose": PLAN,
             }
-        ),
+        ) | {
+            "dependentSchemas": {
+                "muted": {"required": ["definitionId"], "properties": {"rest": False, "restTicks": False}}
+            }
+        },
     ]
 }
 CHILDREN = {"type": "array", "minItems": 1, "maxItems": 256, "items": CHILD}
@@ -129,6 +134,9 @@ SONG_SCHEMA = {
             "tempo": {"type": "integer", "minimum": 30, "maximum": 300},
             "end": TIME,
             "loop": {"type": "boolean"},
+            "clipGroups": {"type": "array", "items": object_schema(
+                {"id": ID, "label": ID, "memberIds": {"type": "array", "minItems": 2, "uniqueItems": True, "items": ID}},
+                ("id", "label", "memberIds"))},
             "instruments": {
                 "type": "array",
                 "items": object_schema(

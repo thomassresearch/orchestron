@@ -583,7 +583,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
         tracks: transportTracks,
         score_tracks: resolvedState.scoreTracks.map(t => scoreTrackConfig(t, exportMode)),
         controller_tracks: controllerTracks,
-        arpeggiators: buildBackendArpeggiatorConfigs(compilation, previews).map((arp, index) => ({
+        arpeggiators: buildBackendArpeggiatorConfigs(compilation, previews, useAppStore.getState().sequencerInstruments).map((arp, index) => ({
           ...arp, enabled: exportMode && arp.playback_mode === "arranger" ? resolvedState.arpeggiators[index].padLoopEnabled : arp.enabled
         }))
       }, useAppStore.getState().sequencerInstruments);
@@ -597,7 +597,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     const resolvedState = arrangementPlayback(authored, clipDrafts, clipAuditionDraft, useStructureDraft.getState().draft).state;
     return {
       tempo_bpm: resolvedState.timing.tempoBPM,
-      arpeggiators: buildBackendArpeggiatorConfigs(resolvedState, previewGestures.current)
+      arpeggiators: buildBackendArpeggiatorConfigs(resolvedState, previewGestures.current, useAppStore.getState().sequencerInstruments)
     };
   }, []);
   const pianoRollNoteSessionRef = useRef(new Map<string, string>());
@@ -974,8 +974,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     setSelection({ nodeIds: [], connections: [] });
   }, [draftViewKey]);
 
-  const onSequencerTrackEnabledChange = useCallback((id: string, enabled: boolean) => {
-    void transportDevice(id, enabled);
+  const onSequencerTrackEnabledChange = useCallback((id: string, enabled: boolean, liveLaunch?: boolean) => {
+    void transportDevice(id, enabled, undefined, liveLaunch);
   }, [transportDevice]);
   const onDrummerSequencerTrackEnabledChange = onSequencerTrackEnabledChange;
   const startArrangerTransportFromUserAction = useCallback(() => {

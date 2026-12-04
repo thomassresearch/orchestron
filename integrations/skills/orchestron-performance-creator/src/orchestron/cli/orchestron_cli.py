@@ -20,7 +20,7 @@ from urllib import error, parse, request
 from contextlib import nullcontext
 
 from orchestron import sample_player
-from orchestron.clip_arrangement import has_lane_history
+from orchestron.clip_arrangement import PERFORMANCE_FORMATS, clip_group_history_version, has_lane_history
 
 if __name__ == "__main__":
     # Keep exception classes identical when portable helpers import the entry point.
@@ -82,6 +82,7 @@ MODE_INTERVALS = {
 }
 SCALE_TYPES = {"major", "neutral", "minor"}
 CHORD_INTERVALS = {
+    "5": [0, 7],
     "none": [0],
     "maj": [0, 4, 7],
     "min": [0, 3, 7],
@@ -1957,7 +1958,7 @@ def normalize_performance_config(
     config: dict[str, Any],
     patches: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 32):
+    if config.get("version", 1) not in range(1, 37):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
@@ -1967,9 +1968,12 @@ def normalize_performance_config(
     config.setdefault("engineConfig", {})
     if not normalize_samples(config):
         clips = config.get("sequencer", {}).get("clipArrangement")
-        config["version"] = CURRENT_CONFIG_VERSION if clips is None else {2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31}.get(clips.get("version"), 23)
+        config["version"] = CURRENT_CONFIG_VERSION if clips is None else PERFORMANCE_FORMATS.get(clips.get("version"), 23)
     if has_lane_history(config):
-        config["version"] = 31
+        config["version"] = max(config["version"], 31)
+    history_version = clip_group_history_version(config)
+    if history_version:
+        config["version"] = max(config["version"], PERFORMANCE_FORMATS[history_version])
     if any(i.get("dx7Banks") for i in config.get("instruments", [])):
         config["version"] = max(config.get("version", 0), 29)
     graph = config.setdefault("audioGraph", {"routes": [], "masterId": "$master", "insertOwners": {}})
@@ -2677,11 +2681,9 @@ def note_name_to_midi(value: str) -> int:
             retry=["Use note names with octave, for example C3, Eb4, F#2."],
         )
     letter, accidental, octave_text = match.groups()
-    name = letter.upper() + accidental
-    if name not in SCALE_ROOTS:
-        raise OrchestronCliError("invalid_note", f"Invalid note name '{value}'.")
+
     octave = int(octave_text)
-    midi = (octave + 1) * 12 + SCALE_ROOTS[name][0]
+    midi = (octave + 1) * 12 + SCALE_ROOTS[letter.upper()][0] + {"#": 1, "b": -1, "": 0}[accidental]
     if midi < 0 or midi > 127:
         raise OrchestronCliError(
             "note_out_of_range",
@@ -2792,7 +2794,7 @@ def apply_grid_pattern(steps: list[dict[str, Any]], pattern: str, *, velocity: i
 def chord_notes(note: int | None, chord: str) -> int | list[int] | None:
     if note is None:
         return None
-    intervals = CHORD_INTERVALS.get(chord, CHORD_INTERVALS["none"])
+    intervals = CHORD_INTERVALS[normalize_chord_label(chord)]
     notes = sorted({max(0, min(127, int(note) + interval)) for interval in intervals})
     if not notes:
         return None
@@ -4837,7 +4839,10 @@ def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
     if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
         normalize_samples(config, enforce_version=False)
     if has_lane_history(config):
-        config["version"] = 31
+        config["version"] = max(config["version"], 31)
+    history_version = clip_group_history_version(config)
+    if history_version:
+        config["version"] = max(config["version"], PERFORMANCE_FORMATS[history_version])
     if any(i.get("dx7Banks") for i in config.get("instruments", [])):
         config["version"] = max(config.get("version", 0), 29)
     if before.get("sequencer", {}).get("clipArrangement") is not None:

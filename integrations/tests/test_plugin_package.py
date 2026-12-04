@@ -34,6 +34,16 @@ class PluginPackageTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
+    def test_build_command_produces_only_the_full_zip(self):
+        script = self.root / "build_plugin.py"
+        script.write_bytes((Path(__file__).resolve().parents[1] / script.name).read_bytes())
+        subprocess.run([sys.executable, str(script)], check=True, capture_output=True)
+        dist = self.root / "plugin-dist"
+        archive = dist / "orchestron-0.1.0.zip"
+        self.assertEqual(list(dist.iterdir()), [archive])
+        with ZipFile(archive) as bundle:
+            self.assertIn("orchestron/skills/demo/SKILL.md", bundle.namelist())
+
     def test_runtime_payload_and_exclusions(self):
         self.write(self.root / "assets" / "icon.png", "plugin icon")
         self.write(self.root / "assets" / ".DS_Store")
@@ -131,7 +141,7 @@ class RealPluginPackageTests(unittest.TestCase):
                     "--session-file", str(session), *args], cwd=music, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return json.loads(result.stdout)["result"]
-            run("capabilities", "--offline")
+            self.assertTrue(run("capabilities", "--offline")["client"]["namedClipGroups"]["author"])
             run("edit", "schema")
             run("edit", "begin", "--new", "--offline", "--arranger", "clips", "--name", "Packaged song")
             run("edit", "apply-song", "--file", str(skill / "assets/complete-song.json"), "--offline")
@@ -141,6 +151,69 @@ class RealPluginPackageTests(unittest.TestCase):
             repeated = run("edit", "apply-song", "--file", str(skill / "assets/complete-song.json"), "--offline")
             self.assertFalse(repeated["state"]["changed"])
             self.assertEqual(session.read_bytes(), before)
+            def group(action, **value):
+                path = work / "operation.json"
+                path.write_text(json.dumps(value))
+                return run("edit", "clip-groups", action, "--file", str(path), "--offline")
+
+            group("copy", id="chorus", newId="encore", label="Encore", at="512b")
+            groups = run("edit", "inspect", "--view", "clip-groups")["items"]
+            self.assertEqual(len(groups), 3)
+            self.assertEqual(groups[-1]["label"], "Encore")
+            self.assertEqual(run("edit", "inspect")["counts"]["patterns"], 3)
+            before_collision = session.read_bytes()
+            collision = work / "collision.json"
+            collision.write_text(json.dumps({"id":"encore", "at":0}))
+            with self.assertRaisesRegex(AssertionError, "collision"):
+                run("edit","clip-groups","move","--file",str(collision))
+            self.assertEqual(session.read_bytes(), before_collision)
+            jiti = root.parent / "frontend/node_modules/.bin/jiti"
+            if jiti.exists():
+                actual = subprocess.run([jiti, root / "tests/grouped_song_roundtrip.ts", session],
+                                        check=True, text=True, capture_output=True)
+                gui = json.loads(actual.stdout)
+                # Open the GUI's saved response through the extracted CLI entry point.
+                gui_session = music / "gui.json"
+                reader = """
+import json, sys
+from unittest.mock import patch
+from orchestron.cli import orchestron_cli as cli
+saved = {"id": "gui", "updated_at": "2026-01-01", "name": "Return", "config": json.load(sys.stdin)}
+with patch.object(cli.ApiClient, "get", side_effect=[[saved], saved, []]):
+    sys.exit(cli.main(sys.argv[1:]))
+"""
+                subprocess.run([sys.executable, "-c", reader, "--json", "--session-file", str(gui_session),
+                                "edit", "begin", "--performance", "gui"], cwd=music, env=env, check=True,
+                               input=json.dumps(gui), text=True, capture_output=True)
+                reopened = json.loads(gui_session.read_text())["config"]["sequencer"]
+                self.assertEqual(reopened["clipArrangement"], gui["sequencer"]["clipArrangement"])
+                self.assertEqual(reopened["clipHistory"], gui["sequencer"]["clipHistory"])
+            run("edit", "undo")
+            self.assertEqual(len(run("edit","inspect","--view","clip-groups")["items"]), 2)
+            run("edit", "redo")
+            run("edit", "validate", "--offline")
+
+            client = run("capabilities", "--offline")["client"]
+            self.assertEqual(client["version"], "0.5.1")
+            self.assertTrue(client["mutedPlacements"]["author"])
+            self.assertEqual(run("edit", "inspect", "--view", "clip-groups")["items"], groups)
+            lane = run("edit", "schema")["properties"]["lanes"]["items"]["properties"]
+            child = lane["clips"]["items"]["properties"]["children"]["items"]["oneOf"][1]
+            self.assertEqual(child["properties"]["muted"], {"const": True})
+            session = music / "muted.json"
+            run("edit", "begin", "--new", "--offline", "--arranger", "clips", "--name", "Mute test")
+            spec = json.loads((skill / "assets/minimal-song.json").read_text())
+            spec["lanes"][0]["clips"][0]["children"] = [{"definitionId": "riff", "muted": True}]
+            muted = music / "muted-song.json"
+            muted.write_text(json.dumps(spec))
+            run("edit", "apply-song", "--file", str(muted), "--offline")
+            config = json.loads(session.read_text())["config"]
+            arrangement = config["sequencer"]["clipArrangement"]
+            self.assertEqual((config["version"], arrangement["version"]), (36, 12))
+            self.assertTrue(arrangement["lanes"][0]["clips"][0]["children"][0]["muted"])
+            run("edit", "undo")
+            run("edit", "redo")
+            self.assertEqual(json.loads(session.read_text())["config"], config)
             run("edit", "validate", "--offline")
 
 

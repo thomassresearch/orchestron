@@ -250,3 +250,46 @@ it("restores an orphan group together and keeps curves for missing controller ID
   expect(state().sequencer.controllerSequencers.map(t => [t.automationTarget?.instrumentId, t.controllerNumber, t.automationSuspended]))
     .toEqual([["new", 25, false], ["new", 22, true]]);
 });
+
+it("deletes a whole instrument row with inferred notes, score and hidden automation together", async () => {
+  const { deleteInstrumentGroup } = await import("./clipActions");
+  generate();
+  addInstrumentLane("score", "rack");
+  const before = useAppStore.getState();
+  const ids = before.sequencer.clipArrangement!.lanes.map(l => l.id);
+  expect(ids).toHaveLength(4);
+  deleteInstrumentGroup("rack", []);
+  expect(useAppStore.getState()).toBe(before);
+  useAppStore.setState({ activeSessionState: "running" });
+  deleteInstrumentGroup("rack", ids);
+  expect(useAppStore.getState().sequencer).toBe(before.sequencer);
+  useAppStore.setState({ activeSessionState: "idle" });
+  deleteInstrumentGroup("rack", ids);
+  const { sequencer, sequencerInstruments } = useAppStore.getState();
+  expect(sequencerInstruments).toEqual([]);
+  expect(sequencer.clipArrangement!.lanes).toEqual([]);
+  expect(sequencer.tracks).toEqual([]);
+  expect(sequencer.scoreTracks).toEqual([]);
+  expect(sequencer.controllerSequencers).toEqual([]);
+  const earlier = before.sequencer.clipHistory!;
+  expect(sequencer.clipHistory!.cursor).toBe(earlier.cursor + 1);
+  const snapshot = buildSequencerConfigSnapshot(sequencer, []);
+  const restored = parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(snapshot)), before.patches, null).sequencer;
+  expect(restored.clipHistory!.cursor).toBe(earlier.cursor + 1);
+  useAppStore.setState({ sequencer: restored, activeSessionState: "running" });
+  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  useAppStore.setState({ activeSessionState: "idle" });
+  const { arrangementHistoryStep } = await import("./arrangementEdits");
+  arrangementHistoryStep(false);
+  const undone = useAppStore.getState();
+  expect(undone.sequencerInstruments).toEqual(before.sequencerInstruments);
+  expect(undone.sequencer.clipArrangement).toEqual(before.sequencer.clipArrangement);
+  expect(undone.sequencer.controllerSequencers.map(t => t.automationTarget)).toEqual(before.sequencer.controllerSequencers.map(t => t.automationTarget));
+  expect(undone.sequencer.scoreTracks).toHaveLength(1);
+  clipHistoryStep(false);
+  expect(useAppStore.getState().sequencer.scoreTracks).toHaveLength(0);
+  clipHistoryStep(true);
+  arrangementHistoryStep(true);
+  expect(useAppStore.getState().sequencerInstruments).toEqual([]);
+  expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual([]);
+});
