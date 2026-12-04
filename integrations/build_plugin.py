@@ -101,18 +101,14 @@ def collect_files(root: Path) -> tuple[dict, dict[str, Path]]:
     return manifest, files
 
 
-def build_archive(root: Path, *, performance_update: bool = False) -> Path:
+def build_archive(root: Path) -> Path:
     manifest, files = collect_files(root)
     destination = root / "plugin-dist"
     if destination.is_symlink():
         raise PackageError(f"Distribution directory must not be a symlink: {destination}")
     destination.mkdir(exist_ok=True)
-    suffix = "-performance-update" if performance_update else ""
-    archive = destination / f"{manifest['name']}-{manifest['version']}{suffix}.zip"
-    if performance_update:
-        files = {name: path for name, path in files.items()
-                 if name == "plugin.json" or name.startswith("skills/orchestron-performance-creator/")}
-    prefix = "" if performance_update else manifest["name"] + "/"
+    archive = destination / f"{manifest['name']}-{manifest['version']}.zip"
+    prefix = manifest["name"] + "/"
     # Replace only after a successful build; never append to an earlier archive.
     with tempfile.NamedTemporaryFile(dir=destination, suffix=".zip", delete=False) as temporary:
         temporary_path = Path(temporary.name)
@@ -134,8 +130,6 @@ def main() -> int:
     try:
         root = Path(__file__).resolve().parent
         archive = build_archive(root)
-        update = build_archive(root, performance_update=True)
-        print(f"Built {update}")
     except (OSError, ValueError) as exc:
         print(f"Plugin packaging failed: {exc}", file=sys.stderr)
         return 1

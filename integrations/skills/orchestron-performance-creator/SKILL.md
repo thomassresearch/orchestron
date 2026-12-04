@@ -52,6 +52,8 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
 5. For pitch-only variation use shared, parent, placement or individual loop-iteration transposition.
    Fork musical definitions only for intentional note/rhythm/dynamics changes.
    Use groups and supergroups for one lane’s phrases. Bind the clip windows of a verse or chorus across instruments and automation with a named clip group.
+   Use `{"definitionId":"riff","muted":true}` in `children` to silence a placement
+   without losing its timing or sharing. Omit `muted` to unmute.
    Clip libraries are not limited to eight pads.
 6. For an instrument sweep read [automation](references/song_automation.md),
    discover controller nodes/mappings, generate owned lanes and edit one long

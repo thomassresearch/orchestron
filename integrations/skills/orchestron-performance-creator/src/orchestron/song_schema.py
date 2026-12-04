@@ -40,10 +40,15 @@ CHILD = {
                 "rest": TIME,
                 "restTicks": {"type": "integer", "minimum": 1},
                 "mode": {"enum": ["once", "loop"]},
+                "muted": {"const": True},
                 "repeatIndex": {"type": "integer", "minimum": 0, "maximum": 40320000000},
                 "transpose": PLAN,
             }
-        ),
+        ) | {
+            "dependentSchemas": {
+                "muted": {"required": ["definitionId"], "properties": {"rest": False, "restTicks": False}}
+            }
+        },
     ]
 }
 CHILDREN = {"type": "array", "minItems": 1, "maxItems": 256, "items": CHILD}

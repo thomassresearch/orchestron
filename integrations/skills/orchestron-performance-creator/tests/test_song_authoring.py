@@ -233,3 +233,45 @@ def test_migrate_parallel_direct_routes_preserves_prior_cli_undo():
     song_history.replay(config, False)
     assert model(config)["end"] == before["end"] and config["version"] == 34
     assert lane_for(config, "bass")["instrumentId"] == "piano"
+
+
+def test_apply_song_mutes_references_without_changing_shared_music_or_timing():
+    from orchestron.clip_arrangement import project_clips
+
+    config, session = built()
+    assert (model(config)["version"], config["version"]) == (10, 34)
+    spec = song()
+    drums = spec["lanes"][1]
+    drums["definitions"][2]["children"][1] = {"definitionId": "groove", "muted": True}
+    drums["clips"][0]["children"] = [{"definitionId": "phrase", "muted": True}]
+    original = project_clips(config)[1]["drums"]["clips"]
+    apply_song(config, session, spec)
+    validate(config)
+    assert (model(config)["version"], config["version"]) == (12, 36)
+    before = copy.deepcopy(config)
+    apply_song(config, session, spec)
+    assert config == before
+    clips = project_clips(config)[1]["drums"]["clips"]
+    assert [c["length"] for c in clips] == [c["length"] for c in original]
+    assert clips[0]["content"] == [
+        {"pad": None, "length": span["length"], "transpose_refs": []} for span in original[0]["content"]
+    ]
+    assert [span["pad"] for span in clips[1]["content"]] == [0, None, 0, 1]
+    del drums["clips"][0]["children"][0]["muted"]
+    apply_song(config, session, spec)
+    validate(config)
+    assert project_clips(config)[1]["drums"]["clips"][0]["content"] == clips[1]["content"]
+
+
+@pytest.mark.parametrize("child", [
+    {"definitionId": "bass-main", "muted": value} for value in (False, 1, "true", None)
+] + [{"rest": "1b", "muted": True}, {"restTicks": QUARTER, "muted": True}])
+def test_invalid_placement_mute_is_atomic(tmp_path, child):
+    path = tmp_path / "edit.json"
+    cli.save_edit_session(path, {"config": empty_clip_config()})
+    before = path.read_bytes()
+    spec = song()
+    spec["lanes"][0]["clips"][0]["children"] = [child]
+    with pytest.raises(SongError, match="muted"):
+        transaction(path, "apply-song", lambda c, s: apply_song(c, s, spec))
+    assert path.read_bytes() == before

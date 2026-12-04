@@ -30,6 +30,14 @@ References can have an explicit `id`, additive `transpose` plan and fixed
 `repeatIndex` and placement `mode: once|loop`. In a Once clip, the outermost looped placement on its final branch repeats to the window boundary. A following rest ends that branch. Groups hold patterns/rests; supergroups hold groups/rests.
 Unused definitions are retained and validated.
 
+To silence one placement while keeping its timing and shared music, supply
+`"children": ["riff", {"definitionId": "riff", "muted": true}, "riff"]`.
+The second riff stays editable and the third starts on its original beat.
+A muted group or supergroup silences all descendants. To unmute, resubmit
+the children with the same IDs and omit `muted` on that reference. Any mutes
+inside the group remain. Rests cannot be muted. Only literal `true` is valid.
+The first mute upgrades the clip model to v12 and the performance to v36.
+
 | Source | Convenient `music` fields | Detailed payload controls |
 | --- | --- | --- |
 | sequencer | `lengthBeats`, `steps`, `grid`, `velocity`, `scaleRoot`, `scaleType`, `mode` | `steps`: notes/chords/holds, velocities, timing, ratchets, strums |

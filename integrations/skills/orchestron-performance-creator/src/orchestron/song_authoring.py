@@ -47,9 +47,12 @@ def children(items, parent, config, lane, meter=None):
     result = []
     for i, raw in enumerate(items):
         raw = {"definitionId": raw} if isinstance(raw, str) else raw
-        fields(
-            raw, {"id", "definitionId", "rest", "restTicks", "transpose", "repeatIndex", "mode"}, path=f"{parent}.children[{i}]"
-        )
+        path = f"{parent}.children[{i}]"
+        fields(raw, {"id", "definitionId", "rest", "restTicks", "transpose", "repeatIndex", "mode", "muted"}, path=path)
+        if "muted" in raw:
+            if raw["muted"] is not True or "definitionId" not in raw or "rest" in raw or "restTicks" in raw:
+                fail("Use muted: true on a definition reference. Omit muted to unmute.", f"{path}.muted")
+            upgrade(config, 12)
         item = deepcopy(raw)
         item.setdefault("id", stable_id(parent, f"ref{i}"))
         if "rest" in item:

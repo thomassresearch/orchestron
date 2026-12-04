@@ -46,11 +46,12 @@ def capabilities(args, ctx):
             "responseSchemaVersion": 1,
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
-                "version": "0.5.0",
+                "version": "0.5.1",
                 "performanceVersions": list(range(1, 37)),
                 "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
                 "namedClipGroups": {"read": True, "author": True, "overlap": True},
                 "linkedPlacements": {"repeat": True, "fill": True, "rangeVariation": True, "independentClips": True},
+                "mutedPlacements": {"read": True, "author": True},
                 "historyVersion": 2,
                 "quarterTicks": QUARTER,
                 "commands": [

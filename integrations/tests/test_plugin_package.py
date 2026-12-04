@@ -34,6 +34,16 @@ class PluginPackageTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
+    def test_build_command_produces_only_the_full_zip(self):
+        script = self.root / "build_plugin.py"
+        script.write_bytes((Path(__file__).resolve().parents[1] / script.name).read_bytes())
+        subprocess.run([sys.executable, str(script)], check=True, capture_output=True)
+        dist = self.root / "plugin-dist"
+        archive = dist / "orchestron-0.1.0.zip"
+        self.assertEqual(list(dist.iterdir()), [archive])
+        with ZipFile(archive) as bundle:
+            self.assertIn("orchestron/skills/demo/SKILL.md", bundle.namelist())
+
     def test_runtime_payload_and_exclusions(self):
         self.write(self.root / "assets" / "icon.png", "plugin icon")
         self.write(self.root / "assets" / ".DS_Store")
@@ -183,13 +193,27 @@ with patch.object(cli.ApiClient, "get", side_effect=[[saved], saved, []]):
             run("edit", "redo")
             run("edit", "validate", "--offline")
 
-            update_dir = work / "update"
-            with ZipFile(build_archive(root, performance_update=True)) as bundle:
-                bundle.extractall(update_dir)
-            skill = update_dir / "skills/orchestron-performance-creator"
-            env["PYTHONPATH"] = str(skill / "src")
-            self.assertEqual(run("capabilities", "--offline")["client"]["version"], "0.5.0")
+            client = run("capabilities", "--offline")["client"]
+            self.assertEqual(client["version"], "0.5.1")
+            self.assertTrue(client["mutedPlacements"]["author"])
             self.assertEqual(run("edit", "inspect", "--view", "clip-groups")["items"], groups)
+            lane = run("edit", "schema")["properties"]["lanes"]["items"]["properties"]
+            child = lane["clips"]["items"]["properties"]["children"]["items"]["oneOf"][1]
+            self.assertEqual(child["properties"]["muted"], {"const": True})
+            session = music / "muted.json"
+            run("edit", "begin", "--new", "--offline", "--arranger", "clips", "--name", "Mute test")
+            spec = json.loads((skill / "assets/minimal-song.json").read_text())
+            spec["lanes"][0]["clips"][0]["children"] = [{"definitionId": "riff", "muted": True}]
+            muted = music / "muted-song.json"
+            muted.write_text(json.dumps(spec))
+            run("edit", "apply-song", "--file", str(muted), "--offline")
+            config = json.loads(session.read_text())["config"]
+            arrangement = config["sequencer"]["clipArrangement"]
+            self.assertEqual((config["version"], arrangement["version"]), (36, 12))
+            self.assertTrue(arrangement["lanes"][0]["clips"][0]["children"][0]["muted"])
+            run("edit", "undo")
+            run("edit", "redo")
+            self.assertEqual(json.loads(session.read_text())["config"], config)
             run("edit", "validate", "--offline")
 
 
