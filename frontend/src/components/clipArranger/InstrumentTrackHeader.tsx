@@ -1,6 +1,7 @@
 import { useContext, useState } from "react";
 import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
 import { noteSources, type NoteSource } from "../../lib/clipArranger/instrumentLanes";
+import { tracksUsingRackInstrument } from "../../lib/rackTrackUsage";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { ArrangerContextMenu, type ArrangerMenuTarget } from "../sequencer/ArrangerContextMenu";
 import { assignInstrumentGroup, deleteInstrumentGroup } from "../../store/clipActions";
@@ -21,10 +22,10 @@ export const instrumentLaneCopy = {
 };
 
 const deletion = {
-  english: { label: "Delete instrument lane", message: "Delete all tracks, clips and automation in this row? This also removes any assigned rack instance. You can undo this deletion." },
-  german: { label: "Instrumentenspur löschen", message: "Alle Spuren, Clips und Automationen dieser Zeile löschen? Dabei wird auch eine zugewiesene Rack-Instanz entfernt. Du kannst das Löschen rückgängig machen." },
-  french: { label: "Supprimer la piste d’instrument", message: "Supprimer toutes les pistes, tous les clips et toutes les automatisations de cette ligne ? Toute instance associée sera retirée du rack. Vous pouvez annuler cette suppression." },
-  spanish: { label: "Eliminar pista de instrumento", message: "¿Eliminar todas las pistas, clips y automatizaciones de esta fila? También se eliminará la instancia del rack si está asignada. Puedes deshacer esta acción." },
+  english: { label: "Delete instrument lane", message: "Delete all tracks, clips and automation in this row? This also removes any assigned rack instance. You can undo this deletion.", shared: "Delete all tracks, clips and automation in this row? The instrument stays in the rack for other tracks and arpeggiators. You can undo this deletion." },
+  german: { label: "Instrumentenspur löschen", message: "Alle Spuren, Clips und Automationen dieser Zeile löschen? Dabei wird auch eine zugewiesene Rack-Instanz entfernt. Du kannst das Löschen rückgängig machen.", shared: "Alle Spuren, Clips und Automationen dieser Zeile löschen? Das Instrument bleibt für andere Spuren und Arpeggiatoren im Rack. Du kannst das Löschen rückgängig machen." },
+  french: { label: "Supprimer la piste d’instrument", message: "Supprimer toutes les pistes, tous les clips et toutes les automatisations de cette ligne ? Toute instance associée sera retirée du rack. Vous pouvez annuler cette suppression.", shared: "Supprimer les pistes, clips et automatisations de cette ligne ? L’instrument reste dans le rack pour les autres pistes et arpégiateurs. Vous pouvez annuler cette suppression." },
+  spanish: { label: "Eliminar pista de instrumento", message: "¿Eliminar todas las pistas, clips y automatizaciones de esta fila? También se eliminará la instancia del rack si está asignada. Puedes deshacer esta acción.", shared: "¿Eliminar las pistas, clips y automatizaciones de esta fila? El instrumento seguirá en el rack para otras pistas y arpegiadores. Puedes deshacer esta acción." },
 };
 
 interface Props {
@@ -49,8 +50,10 @@ export function InstrumentTrackHeader({ laneIds, ownerId, owner, name, language,
     const apply = () => {
       try { deleteInstrumentGroup(ownerId, laneIds); } catch (e) { error(e instanceof Error ? e.message : String(e)); }
     };
-    if (laneIds.length) confirmDelete(copy.label, name, apply, name + " · " + copy.message);
-    else apply();
+    if (!laneIds.length) return apply();
+    const state = useAppStore.getState();
+    const shared = owner && tracksUsingRackInstrument(state.sequencer, state.sequencerInstruments, state.audioGraph.insertOwners, ownerId).length;
+    confirmDelete(copy.label, name, apply, name + " · " + (shared ? copy.shared : copy.message));
   };
   return <div tabIndex={0} aria-haspopup="menu" onContextMenu={e => {
     e.preventDefault();

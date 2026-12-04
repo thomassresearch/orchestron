@@ -217,13 +217,13 @@ export function clipHistoryStep(forward: boolean) {
   useAppStore.setState({ ...update, sequencerEditRevision: state.sequencerEditRevision + 1 });
 }
 
-/** Keep source creation atomic with its first clip; existing factories own musical defaults. */
 function revealInstrument(model: ClipArrangement, id?: string) {
   if (!id || !model.hiddenInstrumentIds?.includes(id)) return;
   model.hiddenInstrumentIds = model.hiddenInstrumentIds.filter(hidden => hidden !== id);
   if (!model.hiddenInstrumentIds.length) delete model.hiddenInstrumentIds;
 }
 
+/** Keep source creation atomic with its first clip; existing factories own musical defaults. */
 export function addClipLane(source: import("../lib/clipArranger/model").SourceKind, create: () => void) {
   return withTrackSetup([], () => createClipLane(source, create));
 }

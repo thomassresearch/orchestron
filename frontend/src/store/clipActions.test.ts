@@ -445,3 +445,66 @@ it.each(["sequencer", "score", "drummer", "controller"] as const)(
     expect(state().sequencer[key].some(t => t.id === laneId)).toBe(false);
   }
 );
+
+it.each([false, true])("keeps ARP routing when deleting a shared row (populated %s) across reload, Undo and Redo", async populated => {
+  const { addChordLane, addInstrumentLane, deleteInstrumentGroup, assignNoteDestination } = await import("./clipActions");
+  const { instrumentRows } = await import("../lib/clipArranger/instrumentLanes");
+  const { buildBackendArpeggiatorConfigs } = await import("../appOrchestration");
+  const state = useAppStore.getState;
+  const binding = { id: "synth", patchId: "patch", midiChannel: 6, level: 10, effectRoutes: [], effectSourceIds: [] };
+  useAppStore.setState({ sequencerInstruments: [binding] });
+  const arp = addClipLane("arpeggiator", state().addArpeggiator)!.laneId;
+  state().updateArpeggiator(arp, { inputChannel: 5, targetChannel: 6 });
+  const chord = addChordLane("score", arp)!;
+  const ids = populated ? [addInstrumentLane("drummer", binding.id)!] : [];
+  const before = state();
+  const lanes = () => state().sequencer.clipArrangement!.lanes;
+  const rows = () => instrumentRows(lanes(), state().sequencer, state().sequencerInstruments);
+  const check = (visible: boolean) => {
+    expect(rows().some(row => row.ownerId === binding.id)).toBe(visible);
+    expect(rows().find(row => row.arp?.id === arp)?.lanes.map(l => l.id)).toEqual([arp, chord]);
+    expect(lanes().find(l => l.id === arp)?.targetInstrumentId).toBe(binding.id);
+    expect(buildBackendArpeggiatorConfigs(state().sequencer, undefined, state().sequencerInstruments)
+      .find(a => a.arpeggiator_id === arp)).toMatchObject({ input_channel: 5, target_channel: 6, processing_mode: "active" });
+  };
+  check(true);
+  deleteInstrumentGroup(binding.id, ids);
+  expect(state().sequencerInstruments).toBe(before.sequencerInstruments);
+  expect(state().mixer).toBe(before.mixer);
+  expect(state().audioGraph).toBe(before.audioGraph);
+  check(false);
+  const snapshot = JSON.parse(JSON.stringify(state().buildSequencerConfigSnapshot()));
+  const parsed = parseSequencerConfigSnapshot(snapshot, [], null);
+  useAppStore.setState({ sequencer: parsed.sequencer, sequencerInstruments: parsed.instruments });
+  check(false);
+  clipHistoryStep(false);
+  check(true);
+  expect(rows().find(row => row.ownerId === binding.id)?.lanes.map(l => l.id)).toEqual(ids);
+  clipHistoryStep(true);
+  check(false);
+  assignNoteDestination(state().sequencer.tracks[0].id, 6);
+  check(true);
+  clipHistoryStep(false);
+  check(false);
+});
+
+it("keeps an independent controller routed when hiding an empty instrument row", async () => {
+  const { deleteInstrumentGroup, addInstrumentLane } = await import("./clipActions");
+  const state = useAppStore.getState;
+  const binding = { id: "pad", patchId: "synth", midiChannel: 9, level: 10, effectRoutes: [], effectSourceIds: [] };
+  useAppStore.setState({ sequencerInstruments: [binding] });
+  const { laneId } = addClipLane("controller", state().addControllerSequencer)!;
+  const before = state().sequencer;
+  useAppStore.setState({ sequencer: { ...before, controllerSequencers: before.controllerSequencers.map(t =>
+    t.id === laneId ? { ...t, targetChannels: [9] } : t) } });
+  deleteInstrumentGroup(binding.id, []);
+  expect(state().sequencer.clipArrangement!.hiddenInstrumentIds).toEqual([binding.id]);
+  expect(state().sequencerInstruments).toEqual([binding]);
+  expect(state().sequencer.controllerSequencers.find(t => t.id === laneId)?.targetChannels).toEqual([9]);
+  addInstrumentLane("sequencer", binding.id);
+  expect(state().sequencer.clipArrangement!.hiddenInstrumentIds).toBeUndefined();
+  clipHistoryStep(false);
+  expect(state().sequencer.clipArrangement!.hiddenInstrumentIds).toEqual([binding.id]);
+  clipHistoryStep(false);
+  expect(state().sequencer.clipArrangement!.hiddenInstrumentIds).toBeUndefined();
+});

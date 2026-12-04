@@ -22,7 +22,11 @@ Clips on different lanes can play at the same time through the same mixer strip.
 
 With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If you use **Remove instrument** in the rack, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.
 
-To delete the entire row, stop the engine and right-click the instrument header or focus it and press **Shift+F10**. Choose **Delete instrument lane**. This removes the rack instance from the performance and leaves the library instrument available. Reassign any separate tracks listed in a warning first.
+To delete the entire row, stop the engine and right-click the instrument header or focus it and press **Shift+F10**. Choose **Delete instrument lane**. If no other track uses the instrument, the rack instance is removed. The library instrument stays available.
+
+If an ARP or another track uses the instrument, the row disappears while the rack instance, mixer settings and routing stay in place. The ARP keeps its **OUT** selection and all its chord lanes. The row stays hidden when you reopen the performance. To show it again, assign a Melodic, Score or Drummer track to the instrument.
+
+![Studio Piano remains selected under ARP OUT after its separate instrument row was deleted](../../screenshots/arranger-shared-arp-target.png)
 
 An empty row disappears immediately. If the row has any tracks, even without clips, confirm to delete all its tracks, clips and automation, including hidden curves. Choose **Cancel** or press **Escape** to keep everything.
 
