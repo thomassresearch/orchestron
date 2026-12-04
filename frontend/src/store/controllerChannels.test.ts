@@ -31,7 +31,7 @@ it("labels MIDI destinations by rack assignment and keeps bound automation on it
     { id: "a", patchId: "bass", midiChannel: 1 }, { id: "b", patchId: "keys", midiChannel: 2 },
     { id: "c", patchId: "delay", midiChannel: 0 }
   ], patches, [{ inputChannel: 8, targetChannel: 1 }]);
-  expect(names({ midiChannel: 8 })).toBe("Sub Bass");
+  expect(names({ midiChannel: 8 })).toBe("ARP");
   expect(names({ inputChannel: 8, targetChannel: 1 })).toBe("Sub Bass");
   expect(names({ targetChannels: [] })).toBe("Sub Bass, Piano");
   expect(names({ targetChannels: [1, 8] })).toBe("Sub Bass");

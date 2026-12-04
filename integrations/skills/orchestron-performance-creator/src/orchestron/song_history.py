@@ -79,17 +79,23 @@ def prepare_instrument_lanes(config):
     """Keep rack channels and older direct-route groups consistent at authoring boundaries."""
     sequencer = config.get("sequencer", {})
     arrangement = sequencer.get("clipArrangement")
-    if not arrangement or not config.get("instruments"):
+    if not arrangement:
         return
-    owners = {b["id"]: b["midiChannel"] for b in config["instruments"] if b.get("id") and b.get("midiChannel")}
-    arp_inputs = {arp.get("inputChannel") for arp in sequencer.get("arpeggiators", [])}
+    owners = {b["id"]: b["midiChannel"] for b in config.get("instruments", []) if b.get("id") and b.get("midiChannel")}
+    arps = {a["id"]: a for a in sequencer.get("arpeggiators", []) if a.get("id")}
+    arp_inputs = {arp.get("inputChannel") for arp in arps.values()}
     groups = {}
     inferred = {}
     for lane in arrangement["lanes"]:
+        if lane["id"] in arps and lane.get("targetInstrumentId") in owners:
+            arps[lane["id"]]["targetChannel"] = owners[lane["targetInstrumentId"]]
         if lane["source"] not in ("sequencer", "score", "drummer"):
             continue
         track = next((t for t in sequencer.get(KEYS[lane["source"]], []) if t.get("id") == lane["id"]), None)
         if track is None:
+            continue
+        if lane.get("arpeggiatorId") in arps:
+            track["midiChannel"] = arps[lane["arpeggiatorId"]]["inputChannel"]
             continue
         owner = lane.get("instrumentId")
         if owner is not None:
@@ -111,7 +117,7 @@ def prepare_instrument_lanes(config):
     def bind(snapshot):
         snapshot["version"] = max(snapshot["version"], 7)
         for lane in snapshot["lanes"]:
-            if lane["id"] in inferred:
+            if lane["id"] in inferred and "arpeggiatorId" not in lane:
                 lane.setdefault("instrumentId", inferred[lane["id"]])
 
     history, _ = read(config)
@@ -137,7 +143,7 @@ def prepare_instrument_lanes(config):
 
 def apply_device_change(sequencer, change, forward):
     source = change["source"]
-    if source not in ("sequencer", "score", "drummer") or change["action"] not in ("add", "delete"):
+    if source not in ("sequencer", "score", "drummer", "arpeggiator") or change["action"] not in ("add", "delete"):
         raise ValueError("Invalid lane history.")
     device = change["device"]
     validate_source(device, source)
@@ -145,7 +151,7 @@ def apply_device_change(sequencer, change, forward):
     adding = (change["action"] == "add") == forward
     idx = next((i for i, t in enumerate(devices) if t["id"] == device["id"]), None)
     if adding:
-        if idx is not None or not 0 <= change["index"] <= len(devices) < 16:
+        if idx is not None or not 0 <= change["index"] <= len(devices) < (8 if source == "arpeggiator" else 16):
             raise ValueError("Lane history conflicts with the current devices.")
         devices.insert(change["index"], deepcopy(device))
     else:
@@ -195,7 +201,7 @@ def read(config):
                 state = apply_entry(before, entry, forward)
                 expected = {(l["id"], l["source"]) for l in before["lanes"]}
                 if change := entry.get("deviceChange"):
-                    if max(before["version"], state["version"]) < 7:
+                    if max(before["version"], state["version"]) < (11 if change["source"] == "arpeggiator" else 7):
                         raise ValueError("Lane history requires instrument lanes.")
                     apply_device_change(candidate["sequencer"], deepcopy(change), forward)
                     key = (change["device"]["id"], change["source"])
@@ -256,6 +262,15 @@ def replay(config, forward):
     state = apply_entry(model(config), h["entries"][index], forward)
     if change := h["entries"][index].get("deviceChange"):
         apply_device_change(config["sequencer"], change, forward)
+    previous = h["entries"][index].get("previousChannel")
+    if not forward and previous is not None:
+        if not isinstance(previous, dict) or type(previous.get("channel")) is not int or not 1 <= previous["channel"] <= 16:
+            fail("Invalid previous channel.", code="history_conflict")
+        lane = next((l for l in state["lanes"] if l["id"] == previous.get("laneId")), None)
+        if lane and lane["source"] in ("sequencer", "score") and not (lane.get("instrumentId") or lane.get("arpeggiatorId")):
+            for track in config["sequencer"][KEYS[lane["source"]]]:
+                if track["id"] == lane["id"]:
+                    track["midiChannel"] = previous["channel"]
     config["sequencer"]["clipArrangement"] = state
     h["basis"], h["cursor"] = deepcopy(state), h["cursor"] + (1 if forward else -1)
     config["sequencer"]["clipHistory"] = h

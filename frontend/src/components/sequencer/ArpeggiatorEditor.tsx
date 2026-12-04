@@ -1,3 +1,6 @@
+import { arpTarget } from "../../lib/clipArranger/instrumentLanes";
+import { ArpRouting, focusTrackChannel } from "./ArrangeTrackRouting";
+import { channelLabel, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { PatternSettings } from "./PatternEditor";
 import { ClipEditingContext, useSinglePatternEditor } from "../clipArranger/context";
@@ -58,8 +61,9 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
   const presetId = arp.padPresetIds[editingPad];
   const preset = presets.find(p => p.id === presetId);
   const modified = !!preset && JSON.stringify(normalizeArpeggiatorSettings(preset.settings)) !== JSON.stringify(normalizeArpeggiatorSettings(pad));
+  const lane = useAppStore(s => s.sequencer.clipArrangement?.lanes.find(l => l.id === arp.id));
   const targets = instruments.filter(i => i.midiChannel > 0 && i.midiChannel !== arp.inputChannel);
-  const hasTarget = targets.some(i => i.midiChannel === arp.targetChannel);
+  const target = arpTarget(lane, arp, targets);
   const state = !engineRunning ? "stopped" : runtime?.state ?? (devicePlaying ? "waiting_notes" : "stopped");
   const updatePad = (update: Partial<ArpeggiatorPadState>) => onChange({ pads: arp.pads.map((p, i) => i === editingPad ? normalizeArpeggiatorSettings({ ...p, ...update }) : p) });
   const updateStep = (update: Partial<ArpeggiatorStep>) => updatePad({ steps: pad.steps.map((s, i) => i === stepIndex ? { ...s, ...update } : s) });
@@ -68,16 +72,17 @@ export function ArpeggiatorEditor({ arp, language, ui, name, help, presets, inst
   const section = (key: keyof typeof c, children: ReactNode) => <details className="rounded-lg border border-slate-700 p-2" open={expanded[key] ?? false} onToggle={e => { const open = e.currentTarget.open; if (open !== !!expanded[key]) setExpanded(v => ({ ...v, [key]: open })); }}><summary className="cursor-pointer text-xs font-semibold text-slate-300">{c[key]}</summary><div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{children}</div></details>;
   return <article id={`sequencer-${arp.id}`} className="min-w-0 space-y-3 rounded-xl border border-slate-700 bg-slate-900/65 p-3">
     <PatternSettings>
-    <header className="flex flex-wrap items-center gap-2">{name}<span role="status" className="rounded-full border border-cyan-900 px-2 py-1 text-xs text-cyan-100">{hasTarget ? c[state] : c.missing}</span>
+    <header className="flex flex-wrap items-center gap-2">{name}<span role="status" className="rounded-full border border-cyan-900 px-2 py-1 text-xs text-cyan-100">{target ? c[state] : c.missing}</span>
       <button hidden={singlePattern} type="button" className={devicePlaying ? transportStopButtonClass : transportStartButtonClass} onClick={() => onEnabled(!devicePlaying)}>{devicePlaying ? ui.stop : ui.start}</button>
       <button hidden={singlePattern} className={`${button} ml-auto text-rose-200`} disabled={!canRemove} onClick={() => confirmDelete(ui.remove, arp.name, onRemove)}>{ui.remove}</button>{help}</header>
     <div className="grid gap-3 xl:grid-cols-[minmax(320px,420px)_minmax(0,1fr)]">
     <div className="min-w-0 space-y-2">
     <div className="grid gap-2 sm:grid-cols-2">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,2fr)] items-end gap-2 sm:col-span-2">
-        {number(ui.inputChannel, arp.inputChannel, 1, 16, v => onChange({ inputChannel: v }))}
-        <span aria-hidden="true" className="pb-1.5 text-lg leading-5 text-slate-400">→</span>
-        {select(ui.targetChannel, String(arp.targetChannel), [[String(arp.targetChannel), hasTarget ? `${arp.targetChannel} · ${targets.filter(i => i.midiChannel === arp.targetChannel).map(i => patches.find(p => p.id === i.patchId)?.name ?? i.patchId).join(" + ")}` : `${arp.targetChannel} · ${c.missing}`], ...targets.filter(i => i.midiChannel !== arp.targetChannel).map(i => [String(i.midiChannel), `${i.midiChannel} · ${patches.find(p => p.id === i.patchId)?.name ?? i.patchId}`] as [string, string])], value => onChange({ targetChannel: Number(value) }))}
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        {clipEditing || lane ? <>
+          <span className="text-xs text-slate-300">{channelLabel(arp.inputChannel)} → {target ? midiChannelOptionLabel(target.midiChannel, instruments, patches) : c.missing}</span>
+          <button className={button} onClick={() => focusTrackChannel(arp.id)}>{c.routing}</button>
+        </> : <ArpRouting arp={arp} language={language} bindings={instruments} patches={patches} running={engineRunning} change={onChange} />}
       </div>
       {select(c.playback, arp.playbackMode, [["arranger", c.arranger], ["live", c.live]], v => onChange({ playbackMode: v as ArpeggiatorState["playbackMode"] }))}
       {select(c.active, arp.processingMode, [["active", c.active], ["bypass", c.bypass], ["mute", c.mute]], v => onChange({ processingMode: v as ArpeggiatorState["processingMode"] }))}

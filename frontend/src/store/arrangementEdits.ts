@@ -328,7 +328,12 @@ export function withTrackSetup<T>(affected: string[], action: () => T): T {
     const lanes = model.lanes.filter(l => surviving.has(l.id)).map(lane => {
       const committed = next.lanes.find(l => l.id === lane.id)!;
       if (affected.includes(lane.id)) return committed;
-      return committed.instrumentId === lane.instrumentId ? lane : { ...lane, instrumentId: committed.instrumentId };
+      const rebased = { ...lane };
+      for (const key of ["instrumentId", "arpeggiatorId", "targetInstrumentId"] as const) {
+        if (key in committed) Object.assign(rebased, { [key]: committed[key] });
+        else delete rebased[key];
+      }
+      return rebased;
     });
     for (const [i, lane] of next.lanes.entries()) if (!lanes.some(l => l.id === lane.id)) {
       const preceding = next.lanes[i - 1];

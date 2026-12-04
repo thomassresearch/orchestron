@@ -40,7 +40,8 @@ import { NoteTimingControl, noteTimingCopy, timingDescription } from "./sequence
 import { normalizeTimingOffset } from "../lib/sequencer";
 import { ArpeggiatorEditor } from "./sequencer/ArpeggiatorEditor";
 import { MidiChannelSelector } from "./sequencer/MidiChannelSelector";
-import { noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
+import { arpeggiatorCopy } from "./sequencer/arpeggiatorCopy";
+import { arpTarget, noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { useAppStore } from "../store/useAppStore";
 import { useSongPlaybackState } from "../hooks/useSongPlaybackState";
 import { pianoRollFollowingTheories } from "../lib/pianoRollFollowing";
@@ -1106,7 +1107,7 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
           actions={<button
             type="button"
             onClick={() => { onPanelCollapsedChange("arpeggiators", false); onAddArpeggiator(); }}
-            disabled={sequencer.arpeggiators.length >= 8}
+            disabled={instrumentsRunning || sequencer.arpeggiators.length >= 8}
             className="rounded-md border border-accent/60 bg-accent/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-accent transition hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {ui.addArpeggiator}
@@ -1356,6 +1357,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
 
 function RackBody({ context, showProject, selectable = false }: { context: ReturnType<typeof useSequencerPageContext>; showProject: boolean; selectable?: boolean }) {
   const sampleUploads = useAppStore(state => state.sampleUploads);
+  const arps = useAppStore(state => state.sequencer.arpeggiators);
   const {
     rackInstrumentRows,
     onInstrumentReorder,
@@ -1475,15 +1477,13 @@ function RackBody({ context, showProject, selectable = false }: { context: Retur
           ) : (
             <label className="flex flex-col gap-1">
               <span className="text-[10px] uppercase tracking-[0.16em] text-slate-400">{ui.channel}</span>
-              <input
-                type="number"
-                min={1}
-                max={16}
-                value={binding.midiChannel}
-                onChange={(event) => onInstrumentChannelChange(binding.id, Number(event.target.value))}
-                disabled={instrumentsRunning}
-                className={rackAssignmentNumberInputClass}
-              />
+              <select value={binding.midiChannel} onChange={event => onInstrumentChannelChange(binding.id, Number(event.target.value))}
+                disabled={instrumentsRunning} className={rackAssignmentNumberInputClass}>
+                {MIDI_CHANNELS.map(ch => <option key={ch} value={ch}
+                  disabled={arps.some(a => a.inputChannel === ch) || instrumentBindings.some(b => b.id !== binding.id && b.midiChannel === ch)}>
+                  {midiChannelOptionLabel(ch, instrumentBindings, patches, arps)}
+                </option>)}
+              </select>
             </label>
           )}
           <button
@@ -1791,14 +1791,13 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                 onSpeed={(n, d) => onSequencerTrackBeatRateChange(track.id, n, d)}>
                 {!instrumentId && <label className="flex flex-col gap-1">
                   <span className="text-xs text-slate-400">{ui.midiChannel}</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={16}
-                    value={track.midiChannel}
-                    onChange={(event) => onSequencerTrackChannelChange(track.id, Number(event.target.value))}
-                    className={`${controlFieldClass} w-24`}
-                  />
+                  <select value={track.midiChannel} disabled={instrumentsRunning}
+                    onChange={event => onSequencerTrackChannelChange(track.id, Number(event.target.value))}
+                    className={`${controlFieldClass} max-w-52`}>
+                    {MIDI_CHANNELS.map(ch => <option key={ch} value={ch}>
+                      {midiChannelOptionLabel(ch, context.instrumentBindings, context.patches, authored.arpeggiators)}
+                    </option>)}
+                  </select>
                 </label>}
                 <label className="flex min-w-0 w-36 max-w-full flex-col gap-1">
                   <span className="text-xs text-slate-400">{ui.scale}</span>
@@ -3219,7 +3218,12 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
         const effectiveModeLabel = followsMixedMode ? ui.mixed : modeLabels[effectiveMode];
         const keyboardHighlightTheories =
           followSummary?.highlightTheories ?? [{ scaleRoot: roll.scaleRoot, mode: roll.mode }];
-        const destination = `${laneMidiLabel(roll)} · ${context.instrumentName(roll)}`;
+        const destination = midiChannelOptionLabel(roll.midiChannel, instrumentBindings, patches, sequencer.arpeggiators);
+        const arp = sequencer.arpeggiators.find(a => a.inputChannel === roll.midiChannel);
+        const target = arp && arpTarget(sequencer.clipArrangement?.lanes.find(l => l.id === arp.id), arp, instrumentBindings);
+        const route = arp ? destination + " → " + (target
+          ? midiChannelOptionLabel(target.midiChannel, instrumentBindings, patches)
+          : arpeggiatorCopy(context.guiLanguage).missing) : destination;
         const name = renderDeviceName("pianoRolls", roll, ui.pianoRollWithIndex(rollIndex + 1));
         return (
           <article key={roll.id} data-live-keyboard={compact ? roll.id : undefined} className="rounded-xl border border-slate-700 bg-slate-900/65 p-2.5">
@@ -3227,7 +3231,7 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
               {compact && sequencer.pianoRolls.length > 1 && <label className="ws-keyboard-picker">{ui.pianoRolls} <select value={roll.id} onChange={e => setKeyboardId(e.target.value)}>{sequencer.pianoRolls.map(item => <option key={item.id} value={item.id}>{laneMidiLabel(item)} · {item.name}</option>)}</select></label>}
               <div className="ws-keyboard-identity">
                 {name}
-                <label className="ws-channel-trigger ws-keyboard-destination" title={destination}>
+                <label className="ws-channel-trigger ws-keyboard-destination" title={route}>
                   <span aria-hidden="true">{destination}</span>
                   <span aria-hidden="true">▾</span>
                   <select aria-label={`${ui.midiChannel} · ${roll.name}`} value={roll.midiChannel}

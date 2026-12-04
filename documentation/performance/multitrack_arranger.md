@@ -6,7 +6,11 @@ Open **Perform → Arrange**. The multitrack arranger brings melodic, Score, dru
 
 **New** creates an empty arrangement and one piano keyboard. Choose **+ Add track** below the last lane. The new track has a first clip and pattern, and its channel dropdown has keyboard focus. Choose a channel to use the instruments already on it, or **Add Instrument…** to find a playable sound by category or search. Choosing a sound adds it to the rack and assigns the track to its channel. Double-click the clip when you are ready to edit. Double-click empty track space to add another clip. Use a clip’s **+** to add a new pattern or reuse existing content.
 
-The instrument header shows its name and MIDI channel once for all its lanes. Stop the engine and choose a free channel from **CH01 ▾** to move the instrument and all its notes and automation together. Occupied channels show their instrument name, for example **CH01 · Studio Piano**. Free channels show just the number, for example **CH05**. Hover over a truncated name to read it in full. The header stays in view as you scroll across the song. An unassigned channel shows **No rack instrument**. Controller lanes list their target channels, with **CH01–16** for all channels. An arpeggiator shows its input and output in order, for example **CH03 → CH07**.
+The instrument header shows its name and MIDI channel once for all its lanes. Stop the engine and choose a free channel from **CH01 ▾** to move the instrument and all its notes and automation together. Occupied channels show their instrument name, for example **CH01 · Studio Piano**. Free channels show just the number, for example **CH05**. Hover over a truncated name to read it in full. The header stays in view as you scroll across the song. An unassigned channel shows **No rack instrument**. Controller lanes list their target channels, with **CH01–16** for all channels.
+
+Each [arpeggiator](arpeggiators.md) has separate **IN** and **OUT** menus. Use **Add chord lane** to create a Melodic or Score part beneath it. To move an existing part, select its destination in the lane, for example **CH05 · ARP · Arpeggiator 1**.
+
+![ARP input, target instrument and associated chord lanes](../../screenshots/arranger-arp-routing.png)
 
 ![Track channel dropdowns, named patterns and the Add track control below the lanes](../../screenshots/arranger-track-channels.png)
 

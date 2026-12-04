@@ -22,18 +22,25 @@ export type Definition = PatternDefinition | ContainerDefinition;
 export type Clip = { id: string; name: string; nameIsExplicit?: true; outlineColor?: string; placementCount?: number; windowGroupId?: string; continuityId?: string; start: number; length: number; offset: number; mode: "once" | "loop"; children: ContentItem[]; repeatIndexBase?: number; transposePlacements?: { path: string[]; plan: OffsetPlan; loopPlan?: OffsetPlan }[] };
 export type ClipLane = {
   instrumentId?: string;
+  arpeggiatorId?: string;
+  targetInstrumentId?: string | null;
   id: string; source: SourceKind; transposeProfiles?: TransposeProfile[]; definitions: Definition[]; clips: Clip[];
   /** Legacy repeating lanes repeat their authored cycle, independently of song looping. */
   cycleTicks: number | null;
 };
 export type ClipGroup = { id: string; label: string; memberIds: string[] };
-export type ClipArrangement = { clipGroups?: ClipGroup[]; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10; revision: number; end: number; lanes: ClipLane[] };
+export type ClipArrangement = { clipGroups?: ClipGroup[]; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; revision: number; end: number; lanes: ClipLane[] };
 export type OccurrenceTarget = { laneId: string; clipId: string; path: string[]; pass: number; loopIteration?: number };
 export type DefinitionDraft = { provisionalDuplicate?: boolean; editIntent?: EditIntent; target: OccurrenceTarget; baseRevision: number; baseFingerprint?: string; definition: Definition; additions?: Definition[]; transposeEdits?: import("./transposeEdits").TransposeEdit[]; auditionContext?: { lane: ClipLane; patterns: Record<string, PatternDefinition> } };
 export type ClipHistoryChange =
   | { kind: "replace"; path: (string | number)[]; before?: unknown; after?: unknown }
   | { kind: "splice"; path: (string | number)[]; index: number; before: unknown[]; after: unknown[] };
-export type ClipHistoryEntry = { deviceChange?: import("./instrumentLanes").LaneDeviceChange; label: string; changes: ClipHistoryChange[] };
+export type ClipHistoryEntry = {
+  deviceChange?: import("./instrumentLanes").LaneDeviceChange;
+  previousChannel?: { laneId: string; channel: number };
+  label: string;
+  changes: ClipHistoryChange[];
+};
 /** One current-state basis detects external edits; entries contain only reversible changes. */
 export type ClipHistory = { version: 2; cursor: number; basis: ClipArrangement | null; entries: ClipHistoryEntry[] };
 export type PatternTiming = SequencerTimingConfig & { controllerMode?: "curve" | "step"; automation?: boolean };
@@ -140,7 +147,7 @@ export function resolveClip(lane: ClipLane, clip: Clip, from: number, to: number
 
 /** No JSON normalization here: malformed authored content must not be silently discarded. */
 export function validateArrangement(arrangement: ClipArrangement, timings: LaneTiming = {}, auditionLaneId?: string): void {
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
   exactTick(arrangement.end, true);
   if (arrangement.lanes.length > CLIP_LIMITS.lanes) throw new ClipError("limit", "Too many lanes.");
   const identities = new Set<string>();
@@ -163,6 +170,13 @@ export function validateArrangement(arrangement: ClipArrangement, timings: LaneT
   validateTranspositions(arrangement, identity);
   for (const lane of arrangement.lanes) {
     identity(lane.id);
+    if (lane.arpeggiatorId !== undefined && (arrangement.version < 11 || lane.instrumentId !== undefined ||
+      !["sequencer", "score"].includes(lane.source) || typeof lane.arpeggiatorId !== "string" || !lane.arpeggiatorId.length ||
+      lane.arpeggiatorId.length > 128 || !arrangement.lanes.some(a => a.source === "arpeggiator" && a.id === lane.arpeggiatorId)))
+      throw new ClipError("invalid", "Invalid chord lane binding.");
+    if (lane.targetInstrumentId !== undefined && (arrangement.version < 11 || lane.source !== "arpeggiator" ||
+      lane.targetInstrumentId !== null && (typeof lane.targetInstrumentId !== "string" || !lane.targetInstrumentId.length || lane.targetInstrumentId.length > 128)))
+      throw new ClipError("invalid", "Invalid arpeggiator destination.");
     if (lane.instrumentId !== undefined && (arrangement.version < 7 || !["sequencer", "score", "drummer"].includes(lane.source) ||
       typeof lane.instrumentId !== "string" || !lane.instrumentId.length || lane.instrumentId.length > 128)) throw new ClipError("invalid", "Invalid instrument lane binding.");
     if (!["sequencer", "score", "drummer", "controller", "arpeggiator"].includes(lane.source)) throw new ClipError("invalid", "Unknown source type.");

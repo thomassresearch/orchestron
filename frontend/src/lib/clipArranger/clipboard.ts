@@ -231,7 +231,7 @@ export function prepareClipTransfer(model: ClipArrangement, state: SequencerStat
       return lane;
     });
     const next = { ...model, revision: model.revision + 1, end: Math.max(model.end, start + delta + section.length), lanes };
-    if (parts.some(part => part.placementCount !== undefined)) next.version = 10;
+    if (next.version < 10 && parts.some(part => part.placementCount !== undefined)) next.version = 10;
     validateArrangement(next, timings);
     return { model: next, selected };
   }

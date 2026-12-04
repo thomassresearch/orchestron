@@ -12562,3 +12562,36 @@ def test_counted_clip_round_trip_and_atomic_validation(tmp_path):
             bad["sequencer"]["clipArrangement"]["lanes"][0]["clips"][0].update(patch)
             assert client.put(endpoint, json={"config": bad}).status_code == 422
         assert client.get(endpoint).json()["config"] == config
+
+
+def test_arp_chord_bindings_require_v11_and_round_trip(tmp_path):
+    from copy import deepcopy
+    from backend.app.services.arpeggiator_migration import migrate_arpeggiators
+
+    config = _clip_score_config()
+    config["version"] = 35
+    seq = config["sequencer"]
+    seq["arpeggiators"] = [{"id": "arp", "inputChannel": 5, "targetChannel": 6}]
+    model = seq["clipArrangement"]
+    model["version"] = 11
+    model["lanes"][0]["arpeggiatorId"] = "arp"
+    model["lanes"].append({"source": "arpeggiator", "id": "arp", "targetInstrumentId": "synth",
+                           "cycleTicks": None, "definitions": [], "clips": []})
+    with _client(tmp_path) as client:
+        config = migrate_arpeggiators(config)
+        saved = client.post("/api/performances", json={"name": "ARP", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        for version, expected in ((16, 422), (17, 200)):
+            assert client.put("/api/app-state", json={"state": {"version": version, "sequencer": seq}}).status_code == expected
+        for patch in ({"instrumentId": "synth"}, {"arpeggiatorId": "unknown"}, {"targetInstrumentId": "synth"}):
+            bad = deepcopy(config)
+            bad["sequencer"]["clipArrangement"]["lanes"][0].update(patch)
+            assert client.put(endpoint, json={"config": bad}).status_code == 422
+        assert client.get(endpoint).json()["config"] == config
+        bundle = client.post("/api/bundles/export/performance", json={"format": "orchestron.performance", "version": 1,
+                             "patch_definitions": [], "performance": {"name": "ARP", "config": config}})
+        assert bundle.status_code == 200, bundle.text
+        imported = client.post("/api/bundles/import/expand", content=bundle.content, headers={
+            "X-File-Name": "arp.orch.json", "Content-Type": "application/json"})
+        assert imported.json()["performance"]["config"] == config

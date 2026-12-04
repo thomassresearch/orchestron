@@ -2,7 +2,24 @@
 
 **Navigation:** [Up](performance.md) | [Previous](score_sequencers.md) | [Next](controller_sequencers.md)
 
-An arpeggiator processes MIDI notes and drives an existing rack instrument. Send chords from a melodic sequencer, an on-screen keyboard, or external MIDI to its **Input Channel**. Choose the named instrument in **Target Channel**. Both controls are always visible in the top row, with **Input Channel → Target Channel** showing the MIDI direction. Inputs must be unique; an arpeggiator cannot target another arpeggiator input.
+An arpeggiator turns a chord into a pattern of notes. In **Perform → Arrange**, choose **Add track → Arpeggiator**. The new track contains an ARP pattern. You choose how to supply its notes.
+
+## Route a chord to an instrument
+
+1. Stop the engine. Set **IN** to a free channel, for example **CH05**. Each ARP needs its own input.
+2. Under **OUT**, select a playable rack instrument, for example **CH06 · Ambient Rounded Sub**. Use **Add Instrument** if needed.
+3. Choose **Add chord lane → Melodic** to program chord steps or **Score** to draw overlapping notes. Double-click the new clip and enter a chord. You can add more than one lane.
+4. Place the chord and ARP clips at the same song position. Start playback. The dots beside **IN** and **OUT** show held input and sounding output notes.
+
+![An arpeggiator with separate input and output selectors and two chord lanes](../../screenshots/arranger-arp-routing.png)
+
+To reuse a Melodic or Score lane, choose **CH05 · ARP · Arpeggiator 1** in its destination menu. It moves under the ARP with its clips intact. Selecting **CH06 · Ambient Rounded Sub** plays the instrument directly. You can also play the ARP from the keyboard or external MIDI on CH05.
+
+Every pattern shares the header’s routing. Use **Routing** in the pattern settings to return to the header. Changing **IN** moves the associated chord lanes with it. Set your external keyboard to the new channel yourself. If the instrument moves to another channel, **OUT** follows it. An ARP cannot feed another ARP.
+
+**Waiting for notes** means the ARP needs a chord. **No active pattern** means the playhead is in a rest. For **Target unavailable**, select a new instrument under **OUT**. For **Channel conflict**, choose a free **IN**. Click the arrow beside the ARP name to hide or show its lanes without changing playback.
+
+Removing an ARP preserves its chord clips and sends them directly to its target instrument. If that instrument is missing, choose a new destination to hear the lanes again. **Undo** restores the ARP and its assignments.
 
 ## Start and Synchronize
 

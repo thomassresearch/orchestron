@@ -11,10 +11,11 @@ export function midiChannelOptionLabel(
   arpeggiators: readonly ArpeggiatorState[] = []
 ) {
   const arp = arpeggiators.find(arp => arp.inputChannel === channel);
-  const target = arp?.targetChannel ?? channel;
+  if (arp) return [channelLabel(channel), "ARP", arp.name].join(" · ");
+  const target = channel;
   const names = bindings.filter(binding => binding.midiChannel === target)
     .map(binding => patches.find(patch => patch.id === binding.patchId)?.name ?? binding.patchId);
-  return [channelLabel(channel), ...(arp ? [arp.name] : []), ...names].join(" · ");
+  return [channelLabel(channel), ...names].join(" · ");
 }
 
 /** Missing or unusable legacy selections retain OMNI behavior. */
@@ -48,7 +49,7 @@ export function deviceRackChannels(device: MidiDevice, arpOutputs: ReadonlyMap<n
 export function createMidiInstrumentLookup(
   bindings: readonly Pick<SequencerInstrumentBinding, "id" | "patchId" | "midiChannel">[],
   patches: ReadonlyMap<string, Pick<PatchListItem, "always_on" | "name">>,
-  arps: readonly Pick<ArpeggiatorState, "inputChannel" | "targetChannel">[]
+  arps: readonly (Pick<ArpeggiatorState, "inputChannel" | "targetChannel"> & { name?: string })[]
 ) {
   const namesByChannel = new Map<number, string[]>();
   const namesByInstance = new Map<string, string>();
@@ -64,6 +65,10 @@ export function createMidiInstrumentLookup(
   const arpOutputs = new Map(arps.map(arp => [arp.inputChannel, arp.targetChannel]));
   return (device: MidiDevice) => {
     if ("automationTarget" in device && device.automationTarget) return namesByInstance.get(device.automationTarget.instrumentId) ?? "";
+    if ("midiChannel" in device) {
+      const arp = arps.find(a => a.inputChannel === device.midiChannel);
+      if (arp) return ["ARP", arp.name].filter(Boolean).join(" · ");
+    }
     const names = deviceRackChannels(device, arpOutputs).flatMap(channel => namesByChannel.get(channel) ?? []);
     return [...new Set(names)].join(", ");
   };

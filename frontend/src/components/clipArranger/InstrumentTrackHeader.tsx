@@ -27,6 +27,7 @@ interface Props {
 export function InstrumentTrackHeader({ ownerId, owner, name, language, hasAutomation, open, toggle, generate, add, error }: Props) {
   const shell = useContext(WorkspacePanels);
   const bindings = useAppStore(s => s.sequencerInstruments), patches = useAppStore(s => s.patches);
+  const arps = useAppStore(s => s.sequencer.arpeggiators);
   const running = useAppStore(s => s.activeSessionState === "running");
   const [addingInstrument, setAddingInstrument] = useState(false);
   const assign = (id: string) => void assignInstrumentGroup(ownerId, id).catch(e => error(String(e)));
@@ -39,8 +40,8 @@ export function InstrumentTrackHeader({ ownerId, owner, name, language, hasAutom
         <select data-instrument-channel={owner.id} aria-label={ui.midiChannel + " · " + name} disabled={running}
           value={owner.midiChannel} onChange={e => useAppStore.getState().updateSequencerInstrumentChannel(owner.id, Number(e.target.value))}>
           {MIDI_CHANNELS.map(ch => (
-            <option key={ch} value={ch} disabled={bindings.some(b => b.id !== owner.id && b.midiChannel === ch)}>
-              {midiChannelOptionLabel(ch, bindings, patches)}
+            <option key={ch} value={ch} disabled={arps.some(a => a.inputChannel === ch) || bindings.some(b => b.id !== owner.id && b.midiChannel === ch)}>
+              {midiChannelOptionLabel(ch, bindings, patches, arps)}
             </option>
           ))}
         </select>
@@ -70,7 +71,7 @@ export function InstrumentTrackHeader({ ownerId, owner, name, language, hasAutom
       {hasAutomation && open && generate && <button className={clipButtonClass("add")} onClick={generate}>{c.generate}</button>}
     </div>
     {addingInstrument && <RackAddDialog language={language} playableOnly onClose={() => setAddingInstrument(false)} onAdd={patchId => {
-      const binding = addArrangeInstrument(patchId, language);
+      const binding = addArrangeInstrument(patchId);
       if (binding) assign(binding.id);
     }} />}
   </div>;

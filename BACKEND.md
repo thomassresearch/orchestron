@@ -1182,6 +1182,10 @@ Clip model v8 adds optional `clipGroups` records with a stable `id`, editable `l
 
 Clip model v10 supports a positive `placementCount` including the first pass. Runtime schedule v4 sends `placement_count`. A phrase ends at its source duration times the count. A repeating tail ends at the first source duration plus the tail duration times the number of subsequent passes. Crops and offsets apply to this finite source. The scheduler seeks arithmetically and returns silence through the end of an extended window.
 
+Clip model v11 (performance v35, recovery v17) adds mutually exclusive `arpeggiatorId` and `instrumentId` ownership for Melodic and Score lanes. An ARP lane retains `targetInstrumentId` (null for an unassigned output). Resolve the chord source against the ARP device input and the ARP output against its rack instance for playback and both offline modes. Missing targets consume notes silently. Removing the ARP transfers its chord lanes to its target in the same reversible device edit. The native envelope and runtime schedule formats are unchanged.
+
+When a destination edit starts on an unassigned MIDI channel, the history entry retains `previousChannel` with the lane ID (`laneId`) and `channel` (1–16). Undo restores that channel only if the restored lane has no owner.
+
 See the [frontend serializer and readers](frontend/src/store/appStoreModel.ts)
 and [Performance Creator normalization](integrations/skills/orchestron-performance-creator/src/orchestron/cli/orchestron_cli.py).
 The native performance bundle has its own v1 envelope.

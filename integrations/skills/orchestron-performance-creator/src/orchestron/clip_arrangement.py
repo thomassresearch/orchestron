@@ -11,7 +11,7 @@ from .clip_transposition import occurrence_loop_path
 KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 
 
-PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34}
+PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34, 11: 35}
 
 
 def _continuous_source(left, right, duration):
@@ -46,7 +46,7 @@ def clip_group_history_version(document):
             continue
         if history.get("version") == 1:
             for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10):
+                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11):
                     version = max(version, snapshot["version"])
         if not isinstance(entry.get("changes"), list):
             continue
@@ -56,7 +56,7 @@ def clip_group_history_version(document):
             path = change.get("path")
             if path == ["version"]:
                 for value in (change.get("before"), change.get("after")):
-                    if value in (9, 10):
+                    if value in (9, 10, 11):
                         version = max(version, value)
             if isinstance(path, list) and path[:1] == ["clipGroups"]:
                 version = max(version, 8)
@@ -103,6 +103,10 @@ def _version_without_groups(sequencer):
 
 def update_group_version(sequencer):
     model = sequencer["clipArrangement"]
+    if model["version"] >= 11:
+        if not model.get("clipGroups"):
+            model.pop("clipGroups", None)
+        return
     if any("placementCount" in c for lane in model["lanes"] for c in lane["clips"]):
         model["version"] = 10
         if not model.get("clipGroups"):
@@ -196,7 +200,7 @@ def project_clips(config):
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
     version = model.get("version")
-    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 35):
+    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 36):
         raise ValueError("Unsupported clip arrangement version.")
     minimum = PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]
     if config["version"] < minimum:
@@ -236,6 +240,18 @@ def project_clips(config):
         tracks = sequencer[KEYS[lane["source"]]]
         track = next(t for t in tracks if t["id"] == lane["id"])
         channel = instrument_lane_channel(lane, model["version"], result.get("instruments", []))
+        if "arpeggiatorId" in lane:
+            if model["version"] < 11 or lane["source"] not in ("sequencer", "score") or channel is not None:
+                raise ValueError("Invalid chord lane binding.")
+            channel = next((a["inputChannel"] for a in sequencer["arpeggiators"] if a["id"] == lane["arpeggiatorId"]), 0)
+        if "targetInstrumentId" in lane:
+            if model["version"] < 11 or lane["source"] != "arpeggiator":
+                raise ValueError("Invalid arpeggiator target.")
+            target = next((b["midiChannel"] for b in result.get("instruments", []) if b["id"] == lane["targetInstrumentId"]), 0)
+            if target:
+                track["targetChannel"] = target
+            else:
+                track["processingMode"] = "mute"
         if channel == 0:
             silent.add(track["id"])
         elif channel is not None:

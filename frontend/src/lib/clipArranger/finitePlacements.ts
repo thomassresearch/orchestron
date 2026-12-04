@@ -137,16 +137,16 @@ export function placementView(model: ClipArrangement, timings: LaneTiming): Clip
   });
   let view: ClipArrangement = model;
   if (changed) {
-    view = { ...model, lanes, version: compact ? 10 : Math.max(model.version, 4) as ClipArrangement['version'] };
+    view = { ...model, lanes, version: compact && model.version < 10 ? 10 : Math.max(model.version, 4) as ClipArrangement['version'] };
     try { validateArrangement(view, timings); }
     catch {
       validateArrangement(model, timings);
       // Duplicating sparse pitch plans across many small clips may exceed the global budget.
       // The counted representation retains those plans exactly once.
-      view = { ...model, version: 10, lanes: model.lanes.map(lane => ({...lane, clips: lane.clips.map(c =>
+      view = { ...model, version: model.version > 10 ? model.version : 10, lanes: model.lanes.map(lane => ({...lane, clips: lane.clips.map(c =>
         needsView(lane,c) ? {...c,placementCount:retainedPlacementCount(lane,c,timings[lane.id])} : c)})) };
     }
-    if (view.version === 10) validateArrangement(view, timings);
+    if (view.version >= 10) validateArrangement(view, timings);
     originals.set(view, model);
   }
   if (view !== model) views.set(model, {timing: timingKey, view});

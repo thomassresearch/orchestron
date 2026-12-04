@@ -55,7 +55,7 @@ function keepPlacementCount(model: ClipArrangement, lane: ClipLane, clip: Clip, 
     const peers = placementPeers(lane, clip);
     const count = Math.max(...peers.map(c => placementCount(lane,c,timing)));
     for (const peer of peers) peer.placementCount ??= count;
-    model.version = 10;
+    if (model.version < 10) model.version = 10;
   }
 }
 export function updateClip(model: ClipArrangement, laneId: string, clipId: string, patch: Partial<Omit<Clip, "id" | "children">>, timings: LaneTiming = {}): ClipArrangement {
@@ -260,7 +260,7 @@ export function splitPlacementRange(model: ClipArrangement, lane: ClipLane, orig
   if (end < original.length) parts.push(part(end, original.length - end, false));
 
   const clips = lane.clips.flatMap(c => c === original ? parts : [c]);
-  const next: ClipArrangement = {...model, version: 10, lanes: model.lanes.map(l => l === lane ? {...lane, clips} : l)};
+  const next: ClipArrangement = {...model, version: model.version >= 10 ? model.version : 10, lanes: model.lanes.map(l => l === lane ? {...lane, clips} : l)};
   reconcileClipGroups(model, next, new Map(parts.map(c => [c.id, original.id])), timings);
   return {next, selected};
 }
@@ -303,7 +303,7 @@ export function duplicateClip(model: ClipArrangement, laneId: string, clipId: st
   }
   const copies = copyClipWindows(source.parts, id);
   freezeCopiedPlacements(lane,copies,timings[laneId]);
-  if (copies.some(c => c.placementCount !== undefined)) next.version = 10;
+  if (next.version < 10 && copies.some(c => c.placementCount !== undefined)) next.version = 10;
   for (const part of copies) part.start += start - source.clip.start;
   lane.clips.push(...copies);
   next.end = Math.max(next.end, start + length);
@@ -509,7 +509,7 @@ export function pasteClipRange(model: ClipArrangement, section: ClipSection, at:
     });
     const pasted = copyClipWindows(copied.clips, id);
     freezeCopiedPlacements(lane,pasted,timings[lane.id]);
-    if (pasted.some(c => c.placementCount !== undefined)) next.version = 10;
+    if (next.version < 10 && pasted.some(c => c.placementCount !== undefined)) next.version = 10;
     pasted.forEach((part, index) => copies.set(copied.clips[index].id, part.id));
     if (next.version < 6 && pasted.some(clip => clip.children.some(item => "mode" in item))) next.version = 6;
     if (next.version < 5 && pasted.some(clip => clip.windowGroupId || clip.continuityId)) next.version = 5;

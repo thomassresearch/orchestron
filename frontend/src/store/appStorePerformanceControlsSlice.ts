@@ -1,3 +1,8 @@
+import { sampleCopy } from "../lib/sampleCopy";
+import { bindArpRoutes } from "../lib/clipArranger/rackLaneRouting";
+import { alignInstrumentLaneChannels } from "../lib/clipArranger/instrumentLanes";
+import { emptyClipHistory, recordClipEdit } from "../lib/clipArranger/history";
+import { arrangementTimings } from "../lib/clipArranger/migration";
 import { normalizePianoRollChordSize } from "../lib/pianoRollChord";
 import { validateArrangementEdit } from "../lib/arrangementEditing";
 import { normalizeControllerTargetChannels } from "../lib/midiControllerChannels";
@@ -1070,6 +1075,7 @@ export function createPerformanceControlStoreActions(
     },
 
     addArpeggiator: () => {
+      if (get().activeSessionState === "running") return;
       const sequencer = get().sequencer;
       const instruments = get().sequencerInstruments;
       if (sequencer.arpeggiators.length >= MAX_ARPEGGIATORS) {
@@ -1079,6 +1085,7 @@ export function createPerformanceControlStoreActions(
 
       const nextIndex = sequencer.arpeggiators.length + 1;
       const inputChannel = nextAvailableArpeggiatorInputChannel(sequencer, instruments);
+      if (!inputChannel) { set({ error: sampleCopy(get().guiLanguage).noChannel }); return; }
       const targetChannel = arpeggiatorTargetChannelAvoidingInputs(
         defaultArpeggiatorTargetChannel(instruments),
         new Set([...sequencer.arpeggiators.map((arpeggiator) => clampInt(arpeggiator.inputChannel, 1, 16)), inputChannel]),
@@ -1101,6 +1108,7 @@ export function createPerformanceControlStoreActions(
     },
 
     removeArpeggiator: (arpeggiatorId) => {
+      if (get().activeSessionState === "running" || get().sequencer.clipArrangement?.lanes.some(l => l.id === arpeggiatorId)) return;
       const sequencer = get().sequencer;
       if (!sequencer.arpeggiators.some((arpeggiator) => arpeggiator.id === arpeggiatorId)) {
         return;
@@ -1139,7 +1147,9 @@ export function createPerformanceControlStoreActions(
     },
 
     updateArpeggiator: (arpeggiatorId, update) => {
-      const sequencer = get().sequencer;
+      const routing = update.inputChannel !== undefined || update.targetChannel !== undefined;
+      if (routing && get().activeSessionState === "running") return;
+      const sequencer = routing ? bindArpRoutes(get().sequencer, get().sequencerInstruments) : get().sequencer;
       const instruments = get().sequencerInstruments;
       const existing = sequencer.arpeggiators.find((arpeggiator) => arpeggiator.id === arpeggiatorId);
       if (!existing) {
@@ -1164,23 +1174,31 @@ export function createPerformanceControlStoreActions(
       const requestedInput =
         typeof update.inputChannel === "number" ? clampInt(update.inputChannel, 1, 16) : existing.inputChannel;
       if (update.padLoopPattern) validateArrangementEdit(existing.padLoopPattern, update.padLoopPattern);
-      const nextInputChannel = unavailableInputChannels.has(requestedInput) ? existing.inputChannel : requestedInput;
+      if (routing && requestedInput !== existing.inputChannel && unavailableInputChannels.has(requestedInput)) return;
+      const nextInputChannel = requestedInput;
       const arpeggiatorInputChannels = new Set([...otherArpeggiatorInputChannels, nextInputChannel]);
       const requestedTarget =
         typeof update.targetChannel === "number" ? clampInt(update.targetChannel, 1, 16) : existing.targetChannel;
-      const nextTargetChannel = arpeggiatorTargetChannelAvoidingInputs(
-        requestedTarget,
-        arpeggiatorInputChannels,
-        instruments,
-        existing.targetChannel
-      );
+      if (routing && (arpeggiatorInputChannels.has(requestedTarget) && update.targetChannel !== undefined ||
+          update.targetChannel !== undefined && !instruments.some(b => b.midiChannel === requestedTarget))) return;
+      const nextTargetChannel = requestedTarget;
+      const model = sequencer.clipArrangement;
+      const lane = model?.lanes.find(l => l.id === arpeggiatorId);
+      const target = instruments.find(b => b.midiChannel === requestedTarget);
+      const nextModel = model && lane && update.targetChannel !== undefined && target && lane.targetInstrumentId !== target.id
+        ? { ...model, version: 11 as const, revision: model.revision + 1,
+          lanes: model.lanes.map(l => l === lane ? { ...l, targetInstrumentId: target.id } : l) } : undefined;
 
       const nextSequencer = {
         ...sequencer,
+        ...(model && nextModel && { clipArrangement: nextModel, clipHistory: recordClipEdit(sequencer.clipHistory ?? emptyClipHistory(),
+          model, nextModel, "Change ARP target", arrangementTimings(sequencer)) }),
         arpeggiators: sequencer.arpeggiators.map((arpeggiator, index) => {
           if (arpeggiator.id !== arpeggiatorId) {
             return arpeggiator;
           }
+          if (routing && Object.keys(update).every(key => key === "inputChannel" || key === "targetChannel"))
+            return { ...arpeggiator, inputChannel: nextInputChannel, targetChannel: nextTargetChannel };
           return {
             ...normalizeArpeggiatorState(
               {
@@ -1204,7 +1222,7 @@ export function createPerformanceControlStoreActions(
       };
 
       set({
-        sequencer: nextSequencer,
+        sequencer: routing ? alignInstrumentLaneChannels(nextSequencer, instruments) : nextSequencer,
         error: null
       });
     },

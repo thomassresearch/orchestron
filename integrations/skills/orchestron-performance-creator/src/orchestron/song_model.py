@@ -438,7 +438,7 @@ def validate(config):
     m = model(config)
     version = m.get("version")
     if (type(version) is not int or version not in PERFORMANCE_FORMATS
-            or config.get("version") not in range(23, 35)
+            or config.get("version") not in range(23, 36)
             or config["version"] < PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]):
         fail("Unsupported or incompatible performance/clip version.", "version")
     if config["version"] < 31 and has_lane_history(config):
@@ -461,6 +461,15 @@ def validate(config):
             fail("Unknown source kind.", lane["id"])
         track = source_for(config, lane)
         instrument_lane_channel(lane, m["version"], config.get("instruments", []))
+        if "arpeggiatorId" in lane and (version < 11 or lane["source"] not in ("sequencer", "score")
+                or "instrumentId" in lane or not any(a.get("source") == "arpeggiator" and a.get("id") == lane["arpeggiatorId"]
+                                                     for a in m["lanes"])):
+            fail("Invalid chord lane binding.", lane["id"])
+        if "targetInstrumentId" in lane:
+            if version < 11 or lane["source"] != "arpeggiator":
+                fail("Invalid arpeggiator target.", lane["id"])
+            if lane["targetInstrumentId"] is not None:
+                identity(lane["targetInstrumentId"])
         validate_source(track, lane["source"])
         beat_ticks(config, lane)
         if lane.get("cycleTicks") is not None:

@@ -97,7 +97,7 @@ class ExportPerformanceConfig(BaseModel):
     sample_assets: SampleAssets = Field(default_factory=dict, alias="sampleAssets", exclude_if=lambda value: not value)
     audio_graph: AudioGraph | None = Field(default=None, alias="audioGraph")
     mixer: MixerState = Field(default_factory=MixerState)
-    version: int = Field(default=1, ge=1, le=34)
+    version: int = Field(default=1, ge=1, le=35)
     instruments: list[ExportPerformanceInstrumentAssignment] = Field(default_factory=list, max_length=64)
 
     @model_validator(mode="after")
@@ -216,7 +216,9 @@ class PerformanceCsdExportRequest(BaseModel):
                             f"{OFFLINE_CSD_EXPORT_MAX_STEP_NOTES} notes."
                         )
 
-        estimated_events = self._estimate_offline_midi_event_count(playback_steps)
+        # Count the actual routed notes, including stale channels supplied by older clients.
+        from backend.app.services.performance_export_selection import resolve_export_lane_channels
+        estimated_events = resolve_export_lane_channels(self)._estimate_offline_midi_event_count(playback_steps)
         if estimated_events > OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS:
             raise ValueError(
                 "Offline performance CSD export would generate too many MIDI events "

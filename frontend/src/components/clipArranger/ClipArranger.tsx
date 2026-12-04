@@ -1,7 +1,9 @@
 import { placementCopy } from './placementCopy';
 import { ClipGroupFrames, groupText, layoutGroupFrames } from "./ClipGroupFrames";
 import { clipMemberships, createClipGroup, editClipGroup, sameMembership } from "../../lib/clipArranger/clipGroups";
-import { instrumentRows } from "../../lib/clipArranger/instrumentLanes";
+import { ArpTrackHeader, NoteDestination } from "./ArpTrackHeader";
+import { arpeggiatorCopy } from "../sequencer/arpeggiatorCopy";
+import { arpTarget, instrumentRows } from "../../lib/clipArranger/instrumentLanes";
 import { addInstrumentLane } from "../../store/clipActions";
 import { InstrumentTrackHeader, instrumentLaneCopy } from "./InstrumentTrackHeader";
 import { mappedControlGroups } from "../../lib/clipArranger/automation";
@@ -181,13 +183,21 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     return { ...row, patch, hasMappings: !!mapped?.size, placeholders };
   }), [displayModel.lanes, sequencer, bindings, patches]);
   const [automationOpen, setAutomationOpen] = usePerformanceEditorState<Record<string, boolean>>("arranger", "instrumentAutomationOpen", {});
+  const [collapsedArps, setCollapsedArps] = usePerformanceEditorState<Record<string, boolean>>("arranger", "collapsedArps", {});
   const automationVisible = (row: typeof rows[number]) => !!row.ownerId && (automationOpen[row.ownerId] ?? row.automation.length > 0);
-  const visibleRows = rows.reduce((count, row) => count + row.lanes.length + Number(!!row.ownerId)
+  const visibleRows = rows.reduce((count, row) => count + (row.arp && collapsedArps[row.arp.id] ? 0 : row.lanes.length) + Number(!!row.ownerId || !!row.arp)
     + (automationVisible(row) ? row.automation.length + row.placeholders.length : 0), 0);
   const frameRows = useMemo(() => {
     const order: string[] = [], forLane = new Map<string, string>();
     for (const row of rows) {
-      const header = "instrument:" + row.ownerId;
+      const header = row.arp ? "arp:" + row.arp.id : "instrument:" + row.ownerId;
+      if (row.arp) {
+        order.push(header);
+        if (collapsedArps[row.arp.id]) {
+          for (const lane of row.lanes) forLane.set(lane.id, header);
+          continue;
+        }
+      }
       if (row.ownerId) order.push(header);
       const open = row.ownerId && (automationOpen[row.ownerId] ?? row.automation.length > 0);
       for (const lane of [...row.lanes, ...(open ? row.automation : [])]) {
@@ -198,7 +208,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       if (!open && row.ownerId) for (const lane of row.automation) forLane.set(lane.id, header);
     }
     return { order, forLane };
-  }, [rows, automationOpen]);
+  }, [rows, automationOpen, collapsedArps]);
   const [hoveredGroup, hoverGroup] = useState<string | null>(null);
   const [focusedGroup, focusGroup] = useState<string | null>(null);
   const shell = useContext(WorkspacePanels);
@@ -922,7 +932,10 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   };
   const selectedRow = selectedLane && rows.find(row => [...row.lanes, ...row.automation].some(l => l.id === selectedLane.id));
   const selectedOwner = selectedRow?.instrument;
-  const selectedInstrument = selectedOwner ? patches.find(p => p.id === selectedOwner.patchId)?.name ?? selectedOwner.patchId
+  const selectedTarget = selectedLane?.source === "arpeggiator" && selectedRow?.arp
+    ? arpTarget(selectedLane, selectedRow.arp, bindings) : selectedOwner;
+  const selectedInstrument = selectedTarget ? patches.find(p => p.id === selectedTarget.patchId)?.name ?? selectedTarget.patchId
+    : selectedLane?.source === "arpeggiator" ? arpeggiatorCopy(language).missing
     : selectedLane?.instrumentId ? instrumentLaneCopy[language].unassigned : selectedTrack && instrumentName?.(selectedTrack);
   const laneActions = selectedLane && (
     <div className={shell ? "ws-lane-actions" : "flex w-full flex-col items-start gap-2"}>
@@ -934,7 +947,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const siblings = groups[group];
           const index = siblings.indexOf(selectedLane.id);
           const sameLevel = selectedRow?.automation.some(l => l.id === siblings[index + direction]) === selectedRow?.automation.some(l => l.id === selectedLane.id);
-          const within = sameLevel && index + direction >= 0 && index + direction < siblings.length;
+          const within = sameLevel && (!selectedRow?.arp || index > 0 && index + direction > 0) && index + direction >= 0 && index + direction < siblings.length;
           const adjacent = group + direction;
           return <button key={direction} className={clipButton} disabled={!within && (adjacent < 0 || adjacent >= groups.length)}
             onClick={() => {
@@ -956,8 +969,11 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   );
   const removeLaneAction = selectedLane && onRemoveLane && (
     <div className="arranger-remove-actions">
-      <button className={clipButtonClass("remove")} disabled={engineRunning && !!(selectedOwner || selectedLane.instrumentId)} onClick={() => {
-        confirmDelete(c.removeTrack, selectedTrack?.name, () => onRemoveLane(selectedLane.id), labels.confirmRemoveTrack(selectedTrack?.name ?? selectedLane.id));
+      <button className={clipButtonClass("remove")} disabled={engineRunning && !!(selectedOwner || selectedLane.instrumentId || selectedRow?.arp)} onClick={() => {
+        const copy = arpeggiatorCopy(language);
+        const warning = selectedRow?.arp && selectedLane.source === "arpeggiator" && selectedRow.lanes.length > 1
+          ? " " + (arpTarget(selectedLane, selectedRow.arp, bindings) ? copy.direct : copy.orphan) : "";
+        confirmDelete(c.removeTrack, selectedTrack?.name, () => onRemoveLane(selectedLane.id), labels.confirmRemoveTrack(selectedTrack?.name ?? selectedLane.id, !!(selectedRow?.arp || selectedOwner || selectedLane.instrumentId)) + warning);
       }}>{c.removeTrack}</button>
     </div>
   );
@@ -1039,7 +1055,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const owner = row.instrument;
           const ownerName = owner ? row.patch?.name ?? owner.patchId : instrumentLaneCopy[language].unassigned;
           const showAutomation = automationVisible(row);
-          const header = row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId} style={{ paddingTop: groupLabels.padding.get("instrument:" + row.ownerId) }}
+          const arp = row.arp;
+          const header = arp ? <div key={"arp:" + arp.id} data-arp-row={arp.id}
+            style={{ paddingTop: groupLabels.padding.get("arp:" + arp.id) }} className="bg-slate-900">
+            <ArpTrackHeader arp={arp} lane={row.lanes[0]} language={language} error={setError}
+              collapsed={!!collapsedArps[arp.id]} toggle={() => setCollapsedArps(prev => ({ ...prev, [arp.id]: !prev[arp.id] }))}
+              select={laneId => select({ laneId })} />
+          </div> : row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId} style={{ paddingTop: groupLabels.padding.get("instrument:" + row.ownerId) }}
             className="relative border-t border-t-slate-500 border-b border-b-slate-700 bg-[#05080c]">
             <div className="sticky left-0 z-20 border-r border-slate-700 bg-inherit px-2 py-1" style={{ width: laneHeaderWidth }}>
               <InstrumentTrackHeader ownerId={row.ownerId} owner={owner} name={ownerName}
@@ -1059,6 +1081,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 }} />
             </div>
           </div>;
+          if (arp && collapsedArps[arp.id]) return [header];
           const placeholders = showAutomation && owner ? row.placeholders.map(([cc, controls]) => {
             const name = `CC ${cc} · ${controls.map(d => d.label).join(", ")}`;
             return <div key={owner.id + ":cc:" + cc} data-automation-placeholder={cc} className="relative flex select-none min-h-10 border-b border-slate-800">
@@ -1088,13 +1111,15 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const localGrid = detailed && timing && (localBeat !== Q || timing.meterNumerator !== beatsPerBar || timing.meterDenominator !== sequencer.timing.meterDenominator || timing.beatRateNumerator !== timing.beatRateDenominator)
             ? timelineGrid(localBeat, timing.meterNumerator, zoom, fromTick, toTick, timing.stepsPerBeat) : null;
           const titleButton = <button className="truncate text-left text-xs font-semibold text-slate-200" aria-expanded={detailed} aria-description={instrument} onClick={() => { structure.cancelDrag(); setExpanded(detailed ? null : lane.id); if (shell) { structure.clearSelection(); select({ laneId: lane.id }); } }}>{detailed ? "▾" : "▸"} {laneName}{impact?.has(lane.id) && <span className="text-amber-300" aria-label={c.unsaved}> ✎</span>}</button>;
-          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-window-height={detailed ? expandedHeight - 14 : 40} data-instrument-id={row.ownerId} data-child-lane={row.ownerId ? true : undefined} data-expanded={detailed} style={{ paddingTop: labelPadding || undefined, minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) + labelPadding : shell && fitTracks && !labelPadding ? undefined : 48 + labelPadding }}>
+          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-window-height={detailed ? expandedHeight - 14 : 40} data-instrument-id={row.ownerId} data-child-lane={row.ownerId || arp ? true : undefined} data-expanded={detailed} style={{ paddingTop: labelPadding || undefined, minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) + labelPadding : shell && fitTracks && !labelPadding ? undefined : 48 + labelPadding }}>
             <div style={{ width: laneHeaderWidth }} className={`sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-slate-700 px-2 py-1 ${detailed ? "bg-cyan-950" : "bg-slate-950"}`}>
               {track && !automation ? <PerformanceDeviceName kind={sourceKeys[lane.source]} device={track} fallback={lane.id}
                 sequencer={sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice}>
                 {titleButton}
               </PerformanceDeviceName> : titleButton}
-              {!row.ownerId && <div data-track-routing className="flex min-w-0 items-center gap-1">
+              {track && "midiChannel" in track && (lane.source === "sequencer" || lane.source === "score") && (row.ownerId || arp)
+                ? <NoteDestination lane={lane} channel={track.midiChannel} name={track.name} language={language} error={setError} />
+                : !row.ownerId && !arp && <div data-track-routing className="flex min-w-0 items-center gap-1">
                 <ArrangeTrackRouting id={lane.id} kind={lane.source} language={language} />
                 {instrument && <div className="truncate text-[11px] leading-tight text-slate-300" title={instrument}>{instrument}</div>}
               </div>}
@@ -1307,7 +1332,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           nudge={(group, direction) => editWindows(new Set(group.memberIds), "move", direction * Q / 4)}
           detach={group => detachWindows(new Set(group.memberIds))} copy={group => copyWindows(new Set(group.memberIds))} copyLabel={clipboardCopy[language].copy} />}
         {marquee.preview && <div aria-hidden className="arranger-marquee" style={marquee.preview.box} />}
-        {onAddLane && <div className="sticky left-0 w-fit px-2 pt-2"><AddArrangeTrack language={language} add={addTrack} /></div>}
+        {onAddLane && <div className="sticky left-0 w-fit px-2 pt-2"><AddArrangeTrack language={language} add={addTrack} running={engineRunning} /></div>}
       </div>
     </div>
     {timeMenu && <TimelineTimeMenu location={timeMenu} language={language} defaultLength={beatsPerBar}

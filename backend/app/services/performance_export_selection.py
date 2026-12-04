@@ -14,7 +14,16 @@ def _instrument_lane_routes(request: PerformanceCsdExportRequest):
     if not arrangement:
         return {}
     channels = {binding.id: binding.midi_channel for binding in config.instruments}
-    return {lane["id"]: channels.get(lane["instrumentId"]) for lane in arrangement["lanes"] if "instrumentId" in lane}
+    inputs = {a.arpeggiator_id: a.input_channel for a in request.sequencer_config.arpeggiators}
+    routes = {}
+    for lane in arrangement["lanes"]:
+        if "instrumentId" in lane:
+            routes[lane["id"]] = channels.get(lane["instrumentId"])
+        elif "arpeggiatorId" in lane:
+            routes[lane["id"]] = inputs.get(lane["arpeggiatorId"])
+        elif "targetInstrumentId" in lane:
+            routes[lane["id"]] = channels.get(lane["targetInstrumentId"])
+    return routes
 
 
 def resolve_export_lane_channels(request: PerformanceCsdExportRequest) -> PerformanceCsdExportRequest:
@@ -34,7 +43,14 @@ def resolve_export_lane_channels(request: PerformanceCsdExportRequest) -> Perfor
                     updates["sync_to_track_id"] = None
                 result.append(track.model_copy(update=updates))
         return result
+    inputs = {arp.input_channel for arp in config.arpeggiators}
+    arps = []
+    for arp in config.arpeggiators:
+        target = routes.get(arp.arpeggiator_id, arp.target_channel)
+        updates = {"target_channel": target} if target and target not in inputs else {"processing_mode": "mute"}
+        arps.append(arp.model_copy(update=updates))
     return request.model_copy(update={"sequencer_config": config.model_copy(update={
+        "arpeggiators": arps,
         "tracks": route(config.tracks), "score_tracks": route(config.score_tracks)
     })})
 
@@ -43,10 +59,10 @@ def _device_channels(request: PerformanceCsdExportRequest) -> set[int]:
     # Runtime tracks also cover drummer tracks and older/API-only exports. The
     # browser's transport placeholder is not a device assignment.
     channels = {track.midi_channel for track in [*request.sequencer_config.tracks, *request.sequencer_config.score_tracks] if track.track_id != "__transport__"}
-    channels.update(arp.target_channel for arp in request.sequencer_config.arpeggiators)
+    routes = _instrument_lane_routes(request)
+    channels.update(arp.target_channel for arp in request.sequencer_config.arpeggiators if routes.get(arp.arpeggiator_id, arp.target_channel))
     snapshot = (request.performance_export.performance.config.model_extra or {}).get("sequencer", {})
     if isinstance(snapshot, dict):
-        routes = _instrument_lane_routes(request)
         for collection, key in (
             ("tracks", "midiChannel"),
             ("scoreTracks", "midiChannel"),

@@ -5,8 +5,8 @@ from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 # Indexed by authored clip version, starting at v1.
-PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33, 34)
-RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16)
+PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35)
+RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17)
 
 
 def clip_group_history_version(document):
@@ -18,7 +18,7 @@ def clip_group_history_version(document):
             continue
         if history.get("version") == 1:
             for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10):
+                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11):
                     version = max(version, snapshot["version"])
         if not isinstance(entry.get("changes"), list):
             continue
@@ -28,7 +28,7 @@ def clip_group_history_version(document):
             path = change.get("path")
             if path == ["version"]:
                 for value in (change.get("before"), change.get("after")):
-                    if value in (9, 10):
+                    if value in (9, 10, 11):
                         version = max(version, value)
             if isinstance(path, list) and path[:1] == ["clipGroups"]:
                 version = max(version, 8)
@@ -123,6 +123,17 @@ def validate_authored_clips(document, *, recovery=False):
         track = next((t for t in tracks if t.get("id") == lane["id"]), None)
         if track is None:
             raise ValueError("Missing clip source lane.")
+        if "arpeggiatorId" in lane:
+            arp_id = lane["arpeggiatorId"]
+            if (clip_version < 11 or source not in ("sequencer", "score") or "instrumentId" in lane
+                    or not isinstance(arp_id, str) or not 1 <= len(arp_id) <= 128
+                    or not any(isinstance(a, dict) and a.get("source") == "arpeggiator" and a.get("id") == arp_id for a in lanes)):
+                raise ValueError("Invalid chord lane binding.")
+        if "targetInstrumentId" in lane:
+            target_id = lane["targetInstrumentId"]
+            if (clip_version < 11 or source != "arpeggiator"
+                    or target_id is not None and (not isinstance(target_id, str) or not 1 <= len(target_id) <= 128)):
+                raise ValueError("Invalid arpeggiator destination.")
         if "instrumentId" in lane:
             owner = lane["instrumentId"]
             if model["version"] < 7 or source not in ("sequencer", "drummer", "score") or not isinstance(owner, str) or not 1 <= len(owner) <= 128:

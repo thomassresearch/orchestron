@@ -173,14 +173,14 @@ export function createSequencerTrackStoreActions(
         return;
       }
 
-      if (selectedPatch?.has_sample_player && new Set(state.sequencerInstruments.map(b => b.midiChannel).filter(Boolean)).size >= 16) {
+      if (!selectedPatch?.always_on && !nextAvailableMidiChannel(state.sequencerInstruments, state.sequencer.arpeggiators)) {
         set({ error: sampleCopy(state.guiLanguage).noChannel }); return;
       }
       if (state.sequencerInstruments.length >= 64) { set({ error: "A maximum of 64 patch instances is supported." }); return; }
       const binding: SequencerInstrumentBinding = {
         id: crypto.randomUUID(),
         patchId,
-        midiChannel: selectedPatch?.always_on === true ? 0 : nextAvailableMidiChannel(state.sequencerInstruments),
+        midiChannel: selectedPatch?.always_on === true ? 0 : nextAvailableMidiChannel(state.sequencerInstruments, state.sequencer.arpeggiators),
         level: 10,
         effectSourceIds: [],
         effectRoutes: []
@@ -205,11 +205,11 @@ export function createSequencerTrackStoreActions(
       if (state.activeSessionState === "running" || state.sampleUploads || state.loading) return;
       const source = state.sequencerInstruments.find(binding => binding.id === bindingId);
       if (!source || !state.patches.some(patch => patch.id === source.patchId && patch.has_sample_player)) return;
-      if (new Set(state.sequencerInstruments.map(b => b.midiChannel).filter(Boolean)).size >= 16 || state.sequencerInstruments.length >= 64) {
+      if (!nextAvailableMidiChannel(state.sequencerInstruments, state.sequencer.arpeggiators) || state.sequencerInstruments.length >= 64) {
         set({ error: sampleCopy(state.guiLanguage).noChannel }); return;
       }
       const id = crypto.randomUUID();
-      const copy = { ...structuredClone(source), id, midiChannel: nextAvailableMidiChannel(state.sequencerInstruments) };
+      const copy = { ...structuredClone(source), id, midiChannel: nextAvailableMidiChannel(state.sequencerInstruments, state.sequencer.arpeggiators) };
       const sends = { ...state.mixer.sends };
       const outgoing = state.audioGraph.routes.filter(route => route.sourceId === bindingId).map(route => {
         const routeId = crypto.randomUUID();
@@ -255,6 +255,10 @@ export function createSequencerTrackStoreActions(
       const state = get();
       const availablePatches = performablePatches(state.patches);
       const patch = availablePatches.find((candidate) => candidate.id === patchId);
+      if (!patch?.always_on && !state.sequencerInstruments.find(b => b.id === bindingId)?.midiChannel &&
+          !nextAvailableMidiChannel(state.sequencerInstruments, state.sequencer.arpeggiators)) {
+        set({ error: sampleCopy(state.guiLanguage).noChannel }); return;
+      }
       const bindings = normalizeEffectRoutesForBindings(
         state.sequencerInstruments.map((binding) =>
           binding.id === bindingId
@@ -272,7 +276,7 @@ export function createSequencerTrackStoreActions(
                     ? 0
                     : binding.midiChannel > 0
                       ? binding.midiChannel
-                      : nextAvailableMidiChannel(state.sequencerInstruments),
+                      : nextAvailableMidiChannel(state.sequencerInstruments, state.sequencer.arpeggiators),
                 effectSourceIds: patch?.always_on === true ? binding.effectSourceIds : [],
                 effectRoutes: patch?.always_on === true ? binding.effectRoutes : []
               }
@@ -307,7 +311,7 @@ export function createSequencerTrackStoreActions(
       const duplicate = state.sequencerInstruments.some(
         (binding) => binding.id !== bindingId && binding.midiChannel > 0 && clampInt(binding.midiChannel, 1, 16) === normalizedChannel
       );
-      if (duplicate) {
+      if (duplicate || state.sequencer.arpeggiators.some(a => a.inputChannel === normalizedChannel)) {
         set({ error: `MIDI channel ${normalizedChannel} is already assigned.` });
         return;
       }

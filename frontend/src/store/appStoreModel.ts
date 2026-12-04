@@ -130,6 +130,8 @@ export const APP_STATE_VERSION = 4 as const;
 
 export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[]) {
   const clipVersion = sequencer.clipArrangement?.version ?? 0;
+  if (clipVersion === 11 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
+    c.path.length === 1 && c.path[0] === "version" && (c.before === 11 || c.after === 11)))) return { performance: 35, recovery: 17 } as const;
   if (clipVersion === 10 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
     c.path.length === 1 && c.path[0] === "version" && (c.before === 10 || c.after === 10)))) return { performance: 34, recovery: 16 } as const;
   if (clipVersion === 9 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
@@ -2216,6 +2218,7 @@ export function normalizeSequencerState(raw: unknown): SequencerState {
       Object.assign(result, { [sourceKeys[lane.source]]: result[sourceKeys[lane.source]].map(track => track.id === lane.id ? { ...track, padLoopEnabled: true } : track) });
     }
     result.clipHistory = readClipHistory(sequencer.clipHistory, result.clipArrangement!, arrangementTimings(result), result, change => {
+      if (change.source === "arpeggiator") return normalizeArpeggiatorState(change.device, change.index + 1);
       const normalizer = { score: normalizeScoreTrack, sequencer: normalizeSequencerTrackWithTiming, drummer: normalizeDrummerSequencerTrack }[change.source];
       const device = normalizer(change.device, change.index + 1, timing);
       // An empty legacy loop is intentional on a clip device. The generic reader seeds pad 1.
@@ -2879,18 +2882,17 @@ export function sequencerInstrumentsForPerformablePatches(bindings: SequencerIns
   return bindings.map((b) => reconcileControllerValues({ ...b, midiChannel: byId.get(b.patchId)?.always_on ? 0 : b.midiChannel }, byId.get(b.patchId)?.performance_controllers));
 }
 
-export function nextAvailableMidiChannel(bindings: SequencerInstrumentBinding[]): number {
+export function nextAvailableMidiChannel(bindings: SequencerInstrumentBinding[], arps: SequencerState["arpeggiators"] = []): number {
   const occupied = new Set(
     bindings
       .filter((binding) => binding.midiChannel > 0)
       .map((binding) => clampInt(binding.midiChannel, 1, 16))
   );
+  for (const arp of arps) occupied.add(arp.inputChannel);
   for (let channel = 1; channel <= 16; channel += 1) {
-    if (!occupied.has(channel)) {
-      return channel;
-    }
+    if (!occupied.has(channel)) return channel;
   }
-  return 1;
+  return 0;
 }
 
 export function nextAvailablePerformanceChannel(sequencer: SequencerState): number {
@@ -2924,6 +2926,9 @@ export function nextAvailableArpeggiatorInputChannel(sequencer: SequencerState, 
     }
     occupied.add(clampInt(instrument.midiChannel, 1, 16));
   }
+  // A new ARP must not silently take over an existing note source.
+  for (const source of [...sequencer.tracks, ...sequencer.scoreTracks, ...sequencer.drummerTracks])
+    occupied.add(source.midiChannel);
   if (instruments.length === 0) {
     occupied.add(1);
   }
@@ -2935,7 +2940,7 @@ export function nextAvailableArpeggiatorInputChannel(sequencer: SequencerState, 
       return channel;
     }
   }
-  return 16;
+  return 0;
 }
 
 export function defaultArpeggiatorTargetChannel(instruments: SequencerInstrumentBinding[]): number {
@@ -3250,7 +3255,7 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35
   ) {
     throw new Error("Unsupported sequencer config version.");
   }
@@ -3258,6 +3263,7 @@ export function parseSequencerConfigSnapshot(
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
   if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30 || clipVersion === 7 && payload.version < 31 || clipVersion === 8 && payload.version < 32 || clipVersion === 9 && payload.version < 33 || clipVersion === 10 && payload.version < 34)) throw new Error("This clip arrangement requires a newer performance format.");
   const sequencer = normalizeSequencerState(payload.sequencer);
+  if (payload.version < 35 && authoredFormatVersions(sequencer, []).performance === 35) throw Error("ARP routing requires performance version 35.");
   if (payload.version < 34 && authoredFormatVersions(sequencer, []).performance === 34) throw Error("Finite placements require performance version 34.");
   if (payload.version < 33 && authoredFormatVersions(sequencer, []).performance === 33) throw Error("Overlapping clip groups require performance version 33.");
   if (payload.version < 32 && authoredFormatVersions(sequencer, []).performance === 32) throw Error("Clip groups require performance version 32.");

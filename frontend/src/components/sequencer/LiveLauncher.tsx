@@ -254,7 +254,7 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
   const selectedPadLabel = selected && livePadLabel(editing(selected), names.get(selected.track.id)?.pads[editing(selected)]);
   return <>
     <section className="ws-launcher" aria-label={c("launcher")} {...reorder.launcherEvents}>
-      <header><h2>{c("launcher")}</h2><label>{c("add")} <select value="" onChange={e => addDevice(e.target.value as SourceKind)}><option value="">＋</option>{kinds.map(k => <option key={k} value={k}>{types[k === "sequencer" ? "melodic" : k]}</option>)}</select></label></header>
+      <header><h2>{c("launcher")}</h2><label>{c("add")} <select value="" onChange={e => addDevice(e.target.value as SourceKind)}><option value="">＋</option>{kinds.map(k => <option key={k} value={k} disabled={engineRunning && k === "arpeggiator"}>{types[k === "sequencer" ? "melodic" : k]}</option>)}</select></label></header>
       <div className="ws-live-rows">{devices.map(d => row(d, false))}</div>
     </section>
     {selected && <>
@@ -267,7 +267,7 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
           : <PlaybackSourceToggle language={language} arrangement={selected.track.padLoopEnabled} hasArrangement={!!selected.track.padLoopPattern.rootSequence.length} onChange={value => changeSource(selected.kind, selected.track.id, value)} />}
         <p className="ws-live-pad-detail">{a.editing} · {selectedPadLabel}</p>
         {!selectedLane && <div className="arranger-remove-actions">
-          <button type="button" className={clipButtonClass("remove")} disabled={!canRemove && selected.kind !== "score"}
+          <button type="button" className={clipButtonClass("remove")} disabled={!canRemove && selected.kind !== "score" || engineRunning && selected.kind === "arpeggiator"}
             onClick={() => {
               confirmDelete(c("remove"), selected.track.name, () => removeDevice[selected.kind](selected.track.id));
             }}>{c("remove")}</button>

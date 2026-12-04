@@ -46,10 +46,10 @@ it("routes the keyboard from its header with rack and arpeggiator names while se
   expect(options.getAllByRole("option")).toHaveLength(16);
   expect(options.getByRole("option", { name: "CH01 · Reed Bass" })).toBeTruthy();
   expect(options.getByRole("option", { name: "CH15" })).toBeTruthy();
-  expect(options.getByRole("option", { name: "CH16 · Rising Arp · Reed Bass" })).toBeTruthy();
+  expect(options.getByRole("option", { name: "CH16 · ARP · Rising Arp" })).toBeTruthy();
   fireEvent.change(channel, { target: { value: "16" } });
   expect(useAppStore.getState().sequencer.pianoRolls[0].midiChannel).toBe(16);
-  expect(keyboard.getByText("MIDI 16 · Reed Bass")).toBeTruthy();
+  expect(keyboard.getByTitle("CH16 · ARP · Rising Arp → CH01 · Reed Bass")).toBeTruthy();
   fireEvent.click(settings);
   await keyboard.findByRole("spinbutton", { name: "Velocity" });
   expect(keyboard.queryByRole("spinbutton", { name: "MIDI Channel" })).toBeNull();
@@ -87,4 +87,32 @@ it("wires autochord controls and retains the selected size when switched off", (
   fireEvent.change(size, { target: { value: "5" } });
   expect(useAppStore.getState().sequencer.pianoRolls[0]).toMatchObject({ autoChordEnabled: true, autoChordSize: 5 });
   fireEvent.click(toggle); expect(size.disabled).toBe(true); expect(size.value).toBe("5");
+});
+
+it("offers independent ARP input and output menus, with optional Melodic and Score chord lanes", async () => {
+  const { addClipLane } = await import("../store/clipActions");
+  const { ClipPerformance } = await import("./clipArranger/ClipPerformance");
+  const store = useAppStore.getState;
+  const binding = { id: "synth", patchId: "Synth", midiChannel: 6, level: 10, effectSourceIds: [], effectRoutes: [] };
+  useAppStore.setState(s => ({ sequencerInstruments: [binding], sequencer: { ...s.sequencer, arpeggiators: [],
+    tracks: [], scoreTracks: [], drummerTracks: [], controllerSequencers: [],
+    clipArrangement: { version: 1, revision: 0, end: 322560, lanes: [] } } }));
+  const id = addClipLane("arpeggiator", store().addArpeggiator)!.laneId;
+  const { container } = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const header = within(container.querySelector<HTMLElement>("[data-arp-header]")!);
+  const [input, output, add] = header.getAllByRole("combobox") as HTMLSelectElement[];
+  expect(input.options[5].disabled).toBe(true);
+  fireEvent.change(input, { target: { value: "5" } });
+  expect(input.value).toBe("5");
+  expect(output.value).toBe("6");
+  expect(Array.from(output.options, o => o.value)).toEqual(["6", "add"]);
+  expect(container.querySelectorAll("[data-clip-lane]")).toHaveLength(1);
+  for (const kind of ["sequencer", "score"]) fireEvent.change(add, { target: { value: kind } });
+  expect(store().sequencer.clipArrangement!.lanes.filter(l => l.arpeggiatorId === id).map(l => l.source)).toEqual(["sequencer", "score"]);
+  const destinations = screen.getAllByRole("combobox", { name: /Destination/ }) as HTMLSelectElement[];
+  expect(destinations.map(d => d.selectedOptions[0].text)).toEqual(["CH05 · ARP · Arpeggiator 1", "CH05 · ARP · Arpeggiator 1"]);
+  fireEvent.change(destinations[0], { target: { value: "6" } });
+  expect(store().sequencer.clipArrangement!.lanes[1].instrumentId).toBe("synth");
+  fireEvent.click(header.getByRole("button", { name: /ARP/ }));
+  expect(container.querySelectorAll("[data-clip-lane]")).toHaveLength(1);
 });

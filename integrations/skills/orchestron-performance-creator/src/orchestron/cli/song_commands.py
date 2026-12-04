@@ -47,8 +47,8 @@ def capabilities(args, ctx):
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
                 "version": "0.5.0",
-                "performanceVersions": list(range(1, 35)),
-                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+                "performanceVersions": list(range(1, 36)),
+                "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
                 "namedClipGroups": {"read": True, "author": True, "overlap": True},
                 "linkedPlacements": {"repeat": True, "fill": True, "rangeVariation": True, "independentClips": True},
                 "historyVersion": 2,
