@@ -83,7 +83,7 @@ async page => {
     for (const lane of model.lanes) lane.clips = lane.clips.filter(c => c.id.startsWith("window-"));
     const [bass, drums, filter] = model.lanes;
     drums.clips[0].start = bass.clips[0].start;
-    model.version = 9;
+    model.version = Math.max(model.version, 9);
     model.clipGroups = [
       { id: "section", label: "Full arrangement", memberIds: [bass.clips[0].id, bass.clips[1].id, drums.clips[0].id, filter.clips[1].id] },
       { id: "layer", label: "Pulse", memberIds: [drums.clips[0].id, bass.clips[1].id] },

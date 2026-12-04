@@ -97,6 +97,10 @@ Select two or more whole clips across tracks, right-click a selected clip and ch
 
 Each outline spans its members from the earliest start to the latest end and across their rows. Overlapping groups have contrasting outlines, separate strokes along shared edges and stacked labels where needed. Hover over a label or focus it with the keyboard to highlight its member clips. Gaps and other clips can lie inside the box. Collapsed automation appears at its instrument header.
 
+As you scroll horizontally, group labels and their pencils slide behind the fixed track headers. Scroll back to the start of a group to see its full name and rename it.
+
+![Fixed track headers with the first group scrolled partly out of view and Variation labels visible on four lanes](../../screenshots/arranger-group-scroll.png)
+
 Drag a group label to move its members along their lanes. With the label focused, Left/Right moves them by a quarter master beat. A shared clip moves once and every group containing it follows its new position. Other clips stay in place. A collision on any member lane, including hidden automation, blocks the whole move.
 
 Hold **Option/Alt** while dragging the label to copy the group's placements. Every group whose members were all copied gets a new label and outline. If two copied groups share a clip, they share its new placement too. Copies on their original lanes share the original patterns.
