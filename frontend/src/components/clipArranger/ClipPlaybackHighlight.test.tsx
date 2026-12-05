@@ -225,7 +225,7 @@ it.each(editorCases.flatMap(editor => (["local", "all"] as const).map(scope => (
     };
     await checkPlayback();
     const changes = within(screen.getByRole("group", { name: "Arrangement changes" }));
-    await act(async () => fireEvent.click(changes.getByRole("button", { name: "Save" })));
+    await act(async () => fireEvent.click(changes.getByRole("button", { name: "Apply" })));
     act(open);
     await checkPlayback();
     const snapshot = useAppStore.getState().buildSequencerConfigSnapshot();

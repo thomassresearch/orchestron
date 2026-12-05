@@ -34,7 +34,7 @@ Shared curves follow the same [editing scope and saving rules](pattern_pads_and_
 
 ![The Synth Bass Tone knob following an unsaved automation curve during song playback](../../screenshots/arranger-live-curve-preview.png)
 
-The arranger **Cancel** restores the committed curve and other pending edits during playback. Use the shared **Save** to keep them together. **Play edit** loops the selected draft independently of the song position. Performance save, autosave and native/CSD export retain committed definitions; unsaved curves remain session-only. Committed edits use arranger Undo/Redo. Undo can remove newly generated curves and keeps earlier musical edits available. A mapping change that splits or merges automation lanes starts a new clip history.
+The arranger **Cancel** restores the committed curve and other pending edits during playback. Use the shared **Apply** to keep them together. **Play edit** loops the selected draft independently of the song position. Performance save, autosave and native/CSD export retain committed definitions; unsaved curves remain session-only. Committed edits use arranger Undo/Redo. Undo can remove newly generated curves and keeps earlier musical edits available. A mapping change that splits or merges automation lanes starts a new clip history.
 
 ![Editing an instrument's CC curve directly inside a song-length clip](../../screenshots/clip-arranger-instrument-automation.png)
 

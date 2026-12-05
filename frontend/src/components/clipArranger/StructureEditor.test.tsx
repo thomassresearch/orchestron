@@ -216,7 +216,7 @@ it('groups two placements inside a long sequence while preserving one visible cl
  fireEvent.click(buttons[1]);fireEvent.click(buttons[2],{shiftKey:true});fireEvent.click(screen.getByRole('button',{name:'Group'}));
  expect(screen.queryByRole('alert')?.textContent).toBeFalsy();
  expect(useAppStore.getState().sequencer).toBe(state);
- fireEvent.click(screen.getByRole('button',{name:'Save'}));
+ fireEvent.click(screen.getByRole('button',{name:'Apply'}));
  const saved=useAppStore.getState().sequencer.clipArrangement!.lanes[0];
  expect(saved.clips.map(c=>c.length/20160)).toEqual([4,8,1188]);
  expect(new Set(saved.clips.map(c=>c.windowGroupId)).size).toBe(1);
@@ -234,7 +234,7 @@ it.each(['discard','save'])('resolves a dirty single-pass structure and revalida
  fireEvent.click(buttons()[1]);fireEvent.click(buttons()[2],{shiftKey:true});
  expect(screen.getByRole('alert').textContent).toContain('Select the range again');
  expect(useAppStore.getState().sequencer).toBe(state);
- fireEvent.click(screen.getByRole('button',{name:choice==='save'?'Save':'Cancel'}));
+ fireEvent.click(screen.getByRole('button',{name:choice==='save'?'Apply':'Cancel'}));
  expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips).toHaveLength(choice==='save'?3:1);
 });
 

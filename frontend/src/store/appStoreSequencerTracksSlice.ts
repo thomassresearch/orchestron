@@ -342,7 +342,7 @@ export function createSequencerTrackStoreActions(
           performanceWorkspaceGeneration: state.performanceWorkspaceGeneration + 1,
           dx7BankEdits: {},
           currentVersionId: null,
-          savedPerformanceSequencer: null,
+          savedPerformanceBaseline: null,
           sequencerEditingPads: {},
           performanceAuditions: {},
           engineConfig: parsed.engineConfig,

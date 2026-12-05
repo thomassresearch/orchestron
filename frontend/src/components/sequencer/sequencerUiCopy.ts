@@ -36,6 +36,7 @@ export type SequencerUiCopy = {
   current: string;
   newPerformance: string;
   addInstrument: string;
+  unsavedPerformance: string;
   savePerformance: string;
   clonePerformance: string;
   deletePerformance: string;
@@ -263,6 +264,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     current: "Current",
     newPerformance: "New",
     addInstrument: "Add Instrument",
+    unsavedPerformance: "Unsaved performance changes",
     savePerformance: "Save Performance",
     clonePerformance: "Clone",
     deletePerformance: "Delete",
@@ -464,6 +466,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     current: "Aktuell",
     newPerformance: "Neu",
     addInstrument: "Instrument hinzufuegen",
+    unsavedPerformance: "Ungespeicherte Performance-Änderungen",
     savePerformance: "Performance speichern",
     clonePerformance: "Klonen",
     deletePerformance: "Loeschen",
@@ -666,6 +669,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     current: "Actuel",
     newPerformance: "Nouveau",
     addInstrument: "Ajouter instrument",
+    unsavedPerformance: "Modifications de la performance non enregistrées",
     savePerformance: "Enregistrer performance",
     clonePerformance: "Cloner",
     deletePerformance: "Supprimer",
@@ -868,6 +872,7 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     current: "Actual",
     newPerformance: "Nuevo",
     addInstrument: "Agregar instrumento",
+    unsavedPerformance: "Cambios de la interpretación sin guardar",
     savePerformance: "Guardar performance",
     clonePerformance: "Clonar",
     deletePerformance: "Eliminar",

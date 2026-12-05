@@ -32,7 +32,7 @@ const open=(t:OccurrenceTarget,scope:'local'|'all'='local')=>act(()=>openClipEdi
 const editNote=(note:number)=>act(()=>{const state=useAppStore.getState(),d=state.clipDrafts[state.clipEditingKey!].definition;if(d.kind!=='pattern'||d.source!=='sequencer')throw Error('Expected melodic pattern');updateClipDraft({...d,payload:{...d.payload,steps:d.payload.steps.map((s,i)=>i? s:{...s,note})}});});
 const structureSave=async(scope:'local'|'all')=>{
  chooseStructureScope(scope);
- fireEvent.click(screen.getByRole("button", { name: "Save" }));
+ fireEvent.click(screen.getByRole("button", { name: "Apply" }));
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
 };
 
@@ -75,7 +75,7 @@ it('rejects inspector growth atomically and retains its draft when another clip 
  model().lanes[0].clips[1].start=16*20160;reload();render(<ClipPerformance language="english" renderEditor={()=>null}/>);open(target());
  fireEvent.click(editor().getByRole('button',{name:'Rest +1'}));const before=useAppStore.getState().sequencer;
  expect(screen.getAllByRole('alert').some(n=>n.textContent?.includes('Linked'))).toBe(true);
- expect(screen.getByRole("button", { name: "Save" }).hasAttribute('disabled')).toBe(true);
+ expect(screen.getByRole("button", { name: "Apply" }).hasAttribute('disabled')).toBe(true);
  expect(useAppStore.getState().sequencer).toBe(before);expect(useStructureDraft.getState().draft?.cursor).toBe(1);
 });
 
@@ -149,7 +149,7 @@ it('retains the pending operation and musical draft when its save is stale',asyn
  fireEvent.click(editor().getByRole('button',{name:'Rest +1'}));
  act(()=>{const s=structuredClone(useAppStore.getState().sequencer);s.clipArrangement!.lanes[0].definitions[0].revision++;s.clipArrangement!.revision++;useAppStore.setState({sequencer:s});});
  const before=useAppStore.getState().sequencer;
- expect(screen.getByRole('button',{name:'Save'}).hasAttribute('disabled')).toBe(true);
+ expect(screen.getByRole('button',{name:'Apply'}).hasAttribute('disabled')).toBe(true);
  expect(useStructureDraft.getState().draft?.cursor).toBe(1);
  fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
  expect(useAppStore.getState().sequencer).toBe(before);

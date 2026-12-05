@@ -1,3 +1,4 @@
+import { hasPerformanceChanges } from "../store/performanceChanges";
 import { confirmDelete } from "../lib/confirmDelete";
 import { ProjectFolders } from "./sequencer/ProjectFolders";
 import { ProjectHistory } from "./sequencer/ProjectHistory";
@@ -487,6 +488,7 @@ function useSequencerPageContext({
     onArpeggiatorPresetApply,
     onArpeggiatorPresetSave
   } = arpeggiatorActions;
+  const performanceChanged = useAppStore(hasPerformanceChanges);
   const ui = SEQUENCER_UI_COPY[guiLanguage];
   const modeLabels = MODE_LABELS[guiLanguage];
   const scaleTypeLabels = SCALE_TYPE_LABELS[guiLanguage];
@@ -647,6 +649,7 @@ function useSequencerPageContext({
   const rackAssignmentNumberInputClass =
     "w-full rounded-md border border-slate-600 bg-slate-950 px-2 py-1 text-xs text-slate-100 outline-none ring-accent/40 transition focus:ring disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-900 disabled:text-slate-500";
   return {
+    performanceChanged,
     rackInstrumentRows,
     instrumentName,
     onInstrumentReorder,
@@ -1175,9 +1178,9 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
           className="hidden"
           onChange={handleConfigFileChange}
         />
-    {view ? <WorkspaceShell diagnostics={props.data.browserAudioDiagnostics} view={view} navigate={props.navigate} language={guiLanguage} name={context.performanceName || ui.performanceName}
+    {view ? <WorkspaceShell diagnostics={props.data.browserAudioDiagnostics} view={view} navigate={props.navigate} language={guiLanguage} name={context.performanceName || ui.performanceName} unsavedLabel={context.performanceChanged ? ui.unsavedPerformance : undefined}
       project={<ProjectControls context={context} hideSave />}
-      save={<button className="ws-save" disabled={loading || sampleUploads > 0} onClick={context.onSavePerformance}>{ui.savePerformance}</button>}
+      save={<button className="ws-save" disabled={!context.performanceChanged || loading || sampleUploads > 0} onClick={context.onSavePerformance}>{ui.savePerformance}</button>}
       engine={<button className="ws-engine" aria-pressed={instrumentsRunning} disabled={!instrumentsRunning && sampleUploads > 0}
         onClick={instrumentsRunning ? onStopInstruments : onStartInstruments}>{instrumentsRunning ? ui.stopInstruments : ui.startInstruments}</button>}
       onHelpRequest={onHelpRequest}
@@ -1258,7 +1261,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
   return <>
     <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
       <label className="flex flex-col gap-1">
-        <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.performanceName}</span>
+        <span className="text-[10px] uppercase tracking-[0.18em] text-slate-400">{ui.performanceName}{context.performanceChanged && <span title={ui.unsavedPerformance} aria-label={ui.unsavedPerformance} role="img"> *</span>}</span>
         <input
           value={performanceName}
           onChange={(event) => onPerformanceNameChange(event.target.value)}
@@ -1305,8 +1308,8 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
       {!hideSave && <button
         type="button"
         onClick={onSavePerformance}
-        disabled={loading || sampleUploads > 0}
-        className="rounded-md border border-mint/55 bg-mint/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mint transition hover:bg-mint/25"
+        disabled={!context.performanceChanged || loading || sampleUploads > 0}
+        className="rounded-md border border-mint/55 bg-mint/15 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mint transition enabled:hover:bg-mint/25 disabled:opacity-50"
       >
         {ui.savePerformance}
       </button>}

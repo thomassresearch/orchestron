@@ -23,7 +23,7 @@ const en = {
   root: "Scale root",
   mixed: "Changing the value replaces both offsets here.",
   help: "Only this occurrence changes. Steps follow the scale, then semitones apply.",
-  closeHelp: "Close or Escape keeps the draft. Use arranger Save or Cancel.",
+  closeHelp: "Close or Escape keeps the draft. Use arranger Apply or Cancel.",
   local: "This level",
   limit: "The local adjustment exceeds ±127.",
 };
@@ -48,7 +48,7 @@ const de: typeof en = {
   root: "Grundton",
   mixed: "Eine Änderung ersetzt hier beide Versätze.",
   help: "Nur dieses Vorkommen ändert sich. Zuerst gelten Tonleiterstufen, dann Halbtöne.",
-  closeHelp: "Schließen oder Escape behält den Entwurf. Im Arranger speichern oder abbrechen.",
+  closeHelp: "Schließen oder Escape behält den Entwurf. Im Arranger anwenden oder abbrechen.",
   local: "Diese Ebene",
   limit: "Die lokale Änderung überschreitet ±127.",
 };
@@ -73,7 +73,7 @@ const fr: typeof en = {
   root: "Tonique",
   mixed: "Modifier la valeur remplace ici les deux décalages.",
   help: "Seule cette occurrence change. Les degrés de la gamme s’appliquent avant les demi-tons.",
-  closeHelp: "Fermer ou Échap conserve le brouillon. Enregistrez ou annulez dans l’arrangeur.",
+  closeHelp: "Fermer ou Échap conserve le brouillon. Appliquez ou annulez dans l’arrangeur.",
   local: "Ce niveau",
   limit: "Le décalage local dépasse ±127.",
 };
@@ -98,7 +98,7 @@ const es: typeof en = {
   root: "Tónica",
   mixed: "Cambiar el valor sustituye aquí ambos desplazamientos.",
   help: "Solo cambia esta aparición. Primero se aplican los grados de la escala y luego los semitonos.",
-  closeHelp: "Cerrar o Escape conserva el borrador. Guarda o cancela en el arreglador.",
+  closeHelp: "Cerrar o Escape conserva el borrador. Aplica o cancela en el arreglador.",
   local: "Este nivel",
   limit: "El ajuste local supera ±127.",
 };

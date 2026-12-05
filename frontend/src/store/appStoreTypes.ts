@@ -113,8 +113,8 @@ export interface AppStore {
   refreshPerformanceControllers: (sessionId: string) => Promise<void>;
   ensureMaster: () => string;
 
-  /** Last explicitly loaded or saved instrument pad contents, for session-only save feedback. */
-  savedPerformanceSequencer: SequencerState | null;
+  /** Library working copy for session-only performance and Live pad save feedback. */
+  savedPerformanceBaseline: import("./performanceChanges").PerformanceBaseline | null;
   currentPerformanceId: string | null;
   pendingPerformanceFolder: string | null;
   currentVersionId: string | null;

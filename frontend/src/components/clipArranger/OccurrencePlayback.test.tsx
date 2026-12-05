@@ -30,7 +30,7 @@ it('plays Group 8357 once and repeats the selected Bassline variation at beat 60
   const pattern = ending().querySelector<HTMLElement>('[title="pattern: Bassline variation"]')!;
   fireEvent.contextMenu(pattern);
   fireEvent.click(screen.getByRole('menuitem', {name:'Fill to clip end'}));
-  fireEvent.click(screen.getByRole('button', {name: 'Save'}));
+  fireEvent.click(screen.getByRole('button', {name: 'Apply'}));
   const saved = useAppStore.getState().sequencer;
   const lane = saved.clipArrangement!.lanes[0];
   const [first, part, chorus] = lane.clips;
@@ -84,7 +84,7 @@ it('independently transposes the Ch1 melodic Bassline at 15.1 and 16.1 through o
   };
   setOffset(0,-1);
   setOffset(1,5);
-  await act(async () => { fireEvent.click(screen.getByRole('button',{name:'Save'})); });
+  await act(async () => { fireEvent.click(screen.getByRole('button',{name:'Apply'})); });
   const saved = useAppStore.getState().sequencer;
   const schedule = runtimeSchedule(saved,saved.clipArrangement!.lanes[0]), ending = schedule.clips[1];
   const notes = ending.content.slice(-2).map(span => addOffsets(span.transpose_refs!.map(ref => offsetAt(schedule.transpose_plans![ref],0))).chromaticSemitones);
@@ -169,7 +169,7 @@ it.each([0, 1])('removes ending placement %i and restores it with committed Undo
   fireEvent.keyDown(repetitions[iteration], { key: 'Delete' });
   expect(ending.querySelectorAll(title)).toHaveLength(1);
 
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Apply' })));
   const lane = useAppStore.getState().sequencer.clipArrangement!.lanes[0];
   const endingNotes = lane.clips.flatMap(c => resolveClip(lane, c, 48 * Q, 64 * Q))
     .filter(event => event.definition).map(event => [event.start / Q, event.definition!.id]);

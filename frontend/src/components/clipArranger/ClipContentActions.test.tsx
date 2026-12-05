@@ -190,7 +190,7 @@ it.each(['save', 'discard'])('edits the linked notes of an unsaved duplicate and
   if (choice === 'save') {
     const restored = useAppStore.getState();
     const expected = songDraftPlayback(workingSequencer(restored.sequencer), restored.clipDrafts, useStructureDraft.getState().draft).clipArrangement!.lanes[0];
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(useStructureDraft.getState().draft).toBeNull());
     expect(lane()).toEqual(expected);
     act(() => clipHistoryStep(false));

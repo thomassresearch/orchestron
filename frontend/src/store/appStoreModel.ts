@@ -3017,6 +3017,20 @@ export function nextAvailableControllerSequencerNumber(controllerSequencers: Con
   return 0;
 }
 
+export function performanceInstruments(instruments: SequencerInstrumentBinding[]): SequencerConfigSnapshot["instruments"] {
+  return instruments
+    .filter((instrument) => instrument.patchId.length > 0)
+    .map((instrument) => ({
+      patchId: instrument.patchId,
+      ...(instrument.dx7Banks ? {dx7Banks: structuredClone(instrument.dx7Banks)} : {}),
+      ...(instrument.sampleMap ? { sampleMap: structuredClone(instrument.sampleMap) } : {}),
+      id: instrument.id,
+      midiChannel: clampInt(instrument.midiChannel, 0, 16),
+      ...(Object.keys(normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs) } : {}),
+      performanceControllerValues: normalizeControllerValues(instrument.performanceControllerValues)
+    }));
+}
+
 export function buildSequencerConfigSnapshot(
   authored: SequencerState,
   instruments: SequencerInstrumentBinding[],
@@ -3042,17 +3056,7 @@ export function buildSequencerConfigSnapshot(
     arrangerHistory: structuredClone(arrangerHistory),
     audioGraph: structuredClone(audioGraph),
     mixer: structuredClone(mixer),
-    instruments: instruments
-      .filter((instrument) => instrument.patchId.length > 0)
-      .map((instrument) => ({
-        patchId: instrument.patchId,
-        ...(instrument.dx7Banks ? {dx7Banks: structuredClone(instrument.dx7Banks)} : {}),
-        ...(instrument.sampleMap ? { sampleMap: structuredClone(instrument.sampleMap) } : {}),
-        id: instrument.id,
-        midiChannel: clampInt(instrument.midiChannel, 0, 16),
-        ...(Object.keys(normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs) } : {}),
-        performanceControllerValues: normalizeControllerValues(instrument.performanceControllerValues)
-      })),
+    instruments: performanceInstruments(instruments),
     sequencer: {
       ...(sequencer.clipArrangement ? { clipArrangement: structuredClone(sequencer.clipArrangement), clipHistory: clipHistoryForPersistence(sequencer.clipHistory, sequencer.clipArrangement, arrangementTimings(sequencer)) } : {}),
       timing,

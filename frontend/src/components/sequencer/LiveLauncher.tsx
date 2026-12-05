@@ -37,7 +37,7 @@ type Device = SequencerState[(typeof sourceKeys)[SourceKind]][number];
 
 function PadSaveStatus({ kind, id, pad, language }: { kind: SourceKind; id: string; pad: number; language: GuiLanguage }) {
   const device = useAppStore(s => s.sequencer[sourceKeys[kind]].find(t => t.id === id));
-  const baseline = useAppStore(s => s.savedPerformanceSequencer);
+  const baseline = useAppStore(s => s.savedPerformanceBaseline?.sequencer);
   const savedDevice = baseline?.[sourceKeys[kind]].find(t => t.id === id);
   const current = device?.pads[pad], saved = savedDevice?.pads[pad];
   const samePreset = device && savedDevice && "padPresetIds" in device && "padPresetIds" in savedDevice

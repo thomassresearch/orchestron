@@ -71,7 +71,7 @@ export function ArrangeEditControls({ language, impact, endChanged, changed, err
   return <span className="arranger-edit-controls" data-pending={changed || undefined} role="group" aria-label={t.changes}>
     <button className={clipButtonClass("edit")} disabled={!undo} onClick={() => step(false)}>{c.undo}</button>
     <button className={clipButtonClass("edit")} disabled={!redo} onClick={() => step(true)}>{c.redo}</button>
-    <button className={`${clipButtonClass("save")} arranger-save`} disabled={!changed || !!error} onClick={() => void apply(true)}>{c.save}</button>
+    <button className={`${clipButtonClass("save")} arranger-save`} disabled={!changed || !!error} onClick={() => void apply(true)}>{c.apply}</button>
     <button className={`arranger-change-summary ${changed ? "" : "invisible"}`} disabled={!changed}
       onClick={() => setReview(true)} title={`${t.changes} · ${summary}`}>✎ {summary}</button>
     <span className="ms-1 border-s border-slate-600 ps-2">

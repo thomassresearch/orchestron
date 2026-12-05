@@ -1,3 +1,4 @@
+import { libraryBaseline, loadedBaseline, performanceBaseline } from "./performanceChanges";
 import { prepareInstrumentLaneGroups } from "../lib/clipArranger/rackLaneRouting";
 import { versionNameError } from "../lib/versionNameCopy";
 import { performanceSaveFolder } from "../lib/patchCatalog";
@@ -200,7 +201,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     selectSequencerEditingPad: (id, pad) => set(state => ({ sequencerEditingPads: { ...state.sequencerEditingPads, [id]: Math.max(0, Math.min(7, Math.round(pad))) } })),
     sequencerInstruments: [],
     performanceWorkspaceGeneration: 0,
-    savedPerformanceSequencer: null,
+    savedPerformanceBaseline: null,
     currentPerformanceId: null,
     pendingPerformanceFolder: null,
     currentVersionId: null,
@@ -415,6 +416,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             }
           }
 
+          const savedPerformanceBaseline = currentPerformanceId ? await libraryBaseline(currentPerformanceId, patches) : null;
           const latestState = get();
           const activePageChangedDuringBootstrap =
             !latestState.hasLoadedBootstrap && latestState.activePage !== initialActivePage;
@@ -504,6 +506,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             currentVersionId,
             performanceName,
             performanceDescription,
+            savedPerformanceBaseline,
             hasLoadedBootstrap: true,
             loading: false,
             error: null
@@ -577,6 +580,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         const hydrated = versionId
           ? { snapshot: performance.config, patches: await api.listPatches() }
           : await hydrateEmbeddedPerformancePatches(performance.config, state.patches);
+        const workingCopy = versionId ? await libraryBaseline(performanceId, hydrated.patches) : null;
         if (request !== performanceLoadRequest) return;
         if (get().performanceWorkspaceGeneration !== generation || get().activeSessionState === "running") {
           set({ loading: false });
@@ -601,7 +605,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           dx7BankEdits: {},
           sequencerEditingPads: {},
           performanceAuditions: {},
-          savedPerformanceSequencer: parsed.sequencer,
+          savedPerformanceBaseline: versionId ? workingCopy : loadedBaseline(performance, parsed),
           currentPerformanceId: performance.id,
           pendingPerformanceFolder: null,
           currentVersionId: versionId ?? (performance.config.versionBase?.performanceId === performance.id ? performance.config.versionBase.id : null),
@@ -671,7 +675,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     clearCurrentPerformanceSelection: () => {
-      set({ currentPerformanceId: null, pendingPerformanceFolder: null, currentVersionId: null, savedPerformanceSequencer: null });
+      set({ currentPerformanceId: null, pendingPerformanceFolder: null, currentVersionId: null, savedPerformanceBaseline: null });
     },
 
     newPerformanceWorkspace: async () => {
@@ -690,7 +694,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         sequencerRuntime: sequencerRuntimeStateFromSequencer(nextSequencer),
         sequencerInstruments: [],
         ...initialMixerState(), routingLayout: {},
-        savedPerformanceSequencer: null,
+        savedPerformanceBaseline: null,
         currentPerformanceId: null,
         pendingPerformanceFolder: performanceSaveFolder(get()),
         currentVersionId: null,
@@ -833,7 +837,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           return false;
         }
         set({ currentPerformanceId: version.performance_id, currentVersionId: version.id, loading: false,
-          ...(created ? { pendingPerformanceFolder: null, savedPerformanceSequencer: state.sequencer, dx7BankEdits: {} } : {}) });
+          ...(created ? { pendingPerformanceFolder: null, savedPerformanceBaseline: performanceBaseline(state), dx7BankEdits: {} } : {}) });
         if (get().hasLoadedBootstrap) {
           await persistInFlight;
           await flushPersistedAppState();
@@ -899,16 +903,18 @@ export const useAppStore = create<AppStore>((set, get) => {
           set({ performances });
           return false;
         }
+        const current = get();
         set({
           performances,
-          savedPerformanceSequencer: state.sequencer,
+          savedPerformanceBaseline: { ...performanceBaseline(state), name: saved.name, description: saved.description,
+            folder: saved.folder ?? performanceSaveFolder(state) },
           // Cartridge edits are locked while saving. Establish the new baseline
           // before unlocking the rack, including saves from the main toolbar.
           dx7BankEdits: {},
           currentPerformanceId: saved.id,
-          pendingPerformanceFolder: null,
-          performanceName: saved.name,
-          performanceDescription: saved.description,
+          pendingPerformanceFolder: current.pendingPerformanceFolder === state.pendingPerformanceFolder ? null : current.pendingPerformanceFolder,
+          performanceName: current.performanceName === state.performanceName ? saved.name : current.performanceName,
+          performanceDescription: current.performanceDescription === state.performanceDescription ? saved.description : current.performanceDescription,
           loading: false,
           error: null
         });

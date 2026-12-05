@@ -108,7 +108,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  };
  const target=(f:StructureFocus)=>{
   const draft=useStructureDraft.getState().draft;
-  if(draft && !sameStructureOccurrence(draft, f)) throw Error('Save or discard the current structure first.');
+  if(draft && !sameStructureOccurrence(draft, f)) throw Error('Apply or discard the current structure first.');
   return draft??beginStructure(workingArrangement(useAppStore.getState().sequencer)!,f.laneId,f.clipId,f.pass,f.loopIteration);
  };
  const dirtyKeys=(keys:string[])=>{

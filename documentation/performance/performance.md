@@ -20,11 +20,17 @@ Open **Perform → Project** and choose a **Save folder**. To create one, choose
 
 To open a song, choose its **Load folder**, then choose the song under **Load Performance**. Browsing folders leaves the open song and its save destination in place until you load a performance. For a new song, the first **Save Version** uses the selected save folder. Later checkpoints always join that song’s history.
 
+An asterisk beside the performance name means **Save Performance** has changes to write. New performances start with an asterisk. Saving clears it, as does undoing changes back to the saved state.
+
+![The asterisk beside Midnight Groove and the active Save Performance button](../../screenshots/performance-save-ready.png)
+
+In Arrange, **Apply** keeps pending edits together and **Cancel** discards them. If you change the tempo while editing a clip, **Save Performance** saves the new tempo and leaves the clip draft open. To include the clip, choose **Apply** first, then **Save Performance**.
+
 ## Save versions and branch
 
 **Save Performance** updates the working copy that opens from **Load Performance**. To keep a checkpoint, open **Project → History**, enter a **Version name** and choose **Save Version**. For a new performance, the first checkpoint also creates its working copy. For an existing performance, checkpoints are saved independently.
 
-To try a variation, stop the instruments and choose **Load** beside any version. Edit the song, give the variation a name and choose **Save Version**. The tree places it under the version you loaded, alongside any other takes from that point. **Branch from here** marks the parent of your next checkpoint. **Load working copy** reopens your last ordinary save. Loading replaces the edits on screen, so save anything you want to keep first. Apply pending arranger drafts with the arranger’s **Save** before capturing a version.
+To try a variation, stop the instruments and choose **Load** beside any version. Edit the song, give the variation a name and choose **Save Version**. The tree places it under the version you loaded, alongside any other takes from that point. **Branch from here** marks the parent of your next checkpoint. **Load working copy** reopens your last ordinary save. Loading replaces the edits on screen, so save anything you want to keep first. Apply pending arranger drafts with the arranger’s **Apply** before capturing a version.
 
 Click the pencil beside a version name to edit it in place. Press **Enter** or click the check mark to save. Press **Escape** or click × to cancel. Choose a name of 1–128 characters that is unique across all branches of this performance. Names ignore case and extra spaces when checking for duplicates. Angle brackets, line breaks and control characters are rejected. If an older project has duplicate names, later copies receive a numbered suffix such as `(2)`.
 
@@ -88,7 +94,7 @@ Click the trash button to delete a checkpoint. For a version with descendants, *
 2. Open **Compact rack** and choose **＋** to add a saved instrument. Its entry shows its MIDI channel. Use **Mix → Rack** to change assignments or reorder instruments.
 3. Open **Mix → Routing**, click an output socket, then click the effect, Master or output destination. Guided instruments connect to Master automatically.
 4. Open **Mix → Mixer** to check gain and mute on the instrument and Master strips. Choose **Start Instruments** when ready to play.
-5. In **Arrange**, choose **Add track**, assign the new lane to an instrument and open its first pattern. Choose the scope for shared content, then save the arrangement edits together.
+5. In **Arrange**, choose **Add track**, assign the new lane to an instrument and open its first pattern. Choose the scope for shared content, then choose **Apply** to keep the arrangement edits together.
 6. Save the performance to retain the rack, routes and current mix.
 7. Export the performance bundle for backup/sharing, or use `Export CSD (MIDI)` / `Export CSD (SCORE)` when you need an offline Csound render package.
 
@@ -100,7 +106,7 @@ Tracks start compact. Expand a track to work with nested patterns, groups and su
 
 In **Arrange**, click a clip or one of its patterns to see its properties in the right-hand **Inspector**. Double-click a pattern or select it and choose **Editor** to open it below the timeline. The toolbar names the track, clip, pattern and loop pass. Once you choose an edit scope, the first note, drum cell or curve point is ready to edit. Open **Settings** for naming, routing and timing. Press Escape or select **Settings** again to return to the grid. Closing the editor keeps your work available. The arranger **Cancel** restores the committed arrangement at the current playhead.
 
-For a fill on just one chorus repeat, choose **Create variation here**, edit the notes, then choose the arranger **Save**. To change the phrase everywhere it plays, choose the linked scope. Open the change summary to see affected clips across tracks. You can switch to Live to edit a physical pad and return to the same unfinished clip. **Save Performance** stores the song.
+For a fill on just one chorus repeat, choose **Create variation here**, edit the notes, then choose the arranger **Apply**. To change the phrase everywhere it plays, choose the linked scope. Open the change summary to see affected clips across tracks. You can switch to Live to edit a physical pad and return to the same unfinished clip. **Save Performance** stores the song.
 
 ![The first melodic step and its note, chord, octave and velocity controls below the Arrange toolbar](../../screenshots/perform-arrange-pattern-editor.png)
 
