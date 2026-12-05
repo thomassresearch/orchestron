@@ -102,3 +102,19 @@ def test_persisted_points_and_duration_reject_without_normalization():
             data["version"] = 23
         with pytest.raises(ValueError):
             validate_authored_clips(data)
+
+
+def test_static_midi_inputs_ignore_dynamic_numbers():
+    from backend.app.models.patch import PatchGraph
+    from backend.app.services.static_midi import midi_inputs
+
+    graph = PatchGraph(nodes=[
+        {"opcode": "const_i", "id": "number", "params": {"value": 74}},
+        {"opcode": "midictrl", "id": "wired", "params": {"label": "Tone"}},
+        {"opcode": "midictrl", "id": "expression"},
+        {"opcode": "midictrl", "id": "literal", "params": {"inum": 0}},
+    ], connections=[{"from_node_id": "number", "from_port_id": "iout", "to_node_id": "wired", "to_port_id": "inum"}],
+        ui_layout={"input_formulas": {"expression::inum": {"expression": "in1 + 1"}}})
+    assert [(i.node_id, i.cc, i.label) for i in midi_inputs(graph)] == [("wired", 74, "Tone"), ("literal", 0, "")]
+    graph.nodes[0].opcode = "notnum"
+    assert [i.node_id for i in midi_inputs(graph)] == ["literal"]

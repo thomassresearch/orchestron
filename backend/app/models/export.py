@@ -193,7 +193,10 @@ class PerformanceCsdExportRequest(BaseModel):
     def validate_offline_export_budget(self) -> "PerformanceCsdExportRequest":
         config = self.sequencer_config
         from backend.app.services.instrument_automation import validate_automation_routing
-        validate_automation_routing(config, self.performance_export.performance.config.instruments)
+        from backend.app.services.static_midi import midi_inputs
+        patch_ccs = {patch.source_patch_id: {item.node_id: item.cc for item in midi_inputs(patch.graph)}
+                     for patch in self.performance_export.patch_definitions}
+        validate_automation_routing(config, self.performance_export.performance.config.instruments, patch_ccs=patch_ccs)
         playback_steps = config.playback_end_step - config.playback_start_step
         if playback_steps > OFFLINE_CSD_EXPORT_MAX_PLAYBACK_STEPS:
             raise ValueError(

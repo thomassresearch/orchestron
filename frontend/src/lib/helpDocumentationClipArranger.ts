@@ -28,7 +28,7 @@ Standalone controllers retain their target channels and arpeggiators show input 
 
 ### Automation, mute and solo
 
-Open **Automation** to see one timeline per mapped CC. Double-click to create a four-beat curve, or select a musical clip and choose **Generate for selected clip**. Solo keeps that instrument’s curves playing unless you mute them.
+Choose **Add controller lanes** in the instrument header or standalone track Inspector. Select mapped controls or fixed midictrl CCs. Start with empty lanes, four beats or a selected clip. For midictrl alone, set the initial MIDI value (0–127). Automation shows or hides existing lanes. Solo keeps that instrument’s curves playing unless you mute them.
 
 Lane Mute/Solo is temporary, independent of Mixer Mute/Solo, and excluded from saved performances.
 
@@ -133,7 +133,7 @@ Eigenständige Controller behalten ihre Zielkanäle, Arpeggiatoren zeigen Eingan
 
 ### Automation, Mute und Solo
 
-**Automation** öffnet eine Zeitleiste pro zugeordneter CC. Ein Doppelklick erzeugt eine Kurve über vier Schläge. Für die Länge eines Musikclips wähle den Clip und **Für gewählten Clip erzeugen**. Solo lässt die Automation des Instruments mitlaufen, solange sie nicht stummgeschaltet ist.
+Wähle **Controller-Spuren hinzufügen** im Instrumentenkopf oder im Inspektor einer Einzelspur. Wähle zugeordnete Regler oder feste midictrl-CCs. Beginne mit leeren Spuren, vier Schlägen oder einem gewählten Clip. Für reine midictrl-Spuren ist der MIDI-Startwert einstellbar (0–127). Automation zeigt oder verbirgt die Spuren. Solo lässt die Automation des Instruments mitlaufen, solange sie nicht stummgeschaltet ist.
 
 Spur-Stumm/Solo ist temporär, unabhängig vom Mischpult und wird nicht mit der Performance gespeichert.
 
@@ -238,7 +238,7 @@ Les contrôleurs indépendants conservent leurs canaux cibles et les arpégiateu
 
 ### Automation, muet et solo
 
-**Automation** ouvre une chronologie par CC assigné. Double-cliquez pour créer une courbe de quatre temps, ou sélectionnez un clip musical puis **Générer pour le clip sélectionné**. Le solo conserve les courbes de cet instrument sauf si elles sont en sourdine.
+Choisissez **Ajouter des pistes de contrôleur** dans l’en-tête ou dans l’inspecteur d’une piste indépendante. Sélectionnez les commandes assignées ou les CC fixes de midictrl. Créez des pistes vides, des courbes de quatre temps ou adaptées au clip sélectionné. Pour midictrl seul, réglez la valeur MIDI initiale (0–127). Automation affiche ou masque les pistes. Le solo conserve les courbes de cet instrument sauf si elles sont en sourdine.
 
 Muet/Solo de piste est temporaire, indépendant du mixeur et exclu des performances enregistrées.
 
@@ -343,7 +343,7 @@ Los controladores independientes conservan sus canales de destino y los arpegiad
 
 ### Automatización, silencio y solo
 
-**Automatización** abre una línea de tiempo por CC asignado. Haz doble clic para crear una curva de cuatro pulsos, o selecciona un clip musical y elige **Generar para el clip seleccionado**. Solo mantiene activas las curvas del instrumento salvo que las silencies.
+Elige **Añadir pistas de controlador** en la cabecera o el inspector de una pista independiente. Selecciona controles asignados o CC fijos de midictrl. Crea pistas vacías, curvas de cuatro pulsos o ajustadas al clip seleccionado. Para midictrl solo, indica el valor MIDI inicial (0–127). Automatización muestra u oculta las pistas. Solo mantiene activas las curvas del instrumento salvo que las silencies.
 
 Silencio/Solo de pista es temporal, independiente del mezclador y no se guarda con la interpretación.
 

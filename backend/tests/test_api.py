@@ -10762,7 +10762,8 @@ def test_instrument_automation_mapping_update_is_revision_checked_and_atomic(tmp
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_source, monkeypatch):
+@pytest.mark.parametrize("static_input", [False, True])
+def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_source, static_input, monkeypatch):
     from backend.tests.csound_test_support import load_patch_fixture
     from backend.tests.test_instrument_automation import automation_wire, automation_document
     from backend.app.services.performance_export_splines import SplineCapture
@@ -10779,6 +10780,10 @@ def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_
     payload["performanceExport"]["patch_definitions"] = [{**patch, "sourcePatchId": "patch-1"}]
     config = automation_document()
     config["instruments"] = [{"id": "one", "patchId": "patch-1", "midiChannel": 1, "performanceControllerMidiCCs": {"setting": 21}}]
+    if static_input:
+        patch["graph"]["nodes"][0].update(opcode="midictrl", params={"inum": 21})
+        patch["graph"]["connections"][0]["from_port_id"] = "kval"
+        config["instruments"][0]["performanceControllerMidiCCs"] = {}
     payload["performanceExport"]["performance"]["config"] = config
     wire = automation_wire(128 * 20160)
     wire["tracks"] = payload["sequencerConfig"]["tracks"]
@@ -12626,3 +12631,23 @@ def test_clip_mute_round_trip_and_version_checks(tmp_path):
         item.update(muted=True, restTicks=20160)
         del item["definitionId"]
         assert client.put(endpoint, json={"config": config}).status_code == 422
+
+
+def test_midictrl_instrument_automation_uses_patch_cc(tmp_path):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.tests.test_instrument_automation import automation_wire
+
+    data = load_patch_fixture("performance_controller_midi").model_dump(mode="json", by_alias=True)
+    data["graph"]["nodes"].append({"id": "tone", "opcode": "midictrl", "params": {"inum": 74}})
+    with _client(tmp_path) as client:
+        patch = client.post("/api/patches", json=data).json()
+        assert patch["midi_inputs"] == [{"node_id": "tone", "cc": 74, "label": ""}]
+        assert client.get("/api/patches").json()[0]["midi_inputs"] == patch["midi_inputs"]
+        session = client.post("/api/sessions", json={"instruments": [{"id": "one", "patch_id": patch["id"]}]}).json()["session_id"]
+        url = f"/api/sessions/{session}/sequencer/config"
+        wire = automation_wire()
+        track = wire["controller_tracks"][0]
+        track["automation_target"]["controller_node_ids"] = ["tone"]
+        assert client.put(url, json=wire).status_code == 422
+        track["controller_number"] = 74
+        assert client.put(url, json=wire).status_code == 200

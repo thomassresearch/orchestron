@@ -1,3 +1,4 @@
+import { ControllerLaneButton, type SourceClip } from "./ControllerLaneButton";
 import { foldCopy } from "./InstrumentOverview";
 import { useContext, useState } from "react";
 import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
@@ -33,11 +34,11 @@ interface Props {
   folded: boolean; changed: boolean; onFold: (only: boolean, target: HTMLElement) => void;
   laneIds: string[];
   ownerId: string; owner?: SequencerInstrumentBinding; name: string; language: GuiLanguage;
-  hasAutomation: boolean; open: boolean; toggle: () => void; generate?: () => void;
+  hasAutomation: boolean; open: boolean; toggle: () => void; canAdd: boolean; reveal: () => void; sourceClip?: SourceClip;
   add: (kind: NoteSource) => void; error: (message: string) => void;
 }
 
-export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerId, owner, name, language, hasAutomation, open, toggle, generate, add, error }: Props) {
+export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerId, owner, name, language, hasAutomation, open, toggle, canAdd, reveal, sourceClip, add, error }: Props) {
   const shell = useContext(WorkspacePanels);
   const bindings = useAppStore(s => s.sequencerInstruments), patches = useAppStore(s => s.patches);
   const arps = useAppStore(s => s.sequencer.arpeggiators);
@@ -109,7 +110,7 @@ export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerI
       {hasAutomation && <button className="ws-lane-controllers" type="button" aria-expanded={open} onClick={toggle}>
         <span aria-hidden="true">{open ? "▾" : "▸"}</span> {c.automation}
       </button>}
-      {hasAutomation && open && generate && <button className={clipButtonClass("add")} onClick={generate}>{c.generate}</button>}
+      {canAdd && owner && <ControllerLaneButton owner={owner} language={language} source={sourceClip} reveal={reveal} />}
     </div>}
     {menu && <ArrangerContextMenu target={menu} title={name} onClose={() => setMenu(null)}>
       <button type="button" role="menuitem" disabled={running} onClick={remove}

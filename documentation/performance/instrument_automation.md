@@ -2,13 +2,23 @@
 
 **Navigation:** [Up](performance.md) | [Previous](controller_sequencers.md) | [Next](live_status_and_safety_controls.md)
 
-Assign MIDI CCs to the instrument’s performance controllers, then open **Automation** in its arranger header. Each distinct CC has a timeline shared by all the instrument’s musical lanes. Opening or closing this section only changes the view. Double-click an empty timeline to add a four-master-beat curve at the nearest quarter beat. The **+** on an empty CC row starts a curve at beat one.
+Choose **Add controller lanes** in the instrument header to select individual mapped controls and fixed `midictrl` CCs. Start with empty lanes or four-beat curves, or select a musical clip first to match its duration. **Automation** shows or hides the resulting lanes.
 
-To match a musical clip, select its header, open the instrument’s **Automation** section and choose **Generate for selected clip**. This fills the selected window on all mapped CCs, including the full duration of joined clips. Standalone tracks, including arpeggiators, offer **Generate automation** in the Inspector. Where several instruments receive the source channel, choose the rack instance in **Automation instrument**.
+The dialog lists performance controls with assigned MIDI CCs and `midictrl` opcodes whose Controller input is an integer from 0 to 127 or a direct `const_i` connection. Calculated numbers are omitted. Controls reading the same CC share one lane across the instrument’s musical tracks.
+
+![Three of five controllers selected for a Studio Synth clip](../../screenshots/arranger-add-controller-lanes.png)
+
+Tick the CCs you want, or use **Select all** and clear any you want to leave out. Choose a starting point and click **Apply**.
+
+- **Empty lanes** adds timelines without clips. Double-click an empty position to create a four-beat curve at the nearest quarter beat.
+- **Match selected clip** appears when you first select a musical clip header. The curve spans the full window, including joined clips.
+- **Four master beats from beat one** creates a short curve at the beginning of the song.
+
+Existing lanes are marked and can receive additional curves. Standalone tracks, including arpeggiators, offer **Add controller lanes** in the Inspector. Where several instruments receive the source channel, choose the rack instance in **Automation instrument**.
 
 ![Studio Piano with two shared automation timelines beneath its musical lanes](../../screenshots/arranger-parallel-instrument-lanes.png)
 
-A curve creates a controller lane on first use. Its label shows the CC and mapped controls. Further curves reuse that lane. Each new clip starts and ends with the selected source clip and contains one equally long curve, with zero source offset and Once playback. Its initial two points use the first mapped control in patch order and the current rack value, converted through its linear, logarithmic or Boolean mapping.
+Each new clip contains one equally long curve with zero source offset and Once playback. For a CC read only by `midictrl`, enter an **Initial MIDI value** from 0 to 127. It defaults to zero. If a performance control shares the CC, the first such control in patch order supplies the current rack value through its linear, logarithmic or Boolean mapping.
 
 Generating again preserves existing automation with the same start and length. Other overlaps reject the entire operation. Automation clips can subsequently move, trim, loop or disappear independently. Deleting their source clip or source lane leaves automation intact. Bound automation can exceed 16 controller lanes, within the arranger's 72-lane total; generic controller sequencers retain their 16-device limit.
 

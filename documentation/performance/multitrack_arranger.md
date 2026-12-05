@@ -211,7 +211,7 @@ These controls are temporary: they are excluded from saved performances and expo
 
 ## Instrument automation
 
-Open **Automation** in the instrument header to see one timeline per mapped MIDI CC. Double-click an empty timeline to add a four-beat curve at that position, or select a musical clip and choose **Generate for selected clip** to cover its window on every mapped CC. Edit song-length curves directly inside expanded clips, with at most ten points. MIDI channel and CC follow the rack instrument. See [Instrument automation clips](instrument_automation.md) for generation, duration, split/merge and suspended-target behavior.
+Choose **Add controller lanes** in the instrument header to select individual mapped controls and fixed `midictrl` CCs. Start with empty lanes or four-beat curves, or select a musical clip first to match its duration. **Automation** shows or hides the resulting lanes. Edit song-length curves directly inside expanded clips, with at most ten points. MIDI channel and CC follow the rack instrument. See [Instrument automation clips](instrument_automation.md) for generation, duration, split/merge and suspended-target behavior.
 
 ## Edit a pattern
 

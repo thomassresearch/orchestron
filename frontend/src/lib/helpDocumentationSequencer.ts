@@ -1149,7 +1149,7 @@ const unifiedContainerHelp = {
 const instrumentAutomationHelp = {
   english: `### Instrument automation clips
 
-Open Automation in the instrument header for one timeline per mapped CC. Double-click a timeline to add a four-beat curve, or select a musical clip and choose Generate for selected clip. Standalone arpeggiators use Generate automation in the Inspector. Each Once clip matches the source window and starts flat at the current rack value. Repeating generation preserves identical windows; other overlaps reject the whole action. Automation remains independent if the source moves or is removed.
+Choose **Add controller lanes** in the instrument header or standalone track Inspector. Select mapped controls or fixed midictrl CCs. Start with empty lanes, four beats or a selected clip. For midictrl alone, set the initial MIDI value (0–127). Automation shows or hides existing lanes. Repeating generation preserves identical windows; other overlaps reject the whole action. Automation remains independent if the source moves or is removed.
 
 ### Edit the curve
 
@@ -1160,7 +1160,7 @@ Expand the lane and select a curve preview to edit inside the clip. Click adds, 
 Routing follows the rack and is read-only. CC splits copy complete automation. Merges combine identical lanes or ask which complete lane to keep; Cancel preserves everything. Save/discard affected drafts before remapping. Off or missing targets retain visibly suspended lanes that send no MIDI. Bound lanes share the 72-lane total; generic controllers remain limited to 16. Requires performance v24. Performance controllers still affect new notes or phrases (I-rate).`,
   german: `### Instrumentgebundene Automationsclips
 
-Automation im Instrumentenkopf zeigt eine Zeitleiste pro zugeordneter CC. Per Doppelklick eine Kurve über vier Schläge anlegen oder einen Musikclip auswählen und Für gewählten Clip erzeugen wählen. Bei eigenständigen Arpeggiatoren steht Automation erzeugen im Inspektor. Jeder Einmal-Clip übernimmt das Quellfenster und beginnt flach beim aktuellen Rack-Wert. Erneutes Erzeugen erhält gleiche Fenster; andere Überlappungen verhindern die gesamte Aktion. Automation bleibt beim Verschieben oder Entfernen der Quelle unabhängig.
+Wähle **Controller-Spuren hinzufügen** im Instrumentenkopf oder im Inspektor einer Einzelspur. Wähle zugeordnete Regler oder feste midictrl-CCs. Beginne mit leeren Spuren, vier Schlägen oder einem gewählten Clip. Für reine midictrl-Spuren ist der MIDI-Startwert einstellbar (0–127). Automation zeigt oder verbirgt die Spuren. Erneutes Erzeugen erhält gleiche Fenster; andere Überlappungen verhindern die gesamte Aktion. Automation bleibt beim Verschieben oder Entfernen der Quelle unabhängig.
 
 ### Kurve bearbeiten
 
@@ -1171,7 +1171,7 @@ Spur erweitern und Kurvenvorschau auswählen. Klick fügt Punkte hinzu, Ziehen v
 Routing folgt schreibgeschützt dem Rack. Getrennte CCs kopieren die vollständige Automation. Zusammenführungen kombinieren gleiche Spuren oder fragen, welche vollständige Spur erhalten bleibt; Abbrechen erhält alles. Betroffene Entwürfe vor der Zuordnung speichern/verwerfen. Ausgeschaltete oder fehlende Ziele behalten sichtbar ausgesetzte Spuren ohne MIDI-Ausgabe. Gebundene Spuren teilen die Grenze von 72; generische Controller bleiben auf 16 begrenzt. Benötigt Performance v24. I-Rate-Werte wirken weiterhin auf neue Noten oder Phrasen.`,
   french: `### Clips d’automation d’instrument
 
-Ouvrez Automation dans l’en-tête de l’instrument pour afficher une chronologie par CC assigné. Double-cliquez pour ajouter une courbe de quatre temps, ou sélectionnez un clip musical puis Générer pour le clip sélectionné. Les arpégiateurs indépendants utilisent Générer l’automation dans l’inspecteur. Chaque clip Une fois reprend la fenêtre source et une courbe plate à la valeur actuelle du rack. Une nouvelle génération conserve les fenêtres identiques ; tout autre chevauchement annule l’action entière. L’automation reste indépendante des déplacements et suppressions de la source.
+Choisissez **Ajouter des pistes de contrôleur** dans l’en-tête ou dans l’inspecteur d’une piste indépendante. Sélectionnez les commandes assignées ou les CC fixes de midictrl. Créez des pistes vides, des courbes de quatre temps ou adaptées au clip sélectionné. Pour midictrl seul, réglez la valeur MIDI initiale (0–127). Automation affiche ou masque les pistes. Une nouvelle génération conserve les fenêtres identiques ; tout autre chevauchement annule l’action entière. L’automation reste indépendante des déplacements et suppressions de la source.
 
 ### Modifier la courbe
 
@@ -1182,7 +1182,7 @@ Développez la piste et sélectionnez l’aperçu de courbe. Cliquez pour ajoute
 Le routage suit le rack en lecture seule. Séparer les CC copie toute l’automation. Fusionner combine les pistes identiques ou demande quelle piste complète conserver ; Annuler préserve tout. Enregistrez/abandonnez les brouillons concernés avant de réassigner. Les cibles absentes ou désactivées conservent des pistes suspendues sans MIDI. Les pistes liées partagent la limite de 72 ; les contrôleurs génériques restent limités à 16. Nécessite une performance v24. Les valeurs I-rate affectent toujours les nouvelles notes ou phrases.`,
   spanish: `### Clips de automatización de instrumento
 
-Abre Automatización en la cabecera del instrumento para ver una línea de tiempo por CC asignado. Haz doble clic para crear una curva de cuatro pulsos, o selecciona un clip musical y elige Generar para el clip seleccionado. Los arpegiadores independientes usan Generar automatización en el inspector. Cada clip Una vez coincide con la ventana original y empieza plano en el valor actual del rack. Repetir la generación conserva ventanas idénticas; otros solapamientos rechazan toda la operación. La automatización permanece independiente al mover o borrar la fuente.
+Elige **Añadir pistas de controlador** en la cabecera o el inspector de una pista independiente. Selecciona controles asignados o CC fijos de midictrl. Crea pistas vacías, curvas de cuatro pulsos o ajustadas al clip seleccionado. Para midictrl solo, indica el valor MIDI inicial (0–127). Automatización muestra u oculta las pistas. Repetir la generación conserva ventanas idénticas; otros solapamientos rechazan toda la operación. La automatización permanece independiente al mover o borrar la fuente.
 
 ### Editar la curva
 

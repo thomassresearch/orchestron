@@ -1,7 +1,8 @@
+import { ControllerLaneButton } from "./ControllerLaneButton";
 import { useEffect, useRef, useState } from "react";
 import type { GuiLanguage } from "../../types";
 import { useAppStore } from "../../store/useAppStore";
-import { generateAutomation, setAutomationCurveDuration } from "../../store/automationActions";
+import { setAutomationCurveDuration } from "../../store/automationActions";
 import { automationCandidates } from "../../lib/clipArranger/automation";
 import { useAutomationMerge } from "../../lib/clipArranger/automationMerge";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
@@ -13,14 +14,13 @@ export function AutomationGenerator({ laneId, clipId, language }: { laneId: stri
   const state = useAppStore(), c = automationCopy(language);
   const candidates = automationCandidates(state.sequencer, laneId, state.sequencerInstruments, state.patches);
   const [selected, setSelected] = useState("");
-  const [error, setError] = useState<string | null>(null);
+
   const id = candidates.some(b => b.id === selected) ? selected : candidates[0]?.id;
   if (workingArrangement(state.sequencer)?.lanes.find(l => l.id === laneId)?.source === "controller") return null;
   return <div className="flex flex-wrap items-center gap-2">
     {candidates.length > 1 && <select aria-label={c.instrument} className={clipInput} value={id} onChange={e => setSelected(e.target.value)}>{candidates.map((b, index) => <option key={b.id} value={b.id}>{state.patches.find(p => p.id === b.patchId)?.name} #{index + 1} · MIDI {b.midiChannel}</option>)}</select>}
-    <button className={clipButtonClass("add")} disabled={!id} title={id ? c.generate : c.noTargets} onClick={() => {
-      try { generateAutomation(laneId, clipId, id); setError(null); } catch (e) { setError(String(e)); }
-    }}>{c.generate}</button>{error && <span role="alert" className="text-rose-300">{error}</span>}
+    {id ? <ControllerLaneButton owner={candidates.find(b => b.id === id)!} language={language} source={{ laneId, clipId }} />
+      : <button className={clipButtonClass("add")} disabled title={c.noTargets}>{c.generate}</button>}
   </div>;
 }
 

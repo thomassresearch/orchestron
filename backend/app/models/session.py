@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Annotated, Any
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 _PAUSE_BEAT_COUNTS: tuple[int, ...] = (1, 2, 4, 8, 16, 32)
 _PAUSE_TOKENS: tuple[int, ...] = tuple(-beat_count for beat_count in _PAUSE_BEAT_COUNTS)
@@ -104,6 +104,7 @@ class SessionEffectRoute(BaseModel):
 
 
 class SessionInstrumentAssignment(BaseModel):
+    _static_ccs: dict[str, int] = PrivateAttr(default_factory=dict)
     dx7_banks: Dx7Banks = Field(default_factory=dict, exclude_if=lambda banks: not banks)
     sample_map: SampleMap | None = Field(default=None, exclude_if=lambda value: value is None)
     performance_controller_values: dict[str, ControllerNumber] = Field(default_factory=dict)

@@ -1340,15 +1340,15 @@ useStructureDraft.subscribe(({ draft }, previous) => {
 useAppStore.subscribe((state, previous) => {
   if (state !== useAppStore.getState() || state.sequencer === previous.sequencer && state.sequencerInstruments === previous.sequencerInstruments && state.patches === previous.patches) return;
   if (state.patches !== previous.patches || state.sequencerInstruments !== previous.sequencerInstruments) {
-    const lostControls = state.sequencer.controllerSequencers.some(t => {
+    const changedControls = state.sequencer.controllerSequencers.some(t => {
       if (!t.automationTarget) return false;
       const before = previous.sequencerInstruments.find(b => b.id === t.automationTarget!.instrumentId);
       const after = state.sequencerInstruments.find(b => b.id === t.automationTarget!.instrumentId);
-      const oldIds = new Set(before ? mappedControls(before, previous.patches).map(d => d.node_id) : []);
-      const newIds = new Set(after ? mappedControls(after, state.patches).map(d => d.node_id) : []);
-      return t.automationTarget.controllerNodeIds.some(id => oldIds.has(id) && !newIds.has(id));
+      const oldIds = new Map(before ? mappedControls(before, previous.patches).map(d => [d.node_id, d.cc]) : []);
+      const newIds = new Map(after ? mappedControls(after, state.patches).map(d => [d.node_id, d.cc]) : []);
+      return t.automationTarget.controllerNodeIds.some(id => oldIds.get(id) !== newIds.get(id));
     });
-    if (lostControls) {
+    if (changedControls) {
       try {
         const sequencer = reconcileAutomation(state.sequencer, state.sequencerInstruments, state.patches);
         if (sequencer !== state.sequencer) { useAppStore.setState({ sequencer }); return; }

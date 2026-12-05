@@ -1154,6 +1154,7 @@ export interface SessionSequencerStatus {
 export type InstrumentType = "percussion" | "melody" | "bass" | "effects_noise" | "continuous";
 
 export interface Patch {
+  midi_inputs?: { node_id: string; cc: number; label: string }[];
   performance_controllers?: PerformanceControllerDefinition[];
   id: string;
   name: string;
@@ -1169,6 +1170,7 @@ export interface Patch {
 
 export interface PatchListItem {
   has_sample_player?: boolean;
+  midi_inputs?: { node_id: string; cc: number; label: string }[];
   performance_controllers?: PerformanceControllerDefinition[];
   audio_interface?: AudioInterface | null;
   has_direct_output?: boolean;
