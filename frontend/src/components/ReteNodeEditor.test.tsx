@@ -134,5 +134,15 @@ it("edits a literal on a keyboard-selected node and keeps a wired input in the f
   const formula = await screen.findByRole("button", { name: "Edit formula · Frequency" });
   expect(screen.queryByRole("textbox", { name: "Frequency" })).toBeNull();
   fireEvent.click(formula);
-  expect((await screen.findByRole("textbox", { name: "Value or formula" }) as HTMLTextAreaElement).value).toBe("in1");
+  const input = await screen.findByRole("textbox", { name: "Value or formula" }) as HTMLTextAreaElement;
+  expect(input.value).toBe("in1");
+  input.select();
+  fireEvent.click(screen.getByRole("button", { name: "limit()" }));
+  expect(input.value).toBe("limit(in1, , )");
+  const save = screen.getByRole("button", { name: "Save input" }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  fireEvent.change(input, { target: { value: "limit(in1, 20, sr / 2)" } });
+  expect(save.disabled).toBe(false);
+  fireEvent.click(save);
+  expect(change.mock.lastCall![0].ui_layout.input_formulas["oscillator::freq"].expression).toBe(input.value);
 });

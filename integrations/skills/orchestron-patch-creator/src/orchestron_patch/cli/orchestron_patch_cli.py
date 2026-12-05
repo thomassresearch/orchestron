@@ -13,6 +13,8 @@ import sys
 from typing import Any
 from urllib import error, parse, request
 
+from orchestron_patch.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, offline_binding_rates, parse_formula
+
 try:
     import yaml
 except ImportError:  # pragma: no cover - exercised only in minimal environments
@@ -25,9 +27,6 @@ SOURCE_OPCODES = {"oscili", "vco2", "foscili", "noise", "pinker"}
 INPUT_FORMULAS_LAYOUT_KEY = "input_formulas"
 FORMULA_TARGET_KEY_SEPARATOR = "::"
 FORMULA_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-FORMULA_UNARY_FUNCTIONS = frozenset({"abs", "ceil", "floor", "ampdb", "dbamp"})
-FORMULA_LITERAL_IDENTIFIERS = frozenset({"sr"})
-FORMULA_OPERATORS = ("+", "-", "*", "/")
 MONO_EFFECT_OUTPUTS = {
     "butterlp": ("asig", "aout"),
     "butterhp": ("asig", "aout"),
@@ -104,13 +103,6 @@ OPCODE_PARAM_ALIASES = {
     "reverb2": {"time": "krvt", "damping": "khf", "skip_init": "iskip"},
 }
 PASSTHROUGH_KEYS = {"params", "id", "opcode", "gain", "name", "description"}
-
-
-@dataclass(frozen=True)
-class GraphFormulaToken:
-    kind: str
-    value: str
-    position: int
 
 
 class PatchCliError(Exception):
@@ -354,150 +346,15 @@ def parse_port_ref(value: Any, *, field: str) -> tuple[str, str]:
     return node_id, port_id
 
 
-def tokenize_formula_expression(expression: str, *, field: str) -> list[GraphFormulaToken]:
-    tokens: list[GraphFormulaToken] = []
-    index = 0
-    while index < len(expression):
-        char = expression[index]
-        if char.isspace():
-            index += 1
-            continue
-        if char in FORMULA_OPERATORS:
-            tokens.append(GraphFormulaToken(kind="operator", value=char, position=index))
-            index += 1
-            continue
-        if char == "(":
-            tokens.append(GraphFormulaToken(kind="lparen", value=char, position=index))
-            index += 1
-            continue
-        if char == ")":
-            tokens.append(GraphFormulaToken(kind="rparen", value=char, position=index))
-            index += 1
-            continue
-        if char.isalpha() or char == "_":
-            start = index
-            index += 1
-            while index < len(expression) and (expression[index].isalnum() or expression[index] == "_"):
-                index += 1
-            tokens.append(GraphFormulaToken(kind="identifier", value=expression[start:index], position=start))
-            continue
-        if char.isdigit() or char == ".":
-            start = index
-            saw_digit = False
-            saw_dot = False
-            while index < len(expression):
-                current = expression[index]
-                if current.isdigit():
-                    saw_digit = True
-                    index += 1
-                    continue
-                if current == ".":
-                    if saw_dot:
-                        break
-                    saw_dot = True
-                    index += 1
-                    continue
-                break
-            literal = expression[start:index]
-            if not saw_digit or literal == ".":
-                raise PatchCliError(
-                    "invalid_formula",
-                    f"Invalid formula number near '{literal}'.",
-                    path=field,
-                    retry=["Use decimal numbers such as 0.1, .5, or 2."],
-                )
-            tokens.append(GraphFormulaToken(kind="number", value=literal, position=start))
-            continue
+def validate_formula_expression(expression: str, bindings: list[dict[str, str]], *, field: str = "expression") -> None:
+    rates = offline_binding_rates(bindings)
+    try:
+        infer_rates(parse_formula(expression), rates)
+    except (ValueError, RecursionError) as exc:
         raise PatchCliError(
-            "invalid_formula",
-            f"Unsupported formula character '{char}' at position {index + 1}.",
-            path=field,
-            retry=["Use numbers, input tokens, sr, +, -, *, /, parentheses, or supported unary functions."],
-        )
-    return tokens
-
-
-def validate_formula_expression(expression: str, allowed_identifiers: set[str], *, field: str) -> None:
-    if not expression.strip():
-        raise PatchCliError("invalid_formula", "Formula is empty.", path=field)
-    tokens = tokenize_formula_expression(expression, field=field)
-    if not tokens:
-        raise PatchCliError("invalid_formula", "Formula is empty.", path=field)
-    index = 0
-
-    def current() -> GraphFormulaToken | None:
-        return tokens[index] if index < len(tokens) else None
-
-    def consume() -> GraphFormulaToken:
-        nonlocal index
-        token = tokens[index]
-        index += 1
-        return token
-
-    def parse_expression() -> None:
-        parse_term()
-        while current() and current().kind == "operator" and current().value in {"+", "-"}:
-            consume()
-            parse_term()
-
-    def parse_term() -> None:
-        parse_factor()
-        while current() and current().kind == "operator" and current().value in {"*", "/"}:
-            consume()
-            parse_factor()
-
-    def parse_factor() -> None:
-        token = current()
-        if token is None:
-            raise PatchCliError("invalid_formula", "Unexpected end of formula.", path=field)
-        if token.kind == "operator" and token.value in {"+", "-"}:
-            consume()
-            parse_factor()
-            return
-        if token.kind == "number":
-            consume()
-            return
-        if token.kind == "identifier":
-            name = consume().value
-            if current() and current().kind == "lparen":
-                if name not in FORMULA_UNARY_FUNCTIONS:
-                    raise PatchCliError(
-                        "invalid_formula",
-                        f"Unknown formula function '{name}'.",
-                        path=field,
-                        retry=[f"Supported functions: {', '.join(sorted(FORMULA_UNARY_FUNCTIONS))}."],
-                    )
-                consume()
-                parse_expression()
-                if not current() or current().kind != "rparen":
-                    raise PatchCliError("invalid_formula", f"Missing closing ')' for '{name}(...)'.", path=field)
-                consume()
-                return
-            if name not in allowed_identifiers and name not in FORMULA_LITERAL_IDENTIFIERS:
-                raise PatchCliError(
-                    "invalid_formula",
-                    f"Unknown formula input token '{name}'.",
-                    path=field,
-                    retry=["Bind the token in formulas[].inputs or use an auto-bound token like in1."],
-                )
-            return
-        if token.kind == "lparen":
-            consume()
-            parse_expression()
-            if not current() or current().kind != "rparen":
-                raise PatchCliError("invalid_formula", "Missing closing ')'.", path=field)
-            consume()
-            return
-        raise PatchCliError("invalid_formula", f"Unexpected formula token '{token.value}'.", path=field)
-
-    parse_expression()
-    if index < len(tokens):
-        token = tokens[index]
-        raise PatchCliError(
-            "invalid_formula",
-            f"Unexpected formula token '{token.value}' at position {token.position + 1}.",
-            path=field,
-        )
+            "invalid_formula", str(exc), path=field,
+            retry=[f"Check the expression and connected tokens: {', '.join(rates)}. Functions: {', '.join(sorted(FUNCTIONS))}."],
+        ) from exc
 
 
 def normalize_formula_specs(raw_formulas: Any) -> list[dict[str, Any]]:
@@ -671,7 +528,7 @@ def apply_input_formulas(graph: dict[str, Any], raw_formulas: Any) -> dict[str, 
             target_port_id=target_port_id,
             field=f"{field}.inputs",
         )
-        validate_formula_expression(expression, {binding["token"] for binding in bindings}, field=f"{field}.expression")
+        validate_formula_expression(expression, bindings, field=f"{field}.expression")
         formula_map[formula_target_key(target_node_id, target_port_id)] = {
             "expression": expression.strip(),
             "inputs": bindings,
@@ -1316,7 +1173,9 @@ def build_parser() -> argparse.ArgumentParser:
             "with const_i scale 1.0, madsr with I-rate constant/controller ADSR inputs, pan2 for mono-to-stereo, "
             "and a final Stereo Output block (paired outleta nodes with a stereo mapping). "
             "Use top-level formulas: entries to store GUI-compatible "
-            "input formulas in graph.ui_layout.input_formulas."
+            "input formulas in graph.ui_layout.input_formulas.\n"
+            f"Formula operators: {', '.join(PRECEDENCE)}, !, ? :. Functions: {', '.join(sorted(FUNCTIONS))}.\n"
+            "Use I/K for conditions, comparisons, logic, limit bounds and pow exponents. Branches may carry audio."
         ),
     )
     add_global_options(parser)

@@ -199,8 +199,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
                 if static and port.signal_type != SignalType.STRING:
                     inspect_expression(node, value)
                 if lookup_input_formula_config(layout, f"{node.id}::{port.id}") is not None:
-                    # The existing parser only permits arithmetic, bound inputs and
-                    # its explicit pure unary functions. It rejects arbitrary code.
+                    # Validate the pure expression grammar even when the value is dynamic.
                     resolve_input_expression(layout, node.id, port.id,
                         context.inbound_index.get((node.id, port.id), []), variables)
                 if name in {"pvsanal", "pvsosc"} and port.id == "iwintype":

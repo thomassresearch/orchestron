@@ -45,13 +45,6 @@ class CompiledNode:
 
 
 @dataclass(slots=True)
-class FormulaToken:
-    kind: str
-    value: str
-    position: int
-
-
-@dataclass(slots=True)
 class PatchInstrumentTarget:
     patch: PatchDocument
     midi_channel: int

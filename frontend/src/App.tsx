@@ -1889,6 +1889,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
                 <div className="min-h-0 flex-1">
                   <Suspense fallback={<DeferredPageFallback />}>
                     <LazyAudioGraphEditor
+                      continuous={currentPatch.instrument_type === "continuous"}
                       patchId={currentPatch.id}
                       onDeleteAudioGroup={(groupId) => setDeleteSelectionDialog(buildGraphSelectionDeletePlan(currentPatch.graph, { nodeIds: [], connections: [] }, opcodes, appCopy, guiLanguage, [groupId]))}
                       guiLanguage={guiLanguage}

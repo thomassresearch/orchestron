@@ -14,9 +14,10 @@ import { GraphZoom } from "./GraphZoom";
 import { ConnectionPlugin, Presets as ConnectionPresets } from "rete-connection-plugin";
 import { Presets as ReactPresets, ReactPlugin } from "rete-react-plugin";
 
+import { FormulaPalette } from "./FormulaPalette";
 import {
-  GRAPH_FORMULA_LITERAL_IDENTIFIERS,
-  GRAPH_FORMULA_UNARY_FUNCTIONS,
+  formulaInsertion,
+  type FormulaRate,
   tokenizeGraphFormula,
   type GraphFormulaToken
 } from "../lib/graphFormula";
@@ -55,6 +56,7 @@ export interface ReteNodeEditorProps {
   guiLanguage: GuiLanguage;
   graph: PatchGraph;
   graphLabel?: string;
+  continuous?: boolean;
   opcodes: OpcodeSpec[];
   viewportKey: string;
   onGraphChange: (graph: PatchGraph, options?: { positionedMembers?: boolean; voiceNodeId?: string }) => void;
@@ -345,6 +347,7 @@ function graphStructureKey(graph: PatchGraph): string {
 }
 
 interface FormulaEditorInput {
+  rate: FormulaRate;
   token: string;
   fromNodeId: string;
   fromPortId: string;
@@ -382,19 +385,21 @@ function sourceLabelForConnection(
   graph: PatchGraph,
   opcodeByName: Map<string, OpcodeSpec>,
   copy: Pick<ReteEditorCopy, "sourceLabel" | "sourcePrefix" | "opcodePrefix" | "portIdPrefix">
-): { label: string; details: string } {
+): { label: string; details: string; rate: FormulaRate } {
   const sourceNode = graph.nodes.find((node) => node.id === connection.from_node_id);
   if (!sourceNode) {
     return {
+      rate: "i",
       label: `${connection.from_node_id}.${connection.from_port_id}`,
       details: `${copy.sourceLabel} ${connection.from_node_id}.${connection.from_port_id}`
     };
   }
   const sourceSpec = opcodeByName.get(sourceNode.opcode);
-  const sourcePortLabel =
-    sourceSpec?.outputs.find((port) => port.id === connection.from_port_id)?.name ?? connection.from_port_id;
+  const output = sourceSpec?.outputs.find(port => port.id === connection.from_port_id);
+  const sourcePortLabel = output?.name ?? connection.from_port_id;
   const sourceOpcodeName = sourceSpec?.name ?? sourceNode.opcode;
   return {
+    rate: output?.signal_type === "a" || output?.signal_type === "k" ? output.signal_type : "i",
     label: `${sourceOpcodeName} (${connection.from_port_id})`,
     details: `${copy.sourcePrefix}: ${sourceNode.id}.${sourcePortLabel}\n${copy.opcodePrefix}: ${sourceOpcodeName}\n${copy.portIdPrefix}: ${connection.from_port_id}`
   };
@@ -404,6 +409,7 @@ export function ReteNodeEditor({
   guiLanguage,
   graph,
   graphLabel,
+  continuous,
   opcodes,
   viewportKey,
   onGraphChange,
@@ -491,8 +497,18 @@ export function ReteNodeEditor({
       if (valueState.mode === "managed" || valueState.mode === "coefficients") return;
       const resetGraph = resetInputValue(graphState, targetNodeId, targetPortId);
       const resetState = resolveInputValue(resetGraph, resetGraph.nodes.find((node) => node.id === targetNodeId)!, port);
+      const nodes = new Map(graphState.nodes.map(node => [node.id, node.opcode]));
       const inputs = valueState.bindings.map((binding) => {
         const source = sourceLabelForConnection({ ...binding, to_node_id: targetNodeId, to_port_id: targetPortId }, graphState, opcodeByName, copy);
+        if (continuous && nodes.get(binding.from_node_id) === "perf_controller") {
+          const destinations = graphState.connections.filter(link => link.from_node_id === binding.from_node_id);
+          const live = destinations.every(link => {
+            const spec = opcodeByName.get(nodes.get(link.to_node_id) ?? "");
+            const input = spec?.inputs.find(item => item.id === link.to_port_id);
+            return input?.signal_type === "k" || input?.accepted_signal_types?.includes("k");
+          });
+          if (live) source.rate = "k";
+        }
         return { token: binding.token, fromNodeId: binding.from_node_id, fromPortId: binding.from_port_id, ...source };
       });
       const initialExpression = valueState.expression;
@@ -512,15 +528,16 @@ export function ReteNodeEditor({
         textarea.setSelectionRange(initialExpression.length, initialExpression.length);
       });
     },
-    [copy, opcodeByName]
+    [copy, opcodeByName, continuous]
   );
 
   const formulaValidation = useMemo(() => {
     if (!formulaEditor) {
       return null;
     }
-    return validateInputValue(formulaEditor.valueState, formulaEditor.expression);
-  }, [formulaEditor]);
+    const rates = new Map(formulaEditor.inputs.map(input => [input.token, input.rate]));
+    return validateInputValue(formulaEditor.valueState, formulaEditor.expression, rates, guiLanguage);
+  }, [formulaEditor, guiLanguage]);
 
   const formulaTokens = useMemo<GraphFormulaToken[]>(() => {
     if (!formulaEditor) {
@@ -535,19 +552,23 @@ export function ReteNodeEditor({
 
   const canInsertFormulaNumber = useMemo(() => {
     const normalized = formulaNumberDraft.trim();
-    return /^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(normalized);
+    return numericInputLiteral(normalized) !== null;
   }, [formulaNumberDraft]);
 
-  const insertFormulaFragment = useCallback((fragment: string, caretOffset = fragment.length) => {
+  const insertFormulaFragment = useCallback((name: string, template = false) => {
+    const selectionStart = formulaEditorTextareaRef.current?.selectionStart;
+    const selectionEnd = formulaEditorTextareaRef.current?.selectionEnd;
     setFormulaEditor((current) => {
       if (!current) {
         return current;
       }
-      const start = Math.max(0, Math.min(current.selectionStart, current.expression.length));
-      const end = Math.max(0, Math.min(current.selectionEnd, current.expression.length));
-      const nextExpression = `${current.expression.slice(0, start)}${fragment}${current.expression.slice(end)}`;
-      const clampedCaretOffset = Math.max(0, Math.min(caretOffset, fragment.length));
-      const nextCaret = start + clampedCaretOffset;
+      const start = selectionStart ?? current.selectionStart;
+      const end = selectionEnd ?? current.selectionEnd;
+      const { text, caret } = template
+        ? formulaInsertion(name, current.expression.slice(start, end))
+        : { text: name, caret: name.length };
+      const nextExpression = current.expression.slice(0, start) + text + current.expression.slice(end);
+      const nextCaret = start + caret;
 
       requestAnimationFrame(() => {
         const textarea = formulaEditorTextareaRef.current;
@@ -1819,8 +1840,8 @@ export function ReteNodeEditor({
               <p className="text-slate-400">{valueCopy.afterReset}: {describeInputValue(formulaEditor.resetState, guiLanguage)}
                 {formulaEditor.resetState.source === "unset" && formulaEditor.port.required ? ` — ${valueCopy.required}` : ""}</p>
             </div>
-            <div className={`grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 ${formulaEditor.valueState.mode === "expression" ? "lg:grid-cols-[280px_1fr]" : ""}`}>
-              {formulaEditor.valueState.mode === "expression" && <aside className="space-y-3">
+            <div className={`grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 ${formulaEditor.valueState.mode === "expression" ? "lg:grid-cols-[280px_minmax(0,1fr)]" : ""}`}>
+              {formulaEditor.valueState.mode === "expression" && <aside className="min-w-0 space-y-3">
                 <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
                   <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{copy.connectedInputs}</div>
                   <div className="space-y-2">
@@ -1833,7 +1854,8 @@ export function ReteNodeEditor({
                           className="flex w-full items-center justify-between gap-2 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-left text-xs text-slate-200 transition hover:border-accent/70 hover:text-accent"
                         >
                           <span className="font-mono text-accent">{input.token}</span>
-                          <span className="truncate">{input.label}</span>
+                          <span className="min-w-0 flex-1 truncate">{input.label}</span>
+                          <span className="font-mono text-slate-400">{input.rate.toUpperCase()}</span>
                         </button>
                         <div className="pointer-events-none absolute left-0 right-0 top-full z-20 mt-1 hidden rounded-md border border-slate-600 bg-slate-950/95 px-2 py-1 text-[11px] leading-relaxed text-slate-200 shadow-lg group-hover:block group-focus-within:block whitespace-pre-line">
                           {input.details}
@@ -1843,41 +1865,7 @@ export function ReteNodeEditor({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{copy.insertOperator}</div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {["+", "-", "*", "/", "(", ")"].map((operator) => (
-                      <button
-                        key={`op-${operator}`}
-                        type="button"
-                        onClick={() => insertFormulaFragment(` ${operator} `)}
-                        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-sm text-slate-200 transition hover:border-accent/70 hover:text-accent"
-                      >
-                        {operator}
-                      </button>
-                    ))}
-                    {GRAPH_FORMULA_UNARY_FUNCTIONS.map((functionName) => (
-                      <button
-                        key={`fn-${functionName}`}
-                        type="button"
-                        onClick={() => insertFormulaFragment(`${functionName}()`, functionName.length + 1)}
-                        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-sm text-slate-200 transition hover:border-accent/70 hover:text-accent"
-                      >
-                        {functionName}()
-                      </button>
-                    ))}
-                    {GRAPH_FORMULA_LITERAL_IDENTIFIERS.map((literalName) => (
-                      <button
-                        key={`lit-${literalName}`}
-                        type="button"
-                        onClick={() => insertFormulaFragment(literalName)}
-                        className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 font-mono text-sm text-slate-200 transition hover:border-accent/70 hover:text-accent"
-                      >
-                        {literalName}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <FormulaPalette language={guiLanguage} title={copy.insertOperator} insert={name => insertFormulaFragment(name, true)} />
 
                 <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
                   <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{copy.insertNumber}</div>
@@ -1906,11 +1894,15 @@ export function ReteNodeEditor({
                 </div>
               </aside>}
 
-              <section className="flex min-h-0 flex-col gap-3">
-                <label className="flex min-h-0 flex-1 flex-col gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{formulaEditor.valueState.mode === "string" ? valueCopy.string : formulaEditor.valueState.mode === "number" ? valueCopy.number : valueCopy.value}</span>
+              <section className="flex min-w-0 flex-col gap-3">
+                <label className="flex flex-1 flex-col gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{formulaEditor.valueState.mode === "string" ? valueCopy.string : formulaEditor.valueState.mode === "number" ? valueCopy.number : valueCopy.value}
+                    {formulaValidation?.rate && <span className="float-right text-accent">{valueCopy.resultRate} · {formulaValidation.rate.toUpperCase()}</span>}
+                  </span>
                   <textarea
                     ref={formulaEditorTextareaRef}
+                    aria-label={formulaEditor.valueState.mode === "expression" ? valueCopy.value : undefined}
+                    aria-invalid={!formulaValidation?.isValid}
                     value={formulaEditor.expression}
                     onChange={(event) => {
                       const next = event.target.value;
@@ -1955,7 +1947,7 @@ export function ReteNodeEditor({
                           key={`formula-token-${index}-${token.start}`}
                           type="button"
                           onClick={() => selectFormulaRange(token.start, token.end)}
-                          className={`rounded border px-2 py-1 font-mono text-xs transition ${
+                          className={`max-w-full break-all rounded border px-2 py-1 font-mono text-xs transition ${
                             token.type === "identifier"
                               ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-200"
                               : token.type === "number"

@@ -54,13 +54,31 @@ Each token shows source information (node/opcode/port) so you can see what signa
 
 ### Operator and Function Buttons
 
-The assistant provides insertion buttons for:
+Use the arithmetic buttons directly or choose a group under **Insert Operator**. Select text before choosing a function to wrap it as the first argument. For example, select `left + right` and choose `limit()`, then fill in the two bounds.
 
-- Operators: `+`, `-`, `*`, `/`
-- Grouping: `(`, `)`
-- Unary functions: `abs()`, `ceil()`, `floor()`, `ampdb()`, `dbamp()`
-- Built-in literals: `sr` (configured audio sample rate)
-- Custom numeric literals via the number entry field
+| Group | What you can enter |
+| --- | --- |
+| Arithmetic | `+`, `-`, `*`, `/`, remainder `%`, parentheses and commas |
+| Compare | `<`, `<=`, `>`, `>=`, `==`, `!=` |
+| Logic | AND `&&`, OR `\|\|`, NOT `!`, selection `condition ? yes : no` |
+| Range | `min(x, y, …)`, `max(x, y, …)`, `limit(value, low, high)` |
+| Math | `abs`, `ceil`, `floor`, `round`, `frac`, `sqrt`, `pow(base, exponent)`, `exp`, natural logarithm `log` |
+| Trigonometry | `sin(x)`, `cos(x)` with angles in radians |
+| Audio | `ampdb(dB)` for amplitude, `dbamp(amplitude)` for decibels, `sr` for sample rate in Hz |
+
+Use decimal numbers or scientific notation such as `1e-7`. Comparisons and logic return 1 for true and 0 for false. Any nonzero condition is true. To check a range, write `in1 >= 0 && in1 < 1`. Each comparison needs both operands.
+
+Parentheses take priority, followed by unary signs and `!`, then multiplication, division and remainder, then addition and subtraction. Relational comparisons come before equality, then AND, OR and finally selection. Nested selections group from the right.
+
+### Reading Signal Rates
+
+Each token shows its rate. **I** is set at initialization, **K** updates every control block and **A** updates every sample. **Result rate** follows the fastest signal used in the expression. Continuous instruments show K for live performance controls. Offline exports read their initial values.
+
+- Use I or K signals for comparisons, logic, the condition before `?`, the bounds of `limit` and the exponent of `pow`. For an audio level, connect an `rms` output or use `downsamp` on a smoothed envelope.
+- Either branch of a selection can carry audio. On an input accepting both rates, `in1 > 0.5 ? in2 : 0` lets a K-rate control gate an A-rate signal.
+- Use `limit(2 * max(left, right), 0, 1)` to double the louder of two level readings and cap the result at one. Use the token names shown in your own patch.
+
+Each cable must still match its input socket. Open patches containing these new operations in a version of Orchestron that supports extended formulas.
 
 ### Formula Text Area
 
@@ -89,7 +107,8 @@ Validation includes:
 - Supported characters/operators only
 - Balanced parentheses
 - Valid token ordering
-- Known identifiers only (`inN` tokens, supported built-in literals like `sr`, or supported unary function names)
+- Known identifiers only (connected tokens, `sr` or supported function names)
+- Correct argument counts and compatible signal rates
 
 If validation fails:
 
@@ -99,7 +118,7 @@ If validation fails:
 
 ## Save / Reset / Cancel
 
-- **Save input** stores an unconnected finite numeric literal directly as the input’s value, removing any previous formula. Scientific notation is accepted for these constants. Arithmetic expressions and values entered on connected inputs use formula metadata and replace the obsolete stored value. The formula language itself is unchanged.
+- **Save input** stores an unconnected finite numeric literal directly as the input’s value, removing any previous formula. Arithmetic expressions and values entered on connected inputs use formula metadata and replace the obsolete stored value.
 - **Reset input** removes both the stored value and saved formula for this input. Connections stay in place; otherwise the catalog default applies, or the input becomes unset. A required input without a remaining source fails compilation with a missing-input diagnostic.
 - **Cancel** / **Close** discards dialog edits. Opening the dialog alone does not modify the patch.
 

@@ -292,6 +292,18 @@ class PatchCliTests(unittest.TestCase):
         self.assertEqual(formula["expression"], "amp * 0.25")
         self.assertEqual(formula["inputs"], [{"token": "amp", "from_node_id": "osc_amp", "from_port_id": "kout"}])
 
+    def test_extended_audio_formulas(self):
+        def patch(expression):
+            return build_patch_payload({"family": "simple_osc", "layers": [{"opcode": "vco2"}],
+                                        "formulas": [{"target": "output_left.asignal", "expression": expression}]})
+
+        expression = "sr > 0 && !0 ? limit(max(in1, 0), 0, 1) : pow(2, -2)"
+        self.assertEqual(patch(expression)["graph"]["ui_layout"]["input_formulas"]["output_left::asignal"]["expression"], expression)
+        for invalid in ("in1 ? 1 : 0", "1 % 0", "max(1)", "sr < 1 < 2", "log(-1)", "a(in1)"):
+            with self.assertRaises(PatchCliError) as raised:
+                patch(invalid)
+            self.assertEqual(raised.exception.code, "invalid_formula")
+
     def test_patch_spec_formulas_reject_unknown_tokens(self) -> None:
         with self.assertRaises(PatchCliError) as context:
             build_patch_payload(

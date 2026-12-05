@@ -17,6 +17,8 @@ import sys
 import textwrap
 from typing import Any
 from urllib import error, parse, request
+
+from orchestron.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, offline_binding_rates, parse_formula
 from contextlib import nullcontext
 
 from orchestron import sample_player
@@ -39,9 +41,6 @@ PAD_LOOP_PAUSE_BEATS = {1, 2, 4, 8, 16, 32}
 MAX_PAD_LOOP_DEFINITIONS = 256
 INPUT_FORMULAS_LAYOUT_KEY = "input_formulas"
 FORMULA_TARGET_KEY_SEPARATOR = "::"
-FORMULA_UNARY_FUNCTIONS = frozenset({"abs", "ceil", "floor", "ampdb", "dbamp"})
-FORMULA_LITERAL_IDENTIFIERS = frozenset({"sr"})
-FORMULA_OPERATORS = ("+", "-", "*", "/")
 STANDARD_REVERB_PATCH_NAME = "reverb effect"
 STANDARD_COMPRESSOR_PATCH_NAME = "compressor effect"
 STANDARD_REVERB_BINDING_ID = "standard-reverb-effect"
@@ -154,13 +153,6 @@ PAD_LOOP_PAUSE_RE = re.compile(r"^P(1|2|4|8|16|32)$", re.IGNORECASE)
 PAD_LOOP_GROUP_ID_RE = re.compile(r"^[A-Z]+$")
 PAD_LOOP_SUPER_GROUP_ID_RE = re.compile(r"^[IVXLCDM]+$")
 FORMULA_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-
-
-@dataclass(frozen=True)
-class GraphFormulaToken:
-    kind: str
-    value: str
-    position: int
 
 
 class OrchestronCliError(Exception):
@@ -597,154 +589,15 @@ def parse_formula_input_assignment(value: str, *, field: str) -> dict[str, str]:
     return {"token": token, "from_node_id": from_node_id, "from_port_id": from_port_id}
 
 
-def tokenize_formula_expression(expression: str, *, field: str) -> list[GraphFormulaToken]:
-    tokens: list[GraphFormulaToken] = []
-    index = 0
-    while index < len(expression):
-        char = expression[index]
-        if char.isspace():
-            index += 1
-            continue
-        if char in FORMULA_OPERATORS:
-            tokens.append(GraphFormulaToken(kind="operator", value=char, position=index))
-            index += 1
-            continue
-        if char == "(":
-            tokens.append(GraphFormulaToken(kind="lparen", value=char, position=index))
-            index += 1
-            continue
-        if char == ")":
-            tokens.append(GraphFormulaToken(kind="rparen", value=char, position=index))
-            index += 1
-            continue
-        if char.isalpha() or char == "_":
-            start = index
-            index += 1
-            while index < len(expression) and (expression[index].isalnum() or expression[index] == "_"):
-                index += 1
-            tokens.append(GraphFormulaToken(kind="identifier", value=expression[start:index], position=start))
-            continue
-        if char.isdigit() or char == ".":
-            start = index
-            saw_digit = False
-            saw_dot = False
-            while index < len(expression):
-                current = expression[index]
-                if current.isdigit():
-                    saw_digit = True
-                    index += 1
-                    continue
-                if current == ".":
-                    if saw_dot:
-                        break
-                    saw_dot = True
-                    index += 1
-                    continue
-                break
-            literal = expression[start:index]
-            if not saw_digit or literal == ".":
-                raise OrchestronCliError(
-                    "invalid_formula",
-                    f"Invalid formula number near '{literal}'.",
-                    path=field,
-                    retry=["Use decimal numbers such as 0.1, .5, or 2."],
-                )
-            tokens.append(GraphFormulaToken(kind="number", value=literal, position=start))
-            continue
+def validate_formula_expression(expression: str, bindings: list[dict[str, str]], *, field: str = "expression") -> None:
+    rates = offline_binding_rates(bindings)
+    try:
+        infer_rates(parse_formula(expression), rates)
+    except (ValueError, RecursionError) as exc:
         raise OrchestronCliError(
-            "invalid_formula",
-            f"Unsupported formula character '{char}' at position {index + 1}.",
-            path=field,
-            retry=["Use numbers, input tokens, sr, +, -, *, /, parentheses, or supported unary functions."],
-        )
-    return tokens
-
-
-def validate_formula_expression(expression: str, allowed_identifiers: set[str], *, field: str = "expression") -> None:
-    if not expression.strip():
-        raise OrchestronCliError("invalid_formula", "Formula is empty.", path=field)
-    tokens = tokenize_formula_expression(expression, field=field)
-    if not tokens:
-        raise OrchestronCliError("invalid_formula", "Formula is empty.", path=field)
-    index = 0
-
-    def current() -> GraphFormulaToken | None:
-        return tokens[index] if index < len(tokens) else None
-
-    def consume() -> GraphFormulaToken:
-        nonlocal index
-        token = tokens[index]
-        index += 1
-        return token
-
-    def parse_expression() -> None:
-        parse_term()
-        while current() and current().kind == "operator" and current().value in {"+", "-"}:
-            consume()
-            parse_term()
-
-    def parse_term() -> None:
-        parse_factor()
-        while current() and current().kind == "operator" and current().value in {"*", "/"}:
-            consume()
-            parse_factor()
-
-    def parse_factor() -> None:
-        token = current()
-        if token is None:
-            raise OrchestronCliError("invalid_formula", "Unexpected end of formula.", path=field)
-        if token.kind == "operator" and token.value in {"+", "-"}:
-            consume()
-            parse_factor()
-            return
-        if token.kind == "number":
-            consume()
-            return
-        if token.kind == "identifier":
-            name = consume().value
-            if current() and current().kind == "lparen":
-                if name not in FORMULA_UNARY_FUNCTIONS:
-                    raise OrchestronCliError(
-                        "invalid_formula",
-                        f"Unknown formula function '{name}'.",
-                        path=field,
-                        retry=[f"Supported functions: {', '.join(sorted(FORMULA_UNARY_FUNCTIONS))}."],
-                    )
-                consume()
-                parse_expression()
-                if not current() or current().kind != "rparen":
-                    raise OrchestronCliError(
-                        "invalid_formula",
-                        f"Missing closing ')' for '{name}(...)'.",
-                        path=field,
-                    )
-                consume()
-                return
-            if name not in allowed_identifiers and name not in FORMULA_LITERAL_IDENTIFIERS:
-                raise OrchestronCliError(
-                    "invalid_formula",
-                    f"Unknown formula input token '{name}'.",
-                    path=field,
-                    retry=["Bind the token with --input TOKEN=SOURCE_NODE.SOURCE_PORT, or use an existing auto token like in1."],
-                )
-            return
-        if token.kind == "lparen":
-            consume()
-            parse_expression()
-            if not current() or current().kind != "rparen":
-                raise OrchestronCliError("invalid_formula", "Missing closing ')'.", path=field)
-            consume()
-            return
-        raise OrchestronCliError("invalid_formula", f"Unexpected formula token '{token.value}'.", path=field)
-
-    parse_expression()
-    if index < len(tokens):
-        token = tokens[index]
-        raise OrchestronCliError(
-            "invalid_formula",
-            f"Unexpected formula token '{token.value}' at position {token.position + 1}.",
-            path=field,
-        )
+            "invalid_formula", str(exc), path=field,
+            retry=[f"Check the expression and connected tokens: {', '.join(rates)}. Functions: {', '.join(sorted(FUNCTIONS))}."],
+        ) from exc
 
 
 def read_input_formula_map(ui_layout: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -807,12 +660,14 @@ def write_input_formula_map(ui_layout: dict[str, Any], formulas: dict[str, dict[
 
 def describe_formula_operands() -> dict[str, Any]:
     return {
-        "operators": list(FORMULA_OPERATORS),
+        "operators": [*PRECEDENCE, "?", ":"],
         "grouping": ["(", ")"],
-        "unary": ["+", "-"],
-        "functions": sorted(FORMULA_UNARY_FUNCTIONS),
-        "literals": sorted(FORMULA_LITERAL_IDENTIFIERS),
-        "numbers": "Decimal literals such as 0.1, .5, 1, or 2.0.",
+        "unary": ["+", "-", "!"],
+        "functions": sorted(FUNCTIONS),
+        "literals": ["sr"],
+        "numbers": "Finite decimals including 1e-7.",
+        "rates": "Use I/K for conditions, comparisons, logic, limit bounds and pow exponents. Results may be audio.",
+        "arguments": {"min": "2+", "max": "2+", "limit": 3, "pow": 2, "others": 1},
         "inputs": "Input tokens bound to existing source connections, usually in1, in2, ...",
         "examples": ["0.1 * in1", "in1 + (in2 * 0.5)", "ampdb(dbamp(in1) - 6)", "sr / 2"],
     }
@@ -1014,7 +869,7 @@ def graph_with_input_formula(
         target_port_id=target_port_id,
         assignments=assignments,
     )
-    validate_formula_expression(expression, {binding["token"] for binding in bindings})
+    validate_formula_expression(expression, bindings)
     ui_layout = next_graph.get("ui_layout")
     if not isinstance(ui_layout, dict):
         ui_layout = {}

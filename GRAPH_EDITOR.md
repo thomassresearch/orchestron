@@ -36,9 +36,11 @@ socket. For ordinary numeric inputs, resolution follows this order.
 
 A formula can use zero, one or several connections. Each entry is keyed by
 `<to_node_id>::<to_port_id>` and contains an `expression` and an `inputs` list
-binding tokens such as `in1` to `from_node_id` and `from_port_id`. The expression
-supports arithmetic, parentheses, `sr` and the unary functions `abs`, `ceil`,
-`floor`, `ampdb` and `dbamp`. For example, `in1 * 0.8 + in2 * 0.2` mixes two
+binding tokens such as `in1` to `from_node_id` and `from_port_id`. Operators and pure functions follow the
+[formula grammar](backend/app/services/formula_language.py). I/K conditions can select audio
+branches. Infer rates from referenced bindings after resolving live controller modes.
+Keep the standalone CLI copies of the grammar in sync with the backend.
+For example, `in1 * 0.8 + in2 * 0.2` mixes two
 sources using their saved identities.
 
 Saving an unconnected finite numeric literal stores the parameter directly. Reset

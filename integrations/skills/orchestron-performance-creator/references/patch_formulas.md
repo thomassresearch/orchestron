@@ -17,10 +17,11 @@ Supported formula elements:
 
 - input tokens: `in1`, `in2`, or explicit tokens such as `dry`, `wet`
 - numbers: `0.1`, `.5`, `1`, `2.0`
-- operators: `+`, `-`, `*`, `/`
-- unary signs: `+in1`, `-in1`
-- parentheses
-- functions: `abs`, `ceil`, `floor`, `ampdb`, `dbamp`
+- Arithmetic uses `+ - * / %`, unary signs, parentheses and finite numbers including `1e-7`.
+- Compare with `< <= > >= == !=`, combine with `! && ||`, and select with `gate ? signal : 0`. Zero is false. Logical results are 0 or 1.
+- Unary functions include `abs ceil floor ampdb dbamp sqrt exp log sin cos round frac`. Angles use radians.
+- Use `min(x, y, ...)`, `max(x, y, ...)`, `limit(value, low, high)` and `pow(base, exponent)`.
+- Comparison operands, Boolean inputs, selectors, bounds and exponents require I/K rates. Either selection branch may carry audio. The fastest input sets the result rate. Keep each cable compatible with its socket.
 - literal: `sr`
 
 List supported operands:

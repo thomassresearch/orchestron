@@ -1922,7 +1922,8 @@ def test_compile_uses_input_formula_for_single_inbound_input(tmp_path: Path) -> 
         assert "k_c2_kout" in formula_line
 
 
-def test_compile_uses_constant_input_formula_without_inbound_connection(tmp_path: Path) -> None:
+@pytest.mark.parametrize("expression", ["0.75", "sr >= 44100 && !0 ? limit(0.75, 0, 1) : 0"])
+def test_compile_uses_constant_input_formula_without_inbound_connection(tmp_path: Path, expression: str) -> None:
     with _client(tmp_path) as client:
         patch_payload = {
             "name": "Constant Formula Patch",
@@ -1944,7 +1945,7 @@ def test_compile_uses_constant_input_formula_without_inbound_connection(tmp_path
                 "ui_layout": {
                     "input_formulas": {
                         "m1::a": {
-                            "expression": "0.75",
+                            "expression": expression,
                             "inputs": [],
                         }
                     }
