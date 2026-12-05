@@ -53,15 +53,19 @@ def test_altamax_opcode_templates_and_optional_segments(name, params, suffix):
 
 
 @pytest.mark.parametrize("opcode,port,rate,allowed", [
+    ("samphold_a", "agate", "a", True), ("samphold_a", "agate", "k", True),
+    ("samphold_a", "agate", "i", True), ("samphold_a", "asig", "k", False),
+    ("samphold_a", "asig", "a", True), ("delay1", "asig", "k", False),
+    ("delay1", "asig", "a", True),
     ("phasor", "xcps", "a", True), ("phasor", "xcps", "k", True), ("phasor", "xcps", "i", True),
     ("phasor", "iphs", "k", False), ("mirror", "asig", "a", True),
     ("mirror", "klow", "i", True), ("mirror", "khigh", "a", False),
     ("linseg_a", "idur1", "i", True), ("linseg_a", "idur1", "k", False),
 ])
-def test_altamax_opcode_signal_rates(opcode, port, rate, allowed):
+def test_audio_opcode_signal_rates(opcode, port, rate, allowed):
     service = OpcodeService("/static/icons")
     patch = PatchDocument(name="rate probe", graph=PatchGraph(nodes=[
-        NodeInstance(id="probe", opcode=opcode, params={"asig": .5} if opcode == "mirror" else {}),
+        NodeInstance(id="probe", opcode=opcode, params={"asig": .5} if opcode in {"mirror", "samphold_a"} else {}),
         NodeInstance(id="source", opcode="const_" + rate, params={"value": .25}),
         NodeInstance(id="out", opcode="outs")], connections=[
             Connection(from_node_id="source", from_port_id=rate + "out", to_node_id="probe", to_port_id=port),
@@ -1407,3 +1411,34 @@ def test_adsyn_packaged_paths_are_export_only(tmp_path, path, allowed):
     else:
         with pytest.raises(CompilationError):
             compiler.compile_patch_bundle(**kwargs)
+
+
+@pytest.mark.parametrize("opcode,params,statement", [
+    ("metro", {}, "metro 2, 0"),
+    ("metro", {"kfreq": 5, "initphase": .25}, "metro 5, 0.25"),
+    ("changed2", {}, "changed2 0"),
+    ("changed2", {"kvar2": 2, "kvar3": 3, "kvar4": 4}, "changed2 0, 2, 3, 4"),
+    ("trigger", {"ksig": 1, "kthreshold": .5, "kmode": 2}, "trigger 1, 0.5, 2"),
+    ("timeinsts", {}, "timeinsts"),
+    ("samphold", {}, "samphold 0, 1, 0, 0"),
+    ("samphold_a", {"asig": .5, "ival": .1}, "samphold a(0.5), 1, 0.1, 0"),
+    ("delay1", {"asig": .25}, "delay1 a(0.25), 0"),
+    *[(op, {"kin3": 2}, f"{op} 0, 1, 2") for op in ("min", "max")],
+    *[(op + "_i", {}, f"{op} 0, 1") for op in ("min", "max")],
+    *[(op + "_a", {"ain1": 0, "ain2": 1}, f"{op} a(0), a(1)") for op in ("min", "max")],
+])
+def test_timing_and_comparison_opcode_statements(opcode, params, statement):
+    service = OpcodeService("/static/icons")
+    output = service.get_opcode(opcode).outputs[0]
+    nodes = [NodeInstance(id="probe", opcode=opcode, params=params), NodeInstance(id="out", opcode="outs")]
+    links = []
+    source, port = "probe", output.id
+    if output.signal_type != "a":
+        nodes.append(NodeInstance(id="convert", opcode="k_to_a"))
+        links.append(Connection(from_node_id=source, from_port_id=port, to_node_id="convert", to_port_id="kin"))
+        source, port = "convert", "aout"
+    links.extend(Connection(from_node_id=source, from_port_id=port, to_node_id="out", to_port_id=side)
+                 for side in ("left", "right"))
+    patch = PatchDocument(name="Opcode rates", graph=PatchGraph(nodes=nodes, connections=links))
+    artifact = CompilerService(service).compile_patch(patch, "0", "none")
+    assert f"{output.signal_type}_probe_{output.id}_1 {statement}" in [line.strip() for line in orc_code_lines(artifact.orc)]

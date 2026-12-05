@@ -12699,3 +12699,22 @@ def test_controller_gate_saved_performance_and_recovery_versions(tmp_path):
         assert client.put(endpoint, json={"config": {**config, "version": 36}}).status_code == 422
         track["pads"][0]["gateSteps"][1] = "invalid"
         assert client.put(endpoint, json={"config": config}).status_code == 422
+
+
+def test_timing_and_comparison_opcode_catalog(tmp_path):
+    with _client(tmp_path) as client:
+        catalog = {item["name"]: item for item in client.get("/api/opcodes").json()}
+    rates = {
+        "metro": ("ki", "k"), "changed2": ("kkkk", "k"), "trigger": ("kkk", "k"),
+        "timeinsts": ("", "k"), "delay1": ("ai", "a"),
+        "samphold": ("kkii", "k"), "samphold_a": ("aaii", "a"),
+    }
+    for op in ("min", "max"):
+        for suffix, rate in (("", "k"), ("_i", "i"), ("_a", "a")):
+            rates[op + suffix] = (rate * 4, rate)
+    for name, (inputs, output) in rates.items():
+        spec = catalog[name]
+        assert "".join(port["signal_type"] for port in spec["inputs"]) == inputs
+        assert [port["signal_type"] for port in spec["outputs"]] == [output]
+        assert spec["documentation_url"] == f"https://csound.com/docs/manual/{name.split('_')[0]}.html"
+    assert set(catalog["samphold_a"]["inputs"][1]["accepted_signal_types"]) == {"a", "k", "i"}

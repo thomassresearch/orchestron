@@ -426,17 +426,20 @@ class OrchestraEmitter:
                 ):
                     env["aexcite2"] = OPTIONAL_OMIT_MARKER
 
-            # These catalog nodes always output audio. Csound's limit overload
-            # also requires an audio input, even for literal/i/k-rate formulas.
-            if compiled.spec.name in {"tanh", "limit"} and "xin" in env:
-                xin = env["xin"].strip()
-                if (
-                    xin
-                    and xin != OPTIONAL_OMIT_MARKER
-                    and not input_is_audio.get("xin", False)
-                    and not re.fullmatch(r"a\s*\(.+\)", xin)
-                ):
-                    env["xin"] = f"a({xin})"
+            # These overloads require audio operands even for literal values.
+            # The samphold gate itself accepts any numeric rate.
+            if compiled.spec.name in {"tanh", "limit", "min_a", "max_a", "delay1", "samphold_a"}:
+                for port in compiled.spec.inputs:
+                    if port.signal_type != SignalType.AUDIO or port.id == "agate":
+                        continue
+                    value = env[port.id].strip()
+                    if (
+                        value
+                        and value != OPTIONAL_OMIT_MARKER
+                        and not input_is_audio.get(port.id, False)
+                        and not re.fullmatch(r"a\s*\(.+\)", value)
+                    ):
+                        env[port.id] = f"a({value})"
 
             if compiled.spec.name == "const_s":
                 env["value"] = self._format_const_s_literal(

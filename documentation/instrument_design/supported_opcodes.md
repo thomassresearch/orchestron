@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](instrument_import_export.md) | [Next](../performance/performance.md)
 
-This reference lists **203** user-selectable opcodes and editor constructs in the Instrument Design catalog. Use the catalog search to find an opcode and its **?** button to open integrated help.
+This reference lists **215** user-selectable opcodes and editor constructs in the Instrument Design catalog. Use the catalog search to find an opcode and its **?** button to open integrated help.
 
 <a id="how-to-use-this-appendix"></a>
 
@@ -20,16 +20,16 @@ This reference lists **203** user-selectable opcodes and editor constructs in th
 | analysis | 2 |
 | constants | 5 |
 | control_flow | 2 |
-| delay | 12 |
+| delay | 13 |
 | distortion | 5 |
 | dynamics | 3 |
 | envelope | 13 |
 | filter | 27 |
 | fm | 19 |
-| math | 3 |
+| math | 9 |
 | midi | 10 |
 | mixer | 3 |
-| modulation | 11 |
+| modulation | 15 |
 | noise | 4 |
 | oscillator | 23 |
 | output | 1 |
@@ -39,7 +39,7 @@ This reference lists **203** user-selectable opcodes and editor constructs in th
 | soundfont | 3 |
 | spectral | 9 |
 | tables | 4 |
-| utility | 5 |
+| utility | 6 |
 
 ## Opcode Index
 
@@ -75,6 +75,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | --- | --- | --- | --- |
 | comb | 4 (a, k, i, i) | 1 (a) | Comb filter / feedback delay. |
 | delay | 3 (a, i, i) | 1 (a) | Simple non-interpolating audio delay line. |
+| delay1 | 2 (a, i) | 1 (a) | Delay an audio signal by one sample. |
 | delayk | 3 (k, i, i) | 1 (k) | Control-rate delay line. |
 | delayr | 2 (i, i) | 1 (a) | Read tap from a classic delay-line memory buffer. |
 | delayw | 1 (a) | - | Write into the delay-line memory buffer. |
@@ -184,6 +185,12 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | --- | --- | --- | --- |
 | a_mul | 2 (a, a) | 1 (a) | Multiply two audio signals. |
 | k_mul | 2 (k, k) | 1 (k) | Multiply two control signals. |
+| max | 4 (k, k, k, k) | 1 (k) | Return the largest of two to four control-rate values. |
+| max_a | 4 (a, a, a, a) | 1 (a) | Return the largest of two to four audio-rate values. |
+| max_i | 4 (i, i, i, i) | 1 (i) | Return the largest of two to four init-rate values. |
+| min | 4 (k, k, k, k) | 1 (k) | Return the smallest of two to four control-rate values. |
+| min_a | 4 (a, a, a, a) | 1 (a) | Return the smallest of two to four audio-rate values. |
+| min_i | 4 (i, i, i, i) | 1 (i) | Return the smallest of two to four init-rate values. |
 | tanh | 1 (a) | 1 (a) | Hyperbolic tangent function for audio waveshaping and limiting. |
 
 ### midi
@@ -213,15 +220,19 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 
 | Opcode | Inputs | Outputs | Short Description |
 | --- | --- | --- | --- |
+| changed2 | 4 (k, k, k, k) | 1 (k) | Pulse when any monitored value changes after the first control cycle. |
 | jitter | 3 (k, k, k) | 1 (k) | Control-rate segmented random line generator. |
 | lfo | 3 (k, k, i) | 1 (k) | Low-frequency oscillator for control-rate modulation. |
+| metro | 2 (k, i) | 1 (k) | Emit regular pulses at the specified frequency in Hz. |
 | portk | 3 (k, k, i) | 1 (k) | Control-rate portamento/slew limiter with optional init value. |
 | random | 2 (k, k) | 1 (k) | Control-rate random value generator between a minimum and maximum. |
 | randomh | 5 (k, k, k, i, i) | 1 (k) | Control-rate random sample-and-hold generator with update frequency control. |
 | randomi | 5 (k, k, k, i, i) | 1 (k) | Control-rate interpolated random generator with update frequency control. |
 | release | - | 1 (k) | Return 1 during note release phase and 0 otherwise. |
 | samphold | 4 (k, k, i, i) | 1 (k) | Control-rate sample-and-hold processor. |
+| samphold_a | 4 (a, a, i, i) | 1 (a) | Pass audio while the gate is nonzero and hold the last sample while it is zero. |
 | swept_gate | 6 (k, i, i, i, i, k) | 2 (a, a) | Orchestron swept triangle gate with LFO and sample-and-hold random panning. |
+| trigger | 3 (k, k, k) | 1 (k) | Pulse on rising, falling or bidirectional threshold crossings. |
 | vibr | 4 (k, k, i, i) | 1 (k) | Simple vibrato control oscillator with table lookup. |
 | vibrato | 9 (k, k, k, k, k, k, k, k, i) | 1 (k) | Randomized vibrato generator. |
 
@@ -360,6 +371,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | downsamp | 2 (a, i) | 1 (k) | Convert an audio signal to control-rate by downsampling. |
 | k_to_a | 1 (k) | 1 (a) | Interpolate control signal to audio-rate. |
 | maxalloc | 1 (i) | - | Limit simultaneous instrument allocations for the compiled instrument. |
+| timeinsts | - | 1 (k) | Elapsed seconds since this instrument instance started. |
 | upsamp | 1 (k) | 1 (a) | Convert a control signal to audio-rate by repeating k-values. |
 | xtratim | 1 (i) | - | Extend current note duration by an additional init-time amount. |
 

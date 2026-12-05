@@ -17934,5 +17934,581 @@
       "presets"
     ],
     "icon_filename": "vco.svg"
+  },
+  {
+    "name": "metro",
+    "category": "modulation",
+    "description": "Emit regular pulses at the specified frequency in Hz.",
+    "documentation_url": "https://csound.com/docs/manual/metro.html",
+    "documentation_markdown": "### `metro`\n\nEmit regular pulses at the specified frequency in Hz.\n\n[Csound reference](https://csound.com/docs/manual/metro.html)",
+    "inputs": [
+      {
+        "id": "kfreq",
+        "name": "Frequency (Hz)",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 2
+      },
+      {
+        "id": "initphase",
+        "name": "Initial phase",
+        "signal_type": "i",
+        "default": 0,
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "ktrig",
+        "name": "Trigger",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{ktrig} metro {kfreq}, {initphase}",
+    "tags": [
+      "clock",
+      "pulse",
+      "trigger",
+      "metronome"
+    ],
+    "icon_filename": "oscili.svg"
+  },
+  {
+    "name": "changed2",
+    "category": "modulation",
+    "description": "Pulse when any monitored value changes after the first control cycle.",
+    "documentation_url": "https://csound.com/docs/manual/changed2.html",
+    "documentation_markdown": "### `changed2`\n\nPulse when any monitored value changes after the first control cycle.\n\n[Csound reference](https://csound.com/docs/manual/changed2.html)",
+    "inputs": [
+      {
+        "id": "kvar1",
+        "name": "Value 1",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 0
+      },
+      {
+        "id": "kvar2",
+        "name": "Value 2",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "required": false
+      },
+      {
+        "id": "kvar3",
+        "name": "Value 3",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "required": false
+      },
+      {
+        "id": "kvar4",
+        "name": "Value 4",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "ktrig",
+        "name": "Trigger",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{ktrig} changed2 {kvar1}, {kvar2}, {kvar3}, {kvar4}",
+    "tags": [
+      "change",
+      "detection",
+      "trigger"
+    ],
+    "icon_filename": "oscili.svg"
+  },
+  {
+    "name": "trigger",
+    "category": "modulation",
+    "description": "Pulse on rising, falling or bidirectional threshold crossings.",
+    "documentation_url": "https://csound.com/docs/manual/trigger.html",
+    "documentation_markdown": "### `trigger`\n\nPulse on rising, falling or bidirectional threshold crossings.\n\n[Csound reference](https://csound.com/docs/manual/trigger.html)",
+    "inputs": [
+      {
+        "id": "ksig",
+        "name": "Signal",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 0
+      },
+      {
+        "id": "kthreshold",
+        "name": "Threshold",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 0
+      },
+      {
+        "id": "kmode",
+        "name": "Mode",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 0
+      }
+    ],
+    "outputs": [
+      {
+        "id": "kout",
+        "name": "Trigger",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{kout} trigger {ksig}, {kthreshold}, {kmode}",
+    "tags": [
+      "threshold",
+      "edge",
+      "pulse"
+    ],
+    "icon_filename": "oscili.svg"
+  },
+  {
+    "name": "timeinsts",
+    "category": "utility",
+    "description": "Elapsed seconds since this instrument instance started.",
+    "documentation_url": "https://csound.com/docs/manual/timeinsts.html",
+    "documentation_markdown": "### `timeinsts`\n\nElapsed seconds since this instrument instance started.\n\n[Csound reference](https://csound.com/docs/manual/timeinsts.html)",
+    "inputs": [],
+    "outputs": [
+      {
+        "id": "kres",
+        "name": "Seconds",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{kres} timeinsts",
+    "tags": [
+      "time",
+      "timer",
+      "duration"
+    ],
+    "icon_filename": "oscili.svg"
+  },
+  {
+    "name": "min",
+    "category": "math",
+    "description": "Return the smallest of two to four control-rate values.",
+    "documentation_url": "https://csound.com/docs/manual/min.html",
+    "documentation_markdown": "### `min`\n\nReturn the smallest of two to four control-rate values.\n\n[Csound reference](https://csound.com/docs/manual/min.html)",
+    "inputs": [
+      {
+        "id": "kin1",
+        "name": "Input 1",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 0
+      },
+      {
+        "id": "kin2",
+        "name": "Input 2",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 1
+      },
+      {
+        "id": "kin3",
+        "name": "Input 3",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "required": false
+      },
+      {
+        "id": "kin4",
+        "name": "Input 4",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "kmin",
+        "name": "Min",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{kmin} min {kin1}, {kin2}, {kin3}, {kin4}",
+    "tags": [
+      "minimum",
+      "compare",
+      "control"
+    ],
+    "icon_filename": "k_mul.svg"
+  },
+  {
+    "name": "min_a",
+    "category": "math",
+    "description": "Return the smallest of two to four audio-rate values.",
+    "documentation_url": "https://csound.com/docs/manual/min.html",
+    "documentation_markdown": "### `min_a`\n\nReturn the smallest of two to four audio-rate values.\n\n[Csound reference](https://csound.com/docs/manual/min.html)",
+    "inputs": [
+      {
+        "id": "ain1",
+        "name": "Input 1",
+        "signal_type": "a"
+      },
+      {
+        "id": "ain2",
+        "name": "Input 2",
+        "signal_type": "a"
+      },
+      {
+        "id": "ain3",
+        "name": "Input 3",
+        "signal_type": "a",
+        "required": false
+      },
+      {
+        "id": "ain4",
+        "name": "Input 4",
+        "signal_type": "a",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "amin",
+        "name": "Min",
+        "signal_type": "a"
+      }
+    ],
+    "template": "{amin} min {ain1}, {ain2}, {ain3}, {ain4}",
+    "tags": [
+      "minimum",
+      "compare",
+      "audio"
+    ],
+    "icon_filename": "a_mul.svg"
+  },
+  {
+    "name": "min_i",
+    "category": "math",
+    "description": "Return the smallest of two to four init-rate values.",
+    "documentation_url": "https://csound.com/docs/manual/min.html",
+    "documentation_markdown": "### `min_i`\n\nReturn the smallest of two to four init-rate values.\n\n[Csound reference](https://csound.com/docs/manual/min.html)",
+    "inputs": [
+      {
+        "id": "iin1",
+        "name": "Input 1",
+        "signal_type": "i",
+        "default": 0
+      },
+      {
+        "id": "iin2",
+        "name": "Input 2",
+        "signal_type": "i",
+        "default": 1
+      },
+      {
+        "id": "iin3",
+        "name": "Input 3",
+        "signal_type": "i",
+        "required": false
+      },
+      {
+        "id": "iin4",
+        "name": "Input 4",
+        "signal_type": "i",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "imin",
+        "name": "Min",
+        "signal_type": "i"
+      }
+    ],
+    "template": "{imin} min {iin1}, {iin2}, {iin3}, {iin4}",
+    "tags": [
+      "minimum",
+      "compare",
+      "init"
+    ],
+    "icon_filename": "k_mul.svg"
+  },
+  {
+    "name": "max",
+    "category": "math",
+    "description": "Return the largest of two to four control-rate values.",
+    "documentation_url": "https://csound.com/docs/manual/max.html",
+    "documentation_markdown": "### `max`\n\nReturn the largest of two to four control-rate values.\n\n[Csound reference](https://csound.com/docs/manual/max.html)",
+    "inputs": [
+      {
+        "id": "kin1",
+        "name": "Input 1",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 0
+      },
+      {
+        "id": "kin2",
+        "name": "Input 2",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 1
+      },
+      {
+        "id": "kin3",
+        "name": "Input 3",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "required": false
+      },
+      {
+        "id": "kin4",
+        "name": "Input 4",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "kmax",
+        "name": "Max",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{kmax} max {kin1}, {kin2}, {kin3}, {kin4}",
+    "tags": [
+      "maximum",
+      "compare",
+      "control"
+    ],
+    "icon_filename": "k_mul.svg"
+  },
+  {
+    "name": "max_a",
+    "category": "math",
+    "description": "Return the largest of two to four audio-rate values.",
+    "documentation_url": "https://csound.com/docs/manual/max.html",
+    "documentation_markdown": "### `max_a`\n\nReturn the largest of two to four audio-rate values.\n\n[Csound reference](https://csound.com/docs/manual/max.html)",
+    "inputs": [
+      {
+        "id": "ain1",
+        "name": "Input 1",
+        "signal_type": "a"
+      },
+      {
+        "id": "ain2",
+        "name": "Input 2",
+        "signal_type": "a"
+      },
+      {
+        "id": "ain3",
+        "name": "Input 3",
+        "signal_type": "a",
+        "required": false
+      },
+      {
+        "id": "ain4",
+        "name": "Input 4",
+        "signal_type": "a",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "amax",
+        "name": "Max",
+        "signal_type": "a"
+      }
+    ],
+    "template": "{amax} max {ain1}, {ain2}, {ain3}, {ain4}",
+    "tags": [
+      "maximum",
+      "compare",
+      "audio"
+    ],
+    "icon_filename": "a_mul.svg"
+  },
+  {
+    "name": "max_i",
+    "category": "math",
+    "description": "Return the largest of two to four init-rate values.",
+    "documentation_url": "https://csound.com/docs/manual/max.html",
+    "documentation_markdown": "### `max_i`\n\nReturn the largest of two to four init-rate values.\n\n[Csound reference](https://csound.com/docs/manual/max.html)",
+    "inputs": [
+      {
+        "id": "iin1",
+        "name": "Input 1",
+        "signal_type": "i",
+        "default": 0
+      },
+      {
+        "id": "iin2",
+        "name": "Input 2",
+        "signal_type": "i",
+        "default": 1
+      },
+      {
+        "id": "iin3",
+        "name": "Input 3",
+        "signal_type": "i",
+        "required": false
+      },
+      {
+        "id": "iin4",
+        "name": "Input 4",
+        "signal_type": "i",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "imax",
+        "name": "Max",
+        "signal_type": "i"
+      }
+    ],
+    "template": "{imax} max {iin1}, {iin2}, {iin3}, {iin4}",
+    "tags": [
+      "maximum",
+      "compare",
+      "init"
+    ],
+    "icon_filename": "k_mul.svg"
+  },
+  {
+    "name": "delay1",
+    "category": "delay",
+    "description": "Delay an audio signal by one sample.",
+    "documentation_url": "https://csound.com/docs/manual/delay1.html",
+    "documentation_markdown": "### `delay1`\n\nDelay an audio signal by one sample.\n\n[Csound reference](https://csound.com/docs/manual/delay1.html)",
+    "inputs": [
+      {
+        "id": "asig",
+        "name": "aIn",
+        "signal_type": "a"
+      },
+      {
+        "id": "iskip",
+        "name": "SkipInit",
+        "signal_type": "i",
+        "default": 0,
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "aout",
+        "name": "aOut",
+        "signal_type": "a"
+      }
+    ],
+    "template": "{aout} delay1 {asig}, {iskip}",
+    "tags": [
+      "delay",
+      "sample"
+    ],
+    "icon_filename": "moogladder.svg"
+  },
+  {
+    "name": "samphold_a",
+    "category": "modulation",
+    "description": "Pass audio while the gate is nonzero and hold the last sample while it is zero.",
+    "documentation_url": "https://csound.com/docs/manual/samphold.html",
+    "documentation_markdown": "### `samphold_a`\n\nPass audio while the gate is nonzero and hold the last sample while it is zero.\n\n[Csound reference](https://csound.com/docs/manual/samphold.html)",
+    "inputs": [
+      {
+        "id": "asig",
+        "name": "aIn",
+        "signal_type": "a"
+      },
+      {
+        "id": "agate",
+        "name": "Gate",
+        "signal_type": "a",
+        "default": 1,
+        "accepted_signal_types": [
+          "a",
+          "k",
+          "i"
+        ]
+      },
+      {
+        "id": "ival",
+        "name": "InitValue",
+        "signal_type": "i",
+        "default": 0,
+        "required": false
+      },
+      {
+        "id": "ivstor",
+        "name": "InitStore",
+        "signal_type": "i",
+        "default": 0,
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "aout",
+        "name": "aOut",
+        "signal_type": "a"
+      }
+    ],
+    "template": "{aout} samphold {asig}, {agate}, {ival}, {ivstor}",
+    "tags": [
+      "audio",
+      "modulation",
+      "sample-and-hold"
+    ],
+    "icon_filename": "oscili.svg"
   }
 ]
