@@ -9,6 +9,10 @@ PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35, 36)
 RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18)
 
 
+def latest_document_version(recovery: bool) -> int:
+    return 19 if recovery else 37
+
+
 def clip_group_history_version(document):
     history = document.get("sequencer", {}).get("clipHistory")
     entries = history.get("entries") if isinstance(history, dict) else None
@@ -71,21 +75,47 @@ def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
     return value
 
 
+def _validate_controller_gates(sequencer, version, recovery):
+    tracks = sequencer.get("controllerSequencers", [])
+    if not isinstance(tracks, list):
+        raise ValueError("Controller sequencers must be a list.")
+    for track in tracks:
+        if not isinstance(track, dict):
+            continue
+        pads = track.get("pads", [])
+        if not isinstance(pads, list):
+            raise ValueError("Controller pads must be a list.")
+        if not (track.get("controllerMode") == "gate" or "gatePercent" in track
+                or any(isinstance(p, dict) and "gateSteps" in p for p in pads)):
+            continue
+        if version != latest_document_version(recovery):
+            raise ValueError("Gate Mode requires performance v37 or recovery v19.")
+        _integer(track.get("gatePercent", 50), 1, 99)
+        _integer(track.get("resetValue", 0), 0, 127)
+        for pad in pads:
+            if isinstance(pad, dict) and "gateSteps" in pad:
+                from backend.app.models.session import SessionControllerSequencerPadConfig
+                SessionControllerSequencerPadConfig(pad_index=0, gate_steps=pad["gateSteps"])
+
+
 def validate_authored_clips(document, *, recovery=False):
     sequencer = document.get("sequencer", {}) if isinstance(document, dict) else {}
+    if isinstance(document, dict) and isinstance(sequencer, dict):
+        _validate_controller_gates(sequencer, document.get("version"), recovery)
     if not isinstance(sequencer, dict) or "clipArrangement" not in sequencer:
         if isinstance(sequencer, dict) and any(isinstance(t, dict) and t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])):
             raise ValueError("Instrument automation requires a clip arrangement.")
         return document
     formats = RECOVERY_FORMATS if recovery else PERFORMANCE_FORMATS
     version = document.get("version")
+    maximum = latest_document_version(recovery)
     model = sequencer["clipArrangement"]
     clip_version = model.get("version") if isinstance(model, dict) else None
     if type(clip_version) is not int or not 1 <= clip_version <= len(formats):
         raise ValueError("Unsupported clip arrangement version.")
-    if type(version) is not int or not formats[clip_version - 1] <= version <= formats[-1]:
+    if type(version) is not int or not formats[clip_version - 1] <= version <= maximum:
         kind = "app state" if recovery else "performance"
-        raise ValueError(f"Clip arrangement v{clip_version} requires {kind} v{formats[clip_version - 1]}–{formats[-1]}.")
+        raise ValueError(f"Clip arrangement v{clip_version} requires {kind} v{formats[clip_version - 1]}–{maximum}.")
     history = sequencer.get("clipHistory")
     entries = history.get("entries") if isinstance(history, dict) else None
     lane_history = isinstance(entries, list) and any(isinstance(e, dict) and "deviceChange" in e for e in entries)

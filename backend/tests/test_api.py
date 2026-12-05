@@ -9368,10 +9368,12 @@ def test_pvscale_opcode_api_schema(tmp_path):
 
 @pytest.mark.parametrize("field,value", [("steps", [128]), ("steps", [-1]), ("steps", [1.5]),
     ("steps", [True]), ("steps", ["7"]), ("steps", [None] * 129),
+    ("gate_percent", 0), ("gate_percent", 100), ("gate_percent", True),
+    ("gate_steps", [128]), ("gate_steps", [True]), ("gate_steps", ["tie"]), ("gate_steps", [None] * 129),
     ("reset_value", -1), ("reset_value", 128), ("reset_value", True), ("controller_mode", "unknown")])
 def test_controller_step_api_rejects_invalid_values(tmp_path: Path, field, value) -> None:
     track = {"track_id": "steps", "controller_number": 74, "controller_mode": "step", "pads": [{"pad_index": 0}]}
-    (track["pads"][0] if field == "steps" else track)[field] = value
+    (track["pads"][0] if field in ("steps", "gate_steps") else track)[field] = value
     with _client(tmp_path) as client:
         response = client.put("/api/sessions/validation/sequencer/config", json={"controller_tracks": [track]})
         assert response.status_code == 422
@@ -12651,3 +12653,48 @@ def test_midictrl_instrument_automation_uses_patch_cc(tmp_path):
         assert client.put(url, json=wire).status_code == 422
         track["controller_number"] = 74
         assert client.put(url, json=wire).status_code == 200
+
+
+@pytest.mark.parametrize("source", ["midiFile", "score"])
+def test_controller_gate_csd_exports_pulses_and_holds(tmp_path: Path, source) -> None:
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = source
+    payload["performanceExport"]["performance"]["config"]["version"] = 37
+    payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"].append({
+        "id": "reader", "opcode": "ctrl7", "params": {"ichan": 1, "ictlno": 1},
+    })
+    track = payload["sequencerConfig"]["controller_tracks"][0]
+    track.update(controller_mode="gate", reset_value=12, gate_percent=50, target_channels=[1])
+    track["pads"][0]["gate_steps"] = [127, "hold", 90, 90]
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 200, response.text
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        if source == "midiFile":
+            midi = archive.read("Offline_Export/Offline_Export.mid")
+            events = [(tick, msg.value) for tick, msg in _midi_messages_with_absolute_ticks(midi)
+                      if msg.type == "control_change" and msg.control == 1 and msg.channel == 0]
+            assert [v for _, v in events] == [12, 127, 12, 90, 12, 90, 12, 12]
+            assert [tick for tick, _ in events[:-1]] == [n * (events[3][0] // 4) for n in (0, 0, 3, 4, 5, 6, 7)]
+        else:
+            csd = archive.read("Offline_Export/Offline_Export.csd").decode()
+            rows = [line.split() for line in csd.splitlines() if line.startswith("i 9000 ")]
+            assert [int(row[5]) for row in rows] == [12, 127, 12, 90, 12, 90, 12]
+            assert [float(row[2]) for row in rows] == pytest.approx([0, 0, .1875, .25, .3125, .375, .4375])
+
+
+def test_controller_gate_saved_performance_and_recovery_versions(tmp_path):
+    track = {"controllerMode": "gate", "gatePercent": 40, "resetValue": 8,
+             "pads": [{"gateSteps": [127, "hold", None, 0]}]}
+    seq = {"controllerSequencers": [track]}
+    config = {"version": 37, "sequencer": seq}
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Gates", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        assert client.get(endpoint).json()["config"]["sequencer"] == seq
+        for version, expected in ((18, 422), (19, 200)):
+            assert client.put("/api/app-state", json={"state": {"version": version, "sequencer": seq}}).status_code == expected
+        assert client.put(endpoint, json={"config": {**config, "version": 36}}).status_code == 422
+        track["pads"][0]["gateSteps"][1] = "invalid"
+        assert client.put(endpoint, json={"config": config}).status_code == 422

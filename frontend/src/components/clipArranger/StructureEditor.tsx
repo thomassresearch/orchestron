@@ -609,7 +609,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  {choices.map(({definition, ticks}) => <div key={definition.id} className={`my-2 rounded border p-2 ${contentColors[definition.kind]}`}>
    <div><span aria-hidden="true">{contentSymbols[definition.kind]} </span>{definition.name} · {c[definition.kind]} · {ticks / QUARTER_TICKS} {c.beats}</div>
    {definition.kind === 'pattern'
-     ? <PatternPreview definition={definition} timing={timings[pickerLane.id]} controllerMode={sequencer.controllerSequencers.find(track=>track.id===pickerLane.id)?.controllerMode}/>
+     ? <PatternPreview definition={definition} timing={timings[pickerLane.id]} controller={sequencer.controllerSequencers.find(track=>track.id===pickerLane.id)}/>
      : <div className="my-1 flex overflow-hidden">{definition.children.map(item => {
          const child = 'definitionId' in item ? pickerDefinitions?.get(item.definitionId) : undefined;
          const kind = child?.definition.kind ?? 'rest';

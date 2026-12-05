@@ -46,3 +46,17 @@ it("retains drafts and scroll through panel collapse, with no highlight on an in
   expect((screen.getByRole("textbox", { name: "Schritt 1" }) as HTMLInputElement).value).toBe("42");
   expect(document.querySelector('[aria-current="step"]')).toBeNull();
 });
+
+
+it("offers one-click gates and replaces a held cell with a blank when toggled off", () => {
+  const track = defaultControllerSequencer(), change = vi.fn();
+  track.controllerMode = "gate";
+  track.pads[0].gateSteps = [null, "hold", 0];
+  render(<ControllerSequencerStepEditor track={track} language="english" transportSubunit={0} onChange={change} />);
+  fireEvent.click(screen.getByRole("textbox", { name: "Step 1" }));
+  expect(change).toHaveBeenLastCalledWith(0, 127);
+  fireEvent.click(screen.getByRole("button", { name: "HOLD 2", pressed: true }));
+  expect(change).toHaveBeenLastCalledWith(1, null);
+  fireEvent.click(screen.getByRole("button", { name: "HOLD 3", pressed: false }));
+  expect(change).toHaveBeenLastCalledWith(2, "hold");
+});

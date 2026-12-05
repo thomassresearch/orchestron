@@ -80,7 +80,7 @@ Each patch compiles to a Csound instrument. Wire audio- and control-rate signals
 
 ### Five ways to drive a rack
 
-A **Melodic** sequencer programs steps, chords and strums. **Score** places notes at a resolution of 20,160 ticks per quarter note. **Drummer** adds velocity and ratchets per hit. **Controller** sends stepped MIDI CC values or interpolated curves. An **Arpeggiator** turns held chords into rhythmic notes. Choose its input and target instrument once in the ARP header. **Controllers** beside **OUT** adjusts the sound for all its chord lanes. Use **Add chord lane** for a Melodic or Score part, or select the ARP as an existing lane’s destination.
+A **Melodic** sequencer programs steps, chords and strums. **Score** places notes at a resolution of 20,160 ticks per quarter note. **Drummer** adds velocity and ratchets per hit. **Controller** sends stepped MIDI CC values, interpolated curves or [rhythmic gates](documentation/performance/controller_sequencers.md#gate-mode). Set the pulse length once and use **HOLD** to join steps. An **Arpeggiator** turns held chords into rhythmic notes. Choose its input and target instrument once in the ARP header. **Controllers** beside **OUT** adjusts the sound for all its chord lanes. Use **Add chord lane** for a Melodic or Score part, or select the ARP as an existing lane’s destination.
 
 ![Arpeggiator on CH05 with Melodic and Score chord lanes driving a synth on CH06](screenshots/arranger-arp-routing.png)
 

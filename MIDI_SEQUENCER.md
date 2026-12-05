@@ -13,7 +13,7 @@ Browser render requests advance the shared clock. See the
 | Melodic track | Note or chord steps with velocity, holds, timing offsets and optional strumming. Releases stay associated with their source. |
 | Drummer | One note track per drum row, named `drumrow:<device-id>:<row-id>`. Preserve the entire row-ID suffix, including embedded colons. Device commands address the rows together. |
 | Score | Sparse notes with stable IDs and integer starts and durations. Play and seek can chase a note already in progress. |
-| Controller sequencer | Curve keypoints or discrete CC steps and target channels. Curves emit changes. Step mode emits each programmed cell, including repeated values. |
+| Controller sequencer | Curves, discrete CC steps or timed gates on selected channels. Gate mode pairs each attack with a reset after any HOLD cells. Curves emit changes. Step mode emits each programmed cell, including repeated values. |
 | Arpeggiator | A router configuration with a unique input channel, destination channel and pads. The router tracks held input and schedules attacks and releases against engine samples. |
 | Piano keyboard and manual CC lanes | Live MIDI gestures. Manual CC lanes target their selected channels. Hardware input enters through the selected host bridge device. |
 

@@ -1680,7 +1680,7 @@ def ensure_sequencer(config: dict[str, Any]) -> dict[str, Any]:
     for controller in sequencer["controllerSequencers"]:
         if not isinstance(controller, dict):
             continue
-        controller["controllerMode"] = "step" if controller.get("controllerMode") == "step" else "curve"
+        controller["controllerMode"] = controller.get("controllerMode") if controller.get("controllerMode") in ("step", "gate") else "curve"
         reset = controller.get("resetValue", 0)
         controller["resetValue"] = max(0, min(127, reset)) if type(reset) is int else 0
         for pad in controller.get("pads", []):
@@ -1954,11 +1954,19 @@ def normalize_samples(config, *, enforce_version=True):
         raise OrchestronCliError("invalid_sample_map", str(exc)) from exc
 
 
+def retain_gate_version(config: dict[str, Any]) -> None:
+    for track in config.get("sequencer", {}).get("controllerSequencers", []):
+        if isinstance(track, dict) and (track.get("controllerMode") == "gate" or "gatePercent" in track
+                or any(isinstance(pad, dict) and "gateSteps" in pad for pad in track.get("pads", []))):
+            config["version"] = 37
+            return
+
+
 def normalize_performance_config(
     config: dict[str, Any],
     patches: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 37):
+    if config.get("version", 1) not in range(1, 38):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
@@ -1969,6 +1977,7 @@ def normalize_performance_config(
     if not normalize_samples(config):
         clips = config.get("sequencer", {}).get("clipArrangement")
         config["version"] = CURRENT_CONFIG_VERSION if clips is None else PERFORMANCE_FORMATS.get(clips.get("version"), 23)
+    retain_gate_version(config)
     if has_lane_history(config):
         config["version"] = max(config["version"], 31)
     history_version = clip_group_history_version(config)
@@ -4342,6 +4351,7 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
                 **({"automation_target": {"instrument_id": ctrl["automationTarget"]["instrumentId"], "controller_node_ids": ctrl["automationTarget"]["controllerNodeIds"]}} if ctrl.get("automationTarget") else {}),
                 "controller_mode": ctrl.get("controllerMode", "curve"),
                 "reset_value": ctrl.get("resetValue", 0),
+                "gate_percent": ctrl.get("gatePercent", 50),
                 "target_channels": normalize_controller_target_channels(ctrl.get("targetChannels")),
                 "timing": timing_to_runtime(ctrl_timing),
                 "length_beats": int(ctrl.get("lengthBeats", 4)),
@@ -4357,6 +4367,7 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
                         "length_beats": int(pad.get("lengthBeats", ctrl.get("lengthBeats", 4))),
                         **({"curve_duration_ticks": pad["curveDurationTicks"]} if "curveDurationTicks" in pad else {}),
                         "steps": normalize_controller_steps(pad.get("steps")),
+                        "gate_steps": pad.get("gateSteps", []),
                         "keypoints": [
                             {"position": float(point.get("position", 0.0)), "value": int(point.get("value", 0))}
                             for point in pad.get("keypoints", [])
@@ -4838,6 +4849,7 @@ def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
     result = mutator(config)
     if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
         normalize_samples(config, enforce_version=False)
+    retain_gate_version(config)
     if has_lane_history(config):
         config["version"] = max(config["version"], 31)
     history_version = clip_group_history_version(config)

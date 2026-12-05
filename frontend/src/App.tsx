@@ -268,6 +268,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const removeControllerSequencer = useAppStore((state) => state.removeControllerSequencer);
   const setControllerSequencerMode = useAppStore((state) => state.setControllerSequencerMode);
   const setControllerSequencerResetValue = useAppStore((state) => state.setControllerSequencerResetValue);
+  const setControllerSequencerGatePercent = useAppStore((state) => state.setControllerSequencerGatePercent);
   const setControllerSequencerStep = useAppStore((state) => state.setControllerSequencerStep);
   const setControllerSequencerNumber = useAppStore((state) => state.setControllerSequencerNumber);
   const setControllerSequencerTargetChannels = useAppStore((state) => state.setControllerSequencerTargetChannels);
@@ -492,6 +493,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           ...(controllerSequencer.automationTarget ? { automation_target: { instrument_id: controllerSequencer.automationTarget.instrumentId, controller_node_ids: controllerSequencer.automationTarget.controllerNodeIds } } : {}),
           controller_mode: controllerSequencer.controllerMode,
           reset_value: controllerSequencer.resetValue,
+          gate_percent: controllerSequencer.gatePercent,
           target_channels: normalizeControllerTargetChannels(controllerSequencer.targetChannels),
           timing: {
             tempo_bpm: controllerSequencer.timing.tempoBPM,
@@ -514,6 +516,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
             length_beats: pad.lengthBeats,
             ...(pad.curveDurationTicks !== undefined ? { curve_duration_ticks: pad.curveDurationTicks } : {}),
             steps: pad.steps,
+            gate_steps: pad.gateSteps,
             keypoints: pad.keypoints.map((keypoint) => ({
               position: keypoint.position,
               value: keypoint.value
@@ -1665,6 +1668,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     onControllerSequencerEnabledChange,
     onControllerSequencerModeChange: setControllerSequencerMode,
     onControllerSequencerResetValueChange: setControllerSequencerResetValue,
+    onControllerSequencerGatePercentChange: setControllerSequencerGatePercent,
     onControllerSequencerStepChange: setControllerSequencerStep,
     onControllerSequencerNumberChange: setControllerSequencerNumber,
     onControllerSequencerTargetChannelsChange: setControllerSequencerTargetChannels,

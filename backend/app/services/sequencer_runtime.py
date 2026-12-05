@@ -1012,6 +1012,8 @@ class SessionSequencerRuntime:
         current_visible_step = transport_subunit // _TRANSPORT_SUBUNITS_PER_STEP
 
         if config.playback_loop and next_subunit >= config.playback_end_subunit:
+            for track in config.controller_tracks.values():
+                _controllers.release_gate(self, track)
             loop_from_subunit = config.playback_end_subunit
             previous_active_pads = {
                 track_id: track.active_pad
@@ -1620,7 +1622,7 @@ class SessionSequencerRuntime:
         track: ControllerSequencerTrackRuntime,
         transport_subunit: int,
     ) -> int | None:
-        if track.controller_mode == "step" or not track.enabled or self._controller_pause_token_active(track):
+        if track.controller_mode != "curve" or not track.enabled or self._controller_pause_token_active(track):
             return None
         pad_runtime = self._active_pad_runtime(track)
         if not isinstance(pad_runtime, ControllerSequencerPadRuntime) or not pad_runtime.event_offsets:
@@ -1831,6 +1833,8 @@ class SessionSequencerRuntime:
             current_visible_step = transport_subunit // _TRANSPORT_SUBUNITS_PER_STEP
 
             if config.playback_loop and next_subunit >= config.playback_end_subunit:
+                for track in config.controller_tracks.values():
+                    _controllers.release_gate(self, track, delay=boundary_delivery_delay_seconds)
                 previous_active_pads = {
                     track_id: track.active_pad
                     for track_id, track in config.tracks.items()

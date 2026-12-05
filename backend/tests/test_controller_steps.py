@@ -298,3 +298,118 @@ def test_step_messages_including_resets_retain_lane_output_gating():
     output = scheduler.drain_block(block_start_sample=0, block_end_sample=1)
     assert output
     assert all(event.source == "lane:cc-steps" for event in output)
+
+
+@pytest.mark.parametrize("block", [1, 64, 4096])
+def test_gate_repeats_release_between_identical_cells_and_hold_only_inside_pad(block):
+    from backend.app.models.export import _estimate_controller_track_events
+    runtime, midi, request = setup(controller_mode="gate", gate_percent=25, pads=[
+        {"pad_index": 0, "gate_steps": ["hold", 127, 127, 127, 0, "hold", "hold", "hold", "hold"]}])
+    pad = runtime._config.controller_tracks["cc-steps"].pads[0]
+    assert pad.event_offsets == (5040, 6300, 10080, 11340, 15120, 16380, 20160, 36540)
+    runtime.start()
+    sample = 0
+    while runtime._running:
+        runtime.advance_render_block(sample_rate=48000, ksmps=block, block_start_sample=sample)
+        sample += block
+    assert values(midi) == values(midi, 5) == [12] + [127, 12, 127, 12, 127, 12, 0, 12] * 2 + [12]
+    assert _estimate_controller_track_events(request.controller_tracks[0], fallback_channels={1},
+        consumed_input_channels=set(), playback_start_subunit=0, playback_end_subunit=4 * TRANSPORT_SUBUNITS_PER_BEAT) == 36
+
+
+def test_gate_live_delete_releases_and_future_edits_preserve_current_pulse():
+    runtime, midi, request = setup(controller_mode="gate", pads=[{"pad_index": 0, "gate_steps": [110, "hold", 80]}])
+    play(runtime)
+    at(runtime, 5040)
+    assert values(midi) == [12, 110]
+    request.controller_tracks[0].pads[0].gate_steps.append(34)
+    runtime.configure(request)
+    assert values(midi) == [12, 110]
+    request.controller_tracks[0].pads[0].gate_steps[0] = None
+    runtime.configure(request)
+    assert values(midi)[-1] == 12
+    at(runtime, 10080)
+    assert values(midi)[-1] == 80
+    runtime.stop()
+    assert values(midi)[-1] == 12
+
+
+def test_gate_mute_releases_only_delivered_values_still_owned_by_lane():
+    from backend.app.engine.midi_scheduler import EngineMidiScheduler
+    _, _, request = setup(controller_mode="gate")
+    scheduler = EngineMidiScheduler()
+    gate = scheduler.lane_output
+    gate.configure(request)
+    for channel in (1, 4):
+        scheduler.enqueue([0xb0 + channel, 74, 127], source="lane:cc-steps", target_engine_sample=0)
+    scheduler.enqueue([0xb4, 74, 63], source="manual", target_engine_sample=0)
+    scheduler.drain_block(block_start_sample=0, block_end_sample=1)
+    gate.apply(1, {"cc-steps": {"mute": True, "solo": False}})
+    assert scheduler.has_due_events(2)
+    assert [list(e.message) for e in scheduler.drain_block(block_start_sample=1, block_end_sample=2)] == [[0xb1, 74, 12]]
+    assert not scheduler.has_due_events(3)
+
+
+def test_gate_seek_into_hold_skips_attack_and_unowned_release():
+    runtime, midi, _ = setup(controller_mode="gate", pads=[{"pad_index": 0, "gate_steps": [110, "hold", 80]}])
+    play(runtime)
+    runtime._seek_absolute_subunit_locked(5040)
+    at(runtime, 7560)
+    assert values(midi) == [12, 110, 12]
+    at(runtime, 10080)
+    assert values(midi)[-1] == 80
+
+
+def test_loop_cut_releases_a_long_gate_before_same_pad_restarts():
+    runtime, midi, request = setup(controller_mode="gate", pads=[{"pad_index": 0, "gate_steps": [110, "hold"]}])
+    request.playback_loop = True
+    request.playback_end_step = 2
+    runtime.configure(request)
+    play(runtime)
+    at(runtime, 5040)
+    assert values(midi) == [12, 110, 12, 110]
+
+
+def test_gate_local_triplet_at_double_speed_with_inverted_reset():
+    runtime, midi, _ = setup(controller_mode="gate", reset_value=127, gate_percent=75,
+        timing={"steps_per_beat": 3, "beat_rate_numerator": 2, "beat_rate_denominator": 1},
+        pads=[{"pad_index": 0, "gate_steps": [0, "hold", 42]}])
+    pad = runtime._config.controller_tracks["cc-steps"].pads[0]
+    assert pad.event_offsets == (0, 5880, 6720, 9240)
+    play(runtime)
+    for offset in pad.event_offsets[1:]:
+        at(runtime, offset)
+    assert values(midi) == [127, 0, 127, 42, 127]
+
+
+def test_gate_cut_by_clip_window_releases_before_gap_and_skips_partial_hold():
+    q = TRANSPORT_SUBUNITS_PER_BEAT
+    schedule = {"end": 4 * q, "clips": [
+        {"id": "first", "start": 0, "length": q // 4, "content": [{"pad": 0, "length": 2 * q}]},
+        {"id": "later", "start": q, "length": q, "offset": q // 4, "content": [{"pad": 0, "length": 2 * q}]},
+    ]}
+    from backend.app.models.export import _estimate_controller_track_events
+    runtime, midi, request = setup(controller_mode="gate", pad_loop_enabled=True, pad_loop_sequence=[],
+        clip_schedule=schedule, pads=[{"pad_index": 0, "gate_steps": [127, "hold", 80]}])
+    assert _estimate_controller_track_events(request.controller_tracks[0], fallback_channels={1},
+        consumed_input_channels=set(), playback_start_subunit=0, playback_end_subunit=4 * q) == 12
+    play(runtime)
+    at(runtime, q // 4)
+    assert values(midi) == [12, 127, 12]
+    at(runtime, q)
+    at(runtime, q + q // 8)
+    assert values(midi) == [12, 127, 12]
+    at(runtime, q + q // 4)
+    assert values(midi)[-1] == 80
+
+
+def test_gate_channel_edit_releases_departing_and_preserves_continuing_channel():
+    runtime, midi, request = setup(controller_mode="gate", pads=[{"pad_index": 0, "gate_steps": [127, "hold"]}])
+    play(runtime)
+    request.controller_tracks[0].target_channels = [5, 6]
+    runtime.configure(request)
+    assert values(midi, 2) == [12, 127, 12]
+    assert values(midi, 5) == [12, 127]
+    assert values(midi, 6) == [12]
+    at(runtime, 7560)
+    assert values(midi, 5) == [12, 127, 12]

@@ -48,9 +48,9 @@ Off mappings, removed controls and missing instruments retain their automation w
 
 ## Step mode and compatibility
 
-Step Mode keeps its local timing controls, 128 stored cells, hidden-cell retention and Reset Value behavior. Mode applies to the lane. Switching modes preserves both datasets and their separate durations: the step grid does not resize a long curve, and the curve duration does not resize the grid.
+Step Mode and [Gate Mode](controller_sequencers.md#gate-mode) share local timing controls and Reset Value. Each has its own 128 cells. Shortening the grid keeps hidden cells. Switching modes applies to the lane and preserves all three datasets. The curve duration is independent of the grid.
 
-To generate another curve on an existing Step Mode automation lane, switch that lane back to Curve Mode first. Generation preserves its existing music and does not change the lane mode for you.
+To generate another curve on a Step or Gate automation lane, switch that lane back to Curve Mode first. Generation preserves its existing music and does not change the lane mode for you.
 
 Use a current Orchestron version when sharing performances with instrument automation. Older performances retain their existing generic controller behavior.
 

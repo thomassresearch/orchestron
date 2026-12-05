@@ -1,7 +1,7 @@
 import type { EditIntent } from "./relationships";
 import { validateTranspositions } from "./transposeModel";
 import type { OffsetPlan, TransposeProfile } from "./transposition";
-import type { ArpeggiatorPadState, ControllerSequencerPadState, DrummerSequencerPadState, ScorePadState, SequencerPadState, SequencerTimingConfig } from "../../types";
+import type { ArpeggiatorPadState, ControllerSequencerMode, ControllerSequencerPadState, DrummerSequencerPadState, ScorePadState, SequencerPadState, SequencerTimingConfig } from "../../types";
 
 /** Authored time uses the existing transport/score timebase, never animation frames. */
 export const QUARTER_TICKS = 20160;
@@ -44,10 +44,10 @@ export type ClipHistoryEntry = {
 };
 /** One current-state basis detects external edits; entries contain only reversible changes. */
 export type ClipHistory = { version: 2; cursor: number; basis: ClipArrangement | null; entries: ClipHistoryEntry[] };
-export type PatternTiming = SequencerTimingConfig & { controllerMode?: "curve" | "step"; automation?: boolean };
+export type PatternTiming = SequencerTimingConfig & { controllerMode?: ControllerSequencerMode; automation?: boolean };
 export type LaneTiming = Readonly<Record<string, PatternTiming | undefined>>;
 export function patternDuration(definition: PatternDefinition, timing?: PatternTiming): number {
-  return exactTick(definition.source === "controller" && timing?.controllerMode !== "step" && definition.payload.curveDurationTicks !== undefined
+  return exactTick(definition.source === "controller" && (timing?.controllerMode ?? "curve") === "curve" && definition.payload.curveDurationTicks !== undefined
     ? definition.payload.curveDurationTicks : definition.payload.lengthBeats * localBeatTicks(timing), true);
 }
 export type ResolvedLeaf = { muted?: true; definition: PatternDefinition | null; path: string[]; start: number; length: number };

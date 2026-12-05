@@ -344,6 +344,8 @@ Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Es
 
 Automate a MIDI CC value with a curve or a grid of optional integer steps.
 
+Gate Mode sends a pulse per value. Click a blank cell for 127. HOLD extends the previous pulse. Gate duration (1–99%) sets when the last step returns to Reset Value.
+
 - Start/stop this controller sequencer independently while the arranger is stopped (Play starts the instrument engine when needed).
 - Set the MIDI controller number (\`0..127\`).
 - Use the curve editor to add, move, and shape key points.
@@ -357,6 +359,8 @@ Automate a MIDI CC value with a curve or a grid of optional integer steps.
 Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen für alle Geräte der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
 
 Automatisiert einen MIDI-CC-Wert mit einer Kurve oder einem Raster optionaler Ganzzahlschritte.
+
+Der Gate-Modus sendet pro Wert einen Impuls. Leere Zelle für 127 anklicken. HOLD verlängert den Impuls. Die Gate-Dauer (1–99 %) bestimmt den Zeitpunkt der Rückkehr zum Rücksetzwert im letzten Schritt.
 
 - Diesen Controller-Sequencer separat starten/stoppen, waehrend der Arranger gestoppt ist (Play startet die Instrument-Engine bei Bedarf).
 - MIDI-Controller-Nummer (\`0..127\`) festlegen.
@@ -372,6 +376,8 @@ Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée appl
 
 Automatise une valeur MIDI CC avec une courbe ou une grille de pas entiers facultatifs.
 
+Le mode Gate envoie une impulsion par valeur. Cliquez sur une case vide pour 127. HOLD prolonge l’impulsion. La durée du gate (1–99 %) fixe le retour à la valeur de réinitialisation au dernier pas.
+
 - Démarrer/arrêter ce séquenceur contrôleur indépendamment pendant que l'arrangeur est arrêté (Play démarre le moteur audio si nécessaire).
 - Définir le numéro de contrôleur MIDI (\`0..127\`).
 - Utiliser l'éditeur de courbe pour ajouter, déplacer et façonner des points-clés.
@@ -386,6 +392,8 @@ Automatise une valeur MIDI CC avec une courbe ou une grille de pas entiers facul
 Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre todos los dispositivos de la interpretación, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
 
 Automatiza un valor MIDI CC con una curva o una cuadrícula de pasos enteros opcionales.
+
+El modo Gate envía un pulso por valor. Pulsa una celda vacía para 127. HOLD prolonga el pulso. La duración de puerta (1–99 %) determina cuándo se vuelve al valor de reinicio en el último paso.
 
 - Inicia/detiene este secuenciador controlador de forma independiente mientras el arreglador está detenido (Play inicia el motor de audio cuando es necesario).
 - Define el número de controlador MIDI (\`0..127\`).

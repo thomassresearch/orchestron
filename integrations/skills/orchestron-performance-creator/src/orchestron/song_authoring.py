@@ -197,11 +197,14 @@ def put_lane(config, spec):
         "sequencer": {"syncToTrackId"},
         "score": {"launchQuantization"},
         "drummer": {"rows"},
-        "controller": {"controllerNumber", "controllerMode", "resetValue", "targetChannels"},
+        "controller": {"controllerNumber", "controllerMode", "gatePercent", "resetValue", "targetChannels"},
         "arpeggiator": {"inputChannel", "playbackMode", "holdMode", "processingMode", "restartMode", "launchQuantize"},
     }[source]
     fields(settings, common | allowed, path="lane.settings")
     track.update(deepcopy(settings))
+    if source == "controller" and (track.get("controllerMode") == "gate" or "gatePercent" in track):
+        track.setdefault("gatePercent", 50)
+        config["version"] = 37
     if "automationTarget" in spec:
         if source != "controller":
             fail("Automation targets belong to controller lanes.", "lane.automationTarget")
@@ -221,7 +224,7 @@ def make_payload(config, lane, spec, previous=None):
         "sequencer": {"scaleRoot", "scaleType", "mode", "steps", "grid", "velocity"},
         "drummer": {"groove", "hits"},
         "score": {"scaleRoot", "scaleType", "mode", "notes"},
-        "controller": {"curve"},
+        "controller": {"curve", "gateSteps"},
         "arpeggiator": set(),
     }
     fields(music, common | by_source[source], path="pattern.music")
@@ -266,6 +269,12 @@ def make_payload(config, lane, spec, previous=None):
         }
     elif source == "controller":
         payload = cli.default_controller_pad(length_beats=length, timing=timing)
+        if previous:
+            for field in ("steps", "gateSteps", "keypoints", "curveDurationTicks"):
+                if field in previous:
+                    payload[field] = deepcopy(previous[field])
+        if "gateSteps" in music:
+            payload["gateSteps"] = deepcopy(music["gateSteps"])
         if "curve" in music:
             payload["keypoints"] = (
                 cli.parse_curve(music["curve"]) if isinstance(music["curve"], str) else deepcopy(music["curve"])
@@ -276,17 +285,20 @@ def make_payload(config, lane, spec, previous=None):
     # A music expression replaces musical material; a payload-only update preserves hidden cells.
     if previous is not None and not music:
         payload = deepcopy(previous)
-    elif previous is not None and not any(k in music for k in ("steps", "grid", "hits", "groove", "curve", "notes")):
+    elif previous is not None and not any(k in music for k in ("steps", "grid", "hits", "groove", "curve", "gateSteps", "notes")):
         # A length/theory edit retains every hidden cell and inactive controller dataset.
         updates = {
             k: payload[k] for k in ("lengthBeats", "stepCount", "scaleRoot", "scaleType", "mode") if k in payload
         }
         payload = {**deepcopy(previous), **updates}
     patch = spec.get("payload", {})
-    allowed = set(payload) | {"curveDurationTicks"} if source == "controller" else set(payload)
+    allowed = set(payload) | {"curveDurationTicks", "gateSteps"} if source == "controller" else set(payload)
     fields(patch, allowed, path="pattern.payload")
     payload = merge(payload, patch)
     if source == "controller":
+        if "gateSteps" in payload:
+            track.setdefault("gatePercent", 50)
+            config["version"] = 37
         for index, point in enumerate(payload["keypoints"]):
             point["id"] = (
                 (previous or {}).get("keypoints", [])[index]["id"]

@@ -97,7 +97,7 @@ class ExportPerformanceConfig(BaseModel):
     sample_assets: SampleAssets = Field(default_factory=dict, alias="sampleAssets", exclude_if=lambda value: not value)
     audio_graph: AudioGraph | None = Field(default=None, alias="audioGraph")
     mixer: MixerState = Field(default_factory=MixerState)
-    version: int = Field(default=1, ge=1, le=36)
+    version: int = Field(default=1, ge=1, le=37)
     instruments: list[ExportPerformanceInstrumentAssignment] = Field(default_factory=list, max_length=64)
 
     @model_validator(mode="after")
@@ -632,8 +632,13 @@ def _controller_pad_events(
     length_beats: int,
     timing: SessionSequencerTimingConfig,
     controller_mode: str = "curve",
+    gate_percent: int = 50, reset_value: int = 0,
 ) -> tuple[tuple[int, int], ...]:
     transport_subunit_count = _transport_subunits_for_length(length_beats, timing)
+    if controller_mode == "gate":
+        from backend.app.models.controller_gate import gate_events
+        return gate_events(pad.gate_steps if pad else [], length_beats * timing.steps_per_beat,
+                           transport_subunit_count, gate_percent, reset_value)
     if controller_mode == "step":
         count = length_beats * timing.steps_per_beat
         return tuple((index * transport_subunit_count // count, value)
@@ -655,6 +660,36 @@ def _controller_pad_events(
     if not events:
         events.append((0, 0))
     return tuple(events)
+
+
+def _estimate_clip_gates(track, pads, channels, start, end):
+    """Count only attacks inside each window, including a release for every cut pulse."""
+    from bisect import bisect_left
+    from backend.app.models.clip_arrangement import PreparedClipSchedule
+
+    schedule = PreparedClipSchedule(track.clip_schedule)
+    offsets = {}
+    count = 2 * channels
+    cursor = start
+    # Extremely short repeating rests must not cause unbounded preflight work.
+    # The capture service independently enforces the exact output limit.
+    for _ in range(OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS):
+        if cursor >= end or count > OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS:
+            break
+        position = schedule.locate(cursor)
+        boundary = min(end, position.boundary or end)
+        pad = position.pad
+        if pad is not None:
+            if pad not in offsets:
+                events = _controller_pad_events(pads.get(pad), length_beats=_pad_length_beats(track, pad),
+                    timing=track.timing, controller_mode="gate", gate_percent=track.gate_percent, reset_value=track.reset_value)
+                offsets[pad] = tuple(offset for offset, _ in events[::2])
+            attacks = offsets[pad]
+            left = bisect_left(attacks, cursor - position.source_start)
+            right = bisect_left(attacks, boundary - position.source_start)
+            count += (right - left) * 2 * channels
+        cursor = boundary
+    return count
 
 
 def _estimate_controller_track_events(
@@ -679,8 +714,10 @@ def _estimate_controller_track_events(
         return 0
 
     pads = _pad_by_index(track.pads)
+    if track.controller_mode == "gate" and track.clip_schedule is not None:
+        return _estimate_clip_gates(track, pads, len(target_channels), playback_start_subunit, playback_end_subunit)
     # Start and stop each seed one value, including entirely empty step pads.
-    event_count = 2 * len(target_channels) if track.controller_mode == "step" else 0
+    event_count = 2 * len(target_channels) if track.controller_mode != "curve" else 0
     last_value: int | None = None
     segments, _sequence_end_subunit = _iter_track_token_segments(
         track,
@@ -691,7 +728,8 @@ def _estimate_controller_track_events(
             continue
         pad = pads.get(token)
         length_beats = _pad_length_beats(track, token)
-        for offset_subunit, value in _controller_pad_events(pad, length_beats=length_beats, timing=track.timing, controller_mode=track.controller_mode):
+        for offset_subunit, value in _controller_pad_events(pad, length_beats=length_beats, timing=track.timing,
+                controller_mode=track.controller_mode, gate_percent=track.gate_percent, reset_value=track.reset_value):
             event_subunit = segment_start + offset_subunit
             if event_subunit >= segment_end:
                 break

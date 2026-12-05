@@ -107,7 +107,7 @@ function cloneLane(lane: ClipLane, id: string): ClipLane {
 
 function music(track: ControllerSequencerState, lane: ClipLane): string {
   const ids = new Map(lane.definitions.map((d, i) => [d.id, i]));
-  return JSON.stringify({ mode: track.controllerMode, reset: track.resetValue, timing: track.timing, definitions: lane.definitions,
+  return JSON.stringify({ mode: track.controllerMode, gatePercent: track.gatePercent, reset: track.resetValue, timing: track.timing, definitions: lane.definitions,
     clips: lane.clips, cycle: lane.cycleTicks }, (key, value) => key === "definitionId" ? ids.get(value) : ["id", "name", "revision", "color"].includes(key) ? undefined : value);
 }
 

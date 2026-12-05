@@ -22,6 +22,9 @@ class LaneRouting:
 class LaneOutputGate:
     # Access is serialized by the render boundary. MIDI producers only enqueue events.
     def __init__(self) -> None:
+        self._gate_resets: dict[str, int] = {}
+        self._gate_owners: dict[tuple[int, int], tuple[str, int]] = {}
+        self.pending_gate_resets: dict[tuple[int, int], int] = {}
         self.revision = -1
         self.controls: dict[str, dict[str, bool]] = {}
         self.routing: dict[str, LaneRouting] = {}
@@ -34,6 +37,8 @@ class LaneOutputGate:
         routing = {lane_id(t.track_id): LaneRouting((t.midi_channel,), instrument=getattr(t, "instrument_id", None)) for t in [*config.tracks, *getattr(config, "score_tracks", [])]}
         routing.update({t.track_id: LaneRouting(tuple(t.target_channels or ()),
                         automation_owner=getattr(getattr(t, "automation_target", None), "instrument_id", None)) for t in config.controller_tracks})
+        self._gate_resets = {f"lane:{t.track_id}": t.reset_value for t in config.controller_tracks
+                             if getattr(t, "controller_mode", None) == "gate"}
         self.routing = routing
         self.configure_arpeggiators(config.arpeggiators)
 
@@ -69,12 +74,21 @@ class LaneOutputGate:
         self.blocked = frozenset(key for key in self.routing
                                 if self.controls.get(key, {}).get("mute") or solos and key not in allowed)
 
+        # A muted lane cannot deliver its scheduled off. Release only CCs it
+        # actually drove and still owns, before the next block's ordinary writes.
+        for pair, (source, reset) in list(self._gate_owners.items()):
+            if source[5:] in self.blocked:
+                self.pending_gate_resets[pair] = reset
+                del self._gate_owners[pair]
+
     def status(self) -> dict[str, Any]:
         return {"revision": self.revision, "lanes": {key: {"mute": self.controls.get(key, {}).get("mute", False),
                 "solo": self.controls.get(key, {}).get("solo", False), "suppressed": key in self.blocked}
                 for key in self.routing}}
 
     def reset_notes(self) -> None:
+        self._gate_owners.clear()
+        self.pending_gate_resets.clear()
         self._notes.clear()
         self._sounding.clear()
         self._deferred_releases.clear()
@@ -126,6 +140,12 @@ class LaneOutputGate:
                     return False
                 self._sounding.pop(pitch, None)
             return True
+        if kind == 0xb0 and stage == "output" and not blocked:
+            reset = self._gate_resets.get(source)
+            if reset is not None and velocity != reset:
+                self._gate_owners[pitch] = (source, reset)
+            else:
+                self._gate_owners.pop(pitch, None)
         if kind == 0xb0 and note in {120, 123}:
             if blocked:
                 return False

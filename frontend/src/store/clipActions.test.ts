@@ -147,6 +147,13 @@ it.each((["sequencer", "score", "controller", "arpeggiator"] as SourceKind[]).fl
   } else if (kind === "controller") {
     actions.setControllerSequencerMode(id, "step");
     actions.setControllerSequencerStep(id, 2, 91);
+    actions.setControllerSequencerMode(id, "gate");
+    actions.setControllerSequencerGatePercent(id, 35);
+    actions.setControllerSequencerStep(id, 0, 123);
+    actions.setControllerSequencerStep(id, 1, "hold");
+    const edited = useAppStore.getState().clipDrafts[key].definition;
+    if (edited.kind !== "pattern" || edited.source !== "controller") throw Error("Missing controller draft");
+    expect(edited.payload.gateSteps?.slice(0, 2)).toEqual([123, "hold"]);
     actions.setControllerSequencerMode(id, "curve");
     const point = clipEditorView(useAppStore.getState().sequencer, useAppStore.getState().clipDrafts[key]).controllerSequencers.find(t => t.id === id)!.keypoints[0];
     actions.setControllerSequencerKeypoint(id, point.id, 0, 123);

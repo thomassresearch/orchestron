@@ -2,10 +2,11 @@ import { transposePitch, ZERO_OFFSET, type PitchOffset } from "../../lib/clipArr
 import { memo } from "react";
 import { buildControllerCurvePath, buildSequencerStepChordMidiNotes, sampleControllerCurveValue } from "../../lib/sequencer";
 import type { PatternDefinition } from "../../lib/clipArranger/model";
-import type { ControllerSequencerMode, SequencerTimingConfig } from "../../types";
+import type { ControllerSequencerMode, ControllerSequencerState, SequencerTimingConfig } from "../../types";
 
 /** Fixed velocity/pitch scales keep neighboring clips comparable. No audio work lives here. */
-export const PatternPreview = memo(function PatternPreview({ definition, timing, controllerMode = "curve", height = 24, visibleRange, offset = ZERO_OFFSET }: {
+export const PatternPreview = memo(function PatternPreview({ definition, timing, controller, controllerMode = controller?.controllerMode ?? "curve", height = 24, visibleRange, offset = ZERO_OFFSET }: {
+  controller?: ControllerSequencerState;
   definition: PatternDefinition; timing?: SequencerTimingConfig; controllerMode?: ControllerSequencerMode; height?: number; visibleRange?: [number, number]; offset?: PitchOffset;
 }) {
   const pad = definition.payload, width = 320;
@@ -22,6 +23,15 @@ export const PatternPreview = memo(function PatternPreview({ definition, timing,
     <title>{definition.name}{"scaleRoot" in definition.payload ? ` · ${definition.payload.scaleRoot} ${definition.payload.mode} · MIDI 0–127` : ""}</title>
     {definition.source === "controller" ? controllerMode === "curve"
       ? <path d={visibleRange ? Array.from({ length: 161 }, (_, i) => `${i ? "L" : "M"}${i / 160 * width},${y(sampleControllerCurveValue(definition.payload.keypoints, visibleRange[0] + i / 160 * (visibleRange[1] - visibleRange[0])))}`).join(" ") : buildControllerCurvePath(definition.payload.keypoints, width, height - 2)} fill="none" stroke="#5eead4" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      : controllerMode === "gate" ? definition.payload.gateSteps?.slice(0, steps).map((value, i, cells) => {
+        if (typeof value !== "number") return null;
+        let end = i;
+        while (cells[end + 1] === "hold") end++;
+        const base = y(controller?.resetValue ?? 0);
+        const right = (end + (controller?.gatePercent ?? 50) / 100) * width / steps;
+        return <path key={i} d={`M${i * width / steps},${base} V${y(value)} H${right} V${base} H${(end + 1) * width / steps}`}
+          fill="none" stroke="#5eead4" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />;
+      })
       : definition.payload.steps.slice(0, steps).map((value, i) => value === null ? null : <rect key={i} x={i / steps * width} y={height - Math.max(1, value / 127 * height)} width={Math.max(1, width / steps - 1)} height={Math.max(1, value / 127 * height)} fill="#5eead4"><title>{`CC ${value}`}</title></rect>)
       : definition.source === "drummer" ? definition.payload.rows.flatMap((row, rowIndex, rows) => row.steps.slice(0, steps).flatMap((cell, i) => {
         if (!cell.active) return [];

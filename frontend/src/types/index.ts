@@ -461,14 +461,17 @@ export interface ControllerSequencerKeypoint {
   value: number; // MIDI CC 0..127
 }
 
-export type ControllerSequencerMode = "curve" | "step";
+export type ControllerSequencerMode = "curve" | "step" | "gate";
 
 export interface AutomationTarget {
   instrumentId: string;
   controllerNodeIds: string[];
 }
 
+export type GateCell = number | "hold" | null;
+
 export interface ControllerSequencerPadState {
+  gateSteps?: GateCell[];
   curveDurationTicks?: number;
   steps: (number | null)[];
   lengthBeats: ControllerSequencerPadLengthBeats;
@@ -481,6 +484,7 @@ export interface ControllerSequencerState {
   automationSuspended?: boolean;
   curveDurationTicks?: number;
   controllerMode: ControllerSequencerMode;
+  gatePercent?: number;
   resetValue: number;
   id: string;
   name: string;
@@ -641,7 +645,7 @@ export interface SequencerConfigSnapshot {
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   instruments: Array<{
@@ -744,6 +748,7 @@ export interface SequencerConfigSnapshot {
     controllerSequencers: Array<{
       automationTarget?: AutomationTarget;
       controllerMode?: ControllerSequencerMode;
+      gatePercent?: number;
       resetValue?: number;
       id: string;
       name: string;
@@ -817,7 +822,7 @@ export interface PersistedAppState {
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   activePage: AppPage;
@@ -916,6 +921,7 @@ export interface SessionControllerSequencerKeypointConfig {
 }
 
 export interface SessionControllerSequencerPadConfig {
+  gate_steps?: GateCell[];
   curve_duration_ticks?: number;
   steps?: (number | null)[];
   pad_index: number;
@@ -961,6 +967,7 @@ export interface SessionControllerSequencerTrackConfig {
   audition_schedule?: import("../lib/clipArranger/runtime").RuntimeClipSchedule;
   clip_schedule?: import("../lib/clipArranger/runtime").RuntimeClipSchedule;
   controller_mode?: ControllerSequencerMode;
+  gate_percent?: number;
   reset_value?: number;
   track_id: string;
   controller_number: number;

@@ -462,6 +462,7 @@ function useSequencerPageContext({
     onControllerSequencerNumberChange,
     onControllerSequencerModeChange,
     onControllerSequencerResetValueChange,
+    onControllerSequencerGatePercentChange,
     onControllerSequencerStepChange,
     onControllerSequencerTargetChannelsChange,
     onControllerSequencerMeterNumeratorChange,
@@ -751,6 +752,7 @@ function useSequencerPageContext({
     onControllerSequencerNumberChange,
     onControllerSequencerModeChange,
     onControllerSequencerResetValueChange,
+    onControllerSequencerGatePercentChange,
     onControllerSequencerStepChange,
     onControllerSequencerTargetChannelsChange,
     onControllerSequencerMeterNumeratorChange,
@@ -2877,6 +2879,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
     onControllerSequencerNumberChange,
     onControllerSequencerModeChange,
     onControllerSequencerResetValueChange,
+    onControllerSequencerGatePercentChange,
     onControllerSequencerStepChange,
     onControllerSequencerTargetChannelsChange,
     controlFieldClass,
@@ -2968,7 +2971,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               <div className="flex flex-col gap-1">
                 <span className={controlLabelClass}>{controllerModeCopy[guiLanguage].mode}</span>
                 <div role="group" aria-label={controllerModeCopy[guiLanguage].mode} className="flex rounded-md border border-slate-600 p-0.5">
-                  {(["curve", "step"] as const).map(mode => <button key={mode} type="button"
+                  {(["curve", "step", "gate"] as const).map(mode => <button key={mode} type="button"
                     aria-pressed={controllerSequencer.controllerMode === mode}
                     onClick={() => onControllerSequencerModeChange?.(controllerSequencer.id, mode)}
                     className={`rounded px-2 py-1 text-xs ${controllerSequencer.controllerMode === mode ? "bg-cyan-500/20 text-cyan-100" : "text-slate-400 hover:text-slate-100"}`}>
@@ -2976,7 +2979,14 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
                   </button>)}
                 </div>
               </div>
-              {controllerSequencer.controllerMode === "step" && <label className="flex flex-col gap-1" title={controllerModeCopy[guiLanguage].resetHint}>
+              {controllerSequencer.controllerMode === "gate" && <label className="flex flex-col gap-1">
+                <span className={controlLabelClass}>{controllerModeCopy[guiLanguage].duration} · {controllerSequencer.gatePercent ?? 50}%</span>
+                <input type="range" min={1} max={99} step={1} value={controllerSequencer.gatePercent ?? 50}
+                  aria-label={controllerModeCopy[guiLanguage].duration}
+                  onChange={event => onControllerSequencerGatePercentChange?.(controllerSequencer.id, Number(event.target.value))}
+                  className="h-8 w-36 accent-cyan-400" />
+              </label>}
+              {controllerSequencer.controllerMode !== "curve" && <label className="flex flex-col gap-1" title={controllerModeCopy[guiLanguage].resetHint}>
                 <span className={controlLabelClass}>{controllerModeCopy[guiLanguage].reset}</span>
                 <input type="number" min={0} max={127} step={1} value={controllerSequencer.resetValue}
                   onChange={event => onControllerSequencerResetValueChange?.(controllerSequencer.id, Number(event.target.value))}
@@ -3071,7 +3081,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               </div>
             </div>
             </PatternSettings>
-            {controllerSequencer.controllerMode === "step" ? <ControllerSequencerStepEditor
+            {controllerSequencer.controllerMode !== "curve" ? <ControllerSequencerStepEditor
               track={controllerSequencer} language={guiLanguage}
               transportSubunit={controllerSequencerIsRunning && playingPad === controllerSequencer.activePad ? sequencerTransportSubunit : null}
               onChange={(step, value) => onControllerSequencerStepChange?.(controllerSequencer.id, step, value)}
