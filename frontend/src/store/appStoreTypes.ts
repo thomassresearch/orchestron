@@ -72,6 +72,7 @@ export interface AppStore {
 
   activePage: AppPage;
   guiLanguage: GuiLanguage;
+  markovPresets?: import("../lib/markovPresets").Banks;
   engineConfig: import("../types").EngineConfig;
   browserClockLatencySettings: BrowserClockLatencySettings;
   parallelRenderBatchFrames: number;

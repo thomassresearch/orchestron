@@ -1,5 +1,7 @@
+import { MarkovMesh, meshPageSize } from "./MarkovMesh";
+import { effective, adjust } from "../../lib/markovPresets";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { editableRow, redistribute, type Chain } from "../../lib/markov";
+import { editableRow, type Chain } from "../../lib/markov";
 import type { MarkovCopy } from "../../lib/markovCopy";
 
 export const graphColors = [
@@ -14,11 +16,11 @@ export const graphColors = [
   "#b7bbc8",
 ];
 
-function edgeBadge(point: { x: number; y: number }) {
-  return { x: 200 + (point.x - 200) * 0.53, y: 119 + (point.y - 119) * 0.53 };
-}
-
 export function MarkovGraph({
+  levels,
+  setLevel,
+  off,
+  toggle,
   title,
   labels,
   chain,
@@ -26,8 +28,13 @@ export function MarkovGraph({
   playing,
   previous,
   copy,
+  phrase,
   children,
 }: {
+  levels: number[];
+  setLevel: (i: number, value: number, prior?: number) => void;
+  off: Set<number>;
+  toggle: (i: number) => void;
   title: string;
   labels: string[];
   chain: Chain;
@@ -35,13 +42,19 @@ export function MarkovGraph({
   playing?: number;
   previous?: number;
   copy: MarkovCopy;
+  phrase: React.ReactNode;
   children: React.ReactNode;
 }) {
   const id = useId(),
     start = labels.length;
   const [source, select] = useState(start),
     [page, setPage] = useState(0);
-  const [edit, setEdit] = useState<{ edge: number; value: string; original: number[] } | null>(null);
+  const [edit, setEdit] = useState<{
+    anchor: { x: number; y: number };
+    edge: number;
+    value: string;
+    original: number[];
+  } | null>(null);
   const trigger = useRef<SVGGElement | null>(null);
   const popup = useRef<HTMLFormElement>(null);
   const editingEdge = edit?.edge;
@@ -88,159 +101,74 @@ export function MarkovGraph({
   }
   const name = (i: number) => labels[i] ?? copy.start;
   const original = useMemo(() => editableRow(chain[source], labels.length), [chain, source, labels.length]);
-  const row = edit && edit.value !== "" ? redistribute(edit.original, edit.edge, Number(edit.value)) : original;
-  const entries = labels.map((label, i) => ({ label, i })).slice(page * 9, page * 9 + 9);
-  function point(index: number) {
-    const angle = -Math.PI / 2 + (index * Math.PI * 2) / entries.length;
-    return { x: 200 + 161 * Math.cos(angle), y: 119 + 95 * Math.sin(angle) };
-  }
-  const visiblePoint = (state?: number) => {
-    const i = entries.findIndex((entry) => entry.i === state);
-    return i === -1 ? null : point(i);
-  };
-  const from = visiblePoint(previous),
-    to = visiblePoint(playing);
-  // Percentages use the badge's coordinates in the SVG viewBox so scrolling and resizing
-  // move the badge and its HTML controls together.
-  const destination = visiblePoint(editingEdge);
-  const anchor = destination && edgeBadge(destination);
-  const locked = labels.length === 1;
+  const raw =
+    edit && edit.value !== "" ? adjust(edit.original, off, edit.edge, Number(edit.value), levels) : original;
+  const row = effective(raw, off, levels);
+  const anchor = edit?.anchor;
+  const locked = labels.length - off.size <= 1 || !row.some(Boolean);
   const choose = (i: number) => {
     select(i);
     setEdit(null);
   };
   function apply() {
     if (!edit || edit.value === "") return;
-    onChange(source, row);
+    onChange(source, raw);
     dismiss();
   }
-  const units = row.map((n) => Math.floor(n * 10));
-  const byRemainder = row.map((n, i) => ({ i, r: n * 10 - units[i] })).sort((a, b) => b.r - a.r);
-  const left = 1000 - units.reduce((a, b) => a + b, 0);
-  for (let j = 0; j < Math.min(left, units.length); j++) units[byRemainder[j].i]++;
   return (
     <section className="mk-graph" aria-label={title}>
       <header>
         <h3>{title}</h3>
-        {children}
+        {phrase}
+        <label className="mk-from">
+          {copy.from}{" "}
+          <select
+            aria-label={title + " · " + copy.from}
+            value={source}
+            onChange={(e) => choose(+e.target.value)}
+          >
+            <option value={start}>{copy.start}</option>
+            {labels.map((l, i) => (
+              <option key={i} value={i}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
       </header>
-      <label className="mk-from">
-        {copy.from}{" "}
-        <select aria-label={title + " · " + copy.from} value={source} onChange={(e) => choose(+e.target.value)}>
-          <option value={start}>{copy.start}</option>
-          {labels.map((l, i) => (
-            <option key={i} value={i}>
-              {l}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="mk-plot">
-        <svg viewBox="0 0 400 240" aria-label={title} role="group">
-          <defs>
-            <marker id={id} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
-              <path d="M0 0L8 4L0 8" fill="#94a3b8" />
-            </marker>
-          </defs>
-          {from && to && previous !== source && (
-            <path
-              fill="none"
-              stroke="#e5f8ef"
-              strokeWidth="2"
-              pointerEvents="none"
-              d={
-                previous === playing
-                  ? `M ${to.x - 12} ${to.y - 9} c -15 -18 38 -18 24 0`
-                  : `M ${from.x} ${from.y} Q 200 96 ${to.x} ${to.y}`
-              }
-            />
-          )}
-          {entries.map(({ label, i }, index) => {
-            const { x, y } = point(index),
-              dx = x - 200,
-              dy = y - 119;
-            const badge = edgeBadge({ x, y });
-            const color = graphColors[i % graphColors.length],
-              active = playing === i;
-            const open = (element: SVGGElement) => {
-              trigger.current = element;
-              if (editingEdge === i) {
-                dismiss();
-                return;
-              }
-              setEdit({ edge: i, value: String(Number(original[i].toFixed(2))), original });
-            };
-            return (
-              <g key={i}>
-                <line
-                  x1={200 + dx * 0.16}
-                  y1={119 + dy * 0.16}
-                  x2={200 + dx * 0.8}
-                  y2={119 + dy * 0.8}
-                  stroke={color}
-                  opacity={active && previous === source ? 1 : row[i] ? 0.57 : 0.25}
-                  strokeWidth={active && previous === source ? 4 : 1.5}
-                  strokeDasharray={row[i] ? undefined : "3 4"}
-                  markerEnd={`url(#${id})`}
-                />
-                <g
-                  role="button"
-                  tabIndex={0}
-                  aria-haspopup="dialog"
-                  aria-expanded={editingEdge === i}
-                  aria-controls={editingEdge === i ? id + "-weight" : undefined}
-                  aria-label={name(source) + " → " + label + " · " + units[i] / 10 + "%"}
-                  transform={`translate(${badge.x} ${badge.y})`}
-                  onClick={(e) => open(e.currentTarget)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      open(e.currentTarget);
-                    }
-                  }}
-                >
-                  <rect x="-21" y="-9" width="42" height="18" rx="6" fill="#111e31" stroke="#374458" />
-                  <text dy="3.5" fill={color}>
-                    {units[i] / 10}%
-                  </text>
-                </g>
-                <g
-                  role="button"
-                  tabIndex={0}
-                  aria-label={title + " · " + label}
-                  aria-pressed={source === i}
-                  transform={`translate(${x} ${y})`}
-                  onClick={() => choose(i)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      choose(i);
-                    }
-                  }}
-                >
-                  <title>{label}</title>
-                  <rect
-                    x="-30"
-                    y="-13"
-                    width="60"
-                    height="26"
-                    rx="13"
-                    fill={active ? color : "#142234"}
-                    stroke={color}
-                    strokeWidth={source === i || active ? 2.5 : 1}
-                  />
-                  <text dy="4" fill={active ? "#081321" : color}>
-                    {label.length > 9 ? label.slice(0, 8) + "…" : label}
-                  </text>
-                </g>
-              </g>
-            );
-          })}
-          <rect x="171" y="104" width="58" height="30" rx="15" fill="#26394a" stroke="#9ab3c9" />
-          <text x="200" y="123" fill="#edf4fb">
-            {name(source).slice(0, 9)}
-          </text>
-        </svg>
+      {children}
+      <MarkovMesh
+        {...{
+          levels,
+          setLevel,
+          off,
+          toggle,
+          title,
+          labels,
+          copy,
+          source,
+          page,
+          chain,
+          playing,
+          previous,
+          choose,
+          onChange,
+        }}
+        popupId={id + "-weight"}
+        editing={editingEdge}
+        preview={row}
+        open={(i, j, point, el) => {
+          const values = editableRow(chain[i], labels.length);
+          trigger.current = el;
+          select(i);
+          setEdit({
+            edge: j,
+            anchor: point,
+            value: String(Number(effective(values, off, levels)[j].toFixed(2))),
+            original: values,
+          });
+        }}
+      >
         {edit && anchor && (
           <form
             ref={popup}
@@ -249,10 +177,10 @@ export function MarkovGraph({
             aria-label={name(source) + " → " + name(edit.edge)}
             className="mk-edge"
             style={{
-              left: `clamp(0px, calc(${(100 * anchor.x) / 400}% - var(--mk-popup-width) / 2), calc(100% - var(--mk-popup-width)))`,
-              ...(anchor.y < 120
-                ? { top: `calc(${(100 * anchor.y) / 240}% + var(--mk-badge-gap))` }
-                : { bottom: `calc(${100 - (100 * anchor.y) / 240}% + var(--mk-badge-gap))` }),
+              left: `clamp(0px, calc(${anchor.x}% - var(--mk-popup-width) / 2), calc(100% - var(--mk-popup-width)))`,
+              ...(anchor.y < 50
+                ? { top: `calc(${anchor.y}% + var(--mk-badge-gap))` }
+                : { bottom: `calc(${100 - anchor.y}% + var(--mk-badge-gap))` }),
             }}
             onSubmit={(e) => {
               e.preventDefault();
@@ -274,9 +202,9 @@ export function MarkovGraph({
               type="range"
               disabled={locked}
               min="0"
-              max="100"
+              max={levels[edit.edge]}
               step=".1"
-              value={row[edit.edge]}
+              value={Number(row[edit.edge].toFixed(1))}
               onChange={(e) => setEdit({ ...edit, value: e.target.value })}
             />
             <label className="mk-percent">
@@ -285,13 +213,16 @@ export function MarkovGraph({
                 type="number"
                 disabled={locked}
                 min="0"
-                max="100"
+                max={levels[edit.edge]}
                 step="any"
                 value={edit.value}
                 onChange={(e) =>
                   setEdit({
                     ...edit,
-                    value: e.target.value === "" ? "" : String(Math.max(0, Math.min(100, +e.target.value))),
+                    value:
+                      e.target.value === ""
+                        ? ""
+                        : String(Math.max(0, Math.min(levels[edit.edge], +e.target.value))),
                   })
                 }
               />{" "}
@@ -307,14 +238,14 @@ export function MarkovGraph({
             </div>
           </form>
         )}
-      </div>
-      {labels.length > 9 && (
-        <div>
+      </MarkovMesh>
+      {labels.length > meshPageSize && (
+        <div className="mk-pages">
           <button disabled={!page} onClick={() => setPage(page - 1)}>
             {copy.prev}
           </button>{" "}
-          {page + 1}/{Math.ceil(labels.length / 9)}{" "}
-          <button disabled={(page + 1) * 9 >= labels.length} onClick={() => setPage(page + 1)}>
+          {page + 1}/{Math.ceil(labels.length / meshPageSize)}{" "}
+          <button disabled={(page + 1) * meshPageSize >= labels.length} onClick={() => setPage(page + 1)}>
             {copy.next}
           </button>
         </div>

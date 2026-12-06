@@ -317,3 +317,48 @@ it("keeps melodic actions accessible from the grid and settings and confirms cle
   }
   expect(clear).toHaveBeenCalledTimes(1);
 });
+
+it("recalls a stored node switch and checks pitch and duration compatibility separately", () => {
+  const { dialog } = open(false);
+  const pitch = within(dialog.getByRole("region", { name: "Pitch" }));
+  const duration = within(dialog.getByRole("region", { name: "Duration" }));
+  const d = pitch.getByRole("button", { name: "Pitch · D4" });
+  fireEvent.contextMenu(d);
+  const turnOff = pitch.getByRole("button", { name: "Turn off · D4" });
+  fireEvent.pointerDown(turnOff);
+  fireEvent.blur(turnOff);
+  fireEvent.pointerUp(turnOff);
+  expect(turnOff.isConnected).toBe(true);
+  fireEvent.click(turnOff);
+  fireEvent.click(pitch.getByRole("button", { name: "Store" }));
+  fireEvent.click(duration.getByRole("button", { name: "Store" }));
+  fireEvent.contextMenu(d);
+  fireEvent.pointerDown(d);
+  expect(pitch.queryByRole("button", { name: "Turn on · D4" })).toBeNull();
+  fireEvent.contextMenu(d);
+  fireEvent.click(pitch.getByRole("button", { name: "Turn on · D4" }));
+  fireEvent.click(pitch.getByRole("button", { name: "Recall" }));
+  expect(d.querySelector("text")?.getAttribute("text-decoration")).toBe("line-through");
+  fireEvent.change(dialog.getByLabelText("Octave"), { target: { value: "5" } });
+  expect(within(dialog.getByRole("region", {name:"Pitch"})).getByRole("button", { name: "Recall" }).hasAttribute("disabled")).toBe(true);
+  expect(duration.getByRole("button", { name: "Recall" }).hasAttribute("disabled")).toBe(false);
+});
+
+it("restores a dimmed node after switching it off, storing and recalling",()=>{
+ const {dialog}=open(false)
+ const pitch=within(dialog.getByRole("region",{name:"Pitch"}))
+ const node=pitch.getByRole("button",{name:"Pitch · D4"})
+ fireEvent.pointerDown(node,{button:0,clientY:30})
+ fireEvent.pointerMove(node,{buttons:1,clientY:130})
+ fireEvent.pointerUp(node)
+ expect(node.textContent).toContain("50%")
+ fireEvent.contextMenu(node)
+ fireEvent.click(pitch.getByRole("button",{name:"Turn off · D4"}))
+ fireEvent.click(pitch.getByRole("button",{name:"Store"}))
+ fireEvent.doubleClick(node)
+ expect(node.querySelector("title")?.textContent).toContain("100%")
+ fireEvent.click(pitch.getByRole("button",{name:"Recall"}))
+ fireEvent.contextMenu(node)
+ fireEvent.click(pitch.getByRole("button",{name:"Turn on · D4"}))
+ expect(node.querySelector("title")?.textContent).toContain("50%")
+})

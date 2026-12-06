@@ -1,3 +1,4 @@
+import { readBanks } from "../lib/markovPresets";
 import { libraryBaseline, loadedBaseline, performanceBaseline } from "./performanceChanges";
 import { prepareInstrumentLaneGroups } from "../lib/clipArranger/rackLaneRouting";
 import { versionNameError } from "../lib/versionNameCopy";
@@ -164,7 +165,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     activePage: "instrument",
     guiLanguage: "english",
-    engineConfig: normalizeEngineConfig(undefined),
+    markovPresets: undefined, engineConfig: normalizeEngineConfig(undefined),
     browserClockLatencySettings: initialBrowserClockLatencySettings,
     parallelRenderBatchFrames: PARALLEL_BATCH_FRAMES_DEFAULT,
     setParallelRenderBatchFrames: (frames) => {
@@ -340,6 +341,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           let performanceDescription = "";
           let guiLanguage: GuiLanguage = "english";
           let browserClockLatencySettings = resolveDefaultBrowserClockLatencySettings();
+          let markovPresets: AppStore["markovPresets"];
           let engineConfig = normalizeEngineConfig(undefined);
           let parallelRenderBatchFrames = PARALLEL_BATCH_FRAMES_DEFAULT;
 
@@ -367,6 +369,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
               activePage = normalizeAppPage(payload.activePage);
               guiLanguage = normalizeGuiLanguage(payload.guiLanguage);
+              markovPresets = readBanks(payload.markovPresets);
               engineConfig = normalizeEngineConfig(payload.engineConfig);
               parallelRenderBatchFrames = normalizeParallelBatchFrames(payload.parallelRenderBatchFrames);
               browserClockLatencySettings = normalizeBrowserClockLatencySettings(
@@ -433,7 +436,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             activePage: resolvedActivePage,
             guiLanguage: resolvedGuiLanguage,
             browserClockLatencySettings,
-            engineConfig,
+            markovPresets, engineConfig,
             parallelRenderBatchFrames,
             instrumentTabs: instrumentTabs.map((tab) => ({
               id: tab.id,
@@ -468,7 +471,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             activePage: resolvedActivePage,
             guiLanguage: resolvedGuiLanguage,
             browserClockLatencySettings,
-            engineConfig,
+            markovPresets, engineConfig,
             parallelRenderBatchFrames,
             instrumentTabs,
             activeInstrumentTabId,
@@ -492,7 +495,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             activePage: resolvedActivePage,
             guiLanguage: resolvedGuiLanguage,
             browserClockLatencySettings,
-            engineConfig,
+            markovPresets, engineConfig,
             parallelRenderBatchFrames,
             instrumentTabs,
             activeInstrumentTabId,
@@ -594,7 +597,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
         set({
           patches: hydrated.patches,
-          engineConfig: parsed.engineConfig,
+          markovPresets: parsed.markovPresets, engineConfig: parsed.engineConfig,
           sequencer: parsed.sequencer,
           arrangerHistory: parsed.arrangerHistory,
           arrangerHistoryNotice: parsed.arrangerHistoryNotice,
@@ -688,7 +691,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         dx7BankEdits: {},
         sequencerEditingPads: {},
         performanceAuditions: {},
-        engineConfig: normalizeEngineConfig(undefined),
+        markovPresets: undefined, engineConfig: normalizeEngineConfig(undefined),
         sequencer: nextSequencer,
         arrangerHistory: emptyArrangerHistory(),
         arrangerHistoryNotice: false,
@@ -862,7 +865,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
       set({ loading: true, error: null });
       try {
-        const snapshot = buildSequencerConfigSnapshot(state.sequencer, state.sequencerInstruments, state.audioGraph, state.mixer, state.arrangerHistory, state.routingLayout, state.engineConfig);
+        const snapshot = buildSequencerConfigSnapshot(state.sequencer, state.sequencerInstruments, state.audioGraph, state.mixer, state.arrangerHistory, state.routingLayout, state.engineConfig, state.markovPresets);
         const selectedPatchIds = [
           ...new Set(snapshot.instruments.map((instrument) => instrument.patchId.trim()).filter((patchId) => patchId.length > 0))
         ];

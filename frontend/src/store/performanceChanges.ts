@@ -6,22 +6,22 @@ import { api } from "../api/client";
 import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot, performanceInstruments, performablePatches } from "./appStoreModel";
 import type { AppStore } from "./appStoreTypes";
 
-type Content = Pick<AppStore, "sequencer" | "sequencerInstruments" | "engineConfig" | "audioGraph" | "mixer" | "routingLayout">;
+type Content = Pick<AppStore, "sequencer" | "sequencerInstruments" | "markovPresets" | "engineConfig" | "audioGraph" | "mixer" | "routingLayout">;
 export type PerformanceBaseline = Content & { name: string; description: string; folder: string };
 
 // Store slices are immutable. Keep the exact submitted references, even when
 // the user continues editing while the library request is in flight.
 export function performanceBaseline(state: AppStore): PerformanceBaseline {
-  const { sequencer, sequencerInstruments, engineConfig, audioGraph, mixer, routingLayout } = state;
-  return { sequencer, sequencerInstruments, engineConfig, audioGraph, mixer, routingLayout,
+  const { sequencer, sequencerInstruments, markovPresets, engineConfig, audioGraph, mixer, routingLayout } = state;
+  return { sequencer, sequencerInstruments, markovPresets, engineConfig, audioGraph, mixer, routingLayout,
     name: state.performanceName.trim(), description: state.performanceDescription, folder: performanceSaveFolder(state) };
 }
 
 export function loadedBaseline(item: Pick<PerformanceBaseline, "name" | "description"> & { folder?: string },
   parsed: ReturnType<typeof parseSequencerConfigSnapshot>): PerformanceBaseline {
-  const { sequencer, instruments, engineConfig, audioGraph, mixer, routingLayout } = parsed;
+  const { sequencer, instruments, markovPresets, engineConfig, audioGraph, mixer, routingLayout } = parsed;
   return { name: item.name.trim(), description: item.description, folder: item.folder ?? "",
-    sequencer, sequencerInstruments: instruments, engineConfig, audioGraph, mixer, routingLayout };
+    sequencer, sequencerInstruments: instruments, markovPresets, engineConfig, audioGraph, mixer, routingLayout };
 }
 
 // Recovery and checkpoints may differ from the library. Read without importing
@@ -51,7 +51,7 @@ function musicalContent(value: Content) {
 
 function differs(current: PerformanceBaseline, saved: PerformanceBaseline) {
   if (current.name !== saved.name || current.description !== saved.description || current.folder !== saved.folder ||
-      !equalContent(current.engineConfig, saved.engineConfig) || !equalContent(current.mixer, saved.mixer) ||
+      !equalContent(current.markovPresets, saved.markovPresets) || !equalContent(current.engineConfig, saved.engineConfig) || !equalContent(current.mixer, saved.mixer) ||
       !equalContent(current.audioGraph, saved.audioGraph) || !equalContent(current.routingLayout, saved.routingLayout)) return true;
   // Moving a rack knob must not rebuild every pad in the song.
   const rack = current.sequencerInstruments, originalRack = saved.sequencerInstruments;

@@ -12738,3 +12738,17 @@ def test_timing_and_comparison_opcode_catalog(tmp_path):
         assert [port["signal_type"] for port in spec["outputs"]] == [output]
         assert spec["documentation_url"] == f"https://csound.com/docs/manual/{name.split('_')[0]}.html"
     assert set(catalog["samphold_a"]["inputs"][1]["accepted_signal_types"]) == {"a", "k", "i"}
+
+
+def test_markov_preset_performance_round_trip(tmp_path: Path) -> None:
+    slot = {"name": "Verse", "keys": ["60", "62"], "off": ["62"], "activity": [100, 45.5],
+            "rows": [[75, 25], [50, 50], [100, 0]]}
+    banks = {"melody": [slot] + [None] * 9, "duration": [None] * 10}
+    payload = {"name": "Verse", "config": {"version": 22, "markovPresets": banks}}
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json=payload)
+        assert saved.status_code == 201, saved.text
+        loaded = client.get("/api/performances/" + saved.json()["id"]).json()
+        assert loaded["config"]["markovPresets"] == banks
+        slot["rows"].pop()
+        assert client.post("/api/performances", json=payload).status_code == 422

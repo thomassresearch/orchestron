@@ -143,14 +143,32 @@ On a pattern that contains notes, **Keep pitches** uses the exact pitches presen
 
 **Start** uses the first event. Notes starting together share an onset, and each can lead to any note at the next onset. A silent gap counts as one Rest in the pitch graph. A state that never occurs uses the overall frequencies of the observed destinations. Your edge edits carry through **Generate** and **Play**. Turn a switch off and on again to relearn that graph from the pattern.
 
-![Dragging the C4 to D4 probability slider in the Markov Generator](../../screenshots/markov-generator.png)
+![Markov Generator with compact preset controls above the graphs and the pattern preview beside Play and Generate](../../screenshots/markov-generator.png)
+
+Drag the lower-right corner to give the graphs more room. The preset controls stay above each graph. On narrow screens, the graphs stack and the preview moves above the playback buttons.
 
 1. Choose a **Phrase length** in each graph. The menu shows fractions that divide the pattern into whole steps. On a 16-step pattern, try eight steps of pitch over four steps of rhythm. Reverse the lengths to repeat the pitch order with different timing.
-2. Choose **Start** or a note, rest or duration to see its outgoing transitions. Click an edge percentage to open its slider. Drag the handle or click the track to set the weight. Use the arrow keys for 0.1% steps, or type an exact percentage. Choose **Apply** to keep the edit. The other edges share the remainder proportionally. Lowering a 100% edge splits the remainder evenly among the other destinations. You can also raise a particular 0% edge directly. **Cancel**, **Escape** or clicking outside the popup discards the edit. Drag the lower-right corner of the generator window to resize it.
+2. Drag a percentage up or down to change it immediately. Hold **Shift** for fine control. Click a percentage for a slider and exact entry, then choose **Apply** or **Cancel**. Other active destinations share the remainder proportionally. Lowering a 100% edge shares the remainder equally.
 3. Press **Play** to loop the take through the track’s instrument. Change an edge and apply it to hear the same seed with the new probabilities. **Generate** draws another take. The graphs highlight the sounding states. If the phrase cannot fill the grid or return through an allowed transition, the last successful take with the current filters remains available.
-4. **Use pattern** writes the displayed take into the open pattern. **Close** discards it. For an arranger clip, choose the arranger **Apply** before **Save Performance**. The generator settings stay in the editing session.
+4. **Use pattern** writes the displayed take into the open pattern. **Close** discards it. For an arranger clip, choose the arranger **Apply** before **Save Performance**. Unstored generator settings stay in the editing session. Stored presets stay in the performance even when you close without using the take.
 
 The rhythm repeats its durations and rest positions. Every pitch phrase uses the same ordered pitches and rests, which requires equal event counts in its repeated windows. Changing the track’s playback speed changes how fast the pattern sounds.
+
+### Explore and edit transitions
+
+Drag the background to rotate, Shift-drag to pan and scroll to zoom. Click the zoom percentage to reset. Nearer nodes and arrows appear brighter. Select a node or use **From** to highlight outgoing transitions, including zero weights. **Start** controls the first event. For larger sets, page through destinations while keeping the selected source. **Matrix** shows sources down the left and destinations across the top. Type a percentage and press Enter.
+
+Drag a node vertically to set **Activity**. As it fades to grey, its ring and percentage show how much remains. Double-click to restore 100%. Right-click to switch between zero and the previous level. You can also use the arrow keys or enter an exact activity in Matrix.
+
+At 50% activity, a 40% incoming transition drops to 20% when the other nodes are fully active. Each row shares the difference among allowed destinations, respecting their activity limits. Zero edges stay closed. If the row cannot reach 100%, raise activity or open another edge. The last valid preview stays available.
+
+### Reuse presets across patterns
+
+Each performance has ten shared **Pitch** slots and ten independent **Duration** slots. Select a number, enter a name and choose **Store**. A dot marks a compatible preset. A triangle means the states differ. **Recall** copies the weights, Start row, activity levels and disabled states into the current graph. Your seed and phrase lengths stay unchanged. Editing a recalled graph leaves the slot intact. **Replace** and **Clear slot** ask for confirmation and affect the whole performance.
+
+Pitch must match the same notes including octaves and Rest. Drum hits use the same bank and require matching row identities and combinations. Duration and hit spacing match by musical length across grids. For example, one step at four steps per quarter note matches two at eight. A graph with more than 129 states can still generate music, but cannot be stored as a preset.
+
+Choose **Save Performance** to keep the banks. Native performance and project exports include them. CSD SCORE and MIDI exports contain the resulting music without the presets.
 
 ## Early and Late Notes
 

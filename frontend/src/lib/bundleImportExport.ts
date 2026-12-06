@@ -261,6 +261,7 @@ export function buildPerformanceExportPayload(params: {
     // Undo snapshots are editing metadata, and can exceed the CSD request limit
     // when combined with the runtime score. Preserve them in native bundles.
     delete sequencer.clipHistory;
+    delete exportConfig.markovPresets;
     delete exportConfig.arrangerHistory;
   }
 

@@ -2,6 +2,7 @@
 from fractions import Fraction
 
 from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
+from backend.app.models.markov_presets import validate_markov_presets
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 # Indexed by authored clip version, starting at v1.
@@ -99,6 +100,8 @@ def _validate_controller_gates(sequencer, version, recovery):
 
 
 def validate_authored_clips(document, *, recovery=False):
+    if isinstance(document, dict) and "markovPresets" in document:
+        validate_markov_presets(document["markovPresets"])
     sequencer = document.get("sequencer", {}) if isinstance(document, dict) else {}
     if isinstance(document, dict) and isinstance(sequencer, dict):
         _validate_controller_gates(sequencer, document.get("version"), recovery)

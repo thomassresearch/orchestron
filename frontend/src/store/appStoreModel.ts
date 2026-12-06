@@ -1,3 +1,4 @@
+import { readBanks } from "../lib/markovPresets";
 import { readAutomationTarget } from "../lib/clipArranger/automation";
 import { isClipArrangerEnabled } from "../lib/clipArranger/feature";
 import { readClipHistory } from "../lib/clipArranger/operations";
@@ -292,6 +293,7 @@ export type PersistWatchState = {
   activePage: AppPage;
   guiLanguage: GuiLanguage;
   browserClockLatencySettings: BrowserClockLatencySettings;
+  markovPresets?: import("../lib/markovPresets").Banks;
   engineConfig: EngineConfig;
   parallelRenderBatchFrames: number;
   instrumentTabs: InstrumentTabState[];
@@ -2526,6 +2528,7 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
     activePage: normalizeAppPage(state.activePage),
     guiLanguage: normalizeGuiLanguage(state.guiLanguage),
     browserClockLatencySettings: normalizeBrowserClockLatencySettings(state.browserClockLatencySettings),
+    markovPresets: state.markovPresets,
     engineConfig: state.engineConfig,
     parallelRenderBatchFrames: state.parallelRenderBatchFrames,
     instrumentTabs: state.instrumentTabs.map((tab) => ({
@@ -2563,6 +2566,7 @@ export function capturePersistWatchState(state: AppStore): PersistWatchState {
     activePage: state.activePage,
     guiLanguage: state.guiLanguage,
     browserClockLatencySettings: state.browserClockLatencySettings,
+    markovPresets: state.markovPresets,
     engineConfig: state.engineConfig,
     parallelRenderBatchFrames: state.parallelRenderBatchFrames,
     instrumentTabs: state.instrumentTabs,
@@ -2589,6 +2593,7 @@ export function hasPersistableStateChange(current: PersistWatchState, previous: 
     current.activePage !== previous.activePage ||
     current.guiLanguage !== previous.guiLanguage ||
     current.browserClockLatencySettings !== previous.browserClockLatencySettings ||
+    current.markovPresets !== previous.markovPresets ||
     current.engineConfig !== previous.engineConfig ||
     current.parallelRenderBatchFrames !== previous.parallelRenderBatchFrames ||
     current.instrumentTabs !== previous.instrumentTabs ||
@@ -3058,7 +3063,8 @@ export function buildSequencerConfigSnapshot(
   mixer: MixerState = emptyMixer(),
   arrangerHistory: ArrangerHistory = emptyArrangerHistory(),
   routingLayout: RoutingLayout = {},
-  engineConfig: EngineConfig = normalizeEngineConfig(undefined)
+  engineConfig: EngineConfig = normalizeEngineConfig(undefined),
+  markovPresets?: import("../lib/markovPresets").Banks
 ): SequencerConfigSnapshot {
   const sequencer = prepareInstrumentLaneGroups(authored, instruments);
   const clipLanes = new Set(sequencer.clipArrangement?.lanes.map(lane => lane.id));
@@ -3071,6 +3077,7 @@ export function buildSequencerConfigSnapshot(
   return {
     ...(hasSampleMaps(instruments) ? { sampleAssets: sampleManifest(instruments) } : {}),
     version: authoredFormatVersions(sequencer, instruments).performance,
+    ...(markovPresets ? { markovPresets: structuredClone(markovPresets) } : {}),
     engineConfig: { ...engineConfig },
     ...(Object.keys(routingLayout).length ? { routingLayout: readRoutingLayout(routingLayout, instruments, audioGraph) } : {}),
     arrangerHistory: structuredClone(arrangerHistory),
@@ -3269,7 +3276,7 @@ export function parseSequencerConfigSnapshot(
   snapshot: unknown,
   availablePatches: PatchListItem[],
   fallbackPatchId: string | null
-): { engineConfig: EngineConfig; sequencer: SequencerState; instruments: SequencerInstrumentBinding[]; audioGraph: AudioGraph; mixer: MixerState; migrationNotice: boolean; routingLayout: RoutingLayout; arrangerHistory: ArrangerHistory; arrangerHistoryNotice: boolean } {
+): { markovPresets?: import("../lib/markovPresets").Banks; engineConfig: EngineConfig; sequencer: SequencerState; instruments: SequencerInstrumentBinding[]; audioGraph: AudioGraph; mixer: MixerState; migrationNotice: boolean; routingLayout: RoutingLayout; arrangerHistory: ArrangerHistory; arrangerHistoryNotice: boolean } {
   if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
     throw new Error("Invalid sequencer config file.");
   }
@@ -3370,6 +3377,7 @@ export function parseSequencerConfigSnapshot(
   const audio = migrateAudio(instruments, availablePatches, Number(payload.version) >= 11 ? payload.audioGraph as AudioGraph : undefined, payload.mixer as MixerState | undefined);
   const playable = sequencerInstrumentsForPerformablePatches(instruments, availablePatches);
   return {
+    markovPresets: readBanks(payload.markovPresets),
     engineConfig: normalizeEngineConfig(payload.engineConfig as Partial<EngineConfig> | undefined),
     ...readArrangerHistory(payload.arrangerHistory, sequencer),
     routingLayout: readRoutingLayout(payload.routingLayout, instruments, audio.audioGraph),

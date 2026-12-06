@@ -1154,6 +1154,10 @@ and [sequencer tests](backend/tests/test_api_sequencer.py), alongside the
 [API suite](backend/tests/test_api.py) and the service-specific tests in
 [backend/tests](backend/tests). See [development checks](DEVELOPMENT.md) for CI isolation and commands.
 
+### Markov preset banks
+
+Optional top-level `markovPresets` is editor metadata like arranger history. Performance snapshots, recovery and native bundles carry two ten-entry arrays (`melody`, `duration`). Each slot is null or a named matrix with unique ordered state keys, disabled keys and a final Start row. Optional `activity` gives the last positive percentage for each key, defaulting to 100 for legacy slots. Disabled keys override it to zero. The editor matches durations as reduced fractions of a whole note. Existing document versions and playback schedules are unchanged. Both CSD requests omit the banks. See [validation](backend/app/models/markov_presets.py).
+
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have

@@ -641,6 +641,7 @@ export interface SequencerInstrumentBinding {
 
 export interface SequencerConfigSnapshot {
   versionBase?: { performanceId: string; id: string };
+  markovPresets?: import("../lib/markovPresets").Banks;
   engineConfig?: EngineConfig;
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
@@ -818,6 +819,7 @@ export interface BrowserClockLatencySettings {
 
 export interface PersistedAppState {
   currentVersionId?: string | null;
+  markovPresets?: import("../lib/markovPresets").Banks;
   engineConfig?: EngineConfig;
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;

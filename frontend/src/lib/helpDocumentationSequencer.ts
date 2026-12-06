@@ -988,7 +988,7 @@ for (const language of ["english", "german", "french", "spanish"] as const) {
   sequencerHelpDocuments.sequencer_drummer_sequencer[language].markdown += "\n\n" + drummerRatchetHelp[language];
   const generator = markovCopy[language];
   for (const id of ["sequencer_tracks", "sequencer_track_editor", "sequencer_score_sequencer", "sequencer_drummer_sequencer"] as const) {
-    sequencerHelpDocuments[id][language].markdown += `\n\n### ${generator.title}\n\n${generator.hint} ${generator.help} ${generator.filterHelp}`;
+    sequencerHelpDocuments[id][language].markdown += `\n\n### ${generator.title}\n\n${generator.hint} ${generator.bankHelp} ${generator.help} ${generator.filterHelp}`;
   }
   for (const id of ["sequencer_tracks", "sequencer_track_editor"] as const) {
     sequencerHelpDocuments[id][language].markdown += "\n\n" + melodicStrumHelp[language];
