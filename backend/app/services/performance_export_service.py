@@ -320,6 +320,7 @@ class PerformanceExportService:
                 orchestra += "\n" + "\n".join(curve_orchestra_lines(request.controller_curve_tolerance))
 
         orchestra, udo_files = bundle_index.extract_instrument_udos(orchestra, compile_artifact.orc)
+        orchestra = orchestra.replace('chnget:k("vcs_cloud_bpm")', str(request.sequencer_config.timing.tempo_bpm))
         orchestra = self._rewrite_orc_for_offline_render(orchestra)
         if request.event_source == "score":
             csd = self._build_offline_score_csd(

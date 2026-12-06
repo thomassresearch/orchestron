@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](instrument_import_export.md) | [Next](../performance/performance.md)
 
-This reference lists **215** user-selectable opcodes and editor constructs in the Instrument Design catalog. Use the catalog search to find an opcode and its **?** button to open integrated help.
+This reference lists **216** user-selectable opcodes and editor constructs in the Instrument Design catalog. Use the catalog search to find an opcode and its **?** button to open integrated help.
 
 <a id="how-to-use-this-appendix"></a>
 
@@ -82,6 +82,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | deltap | 1 (k) | 1 (a) | Read a delay tap using linear interpolation. |
 | deltap3 | 1 (k) | 1 (a) | Read a delay tap using cubic interpolation. |
 | flanger | 4 (a, k, k, i) | 1 (a) | Flanger effect with delay modulation and feedback. |
+| granular_clouds | 29 (a, a, i, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k) | 2 (a, a) | Stereo live grains, phrase tails, freeze and tempo sync. |
 | stereo_capture | 13 (a, a, k, k, k, k, i, i, i, i, i, i, i) | 2 (a, a) | Orchestron stereo stutter, freeze and granular processor. |
 | vcomb | 6 (a, k, k, i, i, i) | 1 (a) | Variable-time comb reverb with controllable loop time. |
 | vdelay3 | 4 (a, k, i, i) | 1 (a) | Variable delay line with cubic interpolation. |

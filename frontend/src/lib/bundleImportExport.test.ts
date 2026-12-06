@@ -32,7 +32,7 @@ it("offers companion file placement for mapped notes, cartridges and managed pat
   }
 });
 
-it.each(["waveguide_string", "stereo_capture", "swept_gate", "fm6_voice", "fm_dx7", "midi_legato"])(
+it.each(["waveguide_string", "stereo_capture", "granular_clouds", "swept_gate", "fm6_voice", "fm_dx7", "midi_legato"])(
   "offers a folder choice for a %s instrument without samples", opcode => {
     const exported = bundle();
     const graph = exported.patch_definitions[0].graph;

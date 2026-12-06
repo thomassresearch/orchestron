@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 
 @contextmanager
-def persist_asset_references(store, payload):
+def persist_asset_references(store, payload, *, retain_missing=None):
     """Keep discovered assets alive until the surrounding database write commits."""
     names = collect_referenced_gen_audio_stored_names_from_payload(payload)
     if not names:
@@ -17,6 +17,8 @@ def persist_asset_references(store, payload):
         try:
             for name in names:
                 if not store.resolve_audio_path(name).is_file():
+                    if retain_missing is not None and retain_missing(name):
+                        continue
                     raise ValueError(f"Referenced audio asset '{name}' is missing.")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

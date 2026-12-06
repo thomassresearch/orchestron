@@ -272,6 +272,10 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
             elif hashes[name] != AUDITED_OPCODE_HASHES[name]:
                 resource("unknown:" + name, node, "unknown", "read_write")
                 block("opcode_definition_changed", node, f"Opcode '{name}' differs from the audited semantic definition.")
+            elif name == "granular_clouds":
+                # 10.5 seconds of stereo doubles at 48 kHz plus reverb and voice state.
+                resource("clouds:" + identity + ":" + node.id, node, "instance", "read_write", 10 * 1024**2)
+                resource("channel:vcs_cloud_bpm", node, "host", "read")
             elif name == "sample_player":
                 resource("sample-voices:" + identity, node, "instance", "read_write")
                 for sample in {item.sha256: item for item in target.samples.values()}.values():

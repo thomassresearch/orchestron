@@ -312,6 +312,14 @@ Important consequence: sessions are **not persisted**. Restarting the backend dr
 
 ### GenAssetService
 
+Startup and quota cleanup retain all primary files, including GEN01 sources,
+SoundFonts, Sample Player originals and decoded playback WAVs, even with an
+empty reference list. Only expired upload/import staging files and disposable
+numeric aliases can be collected. Retained files count toward quotas. DX7
+cartridges live inline in performance and recovery data. Back up the database
+and audio directory together. Before manual removal, check every library
+sharing the directory, including history and recovery.
+
 The Sample Player uses the same managed storage, quotas and atomic import batches.
 `POST /api/assets/samples` accepts a bounded raw WAV, MP3 or M4A (AAC/ALAC) body with an optional UTF-8
 percent-encoded `X-File-Name`, and responds with `{asset_id, asset}`. FFprobe validates

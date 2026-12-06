@@ -61,7 +61,7 @@ def compile_probe(patch, *, values=None, ksmps=32, mode="midi"):
     )
 
 
-def render_probe(artifact, source, seconds, *, score_events="", midi_file=None):
+def render_probe(artifact, source, seconds, *, score_events="", midi_file=None, control_events=()):
     """Return stereo float samples; file input deliberately has no looping."""
     with TemporaryDirectory(prefix="orchestron-stereo-delay-") as temporary:
         path = Path(temporary) / "input.wav"
@@ -83,7 +83,12 @@ def render_probe(artifact, source, seconds, *, score_events="", midi_file=None):
                 raise RuntimeError("Csound could not start the compiled delay probe")
             length = round(seconds * SAMPLE_RATE)
             samples = np.empty((length, 2))
+            events = iter(sorted(control_events))
+            pending = next(events, None)
             for start in range(0, length, cs.ksmps()):
+                while pending and pending[0] * SAMPLE_RATE <= start:
+                    cs.setControlChannel(pending[1], pending[2])
+                    pending = next(events, None)
                 if cs.performKsmps() != 0:
                     raise RuntimeError("Csound ended before the delay probe finished")
                 frames = min(cs.ksmps(), length - start)

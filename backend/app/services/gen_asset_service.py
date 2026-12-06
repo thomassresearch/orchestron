@@ -369,6 +369,8 @@ class GenAssetService:
             self._audio_leases = {name: deadline for name, deadline in self._audio_leases.items() if deadline > now}
             referenced.update(self._audio_leases)
             for path in self._iter_audio_dir_entries():
+                if path.name in referenced:
+                    continue
                 if self._is_temp_asset_path(path):
                     if self._path_mtime(path) <= cutoff:
                         removed += self._unlink_path(path)
@@ -379,10 +381,8 @@ class GenAssetService:
                     self._sample_alias_owners.pop(path.name, None)
                     removed += self._unlink_path(path)
                     continue
-                if path.name in referenced:
-                    continue
-                if self._path_mtime(path) <= cutoff:
-                    removed += self._unlink_path(path)
+                # A snapshot of one library cannot establish ownership of a
+                # primary file. Never reclaim originals or decoded playback WAVs.
         return removed
 
     @staticmethod
@@ -433,7 +433,7 @@ class GenAssetService:
             raise ValueError("Invalid stored audio asset name.")
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,255}", candidate):
             raise ValueError("Invalid stored audio asset name.")
-        if re.fullmatch(r"soundin\.\d+", candidate):
+        if re.fullmatch(r"soundin\.\d+", candidate) or GenAssetService._is_temp_asset_path(Path(candidate)):
             raise ValueError("Invalid stored audio asset name.")
         return candidate
 
@@ -491,7 +491,9 @@ class GenAssetService:
 
     @staticmethod
     def _is_temp_asset_path(path: Path) -> bool:
-        return path.name.startswith(".") and (path.name.endswith(".upload") or ".import" in path.name)
+        # Match only the two staging formats created by the streaming writers.
+        token = r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}"
+        return bool(re.fullmatch(rf"\.(?:{token}\.[a-z0-9]{{1,10}}\.upload|.+\.{token}\.import)", path.name))
 
     @staticmethod
     def _is_gen01_alias_name(name: str) -> bool:

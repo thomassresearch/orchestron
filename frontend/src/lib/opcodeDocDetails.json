@@ -8492,6 +8492,204 @@
       }
     }
   },
+  "granular_clouds": {
+    "description": {
+      "english": "Stereo granular insert with live recording, freeze and timed tails.",
+      "german": "Granularer Stereo-Insert mit Live-Aufnahme, Einfrieren und zeitlich begrenztem Nachklang.",
+      "french": "Effet granulaire stéréo avec capture en direct, gel et prolongement temporisé.",
+      "spanish": "Efecto granular estéreo con captura en directo, congelación y cola temporizada."
+    },
+    "inputs": {
+      "aleft": {
+        "english": "Stereo input, left",
+        "german": "Stereo-Eingang links",
+        "french": "Entrée stéréo gauche",
+        "spanish": "Entrada estéreo izquierda"
+      },
+      "aright": {
+        "english": "Stereo input, right",
+        "german": "Stereo-Eingang rechts",
+        "french": "Entrée stéréo droite",
+        "spanish": "Entrada estéreo derecha"
+      },
+      "ibuffer": {
+        "english": "History in seconds, fixed at startup",
+        "german": "Aufnahmezeit in Sekunden, beim Start festgelegt",
+        "french": "Historique en secondes, fixé au démarrage",
+        "spanish": "Historial en segundos, fijo al iniciar"
+      },
+      "kfreeze": {
+        "english": "Hold the recording until released",
+        "german": "Aufnahme bis zum Loslassen halten",
+        "french": "Geler la capture jusqu’au relâchement",
+        "spanish": "Congelar la captura hasta soltar"
+      },
+      "kposition": {
+        "english": "Look back from newest to oldest (%)",
+        "german": "Rückblick vom neuesten zum ältesten Klang (%)",
+        "french": "Recul depuis le son le plus récent (%)",
+        "spanish": "Retroceso desde el sonido más reciente (%)"
+      },
+      "kspray": {
+        "english": "Random position offset (%)",
+        "german": "Zufällige Positionsabweichung (%)",
+        "french": "Écart aléatoire de position (%)",
+        "spanish": "Variación aleatoria de posición (%)"
+      },
+      "ksize": {
+        "english": "Grain length (ms)",
+        "german": "Korndauer (ms)",
+        "french": "Durée des grains (ms)",
+        "spanish": "Duración del grano (ms)"
+      },
+      "kdensity": {
+        "english": "Grains per second without sync",
+        "german": "Körner pro Sekunde ohne Synchronisation",
+        "french": "Grains par seconde sans synchronisation",
+        "spanish": "Granos por segundo sin sincronización"
+      },
+      "kjitter": {
+        "english": "Timing variation (%)",
+        "german": "Zeitliche Streuung (%)",
+        "french": "Variation temporelle (%)",
+        "spanish": "Variación temporal (%)"
+      },
+      "kamplitude": {
+        "english": "Random attenuation (%)",
+        "german": "Zufällige Dämpfung (%)",
+        "french": "Atténuation aléatoire (%)",
+        "spanish": "Atenuación aleatoria (%)"
+      },
+      "kreverse": {
+        "english": "Chance of reverse playback (%)",
+        "german": "Wahrscheinlichkeit für Rückwärtswiedergabe (%)",
+        "french": "Probabilité de lecture inversée (%)",
+        "spanish": "Probabilidad de reproducción inversa (%)"
+      },
+      "kwindow": {
+        "english": "Grain window, 0 Hann, 1 sine, 2 Tukey",
+        "german": "Kornfenster, 0 Hann, 1 Sinus, 2 Tukey",
+        "french": "Fenêtre du grain, 0 Hann, 1 sinus, 2 Tukey",
+        "spanish": "Ventana del grano, 0 Hann, 1 seno, 2 Tukey"
+      },
+      "kpitch": {
+        "english": "Shift in semitones",
+        "german": "Verschiebung in Halbtönen",
+        "french": "Décalage en demi-tons",
+        "spanish": "Desplazamiento en semitonos"
+      },
+      "kvariation": {
+        "english": "Random pitch range in semitones",
+        "german": "Zufallsbereich in Halbtönen",
+        "french": "Variation aléatoire en demi-tons",
+        "spanish": "Variación aleatoria en semitonos"
+      },
+      "kscale": {
+        "english": "Relative scale or chord, 0 disables snapping",
+        "german": "Relative Skala oder Akkord, 0 deaktiviert die Quantisierung",
+        "french": "Gamme ou accord relatif, 0 désactive la quantification",
+        "spanish": "Escala o acorde relativo, 0 desactiva la cuantización"
+      },
+      "kspread": {
+        "english": "Random stereo spread (%)",
+        "german": "Zufällige Stereobreite (%)",
+        "french": "Dispersion stéréo aléatoire (%)",
+        "spanish": "Dispersión estéreo aleatoria (%)"
+      },
+      "kdry": {
+        "english": "Dry balance, −100 left to +100 right",
+        "german": "Originalsignal, −100 links bis +100 rechts",
+        "french": "Balance du signal direct, −100 gauche à +100 droite",
+        "spanish": "Balance de señal directa, −100 izquierda a +100 derecha"
+      },
+      "kwet": {
+        "english": "Wet balance including reverb",
+        "german": "Effektbalance einschließlich Hall",
+        "french": "Balance de l’effet avec réverbération",
+        "spanish": "Balance del efecto con reverberación"
+      },
+      "kauto": {
+        "english": "Hold and fade after silence",
+        "german": "Nach Stille halten und ausblenden",
+        "french": "Maintenir puis atténuer après un silence",
+        "spanish": "Mantener y atenuar tras el silencio"
+      },
+      "kthreshold": {
+        "english": "Silence threshold (dBFS)",
+        "german": "Stillegrenze (dBFS)",
+        "french": "Seuil de silence (dBFS)",
+        "spanish": "Umbral de silencio (dBFS)"
+      },
+      "ksilence": {
+        "english": "Minimum quiet time (ms)",
+        "german": "Mindestdauer der Stille (ms)",
+        "french": "Durée minimale du silence (ms)",
+        "spanish": "Duración mínima del silencio (ms)"
+      },
+      "ktrigger": {
+        "english": "Rising edge starts a timed hold",
+        "german": "Steigende Flanke startet zeitlich begrenztes Halten",
+        "french": "Un front montant déclenche un maintien temporaire",
+        "spanish": "Un flanco ascendente inicia una retención temporal"
+      },
+      "kduration": {
+        "english": "Tail including fade (s)",
+        "german": "Nachklang mit Ausblendung (s)",
+        "french": "Durée avec fondu (s)",
+        "spanish": "Duración con fundido (s)"
+      },
+      "kfade": {
+        "english": "Final fade (s)",
+        "german": "Ausblenddauer (s)",
+        "french": "Fondu final (s)",
+        "spanish": "Fundido final (s)"
+      },
+      "ksync": {
+        "english": "Follow performance tempo",
+        "german": "Dem Tempo der Performance folgen",
+        "french": "Suivre le tempo de la performance",
+        "spanish": "Seguir el tempo de la interpretación"
+      },
+      "kdivision": {
+        "english": "Interval from 1/64 to 1/4 including triplets",
+        "german": "Abstand von 1/64 bis 1/4 mit Triolen",
+        "french": "Intervalle de 1/64 à 1/4 avec triolets",
+        "spanish": "Intervalo de 1/64 a 1/4 con tresillos"
+      },
+      "kreverb": {
+        "english": "Reverb on grains (%)",
+        "german": "Hall für die Körner (%)",
+        "french": "Réverbération des grains (%)",
+        "spanish": "Reverberación en los granos (%)"
+      },
+      "kmix": {
+        "english": "Wet proportion (%)",
+        "german": "Effektanteil (%)",
+        "french": "Part du signal traité (%)",
+        "spanish": "Proporción de efecto (%)"
+      },
+      "kgain": {
+        "english": "Output gain (dB)",
+        "german": "Ausgangsverstärkung (dB)",
+        "french": "Gain de sortie (dB)",
+        "spanish": "Ganancia de salida (dB)"
+      }
+    },
+    "outputs": {
+      "aleftout": {
+        "english": "Left output",
+        "german": "Linker Ausgang",
+        "french": "Sortie gauche",
+        "spanish": "Salida izquierda"
+      },
+      "arightout": {
+        "english": "Right output",
+        "german": "Rechter Ausgang",
+        "french": "Sortie droite",
+        "spanish": "Salida derecha"
+      }
+    }
+  },
   "stereo_capture": {
     "description": {
       "english": "Orchestron stereo stutter, freeze and granular processor. Private two-second history and snapshot buffers, 5 ms transitions and bounded grain gain. All switches off passes dry; restart clears buffers.",

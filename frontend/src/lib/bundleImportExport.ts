@@ -114,7 +114,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-const instrumentUdoNodes = new Set(["waveguide_string", "stereo_capture", "swept_gate", "fm6_voice", "fm_dx7", "midi_legato"]);
+const instrumentUdoNodes = new Set(["waveguide_string", "stereo_capture", "granular_clouds", "swept_gate", "fm6_voice", "fm_dx7", "midi_legato"]);
 
 export function performanceHasCsdCompanionFiles(payload: PerformanceExportPayload): boolean {
   if (payload.performance.config.instruments.some(instrument =>

@@ -31,6 +31,7 @@ class RuntimeSession:
     audio_graph: AudioGraph | None = None
     mixer: MixerState = field(default_factory=MixerState)
     mixer_revision: int = 0
+    cloud_tempo: int | None = None
     preview_patches: dict = field(default_factory=dict)
     worker: RealtimeRenderer = field(default_factory=create_realtime_renderer)
     renderer_controller: Any = None

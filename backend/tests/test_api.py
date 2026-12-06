@@ -4740,14 +4740,14 @@ def test_bundle_import_rejects_reserved_gen01_alias_stored_name(tmp_path: Path) 
         assert list((tmp_path / "gen_audio_assets").iterdir()) == []
 
 
-def test_gen_asset_gc_removes_only_unreferenced_expired_assets_and_derived_files(tmp_path: Path) -> None:
+def test_gen_asset_gc_only_removes_expired_staging_files_and_derived_aliases(tmp_path: Path) -> None:
     asset_dir = tmp_path / "gen_audio_assets"
     asset_dir.mkdir(parents=True, exist_ok=True)
     referenced = asset_dir / "referenced.wav"
     unreferenced = asset_dir / "unreferenced.wav"
     recent = asset_dir / "recent.wav"
     alias = asset_dir / "soundin.1234"
-    temp = asset_dir / ".orphan.wav.import"
+    temp = asset_dir / ".orphan.wav.12345678-1234-1234-1234-123456789012.import"
     referenced.write_bytes(b"ref")
     unreferenced.write_bytes(b"old")
     recent.write_bytes(b"new")
@@ -4759,12 +4759,28 @@ def test_gen_asset_gc_removes_only_unreferenced_expired_assets_and_derived_files
     service = GenAssetService(audio_dir=asset_dir, gc_min_age_seconds=60)
     removed_count = service.garbage_collect_unreferenced_assets(referenced_stored_names={"referenced.wav"})
 
-    assert removed_count == 3
+    assert removed_count == 2
     assert referenced.exists()
     assert recent.exists()
-    assert not unreferenced.exists()
+    assert unreferenced.read_bytes() == b"old"
     assert not alias.exists()
     assert not temp.exists()
+
+
+def test_primary_assets_survive_empty_database_startup_and_quota_retry(tmp_path):
+    directory = tmp_path / "gen_audio_assets"
+    directory.mkdir()
+    banks = {"kit.sf2": b"kit", "other.SF2": b"other", "bank.bin": b"RIFF\x04\0\0\0sfbk"}
+    banks.update({"gen.wav": b"gen", "original.mp3": b"original", "sam-playback.wav": b"decoded",
+                  "voices.syx": b"bank", ".imported.aiff": b"audio", "custom": b"raw"})
+    for name, data in banks.items():
+        (directory / name).write_bytes(data)
+        os.utime(directory / name, (0, 0))
+    with _client(tmp_path, gen_audio_assets_max_count=len(banks), gen_audio_asset_gc_min_age_seconds=0) as client:
+        assert {p.name for p in directory.iterdir()} == set(banks)
+        response = client.post("/api/assets/gen-audio", content=b"new", headers={"X-File-Name": "new.wav"})
+        assert response.status_code == 413
+        assert {p.name: p.read_bytes() for p in directory.iterdir()} == banks
 
 
 def test_bundle_import_expand_restores_sfload_audio_asset(tmp_path: Path) -> None:
@@ -8992,7 +9008,7 @@ def test_tenor_saxophone_native_roundtrip_preserves_legato_and_controls(tmp_path
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-@pytest.mark.parametrize("fixture", ["stereo_delay", "parametric_equalizer", "stereo_flanger", "stereo_widener", "bit_crusher", "harmonizer", "granular_capture", "stereo_moog_filter", "autopanner", "trance_gate", "stereo_auto_wah_wah"])
+@pytest.mark.parametrize("fixture", ["stereo_delay", "parametric_equalizer", "stereo_flanger", "stereo_widener", "bit_crusher", "harmonizer", "granular_capture", "granular_clouds", "stereo_moog_filter", "autopanner", "trance_gate", "stereo_auto_wah_wah"])
 def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_source, fixture):
     import re
 
@@ -9021,9 +9037,12 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
         values = dict(smf_cutoff=2500, smf_resonance=.75, smf_channel=3)
         controls = [("Cutoff (Hz)", 20, 20000, 1000), ("Resonance", 0, 1, .3),
                     ("MIDI Control Channel", 1, 16, 16)]
-    elif fixture == "granular_capture":
+    elif fixture in {"granular_capture", "granular_clouds"}:
         values = {n.id: n.params["default"] for n in patch.graph.nodes if n.opcode == "perf_controller"}
-        values.update(gc_channel=3, gc_cc_freeze=41, gc_pitch=12)
+        if fixture == "granular_clouds":
+            values.update(cloud_sync=1, cloud_dry=-30, cloud_wet=42, cloud_scale=6)
+        else:
+            values.update(gc_channel=3, gc_cc_freeze=41, gc_pitch=12)
         controls = [(n.params['label'], n.params['min'], n.params['max'], n.params['default'])
                     for n in patch.graph.nodes if n.opcode == 'perf_controller']
     elif fixture == "stereo_delay":
@@ -9055,6 +9074,8 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
                     for label in ["63 Hz", "160 Hz", "400 Hz", "1 kHz", "2.5 kHz", "6.3 kHz", "16 kHz"]]
     payload = _performance_csd_export_payload()
     payload["eventSource"] = event_source
+    if fixture == "granular_clouds":
+        payload["sequencerConfig"]["timing"]["tempo_bpm"] = 137
     performance = payload["performanceExport"]
     performance["patch_definitions"] = [
         ExportedPatchDefinition(sourcePatchId=p.id, **p.model_dump(exclude={"id"})).model_dump(mode="json", by_alias=True)
@@ -9117,6 +9138,10 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
             assert ("initc7 " in code) == (event_source == "midiFile")
             if event_source == "score":
                 assert code.count("init ((1) * 127 + 0.5)") == 2
+        elif fixture == "granular_clouds":
+            assert csd.count('#include "assets/vcs_granular_clouds.udo"') == 1
+            assert 'vcs_cloud_bpm' not in csd
+            assert any(' vcs_granular_clouds ' in line and line.endswith(', 137') for line in csd.splitlines())
         elif fixture == "granular_capture":
             assert csd.count('#include "assets/vcs_stereo_capture.udo"') == 1
             assert (" ctrl7 " in csd) == (event_source == "midiFile")
@@ -9752,6 +9777,10 @@ def test_capture_and_ctrl7_opcode_api(tmp_path):
         assert [p['signal_type'] for p in reader['inputs']] == ['i', 'i', 'k', 'k', 'i']
         assert not reader['inputs'][-1]['required']
         assert reader['documentation_url'] == 'https://csound.com/docs/manual/ctrl7.html'
+        clouds = catalog['granular_clouds']
+        assert clouds['documentation_url'].endswith('/granular_clouds.md')
+        assert [p['signal_type'] for p in clouds['inputs']] == ['a', 'a', 'i'] + ['k'] * 26
+        assert [p['id'] for p in clouds['outputs']] == ['aleftout', 'arightout']
         capture = catalog['stereo_capture']
         assert [p['id'] for p in capture['outputs']] == ['aleftout', 'arightout']
         assert [p['signal_type'] for p in capture['inputs']] == ['a', 'a'] + ['k'] * 4 + ['i'] * 7
@@ -11543,7 +11572,7 @@ def test_sample_map_persistence_native_commit_and_active_reachability(tmp_path, 
         assert len(list(container.gen_asset_service.audio_dir.iterdir())) == 2
         assert client.delete(f"/api/sessions/{session_id}").status_code == 204
         _run_asset_gc(container=container)
-        assert not list(container.gen_asset_service.audio_dir.iterdir())
+        assert len(list(container.gen_asset_service.audio_dir.iterdir())) == 2
 
 
 def test_sample_import_checks_capacity_for_the_selected_plan(tmp_path):
@@ -11567,8 +11596,13 @@ def test_sample_import_checks_capacity_for_the_selected_plan(tmp_path):
         plan = {"patches": [], "performance": {"type": "create", "payload": exported["performance"]}}
         complete = client.post("/api/bundles/import/commit", files={"bundle": ("kit.zip", bundle)},
                                data={"plan": json.dumps(plan)})
+        assert complete.status_code == 413, complete.text
+        assert abandoned_path.read_bytes() == b"unused audio"
+        assert list(store.audio_dir.iterdir()) == [abandoned_path]
+        abandoned_path.rename(tmp_path / "archived.wav")
+        complete = client.post("/api/bundles/import/commit", files={"bundle": ("kit.zip", bundle)},
+                               data={"plan": json.dumps(plan)})
         assert complete.status_code == 200, complete.text
-        assert not abandoned_path.exists()
         assert len(list(store.audio_dir.iterdir())) == 2
 
 
@@ -11988,6 +12022,9 @@ def test_dx7_cartridges_save_recover_and_validate(tmp_path):
         assert client.get(url).json()["config"]["instruments"] == [row]
         state = {"version": 11, "sequencerInstruments": [row]}
         assert client.put("/api/app-state", json={"state": state}).status_code == 200
+        from backend.app.api.assets import _run_asset_gc
+        _run_asset_gc(container=client.app.state.container)
+        assert client.get(url).json()["config"]["instruments"] == [row]
         assert client.get("/api/app-state").json()["state"]["sequencerInstruments"] == [row]
         native = client.post("/api/bundles/export/performance", json=exported)
         assert native.status_code == 200 and native.json()["performance"]["config"]["instruments"] == [row]
@@ -12322,11 +12359,8 @@ def test_asset_gc_and_reference_commit_are_serialized(tmp_path, monkeypatch, des
         finally:
             resume.set()
         gc.result(timeout=5)
-        assert saving.result(timeout=5).status_code == 422
-        assert not path.exists()
-        path.write_bytes(b"sample")
-        os.utime(path, (0, 0))
-        assert write(url, json=payload).is_success
+        assert saving.result(timeout=5).is_success
+        assert path.read_bytes() == b"sample"
         _run_asset_gc(container=container)
         assert path.exists()
 
@@ -12752,3 +12786,98 @@ def test_markov_preset_performance_round_trip(tmp_path: Path) -> None:
         assert loaded["config"]["markovPresets"] == banks
         slot["rows"].pop()
         assert client.post("/api/performances", json=payload).status_code == 422
+
+
+def test_clouds_session_publishes_tempo_once_per_change(tmp_path, monkeypatch):
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    patch = load_patch_fixture("granular_clouds")
+    with _client(tmp_path) as client:
+        created = client.post("/api/patches", json=patch.model_dump(mode="json", exclude={"id", "created_at", "updated_at"}))
+        assert created.status_code == 201, created.text
+        saved = created.json()
+        native = client.post("/api/bundles/export/patch", json={**saved, "sourcePatchId": saved["id"]})
+        assert native.status_code == 200, native.text
+        preview = client.post("/api/bundles/import/expand?preview=true", content=native.content,
+                              headers={"X-File-Name": "Granular_Clouds.orch.instrument.json"})
+        assert preview.status_code == 200 and preview.json()["graph"] == saved["graph"]
+        session = client.post("/api/sessions", json={"instruments": [
+            {"id": "cloud", "patch_id": saved["id"], "midi_channel": 0}]})
+        assert session.status_code == 201, session.text
+        identity = session.json()["session_id"]
+        base = "/api/sessions/" + identity
+        assert client.post(base + "/compile").status_code == 200
+        assert client.post(base + "/start").status_code == 200
+        worker = client.app.state.container.session_service._sessions[identity].worker
+        writes = []
+        monkeypatch.setattr(worker, "queue_control_channels", writes.append)
+        with client.websocket_connect(f"/ws/sessions/{identity}/browser-clock") as socket:
+            socket.send_json({"type": "claim_controller", "audio_context_sample_rate": 48000,
+                              "queue_low_water_frames": 1024, "queue_high_water_frames": 2048,
+                              "max_blocks_per_request": 8})
+            assert socket.receive_json()["type"] == "stream_config"
+            for bpm in (137, 137, 92):
+                config = {"timing": {"tempo_bpm": bpm}, "tracks": [{"track_id": "lead", "length_beats": 1,
+                          "pads": [{"pad_index": 0, "length_beats": 1, "steps": [60]}]}]}
+                response = client.put(base + "/sequencer/config", json=config)
+                assert response.status_code == 200, response.text
+                socket.send_json({"type": "request_render", "block_count": 8})
+                assert socket.receive_json()["type"] == "render_chunk"
+                socket.receive_bytes()
+            socket.send_json({"type": "release_controller"})
+        assert writes == [{"vcs_cloud_bpm": 137}, {"vcs_cloud_bpm": 92}]
+
+
+def test_workspace_retains_only_preexisting_missing_soundfont_bindings(tmp_path):
+    from copy import deepcopy
+    from backend.app.api.assets import _run_asset_gc
+
+    with _client(tmp_path) as client:
+        asset = client.post("/api/assets/gen-audio", headers={"X-File-Name": "bank.sf2"}, content=b"sfbk").json()
+        path = client.app.state.container.gen_asset_service.resolve_audio_path(asset["stored_name"])
+        layout = {"sfload_nodes": {"bank": {"sampleAsset": asset}}}
+        patch = {"id": "kit", "graph": {"ui_layout": layout, "nodes": [], "connections": []}}
+        state = {"instrumentTabs": [{"id": "draft", "patch": patch}], "performanceName": "Before"}
+        url = "/api/app-state?return_state=false"
+        assert client.put(url, json={"state": state}).status_code == 204
+        os.utime(path, (0, 0))
+        _run_asset_gc(container=client.app.state.container)
+        assert path.read_bytes() == b"sfbk"
+        path.rename(tmp_path / "offline.sf2")
+        state["performanceName"] = "After"
+        assert client.put(url, json={"state": state}).status_code == 204
+        changed = deepcopy(state)
+        changed["instrumentTabs"][0]["id"] = "another"
+        assert client.put(url, json={"state": changed}).status_code == 422
+        changed = deepcopy(state)
+        changed["instrumentTabs"][0]["patch"]["graph"]["ui_layout"]["sfload_nodes"]["bank"]["sampleAsset"]["size_bytes"] = 17
+        assert client.put(url, json={"state": changed}).status_code == 422
+        assert client.get("/api/app-state").json()["state"] == state
+        assert client.post("/api/patches", json={"name": "Missing", "graph": patch["graph"]}).status_code == 422
+
+
+def test_gen01_alias_can_be_rebuilt_after_cleanup_without_losing_source(tmp_path):
+    store = GenAssetService(tmp_path, gc_min_age_seconds=0)
+    asset = store.store_audio_bytes(filename="source.aiff", content_type=None, payload=b"original")
+    code = store.ensure_gen01_numeric_filecode_alias(asset.stored_name)
+    alias = tmp_path / f"soundin.{code}"
+    assert alias.read_bytes() == b"original"
+    assert store.garbage_collect_unreferenced_assets(referenced_stored_names=[]) == 1
+    assert not alias.exists()
+    assert store.resolve_audio_path(asset.stored_name).read_bytes() == b"original"
+    assert store.ensure_gen01_numeric_filecode_alias(asset.stored_name) == code
+    assert alias.read_bytes() == b"original"
+
+
+def test_staging_names_are_reserved_and_only_expired_staging_is_removed(tmp_path):
+    store = GenAssetService(tmp_path, gc_min_age_seconds=60)
+    token = "12345678-1234-1234-1234-123456789012"
+    for name in [f".{token}.wav.upload", f".source.wav.{token}.import"]:
+        with pytest.raises(ValueError):
+            store.import_audio_bytes_with_stored_name(stored_name=name, payload=b"original")
+        path = tmp_path / name
+        path.write_bytes(b"pending")
+        assert store.garbage_collect_unreferenced_assets(referenced_stored_names=[]) == 0
+        os.utime(path, (0, 0))
+        assert store.garbage_collect_unreferenced_assets(referenced_stored_names=[]) == 1
+        assert not path.exists()
