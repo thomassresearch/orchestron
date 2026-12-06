@@ -109,3 +109,36 @@ it.each([false, true])("retains controller variation history, including legacy s
   expect(track().pads[1].keypoints).toEqual(track().pads[0].keypoints);
   expect(track().pads[1].steps[0]).toBe(legacy ? null : 64);
 });
+
+
+it("keeps gate, step and curve edits independent across copy, clear, bundles and recovery", () => {
+  const s = useAppStore.getState(), id = track().id;
+  s.setControllerSequencerMode(id, "step");
+  s.setControllerSequencerStep(id, 0, 88);
+  s.setControllerSequencerMode(id, "gate");
+  expect(track().gatePercent).toBe(50);
+  s.setControllerSequencerGatePercent(id, 25);
+  s.setControllerSequencerGatePercent(id, 100);
+  s.setControllerSequencerResetValue(id, 10);
+  s.setControllerSequencerStep(id, 0, 0);
+  s.setControllerSequencerStep(id, 1, "hold");
+  s.setControllerSequencerStep(id, 15, 127);
+  s.copyControllerSequencerPad(id, 0, 1);
+  s.clearControllerSequencerSteps(id);
+  expect(controllerPadHasContent(track().pads[0], "gate")).toBe(false);
+  expect(controllerPadHasContent(track().pads[1], "gate")).toBe(true);
+  expect(track().pads[0].steps[0]).toBe(88);
+  s.setControllerSequencerMode(id, "curve");
+  const snapshot = useAppStore.getState().buildSequencerConfigSnapshot();
+  expect(snapshot.version).toBe(37);
+  const native = buildPerformanceExportPayload({ snapshot, selectedPatches: [], performanceName: "Gates", performanceDescription: "" });
+  const restored = parsePerformanceExportPayload(JSON.parse(JSON.stringify(native.payload)))!;
+  s.applySequencerConfigSnapshot(restored.performance.config);
+  s.setControllerSequencerMode(id, "gate");
+  const saved = buildPersistedAppStateSnapshot(useAppStore.getState());
+  expect(saved.version).toBe(19);
+  const loaded = normalizeSequencerState(JSON.parse(JSON.stringify(saved.sequencer))).controllerSequencers[0];
+  expect(loaded).toMatchObject({ controllerMode: "gate", gatePercent: 25, resetValue: 10 });
+  expect(loaded.pads[1].gateSteps?.slice(0, 3)).toEqual([0, "hold", null]);
+  expect(loaded.pads[1].gateSteps?.[15]).toBe(127);
+});

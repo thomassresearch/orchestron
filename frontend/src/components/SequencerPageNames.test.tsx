@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../backend/tests/fixtures/performances/device_names.json";
 import { performanceDeviceKinds } from "../lib/performanceDeviceNames";
 import { defaultScoreTrack } from "../lib/scoreSequencer";
+import { performanceBaseline } from "../store/performanceChanges";
 import { useAppStore } from "../store/useAppStore";
 import { INITIAL_PANEL_COLLAPSE_STATE } from "./CollapsiblePanel";
 import { SequencerPage } from "./SequencerPage";
@@ -37,6 +38,7 @@ function Page({ performanceId = "first", workspace = false }: { performanceId?: 
 }
 
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   useAppStore.setState(useAppStore.getInitialState(), true);
   useAppStore.getState().applySequencerConfigSnapshot(fixture.config);
@@ -92,7 +94,6 @@ it("discards the editor on a performance switch or device removal", () => {
 });
 
 it("shows renamed melodic sync choices only in Live and excludes the current track", async () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   useAppStore.getState().addSequencerTrack();
   const [leader, follower] = useAppStore.getState().sequencer.tracks;
   render(<Suspense fallback={null}><Page workspace /></Suspense>);
@@ -105,4 +106,27 @@ it("shows renamed melodic sync choices only in Live and excludes the current tra
   expect(sync.getByRole("option", { name: "Renamed lead" })).toBeTruthy();
   fireEvent.change(selects[1], { target: { value: leader.id } });
   expect(actionProps.melodicTrackActions.onSequencerTrackSyncTargetChange).toHaveBeenCalledWith(follower.id, leader.id);
+});
+
+it.each([true, false])("shares the library save state and indicator (workspace %s)", async workspace => {
+  await useAppStore.getState().newPerformanceWorkspace();
+  const state = useAppStore.getState();
+  useAppStore.setState({ currentPerformanceId: "first", savedPerformanceBaseline: performanceBaseline(state) });
+  render(<Suspense fallback={null}><Page workspace={workspace} /></Suspense>);
+  const save = await screen.findByRole<HTMLButtonElement>("button", { name: "Save Performance" });
+  const marker = () => screen.queryByRole("img", { name: "Unsaved performance changes" });
+  expect(save.disabled).toBe(true);
+  expect(marker()).toBeNull();
+  act(() => state.setCurrentPerformanceMeta("Second take", ""));
+  expect(save.disabled).toBe(false);
+  expect(marker()?.textContent?.trim()).toBe("*");
+  act(() => useAppStore.setState({ sampleUploads: 1 }));
+  expect(save.disabled).toBe(true);
+  expect(marker()).toBeTruthy();
+  act(() => {
+    useAppStore.setState({ sampleUploads: 0 });
+    state.setCurrentPerformanceMeta(state.performanceName, state.performanceDescription);
+  });
+  expect(save.disabled).toBe(true);
+  expect(marker()).toBeNull();
 });

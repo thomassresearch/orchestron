@@ -17,17 +17,33 @@ export function readAutomationTarget(raw: unknown): AutomationTarget | undefined
   return { instrumentId: target.instrumentId, controllerNodeIds: [...target.controllerNodeIds] };
 }
 
-export function mappedControls(binding: SequencerInstrumentBinding, patches: PatchListItem[]) {
+const midiNames: Record<number, string> = {
+  0: "Bank Select", 1: "Modulation", 2: "Breath", 4: "Foot Controller", 5: "Portamento Time",
+  6: "Data Entry", 7: "Volume", 8: "Balance", 10: "Pan", 11: "Expression", 12: "Effect 1", 13: "Effect 2",
+  64: "Sustain", 65: "Portamento", 66: "Sostenuto", 67: "Soft Pedal", 68: "Legato", 69: "Hold 2",
+  70: "Sound Variation", 71: "Resonance", 72: "Release", 73: "Attack", 74: "Brightness", 75: "Decay",
+  76: "Vibrato Rate", 77: "Vibrato Depth", 78: "Vibrato Delay", 84: "Portamento Control",
+  91: "Reverb", 92: "Tremolo", 93: "Chorus", 94: "Detune", 95: "Phaser",
+};
+
+type AutomationControl = PerformanceControllerDefinition & { cc: number; staticInput?: boolean };
+
+export function mappedControls(binding: SequencerInstrumentBinding, patches: PatchListItem[]): AutomationControl[] {
   const patch = patches.find(p => p.id === binding.patchId);
   if (!patch || patch.always_on || binding.midiChannel < 1 || binding.midiChannel > 16) return [];
-  return (patch.performance_controllers ?? []).filter(d => !d.error && Number.isInteger(binding.performanceControllerMidiCCs?.[d.node_id]) &&
-    binding.performanceControllerMidiCCs![d.node_id] >= 1 && binding.performanceControllerMidiCCs![d.node_id] <= 50);
+  const rack = (patch.performance_controllers ?? []).filter(d => !d.error && Number.isInteger(binding.performanceControllerMidiCCs?.[d.node_id]) &&
+    binding.performanceControllerMidiCCs![d.node_id] >= 1 && binding.performanceControllerMidiCCs![d.node_id] <= 50)
+    .map(d => ({ ...d, cc: binding.performanceControllerMidiCCs![d.node_id] }));
+  return [...rack, ...(patch.midi_inputs ?? []).map(({ node_id, cc, label }) => ({
+    node_id, cc, label: label || midiNames[cc] || "midictrl", staticInput: true,
+    min: 0, max: 127, default: 0, scale: "linear" as const
+  }))];
 }
 
 export function mappedControlGroups(binding: SequencerInstrumentBinding, patches: PatchListItem[]) {
-  const groups = new Map<number, PerformanceControllerDefinition[]>();
+  const groups = new Map<number, AutomationControl[]>();
   for (const control of mappedControls(binding, patches)) {
-    const cc = binding.performanceControllerMidiCCs![control.node_id];
+    const cc = control.cc;
     groups.set(cc, [...groups.get(cc) ?? [], control]);
   }
   return groups;
@@ -61,7 +77,7 @@ export function automationRouting(track: ControllerSequencerState, bindings: Seq
   if (!target) return track;
   const binding = bindings.find(b => b.id === target.instrumentId);
   const controls = binding ? mappedControls(binding, patches).filter(d => target.controllerNodeIds.includes(d.node_id)) : [];
-  const ccs = new Set(controls.map(d => binding!.performanceControllerMidiCCs![d.node_id]));
+  const ccs = new Set(controls.map(d => d.cc));
   const suspended = ccs.size !== 1 || controls.length !== target.controllerNodeIds.length;
   const cc = suspended ? track.controllerNumber : [...ccs][0];
   const channels = binding && binding.midiChannel > 0 ? [binding.midiChannel] : track.targetChannels.slice(0, 1);
@@ -91,7 +107,7 @@ function cloneLane(lane: ClipLane, id: string): ClipLane {
 
 function music(track: ControllerSequencerState, lane: ClipLane): string {
   const ids = new Map(lane.definitions.map((d, i) => [d.id, i]));
-  return JSON.stringify({ mode: track.controllerMode, reset: track.resetValue, timing: track.timing, definitions: lane.definitions,
+  return JSON.stringify({ mode: track.controllerMode, gatePercent: track.gatePercent, reset: track.resetValue, timing: track.timing, definitions: lane.definitions,
     clips: lane.clips, cycle: lane.cycleTicks }, (key, value) => key === "definitionId" ? ids.get(value) : ["id", "name", "revision", "color"].includes(key) ? undefined : value);
 }
 
@@ -106,10 +122,10 @@ export function reconcileAutomation(state: SequencerState, bindings: SequencerIn
     if (!target || !lane) continue;
     originals.add(track.id);
     const binding = bindings.find(b => b.id === target.instrumentId);
-    const valid = new Set(binding ? mappedControls(binding, patches).map(d => d.node_id) : []);
+    const valid = new Map(binding ? mappedControls(binding, patches).map(d => [d.node_id, d.cc]) : []);
     const partitions = new Map<number | null, string[]>();
     for (const id of target.controllerNodeIds) {
-      const cc = valid.has(id) ? binding!.performanceControllerMidiCCs![id] : null;
+      const cc = valid.get(id) ?? null;
       partitions.set(cc, [...partitions.get(cc) ?? [], id]);
     }
     let first = true;
@@ -136,7 +152,7 @@ export function reconcileAutomation(state: SequencerState, bindings: SequencerIn
     const binding = bindings.find(b => b.id === target.instrumentId);
     const nodes = [...new Set(entries.flatMap(e => e.track.automationTarget!.controllerNodeIds))];
     if (binding && !chosen.track.automationSuspended) for (const d of mappedControls(binding, patches)) {
-      if (binding.performanceControllerMidiCCs![d.node_id] === chosen.track.controllerNumber && !nodes.includes(d.node_id)) nodes.push(d.node_id);
+      if (d.cc === chosen.track.controllerNumber && !nodes.includes(d.node_id)) nodes.push(d.node_id);
     }
     resolved.push({ ...chosen, track: automationRouting({ ...chosen.track, automationTarget: { ...target, controllerNodeIds: nodes } }, bindings, patches) });
   }

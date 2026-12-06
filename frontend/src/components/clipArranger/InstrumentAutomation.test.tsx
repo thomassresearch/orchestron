@@ -98,7 +98,7 @@ it.each(["local", "all"] as const)("edits points inside the clip, saves %s scope
     return pattern?.kind === "pattern" && pattern.source === "controller" && pattern.payload.keypoints.length;
   });
   expect(projectedPoints).toEqual(scope === "all" ? [3, 3] : [3, 2]);
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply" })));
   const saved = useAppStore.getState().sequencer.clipArrangement!;
   const savedLane = saved.lanes[1];
   expect(shouldDeferSequencerPersistence(capturePersistWatchState(useAppStore.getState()), watch, true)).toBe(false);

@@ -235,7 +235,7 @@ it('opens the original loop pass directly and saves its edit to the linked defin
   show();
   fireEvent.doubleClick(patterns()[0]);
   fireEvent.click(editor().getByRole('button', { name: 'Change note' }));
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply" })));
   const lane = model().lanes[0], phrase = lane.definitions[0];
   expect(phrase.kind === 'pattern' && phrase.source === 'sequencer' && phrase.payload.steps[0].note).toBe(73);
   expect(lane.clips.map(c => c.id)).toEqual(['loop', 'other']);
@@ -260,7 +260,7 @@ it.each(['doubleClick','keyboard'] as const)('opens shared content directly thro
   fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
   fireEvent.click(editor().getByRole('button', { name: 'Create variation here' }));
   expect(editor().getByRole('button', { name: 'Change note' })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Save" }).hasAttribute('disabled')).toBe(false);
+  expect(screen.getByRole("button", { name: "Apply" }).hasAttribute('disabled')).toBe(false);
   expect(model()).toBe(before);
 });
 it.each(['local','all'] as const)('saves the established %s scope without another dialog and undoes atomically', async scope => {
@@ -268,7 +268,7 @@ it.each(['local','all'] as const)('saves the established %s scope without anothe
   fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
   fireEvent.click(editor().getByRole('button', { name: scope === 'local' ? 'Create variation here' : 'Edit linked pattern (5)' }));
   fireEvent.click(editor().getByRole('button', { name: 'Change note' }));
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply" })));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(model().lanes[0].clips).toHaveLength(scope === 'local' ? 4 : 2);
   expect(model().lanes[0].definitions.length).toBe(before.lanes[0].definitions.length + (scope === 'local' ? 1 : 0));
@@ -320,14 +320,14 @@ it.each(["pattern", "group", "supergroup"] as const)("saves an identical %s vari
   fireEvent.contextMenu(repeated);
   fireEvent.click(screen.getByRole("menuitem", { name: "Create variation here" }));
   const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
-  expect(button("Save").disabled).toBe(false);
-  expect(button("Save").closest("[data-pending=true]")).toBeTruthy();
+  expect(button("Apply").disabled).toBe(false);
+  expect(button("Apply").closest("[data-pending=true]")).toBeTruthy();
   expect(model()).toEqual(before);
   fireEvent.click(button("Undo"));
-  expect(button("Save").disabled).toBe(true);
+  expect(button("Apply").disabled).toBe(true);
   fireEvent.click(button("Redo"));
-  await act(async () => fireEvent.click(button("Save")));
-  expect(button("Save").disabled).toBe(true);
+  await act(async () => fireEvent.click(button("Apply")));
+  expect(button("Apply").disabled).toBe(true);
   const saved = model().lanes[0];
   const variation = saved.definitions.find(d => d.name === `${source.name} variation 1`)!;
   expect(variation.id).not.toBe(source.id);
@@ -362,7 +362,7 @@ it("keeps the original pass linked when opening it after staging a group variati
   fireEvent.doubleClick(groups()[0]);
   const state = useAppStore.getState();
   expect(state.clipDrafts[state.clipEditingKey!].definition.id).toBe("group");
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply" })));
   const saved = model().lanes[0];
   const variation = saved.definitions.find(d => d.name === "Intro variation 1")!;
   expect(saved.clips.slice(0, 3).map(c => c.children[0])).toMatchObject([
@@ -377,7 +377,7 @@ it("creates a variation from the toolbar without editing a whole-clip loop pass"
   const before = model().lanes;
   fireEvent.click(patterns()[1]);
   fireEvent.click(screen.getByRole("button", { name: "Create variation here" }));
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply" })));
   const lane = model().lanes[0], variation = lane.definitions.find(d => d.name === "Phrase variation 1")!;
   expect(lane.clips.find(c => c.start === 4 * Q)?.children[0]).toMatchObject({definitionId: variation.id});
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
@@ -446,7 +446,7 @@ it("renames a later occurrence from its menu using the chosen local scope", asyn
   const input = editor().getByRole("textbox", { name: "Variation name" });
   expect(document.activeElement).toBe(input);
   fireEvent.change(input, { target: { value: "Bridge" } });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply" })));
   const saved = model().lanes[0];
   expect(saved.clips.find(c => c.start === 8 * Q)?.children[0]).toMatchObject({
     definitionId: saved.definitions.find(d => d.name === "Bridge")?.id

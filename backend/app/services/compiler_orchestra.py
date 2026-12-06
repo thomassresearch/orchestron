@@ -32,7 +32,7 @@ from backend.app.services.compiler_common import (
 from backend.app.services.compiler_formula import (
     formula_target_key,
     lookup_input_formula_config,
-    resolve_input_expression,
+    resolve_typed_input,
 )
 from backend.app.services.compiler_graph import find_port
 from backend.app.models.dx7 import Dx7Banks
@@ -190,26 +190,15 @@ class OrchestraEmitter:
                         env[input_port.id] = source_var
                         input_is_audio[input_port.id] = output_signal_types.get(key) == SignalType.AUDIO
                     else:
-                        env[input_port.id] = resolve_input_expression(
-                            ui_layout=ui_layout,
-                            to_node_id=compiled.node.id,
-                            to_port_id=input_port.id,
-                            inbound_connections=inbound_connections,
-                            output_vars=output_vars,
+                        env[input_port.id], rate = resolve_typed_input(
+                            ui_layout, compiled.node.id, input_port.id, inbound_connections, output_vars, output_signal_types
                         )
-                        input_is_audio[input_port.id] = any(
-                            output_signal_types.get((item.from_node_id, item.from_port_id)) == SignalType.AUDIO
-                            for item in inbound_connections
-                        )
+                        input_is_audio[input_port.id] = rate == SignalType.AUDIO
                     continue
 
                 if has_input_formula:
-                    env[input_port.id] = resolve_input_expression(
-                        ui_layout=ui_layout,
-                        to_node_id=compiled.node.id,
-                        to_port_id=input_port.id,
-                        inbound_connections=inbound_connections,
-                        output_vars=output_vars,
+                    env[input_port.id], _ = resolve_typed_input(
+                        ui_layout, compiled.node.id, input_port.id, [], output_vars, output_signal_types
                     )
                     input_is_audio[input_port.id] = False
                     continue
@@ -437,17 +426,20 @@ class OrchestraEmitter:
                 ):
                     env["aexcite2"] = OPTIONAL_OMIT_MARKER
 
-            # These catalog nodes always output audio. Csound's limit overload
-            # also requires an audio input, even for literal/i/k-rate formulas.
-            if compiled.spec.name in {"tanh", "limit"} and "xin" in env:
-                xin = env["xin"].strip()
-                if (
-                    xin
-                    and xin != OPTIONAL_OMIT_MARKER
-                    and not input_is_audio.get("xin", False)
-                    and not re.fullmatch(r"a\s*\(.+\)", xin)
-                ):
-                    env["xin"] = f"a({xin})"
+            # These overloads require audio operands even for literal values.
+            # The samphold gate itself accepts any numeric rate.
+            if compiled.spec.name in {"tanh", "limit", "min_a", "max_a", "delay1", "samphold_a"}:
+                for port in compiled.spec.inputs:
+                    if port.signal_type != SignalType.AUDIO or port.id == "agate":
+                        continue
+                    value = env[port.id].strip()
+                    if (
+                        value
+                        and value != OPTIONAL_OMIT_MARKER
+                        and not input_is_audio.get(port.id, False)
+                        and not re.fullmatch(r"a\s*\(.+\)", value)
+                    ):
+                        env[port.id] = f"a({value})"
 
             if compiled.spec.name == "const_s":
                 env["value"] = self._format_const_s_literal(

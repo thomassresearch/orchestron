@@ -1922,7 +1922,8 @@ def test_compile_uses_input_formula_for_single_inbound_input(tmp_path: Path) -> 
         assert "k_c2_kout" in formula_line
 
 
-def test_compile_uses_constant_input_formula_without_inbound_connection(tmp_path: Path) -> None:
+@pytest.mark.parametrize("expression", ["0.75", "sr >= 44100 && !0 ? limit(0.75, 0, 1) : 0"])
+def test_compile_uses_constant_input_formula_without_inbound_connection(tmp_path: Path, expression: str) -> None:
     with _client(tmp_path) as client:
         patch_payload = {
             "name": "Constant Formula Patch",
@@ -1944,7 +1945,7 @@ def test_compile_uses_constant_input_formula_without_inbound_connection(tmp_path
                 "ui_layout": {
                     "input_formulas": {
                         "m1::a": {
-                            "expression": "0.75",
+                            "expression": expression,
                             "inputs": [],
                         }
                     }
@@ -9368,10 +9369,12 @@ def test_pvscale_opcode_api_schema(tmp_path):
 
 @pytest.mark.parametrize("field,value", [("steps", [128]), ("steps", [-1]), ("steps", [1.5]),
     ("steps", [True]), ("steps", ["7"]), ("steps", [None] * 129),
+    ("gate_percent", 0), ("gate_percent", 100), ("gate_percent", True),
+    ("gate_steps", [128]), ("gate_steps", [True]), ("gate_steps", ["tie"]), ("gate_steps", [None] * 129),
     ("reset_value", -1), ("reset_value", 128), ("reset_value", True), ("controller_mode", "unknown")])
 def test_controller_step_api_rejects_invalid_values(tmp_path: Path, field, value) -> None:
     track = {"track_id": "steps", "controller_number": 74, "controller_mode": "step", "pads": [{"pad_index": 0}]}
-    (track["pads"][0] if field == "steps" else track)[field] = value
+    (track["pads"][0] if field in ("steps", "gate_steps") else track)[field] = value
     with _client(tmp_path) as client:
         response = client.put("/api/sessions/validation/sequencer/config", json={"controller_tracks": [track]})
         assert response.status_code == 422
@@ -10762,7 +10765,8 @@ def test_instrument_automation_mapping_update_is_revision_checked_and_atomic(tmp
 
 
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
-def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_source, monkeypatch):
+@pytest.mark.parametrize("static_input", [False, True])
+def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_source, static_input, monkeypatch):
     from backend.tests.csound_test_support import load_patch_fixture
     from backend.tests.test_instrument_automation import automation_wire, automation_document
     from backend.app.services.performance_export_splines import SplineCapture
@@ -10779,6 +10783,10 @@ def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_
     payload["performanceExport"]["patch_definitions"] = [{**patch, "sourcePatchId": "patch-1"}]
     config = automation_document()
     config["instruments"] = [{"id": "one", "patchId": "patch-1", "midiChannel": 1, "performanceControllerMidiCCs": {"setting": 21}}]
+    if static_input:
+        patch["graph"]["nodes"][0].update(opcode="midictrl", params={"inum": 21})
+        patch["graph"]["connections"][0]["from_port_id"] = "kval"
+        config["instruments"][0]["performanceControllerMidiCCs"] = {}
     payload["performanceExport"]["performance"]["config"] = config
     wire = automation_wire(128 * 20160)
     wire["tracks"] = payload["sequencerConfig"]["tracks"]
@@ -12626,3 +12634,87 @@ def test_clip_mute_round_trip_and_version_checks(tmp_path):
         item.update(muted=True, restTicks=20160)
         del item["definitionId"]
         assert client.put(endpoint, json={"config": config}).status_code == 422
+
+
+def test_midictrl_instrument_automation_uses_patch_cc(tmp_path):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.tests.test_instrument_automation import automation_wire
+
+    data = load_patch_fixture("performance_controller_midi").model_dump(mode="json", by_alias=True)
+    data["graph"]["nodes"].append({"id": "tone", "opcode": "midictrl", "params": {"inum": 74}})
+    with _client(tmp_path) as client:
+        patch = client.post("/api/patches", json=data).json()
+        assert patch["midi_inputs"] == [{"node_id": "tone", "cc": 74, "label": ""}]
+        assert client.get("/api/patches").json()[0]["midi_inputs"] == patch["midi_inputs"]
+        session = client.post("/api/sessions", json={"instruments": [{"id": "one", "patch_id": patch["id"]}]}).json()["session_id"]
+        url = f"/api/sessions/{session}/sequencer/config"
+        wire = automation_wire()
+        track = wire["controller_tracks"][0]
+        track["automation_target"]["controller_node_ids"] = ["tone"]
+        assert client.put(url, json=wire).status_code == 422
+        track["controller_number"] = 74
+        assert client.put(url, json=wire).status_code == 200
+
+
+@pytest.mark.parametrize("source", ["midiFile", "score"])
+def test_controller_gate_csd_exports_pulses_and_holds(tmp_path: Path, source) -> None:
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = source
+    payload["performanceExport"]["performance"]["config"]["version"] = 37
+    payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"].append({
+        "id": "reader", "opcode": "ctrl7", "params": {"ichan": 1, "ictlno": 1},
+    })
+    track = payload["sequencerConfig"]["controller_tracks"][0]
+    track.update(controller_mode="gate", reset_value=12, gate_percent=50, target_channels=[1])
+    track["pads"][0]["gate_steps"] = [127, "hold", 90, 90]
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 200, response.text
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        if source == "midiFile":
+            midi = archive.read("Offline_Export/Offline_Export.mid")
+            events = [(tick, msg.value) for tick, msg in _midi_messages_with_absolute_ticks(midi)
+                      if msg.type == "control_change" and msg.control == 1 and msg.channel == 0]
+            assert [v for _, v in events] == [12, 127, 12, 90, 12, 90, 12, 12]
+            assert [tick for tick, _ in events[:-1]] == [n * (events[3][0] // 4) for n in (0, 0, 3, 4, 5, 6, 7)]
+        else:
+            csd = archive.read("Offline_Export/Offline_Export.csd").decode()
+            rows = [line.split() for line in csd.splitlines() if line.startswith("i 9000 ")]
+            assert [int(row[5]) for row in rows] == [12, 127, 12, 90, 12, 90, 12]
+            assert [float(row[2]) for row in rows] == pytest.approx([0, 0, .1875, .25, .3125, .375, .4375])
+
+
+def test_controller_gate_saved_performance_and_recovery_versions(tmp_path):
+    track = {"controllerMode": "gate", "gatePercent": 40, "resetValue": 8,
+             "pads": [{"gateSteps": [127, "hold", None, 0]}]}
+    seq = {"controllerSequencers": [track]}
+    config = {"version": 37, "sequencer": seq}
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Gates", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        assert client.get(endpoint).json()["config"]["sequencer"] == seq
+        for version, expected in ((18, 422), (19, 200)):
+            assert client.put("/api/app-state", json={"state": {"version": version, "sequencer": seq}}).status_code == expected
+        assert client.put(endpoint, json={"config": {**config, "version": 36}}).status_code == 422
+        track["pads"][0]["gateSteps"][1] = "invalid"
+        assert client.put(endpoint, json={"config": config}).status_code == 422
+
+
+def test_timing_and_comparison_opcode_catalog(tmp_path):
+    with _client(tmp_path) as client:
+        catalog = {item["name"]: item for item in client.get("/api/opcodes").json()}
+    rates = {
+        "metro": ("ki", "k"), "changed2": ("kkkk", "k"), "trigger": ("kkk", "k"),
+        "timeinsts": ("", "k"), "delay1": ("ai", "a"),
+        "samphold": ("kkii", "k"), "samphold_a": ("aaii", "a"),
+    }
+    for op in ("min", "max"):
+        for suffix, rate in (("", "k"), ("_i", "i"), ("_a", "a")):
+            rates[op + suffix] = (rate * 4, rate)
+    for name, (inputs, output) in rates.items():
+        spec = catalog[name]
+        assert "".join(port["signal_type"] for port in spec["inputs"]) == inputs
+        assert [port["signal_type"] for port in spec["outputs"]] == [output]
+        assert spec["documentation_url"] == f"https://csound.com/docs/manual/{name.split('_')[0]}.html"
+    assert set(catalog["samphold_a"]["inputs"][1]["accepted_signal_types"]) == {"a", "k", "i"}

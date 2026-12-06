@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](performance.md) | [Previous](arpeggiators.md) | [Next](instrument_automation.md)
 
-Controller Sequencers automate MIDI CC values using editable curves or discrete steps.
+Controller Sequencers automate MIDI CC values using editable curves, discrete steps or rhythmic gates.
 
 Use the pen beside the device name to rename it. See [Device Names](performance.md#device-names) for editing controls, validation, and import/export behavior.
 
@@ -10,11 +10,11 @@ See [Sequencer timing](sequencer_timing.md) for triplets, beat grouping and edit
 
 ## Open and close the editor
 
-Double-click a pattern in Arrange to open its editor. Closing the editor ends **Play edit** and keeps the draft. The arranger **Save** commits pending edits across tracks together. **Cancel** discards the pending batch.
+Double-click a pattern in Arrange to open its editor. Closing the editor ends **Play edit** and keeps the draft. The arranger **Apply** commits pending edits across tracks together. **Cancel** discards the pending batch.
 
 ## What A Controller Sequencer Does
 
-A controller sequencer sends timed MIDI Control Change messages on its selected channels. **Curve Mode** (the default) samples an editable curve. **Step Mode** sends an integer at each populated grid cell. The mode applies to every pattern on the track; switching modes preserves both datasets.
+A controller sequencer sends timed MIDI Control Change messages on its selected channels. **Curve Mode** (the default) samples an editable curve. **Step Mode** sends an integer at each populated grid cell. **Gate Mode** sends a pulse and returns to a reset value automatically. The mode applies to every pattern on the track. Switching modes keeps all three sets of edits.
 
 Typical uses:
 
@@ -39,9 +39,10 @@ Each controller sequencer provides:
 - `Advanced timing → Playback speed` (`1:1`, `2:1`, `3:2`, `4:3`, `3:4`, `5:4`, `4:5`, `7:4`)
 - `Pattern length` (every integer from 1–32 local beats, subject to 128 steps)
 - CC label preview (`CC N`)
-- **Curve Mode / Step Mode** toggle
+- **Curve Mode / Step Mode / Gate Mode** selector
 - Curve editor or step grid
-- **Reset Value** (`0..127`, default `0`) in Step Mode
+- **Reset Value** (`0..127`, default `0`) in Step and Gate modes
+- **Gate duration** (1–99%, default 50%) in Gate Mode
 
 ### MIDI Channels
 
@@ -53,7 +54,7 @@ Selections survive Save/Load Performance, browser reload, native JSON/ZIP export
 
 ### Pattern Length (1–32 local beats)
 
-This defines the pattern repeat length relative to the controller sequencer's own timing. Step Mode shows `length × subdivision` cells, up to 128; shortening hides trailing cells without deleting them. Keypoints stay normalized across the full pad duration, so the same curve shape stretches automatically when you choose a longer beat length.
+This defines the pattern repeat length relative to the controller sequencer's own timing. Step and Gate modes show `length × subdivision` cells, up to 128; shortening hides trailing cells without deleting them. Keypoints stay normalized across the full pad duration, so the same curve shape stretches automatically when you choose a longer beat length.
 
 `Advanced timing → Playback speed` changes how quickly the controller sequencer moves through that curve relative to the shared transport. Faster ratios create repeating automation polyrhythms without changing the stored keypoint positions.
 
@@ -63,9 +64,26 @@ In the clip arranger, **Generate automation** creates controller lanes from the 
 
 ## Edit patterns in the arranger
 
-Double-click a pattern inside an expanded clip to open this editor. The breadcrumb identifies the occurrence being edited. **Play edit** auditions its draft; during song playback, other tracks continue. **Save** lets you update **Only this occurrence** or **All linked occurrences**. Cancel keeps the draft.
+Double-click a pattern inside an expanded clip to open this editor. The breadcrumb identifies the occurrence being edited. **Play edit** auditions its draft; during song playback, other tracks continue. **Apply** lets you update **Only this occurrence** or **All linked occurrences**. Cancel keeps the draft.
 
 Assemble patterns, groups, supergroups and rests directly inside clips. See [Patterns and Reusable Phrases](pattern_pads_and_pad_looper.md) for linked content, variations and structural editing.
+
+## Gate Mode
+
+Open the pattern’s **Settings** and choose **Gate Mode**. Set **Subdivision** to **Sixteenth notes**, **Gate duration** to **50%** and **Reset Value** to **0**. Choose the CC number and channels that control your instrument. Return to the grid by closing **Settings**.
+
+![Gate Mode settings with a 50% duration and sixteenth-note subdivision](../../screenshots/controller-gate-settings.png)
+
+Click four consecutive blank cells. Each click sets the value to **127**. You now have four pulses per quarter note in 4/4. At 120 BPM each pulse lasts 62.5 ms, followed by 62.5 ms at zero.
+
+![Four separate pulses followed by a longer pulse across steps 5 to 7 and varied pulse levels](../../screenshots/controller-gate-mode.png)
+
+- Enter a value from **0 to 127** and press Enter or leave the cell. Delete the value to clear a pulse.
+- Turn on **HOLD** under the cell *after* an attack to replace that cell with a continuation. Turn it off to leave a blank cell. A HOLD without a preceding pulse has no effect.
+- **Gate duration** controls the last cell of a pulse. At 50%, a value followed by two HOLD cells lasts 2½ steps. A pulse always ends within its pattern.
+- **Reset Value** is the level between pulses. To make rhythmic dips, try a reset of 127 and pulses at 0. A blank cell sends nothing.
+
+Duration and reset apply to the track. Stopping, seeking, muting or cutting a pattern short releases an open pulse. Starting in the middle of a HOLD waits for the next attack. Both CSD exports include the programmed pulses and their returns.
 
 ## Step Editor and Reset Value
 
@@ -127,7 +145,7 @@ In **Live**, find the controller’s target MIDI channels beside its name. Its p
 ![Filter automation, melody and drum tracks with their Live pattern pads aligned](../../screenshots/perform-live-controller-row.png)
 
 - Controller sequencers run alongside melodic sequencers on the same backend transport clock.
-- Curve and step edits are combined after an 80 ms editing pause and prepared while the previous configuration keeps playing. They take effect at the next engine block without resetting transport. The editor modifies the displayed pad even when the arranger selected it automatically.
+- Curve, step and gate edits are combined after an 80 ms editing pause and prepared while the previous configuration keeps playing. They take effect at the next engine block without resetting transport. The editor modifies the displayed pad even when the arranger selected it automatically.
 - See [Editing During Playback](live_status_and_safety_controls.md#editing-during-playback) for failure handling and transport behavior.
 - Open the pattern you want to edit, then use **Play edit** to audition its draft.
 - You can combine automated controller sequencers with manual MIDI controller knob lanes on the same performance page.

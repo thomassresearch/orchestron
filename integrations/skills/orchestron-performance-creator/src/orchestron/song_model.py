@@ -317,6 +317,12 @@ def validate_payload(source, p, target, path):
         for step in steps:
             if step is not None:
                 integer(step, 0, 127, path + ".steps")
+        gates = p.get("gateSteps", [])
+        if not isinstance(gates, list) or len(gates) > 128:
+            fail("Gate patterns allow up to 128 cells.", path + ".gateSteps")
+        for gate in gates:
+            if gate is not None and gate != "hold":
+                integer(gate, 0, 127, path + ".gateSteps")
         positions, ids = [], set()
         for point in points:
             position = point.get("position")
@@ -413,8 +419,10 @@ def validate_source(track, source):
         integer(track.get("midiChannel"), 1, 16, path + ".midiChannel")
     if source == "controller":
         integer(track.get("controllerNumber"), 0, 127, path + ".controllerNumber")
-        if track.get("controllerMode") not in ("curve", "steps"):
-            fail("Controller mode must be curve or steps.", path + ".controllerMode")
+        if track.get("controllerMode") not in ("curve", "step", "gate", "steps"):
+            fail("Controller mode must be curve, step or gate.", path + ".controllerMode")
+        integer(track.get("resetValue", 0), 0, 127, path + ".resetValue")
+        integer(track.get("gatePercent", 50), 1, 99, path + ".gatePercent")
         channels = track.get("targetChannels", [])
         if not isinstance(channels, list) or len(set(channels)) != len(channels):
             fail("Target channels must be a unique list.", path + ".targetChannels")
@@ -438,7 +446,7 @@ def validate(config):
     m = model(config)
     version = m.get("version")
     if (type(version) is not int or version not in PERFORMANCE_FORMATS
-            or config.get("version") not in range(23, 37)
+            or config.get("version") not in range(23, 38)
             or config["version"] < PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]):
         fail("Unsupported or incompatible performance/clip version.", "version")
     if config["version"] < 31 and has_lane_history(config):

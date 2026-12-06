@@ -42,7 +42,7 @@
   },
   "overrides": {
     "browserslist": "4.28.7",
-    "minimatch": "11.0.1",
+    "minimatch": "11.0.8",
     "postcss-selector-parser": "7.1.6"
   }
 }

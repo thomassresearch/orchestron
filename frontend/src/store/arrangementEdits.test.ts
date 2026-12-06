@@ -122,7 +122,7 @@ it("preserves committed redo on Cancel, a no-op and invalid edits, and branches 
 it("blocks conflicting device removal while permitting an unrelated setup action",()=>{
   const lane=working().lanes[0], result=duplicateClip(working(),lane.id,lane.clips[0].id,timings());
   stageArrangement(result.model);
-  expect(()=>withTrackSetup([lane.id],()=>{})).toThrow(/Save or Cancel/);
+  expect(()=>withTrackSetup([lane.id],()=>{})).toThrow(/Apply or Cancel/);
   expect(withTrackSetup(["unused"],()=>"ok")).toBe("ok");
   expect(working()).toBe(result.model);
 });
@@ -153,7 +153,7 @@ it("keeps a sibling's staged notes while adding and deleting another instrument 
   const editor = state().clipEditingKey!, draft = state().clipDrafts[editor];
   const id = addInstrumentLane("score", binding.id)!;
   expect(working().lanes.some(l => l.id === id)).toBe(true);
-  expect(() => removeClipLane(lane.id)).toThrow(/Save or Cancel/);
+  expect(() => removeClipLane(lane.id)).toThrow(/Apply or Cancel/);
   removeClipLane(id);
   expect(working().lanes.some(l => l.id === id)).toBe(false);
   expect(state().clipDrafts[editor]).toBe(draft);

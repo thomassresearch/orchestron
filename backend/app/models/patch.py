@@ -533,7 +533,14 @@ class PatchUpdateRequest(BaseModel):
         return reject_control_characters(value, field_name="Patch name")
 
 
+class MidiInput(BaseModel):
+    node_id: str
+    cc: int
+    label: str
+
+
 class PatchResponse(PatchBase):
+    midi_inputs: list[MidiInput] = Field(default_factory=list)
     performance_controllers: list[PerformanceControllerDefinition] = Field(default_factory=list)
     id: str
     created_at: datetime
@@ -542,6 +549,7 @@ class PatchResponse(PatchBase):
 
 class PatchListItem(BaseModel):
     has_sample_player: bool = False
+    midi_inputs: list[MidiInput] = Field(default_factory=list)
     performance_controllers: list[PerformanceControllerDefinition] = Field(default_factory=list)
     audio_interface: AudioInterface | None = None
     has_direct_output: bool = False

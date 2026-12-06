@@ -7,20 +7,22 @@ from backend.app.services.compiler_common import (
     FORMULA_TARGET_KEY_SEPARATOR,
     INPUT_FORMULAS_LAYOUT_KEY,
     CompilationError,
-    FormulaToken,
 )
-
-FORMULA_UNARY_FUNCTIONS = frozenset({"abs", "ceil", "floor", "ampdb", "dbamp"})
-FORMULA_LITERAL_IDENTIFIERS = frozenset({"sr"})
+from backend.app.services.formula_language import COMPARISONS, Expression, infer_rates, parse_formula
 
 
-def resolve_input_expression(
+def resolve_input_expression(ui_layout, to_node_id, to_port_id, inbound_connections, output_vars) -> str:
+    return resolve_typed_input(ui_layout, to_node_id, to_port_id, inbound_connections, output_vars)[0]
+
+
+def resolve_typed_input(
     ui_layout: dict[str, object],
     to_node_id: str,
     to_port_id: str,
     inbound_connections: list[Connection],
     output_vars: dict[tuple[str, str], str],
-) -> str:
+    output_types: dict[tuple[str, str], str] | None = None,
+) -> tuple[str, str]:
     source_vars_by_binding: dict[tuple[str, str], str] = {}
     ordered_source_keys: list[tuple[str, str]] = []
     for connection in inbound_connections:
@@ -37,13 +39,15 @@ def resolve_input_expression(
             ordered_source_keys.append(source_key)
         source_vars_by_binding[source_key] = source_var
 
+    rates = {var: (output_types or {}).get(key, "i") for key, var in source_vars_by_binding.items()}
+    default_rate = max(rates.values(), key="ika".find, default="i")
     target_key = formula_target_key(to_node_id, to_port_id)
     context_label = f"{to_node_id}.{to_port_id}"
     formula_config = lookup_input_formula_config(ui_layout, target_key)
     if not formula_config:
         return default_multi_input_expression(
             [source_vars_by_binding[source_key] for source_key in ordered_source_keys]
-        )
+        ), default_rate
 
     token_to_expression: dict[str, str] = {}
     used_bindings: set[tuple[str, str]] = set()
@@ -83,9 +87,9 @@ def resolve_input_expression(
     if not isinstance(raw_expression, str) or raw_expression.strip() == "":
         if not token_to_expression:
             raise CompilationError([f"Invalid formula for input '{context_label}': formula is empty."])
-        return default_multi_input_expression(list(token_to_expression.values()))
+        return default_multi_input_expression(list(token_to_expression.values())), default_rate
 
-    return render_formula_expression(raw_expression, token_to_expression, context_label)
+    return compile_formula(raw_expression, token_to_expression, context_label, rates)
 
 
 def lookup_input_formula_config(ui_layout: dict[str, object], target_key: str) -> dict[str, object] | None:
@@ -121,168 +125,59 @@ def default_multi_input_expression(source_vars: list[str]) -> str:
     return "(" + ") + (".join(source_vars) + ")"
 
 
-def render_formula_expression(
-    expression: str,
-    token_to_expression: dict[str, str],
-    context_label: str,
-) -> str:
-    if expression.strip() == "":
-        raise CompilationError([f"Invalid formula for input '{context_label}': formula is empty."])
-
-    tokens = tokenize_formula_expression(expression, context_label)
-    if not tokens:
-        raise CompilationError([f"Invalid formula for input '{context_label}': formula is empty."])
-
-    index = 0
-
-    def peek() -> FormulaToken | None:
-        if index >= len(tokens):
-            return None
-        return tokens[index]
-
-    def consume() -> FormulaToken:
-        nonlocal index
-        token = tokens[index]
-        index += 1
-        return token
-
-    def parse_expression() -> str:
-        left = parse_term()
-        while True:
-            token = peek()
-            if token and token.kind == "operator" and token.value in {"+", "-"}:
-                operator = consume().value
-                right = parse_term()
-                left = f"({left} {operator} {right})"
-                continue
-            return left
-
-    def parse_term() -> str:
-        left = parse_factor()
-        while True:
-            token = peek()
-            if token and token.kind == "operator" and token.value in {"*", "/"}:
-                operator = consume().value
-                right = parse_factor()
-                left = f"({left} {operator} {right})"
-                continue
-            return left
-
-    def parse_factor() -> str:
-        token = peek()
-        if token is None:
-            raise CompilationError([f"Invalid formula for input '{context_label}': unexpected end of expression."])
-
-        if token.kind == "operator" and token.value in {"+", "-"}:
-            operator = consume().value
-            operand = parse_factor()
-            return f"({operator}{operand})"
-
-        if token.kind == "number":
-            return consume().value
-
-        if token.kind == "identifier":
-            name = consume().value
-            if peek() and peek().kind == "lparen":
-                if name not in FORMULA_UNARY_FUNCTIONS:
-                    raise CompilationError([f"Invalid formula for input '{context_label}': unknown function '{name}'."])
-                consume()
-                argument = parse_expression()
-                if not peek() or peek().kind != "rparen":
-                    raise CompilationError([f"Invalid formula for input '{context_label}': missing closing ')'."])
-                consume()
-                return f"{name}({argument})"
-            value = token_to_expression.get(name)
-            if value:
-                return value
-            if name in FORMULA_LITERAL_IDENTIFIERS:
-                return name
-            raise CompilationError([f"Invalid formula for input '{context_label}': unknown input token '{name}'."])
-
-        if token.kind == "lparen":
-            consume()
-            inner = parse_expression()
-            if not peek() or peek().kind != "rparen":
-                raise CompilationError([f"Invalid formula for input '{context_label}': missing closing ')'."])
-            consume()
-            return f"({inner})"
-
-        raise CompilationError([f"Invalid formula for input '{context_label}': unexpected token '{token.value}'."])
-
-    rendered = parse_expression()
-    if index < len(tokens):
-        raise CompilationError(
-            [
-                "Invalid formula for input "
-                f"'{context_label}': unexpected token '{tokens[index].value}' at position {tokens[index].position + 1}."
-            ]
-        )
-    return rendered
+def render_formula_expression(expression: str, token_to_expression: dict[str, str], context_label: str) -> str:
+    return compile_formula(expression, token_to_expression, context_label, {})[0]
 
 
-def tokenize_formula_expression(expression: str, context_label: str) -> list[FormulaToken]:
-    tokens: list[FormulaToken] = []
-    index = 0
-    while index < len(expression):
-        char = expression[index]
+def compile_formula(text: str, variables: dict[str, str], context: str, variable_rates: dict[str, str]) -> tuple[str, str]:
+    bindings = {name: variable_rates.get(var, "i") for name, var in variables.items()}
+    try:
+        tree = parse_formula(text)
+        rates = infer_rates(tree, bindings)
+        return emit_formula(tree, variables, rates), rates[tree.position]
+    except (ValueError, RecursionError) as exc:
+        detail = "expression too complex" if isinstance(exc, RecursionError) else str(exc)
+        raise CompilationError([f"Invalid formula for input '{context}': {detail}."]) from exc
 
-        if char.isspace():
-            index += 1
-            continue
 
-        if char in {"+", "-", "*", "/"}:
-            tokens.append(FormulaToken(kind="operator", value=char, position=index))
-            index += 1
-            continue
+def emit_formula(node: Expression, variables: dict[str, str], rates: dict[int, str]) -> str:
+    op = node.value
+    if node.kind == "name":
+        return variables.get(op, op)
+    if node.kind == "number":
+        return op
 
-        if char == "(":
-            tokens.append(FormulaToken(kind="lparen", value=char, position=index))
-            index += 1
-            continue
+    args = [emit_formula(child, variables, rates) for child in node.args]
+    rate = rates[node.position]
 
-        if char == ")":
-            tokens.append(FormulaToken(kind="rparen", value=char, position=index))
-            index += 1
-            continue
+    def promoted(index: int) -> str:
+        # Csound 6 needs matching branches even for a literal zero and an audio signal.
+        if rates[node.args[index].position] != rate:
+            # a(k) interpolates from zero. Preserve the scalar on every sample.
+            if rate == "a":
+                return f"upsamp({args[index]})"
+            return f"k({args[index]})"
+        return args[index]
 
-        if char.isalpha() or char == "_":
-            start = index
-            index += 1
-            while index < len(expression) and (expression[index].isalnum() or expression[index] == "_"):
-                index += 1
-            tokens.append(FormulaToken(kind="identifier", value=expression[start:index], position=start))
-            continue
-
-        if char.isdigit() or char == ".":
-            start = index
-            saw_digit = False
-            saw_dot = False
-
-            while index < len(expression):
-                current = expression[index]
-                if current.isdigit():
-                    saw_digit = True
-                    index += 1
-                    continue
-                if current == ".":
-                    if saw_dot:
-                        break
-                    saw_dot = True
-                    index += 1
-                    continue
-                break
-
-            literal = expression[start:index]
-            if not saw_digit or literal == ".":
-                raise CompilationError([f"Invalid formula for input '{context_label}': invalid number near '{literal}'."])
-            tokens.append(FormulaToken(kind="number", value=literal, position=start))
-            continue
-
-        raise CompilationError(
-            [
-                "Invalid formula for input "
-                f"'{context_label}': unsupported character '{char}' at position {index + 1}."
-            ]
-        )
-
-    return tokens
+    if node.kind == "group":
+        return f"({args[0]})"
+    if node.kind == "conditional":
+        return f"({args[0]} != 0 ? {promoted(1)} : {promoted(2)})"
+    if node.kind == "call":
+        if op == "dbamp" and rate == "a":
+            # Csound 6 only supplies dbamp for scalar arguments.
+            return f"(20 * log10({args[0]}))"
+        if op in ("min", "max"):
+            args = [promoted(i) for i in range(len(args))]
+        elif op in ("pow", "limit"):
+            args[0] = promoted(0)
+        return f"{op}({', '.join(args)})"
+    if op == "!":
+        return f"({args[0]} == 0 ? 1 : 0)"
+    if node.kind == "unary":
+        return f"({op}{args[0]})"
+    if op in ("&&", "||"):
+        return f"(({args[0]} != 0) {op} ({args[1]} != 0) ? 1 : 0)"
+    if op in COMPARISONS:
+        return f"({args[0]} {op} {args[1]} ? 1 : 0)"
+    return f"({args[0]} {op} {args[1]})"

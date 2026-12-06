@@ -7,6 +7,8 @@ import type {
   ArrangerLoopSelection,
   BrowserClockLatencySettings,
   CompileResponse,
+  ControllerSequencerMode,
+  GateCell,
   DrummerSequencerStepCount,
   GuiLanguage,
   MidiInputRef,
@@ -113,8 +115,8 @@ export interface AppStore {
   refreshPerformanceControllers: (sessionId: string) => Promise<void>;
   ensureMaster: () => string;
 
-  /** Last explicitly loaded or saved instrument pad contents, for session-only save feedback. */
-  savedPerformanceSequencer: SequencerState | null;
+  /** Library working copy for session-only performance and Live pad save feedback. */
+  savedPerformanceBaseline: import("./performanceChanges").PerformanceBaseline | null;
   currentPerformanceId: string | null;
   pendingPerformanceFolder: string | null;
   currentVersionId: string | null;
@@ -292,9 +294,10 @@ export interface AppStore {
   addControllerSequencer: () => void;
   removeControllerSequencer: (controllerSequencerId: string) => void;
   setControllerSequencerEnabled: (controllerSequencerId: string, enabled: boolean) => void;
-  setControllerSequencerMode: (id: string, mode: "curve" | "step") => void;
+  setControllerSequencerMode: (id: string, mode: ControllerSequencerMode) => void;
   setControllerSequencerResetValue: (id: string, value: number) => void;
-  setControllerSequencerStep: (id: string, step: number, value: number | null) => void;
+  setControllerSequencerGatePercent: (id: string, value: number) => void;
+  setControllerSequencerStep: (id: string, step: number, value: GateCell) => void;
   setControllerSequencerNumber: (controllerSequencerId: string, controllerNumber: number) => void;
   setControllerSequencerTargetChannels: (id: string, channels: number[]) => void;
   setControllerSequencerActivePad: (controllerSequencerId: string, padIndex: number) => void;

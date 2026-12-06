@@ -79,7 +79,7 @@ it.each([true, false])('keeps both children at pitch through two Ungroups and Cr
     fireEvent.contextMenu(name);
     return within(screen.getByRole('menu'));
   };
-  const save = () => act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Save'})); });
+  const save = () => act(async () => { fireEvent.click(screen.getByRole('button', {name: 'Apply'})); });
   const checkPitches = (pass: number) => {
     const current = selectedClip();
     const schedule = runtimeSchedule(useAppStore.getState().sequencer, savedLane());
@@ -121,7 +121,7 @@ it('saves the chosen level locally, preserves linked clips and supports one undo
  show();const before=structuredClone(useAppStore.getState().sequencer.clipArrangement);
  fireEvent.click(badge(target()));fireEvent.change(panel().getByRole('spinbutton'),{target:{value:'5'}});
  fireEvent.click(panel().getByRole('button',{name:'Close'}));
- await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save'})));
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Apply'})));
  expect(screen.queryByRole('dialog',{name:'Transpose in arranger'})).toBeNull();
  expect(badge(target()).getAttribute('aria-label')).toContain('+6 Diatonic steps · +12 Semitones');expect(badge(target(['bs','sg','gp'],1,'b')).getAttribute('aria-label')).toContain('+3 Diatonic steps · +12 Semitones');
  const after=useAppStore.getState().sequencer.clipArrangement!;expect(after.lanes[0].clips[1]).toEqual(before!.lanes[0].clips[1]);
@@ -144,7 +144,7 @@ it.each(["offset", "left trim"])("keeps a pending transposition when changing th
   } else {
     fireEvent.keyDown(within(clip).getByRole('separator', {name:'Length: left'}), {key:'ArrowRight'});
   }
-  const save = screen.getByRole('button', {name:'Save'});
+  const save = screen.getByRole('button', {name:'Apply'});
   expect(save.hasAttribute('disabled')).toBe(false);
   fireEvent.click(save);
   const after = useAppStore.getState().sequencer.clipArrangement!;
@@ -160,7 +160,7 @@ it.each([{path:['as']},{path:['as','sg']}])('edits a container placement directl
  fireEvent.click(panel().getByRole('button',{name:'Semitones'}));
  fireEvent.change(panel().getByRole('spinbutton'),{target:{value:'7'}});
  fireEvent.click(panel().getByRole('button',{name:'Close'}));
- await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save'})));
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Apply'})));
  expect(badge(target()).getAttribute('aria-label')).toContain(path.length===1?'+31 Semitones':'+19 Semitones');
  expect(badge(target(['bs','sg','gp'],1,'b')).getAttribute('aria-label')).toContain('+12 Semitones');
 });
@@ -177,7 +177,7 @@ it('editing another lane occurrence preserves the open musical editor and its no
  const key=useAppStore.getState().clipEditingKey!;const draft=useAppStore.getState().clipDrafts[key];updateClipDraft({...draft.definition,name:'Unfinished music'});
  show(false);fireEvent.click(badge(target()));fireEvent.change(panel().getByRole('spinbutton'),{target:{value:'4'}});
  fireEvent.click(panel().getByRole('button',{name:'Close'}));
- await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save'})));
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Apply'})));
  expect(useAppStore.getState().clipEditingKey).toBe(key);expect(useAppStore.getState().clipDrafts[key].definition.name).toBe('Unfinished music');
 });
 it('refreshes a closed clean inspector after a shared musical edit',async()=>{
@@ -190,7 +190,7 @@ it('refreshes a closed clean inspector after a shared musical edit',async()=>{
  });
  fireEvent.click(badge(target()));fireEvent.change(panel().getByRole('spinbutton'),{target:{value:'3'}});
  fireEvent.click(panel().getByRole('button',{name:'Close'}));
- await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save'})));
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Apply'})));
  expect(screen.queryByRole('dialog',{name:'Transpose in arranger'})).toBeNull();
  expect(badge(target()).getAttribute('aria-label')).toContain('Updated motif');
 });
@@ -204,7 +204,7 @@ it('applies the pending offset from the compact badge and saves an independent p
   fireEvent.keyDown(badge(target()), {key:'F10', shiftKey:true});
   fireEvent.click(screen.getByRole('menuitem', {name:'Apply transposition'}));
   expect(useAppStore.getState().sequencer.clipArrangement).toBe(original);
-  await act(async () => fireEvent.click(screen.getByRole('button', {name:'Save'})));
+  await act(async () => fireEvent.click(screen.getByRole('button', {name:'Apply'})));
   const saved = useAppStore.getState().sequencer.clipArrangement!;
   const lane = saved.lanes[0], clip = lane.clips.find(c => c.id === 'a')!;
   const leaf = resolveContent(lane, clip.children)[0];
@@ -235,7 +235,7 @@ it('opens an existing parent offset directly and preserves linked notes and othe
  fireEvent.click(panel().getByRole('button',{name:'Diatonic steps'}));
  expect(panel().getByRole('spinbutton')).toHaveProperty('value','-4');
  fireEvent.click(panel().getByRole('button',{name:'Close'}));
- await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Save'})));
+ await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Apply'})));
  const saved=useAppStore.getState().sequencer.clipArrangement!.lanes[0];
  expect(saved.definitions).toEqual(before.lanes[0].definitions);
  const schedule=runtimeSchedule(useAppStore.getState().sequencer,saved);

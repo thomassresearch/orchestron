@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
 import fixture from "../../../backend/tests/fixtures/sequencers/instrument_automation.json";
 import { useAppStore } from "./useAppStore";
-import { addInstrumentAutomationCurve, generateAutomation, setAutomationCurveDuration } from "./automationActions";
+import { addControllerLanes, addInstrumentAutomationCurve, generateAutomation, setAutomationCurveDuration } from "./automationActions";
 import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot, buildPersistedAppStateSnapshot } from "./appStoreModel";
 import { migrateClipArrangement, arrangementTimings } from "../lib/clipArranger/migration";
 import { automationCandidates, AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
@@ -292,4 +292,48 @@ it("deletes a whole instrument row with inferred notes, score and hidden automat
   arrangementHistoryStep(true);
   expect(useAppStore.getState().sequencerInstruments).toEqual([]);
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual([]);
+});
+
+it("adds only chosen empty lanes and reuses the lane for a clip with a raw MIDI starting value", () => {
+  const patch = { ...useAppStore.getState().patches[0], midi_inputs: [
+    { node_id: "tone", cc: 74, label: "" }, { node_id: "mod", cc: 21, label: "Mod" },
+  ] };
+  useAppStore.setState({ patches: [patch] });
+  addControllerLanes("rack", { ccs: [74] }, true);
+  const state = useAppStore.getState().sequencer;
+  expect(state.controllerSequencers).toHaveLength(1);
+  expect(state.clipArrangement!.lanes[1].clips).toEqual([]);
+  const snapshot = buildSequencerConfigSnapshot(state, useAppStore.getState().sequencerInstruments);
+  const restored = parseSequencerConfigSnapshot(snapshot, [patch], null).sequencer;
+  expect(restored.controllerSequencers[0].automationTarget?.controllerNodeIds).toEqual(["tone"]);
+  expect(restored.clipArrangement).toEqual(state.clipArrangement);
+  useAppStore.setState({ sequencer: restored });
+  const source = state.clipArrangement!.lanes[0];
+  generateAutomation(source.id, source.clips[0].id, "rack", { ccs: [74, 21], initial: { 74: 64 } });
+  const next = useAppStore.getState().sequencer;
+  expect(next.controllerSequencers.map(t => t.controllerNumber)).toEqual([74, 21]);
+  expect(next.controllerSequencers[1].automationTarget?.controllerNodeIds).toEqual(["cutoff", "resonance", "mod"]);
+  expect(next.clipArrangement!.lanes[1].definitions[0]).toMatchObject({ payload: {
+    curveDurationTicks: fixture.durationTicks, keypoints: [{ value: 64 }, { value: 64 }]
+  } });
+  useAppStore.setState({ patches: [{ ...patch, midi_inputs: [] }] });
+  expect(useAppStore.getState().sequencer.controllerSequencers[0].automationSuspended).toBe(true);
+});
+
+it("creates a four-beat curve without rack mappings and follows a changed opcode number", () => {
+  const patch = { ...useAppStore.getState().patches[0], performance_controllers: [], midi_inputs: [{ node_id: "zero", cc: 0, label: "" }] };
+  useAppStore.setState({ patches: [patch] });
+  addControllerLanes("rack", { ccs: [0] }, false);
+  expect(useAppStore.getState().sequencer.clipArrangement!.lanes[1].clips[0].length).toBe(4 * 20160);
+  useAppStore.setState({ patches: [{ ...patch, midi_inputs: [{ ...patch.midi_inputs[0], cc: 127 }] }] });
+  expect(useAppStore.getState().sequencer.controllerSequencers[0]).toMatchObject({ controllerNumber: 127, automationSuspended: false });
+});
+
+it("preserves prior undo and redo when adding empty automation lanes", () => {
+  addInstrumentAutomationCurve("rack", 21, 0);
+  addControllerLanes("rack", { ccs: [22] }, true);
+  clipHistoryStep(false);
+  expect(useAppStore.getState().sequencer.clipArrangement!.lanes.map(l => l.clips.length)).toEqual([1, 0, 0]);
+  clipHistoryStep(true);
+  expect(useAppStore.getState().sequencer.clipArrangement!.lanes.map(l => l.clips.length)).toEqual([1, 1, 0]);
 });

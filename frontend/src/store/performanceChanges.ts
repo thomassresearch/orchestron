@@ -1,0 +1,78 @@
+import { shallow } from "zustand/shallow";
+import { equalContent } from "../lib/clipArranger/comparison";
+import { performanceSaveFolder } from "../lib/patchCatalog";
+import { sampleManifest } from "../lib/samplePlayer";
+import { api } from "../api/client";
+import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot, performanceInstruments, performablePatches } from "./appStoreModel";
+import type { AppStore } from "./appStoreTypes";
+
+type Content = Pick<AppStore, "sequencer" | "sequencerInstruments" | "engineConfig" | "audioGraph" | "mixer" | "routingLayout">;
+export type PerformanceBaseline = Content & { name: string; description: string; folder: string };
+
+// Store slices are immutable. Keep the exact submitted references, even when
+// the user continues editing while the library request is in flight.
+export function performanceBaseline(state: AppStore): PerformanceBaseline {
+  const { sequencer, sequencerInstruments, engineConfig, audioGraph, mixer, routingLayout } = state;
+  return { sequencer, sequencerInstruments, engineConfig, audioGraph, mixer, routingLayout,
+    name: state.performanceName.trim(), description: state.performanceDescription, folder: performanceSaveFolder(state) };
+}
+
+export function loadedBaseline(item: Pick<PerformanceBaseline, "name" | "description"> & { folder?: string },
+  parsed: ReturnType<typeof parseSequencerConfigSnapshot>): PerformanceBaseline {
+  const { sequencer, instruments, engineConfig, audioGraph, mixer, routingLayout } = parsed;
+  return { name: item.name.trim(), description: item.description, folder: item.folder ?? "",
+    sequencer, sequencerInstruments: instruments, engineConfig, audioGraph, mixer, routingLayout };
+}
+
+// Recovery and checkpoints may differ from the library. Read without importing
+// any embedded patches or replacing the user's current workspace.
+export async function libraryBaseline(id: string, patches: AppStore["patches"]) {
+  try {
+    const saved = await api.getPerformance(id);
+    const available = performablePatches(patches);
+    return loadedBaseline(saved, parseSequencerConfigSnapshot(saved.config, available, available[0]?.id ?? null));
+  } catch {
+    // An unavailable working copy must not prevent recovery or disable saving.
+    return null;
+  }
+}
+
+function musicalContent(value: Content) {
+  // Omit history and live launch queues while retaining authored device settings.
+  const { sequencer } = buildSequencerConfigSnapshot(
+    { ...value.sequencer, clipHistory: undefined }, value.sequencerInstruments
+  );
+  for (const track of [...sequencer.tracks, ...sequencer.drummerTracks, ...sequencer.controllerSequencers]) {
+    track.queuedPad = null;
+    if ("queuedEnabled" in track) track.queuedEnabled = null;
+  }
+  return sequencer;
+}
+
+function differs(current: PerformanceBaseline, saved: PerformanceBaseline) {
+  if (current.name !== saved.name || current.description !== saved.description || current.folder !== saved.folder ||
+      !equalContent(current.engineConfig, saved.engineConfig) || !equalContent(current.mixer, saved.mixer) ||
+      !equalContent(current.audioGraph, saved.audioGraph) || !equalContent(current.routingLayout, saved.routingLayout)) return true;
+  // Moving a rack knob must not rebuild every pad in the song.
+  const rack = current.sequencerInstruments, originalRack = saved.sequencerInstruments;
+  if (rack !== originalRack && (!equalContent(performanceInstruments(rack), performanceInstruments(originalRack)) ||
+      !equalContent(sampleManifest(rack), sampleManifest(originalRack)))) return true;
+  if (current.sequencer === saved.sequencer) return false;
+  if (!equalContent(current.sequencer.timing, saved.sequencer.timing) ||
+      !equalContent(current.sequencer.clipArrangement, saved.sequencer.clipArrangement, true)) return true;
+  return !equalContent(musicalContent(current), musicalContent(saved), true);
+}
+
+// Cache per working copy so switching projects releases the previous song.
+// Transport ticks, draft gestures and UI updates keep all authored references.
+const comparisons = new WeakMap<PerformanceBaseline, { current: PerformanceBaseline; changed: boolean }>();
+export function hasPerformanceChanges(state: AppStore): boolean {
+  const saved = state.savedPerformanceBaseline;
+  if (!state.currentPerformanceId || !saved) return true;
+  const current = performanceBaseline(state);
+  const previous = comparisons.get(saved);
+  if (previous && shallow(previous.current, current)) return previous.changed;
+  const changed = differs(current, saved);
+  comparisons.set(saved, { current, changed });
+  return changed;
+}

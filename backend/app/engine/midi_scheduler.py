@@ -107,7 +107,7 @@ class EngineMidiScheduler:
         a true hint is always rechecked by drain_block under the lock.
         """
         sample = self._next_event_sample
-        return sample is not None and sample < block_end_sample
+        return bool(self.lane_output.pending_gate_resets) or (sample is not None and sample < block_end_sample)
 
     def enqueue_after_delay(
         self,
@@ -138,6 +138,12 @@ class EngineMidiScheduler:
     def drain_block(self, *, block_start_sample: int, block_end_sample: int) -> list[EngineMidiEvent]:
         drained: list[EngineMidiEvent] = []
         with self._lock:
+            if self.lane_output.pending_gate_resets:
+                for (channel, cc), reset in self.lane_output.pending_gate_resets.items():
+                    self._sequence += 1
+                    heapq.heappush(self._events, EngineMidiEvent(block_start_sample, -self._sequence,
+                                   "gate-release", bytes((0xb0 + channel, cc, reset))))
+                self.lane_output.pending_gate_resets.clear()
             while self._events and self._events[0].target_engine_sample < block_end_sample:
                 event = heapq.heappop(self._events)
                 if event.target_engine_sample < block_start_sample:

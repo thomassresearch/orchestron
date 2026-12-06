@@ -112,6 +112,8 @@ before the end of the range can play to completion before the effect tail ends.
 
 ## Controller accuracy
 
+Both exports include [Gate Mode](controller_sequencers.md#gate-mode) pulses, HOLD extensions and automatic resets. Curve approximation does not change gate timing.
+
 SCORE export preserves eligible original controller curves. Where a curve needs approximation, **Maximum deviation** accepts **1–10 CC units**, default **1**, on the 0–127 MIDI scale. A larger allowance can reduce data at the cost of accuracy. Changing the allowance may have no effect when original curves can be used directly. Step patterns and abrupt resets retain their events.
 
 ![CSD export options showing maximum controller deviation and the companion-file folder choice](../../screenshots/csd_export_accuracy.png)

@@ -35,3 +35,16 @@ def test_legacy_curve_defaults_and_invalid_step_values():
     assert wire["controller_mode"] == "curve" and wire["reset_value"] == 0
     assert wire["pads"][0]["steps"] == [None] * 128
     assert cli.normalize_controller_steps([0, 127, -1, 128, 1.5, True, "4"])[:7] == [0, 127, None, None, None, None, None]
+
+
+def test_gate_mode_survives_normalization_and_runtime_conversion():
+    config = cli.empty_performance_config()
+    track = cli.add_controller_sequencer_to_config(config, controller_number=74, name="Gates",
+        length_beats=2, curve="flat", enabled=True)
+    track.update(controllerMode="gate", gatePercent=75, resetValue=12)
+    track["pads"][0]["gateSteps"] = [0, "hold", None, 100]
+    restored = cli.normalize_performance_config(config, [])
+    assert restored["version"] == 37
+    wire = cli.build_runtime_config(restored)["controller_tracks"][0]
+    assert (wire["controller_mode"], wire["reset_value"], wire["gate_percent"]) == ("gate", 12, 75)
+    assert wire["pads"][0]["gate_steps"] == [0, "hold", None, 100]

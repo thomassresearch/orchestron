@@ -1,7 +1,7 @@
-import type { NodeInstance, PatchGraph, PortSpec } from "../types";
+import type { GuiLanguage, NodeInstance, PatchGraph, PortSpec } from "../types";
 import {
   formulaTargetKey, readInputFormulaMap, setInputFormulaConfig, validateGraphFormulaExpression,
-  type InputFormulaBinding
+  type FormulaRate, type InputFormulaBinding
 } from "./graphFormula";
 
 export type InputValueSource = "formula" | "connections" | "parameter" | "default" | "unset";
@@ -67,7 +67,7 @@ export function resolveInputValue(graph: PatchGraph, node: NodeInstance, port: P
 }
 
 export type InputValueError = "number" | "connectedLiteral" | "specialized" | "releaseRange";
-export function validateInputValue(state: InputValueState, expression: string): { isValid: boolean; errors: string[]; error?: InputValueError } {
+export function validateInputValue(state: InputValueState, expression: string, rates?: Map<string, FormulaRate>, language?: GuiLanguage): { rate?: FormulaRate; isValid: boolean; errors: string[]; error?: InputValueError } {
   if (state.mode === "managed" || state.mode === "coefficients") return { isValid: false, errors: [], error: "specialized" };
   if (state.mode === "string" || state.mode === "number") {
     if (state.bindings.length) return { isValid: false, errors: [], error: "connectedLiteral" };
@@ -79,9 +79,9 @@ export function validateInputValue(state: InputValueState, expression: string): 
     if (state.dx7Input === "imaxrelease" && literal !== 0 && (literal < 1 || literal > 120)) {
       return { isValid: false, errors: [], error: "releaseRange" };
     }
-    return { isValid: true, errors: [] };
+    return { isValid: true, errors: [], rate: "i" };
   }
-  return validateGraphFormulaExpression(expression, new Set(state.bindings.map((binding) => binding.token)));
+  return validateGraphFormulaExpression(expression, new Set(state.bindings.map((binding) => binding.token)), rates, language);
 }
 
 export function resetInputValue(graph: PatchGraph, nodeId: string, portId: string): PatchGraph {

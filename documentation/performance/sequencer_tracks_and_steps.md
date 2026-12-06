@@ -12,7 +12,7 @@ See [Sequencer timing](sequencer_timing.md) for triplets, beat grouping and edit
 
 ## Open and close the editor
 
-Double-click a pattern in Arrange to open its editor. Closing the editor ends **Play edit** and keeps the draft. The arranger **Save** commits pending edits across tracks together. **Cancel** discards the pending batch.
+Double-click a pattern in Arrange to open its editor. Closing the editor ends **Play edit** and keeps the draft. The arranger **Apply** commits pending edits across tracks together. **Cancel** discards the pending batch.
 
 ![A saved C–D–G pattern below the Arrange timeline, with the lane, editing scope and Play edit visible](../../screenshots/first-performance-pattern.png)
 
@@ -81,7 +81,7 @@ This supports guided note entry and better readability in the sequencer step edi
 
 ## Edit patterns in the arranger
 
-Double-click a pattern inside an expanded clip to open this editor. The breadcrumb identifies the occurrence being edited. **Play edit** auditions its draft; during song playback, other tracks continue. **Save** lets you update **Only this occurrence** or **All linked occurrences**. Cancel keeps the draft.
+Double-click a pattern inside an expanded clip to open this editor. The breadcrumb identifies the occurrence being edited. **Play edit** auditions its draft; during song playback, other tracks continue. **Apply** lets you update **Only this occurrence** or **All linked occurrences**. Cancel keeps the draft.
 
 Assemble patterns, groups, supergroups and rests directly inside clips. See [Patterns and Reusable Phrases](pattern_pads_and_pad_looper.md) for linked content, variations and structural editing.
 
@@ -148,7 +148,7 @@ On a pattern that contains notes, **Keep pitches** uses the exact pitches presen
 1. Choose a **Phrase length** in each graph. The menu shows fractions that divide the pattern into whole steps. On a 16-step pattern, try eight steps of pitch over four steps of rhythm. Reverse the lengths to repeat the pitch order with different timing.
 2. Choose **Start** or a note, rest or duration to see its outgoing transitions. Click an edge percentage to open its slider. Drag the handle or click the track to set the weight. Use the arrow keys for 0.1% steps, or type an exact percentage. Choose **Apply** to keep the edit. The other edges share the remainder proportionally. Lowering a 100% edge splits the remainder evenly among the other destinations. You can also raise a particular 0% edge directly. **Cancel**, **Escape** or clicking outside the popup discards the edit. Drag the lower-right corner of the generator window to resize it.
 3. Press **Play** to loop the take through the track’s instrument. Change an edge and apply it to hear the same seed with the new probabilities. **Generate** draws another take. The graphs highlight the sounding states. If the phrase cannot fill the grid or return through an allowed transition, the last successful take with the current filters remains available.
-4. **Use pattern** writes the displayed take into the open pattern. **Close** discards it. For an arranger clip, choose the arranger **Save** before **Save Performance**. The generator settings stay in the editing session.
+4. **Use pattern** writes the displayed take into the open pattern. **Close** discards it. For an arranger clip, choose the arranger **Apply** before **Save Performance**. The generator settings stay in the editing session.
 
 The rhythm repeats its durations and rest positions. Every pitch phrase uses the same ordered pitches and rests, which requires equal event counts in its repeated windows. Changing the track’s playback speed changes how fast the pattern sounds.
 

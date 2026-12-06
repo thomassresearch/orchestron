@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from backend.app.services.static_midi import midi_inputs
 from backend.app.services.performance_controller_service import controller_definitions
 
 from datetime import datetime, timezone
@@ -81,6 +82,7 @@ class PatchService:
         documents = self._repository.list()
         return [
             PatchListItem(
+                midi_inputs=midi_inputs(document.graph),
                 performance_controllers=controller_definitions(document.graph, strict=False),
                 id=document.id,
                 name=document.name,
@@ -137,7 +139,7 @@ class PatchService:
 
     @staticmethod
     def _response(document: PatchDocument) -> PatchResponse:
-        return PatchResponse(**document.model_dump(),
+        return PatchResponse(**document.model_dump(), midi_inputs=midi_inputs(document.graph),
                              performance_controllers=controller_definitions(document.graph, strict=False))
 
     def delete_patch(self, patch_id: str) -> None:

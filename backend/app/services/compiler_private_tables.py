@@ -100,7 +100,10 @@ def private_table_size(compiled, context, layout, audited):
                 or port.signal_type not in (SignalType.INIT, SignalType.CONTROL)):
             return None
         expression = resolve_input_expression(layout, target_id, port_id, links, {(node.id, 'ift'): 'handle'})
-        parsed = ast.parse(expression, mode='eval').body
+        try:
+            parsed = ast.parse(expression, mode='eval').body
+        except (SyntaxError, ValueError, RecursionError):
+            return None
         if not isinstance(parsed, ast.Name) or parsed.id != 'handle':
             return None
     return count

@@ -81,7 +81,19 @@
 }
 .arranger-playhead-handle:is(:hover, :focus-visible) { background: white; }
 
-[data-child-lane] > :first-child { border-left: 3px solid #397084; padding-left: 0.75rem; }
+[data-child-lane] > :first-child { --lane-accent: 3px; border-left: var(--lane-accent) solid #397084; padding-left: 0.75rem; }
+
+/* Cover the row's label padding without moving the timeline or its measured frame. */
+:is([data-clip-lane], [data-instrument-row]) > .sticky::before {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  left: calc(-1 * var(--lane-accent, 0px));
+  right: -1px;
+  height: var(--group-label-space, 0px);
+  background: inherit;
+  border-inline: inherit;
+}
 
 .arranger-instrument-header { min-width: 0; max-width: 100%; font-size: .77rem; color: #e2e8f0; }
 .arranger-instrument-header .ws-channel-trigger { max-width: 60%; }

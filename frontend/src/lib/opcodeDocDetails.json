@@ -9096,5 +9096,454 @@
         "spanish": "Audio mono seco, fases y envolventes independientes por nota."
       }
     }
+  },
+  "metro": {
+    "description": {
+      "english": "Send regular pulses at the chosen frequency.",
+      "german": "Erzeugt regelmäßige Impulse mit der gewählten Frequenz.",
+      "french": "Émet des impulsions régulières à la fréquence choisie.",
+      "spanish": "Emite pulsos regulares a la frecuencia elegida."
+    },
+    "inputs": {
+      "kfreq": {
+        "english": "Pulses per second.",
+        "german": "Impulse pro Sekunde.",
+        "french": "Impulsions par seconde.",
+        "spanish": "Pulsos por segundo."
+      },
+      "initphase": {
+        "english": "Phase from 0 to 1. Zero triggers immediately.",
+        "german": "Phase von 0 bis 1. Bei 0 startet sofort ein Impuls.",
+        "french": "Phase de 0 à 1. À zéro, l’impulsion est immédiate.",
+        "spanish": "Fase de 0 a 1. Con cero se emite un pulso inmediato."
+      }
+    },
+    "outputs": {
+      "ktrig": {
+        "english": "1 for one control cycle per pulse, otherwise 0.",
+        "german": "Pro Impuls für einen Steuerzyklus 1, sonst 0.",
+        "french": "1 pendant un cycle de contrôle par impulsion, sinon 0.",
+        "spanish": "1 durante un ciclo de control por pulso y 0 el resto del tiempo."
+      }
+    }
+  },
+  "changed2": {
+    "description": {
+      "english": "Watch one to four values. Ignore the first cycle, then pulse on any change.",
+      "german": "Überwacht ein bis vier Werte. Ab dem zweiten Zyklus löst jede Änderung einen Impuls aus.",
+      "french": "Surveille une à quatre valeurs. Après le premier cycle, tout changement produit une impulsion.",
+      "spanish": "Vigila de uno a cuatro valores. Tras el primer ciclo, cualquier cambio genera un pulso."
+    },
+    "inputs": {
+      "kvar1": {
+        "english": "Value 1 parameter at control-rate.",
+        "german": "Wert 1 Parameter bei Kontrollrate.",
+        "french": "Paramètre valeur 1 au taux de contrôle.",
+        "spanish": "Valor 1 parámetro a velocidad de control."
+      },
+      "kvar2": {
+        "english": "Value 2 parameter at control-rate.",
+        "german": "Wert 2 Parameter bei Kontrollrate.",
+        "french": "Paramètre de valeur 2 au taux de contrôle.",
+        "spanish": "Valor 2 del parámetro a velocidad de control."
+      },
+      "kvar3": {
+        "english": "Value 3 parameter at control-rate.",
+        "german": "Wert 3 Parameter bei Kontrollrate.",
+        "french": "Paramètre de valeur 3 au taux de contrôle.",
+        "spanish": "Valor 3 del parámetro a velocidad de control."
+      },
+      "kvar4": {
+        "english": "Value 4 parameter at control-rate.",
+        "german": "Wert 4 Parameter bei Kontrollrate.",
+        "french": "Paramètre de valeur 4 au taux de contrôle.",
+        "spanish": "Valor 4 del parámetro a velocidad de control."
+      }
+    },
+    "outputs": {
+      "ktrig": {
+        "english": "1 for one control cycle per pulse, otherwise 0.",
+        "german": "Pro Impuls für einen Steuerzyklus 1, sonst 0.",
+        "french": "1 pendant un cycle de contrôle par impulsion, sinon 0.",
+        "spanish": "1 durante un ciclo de control por pulso y 0 el resto del tiempo."
+      }
+    }
+  },
+  "trigger": {
+    "description": {
+      "english": "Detect a threshold crossing.",
+      "german": "Erkennt das Über- oder Unterschreiten eines Schwellenwerts.",
+      "french": "Détecte le franchissement d’un seuil.",
+      "spanish": "Detecta el cruce de un umbral."
+    },
+    "inputs": {
+      "ksig": {
+        "english": "input signal",
+        "german": "Eingangssignal",
+        "french": "signal d'entrée",
+        "spanish": "señal de entrada"
+      },
+      "kthreshold": {
+        "english": "trigger threshold",
+        "german": "Triggerschwelle",
+        "french": "seuil de déclenchement",
+        "spanish": "umbral de activación"
+      },
+      "kmode": {
+        "english": "0 rising, 1 falling, 2 either direction.",
+        "german": "0 steigend, 1 fallend, 2 beide Richtungen.",
+        "french": "0 en montée, 1 en descente, 2 dans les deux sens.",
+        "spanish": "0 ascendente, 1 descendente, 2 en ambos sentidos."
+      }
+    },
+    "outputs": {
+      "kout": {
+        "english": "1 for one control cycle per pulse, otherwise 0.",
+        "german": "Pro Impuls für einen Steuerzyklus 1, sonst 0.",
+        "french": "1 pendant un cycle de contrôle par impulsion, sinon 0.",
+        "spanish": "1 durante un ciclo de control por pulso y 0 el resto del tiempo."
+      }
+    }
+  },
+  "timeinsts": {
+    "description": {
+      "english": "Measure time since this instrument instance started.",
+      "german": "Misst die Zeit seit dem Start dieser Instrumenteninstanz.",
+      "french": "Mesure le temps depuis le démarrage de cette instance de l’instrument.",
+      "spanish": "Mide el tiempo desde el inicio de esta instancia del instrumento."
+    },
+    "inputs": {},
+    "outputs": {
+      "kres": {
+        "english": "Elapsed seconds.",
+        "german": "Verstrichene Sekunden.",
+        "french": "Secondes écoulées.",
+        "spanish": "Segundos transcurridos."
+      }
+    }
+  },
+  "min": {
+    "description": {
+      "english": "Minimum of two to four inputs. Fill them in order.",
+      "german": "Minimum von zwei bis vier Eingängen. Die Eingänge der Reihe nach belegen.",
+      "french": "Minimum de deux à quatre entrées. Remplissez-les dans l’ordre.",
+      "spanish": "Mínimo de dos a cuatro entradas. Utilícelas en orden."
+    },
+    "inputs": {
+      "kin1": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "kin2": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "kin3": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      },
+      "kin4": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      }
+    },
+    "outputs": {
+      "kmin": {
+        "english": "Smallest input value.",
+        "german": "Kleinster Eingangswert.",
+        "french": "Plus petite valeur en entrée.",
+        "spanish": "Menor valor de entrada."
+      }
+    }
+  },
+  "min_a": {
+    "description": {
+      "english": "Minimum of two to four inputs. Fill them in order.",
+      "german": "Minimum von zwei bis vier Eingängen. Die Eingänge der Reihe nach belegen.",
+      "french": "Minimum de deux à quatre entrées. Remplissez-les dans l’ordre.",
+      "spanish": "Mínimo de dos a cuatro entradas. Utilícelas en orden."
+    },
+    "inputs": {
+      "ain1": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "ain2": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "ain3": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      },
+      "ain4": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      }
+    },
+    "outputs": {
+      "amin": {
+        "english": "Smallest input value.",
+        "german": "Kleinster Eingangswert.",
+        "french": "Plus petite valeur en entrée.",
+        "spanish": "Menor valor de entrada."
+      }
+    }
+  },
+  "min_i": {
+    "description": {
+      "english": "Minimum of two to four inputs. Fill them in order.",
+      "german": "Minimum von zwei bis vier Eingängen. Die Eingänge der Reihe nach belegen.",
+      "french": "Minimum de deux à quatre entrées. Remplissez-les dans l’ordre.",
+      "spanish": "Mínimo de dos a cuatro entradas. Utilícelas en orden."
+    },
+    "inputs": {
+      "iin1": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "iin2": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "iin3": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      },
+      "iin4": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      }
+    },
+    "outputs": {
+      "imin": {
+        "english": "Smallest input value.",
+        "german": "Kleinster Eingangswert.",
+        "french": "Plus petite valeur en entrée.",
+        "spanish": "Menor valor de entrada."
+      }
+    }
+  },
+  "max": {
+    "description": {
+      "english": "Maximum of two to four inputs. Fill them in order.",
+      "german": "Maximum von zwei bis vier Eingängen. Die Eingänge der Reihe nach belegen.",
+      "french": "Maximum de deux à quatre entrées. Remplissez-les dans l’ordre.",
+      "spanish": "Máximo de dos a cuatro entradas. Utilícelas en orden."
+    },
+    "inputs": {
+      "kin1": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "kin2": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "kin3": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      },
+      "kin4": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      }
+    },
+    "outputs": {
+      "kmax": {
+        "english": "Largest input value.",
+        "german": "Größter Eingangswert.",
+        "french": "Plus grande valeur en entrée.",
+        "spanish": "Mayor valor de entrada."
+      }
+    }
+  },
+  "max_a": {
+    "description": {
+      "english": "Maximum of two to four inputs. Fill them in order.",
+      "german": "Maximum von zwei bis vier Eingängen. Die Eingänge der Reihe nach belegen.",
+      "french": "Maximum de deux à quatre entrées. Remplissez-les dans l’ordre.",
+      "spanish": "Máximo de dos a cuatro entradas. Utilícelas en orden."
+    },
+    "inputs": {
+      "ain1": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "ain2": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "ain3": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      },
+      "ain4": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      }
+    },
+    "outputs": {
+      "amax": {
+        "english": "Largest input value.",
+        "german": "Größter Eingangswert.",
+        "french": "Plus grande valeur en entrée.",
+        "spanish": "Mayor valor de entrada."
+      }
+    }
+  },
+  "max_i": {
+    "description": {
+      "english": "Maximum of two to four inputs. Fill them in order.",
+      "german": "Maximum von zwei bis vier Eingängen. Die Eingänge der Reihe nach belegen.",
+      "french": "Maximum de deux à quatre entrées. Remplissez-les dans l’ordre.",
+      "spanish": "Máximo de dos a cuatro entradas. Utilícelas en orden."
+    },
+    "inputs": {
+      "iin1": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "iin2": {
+        "english": "Value to compare.",
+        "german": "Vergleichswert.",
+        "french": "Valeur à comparer.",
+        "spanish": "Valor que se compara."
+      },
+      "iin3": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      },
+      "iin4": {
+        "english": "Optional additional value.",
+        "german": "Optionaler weiterer Wert.",
+        "french": "Valeur supplémentaire facultative.",
+        "spanish": "Valor adicional opcional."
+      }
+    },
+    "outputs": {
+      "imax": {
+        "english": "Largest input value.",
+        "german": "Größter Eingangswert.",
+        "french": "Plus grande valeur en entrée.",
+        "spanish": "Mayor valor de entrada."
+      }
+    }
+  },
+  "delay1": {
+    "description": {
+      "english": "Delays an input signal by one sample.",
+      "german": "Verzögert ein Eingangssignal um ein Sample.",
+      "french": "Retarde un signal d’entrée d’un échantillon.",
+      "spanish": "Retrasa una señal de entrada en una muestra."
+    },
+    "inputs": {
+      "asig": {
+        "english": "aIn parameter at audio-rate.",
+        "german": "aIn-Parameter bei Audiorate.",
+        "french": "Paramètre aIn au débit audio.",
+        "spanish": "Parámetro aIn a velocidad de audio."
+      },
+      "iskip": {
+        "english": "0 clears the delay on initialization. A nonzero value preserves it.",
+        "german": "0 löscht den Speicher beim Start. Andere Werte behalten ihn bei.",
+        "french": "0 efface la mémoire au démarrage. Toute autre valeur la conserve.",
+        "spanish": "0 borra la memoria al iniciar. Otro valor la conserva."
+      }
+    },
+    "outputs": {
+      "aout": {
+        "english": "Audio delayed by one sample.",
+        "german": "Um ein Sample verzögertes Audiosignal.",
+        "french": "Signal audio retardé d’un échantillon.",
+        "spanish": "Audio con una muestra de retardo."
+      }
+    }
+  },
+  "samphold_a": {
+    "description": {
+      "english": "Performs a sample-and-hold operation on its input.",
+      "german": "Führt einen Sample-and-Hold-Vorgang an seiner Eingabe durch.",
+      "french": "Effectue une opération d'échantillonnage et de maintien sur son entrée.",
+      "spanish": "Realiza una operación de muestreo y retención en su entrada."
+    },
+    "inputs": {
+      "asig": {
+        "english": "aIn parameter at audio-rate.",
+        "german": "aIn-Parameter bei Audiorate.",
+        "french": "Paramètre aIn au débit audio.",
+        "spanish": "Parámetro aIn a velocidad de audio."
+      },
+      "agate": {
+        "english": "An audio or control gate passes audio when nonzero and holds the last sample at zero.",
+        "german": "Ein Audio- oder Steuersignal ungleich null lässt Audio durch. Bei null bleibt das letzte Sample erhalten.",
+        "french": "Un signal audio ou de contrôle non nul laisse passer le son. À zéro, le dernier échantillon est maintenu.",
+        "spanish": "Una señal de audio o control distinta de cero deja pasar el audio. Con cero se mantiene la última muestra."
+      },
+      "ival": {
+        "english": "Initial held value.",
+        "german": "Anfangswert des Speichers.",
+        "french": "Valeur initiale mémorisée.",
+        "spanish": "Valor inicial retenido."
+      },
+      "ivstor": {
+        "english": "0 loads the initial value. Other values retain the previous sample.",
+        "german": "0 lädt den Anfangswert. Andere Werte behalten das vorige Sample bei.",
+        "french": "0 charge la valeur initiale. Sinon, le dernier échantillon est conservé.",
+        "spanish": "0 carga el valor inicial. Otro valor conserva la muestra anterior."
+      }
+    },
+    "outputs": {
+      "aout": {
+        "english": "Audio after sample and hold.",
+        "german": "Audiosignal nach der Abtastung und Speicherung.",
+        "french": "Signal audio après échantillonnage et maintien.",
+        "spanish": "Audio tras el muestreo y la retención."
+      }
+    }
   }
 }

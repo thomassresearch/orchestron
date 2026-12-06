@@ -13,5 +13,5 @@ export function chooseStructureScope(scope: string = 'local') {
 }
 
 export function structureSaveButton() {
-  return screen.getByRole('button', { name: 'Save' });
+  return screen.getByRole('button', { name: 'Apply' });
 }

@@ -34,6 +34,7 @@ import {
   arpeggiatorTargetChannelAvoidingInputs,
   clampInt,
   cloneControllerSequencerPad,
+  normalizeGateSteps,
   defaultArpeggiator,
   defaultArpeggiatorTargetChannel,
   defaultControllerSequencer,
@@ -89,6 +90,7 @@ export type PerformanceControlStoreActions = Pick<
   | "setControllerSequencerNumber"
   | "setControllerSequencerMode"
   | "setControllerSequencerResetValue"
+  | "setControllerSequencerGatePercent"
   | "setControllerSequencerStep"
   | "setControllerSequencerTargetChannels"
   | "setControllerSequencerActivePad"
@@ -445,9 +447,14 @@ export function createPerformanceControlStoreActions(
     },
 
     setControllerSequencerMode: (id, controllerMode) => {
-      if (controllerMode !== "curve" && controllerMode !== "step") return;
+      if (controllerMode !== "curve" && controllerMode !== "step" && controllerMode !== "gate") return;
       set({ sequencer: { ...get().sequencer, controllerSequencers: get().sequencer.controllerSequencers.map(track =>
-        track.id === id ? { ...track, controllerMode } : track) } });
+        track.id === id ? { ...track, controllerMode, ...(controllerMode === "gate" ? { gatePercent: track.gatePercent ?? 50 } : {}) } : track) } });
+    },
+    setControllerSequencerGatePercent: (id, gatePercent) => {
+      if (!Number.isInteger(gatePercent) || gatePercent < 1 || gatePercent > 99) return;
+      set({ sequencer: { ...get().sequencer, controllerSequencers: get().sequencer.controllerSequencers.map(track =>
+        track.id === id ? { ...track, gatePercent } : track) } });
     },
     setControllerSequencerResetValue: (id, resetValue) => {
       if (!Number.isInteger(resetValue) || resetValue < 0 || resetValue > 127) return;
@@ -456,11 +463,17 @@ export function createPerformanceControlStoreActions(
     },
     setControllerSequencerStep: (id, step, value) => {
       if (!Number.isInteger(step) || step < 0 || step >= 128 ||
-          (value !== null && (!Number.isInteger(value) || value < 0 || value > 127))) return;
+          (value !== null && value !== "hold" && (!Number.isInteger(value) || value < 0 || value > 127))) return;
       set({ sequencer: { ...get().sequencer, controllerSequencers: get().sequencer.controllerSequencers.map(track => {
         if (track.id !== id || step >= track.stepCount) return track;
         return { ...track, pads: track.pads.map((pad, index) => {
           if (index !== track.activePad) return pad;
+          if (track.controllerMode === "gate") {
+            const gateSteps = normalizeGateSteps(pad.gateSteps);
+            gateSteps[step] = value;
+            return { ...pad, gateSteps };
+          }
+          if (value === "hold") return pad;
           const steps = normalizeControllerSteps(pad.steps);
           steps[step] = value;
           return { ...pad, steps };
@@ -580,6 +593,10 @@ export function createPerformanceControlStoreActions(
             const activePad = normalizePadIndex(controllerSequencer.activePad);
             const pads = controllerSequencer.pads.map((pad) => cloneControllerSequencerPad(pad));
             const sourcePad = pads[activePad] ?? fallbackControllerSequencerPadStateForSequencer(controllerSequencer);
+            if (controllerSequencer.controllerMode === "gate") {
+              pads[activePad] = { ...sourcePad, gateSteps: normalizeGateSteps(undefined) };
+              return { ...controllerSequencer, pads };
+            }
             if (controllerSequencer.controllerMode === "step") {
               pads[activePad] = { ...sourcePad, steps: normalizeControllerSteps(undefined) };
               return { ...controllerSequencer, pads };

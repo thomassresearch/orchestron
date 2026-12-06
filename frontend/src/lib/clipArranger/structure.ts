@@ -380,7 +380,7 @@ function groupRepetitions(
   timings: LaneTiming,
   model?: ClipArrangement
 ): StructureDraft {
-  if (draft.cursor || draft.basis.cycleTicks !== null) fail('Save or discard the current structure before grouping repetitions.');
+  if (draft.cursor || draft.basis.cycleTicks !== null) fail('Apply or discard the current structure before grouping repetitions.');
   const original = draft.basis.clips.find(c => c.id === draft.clipId)!;
   if (original.mode !== 'loop') fail('The selected repetitions no longer exist.');
   const duration = contentLength(draft.basis, original.children, timings[draft.laneId]);
@@ -445,7 +445,7 @@ function expandRepetitions(draft:StructureDraft, duration:number, firstPass:numb
 }
 
 function duplicateRepetitions(draft:StructureDraft, command:Extract<StructureCommand,{kind:'duplicate'}>, timings:LaneTiming, model?:ClipArrangement):StructureDraft {
-  if(draft.cursor || draft.basis.cycleTicks!==null)fail('Save or discard the current structure before duplicating repetitions.');
+  if(draft.cursor || draft.basis.cycleTicks!==null)fail('Apply or discard the current structure before duplicating repetitions.');
   const sourcePass=command.sourcePass??draft.pass;
   const original=structureClip(draft),duration=contentLength(draft.basis,original.children,timings[draft.laneId]);
   const firstPass=Math.floor(original.offset/duration),lastPass=Math.min((original.placementCount??Infinity)-1, Math.floor((original.offset+original.length-1)/duration)),passes=lastPass-firstPass+1;
@@ -530,7 +530,7 @@ function onlyMuteChanges(draft: StructureDraft) {
 /** Materialize occurrence changes without mutating the shared baseline. */
 function materialize(draft: StructureDraft, scope: 'local'|'all', preview = false): { lane: ClipLane; children: ContentItem[]; shared: boolean; placements: NonNullable<Clip['transposePlacements']>; pathRules: Map<string, {before:string[];after:string[]}[]>; occurrences: {from:OccurrenceTarget;to:OccurrenceTarget}[]; previewPaths: {before:string[];after:string[]}[] } {
   if (scope === 'all' && draft.commands.slice(0, draft.cursor).some(c => c.kind === 'ungroup' && c.selectedPassOnly)) {
-    fail('Ungrouping this transposition depends on the selected repetition. Save only this occurrence.');
+    fail('Ungrouping this transposition depends on the selected repetition. Apply to this occurrence only.');
   }
   const lane = copy(draft.basis), changes = new Map<string,string>(); let shared=false;
   const linkedCopies=draft.commands.slice(0,draft.cursor).some(c=>c.kind==='duplicate'||c.kind==='repeat'||c.kind==='vary'||c.kind==='varyRepetitions')?new Map<string,string>():null;
@@ -564,7 +564,7 @@ function materialize(draft: StructureDraft, scope: 'local'|'all', preview = fals
     if (original) shared=true;
     if (scope==='all' && original && !n.duplicate) {
       const signature=contentFingerprint(def.kind==='pattern'?def:{...def,children:def.children.map(i=>'definitionId' in i?{definitionId:i.definitionId,muted:i.muted,mode:i.mode,transpose:i.transpose,repeatIndex:i.repeatIndex}:{restTicks:i.restTicks})});
-      if (changes.has(def.id) && changes.get(def.id)!==signature) fail('Different occurrences require incompatible structures. Save only this occurrence.');
+      if (changes.has(def.id) && changes.get(def.id)!==signature) fail('Different occurrences require incompatible structures. Apply to this occurrence only.');
       changes.set(def.id,signature); def.revision=original.revision+1;
       if (!keepIds && def.kind!=='pattern') def.children=def.children.map(i=>({...i,id:newClipId()}));
       lane.definitions[lane.definitions.findIndex(d=>d.id===def.id)]=def;
@@ -675,7 +675,7 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
         const currentChildren = node.children?.map(child => child.definition
           ? contentReference(child, child.definition.id)
           : {id: child.id, restTicks: child.restTicks});
-        if(!original||original.kind==='pattern'||!equalContent(currentChildren, original.children)) fail('Different occurrences require incompatible structures. Save only this occurrence.');
+        if(!original||original.kind==='pattern'||!equalContent(currentChildren, original.children)) fail('Different occurrences require incompatible structures. Apply to this occurrence only.');
       }
       if(node.children)inspect(node.children);
     }};
@@ -732,7 +732,7 @@ export function prepareStructure(model: ClipArrangement, draft: StructureDraft, 
     };
     for(const kind of ['group','supergroup'])for(const def of lane.definitions){const old=draft.basis.definitions.find(d=>d.id===def.id);if(def.kind===kind&&def.kind!=='pattern'&&old&&old.kind!=='pattern')def.children=keepPositions(old.children,def.children);}
     for(const candidate of lane.clips)if(candidate.id!==draft.clipId){const old=draft.basis.clips.find(c=>c.id===candidate.id)!;candidate.children=keepPositions(old.children,candidate.children);}
-    for(const candidate of lane.clips){const old=draft.basis.clips.find(c=>c.id===candidate.id)!;const before=contentLength(draft.basis,old.children,timings[lane.id]),after=contentLength(lane,candidate.id===draft.clipId?children:candidate.children,timings[lane.id]);if(old.mode==='loop'&&after!==before&&old.offset+old.length>before)fail('Resizing would change another loop repetition. Save only this occurrence.');}
+    for(const candidate of lane.clips){const old=draft.basis.clips.find(c=>c.id===candidate.id)!;const before=contentLength(draft.basis,old.children,timings[lane.id]),after=contentLength(lane,candidate.id===draft.clipId?children:candidate.children,timings[lane.id]);if(old.mode==='loop'&&after!==before&&old.offset+old.length>before)fail('Resizing would change another loop repetition. Apply to this occurrence only.');}
   }
   const original=draft.basis.clips.find(c=>c.id===draft.clipId)!;
   const clip=lane.clips.find(c=>c.id===draft.clipId)!;

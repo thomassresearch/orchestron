@@ -704,6 +704,17 @@ def test_graph_input_formula_accepts_explicit_connection_bindings() -> None:
     ]
 
 
+def test_extended_formula_operands_and_validation():
+    operands = orchestron_cli.describe_formula_operands()
+    assert {"%", "&&", "||", "?", ":"} <= set(operands["operators"])
+    assert {"min", "max", "limit", "pow", "log", "sqrt", "sin", "cos"} <= set(operands["functions"])
+    bindings = [{"token": "x", "from_port_id": "aout"}, {"token": "y", "from_port_id": "kout"}]
+    orchestron_cli.validate_formula_expression("y && !0 ? limit(max(x, 0), 0, 1) : pow(2, -2)", bindings)
+    for invalid in ("x ? 1 : 0", "1 % 0", "max(1)", "sr < 1 < 2", "log(-1)", "a(x)"):
+        with pytest.raises(OrchestronCliError):
+            orchestron_cli.validate_formula_expression(invalid, bindings)
+
+
 def test_graph_input_formula_rejects_unknown_formula_token() -> None:
     with pytest.raises(OrchestronCliError) as exc_info:
         graph_with_input_formula(

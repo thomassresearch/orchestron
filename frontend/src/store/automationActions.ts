@@ -9,15 +9,29 @@ import { arrangementTimings } from "../lib/clipArranger/migration";
 import { validateArrangement, QUARTER_TICKS, type ClipArrangement, type ClipLane, type PatternDefinition } from "../lib/clipArranger/model";
 import { updateClipDraft, commitClipArrangement } from "./clipActions";
 
-export function generateAutomation(laneId: string, clipId: string, instrumentId: string) {
-  const lanes = useAppStore.getState().sequencer.controllerSequencers.filter(t => t.automationTarget?.instrumentId === instrumentId).map(t => t.id);
+export interface LaneSelection {
+  ccs: number[];
+  initial?: Record<number, number>;
+}
+
+export function addControllerLanes(instrumentId: string, selection: LaneSelection, empty: boolean) {
+  const state = useAppStore.getState();
+  const binding = state.sequencerInstruments.find(b => b.id === instrumentId);
+  if (!binding) throw Error("Missing instrument.");
+  const affected = state.sequencer.controllerSequencers.filter(t => !empty && t.automationTarget?.instrumentId === instrumentId &&
+    selection.ccs.includes(t.controllerNumber)).map(t => t.id);
+  return withTrackSetup(affected, () => writeAutomation(binding, { start: 0, length: empty ? 0 : 4 * QUARTER_TICKS }, selection));
+}
+
+export function generateAutomation(laneId: string, clipId: string, instrumentId: string, selection?: LaneSelection) {
+  const lanes = useAppStore.getState().sequencer.controllerSequencers.filter(t => t.automationTarget?.instrumentId === instrumentId && (!selection || selection.ccs.includes(t.controllerNumber))).map(t => t.id);
   return withTrackSetup([laneId, ...lanes], () => {
     const state = useAppStore.getState();
     const source = state.sequencer.clipArrangement?.lanes.find(l => l.id === laneId);
     const window = source && clipWindows(source).find(w => w.parts.some(c => c.id === clipId));
     const binding = automationCandidates(state.sequencer, laneId, state.sequencerInstruments, state.patches).find(b => b.id === instrumentId);
     if (!window || !binding) throw Error("No mapped instrument for this clip.");
-    return writeAutomation(binding, { start: window.clip.start, length: window.end - window.clip.start });
+    return writeAutomation(binding, { start: window.clip.start, length: window.end - window.clip.start }, selection);
   });
 }
 
@@ -26,10 +40,10 @@ export function addInstrumentAutomationCurve(instrumentId: string, cc: number, s
   const binding = state.sequencerInstruments.find(b => b.id === instrumentId);
   if (!binding || !mappedControlGroups(binding, state.patches).has(cc)) throw Error("No mapped controller for this curve.");
   const track = state.sequencer.controllerSequencers.find(t => t.automationTarget?.instrumentId === instrumentId && !t.automationSuspended && t.controllerNumber === cc);
-  return withTrackSetup(track ? [track.id] : [], () => writeAutomation(binding, { start, length: 4 * QUARTER_TICKS }, cc));
+  return withTrackSetup(track ? [track.id] : [], () => writeAutomation(binding, { start, length: 4 * QUARTER_TICKS }, { ccs: [cc] }));
 }
 
-function writeAutomation(binding: SequencerInstrumentBinding, clip: { start: number; length: number }, onlyCC?: number) {
+function writeAutomation(binding: SequencerInstrumentBinding, clip: { start: number; length: number }, selection?: LaneSelection) {
   const state = useAppStore.getState(), model = state.sequencer.clipArrangement;
   if (!model) throw Error("Instrument automation requires a clip arrangement.");
   const next = structuredClone(state.sequencer), arrangement = next.clipArrangement!;
@@ -41,7 +55,7 @@ function writeAutomation(binding: SequencerInstrumentBinding, clip: { start: num
   let created = 0;
   const added: ClipLane[] = [];
   for (const [cc, controls] of groups) {
-    if (onlyCC !== undefined && cc !== onlyCC) continue;
+    if (selection && !selection.ccs.includes(cc)) continue;
     let track = next.controllerSequencers.find(t => t.automationTarget?.instrumentId === binding.id && !t.automationSuspended && t.controllerNumber === cc);
     const label = `CC ${cc} · ${controls.map(d => d.label).join(", ")}`.slice(0, 128);
     let lane: ClipLane | undefined;
@@ -55,10 +69,12 @@ function writeAutomation(binding: SequencerInstrumentBinding, clip: { start: num
       added.push({ ...lane, clips: [], definitions: [] });
     } else { const id = track.id; lane = arrangement.lanes.find(l => l.id === id); }
     if (!lane) throw new Error("Missing automation lane.");
+    if (!clip.length) continue;
     if (clipWindows(lane).some(w => w.clip.start === clip.start && w.end === clip.start + clip.length)) continue;
     if (track.controllerMode !== "curve") throw new Error("Switch this automation lane to Curve Mode before generating another curve.");
     if (lane.clips.some(c => c.start < clip.start + clip.length && c.start + c.length > clip.start)) throw new Error("Automation overlaps an existing clip. Move or trim it before generating.");
-    const first = controls[0], value = controllerToMidi(binding.performanceControllerValues?.[first.node_id] ?? first.default, first);
+    const first = controls[0], value = selection?.initial?.[cc] ?? controllerToMidi(binding.performanceControllerValues?.[first.node_id] ?? first.default, first);
+    if (!Number.isInteger(value) || value < 0 || value > 127) throw Error("Invalid MIDI value.");
     const payload = { ...defaultControllerSequencerPad(4, track.timing), curveDurationTicks: clip.length,
       keypoints: [{ id: crypto.randomUUID(), position: 0, value }, { id: crypto.randomUUID(), position: 1, value }] };
     const definition: PatternDefinition = { kind: "pattern", source: "controller", id: crypto.randomUUID(), name: label, revision: 0, payload };
@@ -66,15 +82,16 @@ function writeAutomation(binding: SequencerInstrumentBinding, clip: { start: num
     lane.clips.push({ id: crypto.randomUUID(), name: label, start: clip.start, length: clip.length, offset: 0, mode: "once", children: [{ id: crypto.randomUUID(), definitionId: definition.id }] });
     created++;
   }
-  if (!created) return;
+  if (!created && !added.length) return;
   next.controllerSequencers.forEach(t => readAutomationTarget(t.automationTarget));
   validateArrangement(arrangement, arrangementTimings(next));
   if (added.length) {
     // Device setup persists. Undo removes the curves and keeps earlier musical edits reversible.
     const withDevices = (snapshot: ClipArrangement): ClipArrangement => ({
-      ...snapshot, version: snapshot.version < 2 ? 2 : snapshot.version, lanes: [...snapshot.lanes, ...added]
+      ...snapshot, revision: snapshot.revision + (created ? 0 : 1), version: snapshot.version < 2 ? 2 : snapshot.version, lanes: [...snapshot.lanes, ...added]
     });
-    next.clipHistory = recordClipEdit(mapClipHistory(next.clipHistory, model, withDevices), withDevices(model),
+    next.clipHistory = mapClipHistory(next.clipHistory, model, withDevices);
+    if (created) next.clipHistory = recordClipEdit(next.clipHistory, withDevices(model),
       arrangement, "Generate automation", arrangementTimings(next));
     useAppStore.setState({ sequencer: next, sequencerEditRevision: state.sequencerEditRevision + 1 });
   } else commitClipArrangement(arrangement, "Generate automation");

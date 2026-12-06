@@ -35,9 +35,9 @@ Double-click any pattern placement to edit the shared pattern. The **Shared cont
 
 Press **Play** to hear your pattern at its place in the song. If the song is already playing, edit notes, drum hits, arpeggiator settings or controller values as it runs. You can select another track or edit a second pattern and still hear both drafts. A local variation sounds only at the chosen occurrence. A linked edit sounds at every use.
 
-**Cancel** restores all pending arrangement edits at the current playhead. Closing an editor keeps its changes available. Use **Save** to commit the batch, then **Save Performance** to write the library copy.
+**Cancel** restores all pending arrangement edits at the current playhead. Closing an editor keeps its changes available. Use **Apply** to commit the batch, then **Save Performance** to write the library copy.
 
-Performance save, autosave and exports use saved definitions. Use the arranger **Save** first to include pending changes. Drafts survive view switches until you reload the browser. If New, Load or Import asks about pending drafts, cancel that operation to keep editing the current performance. If loading a replacement performance fails, your drafts are still available.
+Performance save, autosave and exports use saved definitions. Use the arranger **Apply** first to include pending changes. Drafts survive view switches until you reload the browser. If New, Load or Import asks about pending drafts, cancel that operation to keep editing the current performance. If loading a replacement performance fails, your drafts are still available.
 
 ## Audition a phrase
 

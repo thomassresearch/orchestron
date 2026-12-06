@@ -116,6 +116,6 @@ The [Stereo Widener, Bit Crusher, and Harmonizer](../instrument_design/continuou
 
 ## Automation from instrument clips
 
-Open **Automation** in the instrument header to write curves on a timeline for each distinct assigned CC. **Generate for selected clip** fills all mapped CCs over the selected musical clip. It derives routing from this rack instance and retains suspended automation when assignments are switched Off. Curves support song-length durations, ten points and editing directly inside clips. See [Instrument automation clips](instrument_automation.md) for generation and split/merge rules. I-rate behavior remains unchanged: new notes or phrases adopt the automated value.
+Choose **Add controller lanes** in the instrument header to select individual mapped controls and fixed `midictrl` CCs. Start with empty lanes or four-beat curves, or select a musical clip first to match its duration. **Automation** shows or hides the resulting lanes. Routing follows this rack instance and retains suspended automation when assignments are switched Off. Curves support song-length durations, ten points and editing directly inside clips. See [Instrument automation clips](instrument_automation.md) for generation and split/merge rules. I-rate behavior remains unchanged: new notes or phrases adopt the automated value.
 
 **Navigation:** [Up](performance.md) | [Previous](audio_mixer_and_routing.md) | [Next](../configuration/midi_setup_and_inputs.md)

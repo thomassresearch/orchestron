@@ -10,6 +10,8 @@ export const performHelpDocuments: HelpDocumentSet<Extract<HelpDocId, `perform_$
 
 Open **Project** and choose a song under **Load Performance**, or choose **New** to start one. Enter its name and description, then click **Save Performance** in the top bar to store the song, rack and mix. Use **Clone** to make a separate copy. Use **Export** and **Import** to move a performance between installations. Stop the instruments before loading or importing.
 
+An asterisk beside the name means **Save Performance** is available for unsaved changes. In Arrange, **Apply** keeps your edits and **Cancel** discards them. Saving the performance leaves pending drafts open.
+
 Choose a **Save folder** or use **New folder** to create a path such as Live/November. **Save Performance** moves the working copy and all its versions there. Choose a **Load folder** to browse songs in that folder.
 
 Under **History**, enter a **Version name** and choose **Save Version** to keep a checkpoint. Load an earlier checkpoint and save another version to branch from it. Use the trash button to delete a version and choose whether to keep its branches. Click the pencil beside a version to rename it. Press Enter to save or Escape to cancel. Names must be unique across all branches of this performance. **Load working copy** returns to your last working copy. Deleting a performance also deletes its versions. Under **History**, choose **Export with history** to download the saved working copy and every branch. Choose **Project → Import**, select the ZIP and choose its destination folder.
@@ -27,6 +29,8 @@ In Arrange, select a clip or a range of patterns inside it, then turn on **Loop*
       markdown: `### Performance laden und speichern
 
 Öffne **Projekt** und wähle unter **Performance laden** einen Song aus. Mit **Neu** beginnst du einen neuen Song. Gib Namen und Beschreibung ein und klicke oben auf **Performance speichern**, um Song, Rack und Mix zu sichern. **Klonen** erstellt eine eigene Kopie. Mit Export und Import überträgst du eine Performance auf eine andere Installation. Stoppe die Instrumente vor dem Laden oder Importieren.
+
+Ein Sternchen neben dem Namen zeigt ungespeicherte Änderungen an. Im Arranger übernimmt **Anwenden** deine Änderungen und **Abbrechen** verwirft sie. **Performance speichern** lässt offene Entwürfe unverändert.
 
 Wähle einen **Speicherordner** oder lege mit **Neuer Ordner** einen Pfad wie Live/November an. **Performance speichern** verschiebt die Arbeitskopie mit allen Versionen dorthin. Unter **Ladeordner** wählst du den Ordner zum Öffnen einer Performance.
 
@@ -46,6 +50,8 @@ Wähle im Arrangement einen Clip oder mehrere aufeinanderfolgende Patterns darin
 
 Ouvrez **Projet** et choisissez un morceau dans **Charger performance**, ou cliquez sur **Nouveau** pour en créer un. Saisissez son nom et sa description, puis cliquez sur **Enregistrer performance** dans la barre du haut pour conserver le morceau, le rack et le mixage. **Cloner** crée une copie indépendante. L’export et l’import permettent de transférer une performance entre installations. Arrêtez les instruments avant de charger ou d’importer un morceau.
 
+Un astérisque près du nom indique des modifications non enregistrées. Dans l’arrangeur, **Appliquer** les valide et **Annuler** les abandonne. **Enregistrer performance** laisse les brouillons en attente ouverts.
+
 Choisissez un **Dossier de sauvegarde** ou créez un chemin comme Live/November avec **Nouveau dossier**. **Enregistrer performance** y déplace la copie de travail et toutes ses versions. Choisissez le **Dossier à parcourir** pour afficher ses morceaux.
 
 Dans **Historique**, saisissez un **Nom de la version** et choisissez **Enregistrer la version**. Chargez une version antérieure et enregistrez une nouvelle version pour créer une branche. La corbeille permet de supprimer une version et de choisir si vous conservez ses branches. Cliquez sur le crayon à côté d’une version pour la renommer. Appuyez sur Entrée pour enregistrer ou sur Échap pour annuler. Chaque nom doit être unique dans l’ensemble des branches de cette performance. **Charger la copie de travail** rouvre votre dernière copie enregistrée. Supprimer une performance supprime aussi ses versions. **Exporter avec l’historique** télécharge la copie de travail enregistrée et toutes ses branches. Dans **Projet → Import**, choisissez le fichier ZIP puis le dossier de destination.
@@ -63,6 +69,8 @@ Dans Arrangement, sélectionnez un clip ou une suite de motifs à l’intérieur
       markdown: `### Cargar y guardar una interpretación
 
 Abre **Proyecto** y elige una canción en **Cargar performance**, o pulsa **Nuevo** para crear una. Escribe el nombre y la descripción y pulsa **Guardar performance** en la barra superior para guardar la canción, el rack y la mezcla. **Clonar** crea una copia independiente. Usa la exportación y la importación para llevar la canción a otra instalación. Detén los instrumentos antes de cargar o importar.
+
+Un asterisco junto al nombre indica cambios sin guardar. En el arreglador, **Aplicar** confirma los cambios y **Cancelar** los descarta. **Guardar performance** deja abiertos los borradores pendientes.
 
 Elige una **Carpeta de guardado** o crea una ruta como Live/November con **Nueva carpeta**. **Guardar performance** mueve allí la copia de trabajo y todas sus versiones. Elige la **Carpeta de carga** para ver sus canciones.
 
@@ -82,7 +90,7 @@ En Arreglo, selecciona un clip o varios patrones consecutivos dentro de él y ac
       title: "Arrange",
       markdown: `Use **Add track** to choose a track type, then place clips on its timeline in the order you want to hear them. Select a clip to see its properties in the **Inspector**. Expand the track to see the patterns inside a clip.
 
-Double-click a pattern to edit its notes, drum hits or controller curve. For a shared pattern, choose whether to change this occurrence or all linked occurrences. Use **Play edit** to hear the draft. The arranger’s **Save** applies the edits together. **Save Performance** stores the song.
+Double-click a pattern to edit its notes, drum hits or controller curve. For a shared pattern, choose whether to change this occurrence or all linked occurrences. Use **Play edit** to hear the draft. The arranger’s **Apply** applies the edits together. **Save Performance** stores the song.
 
 In an older pad-based arrangement, double-click a pad occurrence to edit the physical pad. Every occurrence of that pad plays the edit.`
     },
@@ -90,7 +98,7 @@ In an older pad-based arrangement, double-click a pad occurrence to edit the phy
       title: "Arrangement",
       markdown: `Wähle über **Spur hinzufügen** einen Spurtyp und platziere Clips in der gewünschten Spielreihenfolge auf der Zeitleiste. Wähle einen Clip aus, um seine Eigenschaften im **Inspektor** zu sehen. Klappe die Spur auf, um die Patterns im Clip zu sehen.
 
-Öffne ein Pattern per Doppelklick, um Noten, Schlagzeugschläge oder eine Reglerkurve zu bearbeiten. Bei einem gemeinsam genutzten Pattern wählst du, ob du dieses Vorkommen oder alle verknüpften Vorkommen ändern möchtest. Mit **Entwurf abspielen** hörst du deine Änderungen. **Speichern** im Arranger übernimmt die Änderungen zusammen. **Performance speichern** sichert den Song.
+Öffne ein Pattern per Doppelklick, um Noten, Schlagzeugschläge oder eine Reglerkurve zu bearbeiten. Bei einem gemeinsam genutzten Pattern wählst du, ob du dieses Vorkommen oder alle verknüpften Vorkommen ändern möchtest. Mit **Entwurf abspielen** hörst du deine Änderungen. **Anwenden** im Arranger übernimmt die Änderungen zusammen. **Performance speichern** sichert den Song.
 
 In älteren Pad-Arrangements öffnet ein Doppelklick auf ein Vorkommen das zugehörige Pad. Seine Änderungen sind an jeder Stelle zu hören, an der dieses Pad spielt.`
     },
@@ -98,7 +106,7 @@ In älteren Pad-Arrangements öffnet ein Doppelklick auf ein Vorkommen das zugeh
       title: "Arrangement",
       markdown: `Choisissez un type de piste avec **Ajouter une piste**, puis placez les clips dans l’ordre de lecture sur sa chronologie. Sélectionnez un clip pour voir ses propriétés dans l’**Inspecteur**. Dépliez la piste pour voir les motifs du clip.
 
-Double-cliquez sur un motif pour modifier ses notes, ses frappes de batterie ou sa courbe de contrôle. Pour un motif partagé, choisissez si la modification porte sur cette occurrence ou sur toutes les occurrences liées. **Écouter le brouillon** permet d’entendre le résultat. **Enregistrer** dans l’arrangeur applique les modifications ensemble. **Enregistrer performance** conserve le morceau.
+Double-cliquez sur un motif pour modifier ses notes, ses frappes de batterie ou sa courbe de contrôle. Pour un motif partagé, choisissez si la modification porte sur cette occurrence ou sur toutes les occurrences liées. **Écouter le brouillon** permet d’entendre le résultat. **Appliquer** dans l’arrangeur applique les modifications ensemble. **Enregistrer performance** conserve le morceau.
 
 Dans un ancien arrangement à pads, double-cliquez sur une occurrence pour modifier le pad physique. La modification s’entend à chaque occurrence de ce pad.`
     },
@@ -106,7 +114,7 @@ Dans un ancien arrangement à pads, double-cliquez sur une occurrence pour modif
       title: "Arreglo",
       markdown: `Elige un tipo de pista con **Añadir pista** y coloca los clips en la línea de tiempo en el orden en que quieras oírlos. Selecciona un clip para ver sus propiedades en el **Inspector**. Despliega la pista para ver los patrones del clip.
 
-Haz doble clic en un patrón para editar sus notas, golpes de batería o curva de control. Si el patrón se comparte, elige si quieres cambiar esta aparición o todas las apariciones vinculadas. **Escuchar borrador** permite oír los cambios. **Guardar** en el arreglador aplica las ediciones juntas. **Guardar performance** conserva la canción.
+Haz doble clic en un patrón para editar sus notas, golpes de batería o curva de control. Si el patrón se comparte, elige si quieres cambiar esta aparición o todas las apariciones vinculadas. **Escuchar borrador** permite oír los cambios. **Aplicar** en el arreglador aplica las ediciones juntas. **Guardar performance** conserva la canción.
 
 En un arreglo antiguo basado en pads, haz doble clic en una aparición para editar el pad físico. El cambio se escucha en cada aparición de ese pad.`
     }

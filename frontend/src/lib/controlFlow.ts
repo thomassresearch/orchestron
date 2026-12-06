@@ -243,7 +243,7 @@ export function controlFlowConditionLabel(graph: PatchGraph, blockId: string): s
   const source = (nodeId: string, portId: string) => `${graph.nodes.find((n) => n.id === nodeId)?.opcode ?? nodeId}.${portId}`;
   const operand = (port: string) => {
     const formula = formulas[`${blockId}::${port}`];
-    if (formula) return formula.expression.replace(/\b[a-zA-Z_]\w*\b/g, (token) => {
+    if (formula) return formula.expression.replace(/\b[a-zA-Z_]\w*\b(?!\s*\()/g, (token) => {
       const binding = formula.inputs.find((input) => input.token === token);
       return binding ? source(binding.from_node_id, binding.from_port_id) : token;
     });

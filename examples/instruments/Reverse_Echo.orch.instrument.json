@@ -1,0 +1,2521 @@
+{
+  "sourcePatchId": "9f55e646-bf16-4b11-860d-4f39cbe6df6f",
+  "name": "Reverse Echo",
+  "description": "Experimental stereo insert. Play a phrase, then leave a gap. Detection opens 6 dB above the threshold and includes up to 50 ms of pre-roll. Long phrases retain the newest audio. A new echo crossfades over the previous one. Fog adds reverb before reversal and waits up to the tail cap or the next onset. Tempo sync uses the next quarter note at the manually set BPM, measured from effect startup. Set Wet / dry to 100% for a return.",
+  "isTemplate": false,
+  "alwaysOn": true,
+  "instrumentType": "continuous",
+  "schema_version": 1,
+  "graph": {
+    "nodes": [
+      {
+        "id": "re_threshold",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Silence threshold (dBFS)",
+          "controller_group": "Phrase",
+          "controller_type": "float",
+          "min": -80,
+          "max": -20,
+          "default": -50,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 780.0,
+          "y": -435.0
+        }
+      },
+      {
+        "id": "re_silence",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Silence duration (ms)",
+          "controller_group": "Phrase",
+          "controller_type": "float",
+          "min": 30,
+          "max": 1000,
+          "default": 180,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 1950.0,
+          "y": -435.0
+        }
+      },
+      {
+        "id": "re_maximum",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Maximum phrase (s)",
+          "controller_group": "Phrase",
+          "controller_type": "float",
+          "min": 0.25,
+          "max": 12,
+          "default": 3,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 4290.0,
+          "y": -435.0
+        }
+      },
+      {
+        "id": "re_sync",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Tempo sync",
+          "controller_group": "Timing",
+          "controller_type": "bool",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 3900.0,
+          "y": 2175.0
+        }
+      },
+      {
+        "id": "re_tempo",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Tempo (BPM)",
+          "controller_group": "Timing",
+          "controller_type": "float",
+          "min": 40,
+          "max": 240,
+          "default": 120,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 3510.0,
+          "y": 2175.0
+        }
+      },
+      {
+        "id": "re_fog",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Fog (%)",
+          "controller_group": "Fog",
+          "controller_type": "float",
+          "min": 0,
+          "max": 100,
+          "default": 0,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 1560.0,
+          "y": 2610.0
+        }
+      },
+      {
+        "id": "re_tail",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Fog tail cap (s)",
+          "controller_group": "Fog",
+          "controller_type": "float",
+          "min": 0,
+          "max": 3,
+          "default": 0.75,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 2340.0,
+          "y": 1740.0
+        }
+      },
+      {
+        "id": "re_mix",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Wet / dry (%)",
+          "controller_group": "Output",
+          "controller_type": "float",
+          "min": 0,
+          "max": 100,
+          "default": 40,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 5070.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_level",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Output (dB)",
+          "controller_group": "Output",
+          "controller_type": "float",
+          "min": -60,
+          "max": 6,
+          "default": 0,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 5070.0,
+          "y": 3915.0
+        }
+      },
+      {
+        "id": "re_in_left",
+        "opcode": "inleta",
+        "params": {
+          "sname": "left"
+        },
+        "position": {
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_envelope_left",
+        "opcode": "follow2",
+        "params": {
+          "katt": 0.003,
+          "krel": 0.065
+        },
+        "position": {
+          "x": 390.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_in_right",
+        "opcode": "inleta",
+        "params": {
+          "sname": "right"
+        },
+        "position": {
+          "x": 0.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_envelope_right",
+        "opcode": "follow2",
+        "params": {
+          "katt": 0.003,
+          "krel": 0.065
+        },
+        "position": {
+          "x": 390.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_peak",
+        "opcode": "downsamp",
+        "params": {},
+        "position": {
+          "x": 780.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_gate",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 1560.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_clock",
+        "opcode": "phasor",
+        "params": {
+          "xcps": 9.5367431640625e-07,
+          "iphs": 0
+        },
+        "position": {
+          "x": 0.0,
+          "y": 1305.0
+        }
+      },
+      {
+        "id": "re_now",
+        "opcode": "downsamp",
+        "params": {},
+        "position": {
+          "x": 780.0,
+          "y": 1305.0
+        }
+      },
+      {
+        "id": "re_last_sound",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 1950.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_active",
+        "opcode": "samphold",
+        "params": {
+          "kgate": 1
+        },
+        "position": {
+          "x": 2340.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_last_idle",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 2730.0,
+          "y": -435.0
+        }
+      },
+      {
+        "id": "re_held_duration",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 2730.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_onset",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 3120.0,
+          "y": -435.0
+        }
+      },
+      {
+        "id": "re_decay",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 2730.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_pending_tail",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 2730.0,
+          "y": 870.0
+        }
+      },
+      {
+        "id": "re_stamp",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 3120.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_deadline",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 3120.0,
+          "y": 870.0
+        }
+      },
+      {
+        "id": "re_trimmed_end",
+        "opcode": "min",
+        "params": {},
+        "position": {
+          "x": 3510.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_capture_start",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 3900.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_capture_end",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 3900.0,
+          "y": 870.0
+        }
+      },
+      {
+        "id": "re_ready",
+        "opcode": "samphold",
+        "params": {
+          "kgate": 1
+        },
+        "position": {
+          "x": 3900.0,
+          "y": 1305.0
+        }
+      },
+      {
+        "id": "re_ready_stamp",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 4290.0,
+          "y": 1305.0
+        }
+      },
+      {
+        "id": "re_ready_start",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 4290.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_ready_end",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 4290.0,
+          "y": 870.0
+        }
+      },
+      {
+        "id": "re_time_step",
+        "opcode": "upsamp",
+        "params": {},
+        "position": {
+          "x": 1950.0,
+          "y": 2175.0
+        }
+      },
+      {
+        "id": "re_time_delay",
+        "opcode": "delay1",
+        "params": {},
+        "position": {
+          "x": 2340.0,
+          "y": 2175.0
+        }
+      },
+      {
+        "id": "re_previous_time",
+        "opcode": "downsamp",
+        "params": {},
+        "position": {
+          "x": 2730.0,
+          "y": 2175.0
+        }
+      },
+      {
+        "id": "re_quantized_stamp",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 4680.0,
+          "y": 1740.0
+        }
+      },
+      {
+        "id": "re_trigger",
+        "opcode": "changed2",
+        "params": {},
+        "position": {
+          "x": 5070.0,
+          "y": 1740.0
+        }
+      },
+      {
+        "id": "re_launch",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 5460.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_end",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 5460.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_length",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 5460.0,
+          "y": 870.0
+        }
+      },
+      {
+        "id": "re_new_launch",
+        "opcode": "upsamp",
+        "params": {},
+        "position": {
+          "x": 5850.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_old_launch",
+        "opcode": "vdelay3",
+        "params": {
+          "adel": 15,
+          "imd": 100,
+          "iws": 0
+        },
+        "position": {
+          "x": 6240.0,
+          "y": 1305.0
+        }
+      },
+      {
+        "id": "re_new_end",
+        "opcode": "upsamp",
+        "params": {},
+        "position": {
+          "x": 5850.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_old_end",
+        "opcode": "vdelay3",
+        "params": {
+          "adel": 15,
+          "imd": 100,
+          "iws": 0
+        },
+        "position": {
+          "x": 6240.0,
+          "y": 1740.0
+        }
+      },
+      {
+        "id": "re_new_length",
+        "opcode": "upsamp",
+        "params": {},
+        "position": {
+          "x": 5850.0,
+          "y": 870.0
+        }
+      },
+      {
+        "id": "re_old_length",
+        "opcode": "vdelay3",
+        "params": {
+          "adel": 15,
+          "imd": 100,
+          "iws": 0
+        },
+        "position": {
+          "x": 6240.0,
+          "y": 2175.0
+        }
+      },
+      {
+        "id": "re_new_elapsed",
+        "opcode": "a_mul",
+        "params": {
+          "b": 1
+        },
+        "position": {
+          "x": 6630.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_new_position",
+        "opcode": "limit",
+        "params": {
+          "xmin": 0.001
+        },
+        "position": {
+          "x": 7020.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_new_gain",
+        "opcode": "a_mul",
+        "params": {},
+        "position": {
+          "x": 7410.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_old_elapsed",
+        "opcode": "a_mul",
+        "params": {
+          "b": 1
+        },
+        "position": {
+          "x": 6630.0,
+          "y": 1740.0
+        }
+      },
+      {
+        "id": "re_old_position",
+        "opcode": "limit",
+        "params": {
+          "xmin": 0.001
+        },
+        "position": {
+          "x": 7020.0,
+          "y": 2175.0
+        }
+      },
+      {
+        "id": "re_old_gain",
+        "opcode": "a_mul",
+        "params": {},
+        "position": {
+          "x": 7410.0,
+          "y": 1740.0
+        }
+      },
+      {
+        "id": "re_room",
+        "opcode": "reverbsc",
+        "params": {
+          "kfblvl": 0.82,
+          "kfco": 8500
+        },
+        "position": {
+          "x": 780.0,
+          "y": 2610.0
+        }
+      },
+      {
+        "id": "re_fog_initial",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 1950.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_fog_smooth",
+        "opcode": "portk",
+        "params": {
+          "khtim": 0.005,
+          "isig": 0
+        },
+        "position": {
+          "x": 2340.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_fog_change",
+        "opcode": "k_to_a",
+        "params": {},
+        "position": {
+          "x": 2730.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_fog_audio",
+        "opcode": "limit",
+        "params": {
+          "xmin": 0,
+          "xmax": 100
+        },
+        "position": {
+          "x": 3120.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_mix_initial",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 5460.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_mix_smooth",
+        "opcode": "portk",
+        "params": {
+          "khtim": 0.005,
+          "isig": 0
+        },
+        "position": {
+          "x": 5850.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_mix_change",
+        "opcode": "k_to_a",
+        "params": {},
+        "position": {
+          "x": 6240.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_mix_audio",
+        "opcode": "limit",
+        "params": {
+          "xmin": 0,
+          "xmax": 100
+        },
+        "position": {
+          "x": 6630.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_level_initial",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 5460.0,
+          "y": 3915.0
+        }
+      },
+      {
+        "id": "re_level_smooth",
+        "opcode": "portk",
+        "params": {
+          "khtim": 0.005,
+          "isig": 0
+        },
+        "position": {
+          "x": 5850.0,
+          "y": 3915.0
+        }
+      },
+      {
+        "id": "re_level_change",
+        "opcode": "k_to_a",
+        "params": {},
+        "position": {
+          "x": 6240.0,
+          "y": 3915.0
+        }
+      },
+      {
+        "id": "re_level_audio",
+        "opcode": "limit",
+        "params": {
+          "xmin": -60,
+          "xmax": 6
+        },
+        "position": {
+          "x": 6630.0,
+          "y": 3915.0
+        }
+      },
+      {
+        "id": "re_record_left",
+        "opcode": "a_mul",
+        "params": {
+          "b": 1
+        },
+        "position": {
+          "x": 3510.0,
+          "y": 3045.0
+        }
+      },
+      {
+        "id": "re_new_left",
+        "opcode": "vdelay3",
+        "params": {
+          "iws": 0
+        },
+        "position": {
+          "x": 7800.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "re_old_left",
+        "opcode": "vdelay3",
+        "params": {
+          "iws": 0
+        },
+        "position": {
+          "x": 7800.0,
+          "y": 1740.0
+        }
+      },
+      {
+        "id": "re_out_left",
+        "opcode": "outleta",
+        "params": {
+          "sname": "left"
+        },
+        "position": {
+          "x": 8190.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_record_right",
+        "opcode": "a_mul",
+        "params": {
+          "b": 1
+        },
+        "position": {
+          "x": 3510.0,
+          "y": 3480.0
+        }
+      },
+      {
+        "id": "re_new_right",
+        "opcode": "vdelay3",
+        "params": {
+          "iws": 0
+        },
+        "position": {
+          "x": 7800.0,
+          "y": 435.0
+        }
+      },
+      {
+        "id": "re_old_right",
+        "opcode": "vdelay3",
+        "params": {
+          "iws": 0
+        },
+        "position": {
+          "x": 7800.0,
+          "y": 2175.0
+        }
+      },
+      {
+        "id": "re_out_right",
+        "opcode": "outleta",
+        "params": {
+          "sname": "right"
+        },
+        "position": {
+          "x": 8190.0,
+          "y": 1305.0
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from_node_id": "re_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "re_envelope_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "re_envelope_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_envelope_left",
+        "from_port_id": "aout",
+        "to_node_id": "re_peak",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_envelope_right",
+        "from_port_id": "aout",
+        "to_node_id": "re_peak",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_peak",
+        "from_port_id": "kout",
+        "to_node_id": "re_gate",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_threshold",
+        "from_port_id": "iout",
+        "to_node_id": "re_gate",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_peak",
+        "from_port_id": "kout",
+        "to_node_id": "re_gate",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_threshold",
+        "from_port_id": "iout",
+        "to_node_id": "re_gate",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_clock",
+        "from_port_id": "aphase",
+        "to_node_id": "re_now",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_last_sound",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_gate",
+        "from_port_id": "kout",
+        "to_node_id": "re_last_sound",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_last_sound",
+        "from_port_id": "kout",
+        "to_node_id": "re_active",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_silence",
+        "from_port_id": "iout",
+        "to_node_id": "re_active",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_active",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_last_idle",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_last_idle",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_held_duration",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_silence",
+        "from_port_id": "iout",
+        "to_node_id": "re_held_duration",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_onset",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_last_idle",
+        "from_port_id": "kout",
+        "to_node_id": "re_onset",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_held_duration",
+        "from_port_id": "kout",
+        "to_node_id": "re_onset",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_decay",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_decay",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_peak",
+        "from_port_id": "kout",
+        "to_node_id": "re_decay",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_threshold",
+        "from_port_id": "iout",
+        "to_node_id": "re_decay",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_pending_tail",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_fog",
+        "from_port_id": "iout",
+        "to_node_id": "re_pending_tail",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_tail",
+        "from_port_id": "iout",
+        "to_node_id": "re_pending_tail",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_stamp",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_last_sound",
+        "from_port_id": "kout",
+        "to_node_id": "re_stamp",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_deadline",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_last_sound",
+        "from_port_id": "kout",
+        "to_node_id": "re_deadline",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_held_duration",
+        "from_port_id": "kout",
+        "to_node_id": "re_deadline",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_pending_tail",
+        "from_port_id": "kout",
+        "to_node_id": "re_deadline",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_decay",
+        "from_port_id": "kout",
+        "to_node_id": "re_trimmed_end",
+        "to_port_id": "kin1"
+      },
+      {
+        "from_node_id": "re_deadline",
+        "from_port_id": "kout",
+        "to_node_id": "re_trimmed_end",
+        "to_port_id": "kin2"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_capture_start",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_onset",
+        "from_port_id": "kout",
+        "to_node_id": "re_capture_start",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_trimmed_end",
+        "from_port_id": "kmin",
+        "to_node_id": "re_capture_start",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_maximum",
+        "from_port_id": "iout",
+        "to_node_id": "re_capture_start",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_capture_end",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_pending_tail",
+        "from_port_id": "kout",
+        "to_node_id": "re_capture_end",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_deadline",
+        "from_port_id": "kout",
+        "to_node_id": "re_capture_end",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_trimmed_end",
+        "from_port_id": "kmin",
+        "to_node_id": "re_capture_end",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_stamp",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_active",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_deadline",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_stamp",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready_stamp",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_ready",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready_stamp",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_capture_start",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready_start",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_ready",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready_start",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_ready",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready_end",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_last_idle",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready_end",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_capture_end",
+        "from_port_id": "kout",
+        "to_node_id": "re_ready_end",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_time_step",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_time_step",
+        "from_port_id": "aout",
+        "to_node_id": "re_time_delay",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_time_delay",
+        "from_port_id": "aout",
+        "to_node_id": "re_previous_time",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_ready_stamp",
+        "from_port_id": "kout",
+        "to_node_id": "re_quantized_stamp",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_sync",
+        "from_port_id": "iout",
+        "to_node_id": "re_quantized_stamp",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_quantized_stamp",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_previous_time",
+        "from_port_id": "kout",
+        "to_node_id": "re_quantized_stamp",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_tempo",
+        "from_port_id": "iout",
+        "to_node_id": "re_quantized_stamp",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_quantized_stamp",
+        "from_port_id": "kout",
+        "to_node_id": "re_trigger",
+        "to_port_id": "kvar1"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_launch",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_trigger",
+        "from_port_id": "ktrig",
+        "to_node_id": "re_launch",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_ready_end",
+        "from_port_id": "kout",
+        "to_node_id": "re_end",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_trigger",
+        "from_port_id": "ktrig",
+        "to_node_id": "re_end",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_trigger",
+        "from_port_id": "ktrig",
+        "to_node_id": "re_length",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_ready_end",
+        "from_port_id": "kout",
+        "to_node_id": "re_length",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_ready_start",
+        "from_port_id": "kout",
+        "to_node_id": "re_length",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_launch",
+        "from_port_id": "kout",
+        "to_node_id": "re_new_launch",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_new_launch",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_launch",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_end",
+        "from_port_id": "kout",
+        "to_node_id": "re_new_end",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_new_end",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_end",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_length",
+        "from_port_id": "kout",
+        "to_node_id": "re_new_length",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_new_length",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_length",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_clock",
+        "from_port_id": "aphase",
+        "to_node_id": "re_new_elapsed",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_new_launch",
+        "from_port_id": "aout",
+        "to_node_id": "re_new_elapsed",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_clock",
+        "from_port_id": "aphase",
+        "to_node_id": "re_new_position",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_new_end",
+        "from_port_id": "aout",
+        "to_node_id": "re_new_position",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_new_elapsed",
+        "from_port_id": "aout",
+        "to_node_id": "re_new_position",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_maximum",
+        "from_port_id": "iout",
+        "to_node_id": "re_new_position",
+        "to_port_id": "xmax"
+      },
+      {
+        "from_node_id": "re_new_elapsed",
+        "from_port_id": "aout",
+        "to_node_id": "re_new_gain",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_new_length",
+        "from_port_id": "aout",
+        "to_node_id": "re_new_gain",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_new_elapsed",
+        "from_port_id": "aout",
+        "to_node_id": "re_new_gain",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "re_clock",
+        "from_port_id": "aphase",
+        "to_node_id": "re_old_elapsed",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_old_launch",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_elapsed",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_clock",
+        "from_port_id": "aphase",
+        "to_node_id": "re_old_position",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_old_end",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_position",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_old_elapsed",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_position",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_maximum",
+        "from_port_id": "iout",
+        "to_node_id": "re_old_position",
+        "to_port_id": "xmax"
+      },
+      {
+        "from_node_id": "re_old_elapsed",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_gain",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_old_length",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_gain",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_new_elapsed",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_gain",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "re_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "re_room",
+        "to_port_id": "ain_l"
+      },
+      {
+        "from_node_id": "re_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "re_room",
+        "to_port_id": "ain_r"
+      },
+      {
+        "from_node_id": "re_fog",
+        "from_port_id": "iout",
+        "to_node_id": "re_fog_initial",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_fog_initial",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_fog",
+        "from_port_id": "iout",
+        "to_node_id": "re_fog_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_fog_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_fog_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_fog_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "re_fog_change",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "re_fog_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_fog_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_fog_change",
+        "from_port_id": "aout",
+        "to_node_id": "re_fog_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_mix",
+        "from_port_id": "iout",
+        "to_node_id": "re_mix_initial",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_mix_initial",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_mix",
+        "from_port_id": "iout",
+        "to_node_id": "re_mix_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_mix_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_mix_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_mix_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "re_mix_change",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "re_mix_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_mix_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_mix_change",
+        "from_port_id": "aout",
+        "to_node_id": "re_mix_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_level",
+        "from_port_id": "iout",
+        "to_node_id": "re_level_initial",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_level_initial",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_level",
+        "from_port_id": "iout",
+        "to_node_id": "re_level_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_level_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_level_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_level_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "re_level_change",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "re_level_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_level_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_level_change",
+        "from_port_id": "aout",
+        "to_node_id": "re_level_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "re_record_left",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_fog_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_record_left",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_room",
+        "from_port_id": "aout_l",
+        "to_node_id": "re_record_left",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_record_left",
+        "from_port_id": "aout",
+        "to_node_id": "re_new_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_new_position",
+        "from_port_id": "xout",
+        "to_node_id": "re_new_left",
+        "to_port_id": "adel"
+      },
+      {
+        "from_node_id": "re_maximum",
+        "from_port_id": "iout",
+        "to_node_id": "re_new_left",
+        "to_port_id": "imd"
+      },
+      {
+        "from_node_id": "re_record_left",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_left",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_old_position",
+        "from_port_id": "xout",
+        "to_node_id": "re_old_left",
+        "to_port_id": "adel"
+      },
+      {
+        "from_node_id": "re_maximum",
+        "from_port_id": "iout",
+        "to_node_id": "re_old_left",
+        "to_port_id": "imd"
+      },
+      {
+        "from_node_id": "re_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_new_left",
+        "from_port_id": "aout",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_new_gain",
+        "from_port_id": "aout",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_old_left",
+        "from_port_id": "aout",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_old_gain",
+        "from_port_id": "aout",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_mix_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_level_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "re_record_right",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_fog_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_record_right",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_room",
+        "from_port_id": "aout_r",
+        "to_node_id": "re_record_right",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "re_record_right",
+        "from_port_id": "aout",
+        "to_node_id": "re_new_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_new_position",
+        "from_port_id": "xout",
+        "to_node_id": "re_new_right",
+        "to_port_id": "adel"
+      },
+      {
+        "from_node_id": "re_maximum",
+        "from_port_id": "iout",
+        "to_node_id": "re_new_right",
+        "to_port_id": "imd"
+      },
+      {
+        "from_node_id": "re_record_right",
+        "from_port_id": "aout",
+        "to_node_id": "re_old_right",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "re_old_position",
+        "from_port_id": "xout",
+        "to_node_id": "re_old_right",
+        "to_port_id": "adel"
+      },
+      {
+        "from_node_id": "re_maximum",
+        "from_port_id": "iout",
+        "to_node_id": "re_old_right",
+        "to_port_id": "imd"
+      },
+      {
+        "from_node_id": "re_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_new_right",
+        "from_port_id": "aout",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_new_gain",
+        "from_port_id": "aout",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_old_right",
+        "from_port_id": "aout",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_old_gain",
+        "from_port_id": "aout",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_mix_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_level_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
+      }
+    ],
+    "ui_layout": {
+      "input_formulas": {
+        "re_peak::asig": {
+          "expression": "max(left, right)",
+          "inputs": [
+            {
+              "token": "left",
+              "from_node_id": "re_envelope_left",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "right",
+              "from_node_id": "re_envelope_right",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_gate::ksig": {
+          "expression": "peak > ampdb(db) * 1.995262315",
+          "inputs": [
+            {
+              "token": "peak",
+              "from_node_id": "re_peak",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "db",
+              "from_node_id": "re_threshold",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_gate::kgate": {
+          "expression": "peak < ampdb(db) || peak > ampdb(db) * 1.995262315",
+          "inputs": [
+            {
+              "token": "peak",
+              "from_node_id": "re_peak",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "db",
+              "from_node_id": "re_threshold",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_now::asig": {
+          "expression": "phase * 1048576",
+          "inputs": [
+            {
+              "token": "phase",
+              "from_node_id": "re_clock",
+              "from_port_id": "aphase"
+            }
+          ]
+        },
+        "re_active::ksig": {
+          "expression": "last > 0 && ceil(last + ms * 0.001 - now) > 0",
+          "inputs": [
+            {
+              "token": "last",
+              "from_node_id": "re_last_sound",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "ms",
+              "from_node_id": "re_silence",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "now",
+              "from_node_id": "re_now",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_last_idle::kgate": {
+          "expression": "!playing",
+          "inputs": [
+            {
+              "token": "playing",
+              "from_node_id": "re_active",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_held_duration::ksig": {
+          "expression": "ms * 0.001",
+          "inputs": [
+            {
+              "token": "ms",
+              "from_node_id": "re_silence",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_onset::ksig": {
+          "expression": "quiet - min(0.05, gap * 0.8)",
+          "inputs": [
+            {
+              "token": "quiet",
+              "from_node_id": "re_last_idle",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "gap",
+              "from_node_id": "re_held_duration",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_decay::kgate": {
+          "expression": "active && peak > ampdb(db) * 0.063095734",
+          "inputs": [
+            {
+              "token": "active",
+              "from_node_id": "re_active",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "peak",
+              "from_node_id": "re_peak",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "db",
+              "from_node_id": "re_threshold",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_pending_tail::ksig": {
+          "expression": "fog > 0 ? tail : 0",
+          "inputs": [
+            {
+              "token": "fog",
+              "from_node_id": "re_fog",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "tail",
+              "from_node_id": "re_tail",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_stamp::kgate": {
+          "expression": "!playing",
+          "inputs": [
+            {
+              "token": "playing",
+              "from_node_id": "re_active",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_deadline::kgate": {
+          "expression": "!playing",
+          "inputs": [
+            {
+              "token": "playing",
+              "from_node_id": "re_active",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_deadline::ksig": {
+          "expression": "last + gap + tail",
+          "inputs": [
+            {
+              "token": "last",
+              "from_node_id": "re_last_sound",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "gap",
+              "from_node_id": "re_held_duration",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "tail",
+              "from_node_id": "re_pending_tail",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_trimmed_end::kin1": {
+          "expression": "last + 0.015",
+          "inputs": [
+            {
+              "token": "last",
+              "from_node_id": "re_decay",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_capture_start::kgate": {
+          "expression": "!playing",
+          "inputs": [
+            {
+              "token": "playing",
+              "from_node_id": "re_active",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_capture_start::ksig": {
+          "expression": "max(onset, trimmed - maximum)",
+          "inputs": [
+            {
+              "token": "onset",
+              "from_node_id": "re_onset",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "trimmed",
+              "from_node_id": "re_trimmed_end",
+              "from_port_id": "kmin"
+            },
+            {
+              "token": "maximum",
+              "from_node_id": "re_maximum",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_capture_end::kgate": {
+          "expression": "!playing",
+          "inputs": [
+            {
+              "token": "playing",
+              "from_node_id": "re_active",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_capture_end::ksig": {
+          "expression": "tail > 0 ? deadline : trimmed",
+          "inputs": [
+            {
+              "token": "tail",
+              "from_node_id": "re_pending_tail",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "deadline",
+              "from_node_id": "re_deadline",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "trimmed",
+              "from_node_id": "re_trimmed_end",
+              "from_port_id": "kmin"
+            }
+          ]
+        },
+        "re_ready::ksig": {
+          "expression": "stamp > 0 && (playing || ceil(deadline - now) <= 0)",
+          "inputs": [
+            {
+              "token": "stamp",
+              "from_node_id": "re_stamp",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "playing",
+              "from_node_id": "re_active",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "now",
+              "from_node_id": "re_now",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "deadline",
+              "from_node_id": "re_deadline",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_ready_end::ksig": {
+          "expression": "min(quiet, stop)",
+          "inputs": [
+            {
+              "token": "quiet",
+              "from_node_id": "re_last_idle",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "stop",
+              "from_node_id": "re_capture_end",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_quantized_stamp::kgate": {
+          "expression": "!sync || floor(now * bpm / 60 + 0.000000001) > floor(previous * bpm / 60 + 0.000000001)",
+          "inputs": [
+            {
+              "token": "sync",
+              "from_node_id": "re_sync",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "now",
+              "from_node_id": "re_now",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "previous",
+              "from_node_id": "re_previous_time",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "bpm",
+              "from_node_id": "re_tempo",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_length::ksig": {
+          "expression": "stop - start",
+          "inputs": [
+            {
+              "token": "stop",
+              "from_node_id": "re_ready_end",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "start",
+              "from_node_id": "re_ready_start",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_new_elapsed::a": {
+          "expression": "phase * 1048576 - launch",
+          "inputs": [
+            {
+              "token": "phase",
+              "from_node_id": "re_clock",
+              "from_port_id": "aphase"
+            },
+            {
+              "token": "launch",
+              "from_node_id": "re_new_launch",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_new_position::xin": {
+          "expression": "1000 * (phase * 1048576 - stop + elapsed) + 1000 / sr",
+          "inputs": [
+            {
+              "token": "phase",
+              "from_node_id": "re_clock",
+              "from_port_id": "aphase"
+            },
+            {
+              "token": "stop",
+              "from_node_id": "re_new_end",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "elapsed",
+              "from_node_id": "re_new_elapsed",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_new_position::xmax": {
+          "expression": "2000 * seconds + 9900",
+          "inputs": [
+            {
+              "token": "seconds",
+              "from_node_id": "re_maximum",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_new_gain::a": {
+          "expression": "limit(min(elapsed, length - elapsed) * 200, 0, 1)",
+          "inputs": [
+            {
+              "token": "elapsed",
+              "from_node_id": "re_new_elapsed",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "length",
+              "from_node_id": "re_new_length",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_new_gain::b": {
+          "expression": "limit(age * 100, 0, 1)",
+          "inputs": [
+            {
+              "token": "age",
+              "from_node_id": "re_new_elapsed",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_old_elapsed::a": {
+          "expression": "phase * 1048576 - launch",
+          "inputs": [
+            {
+              "token": "phase",
+              "from_node_id": "re_clock",
+              "from_port_id": "aphase"
+            },
+            {
+              "token": "launch",
+              "from_node_id": "re_old_launch",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_old_position::xin": {
+          "expression": "1000 * (phase * 1048576 - stop + elapsed) + 1000 / sr",
+          "inputs": [
+            {
+              "token": "phase",
+              "from_node_id": "re_clock",
+              "from_port_id": "aphase"
+            },
+            {
+              "token": "stop",
+              "from_node_id": "re_old_end",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "elapsed",
+              "from_node_id": "re_old_elapsed",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_old_position::xmax": {
+          "expression": "2000 * seconds + 9900",
+          "inputs": [
+            {
+              "token": "seconds",
+              "from_node_id": "re_maximum",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_old_gain::a": {
+          "expression": "limit(min(elapsed, length - elapsed) * 200, 0, 1)",
+          "inputs": [
+            {
+              "token": "elapsed",
+              "from_node_id": "re_old_elapsed",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "length",
+              "from_node_id": "re_old_length",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_old_gain::b": {
+          "expression": "1 - limit(age * 100, 0, 1)",
+          "inputs": [
+            {
+              "token": "age",
+              "from_node_id": "re_new_elapsed",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_fog_initial::kgate": {
+          "expression": "now == 0",
+          "inputs": [
+            {
+              "token": "now",
+              "from_node_id": "re_now",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_fog_smooth::ksig": {
+          "expression": "target - initial",
+          "inputs": [
+            {
+              "token": "target",
+              "from_node_id": "re_fog",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "initial",
+              "from_node_id": "re_fog_initial",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_fog_audio::xin": {
+          "expression": "base + change",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "re_fog_initial",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "change",
+              "from_node_id": "re_fog_change",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_mix_initial::kgate": {
+          "expression": "now == 0",
+          "inputs": [
+            {
+              "token": "now",
+              "from_node_id": "re_now",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_mix_smooth::ksig": {
+          "expression": "target - initial",
+          "inputs": [
+            {
+              "token": "target",
+              "from_node_id": "re_mix",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "initial",
+              "from_node_id": "re_mix_initial",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_mix_audio::xin": {
+          "expression": "base + change",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "re_mix_initial",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "change",
+              "from_node_id": "re_mix_change",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_level_initial::kgate": {
+          "expression": "now == 0",
+          "inputs": [
+            {
+              "token": "now",
+              "from_node_id": "re_now",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_level_smooth::ksig": {
+          "expression": "target - initial",
+          "inputs": [
+            {
+              "token": "target",
+              "from_node_id": "re_level",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "initial",
+              "from_node_id": "re_level_initial",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_level_audio::xin": {
+          "expression": "base + change",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "re_level_initial",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "change",
+              "from_node_id": "re_level_change",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_record_left::a": {
+          "expression": "dry + 0.01 * fog * room",
+          "inputs": [
+            {
+              "token": "dry",
+              "from_node_id": "re_in_left",
+              "from_port_id": "asignal"
+            },
+            {
+              "token": "fog",
+              "from_node_id": "re_fog_audio",
+              "from_port_id": "xout"
+            },
+            {
+              "token": "room",
+              "from_node_id": "re_room",
+              "from_port_id": "aout_l"
+            }
+          ]
+        },
+        "re_new_left::imd": {
+          "expression": "2000 * seconds + 10000",
+          "inputs": [
+            {
+              "token": "seconds",
+              "from_node_id": "re_maximum",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_old_left::imd": {
+          "expression": "2000 * seconds + 10000",
+          "inputs": [
+            {
+              "token": "seconds",
+              "from_node_id": "re_maximum",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_out_left::asignal": {
+          "expression": "(dry + (fresh * gain + old * tail - dry) * mix * 0.01) * ampdb(level)",
+          "inputs": [
+            {
+              "token": "dry",
+              "from_node_id": "re_in_left",
+              "from_port_id": "asignal"
+            },
+            {
+              "token": "fresh",
+              "from_node_id": "re_new_left",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "gain",
+              "from_node_id": "re_new_gain",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "old",
+              "from_node_id": "re_old_left",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "tail",
+              "from_node_id": "re_old_gain",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "mix",
+              "from_node_id": "re_mix_audio",
+              "from_port_id": "xout"
+            },
+            {
+              "token": "level",
+              "from_node_id": "re_level_audio",
+              "from_port_id": "xout"
+            }
+          ]
+        },
+        "re_record_right::a": {
+          "expression": "dry + 0.01 * fog * room",
+          "inputs": [
+            {
+              "token": "dry",
+              "from_node_id": "re_in_right",
+              "from_port_id": "asignal"
+            },
+            {
+              "token": "fog",
+              "from_node_id": "re_fog_audio",
+              "from_port_id": "xout"
+            },
+            {
+              "token": "room",
+              "from_node_id": "re_room",
+              "from_port_id": "aout_r"
+            }
+          ]
+        },
+        "re_new_right::imd": {
+          "expression": "2000 * seconds + 10000",
+          "inputs": [
+            {
+              "token": "seconds",
+              "from_node_id": "re_maximum",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_old_right::imd": {
+          "expression": "2000 * seconds + 10000",
+          "inputs": [
+            {
+              "token": "seconds",
+              "from_node_id": "re_maximum",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "re_out_right::asignal": {
+          "expression": "(dry + (fresh * gain + old * tail - dry) * mix * 0.01) * ampdb(level)",
+          "inputs": [
+            {
+              "token": "dry",
+              "from_node_id": "re_in_right",
+              "from_port_id": "asignal"
+            },
+            {
+              "token": "fresh",
+              "from_node_id": "re_new_right",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "gain",
+              "from_node_id": "re_new_gain",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "old",
+              "from_node_id": "re_old_right",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "tail",
+              "from_node_id": "re_old_gain",
+              "from_port_id": "aout"
+            },
+            {
+              "token": "mix",
+              "from_node_id": "re_mix_audio",
+              "from_port_id": "xout"
+            },
+            {
+              "token": "level",
+              "from_node_id": "re_level_audio",
+              "from_port_id": "xout"
+            }
+          ]
+        }
+      },
+      "audio_blocks": {
+        "re_input": true,
+        "re_output": true
+      }
+    },
+    "audio_interface": {
+      "role": "effect",
+      "groups": [
+        {
+          "id": "re_input",
+          "name": "Stereo Input",
+          "direction": "input",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        },
+        {
+          "id": "re_output",
+          "name": "Stereo Output",
+          "direction": "output",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        }
+      ],
+      "mainInput": "re_input",
+      "mainOutput": "re_output",
+      "guided": false
+    },
+    "control_flow": {}
+  }
+}

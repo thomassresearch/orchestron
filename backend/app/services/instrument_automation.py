@@ -1,7 +1,7 @@
 """Validate derived routing against the actual rack, for live and offline playback."""
 
 
-def validate_automation_routing(config, instruments, proposed_mappings=None):
+def validate_automation_routing(config, instruments, proposed_mappings=None, *, patch_ccs=None):
     assignments = {item.id: item for item in instruments}
     seen = set()
     for track in config.controller_tracks:
@@ -11,6 +11,10 @@ def validate_automation_routing(config, instruments, proposed_mappings=None):
         assignment = assignments.get(target.instrument_id)
         mappings = ((proposed_mappings or {}).get(target.instrument_id, assignment.performance_controller_midi_ccs)
                     if assignment else {})
+        if assignment:
+            static = (patch_ccs.get(assignment.patch_id, {}) if patch_ccs is not None
+                      else getattr(assignment, "_static_ccs", {}))
+            mappings = {**mappings, **static}
         ccs = {mappings[node] for node in target.controller_node_ids if node in mappings}
         if not assignment or not 1 <= assignment.midi_channel <= 16 or len(ccs) != 1 or any(node not in mappings for node in target.controller_node_ids):
             if track.enabled:

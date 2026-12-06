@@ -71,7 +71,7 @@ apply.
 
 ## Transport and arrangement
 
-Use the arranger's **Play**, **Pause** and **Stop** controls for the song. **Play edit** auditions the open Score pattern while retaining the current song cursor. During song playback it replaces that track while the other tracks continue. **Stop edit** restores the arrangement at its current position. If you add a Score track during playback, use the arranger **Save** to keep the pattern you auditioned. Closing the editor returns the new track to the song at the current playhead. If its clip has already passed, you’ll hear it the next time the song reaches it.
+Use the arranger's **Play**, **Pause** and **Stop** controls for the song. **Play edit** auditions the open Score pattern while retaining the current song cursor. During song playback it replaces that track while the other tracks continue. **Stop edit** restores the arrangement at its current position. If you add a Score track during playback, use the arranger **Apply** to keep the pattern you auditioned. Closing the editor returns the new track to the song at the current playhead. If its clip has already passed, you’ll hear it the next time the song reaches it.
 
 Use clips, groups and supergroups to arrange Score patterns on the timeline. Edit partial passages inside the Score editor. Pattern duration and clip duration are independent; trimming a clip retains the notes beyond its window.
 
@@ -85,7 +85,7 @@ past its cursor stops it without rewinding.
 
 ## Save, export and authoring
 
-Save/Load, clone, autosave and native JSON/ZIP bundles preserve saved Score patterns, note identities, hidden material, timing and arrangement. Use the arranger **Save** to include pending notes before saving or exporting the performance.
+Save/Load, clone, autosave and native JSON/ZIP bundles preserve saved Score patterns, note identities, hidden material, timing and arrangement. Use the arranger **Apply** to include pending notes before saving or exporting the performance.
 
 Both [MIDI and SCORE exports](performance_import_export.md) retain the musical timing, including the remaining duration of notes already sounding at the export range's start.
 Score notes can also feed arpeggiators through their input MIDI channel.
@@ -107,7 +107,7 @@ Score patterns are edited directly from their clips in the [multitrack arranger]
 3. For an empty clip, use its inline **+** / **Add content**, then **New pattern** to insert a Score pattern. Existing definitions can also be adopted as linked patterns.
 4. Double-click the nested pattern box, or focus its name and press **Enter**. The Score sequencer opens in context with the clip breadcrumb and draft controls.
 5. Hold piano keys to try pitches and double-click to collect quarter notes; then move and resize notes. The **?** opens the same multilingual help.
-6. Use **Play edit** to audition the pattern. Every placement opens the shared Score pattern. Choose **Create variation here** to edit only the selected placement. You can save the variation immediately, even with identical notes. The shared arranger **Save** commits Score edits together with changes on other tracks.
+6. Use **Play edit** to audition the pattern. Every placement opens the shared Score pattern. Choose **Create variation here** to edit only the selected placement. You can save the variation immediately, even with identical notes. The shared arranger **Apply** commits Score edits together with changes on other tracks.
 
 Pattern length and the clip window are independent. Saving musical edits keeps
 the clip boundaries; use **Fit clip to content** when the clip should match its

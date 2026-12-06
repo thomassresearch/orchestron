@@ -30,6 +30,15 @@ The search field filters on these opcode fields:
 
 This makes it easy to find opcodes by function (for example `filter`, `midi`, `reverb`, `soundfont`) even if you do not remember the exact Csound opcode name.
 
+## Timing and signal comparisons
+
+For a stepped control signal, connect an LFO to **samphold** and **metro** to its gate. Set the frequency to 4 Hz to sample the LFO four times per second. For audio, use **samphold_a**. A nonzero gate passes the input through, and zero holds the last sample. A control pulse opens the gate for a whole control cycle. Use an audio gate for sample-by-sample timing.
+
+- **changed2** watches one to four control values. It ignores the first cycle and pulses when any value changes.
+- **trigger** detects a threshold crossing. Set mode to 0 for rising, 1 for falling or 2 for either direction.
+- **timeinsts** measures seconds since the current instrument instance started. **delay1** delays audio by one sample.
+- **min** and **max** compare two to four control values. Use **min_a** or **max_a** for audio and **min_i** or **max_i** for values set at initialization. Connect inputs in order. Chain nodes to compare more than four values.
+
 ## Adding Opcodes
 
 ### Click To Add

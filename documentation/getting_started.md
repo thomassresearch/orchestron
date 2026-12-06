@@ -45,7 +45,7 @@ See [Audition a draft](instrument_design/runtime_panel_and_compilation.md#auditi
 
 1. Return to **Arrange** and choose **Add track → Melodic** below the timeline. In the new lane’s channel menu select **CH01 · First Sound**. Double-click the first clip, **#1**, to open its pattern editor.
 2. Leave the default meter and subdivision. In steps **1**, **2** and **3**, change the pitch from **Rest** to **C**, **D** and **G** respectively. Keep the other steps as rests.
-3. Choose **Play edit** to preview the pattern, then **Stop edit**. Choose the arranger **Save** in the top bar to commit the notes.
+3. Choose **Play edit** to preview the pattern, then **Stop edit**. Choose the arranger **Apply** in the top bar to commit the notes.
 4. Choose transport **Play** to hear the pattern on the timeline, then **Stop**. If the instrument engine is still running, choose **Stop Instruments** before starting or loading another project.
 
 ![The saved melodic pattern with C, D and G in the first three steps](../screenshots/first-pattern-steps.png)
@@ -54,7 +54,7 @@ On a small screen, choose **Back to overview** to see the timeline. See [melodic
 
 ## Save and reopen
 
-1. Save any open pattern or structure draft. **Play edit** alone does not commit changes.
+1. Choose **Apply** for any pending pattern or structure edits. **Play edit** alone does not commit changes.
 2. Choose **Save Performance** in the top bar to store the named project.
 3. Choose **Project → New**, then reopen **Project** and select **First Performance** under **Load Performance**. Confirm that First Sound and the melodic clip return, and choose arranger **Play** again.
 4. Use **Project → Export** for a portable, editable backup of the performance and its instruments.

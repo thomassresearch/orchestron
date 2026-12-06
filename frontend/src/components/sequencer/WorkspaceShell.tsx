@@ -79,13 +79,13 @@ function SongPositionControls({ language, onSeek, onTempo }: {
 
 type Props = {
   view: PerformView; navigate: ViewNavigation; language: GuiLanguage; children: ReactNode; project: ReactNode; save: ReactNode; engine: ReactNode;
-  transport: ReactNode; keyboard: ReactNode; name: string; midi: string; session: string;
+  transport: ReactNode; keyboard: ReactNode; name: string; unsavedLabel?: string; midi: string; session: string;
   onSeek: SequencerPageTransportActions["onSequencerArrangerLoopSelectionChange"]; onTempo: (bpm: number) => void;
   diagnostics?: import("../../audio/browserClockWorkerProtocol").BrowserClockWorkerDiagnostics | null;
   error: string | null; onHelpRequest?: (id: HelpDocId) => void;
 };
 
-export default function WorkspaceShell({ diagnostics, view, navigate, language, children, project, save, engine, transport, keyboard, name, midi, session, error, onHelpRequest, onSeek, onTempo }: Props) {
+export default function WorkspaceShell({ diagnostics, view, navigate, language, children, project, save, engine, transport, keyboard, name, unsavedLabel, midi, session, error, onHelpRequest, onSeek, onTempo }: Props) {
   const c = shellCopy[language], clip = clipCopy(language);
   const [layout, setLayout] = usePerformanceEditorState<PerformViewLayout>("page", "layout", {});
   const editorStore = usePerformanceEditorStore();
@@ -286,7 +286,9 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
               projectMenu.current.open = false; projectMenu.current.querySelector("summary")?.focus();
             } }}
               onChange={e => { if (e.target instanceof HTMLSelectElement && projectMenu.current) projectMenu.current.open = false; }}>{projectOpen && project}</div></details>
-          <strong className="ws-title" title={name}>{name}</strong>{save}
+          <strong className="ws-title" title={name}>{name}</strong>
+          {unsavedLabel && <span className="text-mint font-bold" role="img" title={unsavedLabel} aria-label={unsavedLabel}>*</span>}
+          {save}
         </div>
         <div className="ws-transport-row"><div className="ws-transport" role="group" aria-label={c.transport}>{transport}<SongPositionControls language={language} onSeek={onSeek} onTempo={onTempo} /></div>
           {compactArrangeEditor && <button className="ws-back" ref={back} onClick={returnToOverview}>{backLabel}</button>}

@@ -375,7 +375,11 @@ If multiple signals are connected to the **same input** of an opcode:
 | \`sr\` | Audio sample rate configured for the patch |
 | \`+\`, \`-\`, \`*\`, \`/\` | Arithmetic operators |
 | \`(\`, \`)\` | Grouping / precedence |
-| \`abs()\`, \`ceil()\`, \`floor()\`, \`ampdb()\`, \`dbamp()\` | Unary functions |`,
+| \`abs()\`, \`ceil()\`, \`floor()\`, \`ampdb()\`, \`dbamp()\` | Unary functions |
+
+Select text and choose a function to wrap it. The fastest referenced input sets the result rate. Use I/K for comparisons, logic, conditions, limit bounds and pow exponents. Both branches can carry audio. Zero is false. Comparisons return 1 or 0.
+
+\`% < <= > >= == != && || !\` \`in1 > 0 ? in2 : 0\` \`min(x,y,…)\` \`max(x,y,…)\` \`limit(x,lo,hi)\` \`pow(x,y)\` \`round frac sqrt exp log sin cos\``,
     german: `### Arbeiten im Graph Editor
 
 - Mit den horizontalen und vertikalen Scrollleisten erreichst du alle Bereiche großer Patches, einschließlich aufgeklappter Zweigrahmen, auch bei eingeklappten Patch-Steuerelementen. Ziehe eine Scrollleiste oder fokussiere sie mit Tab und nutze die Pfeiltasten. Scrollen erhält Node-Positionen und Auswahl und bleibt mit Verschieben, Zoom und Einpassen synchron.
@@ -406,7 +410,11 @@ Wenn mehrere Signale mit **demselben Eingang** eines Opcodes verbunden sind:
 | \`sr\` | Im Patch konfigurierte Audio-Sample-Rate |
 | \`+\`, \`-\`, \`*\`, \`/\` | Arithmetische Operatoren |
 | \`(\`, \`)\` | Gruppierung / Priorität |
-| \`abs()\`, \`ceil()\`, \`floor()\`, \`ampdb()\`, \`dbamp()\` | Unäre Funktionen |`,
+| \`abs()\`, \`ceil()\`, \`floor()\`, \`ampdb()\`, \`dbamp()\` | Unäre Funktionen |
+
+Markiere Text und wähle eine Funktion, um ihn als Argument einzusetzen. Der schnellste verwendete Eingang bestimmt die Ergebnisrate. Vergleiche, Logik, Bedingungen, limit-Grenzen und pow-Exponenten erfordern I/K. Beide Zweige können Audio liefern. Null ist falsch. Vergleiche ergeben 1 oder 0.
+
+\`% < <= > >= == != && || !\` \`in1 > 0 ? in2 : 0\` \`min(x,y,…)\` \`max(x,y,…)\` \`limit(x,lo,hi)\` \`pow(x,y)\` \`round frac sqrt exp log sin cos\``,
     french: `### Travailler dans l'editeur de graphe
 
 - Les barres de défilement horizontale et verticale permettent de parcourir les grands patchs, y compris les cadres de branches dépliés, même lorsque les commandes du patch sont repliées. Faites glisser une barre ou sélectionnez-la avec Tab, puis utilisez les touches fléchées. Le défilement conserve les positions des nœuds et la sélection et reste synchronisé avec le déplacement, le zoom et l’ajustement du graphe.
@@ -437,7 +445,11 @@ Si plusieurs signaux sont connectés à **la même entrée** d'un opcode :
 | \`sr\` | Fréquence d'échantillonnage audio configurée pour le patch |
 | \`+\`, \`-\`, \`*\`, \`/\` | Opérateurs arithmétiques |
 | \`(\`, \`)\` | Groupement / priorité |
-| \`abs()\`, \`ceil()\`, \`floor()\`, \`ampdb()\`, \`dbamp()\` | Fonctions unaires |`,
+| \`abs()\`, \`ceil()\`, \`floor()\`, \`ampdb()\`, \`dbamp()\` | Fonctions unaires |
+
+Sélectionnez du texte puis une fonction pour utiliser la sélection comme argument. Le signal utilisé le plus rapide détermine le taux du résultat. Utilisez I/K pour les comparaisons, la logique, les conditions, les bornes de limit et les exposants de pow. Les deux branches acceptent un signal audio. Zéro signifie faux. Les comparaisons renvoient 1 ou 0.
+
+\`% < <= > >= == != && || !\` \`in1 > 0 ? in2 : 0\` \`min(x,y,…)\` \`max(x,y,…)\` \`limit(x,lo,hi)\` \`pow(x,y)\` \`round frac sqrt exp log sin cos\``,
     spanish: `### Trabajo en el editor de grafos
 
 - Las barras de desplazamiento horizontal y vertical permiten recorrer los patches grandes, incluidos los marcos de ramas expandidos, incluso con los controles del patch contraídos. Arrastra una barra o enfócala con Tab y usa las teclas de flecha. El desplazamiento conserva las posiciones de los nodos y la selección y se sincroniza con el movimiento del lienzo, el zoom y el ajuste del grafo.
@@ -468,7 +480,11 @@ Si múltiples señales están conectadas a **la misma entrada** de un opcode:
 | \`sr\` | Frecuencia de muestreo de audio configurada en el patch |
 | \`+\`, \`-\`, \`*\`, \`/\` | Operadores aritméticos |
 | \`(\`, \`)\` | Agrupación / precedencia |
-| \`abs()\`, \`ceil()\`, \`floor()\`, \`ampdb()\`, \`dbamp()\` | Funciones unarias |`
+| \`abs()\`, \`ceil()\`, \`floor()\`, \`ampdb()\`, \`dbamp()\` | Funciones unarias |
+
+Selecciona texto y elige una función para usarlo como argumento. La entrada utilizada más rápida determina la tasa del resultado. Usa I/K para comparaciones, lógica, condiciones, límites de limit y exponentes de pow. Ambas ramas admiten audio. Cero significa falso. Las comparaciones devuelven 1 o 0.
+
+\`% < <= > >= == != && || !\` \`in1 > 0 ? in2 : 0\` \`min(x,y,…)\` \`max(x,y,…)\` \`limit(x,lo,hi)\` \`pow(x,y)\` \`round frac sqrt exp log sin cos\``
   },
   instrument_runtime_panel: {
     english: `### Live Test Workflow

@@ -28,7 +28,7 @@ Standalone controllers retain their target channels and arpeggiators show input 
 
 ### Automation, mute and solo
 
-Open **Automation** to see one timeline per mapped CC. Double-click to create a four-beat curve, or select a musical clip and choose **Generate for selected clip**. Solo keeps that instrument’s curves playing unless you mute them.
+Choose **Add controller lanes** in the instrument header or standalone track Inspector. Select mapped controls or fixed midictrl CCs. Start with empty lanes, four beats or a selected clip. For midictrl alone, set the initial MIDI value (0–127). Automation shows or hides existing lanes. Solo keeps that instrument’s curves playing unless you mute them.
 
 Lane Mute/Solo is temporary, independent of Mixer Mute/Solo, and excluded from saved performances.
 
@@ -68,15 +68,15 @@ Right-click two or more selected windows and choose **Group clips**. Drag the **
 
 Right-click selected clip headers and choose **Copy clips**, or choose **Browse clips** beside a checkpoint in Project history. Check a name under **Clip groups** to select all its members. To copy a time range, drag across the ruler and right-click the highlight. Choose **Copy section** or **Close time** for all tracks or one track.
 
-Set the playhead at the destination and right-click its line or click its handle to paste. **Paste clips** uses free space. Insert and overwrite affect the whole copied span. Copies on the original track can stay linked. Checkpoint copies share patterns within the pasted material. Use **Destination track** to choose a compatible track, then arranger **Save** to keep the edit.
+Set the playhead at the destination and right-click its line or click its handle to paste. **Paste clips** uses free space. Insert and overwrite affect the whole copied span. Copies on the original track can stay linked. Checkpoint copies share patterns within the pasted material. Use **Destination track** to choose a compatible track, then arranger **Apply** to keep the edit.
 
 Section operations join the pending arrangement edits. The last 25 saved edits are available after reloading.
 
-## Save and undo edits
+## Apply and undo edits
 
-Pending edits give the arranger’s edit controls an amber border. **Save** fills with amber when you can commit the edits. A plus marks a new clip and hatching marks a former position. Open the change count to see affected clips, including linked uses. Arrange Play previews the batch across tracks. Close the editor to continue elsewhere.
+Pending edits give the arranger’s edit controls an amber border. **Apply** fills with amber when you can commit the edits. A plus marks a new clip and hatching marks a former position. Open the change count to see affected clips, including linked uses. Arrange Play previews the batch across tracks. Close the editor to continue elsewhere.
 
-**Undo** and **Redo** step through gestures. **Save** commits them together, so one Undo restores the previous arrangement. **Cancel** restores it at the current playhead. Save Performance, autosave and export use the committed arrangement.
+**Undo** and **Redo** step through gestures. **Apply** commits them together, so one Undo restores the previous arrangement. **Cancel** restores it at the current playhead. Save Performance, autosave and export use the committed arrangement.
 
 New, Load and Import ask before replacing pending work.
 
@@ -84,7 +84,7 @@ New, Load and Import ask before replacing pending work.
 
 Each melodic sequencer gets one vote for the scale and mode of a new pattern. Its vote comes from the most common combination among its distinct patterns used in clips. A sequencer with a tie or no placed patterns skips the vote. If the song has no clear winner, the new pattern starts in C major (Ionian).
 
-Right-click a pattern, group or supergroup and choose **Mute**. Grey stripes mark the silent span. Timing stays unchanged. Expand the track and choose **Unmute** on the same item to restore it. Individually muted children stay silent. Use **Save** to keep the change.
+Right-click a pattern, group or supergroup and choose **Mute**. Grey stripes mark the silent span. Timing stays unchanged. Expand the track and choose **Unmute** on the same item to restore it. Individually muted children stay silent. Use **Apply** to keep the change.
 
 Drag the repeat handle or choose **Repeat…** and enter the total number of placements. **Fill to clip end** crops the last placement if needed. Shift-select several placements and choose **Create variation for selection** to give them a shared variation. **Group** combines adjacent patterns or groups.
 
@@ -94,7 +94,7 @@ Drag the repeat handle or choose **Repeat…** and enter the total number of pla
 
 Double-click a pattern to edit its linked uses. Their count appears in the editor. Choose **Create variation here** for one placement. To detach a copied section, choose **Make selected clips independent** on its clip headers or named clip group.
 
-You can save it immediately with identical content. Undo restores the linked occurrence. Open **Shared content** in the pattern toolbar to see both choices. Switching scope keeps your edits. **Play edit** auditions the draft. Save uses the chosen scope without asking again. A local loop variation splits the clip into before, edited and after windows.
+You can apply it immediately with identical content. Undo restores the linked occurrence. Open **Shared content** in the pattern toolbar to see both choices. Switching scope keeps your edits. **Play edit** auditions the draft. Apply uses the chosen scope without asking again. A local loop variation splits the clip into before, edited and after windows.
 
 The first direct structural action waits for a scope choice when it changes shared definitions.
 
@@ -133,7 +133,7 @@ Eigenständige Controller behalten ihre Zielkanäle, Arpeggiatoren zeigen Eingan
 
 ### Automation, Mute und Solo
 
-**Automation** öffnet eine Zeitleiste pro zugeordneter CC. Ein Doppelklick erzeugt eine Kurve über vier Schläge. Für die Länge eines Musikclips wähle den Clip und **Für gewählten Clip erzeugen**. Solo lässt die Automation des Instruments mitlaufen, solange sie nicht stummgeschaltet ist.
+Wähle **Controller-Spuren hinzufügen** im Instrumentenkopf oder im Inspektor einer Einzelspur. Wähle zugeordnete Regler oder feste midictrl-CCs. Beginne mit leeren Spuren, vier Schlägen oder einem gewählten Clip. Für reine midictrl-Spuren ist der MIDI-Startwert einstellbar (0–127). Automation zeigt oder verbirgt die Spuren. Solo lässt die Automation des Instruments mitlaufen, solange sie nicht stummgeschaltet ist.
 
 Spur-Stumm/Solo ist temporär, unabhängig vom Mischpult und wird nicht mit der Performance gespeichert.
 
@@ -173,15 +173,15 @@ Klicke mit der rechten Maustaste auf zwei oder mehr ausgewählte Clips und wähl
 
 Wähle per Rechtsklick auf die markierten Clip-Köpfe **Clips kopieren** oder im Versionsverlauf **Clips durchsuchen**. Markiere unter **Clip-Gruppen** einen Namen, um alle zugehörigen Clips auszuwählen. Ziehe einen Bereich auf dem Zeitlineal auf und klicke mit der rechten Maustaste in die Markierung. Wähle **Abschnitt kopieren** oder **Zeit schließen** für alle Spuren oder eine Spur.
 
-Setze den Abspielkopf an die Zielposition. Zum Einfügen öffnest du sein Menü per Rechtsklick auf die Linie oder per Klick auf den Griff. **Clips einfügen** nutzt freien Platz. Verschieben und Überschreiben betreffen die gesamte kopierte Zeitspanne. Auf der ursprünglichen Spur können Pattern verknüpft bleiben. Kopien aus einer Version teilen Pattern innerhalb des eingefügten Materials. Wähle bei **Zielspur** eine kompatible Spur und bestätige die Änderung mit **Speichern** im Arranger.
+Setze den Abspielkopf an die Zielposition. Zum Einfügen öffnest du sein Menü per Rechtsklick auf die Linie oder per Klick auf den Griff. **Clips einfügen** nutzt freien Platz. Verschieben und Überschreiben betreffen die gesamte kopierte Zeitspanne. Auf der ursprünglichen Spur können Pattern verknüpft bleiben. Kopien aus einer Version teilen Pattern innerhalb des eingefügten Materials. Wähle bei **Zielspur** eine kompatible Spur und bestätige die Änderung mit **Anwenden** im Arranger.
 
 Abschnittsänderungen gehören zum aktuellen Entwurf. Die letzten 25 gespeicherten Bearbeitungen bleiben nach dem Laden verfügbar.
 
-## Speichern und rückgängig machen
+## Anwenden und rückgängig machen
 
-Bei ausstehenden Änderungen erhält die Bearbeitungsleiste im Arranger einen bernsteinfarbenen Rahmen. Sobald du die Änderungen speichern kannst, leuchtet **Speichern** in derselben Farbe. Ein Plus kennzeichnet neue Clips, eine Schraffur die frühere Position. Die Änderungsübersicht nennt auch verknüpfte Verwendungen außerhalb des sichtbaren Bereichs. Die Wiedergabe berücksichtigt alle Spuren. Beim Schließen des Editors bleiben die Änderungen erhalten.
+Bei ausstehenden Änderungen erhält die Bearbeitungsleiste im Arranger einen bernsteinfarbenen Rahmen. Sobald du die Änderungen anwenden kannst, leuchtet **Anwenden** in derselben Farbe. Ein Plus kennzeichnet neue Clips, eine Schraffur die frühere Position. Die Änderungsübersicht nennt auch verknüpfte Verwendungen außerhalb des sichtbaren Bereichs. Die Wiedergabe berücksichtigt alle Spuren. Beim Schließen des Editors bleiben die Änderungen erhalten.
 
-**Rückgängig** und **Wiederholen** gelten für einzelne Bearbeitungsschritte. **Speichern** übernimmt sie gemeinsam als einen Schritt. **Abbrechen** stellt das gespeicherte Arrangement an der aktuellen Abspielposition wieder her. Performance-Speicherung, Autosave und Export verwenden das übernommene Arrangement.
+**Rückgängig** und **Wiederholen** gelten für einzelne Bearbeitungsschritte. **Anwenden** übernimmt sie gemeinsam als einen Schritt. **Abbrechen** stellt das gespeicherte Arrangement an der aktuellen Abspielposition wieder her. Performance-Speicherung, Autosave und Export verwenden das übernommene Arrangement.
 
 Neu, Laden und Importieren fragen vor dem Ersetzen eines Entwurfs nach.
 
@@ -189,7 +189,7 @@ Neu, Laden und Importieren fragen vor dem Ersetzen eines Entwurfs nach.
 
 Jeder melodische Sequencer hat eine Stimme für Tonleiter und Modus eines neuen Patterns. Dafür zählt die häufigste Kombination seiner in Clips verwendeten Patterns. Jedes Pattern zählt dabei nur einmal. Bei Gleichstand oder ohne platzierte Patterns enthält sich der Sequencer. Gibt es im Song keinen eindeutigen Sieger, gilt C-Dur (Ionisch).
 
-Klicke mit der rechten Maustaste auf ein Pattern, eine Gruppe oder eine Supergruppe und wähle **Stummschalten**. Graue Streifen markieren den stummen Abschnitt. Der Zeitablauf bleibt gleich. Klappe die Spur auf und wähle am selben Element **Stummschaltung aufheben**. Einzeln stummgeschaltete Elemente bleiben stumm. Mit **Speichern** übernimmst du die Änderung.
+Klicke mit der rechten Maustaste auf ein Pattern, eine Gruppe oder eine Supergruppe und wähle **Stummschalten**. Graue Streifen markieren den stummen Abschnitt. Der Zeitablauf bleibt gleich. Klappe die Spur auf und wähle am selben Element **Stummschaltung aufheben**. Einzeln stummgeschaltete Elemente bleiben stumm. Mit **Anwenden** übernimmst du die Änderung.
 
 Ziehe den Wiederholungsgriff oder gib unter **Wiederholen…** die Gesamtzahl der Platzierungen ein. **Bis zum Clipende füllen** schneidet die letzte Platzierung bei Bedarf ab. Wähle mehrere Platzierungen mit Umschalt und erstelle mit **Variation für Auswahl erstellen** eine gemeinsame Variation. **Gruppe** fasst benachbarte Patterns oder Gruppen zusammen.
 
@@ -199,7 +199,7 @@ Ziehe den Wiederholungsgriff oder gib unter **Wiederholen…** die Gesamtzahl de
 
 Ein Doppelklick auf ein Pattern bearbeitet seine verknüpften Vorkommen. Die Anzahl steht im Editor. Erstelle für eine einzelne Platzierung eine lokale Variation. Für einen kopierten Abschnitt wähle im Menü der Clipköpfe oder der benannten Clipgruppe **Ausgewählte Clips unabhängig machen**.
 
-**Hier eine Variante erstellen** gibt diesem Vorkommen eine eigene Definition. Du kannst sie mit identischem Inhalt sofort speichern. Rückgängig stellt die Verknüpfung wieder her. Das gilt auch für Gruppen und Supergruppen. Öffne **Verknüpfter Inhalt** in der Musterleiste, um beide Optionen zu sehen. Beim Wechsel bleiben deine Änderungen erhalten. **Entwurf abspielen** hört vor. Speichern verwendet den gewählten Umfang ohne erneute Abfrage. Eine lokale Schleifenvariante teilt den Clip in Fenster davor, bearbeitet und danach.
+**Hier eine Variante erstellen** gibt diesem Vorkommen eine eigene Definition. Du kannst sie mit identischem Inhalt sofort speichern. Rückgängig stellt die Verknüpfung wieder her. Das gilt auch für Gruppen und Supergruppen. Öffne **Verknüpfter Inhalt** in der Musterleiste, um beide Optionen zu sehen. Beim Wechsel bleiben deine Änderungen erhalten. **Entwurf abspielen** hört vor. Anwenden verwendet den gewählten Umfang ohne erneute Abfrage. Eine lokale Schleifenvariante teilt den Clip in Fenster davor, bearbeitet und danach.
 
 Die erste direkte Strukturaktion wartet bei gemeinsam genutzten Definitionen auf die Umfangswahl.
 
@@ -238,7 +238,7 @@ Les contrôleurs indépendants conservent leurs canaux cibles et les arpégiateu
 
 ### Automation, muet et solo
 
-**Automation** ouvre une chronologie par CC assigné. Double-cliquez pour créer une courbe de quatre temps, ou sélectionnez un clip musical puis **Générer pour le clip sélectionné**. Le solo conserve les courbes de cet instrument sauf si elles sont en sourdine.
+Choisissez **Ajouter des pistes de contrôleur** dans l’en-tête ou dans l’inspecteur d’une piste indépendante. Sélectionnez les commandes assignées ou les CC fixes de midictrl. Créez des pistes vides, des courbes de quatre temps ou adaptées au clip sélectionné. Pour midictrl seul, réglez la valeur MIDI initiale (0–127). Automation affiche ou masque les pistes. Le solo conserve les courbes de cet instrument sauf si elles sont en sourdine.
 
 Muet/Solo de piste est temporaire, indépendant du mixeur et exclu des performances enregistrées.
 
@@ -282,11 +282,11 @@ Placez la tête de lecture à destination, puis faites un clic droit sur sa lign
 
 Les opérations sur les sections rejoignent les modifications en cours. Les 25 dernières opérations enregistrées restent disponibles après rechargement.
 
-## Enregistrer et annuler
+## Appliquer et annuler
 
-Un cadre ambré entoure les commandes d’édition de l’arrangeur en cas de modifications en attente. Le bouton **Enregistrer** prend un fond ambré dès que vous pouvez enregistrer ces modifications. Un plus signale un nouveau clip, les hachures son ancienne position. Ouvrez le récapitulatif pour voir les utilisations liées hors écran. La lecture tient compte de toutes les pistes. Fermer l’éditeur conserve les modifications.
+Un cadre ambré entoure les commandes d’édition de l’arrangeur en cas de modifications en attente. Le bouton **Appliquer** prend un fond ambré dès que vous pouvez appliquer ces modifications. Un plus signale un nouveau clip, les hachures son ancienne position. Ouvrez le récapitulatif pour voir les utilisations liées hors écran. La lecture tient compte de toutes les pistes. Fermer l’éditeur conserve les modifications.
 
-Avant l’enregistrement, vous pouvez annuler ou rétablir chaque geste. **Enregistrer** valide tout le lot en une seule opération réversible. **Annuler** restaure l’arrangement enregistré à la position de lecture actuelle. La bibliothèque, la sauvegarde automatique et l’export utilisent la version validée.
+Avant de les appliquer, vous pouvez annuler ou rétablir chaque geste. **Appliquer** valide tout le lot en une seule opération réversible. **Annuler** restaure l’arrangement enregistré à la position de lecture actuelle. La bibliothèque, la sauvegarde automatique et l’export utilisent la version validée.
 
 Nouveau, Charger et Importer demandent confirmation avant de remplacer les modifications en cours.
 
@@ -294,7 +294,7 @@ Nouveau, Charger et Importer demandent confirmation avant de remplacer les modif
 
 Chaque séquenceur mélodique a une voix pour choisir la gamme et le mode du nouveau motif. Il vote pour la combinaison la plus fréquente parmi ses motifs distincts utilisés dans des clips. Il s’abstient en cas d’égalité ou sans motif placé. Si aucune combinaison ne l’emporte dans le morceau, le motif commence en do majeur (ionien).
 
-Faites un clic droit sur un motif, un groupe ou un supergroupe et choisissez **Couper le son**. Des hachures grises indiquent le passage silencieux. Le rythme reste inchangé. Dépliez la piste et choisissez **Rétablir le son** sur le même élément. Les éléments coupés séparément restent muets. Choisissez **Enregistrer** pour garder la modification.
+Faites un clic droit sur un motif, un groupe ou un supergroupe et choisissez **Couper le son**. Des hachures grises indiquent le passage silencieux. Le rythme reste inchangé. Dépliez la piste et choisissez **Rétablir le son** sur le même élément. Les éléments coupés séparément restent muets. Choisissez **Appliquer** pour garder la modification.
 
 Faites glisser la poignée de répétition ou saisissez le nombre total de placements dans **Répéter…**. **Remplir jusqu’à la fin du clip** coupe le dernier placement si nécessaire. Sélectionnez plusieurs placements avec Maj et choisissez **Créer une variation pour la sélection**. Groupez des motifs ou des groupes adjacents avec la même commande.
 
@@ -343,7 +343,7 @@ Los controladores independientes conservan sus canales de destino y los arpegiad
 
 ### Automatización, silencio y solo
 
-**Automatización** abre una línea de tiempo por CC asignado. Haz doble clic para crear una curva de cuatro pulsos, o selecciona un clip musical y elige **Generar para el clip seleccionado**. Solo mantiene activas las curvas del instrumento salvo que las silencies.
+Elige **Añadir pistas de controlador** en la cabecera o el inspector de una pista independiente. Selecciona controles asignados o CC fijos de midictrl. Crea pistas vacías, curvas de cuatro pulsos o ajustadas al clip seleccionado. Para midictrl solo, indica el valor MIDI inicial (0–127). Automatización muestra u oculta las pistas. Solo mantiene activas las curvas del instrumento salvo que las silencies.
 
 Silencio/Solo de pista es temporal, independiente del mezclador y no se guarda con la interpretación.
 
@@ -387,11 +387,11 @@ Sitúa el cursor de reproducción en el destino y haz clic derecho en su línea 
 
 Las operaciones con secciones se incorporan a los cambios pendientes. Las últimas 25 operaciones guardadas siguen disponibles al volver a cargar.
 
-## Guardar y deshacer
+## Aplicar y deshacer
 
-Un borde ámbar rodea los controles de edición del arreglador cuando hay cambios pendientes. El botón **Guardar** adquiere un fondo ámbar cuando puedes guardar los cambios. Un signo más indica un clip nuevo y el rayado muestra la posición anterior. Abre el resumen para ver los usos vinculados fuera de pantalla. La reproducción incluye los cambios de todas las pistas. Cerrar el editor conserva los cambios.
+Un borde ámbar rodea los controles de edición del arreglador cuando hay cambios pendientes. El botón **Aplicar** adquiere un fondo ámbar cuando puedes aplicar los cambios. Un signo más indica un clip nuevo y el rayado muestra la posición anterior. Abre el resumen para ver los usos vinculados fuera de pantalla. La reproducción incluye los cambios de todas las pistas. Cerrar el editor conserva los cambios.
 
-**Deshacer** y **Rehacer** recorren los gestos individuales. **Guardar** confirma el conjunto como una sola operación reversible. **Cancelar** restaura el arreglo guardado en la posición de reproducción actual. La biblioteca, el autoguardado y la exportación utilizan el arreglo confirmado.
+**Deshacer** y **Rehacer** recorren los gestos individuales. **Aplicar** confirma el conjunto como una sola operación reversible. **Cancelar** restaura el arreglo guardado en la posición de reproducción actual. La biblioteca, el autoguardado y la exportación utilizan el arreglo confirmado.
 
 Nuevo, Cargar e Importar piden confirmación antes de sustituir los cambios pendientes.
 
@@ -399,7 +399,7 @@ Nuevo, Cargar e Importar piden confirmación antes de sustituir los cambios pend
 
 Cada secuenciador melódico tiene un voto para elegir la escala y el modo del nuevo patrón. Vota por la combinación más frecuente entre sus patrones distintos usados en clips. Si hay empate o no tiene patrones colocados, se abstiene. Si no hay un ganador claro en la canción, se usa do mayor (jónico).
 
-Haz clic derecho en un patrón, grupo o supergrupo y elige **Silenciar**. Las franjas grises indican el pasaje silenciado. El resto de la música sigue en su sitio. Despliega la pista y elige **Activar sonido** en el mismo elemento. Los elementos silenciados por separado siguen en silencio. Pulsa **Guardar** para conservar el cambio.
+Haz clic derecho en un patrón, grupo o supergrupo y elige **Silenciar**. Las franjas grises indican el pasaje silenciado. El resto de la música sigue en su sitio. Despliega la pista y elige **Activar sonido** en el mismo elemento. Los elementos silenciados por separado siguen en silencio. Pulsa **Aplicar** para conservar el cambio.
 
 Arrastra el control de repetición o introduce el número total de colocaciones en **Repetir…**. **Rellenar hasta el final del clip** recorta la última colocación si es necesario. Selecciona varias con Mayús y elige **Crear variación de la selección**. La misma acción de agrupación combina patrones o grupos adyacentes.
 
@@ -409,7 +409,7 @@ Arrastra el control de repetición o introduce el número total de colocaciones 
 
 Haz doble clic en un patrón para editar sus usos vinculados. El editor muestra cuántos hay. Crea una variación local para una sola colocación. Para independizar una sección copiada, elige **Independizar los clips seleccionados** en el menú de las cabeceras o del grupo de clips.
 
-Puedes guardarla de inmediato con el mismo contenido. Deshacer restablece el vínculo. Lo mismo se aplica a los grupos y supergrupos. Abre **Contenido compartido** en la barra del patrón para ver ambas opciones. Al cambiar el alcance se conservan tus cambios. **Reproducir edición** permite escuchar el borrador. Guardar utiliza el alcance elegido sin volver a preguntar. Una variación local de bucle separa el clip en ventanas anterior, editada y posterior.
+Puedes guardarla de inmediato con el mismo contenido. Deshacer restablece el vínculo. Lo mismo se aplica a los grupos y supergrupos. Abre **Contenido compartido** en la barra del patrón para ver ambas opciones. Al cambiar el alcance se conservan tus cambios. **Reproducir edición** permite escuchar el borrador. Aplicar utiliza el alcance elegido sin volver a preguntar. Una variación local de bucle separa el clip en ventanas anterior, editada y posterior.
 
 La primera acción estructural directa espera un alcance si modifica definiciones compartidas.
 

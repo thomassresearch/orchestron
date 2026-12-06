@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from backend.app.services.static_midi import midi_inputs
+
 from typing import Protocol
 
 from fastapi import HTTPException
@@ -107,6 +109,8 @@ class SessionInstrumentResolver:
                     effect_routes=[],
                 )
             )
+
+            normalized[-1]._static_ccs = {item.node_id: item.cc for item in midi_inputs(patch.graph)}
 
         if not normalized:
             raise HTTPException(status_code=422, detail="Session requires at least one instrument patch.")

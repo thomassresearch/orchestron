@@ -5,7 +5,7 @@ import { confirmDelete } from "../../lib/confirmDelete";
 import { equalContent as equal } from "../../lib/clipArranger/comparison";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
 import { applyOccurrenceTransposition, fitsOccurrence, replaceOccurrence, UnrepresentableStepChord } from "../../lib/clipArranger/occurrenceEdits";
-import { stageClipWindowEdit, flushArrangementEditors, inspectArrangementOccurrence, stageOccurrenceEdit } from "../../store/arrangementEdits";
+import { arrangementForCopy, stageClipWindowEdit, flushArrangementEditors, inspectArrangementOccurrence, stageOccurrenceEdit } from "../../store/arrangementEdits";
 import { arrangementTimings } from "../../lib/clipArranger/migration";
 import type { StructureFocus } from "../../lib/clipArranger/structure";
 import { arrangeCopy } from "./arrangeCopy";
@@ -62,7 +62,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  const countDialog = useRef<HTMLDialogElement>(null);
  const repeatOpen = repeatDialog !== null;
  useEffect(() => { if (repeatOpen) countDialog.current?.showModal?.(); }, [repeatOpen]);
- const repeating = useRef<{focus:StructureFocus; ids:string[]; start:number; scroll:number; period:number; max:number; count:number; base:StructureDraft; viewport:HTMLElement}|null>(null);
+ const repeating = useRef<{focus:StructureFocus; ids:string[]; preview:Extract<StructureCommand,{kind:'repeat'}>; start:number; scroll:number; period:number; max:number; count:number; base:StructureDraft; viewport:HTMLElement}|null>(null);
  const generation=useAppStore(s=>s.performanceWorkspaceGeneration);
  const suppressClick=useRef(false);
  const drag=useRef<{focus:StructureFocus;selection:StructureSelection;x:number;y:number;active:boolean;sourceExpanded:boolean;layout:StructureDropLayout;viewport:HTMLElement;lane:HTMLElement}|null>(null);
@@ -108,14 +108,15 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  };
  const target=(f:StructureFocus)=>{
   const draft=useStructureDraft.getState().draft;
-  if(draft && !sameStructureOccurrence(draft, f)) throw Error('Save or discard the current structure first.');
+  if(draft && !sameStructureOccurrence(draft, f)) throw Error('Apply or discard the current structure first.');
   return draft??beginStructure(workingArrangement(useAppStore.getState().sequencer)!,f.laneId,f.clipId,f.pass,f.loopIteration);
  };
- const dirtyKeys=(keys:string[])=>{
-  const state=useAppStore.getState();
-  return keys.filter(key=>state.clipDrafts[key]&&hasChangedClipDrafts(workingArrangement(state.sequencer),{[key]:state.clipDrafts[key]}));
+ const hasPendingLaneEdit=(laneId:string)=>{
+  const state=useAppStore.getState(),current=workingArrangement(state.sequencer);
+  return Object.values(state.clipDrafts).some(draft=>
+   draft.target.laneId===laneId&&hasChangedClipDrafts(current,{draft}));
  };
- const resolveMusical=(_key:string,resume:(before:ClipArrangement,after:ClipArrangement)=>void)=>{
+ const resolveMusical=(resume:(before:ClipArrangement,after:ClipArrangement)=>void)=>{
    try {const before=workingArrangement(useAppStore.getState().sequencer)!;const {model:after}=flushArrangementEditors();resume(before,after);}
    catch(e){setError(String(e));}
  };
@@ -135,7 +136,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
      edit.key !== key && edit.draft.target.laneId === lane.id && edit.pattern.id === definition.id &&
      (scope === "all" || edit.scope === "all"));
    if (!conflict) { proceed(requested); return; }
-   resolveMusical(conflict.key, (before, after) => {
+   resolveMusical((before, after) => {
      const target = before === after ? requested : remapMusicalTarget(before, after, requested, arrangementTimings(state.sequencer));
      guardPattern(target, chosen, proceed);
    });
@@ -169,9 +170,8 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
   if(!f)return;setMenu(null);
   try {
    const base=target(f),state=useAppStore.getState();
-   const conflicting=dirtyKeys(Object.keys(state.clipDrafts).filter(key=>state.clipDrafts[key].target.laneId===f.laneId));
-   if(conflicting.length){
-    resolveMusical(conflicting[0],(before,after)=>{
+   if(hasPendingLaneEdit(f.laneId)){
+    resolveMusical((before,after)=>{
      if(before===after){applyCommand(command,f);return;}
      if(command.kind==='duplicate'&&before.lanes.find(l=>l.id===f.laneId)?.clips.find(c=>c.id===f.clipId)?.mode==='loop'&&after.lanes.find(l=>l.id===f.laneId)?.clips.find(c=>c.id===f.clipId)?.mode!=='loop'){setSelection(null);setError(t.selectionChanged);return;}
      const next=useStructureDraft.getState().draft??rebaseStructure(base,after,timings);
@@ -356,10 +356,17 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
     const viewport=event.currentTarget.closest<HTMLElement>('[data-arranger-viewport]');
     if(!viewport)return;
     try {
-      const base=target(f),clip=base.basis.clips.find(c=>c.id===f.clipId)!;
-      const space=repeatSpace(base.roots,f.parent,ids,clip,base.basis,timings[f.laneId],f.pass,f.loopIteration);
+      // Measure the same pending music that applyCommand resolves on release.
+      // Keep the original IDs for release so a cancelled drag never flushes an editor.
+      const original=target(f);
+      const base=hasPendingLaneEdit(f.laneId)?rebaseStructure(original,arrangementForCopy(),timings):original;
+      const command = {kind:'repeat' as const, parent:f.parent, ids, count:1};
+      const preview = base===original ? command : remapStructureCommand(command,original.roots,base.roots);
+      if(preview.kind!=='repeat')throw Error(t.selectionChanged);
+      const clip=base.basis.clips.find(c=>c.id===base.clipId)!;
+      const space=repeatSpace(base.roots,preview.parent,preview.ids,clip,base.basis,timings[f.laneId],base.pass,base.editorTarget?.loopIteration);
       viewport.setPointerCapture(event.pointerId);
-      repeating.current={focus:f,ids,start:event.clientX,scroll:viewport.scrollLeft,period:space.duration*unit,max:space.maximum,count:1,base,viewport};
+      repeating.current={focus:f,ids,preview,start:event.clientX,scroll:viewport.scrollLeft,period:space.duration*unit,max:space.maximum,count:1,base,viewport};
       setResizeFeedback(labels.count+' · 1');
     }catch(cause){setError(String(cause));}
   }}>↦</button>;
@@ -392,7 +399,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
    const update = () => {
     const count=Math.min(r.max,Math.max(1,1+Math.round((e.clientX-r.start+r.viewport.scrollLeft-r.scroll)/r.period)));
     if(count!==r.count)try{
-      const next=applyStructure(r.base,{kind:'repeat',parent:r.focus.parent,ids:r.ids,count},timings,model);
+      const next=applyStructure(r.base,{...r.preview,count},timings,model);
       setPreviewDraft(next);r.count=count;setResizeFeedback(labels.count+' · '+count);setError(null);
     }catch(cause){setError(String(cause));}
    };
@@ -609,7 +616,7 @@ export function useStructureEditor(model:ClipArrangement, sequencer:SequencerSta
  {choices.map(({definition, ticks}) => <div key={definition.id} className={`my-2 rounded border p-2 ${contentColors[definition.kind]}`}>
    <div><span aria-hidden="true">{contentSymbols[definition.kind]} </span>{definition.name} · {c[definition.kind]} · {ticks / QUARTER_TICKS} {c.beats}</div>
    {definition.kind === 'pattern'
-     ? <PatternPreview definition={definition} timing={timings[pickerLane.id]} controllerMode={sequencer.controllerSequencers.find(track=>track.id===pickerLane.id)?.controllerMode}/>
+     ? <PatternPreview definition={definition} timing={timings[pickerLane.id]} controller={sequencer.controllerSequencers.find(track=>track.id===pickerLane.id)}/>
      : <div className="my-1 flex overflow-hidden">{definition.children.map(item => {
          const child = 'definitionId' in item ? pickerDefinitions?.get(item.definitionId) : undefined;
          const kind = child?.definition.kind ?? 'rest';

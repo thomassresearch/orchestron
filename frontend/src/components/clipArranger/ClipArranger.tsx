@@ -9,7 +9,7 @@ import { arpTarget, instrumentRows } from "../../lib/clipArranger/instrumentLane
 import { addInstrumentLane } from "../../store/clipActions";
 import { InstrumentTrackHeader, instrumentLaneCopy } from "./InstrumentTrackHeader";
 import { mappedControlGroups } from "../../lib/clipArranger/automation";
-import { addInstrumentAutomationCurve, generateAutomation } from "../../store/automationActions";
+import { addInstrumentAutomationCurve } from "../../store/automationActions";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { independentClips, captureClips, prepareSelectionCopy, selectionDropCheck, prepareClipTransfer, selectedClipSection, TransferError } from "../../lib/clipArranger/clipboard";
 import { setClipClipboard } from "../../store/clipClipboard";
@@ -139,6 +139,10 @@ function displayChildren(original: ContentItem[], projected: ContentItem[]) {
   });
 }
 
+function groupLabelSpace(height = 0): CSSProperties {
+  return height ? { paddingTop: height, "--group-label-space": height + "px" } as CSSProperties : {};
+}
+
 export function ClipArranger({ editedNames, projected, impact, songEdits = [], onHelpRequest, instrumentName, model, sequencer, language, onChange, onEdit, structure, zoom, minZoom, setZoom, viewport, viewportWidth, laneHeaderWidth, editingTarget, transport, laneControls, onAddLane, inlineEditor, renderAutomation, position = 0, onSeek, onLoopChange, onRemoveLane, requestClose, stopAudition = async () => {} }: ClipArrangerProps) {
   const c = clipCopy(language), t = structureCopy(language), timings = useMemo(() => arrangementTimings(sequencer), [sequencer]);
   const displayDraft = structure.previewDraft ?? structure.draft;
@@ -180,10 +184,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     const owner = row.instrument;
     const patch = owner && patches.find(p => p.id === owner.patchId);
     const mapped = owner && mappedControlGroups(owner, patches);
-    const existing = new Set(sequencer.controllerSequencers.filter(t => t.automationTarget?.instrumentId === row.ownerId && !t.automationSuspended)
-      .map(t => t.controllerNumber));
-    const placeholders = Array.from(mapped ?? []).filter(([cc]) => !existing.has(cc));
-    return { ...row, patch, hasMappings: !!mapped?.size, placeholders };
+    return { ...row, patch, hasMappings: !!mapped?.size };
   }), [displayModel.lanes, sequencer, bindings, patches]);
   const [automationOpen, setAutomationOpen] = usePerformanceEditorState<Record<string, boolean>>("arranger", "instrumentAutomationOpen", {});
   const [collapsedArps, setCollapsedArps] = usePerformanceEditorState<Record<string, boolean>>("arranger", "collapsedArps", {});
@@ -194,7 +195,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const visibleRows = rows.reduce((count, row) => {
     if (row.ownerId && folded.has(row.ownerId) || row.arp && collapsedArps[row.arp.id]) return count + 1;
     return count + row.lanes.length + Number(!!row.ownerId || !!row.arp)
-      + (automationVisible(row) ? row.automation.length + row.placeholders.length : 0);
+      + (automationVisible(row) ? row.automation.length : 0);
   }, 0);
   const frameRows = useMemo(() => {
     const order: string[] = [], forLane = new Map<string, string>();
@@ -932,7 +933,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         {def?.kind === "pattern" ? boundCurve && !grabItem ? visibleRight > visibleLeft && <div style={{ marginLeft: visibleLeft, width: visibleRight - visibleLeft }} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
           {renderAutomation?.(occurrence, [visibleLeft / previewWidth, visibleRight / previewWidth]) ??
             <button className="block w-full" aria-label={`${c.edit}: ${def.name}`} onClick={() => open(lane, clip, itemPath, pass, true, loopIteration, repeatOffset)}><PatternPreview definition={preview ?? def} timing={timings[lane.id]} height={72} visibleRange={[visibleLeft / previewWidth, visibleRight / previewWidth]} /></button>}
-        </div> : <div style={{ width: previewWidth }} onClick={e => { e.stopPropagation(); selectContent(lane, clip, pass, path, item.id, e.shiftKey, repeatOffset, loopIteration); }} onDoubleClick={editDefinition}><PatternPreview definition={preview ?? def} offset={offset} timing={timings[lane.id]} controllerMode={sequencer.controllerSequencers.find(t => t.id === lane.id)?.controllerMode} /></div>
+        </div> : <div style={{ width: previewWidth }} onClick={e => { e.stopPropagation(); selectContent(lane, clip, pass, path, item.id, e.shiftKey, repeatOffset, loopIteration); }} onDoubleClick={editDefinition}><PatternPreview definition={preview ?? def} offset={offset} timing={timings[lane.id]} controller={sequencer.controllerSequencers.find(t => t.id === lane.id)} /></div>
           : def ? <div className="relative mt-px">{tree(lane, clip, def.children, itemPath, pass, depth + 1, origin + left, repeatOffset, undefined, loopPath, iteration, muted)}</div> : null}
         {muted && (!inheritedMute || onlyId) && <span aria-hidden className="arranger-mute-overlay" />}
       </div>;
@@ -1038,6 +1039,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       suppressClipClick.current = false;
       if(dragged || structure.consumeGestureClick()){e.stopPropagation();return;}
       const target = e.target as Element;
+      if (target.closest("dialog")) return;
       if (e.detail === 0 && target.closest("[data-ruler-range]")) return;
       if (!target.closest("[data-clip-group], [data-playhead-handle], [data-arranger-cut], [data-arranger-clip], [data-clip-inline-editor], [data-instrument-header], [data-instrument-overview], [data-lane-controllers], [data-track-routing]")) { select(null); structure.clearSelection(); }
     }} onContextMenuCapture={e => {
@@ -1092,16 +1094,18 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
             <ArpTrackHeader arp={arp} lane={row.lanes[0]} language={language} error={setError}
               collapsed={!!collapsedArps[arp.id]} toggle={() => setCollapsedArps(prev => ({ ...prev, [arp.id]: !prev[arp.id] }))}
               select={laneId => select({ laneId })} />
-          </div> : row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId} data-folded-instrument={isFolded || undefined} style={{ paddingTop: groupLabels.padding.get("instrument:" + row.ownerId) }}
+          </div> : row.ownerId && <div key={"instrument:" + row.ownerId} data-instrument-row={row.ownerId} data-folded-instrument={isFolded || undefined} style={groupLabelSpace(groupLabels.padding.get("instrument:" + row.ownerId))}
             className={`relative flex border-t border-t-slate-500 border-b border-b-slate-700 ${isFolded ? "" : "bg-[#05080c]"}`}>
             <div className="sticky left-0 z-20 shrink-0 border-r border-slate-700 bg-[#05080c] px-2 py-1" style={{ width: laneHeaderWidth }}>
               <InstrumentTrackHeader folded={isFolded} onFold={onFold}
                 changed={[...row.lanes, ...row.automation].some(lane => impact?.has(lane.id))}
                 laneIds={[...row.lanes, ...row.automation].map(l => l.id)} ownerId={row.ownerId} owner={owner} name={ownerName}
-                language={language} error={setError} hasAutomation={row.hasMappings || !!row.automation.length} open={showAutomation}
+                language={language} error={setError} hasAutomation={!!row.automation.length} open={showAutomation}
                 toggle={() => setAutomationOpen(previous => ({ ...previous, [row.ownerId!]: !showAutomation }))}
-                generate={owner && row.hasMappings && selectedClip && selectedLane && row.lanes.some(l => l.id === selectedLane.id)
-                  ? () => { try { generateAutomation(selectedLane.id, selectedClip.id, owner.id); setError(null); } catch (e) { setError(String(e)); } } : undefined}
+                canAdd={row.hasMappings}
+                reveal={() => setAutomationOpen(previous => ({ ...previous, [row.ownerId!]: true }))}
+                sourceClip={selectedClip && selectedLane && row.lanes.some(l => l.id === selectedLane.id)
+                  ? { laneId: selectedLane.id, clipId: selectedClip.id } : undefined}
                 add={source => {
                   if (!owner) return;
                   try {
@@ -1117,18 +1121,6 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
               onExpand={target => onFold(false, target)}>{timelineMarkers}</InstrumentOverview>}
           </div>;
           if (isFolded || arp && collapsedArps[arp.id]) return [header];
-          const placeholders = showAutomation && owner ? row.placeholders.map(([cc, controls]) => {
-            const name = `CC ${cc} · ${controls.map(d => d.label).join(", ")}`;
-            return <div key={owner.id + ":cc:" + cc} data-automation-placeholder={cc} className="relative flex select-none min-h-10 border-b border-slate-800">
-              <div style={{ width: laneHeaderWidth }} className="sticky left-0 z-20 flex shrink-0 items-center gap-1 border-r border-slate-700 bg-slate-950 px-2">
-                <span className="min-w-0 flex-1 truncate text-xs text-teal-200" title={name}>{name}</span>
-                <button aria-label={instrumentLaneCopy[language].curve + " · " + name} className={clipButtonClass("add")}
-                  onClick={() => addCurve(owner.id, cc, 0)}>＋</button>
-              </div>
-              <div data-automation-timeline className="flex-1" title={instrumentLaneCopy[language].curve} onDoubleClick={e =>
-                addCurve(owner.id, cc, snappedStart(e.clientX - e.currentTarget.getBoundingClientRect().left))} />
-            </div>;
-          }) : [];
           return [header, ...[...row.lanes, ...(showAutomation ? row.automation : [])].map(trackLane => {
           const lane = trackLane;
           const labelPadding = groupLabels.padding.get("lane:" + lane.id) ?? 0;
@@ -1146,7 +1138,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const localGrid = detailed && timing && (localBeat !== Q || timing.meterNumerator !== beatsPerBar || timing.meterDenominator !== sequencer.timing.meterDenominator || timing.beatRateNumerator !== timing.beatRateDenominator)
             ? timelineGrid(localBeat, timing.meterNumerator, zoom, fromTick, toTick, timing.stepsPerBeat) : null;
           const titleButton = <button className="truncate text-left text-xs font-semibold text-slate-200" aria-expanded={detailed} aria-description={instrument} onClick={() => { structure.cancelDrag(); setExpanded(detailed ? null : lane.id); if (shell) { structure.clearSelection(); select({ laneId: lane.id }); } }}>{detailed ? "▾" : "▸"} {laneName}{impact?.has(lane.id) && <span className="text-amber-300" aria-label={c.unsaved}> ✎</span>}</button>;
-          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-window-height={detailed ? expandedHeight - 14 : 40} data-instrument-id={row.ownerId} data-child-lane={row.ownerId || arp ? true : undefined} data-expanded={detailed} style={{ paddingTop: labelPadding || undefined, minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) + labelPadding : shell && fitTracks && !labelPadding ? undefined : 48 + labelPadding }}>
+          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-window-height={detailed ? expandedHeight - 14 : 40} data-instrument-id={row.ownerId} data-child-lane={row.ownerId || arp ? true : undefined} data-expanded={detailed} style={{ ...groupLabelSpace(labelPadding), minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) + labelPadding : shell && fitTracks && !labelPadding ? undefined : 48 + labelPadding }}>
             <div style={{ width: laneHeaderWidth }} className={`sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-slate-700 px-2 py-1 ${detailed ? "bg-cyan-950" : "bg-slate-950"}`}>
               {track && !automation ? <PerformanceDeviceName kind={sourceKeys[lane.source]} device={track} fallback={lane.id}
                 sequencer={sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice}>
@@ -1357,7 +1349,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   onCut={at => finishWindowEdit(lane, base => splitClip(base, lane.id, cut.clipId, at, timings))} />}
             </div>
           </div>{detailed && inlineEditor?.laneId === lane.id && <div data-clip-inline-editor className="sticky left-0 p-2" style={{ width: Math.min(viewportWidth, 1200) }}>{inlineEditor.content}</div>}</div>;
-          }), ...placeholders];
+          })];
         })}
         {!!model.clipGroups?.length && <ClipGroupFrames frames={groupLabels.frames} rowOrder={frameRows.order}
           headerWidth={laneHeaderWidth} language={language} handlers={dragHandlers} hover={hoverGroup} focus={focusGroup}
@@ -1558,7 +1550,7 @@ function CompactContent({
       onClick={event => { event.stopPropagation(); onSelect(itemPath, event.shiftKey); }}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onMenu(itemPath, event.clientX, event.clientY); }} style={{ left, width: duration * unit }}
       onDoubleClick={event => { event.stopPropagation(); onOpen([...path, item.id]); }}>
-      <div style={{ width: preview === def ? undefined : patternDuration(preview, timing) * unit }}><PatternPreview definition={preview} offset={offset} timing={timing} controllerMode={sequencer.controllerSequencers.find(t => t.id === lane.id)?.controllerMode} /></div>
+      <div style={{ width: preview === def ? undefined : patternDuration(preview, timing) * unit }}><PatternPreview definition={preview} offset={offset} timing={timing} controller={sequencer.controllerSequencers.find(t => t.id === lane.id)} /></div>
       {muted && <span aria-hidden className="arranger-mute-overlay">
         <VolumeX size={14} className="absolute top-0 rounded bg-slate-900 text-white" style={{left:visibleLeft}} />
       </span>}

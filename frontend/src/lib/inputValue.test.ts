@@ -85,7 +85,7 @@ describe("input values presented as compiled", () => {
     const graph = fixture();
     for (const text of ["", "NaN", "Infinity", "1e999", "unknown", "in1", "1 +"])
       expect(saveInputValue(graph, "sax_body", port("xcf"), text)).toBe(graph);
-    expect(validateInputValue(state(graph), "1e-7 + 1").isValid).toBe(false); // Formula grammar is unchanged.
+    expect(validateInputValue(state(graph), "1e-7 + 1").isValid).toBe(true);
   });
 
   it("reset removes both layers but retains wires, other parameters and layout", () => {
@@ -101,11 +101,11 @@ describe("input values presented as compiled", () => {
 
   it("keeps constants and formulas through save/reload and native instrument import", () => {
     let graph = saveInputValue(fixture(), "sax_body", port("xcf"), "1e-7");
-    graph = saveInputValue(graph, "sax_body", port("xbw"), "sr / 100");
+    graph = saveInputValue(graph, "sax_body", port("xbw"), "sr > 44100 ? min(sr / 100, 500) : 300");
     const saved = normalizePatch({ ...saxophone, graph, id: "sax", created_at: "", updated_at: "", always_on: false, instrument_type: "melody" });
     const restored = parseExportedPatchDefinition(JSON.parse(JSON.stringify({ ...saved, sourcePatchId: saved.id })))!.graph;
     expect(state(restored)).toMatchObject({ source: "parameter", expression: "1e-7" });
-    expect(state(restored, "xbw")).toMatchObject({ source: "formula", expression: "sr / 100" });
+    expect(state(restored, "xbw")).toMatchObject({ source: "formula", expression: "sr > 44100 ? min(sr / 100, 500) : 300" });
   });
 });
 

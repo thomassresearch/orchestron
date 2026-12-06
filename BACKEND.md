@@ -1164,6 +1164,7 @@ identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Controller Gate Mode, retained gate cells or gate duration | 37 | 19 |
 | Muted placements or their reversible history | 36 | 18 |
 | ARP routing or its reversible history | 35 | 17 |
 | Finite placement counts or their reversible history | 34 | 16 |
@@ -1314,9 +1315,15 @@ collector remains stranded. No phrase state enters saved performance data.
 
 Offline selection replaces bypass-only definitions with port metadata before asset resolution. Shared definitions stay intact if an active instance needs them. Offline lowering omits the bypassed patch body, global synthesis setup, controllers and alwayson statement, and directly connects incoming route outputs to consumers. Existing strip/route stages preserve custom branches, nested inserts, mute/solo, sends and gain. No bypass crossfade or extra pass-through instrument is emitted. See [user workflow](documentation/performance/audio_mixer_and_routing.md#compare-inserts-with-bypass).
 
+### Controller gate mode (performance v37, recovery v19)
+
+Controller tracks accept `controller_mode: "gate"` and `gate_percent` (integer 1–99, default 50). Pads store up to 128 `gate_steps` independently of steps and keypoints. A null cell is empty, an integer 0–127 attacks, and `"hold"` extends the preceding attack. The final cell releases to `reset_value` at the configured percentage. Holds never cross pattern boundaries. Saved fields use `gatePercent` and `gateSteps`. Clip model and native envelope versions are unchanged.
+
+Playback and export budgets share the pulse compiler. Releases require a matching attack. Interrupted gates release on loop cuts, rest or pattern transitions, edits to the sounding pulse, and transport changes. The output scheduler tracks delivered gates by channel and CC so muting a lane can release a gate it still owns.
+
 ### Controller step mode (performance v20)
 
-Controller tracks accept `controller_mode: "curve" | "step"` (default `curve`) and `reset_value` (strict integer 0–127, default 0). Pads accept `steps`, at most 128 strict integers 0–127 or null. Missing cells are empty; only the active length is compiled. Frontend `controllerMode`/`resetValue` and 128-cell pad `steps` survive native bundles, recovery, performance saves and CLI runtime conversion. Legacy performances load as curves. Curve and step datasets coexist; clear targets only the active mode, and shorter lengths retain hidden cells.
+Curve and Step tracks accept `controller_mode: "curve" | "step"` (default `curve`) and `reset_value` (strict integer 0–127, default 0). Pads accept `steps`, at most 128 strict integers 0–127 or null. Missing cells are empty; only the active length is compiled. Frontend `controllerMode`/`resetValue` and 128-cell pad `steps` survive native bundles, recovery, performance saves and CLI runtime conversion. Legacy performances load as curves. Curve and step datasets coexist; clear targets only the active mode, and shorter lengths retain hidden cells.
 
 Step events use exact rational local-step offsets without interpolation, implicit zero events, or value deduplication. A runtime occurrence guard survives configuration edits and prevents replay at the current timestamp. Reset initialization precedes step and note events. Start, stop, finite endings, removals, running seeks and preview transitions reset only the chosen CC/channel pairs; stopped seeks do not send. Ordinary loops, pad changes and rests hold the last value. Independent Manual pads retain phase and state through arranger controls. Mute/solo applies through normal MIDI source tagging. Routing edits clean up departing pairs and initialize arriving pairs; unchanged pairs retain their value. Reset-value edits apply at the next reset. Both CSD modes share this scheduler and estimates include repeated values plus lifecycle resets. The compiler caches up to 512 immutable step pads in addition to its existing curve cache.
 

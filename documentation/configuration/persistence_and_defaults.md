@@ -36,7 +36,7 @@ Save library entries to keep and share your work. Workspace recovery helps you r
 ## Before leaving a session
 
 1. Save instrument changes you want to keep in the library.
-2. In Arrange, choose **Save** to keep pending pattern and clip edits together. **Cancel** discards the pending batch.
+2. In Arrange, choose **Apply** to keep pending pattern and clip edits together. **Cancel** discards the pending batch.
 3. Choose **Save Performance** to store the committed song, rack and mix in the selected [project folder](../performance/performance.md#choose-a-project-folder).
 4. Export important work as a native bundle for a separate backup.
 

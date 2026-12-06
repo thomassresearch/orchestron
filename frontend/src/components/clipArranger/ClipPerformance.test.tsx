@@ -527,8 +527,8 @@ it("expands the nested boxes, opens a container, establishes local scope upfront
   expect(screen.getByRole("region", { name: "Editing" })).toBeTruthy();
   chooseStructureScope('local');
   fireEvent.click(within(screen.getByRole("region", { name: "Editing" })).getByRole("button", { name: "Rest +1" }));
-  expect(within(screen.getByRole("region", {name:"Editing"})).getByText("Unsaved draft")).toBeTruthy();
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Save" })));
+  expect(within(screen.getByRole("region", {name:"Editing"})).getByText("Unapplied edits")).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply" })));
   expect(screen.queryByRole('dialog',{name:'Save changes'})).toBeNull();
   expect(useAppStore.getState().clipEditingKey).toBeTruthy();
   expect(useAppStore.getState().sequencer.clipHistory?.cursor).toBe(1);
@@ -551,7 +551,7 @@ it('adds a four-beat clip, adopts a linked pattern, opens its editor and saves a
    sequencer: {...state.sequencer, clipArrangement: structuredClone(state.sequencer.clipArrangement)}
  })));
  const pattern = lane.definitions[0];
- const save = screen.getByRole('button', {name:'Save'}) as HTMLButtonElement;
+ const save = screen.getByRole('button', {name:'Apply'}) as HTMLButtonElement;
  expect(save.disabled).toBe(false);
  const item = within(box as HTMLElement).getByText(pattern.name);
  fireEvent.doubleClick(item);
@@ -593,7 +593,7 @@ it("creates a transposed group variation inside a supergroup variation in a new 
   expect(screen.queryByRole("alert")).toBeNull();
   expect(clip.getByRole("button", { name: /Transpose: G variation 1 .*\+2 Semitones/ })).toBeTruthy();
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
-  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   const snapshot = useAppStore.getState().buildSequencerConfigSnapshot();
   act(() => useAppStore.getState().applySequencerConfigSnapshot(JSON.parse(JSON.stringify(snapshot))));
   const saved = useAppStore.getState().sequencer.clipArrangement!.lanes[0];

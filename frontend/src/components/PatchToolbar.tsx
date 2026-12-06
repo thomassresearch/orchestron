@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { FolderOpen, Plus } from "lucide-react";
 import { instrumentDesignCopy } from "../lib/instrumentDesignCopy";
 import { PatchPicker } from "./PatchPicker";
@@ -141,6 +141,21 @@ export function PatchToolbar(props: PatchToolbarProps) {
 
   const design = instrumentDesignCopy(props.guiLanguage);
   const fileMenu = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    // A press inside the menu can blur the summary before the button receives its click.
+    const closeOutside = (event: PointerEvent | FocusEvent) => {
+      const menu = fileMenu.current;
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) {
+        menu.open = false;
+      }
+    };
+    document.addEventListener("pointerdown", closeOutside, true);
+    document.addEventListener("focusin", closeOutside, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside, true);
+      document.removeEventListener("focusin", closeOutside, true);
+    };
+  }, []);
   const fileActions = [
     [copy.clonePatch, props.onClonePatch], [copy.importPatch, props.onImportPatch],
     [copy.exportPatch, props.onExportPatch], [copy.exportCsd, props.onExportCsd], [copy.deletePatch, props.onDeletePatch]
@@ -191,9 +206,12 @@ export function PatchToolbar(props: PatchToolbarProps) {
         <button type="button" className="design-action" disabled={props.loading} onClick={props.onNewPatch}><Plus />{design.newInstrument}</button>
         <PatchPicker patches={props.patches} guiLanguage={props.guiLanguage} label={copy.loadPatch}
           templateToken={copy.templateToken} onSelectPatch={props.onSelectPatch} triggerClassName="design-action" />
-        <details ref={fileMenu} className="patch-file" onBlur={e => {
-          if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
-        }} onKeyDown={e => { if (e.key === "Escape") { e.currentTarget.open = false; e.currentTarget.querySelector("summary")?.focus(); } }}>
+        <details ref={fileMenu} className="patch-file" onKeyDown={e => {
+          if (e.key === "Escape") {
+            e.currentTarget.open = false;
+            e.currentTarget.querySelector("summary")?.focus();
+          }
+        }}>
           <summary className="design-action"><FolderOpen />{design.file}</summary>
           <div className="patch-file-items">
             {fileActions.map(([label, action]) => <button type="button" key={label}

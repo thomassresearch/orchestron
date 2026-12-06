@@ -78,11 +78,15 @@ def _compile_controller_pad_runtime(
     length_beats: int,
     timing: SequencerTimingRuntime,
     controller_mode: str = "curve",
+    gate_steps=(), gate_percent: int = 50, reset_value: int = 0,
     curve_duration_ticks: int | None = None,
     steps: list[int | None] | None = None,
 ) -> ControllerSequencerPadRuntime:
     step_count = _step_count_for_length(length_beats, timing)
     transport_subunit_count = curve_duration_ticks if controller_mode == "curve" and curve_duration_ticks is not None else _transport_subunit_count_for_length(length_beats, timing)
+    if controller_mode == "gate":
+        return _compiled_gate_pad(tuple(gate_steps[:step_count]), length_beats, step_count,
+                                  transport_subunit_count, gate_percent, reset_value)
     if controller_mode == "step":
         return _compiled_controller_steps(tuple((steps or [])[:step_count]), length_beats, step_count, transport_subunit_count)
     normalized_keypoints = _normalize_controller_keypoints(keypoints)
@@ -98,6 +102,14 @@ def _compiled_automation_pad(points, length_beats, step_count, duration):
                    compact_controller_events(points, duration, CONTROLLER_AUTOMATION_SUBUNIT_QUANTUM))
     return ControllerSequencerPadRuntime(length_beats, step_count, duration, events,
                                         tuple(event.offset_subunit for event in events), duration)
+
+
+@lru_cache(maxsize=512)
+def _compiled_gate_pad(cells, length, count, duration, percent, reset):
+    from backend.app.models.controller_gate import gate_events
+    events = tuple(ControllerSequencerEventRuntime(offset, value)
+                   for offset, value in gate_events(cells, count, duration, percent, reset))
+    return ControllerSequencerPadRuntime(length, count, duration, events, tuple(e.offset_subunit for e in events))
 
 
 @lru_cache(maxsize=512)
@@ -382,6 +394,7 @@ def compile_sequencer_runtime_config(
                 length_beats=pad_length_beats,
                 timing=track_timing,
                 controller_mode=track_request.controller_mode,
+                gate_steps=pad.gate_steps, gate_percent=track_request.gate_percent, reset_value=track_request.reset_value,
                 steps=pad.steps,
             )
 

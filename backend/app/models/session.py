@@ -17,7 +17,7 @@ from enum import StrEnum
 from typing import Annotated, Any
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 _PAUSE_BEAT_COUNTS: tuple[int, ...] = (1, 2, 4, 8, 16, 32)
 _PAUSE_TOKENS: tuple[int, ...] = tuple(-beat_count for beat_count in _PAUSE_BEAT_COUNTS)
@@ -104,6 +104,7 @@ class SessionEffectRoute(BaseModel):
 
 
 class SessionInstrumentAssignment(BaseModel):
+    _static_ccs: dict[str, int] = PrivateAttr(default_factory=dict)
     dx7_banks: Dx7Banks = Field(default_factory=dict, exclude_if=lambda banks: not banks)
     sample_map: SampleMap | None = Field(default=None, exclude_if=lambda value: value is None)
     performance_controller_values: dict[str, ControllerNumber] = Field(default_factory=dict)
@@ -454,6 +455,7 @@ class SessionControllerSequencerKeypointConfig(BaseModel):
 
 
 class SessionControllerSequencerPadConfig(BaseModel):
+    gate_steps: list[Annotated[int, Field(strict=True, ge=0, le=127)] | Literal["hold"] | None] = Field(default_factory=list, max_length=128)
     curve_duration_ticks: int | None = Field(default=None, strict=True, ge=1, le=20160000000)
     pad_index: int = Field(ge=0, lt=MAX_RUNTIME_CLIP_PADS)
     length_beats: ControllerSequencerPadLengthBeats | None = None
@@ -611,7 +613,8 @@ class SessionControllerSequencerTrackConfig(BaseModel):
     automation_target: AutomationTarget | None = None
     track_id: str = Field(min_length=1, max_length=256)
     controller_number: int = Field(ge=0, le=127)
-    controller_mode: Literal["curve", "step"] = "curve"
+    controller_mode: Literal["curve", "step", "gate"] = "curve"
+    gate_percent: int = Field(default=50, strict=True, ge=1, le=99)
     reset_value: int = Field(default=0, strict=True, ge=0, le=127)
     timing: SessionSequencerTimingConfig = Field(default_factory=SessionSequencerTimingConfig)
     length_beats: ControllerSequencerPadLengthBeats = 4

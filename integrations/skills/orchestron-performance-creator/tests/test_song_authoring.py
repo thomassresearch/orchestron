@@ -275,3 +275,20 @@ def test_invalid_placement_mute_is_atomic(tmp_path, child):
     with pytest.raises(SongError, match="muted"):
         transaction(path, "apply-song", lambda c, s: apply_song(c, s, spec))
     assert path.read_bytes() == before
+
+
+def test_gate_pattern_compiles_from_song_to_runtime():
+    spec = song()
+    spec["lanes"] = [{
+        "id": "pulses", "source": "controller", "channel": 2,
+        "settings": {"controllerMode": "gate", "controllerNumber": 74, "gatePercent": 60, "resetValue": 15},
+        "definitions": [{"id": "pulse", "music": {"gateSteps": [127, "hold", 0, None]}}],
+        "clips": [{"id": "pulse-clip", "start": "0bar", "repeat": 2, "children": ["pulse"]}],
+    }]
+    config = empty_clip_config()
+    apply_song(config, {}, spec)
+    validate(config)
+    assert config["version"] == 37
+    track = cli.build_runtime_config(config, clip_projection=True)["controller_tracks"][0]
+    assert (track["controller_mode"], track["gate_percent"], track["reset_value"]) == ("gate", 60, 15)
+    assert track["pads"][0]["gate_steps"] == [127, "hold", 0, None]
