@@ -25,7 +25,7 @@ def render(audio, events=(), **kwargs):
 def fixed_filter(audio, cutoff, resonance, **kwargs):
     """Reference native filters with literal parameters, no controller graph."""
     patch = load_patch_fixture("stereo_moog_filter")
-    patch.graph.nodes = [n for n in patch.graph.nodes if n.opcode in {"inleta", "outleta", "moogvcf"}]
+    patch.graph.nodes = [n for n in patch.graph.nodes if n.opcode in {"inleta", "outleta", "tanh", "moogvcf"}]
     ids = {n.id for n in patch.graph.nodes}
     patch.graph.connections = [c for c in patch.graph.connections
                                if c.from_node_id in ids and c.to_node_id in ids]
@@ -100,6 +100,22 @@ def test_parameter_endpoints_and_silence_are_finite(mode, ksmps):
             assert np.isfinite(actual).all()
             assert np.max(abs(actual)) < 2
     np.testing.assert_array_equal(render(np.zeros_like(x), mode=mode, ksmps=ksmps), 0)
+
+
+@pytest.mark.parametrize("mode,ksmps", [("midi", 32), ("score", 1)])
+def test_overdriven_chords_with_cutoff_and_resonance_sweeps(mode, ksmps):
+    t = np.arange(SR) / SR
+    chord = sum(np.sin(2 * np.pi * hz * t) for hz in (277, 330, 415, 440, 554, 659))
+    audio = np.column_stack([3 * chord, -2 * chord])
+    events = [(step / 100, 16, cc, round(np.interp(step, points, values)))
+              for step in range(100)
+              for cc, points, values in [(20, [0, 45, 100], [87, 105, 63]),
+                                         (21, [0, 25, 38, 67, 87, 100], [30, 48, 114, 117, 46, 14])]]
+    actual = render(audio, events, mode=mode, ksmps=ksmps,
+                    values={"smf_cutoff": 5238.25, "smf_resonance": .85363})
+    assert np.isfinite(actual).all()
+    assert np.max(np.abs(actual)) < 2
+    assert np.all(np.std(actual[-SR // 4:], axis=0) > .01)
 
 
 def test_lowpass_and_resonance_frequency_response():

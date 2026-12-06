@@ -9133,6 +9133,8 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
         elif fixture == "stereo_moog_filter":
             from backend.tests.csound_test_support import orc_code_lines
             code = "\n".join(orc_code_lines(csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]))
+            assert code.count("= tanh(a_smf_in_") == 2
+            assert code.count(" moogvcf a_smf_limit_") == 2
             assert code.count(" moogvcf ") == 2
             assert (" ctrl7 " in code) == (event_source == "midiFile")
             assert ("initc7 " in code) == (event_source == "midiFile")

@@ -8,6 +8,11 @@ then add it as an instrument-strip or Master insert. Its grouped Stereo Input an
 Stereo Output preserve separate left and right audio; both channels share the
 same cutoff and resonance settings. No MIDI notes are required.
 
+Each input passes through a smooth `tanh` limiter before filtering. Quiet signals
+change very little. Loud chords saturate gradually as the limited signal approaches
+±1. For a cleaner sound, reduce the level at the source. The strip fader comes
+after the insert, so it cannot change how hard the filter is driven.
+
 ![Stereo Moog Filter graph in Instrument Design](../../screenshots/stereo_moog_filter_graph.png)
 
 ## Performance settings

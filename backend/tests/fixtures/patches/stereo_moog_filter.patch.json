@@ -1,6 +1,6 @@
 {
   "name": "Stereo Moog Filter",
-  "description": "Stereo resonant low-pass filter using moogvcf. CC20 scales Cutoff and CC21 scales Resonance by CC/127, synchronously for both channels. MIDI channel defaults to 16. Starting the instrument initializes both shared CCs to maximum; use Reset Value 127 in controller sequencers. Channel 16/CC20-21 overlap Granular Capture defaults. Fully processed output; resonance near 1 can self-oscillate. Restart the rack after changing performance controllers.",
+  "description": "Stereo resonant low-pass filter using moogvcf. Each input is soft-limited with tanh before filtering. CC20 scales Cutoff and CC21 scales Resonance by CC/127, synchronously for both channels. MIDI channel defaults to 16. Starting the instrument initializes both shared CCs to maximum; use Reset Value 127 in controller sequencers. Channel 16/CC20-21 overlap Granular Capture defaults. Fully processed output; resonance near 1 can self-oscillate. Restart the rack after changing performance controllers.",
   "is_template": false,
   "always_on": true,
   "instrument_type": "continuous",
@@ -125,6 +125,15 @@
         }
       },
       {
+        "id": "smf_limit_left",
+        "opcode": "tanh",
+        "params": {},
+        "position": {
+          "x": 750.0,
+          "y": 350.0
+        }
+      },
+      {
         "id": "smf_filter_left",
         "opcode": "moogvcf",
         "params": {
@@ -134,6 +143,15 @@
         "position": {
           "x": 1400.0,
           "y": 350.0
+        }
+      },
+      {
+        "id": "smf_limit_right",
+        "opcode": "tanh",
+        "params": {},
+        "position": {
+          "x": 750.0,
+          "y": 900.0
         }
       },
       {
@@ -199,6 +217,12 @@
       {
         "from_node_id": "smf_in_left",
         "from_port_id": "asignal",
+        "to_node_id": "smf_limit_left",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "smf_limit_left",
+        "from_port_id": "aout",
         "to_node_id": "smf_filter_left",
         "to_port_id": "asig"
       },
@@ -229,6 +253,12 @@
       {
         "from_node_id": "smf_in_right",
         "from_port_id": "asignal",
+        "to_node_id": "smf_limit_right",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "smf_limit_right",
+        "from_port_id": "aout",
         "to_node_id": "smf_filter_right",
         "to_port_id": "asig"
       },
