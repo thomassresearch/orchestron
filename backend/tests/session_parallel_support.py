@@ -23,8 +23,8 @@ def options(mode="auto", *, qualified_opt_in=True, coordination_frames=128):
         admission=RenderAdmission(lambda: RenderCapacity(12., True, 4096 * MIB, 64 * MIB)))
 
 
-def create_session(client, *, case="two", ksmps=32, start=True):
-    targets, graph, mixer = planner_inputs(case, ksmps)
+def create_session(client, *, case="two", ksmps=32, start=True, inputs=None):
+    targets, graph, mixer = inputs if inputs is not None else planner_inputs(case, ksmps)
     assignments = []
     for target in targets:
         response = client.post("/api/patches", json={"name": target.patch.name,

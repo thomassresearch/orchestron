@@ -881,14 +881,11 @@ class OrchestraEmitter:
                 config.sample_channel,
             ]
 
-        if config.raw_args:
-            return [self._gen_parse_raw_arg(value) for value in config.raw_args]
+        return self.gen_raw_arguments(config)
 
-        raw_args_text = config.raw_args_text
-        if raw_args_text.strip():
-            return [self._gen_parse_raw_arg(token) for token in config.raw_arg_tokens]
-
-        return []
+    @staticmethod
+    def gen_raw_arguments(config: GenNodeConfig) -> list[str | int | float | bool]:
+        return [OrchestraEmitter._gen_parse_raw_arg(value) for value in config.raw_args or config.raw_arg_tokens]
 
     def _resolve_gen_audio_asset_path(self, stored_name: str) -> str:
         if self._gen_asset_service is None:

@@ -148,9 +148,40 @@ def test_note_triggered_initc7_reaches_another_instruments_active_voice():
     np.testing.assert_array_equal(result.canonical_meters, result.partitioned_meters)
 
 
-def test_named_generators_do_not_inherit_numeric_generator_resource_semantics():
+@pytest.mark.parametrize("arguments", [
+    {"rawArgsText": "440, 20, 0.25, 1, 1, 0.7, 1, 0.5"},
+    {"rawArgs": [440, 20, 0.25, 1, 1, 0.7, 1, 0.5]},
+])
+def test_numbered_padsynth_keeps_table_ownership_and_native_parity(arguments):
+    from backend.tools._parallel_render_workload import connection
+
+    inputs = planner_inputs('tables')
+    source = inputs[0][0].patch.graph
+    table = source.ui_layout['gen_nodes']['table']
+    table.update(mode="ftgenonce", routineName="padsynth", tableSize=16384, **arguments)
+    next(node for node in source.nodes if node.id == "amp").params.pop("ifn")
+    source.connections.append(connection("table", "ift", "amp", "ifn"))
+    plan, compilation = prepare(inputs)
+    assert plan.layout == 'coarse'
+    assert owners(plan)['patch:source0'] == owners(plan)['patch:source1']
+    allocation = next(r for r in plan.graph.resources if r.resource == "allocation:gen:source0:table")
+    assert allocation.memory_bytes == (16384 + 1) * 8
+    result = compare_sequential(compilation, plan, frames=4096, events=[(0, [0x90, 60, 100])])
+    assert np.max(np.abs(result.canonical)) > 0
+    np.testing.assert_array_equal(result.canonical, result.partitioned)
+
+
+@pytest.mark.parametrize("settings", [
+    {},
+    {"rawArgsText": "440, 20, 1, 1, 1, 1, expr:rnd(1)"},
+    {"rawArgs": [440, 20, 1, 1, 1, 1, "giPartial"]},
+    {"rawArgsText": "440, 20, 1, 1, 1, 1, 1", "routineName": "other"},
+    {"rawArgsText": "440, 20, 1, 1, 1, 1, 1", "tableNumber": 0, "mode": "ftgenonce"},
+])
+def test_named_generators_do_not_inherit_numeric_generator_resource_semantics(settings):
     targets, graph, _ = planner_inputs('tables')
     targets[0].patch.graph.ui_layout['gen_nodes']['table']['routineName'] = 'padsynth'
+    targets[0].patch.graph.ui_layout['gen_nodes']['table'].update(settings)
     dependency = CompilerService(OpcodeService('/static/icons')).analyze_realtime_graph(targets, graph)
     plan = plan_render_partitions(dependency, policy=RendererPolicy(mode='auto'))
     assert plan.layout == 'single'

@@ -86,6 +86,26 @@ def test_parallel_ten_minute_evidence_for_another_build_keeps_canonical_fallback
         assert client.delete(f"/api/sessions/{identity}").status_code == 204
 
 
+def test_parallel_start_with_local_delay_trigger_and_minimum(tmp_path, monkeypatch):
+    from backend.app.models.patch import NodeInstance
+    from backend.tests.render_plan_support import planner_inputs
+    from backend.tests.session_parallel_support import create_session, options
+
+    inputs = planner_inputs("two")
+    effect = next(t.patch.graph for t in inputs[0] if t.assignment_id == "delay0")
+    delay = next(node for node in effect.nodes if node.id == "delay")
+    delay.opcode = "delay1"
+    delay.params = {}
+    effect.nodes.extend([NodeInstance(id="trigger", opcode="changed2"),
+                         NodeInstance(id="minimum", opcode="min")])
+    with _client(tmp_path, renderer_options=options()) as client:
+        monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+        identity = create_session(client, inputs=inputs)
+        info = client.get(f"/api/sessions/{identity}").json()["renderer"]
+        assert info["selected"] == "parallel", info
+        assert client.delete(f"/api/sessions/{identity}").status_code == 204
+
+
 def test_parallel_start_in_global_cgroup_root(tmp_path, monkeypatch):
     from dataclasses import replace
     from backend.app.engine.render_capacity import RenderAdmission

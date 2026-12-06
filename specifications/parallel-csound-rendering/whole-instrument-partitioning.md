@@ -44,8 +44,10 @@ that an opcode needs its own parallel implementation.
 - Numbered GEN tables and their readers/writers are co-located. Dynamic table references and
   auto-numbered `ftgenonce` join the table domain to preserve allocation identity. Replicated declarations must be read-only. Compiler
   table memory estimates are charged to their owners in addition to the native per-process
-  budget. Unbounded per-note automatic `ftgen`, sample-backed/unknown-size tables and generators
-  with unmodeled state (including named generators) retain single fallback; they are not silently copied or assigned zero cost.
+  budget. Numbered, positive-size `padsynth` tables accept six numeric parameters and one or
+  more literal partial amplitudes. [Csound's generator](https://github.com/csound/csound/blob/6.18.1/Opcodes/padsynth_gen.cpp#L494-L553)
+  uses an in-place FFT and its own random engine. Expressions, other named generators,
+  unbounded per-note automatic `ftgen` and sample-backed/unknown-size tables retain single fallback.
 - Shared native random-stream users are co-located so their relative execution and random
   consumption remain intact. This can reduce the available parallelism even without audio wires.
 - `initc7` shares an owner with other writers and with `ctrl7` or `midictrl` readers whose
