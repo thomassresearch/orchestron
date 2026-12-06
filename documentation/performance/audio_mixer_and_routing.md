@@ -136,7 +136,9 @@ Meters show stereo peak and RMS. CLIP indicates a peak at or above 0 dBFS; no au
 
 ## Routing and repair
 
-Open **Mix → Routing**. Each card is one rack instance. Its rack number, MIDI channel or **Continuous** label, and short ID distinguish copies of the same instrument. Master and the final **Audio Output** have separate cards. Drag a card by its heading to arrange it, then use **Save Performance**. To move a card with the keyboard, Tab to its heading and use the arrow keys. Hold Shift for one-pixel adjustments. Card positions survive reopening, autosave and native performance export/import. Performances without saved positions open with an automatic layout. Pinch on the canvas for fine zoom adjustments, or choose **Fit graph** to see all cards. Select an instrument and choose **Instrument controls** to open its knobs. To change the rack, choose **Rack** beside **Routing**.
+Open **Mix → Routing**. Each card is one rack instance. Its rack number, MIDI channel or **Continuous** label, and short ID distinguish copies of the same instrument. Master and the final **Audio Output** have separate cards. Drag a card by its heading to arrange it, then use **Save Performance**. To move a card with the keyboard, Tab to its heading and use the arrow keys. Hold Shift for one-pixel adjustments. Card positions survive reopening, autosave and native performance export/import. Performances without saved positions open with an automatic layout. Pinch on the canvas for fine zoom adjustments. Select an instrument and choose **Instrument controls** to open its knobs. To change the rack, choose **Rack** beside **Routing**.
+
+Routing opens with all cards in view, including instruments with no track or audio connection. When you return, it keeps your zoom and position unless a new card falls outside the view. In that case it fits the graph again. **Show all** clears the feedback filter and fits every card without changing card positions.
 
 1. With the instruments stopped, click an output jack and choose **Main output**, **Send** or **Custom routing**.
 2. Choose a destination by name or click a highlighted input. **New effect from library…** creates a dedicated return and shows its onward output. Choose Master for a compatible stereo output or connect the output manually. Press **Escape** to cancel a pending connection. Clicking away or moving focus out of an open port menu also discards the pending cable. Use **Choose on graph** to close the menu and place the cable with the mouse or keyboard.
@@ -163,7 +165,11 @@ Topology changes require stopping the engine. **Stop to edit routing** makes tha
 
 ### Troubleshoot routing and silence
 
-Routing checks run automatically while the diagram is open in **Mix → Routing**. The number beside **Check routing** counts the reported issues. Click the button to repeat the check and open the full report inside the graph. A red outline marks an error. Amber marks a warning, such as an unused port or a muted strip. Enable **Individual ports** to see which channel of a stereo pair needs attention. Select a diagnostic to bring its card or cable into view. Meters show measured audio activity.
+Routing checks run automatically while the diagram is open in **Mix → Routing**. The number beside **Check routing** counts the reported issues. Click the button to repeat the check and open the full report inside the graph. A red outline marks an error. Amber marks a warning, such as an unused port or a muted strip. Enable **Individual ports** to see which channel of a stereo pair needs attention. Meters show measured audio activity.
+
+Select a diagnostic to highlight its card or cable. The view moves only as far as needed to reveal the card. Choose **Back to overview** to restore the zoom and position from before the first diagnostic you selected. Neither action changes the wiring.
+
+![Routing highlights an unconnected Supersaw alongside two instruments routed to Master. Back to overview is beside Show all.](../../screenshots/routing-diagnostic-overview.png)
 
 Invalid insert assignments appear in red, including an insert whose processor or owning strip is missing, or which refers to itself. These errors are detected even when all visible connections to the deleted instance have already been removed. Backend validation failures appear directly beside **Check routing**. After an edit, the graph clears the previous check and displays results for the current mix.
 

@@ -49,6 +49,8 @@ At the start of the song, the pad and Master meters are already moving while the
 
 ### Perform · Routing
 
+Routing shows every rack instrument, including those you play only from the keyboard. **Show all** fits the graph without moving cards. Select a warning to locate its instrument, then choose **Back to overview** to restore your previous view.
+
 [Granular Clouds](documentation/instrument_design/granular_clouds.md) turns live stereo input into overlapping grains. Freeze a phrase, spread its pitches across a chord and pan the dry sound and cloud independently.
 
 In *Sunlit Strings*, two instances of the same physical guitar model play a duet. Choose **Auto layout** to place Tube Overdrive below the lead guitar. Follow the two purple cables down to the insert and back to the strip. Drag additional insert cards beside or above one another. Their jacks turn toward the neighboring effect. Both guitars send to one reverb. Select a cable to see its left/right mapping and adjust the send gain. To change a connection during playback, choose **Stop to edit routing** beside **Instrument controls**.

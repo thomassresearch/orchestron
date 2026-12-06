@@ -1,3 +1,4 @@
+import { routingOverviewHelp } from "./helpDocumentationAudio";
 import type { HelpDocId } from "../types";
 import { performanceControllerHelp } from "./helpDocumentationPerformanceControllers";
 import type { HelpDocumentSet } from "./helpDocumentationTypes";
@@ -226,25 +227,33 @@ ${performanceControllerHelp("spanish", "rack")}`
   perform_routing: {
     english: {
       title: "Routing",
-      markdown: `Follow the cables from an instrument’s output through any effects to **Master** or **Audio Output**. You can inspect connections while the song plays. Stop the instruments to change them. Click an output socket, choose the connection type, then click a highlighted input. Select a cable to inspect its channel mapping. To move a card, focus its heading and press the arrow keys. Hold Shift for one-pixel steps. Choose **Auto layout** to replace saved card positions. Drag effect cards into a row or stack. The purple insert jacks move to facing edges as you drag. Use the strip’s numbered insert list to change processing order.
+      markdown: `${routingOverviewHelp.english}
+
+Follow the cables from an instrument’s output through any effects to **Master** or **Audio Output**. You can inspect connections while the song plays. Stop the instruments to change them. Click an output socket, choose the connection type, then click a highlighted input. Select a cable to inspect its channel mapping. To move a card, focus its heading and press the arrow keys. Hold Shift for one-pixel steps. Choose **Auto layout** to replace saved card positions. Drag effect cards into a row or stack. The purple insert jacks move to facing edges as you drag. Use the strip’s numbered insert list to change processing order.
 
 Use an insert for an effect in series with one strip. Use a send to share a return effect across strips. **Check routing** lists errors and warnings. Select an issue to locate the affected card or cable. If the report shows a feedback loop, remove or redirect the connection that sends audio back into its own path.`
     },
     german: {
       title: "Routing",
-      markdown: `Verfolge die Kabel vom Instrumentenausgang über mögliche Effekte bis zum **Master** oder **Audioausgang**. Du kannst die Verbindungen während der Wiedergabe prüfen. Stoppe die Instrumente, um Verbindungen zu ändern. Klicke auf eine Ausgangsbuchse, wähle die Verbindungsart und klicke dann auf einen hervorgehobenen Eingang. Wähle ein Kabel aus, um seine Kanalzuordnung zu sehen. Um eine Karte zu verschieben, fokussiere ihre Überschrift und drücke die Pfeiltasten. Mit gedrückter Umschalttaste verschiebst du sie pixelweise. Mit **Automatisch anordnen** ersetzt du die gespeicherten Kartenpositionen. Ziehe die Effektkarten neben- oder untereinander. Die Insert-Buchsen der violetten Kabel wandern dabei auf die einander zugewandten Kanten. Ändere die Signalreihenfolge in der nummerierten Insert-Liste des Kanalzugs.
+      markdown: `${routingOverviewHelp.german}
+
+Verfolge die Kabel vom Instrumentenausgang über mögliche Effekte bis zum **Master** oder **Audioausgang**. Du kannst die Verbindungen während der Wiedergabe prüfen. Stoppe die Instrumente, um Verbindungen zu ändern. Klicke auf eine Ausgangsbuchse, wähle die Verbindungsart und klicke dann auf einen hervorgehobenen Eingang. Wähle ein Kabel aus, um seine Kanalzuordnung zu sehen. Um eine Karte zu verschieben, fokussiere ihre Überschrift und drücke die Pfeiltasten. Mit gedrückter Umschalttaste verschiebst du sie pixelweise. Mit **Automatisch anordnen** ersetzt du die gespeicherten Kartenpositionen. Ziehe die Effektkarten neben- oder untereinander. Die Insert-Buchsen der violetten Kabel wandern dabei auf die einander zugewandten Kanten. Ändere die Signalreihenfolge in der nummerierten Insert-Liste des Kanalzugs.
 
 Ein Insert schaltet einen Effekt in Reihe mit einem Kanalzug. Über Sends können mehrere Kanäle denselben Effektweg nutzen. **Routing prüfen** listet Fehler und Warnungen auf. Wähle einen Eintrag, um die betroffene Karte oder das Kabel zu finden. Bei einer Rückkopplung entfernst du die Verbindung, die das Signal in seinen eigenen Pfad zurückführt, oder wählst ein anderes Ziel.`
     },
     french: {
       title: "Routage",
-      markdown: `Suivez les câbles depuis la sortie d’un instrument, à travers les effets éventuels, jusqu’au **Master** ou à la **Sortie audio**. Vous pouvez examiner les connexions pendant la lecture. Arrêtez les instruments pour les modifier. Cliquez sur une prise de sortie, choisissez le type de connexion, puis cliquez sur une entrée en surbrillance. Sélectionnez un câble pour voir les canaux reliés. Pour déplacer une carte, placez le focus sur son titre et utilisez les flèches. Maintenez Maj pour la déplacer d’un pixel à la fois. Choisissez **Disposition automatique** pour remplacer les positions enregistrées. Placez les cartes d’effet côte à côte ou l’une au-dessus de l’autre. Les prises des câbles violets se déplacent sur les bords qui se font face. Utilisez la liste numérotée des inserts de la tranche pour modifier l’ordre de traitement.
+      markdown: `${routingOverviewHelp.french}
+
+Suivez les câbles depuis la sortie d’un instrument, à travers les effets éventuels, jusqu’au **Master** ou à la **Sortie audio**. Vous pouvez examiner les connexions pendant la lecture. Arrêtez les instruments pour les modifier. Cliquez sur une prise de sortie, choisissez le type de connexion, puis cliquez sur une entrée en surbrillance. Sélectionnez un câble pour voir les canaux reliés. Pour déplacer une carte, placez le focus sur son titre et utilisez les flèches. Maintenez Maj pour la déplacer d’un pixel à la fois. Choisissez **Disposition automatique** pour remplacer les positions enregistrées. Placez les cartes d’effet côte à côte ou l’une au-dessus de l’autre. Les prises des câbles violets se déplacent sur les bords qui se font face. Utilisez la liste numérotée des inserts de la tranche pour modifier l’ordre de traitement.
 
 Un insert place un effet en série sur une tranche. Un envoi permet à plusieurs tranches de partager le même retour d’effet. **Vérifier le routage** affiche les erreurs et les avertissements. Sélectionnez un message pour retrouver la carte ou le câble concerné. En cas de boucle, supprimez ou redirigez la connexion qui renvoie le signal dans son propre chemin.`
     },
     spanish: {
       title: "Rutas",
-      markdown: `Sigue los cables desde la salida de un instrumento, pasando por sus efectos, hasta el **Máster** o la **Salida de audio**. Puedes examinar las conexiones durante la reproducción. Detén los instrumentos para modificarlas. Pulsa en un conector de salida, elige el tipo de conexión y pulsa en una de las entradas resaltadas. Selecciona un cable para ver qué canales conecta. Para mover una tarjeta, lleva el foco a su título y usa las flechas. Mantén Mayús para moverla un píxel cada vez. Elige **Distribuir automáticamente** para reemplazar las posiciones guardadas. Coloca las tarjetas de efectos en fila o en columna. Los conectores de los cables morados se sitúan en los bordes enfrentados al mover las tarjetas. Usa la lista numerada de inserciones del canal para cambiar el orden de procesamiento.
+      markdown: `${routingOverviewHelp.spanish}
+
+Sigue los cables desde la salida de un instrumento, pasando por sus efectos, hasta el **Máster** o la **Salida de audio**. Puedes examinar las conexiones durante la reproducción. Detén los instrumentos para modificarlas. Pulsa en un conector de salida, elige el tipo de conexión y pulsa en una de las entradas resaltadas. Selecciona un cable para ver qué canales conecta. Para mover una tarjeta, lleva el foco a su título y usa las flechas. Mantén Mayús para moverla un píxel cada vez. Elige **Distribuir automáticamente** para reemplazar las posiciones guardadas. Coloca las tarjetas de efectos en fila o en columna. Los conectores de los cables morados se sitúan en los bordes enfrentados al mover las tarjetas. Usa la lista numerada de inserciones del canal para cambiar el orden de procesamiento.
 
 Una inserción coloca un efecto en serie en un canal. Un envío permite que varios canales compartan el mismo retorno de efecto. **Comprobar rutas** muestra errores y avisos. Selecciona uno para localizar la tarjeta o el cable afectado. Si aparece un bucle de realimentación, elimina o redirige la conexión que devuelve la señal a su propia ruta.`
     }

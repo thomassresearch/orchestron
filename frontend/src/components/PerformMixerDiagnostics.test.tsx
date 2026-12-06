@@ -104,6 +104,81 @@ function routingFixture() {
     menu: (id: string) => {action(`[data-insert-id="${id}"] .rc-insert-name`); return dialog();} };
 }
 
+function sizedRoutingView() {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(900);
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(500);
+  const view = (open: boolean) => <PerformanceEditorProvider>{open && <MixerBody surface="routing" onStop={vi.fn()}/>}</PerformanceEditorProvider>;
+  const { container, rerender } = render(view(true));
+  const transform = () => container.querySelector<HTMLElement>(".rc-viewport > div")!.style.transform;
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", {name}));
+  return { container, transform, click, open: (value: boolean) => rerender(view(value)) };
+}
+
+it("restores a zoomed routing view and refits it for a new off-screen rack instrument without a lane", async () => {
+  vi.spyOn(api, "validateAudio").mockResolvedValue({ diagnostics: [] });
+  const { transform, click, open, container } = sizedRoutingView();
+  await waitFor(() => expect(transform()).toContain("scale("));
+  const fitted = transform();
+  click("Zoom in");
+  await waitFor(() => expect(transform()).not.toBe(fitted));
+  const zoomed = transform();
+  open(false);
+  open(true);
+  await waitFor(() => expect(transform()).toBe(zoomed));
+  open(false);
+  const routingLayout = { keyboard: { x: 3000, y: 2000 } };
+  useAppStore.setState({ routingLayout, sequencerInstruments: [...bindings, { ...bindings[0], id: "keyboard", midiChannel: 3 }] });
+  open(true);
+  await waitFor(() => {
+    const [, x, y, scale] = transform().match(/translate\(([-.\d]+)px, ([-.\d]+)px\) scale\(([.\d]+)\)/)!.map(Number);
+    expect(scale).toBeLessThan(.7);
+    const cards = container.querySelectorAll<HTMLElement>("[data-routing-node]");
+    expect(cards).toHaveLength(5);
+    for (const { style } of cards) {
+      const left = x + parseFloat(style.left) * scale, top = y + parseFloat(style.top) * scale;
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(left + parseFloat(style.width) * scale).toBeLessThanOrEqual(900);
+      expect(top + parseFloat(style.height) * scale).toBeLessThanOrEqual(500);
+    }
+  });
+  const overview = transform();
+  click("Zoom in");
+  await waitFor(() => expect(transform()).not.toBe(overview));
+  click("Show all");
+  await waitFor(() => expect(transform()).toBe(overview));
+  expect(useAppStore.getState().routingLayout).toBe(routingLayout);
+});
+
+it("pans to warnings without zooming in and returns to the view before the first warning", async () => {
+  const audioGraph = emptyAudioGraph();
+  audioGraph.routes.push({ id: "main", sourceId: "source", targetId: "$master", sourcePort: "left", targetPort: "left", sourceStage: "strip", targetStage: "input", kind: "main" });
+  const routingLayout = { source: { x: 0, y: 0 }, insert: { x: 0, y: 2400 } };
+  useAppStore.setState({ audioGraph, routingLayout });
+  vi.spyOn(api, "validateAudio").mockResolvedValue({ diagnostics: bindings.map(b => ({
+    code: "unconnected_output", instanceId: b.id, severity: "warning" as const, message: "Unused output", ports: ["right"]
+  })) });
+  const { transform, click, container } = sizedRoutingView();
+  await waitFor(() => expect(transform()).toMatch(/scale\(0\./));
+  const fitted = transform();
+  click("Zoom in");
+  await waitFor(() => expect(transform()).not.toBe(fitted));
+  const before = transform();
+  click("Check routing");
+  const report = within(screen.getByRole("region", { name: "Routing diagnostics" }));
+  const issues = await report.findAllByRole("button", { name: /Unused output ports/ });
+  fireEvent.click(issues[1]);
+  await waitFor(() => expect(transform()).not.toBe(before));
+  expect(transform().split("scale")[1]).toBe(before.split("scale")[1]);
+  expect(container.querySelector('[data-routing-node="insert"]')?.getAttribute("data-selected")).toBe("true");
+  fireEvent.click(issues[0]);
+  click("Back to overview");
+  await waitFor(() => expect(transform()).toBe(before));
+  expect(screen.queryByText("Back to overview")).toBeNull();
+  expect(useAppStore.getState().audioGraph).toBe(audioGraph);
+  expect(useAppStore.getState().routingLayout).toBe(routingLayout);
+});
+
 it("moves the focused routing card in normal and fine steps while keeping the other card in place", () => {
   const sourcePosition = { x: 80, y: 120 }, effectPosition = { x: 320, y: 80 };
   useAppStore.setState({ routingLayout: { source: sourcePosition, insert: effectPosition } });
@@ -313,6 +388,9 @@ it("opens the filtered routing diagram from a feedback warning on the preview mi
   expect(filter.closest("details")?.open).toBe(true);
   expect(filter.closest("details")?.querySelectorAll("[data-feedback-routes]")).toHaveLength(2);
   expect(screen.queryByRole("region", { name: "Master" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+  expect(filter.checked).toBe(false);
+  expect(filter.closest("details")?.querySelector('[data-routing-node="$master"]')).toBeTruthy();
 });
 
 it("adds the chosen patch after browsing Rack and shows its channel only when it receives MIDI", () => {
