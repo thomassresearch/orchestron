@@ -819,6 +819,124 @@
           "x": 8190.0,
           "y": 1305.0
         }
+      },
+      {
+        "id": "re_dry_pan",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Dry pan",
+          "controller_group": "Output",
+          "controller_type": "float",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 5070.0,
+          "y": 4350.0
+        }
+      },
+      {
+        "id": "re_dry_pan_initial",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 5460.0,
+          "y": 4350.0
+        }
+      },
+      {
+        "id": "re_dry_pan_smooth",
+        "opcode": "portk",
+        "params": {
+          "khtim": 0.005,
+          "isig": 0
+        },
+        "position": {
+          "x": 5850.0,
+          "y": 4350.0
+        }
+      },
+      {
+        "id": "re_dry_pan_change",
+        "opcode": "k_to_a",
+        "params": {},
+        "position": {
+          "x": 6240.0,
+          "y": 4350.0
+        }
+      },
+      {
+        "id": "re_dry_pan_audio",
+        "opcode": "limit",
+        "params": {
+          "xmin": -100,
+          "xmax": 100
+        },
+        "position": {
+          "x": 6630.0,
+          "y": 4350.0
+        }
+      },
+      {
+        "id": "re_wet_pan",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Wet pan",
+          "controller_group": "Output",
+          "controller_type": "float",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "scale": "linear"
+        },
+        "position": {
+          "x": 5070.0,
+          "y": 4785.0
+        }
+      },
+      {
+        "id": "re_wet_pan_initial",
+        "opcode": "samphold",
+        "params": {},
+        "position": {
+          "x": 5460.0,
+          "y": 4785.0
+        }
+      },
+      {
+        "id": "re_wet_pan_smooth",
+        "opcode": "portk",
+        "params": {
+          "khtim": 0.005,
+          "isig": 0
+        },
+        "position": {
+          "x": 5850.0,
+          "y": 4785.0
+        }
+      },
+      {
+        "id": "re_wet_pan_change",
+        "opcode": "k_to_a",
+        "params": {},
+        "position": {
+          "x": 6240.0,
+          "y": 4785.0
+        }
+      },
+      {
+        "id": "re_wet_pan_audio",
+        "opcode": "limit",
+        "params": {
+          "xmin": -100,
+          "xmax": 100
+        },
+        "position": {
+          "x": 6630.0,
+          "y": 4785.0
+        }
       }
     ],
     "connections": [
@@ -1721,6 +1839,114 @@
         "from_port_id": "xout",
         "to_node_id": "re_out_right",
         "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_dry_pan",
+        "from_port_id": "iout",
+        "to_node_id": "re_dry_pan_initial",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_dry_pan_initial",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_dry_pan",
+        "from_port_id": "iout",
+        "to_node_id": "re_dry_pan_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_dry_pan_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_dry_pan_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_dry_pan_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "re_dry_pan_change",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "re_dry_pan_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_dry_pan_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_dry_pan_change",
+        "from_port_id": "aout",
+        "to_node_id": "re_dry_pan_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_wet_pan",
+        "from_port_id": "iout",
+        "to_node_id": "re_wet_pan_initial",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_now",
+        "from_port_id": "kout",
+        "to_node_id": "re_wet_pan_initial",
+        "to_port_id": "kgate"
+      },
+      {
+        "from_node_id": "re_wet_pan",
+        "from_port_id": "iout",
+        "to_node_id": "re_wet_pan_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_wet_pan_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_wet_pan_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "re_wet_pan_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "re_wet_pan_change",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "re_wet_pan_initial",
+        "from_port_id": "kout",
+        "to_node_id": "re_wet_pan_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_wet_pan_change",
+        "from_port_id": "aout",
+        "to_node_id": "re_wet_pan_audio",
+        "to_port_id": "xin"
+      },
+      {
+        "from_node_id": "re_dry_pan_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_wet_pan_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_dry_pan_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "re_wet_pan_audio",
+        "from_port_id": "xout",
+        "to_node_id": "re_out_right",
+        "to_port_id": "asignal"
       }
     ],
     "ui_layout": {
@@ -2361,7 +2587,7 @@
           ]
         },
         "re_out_left::asignal": {
-          "expression": "(dry + (fresh * gain + old * tail - dry) * mix * 0.01) * ampdb(level)",
+          "expression": "(dry * (1 - mix * 0.01) * (1 + (-drypan - abs(drypan)) * 0.005) + (fresh * gain + old * tail) * mix * 0.01 * (1 + (-wetpan - abs(wetpan)) * 0.005)) * ampdb(level)",
           "inputs": [
             {
               "token": "dry",
@@ -2396,6 +2622,16 @@
             {
               "token": "level",
               "from_node_id": "re_level_audio",
+              "from_port_id": "xout"
+            },
+            {
+              "token": "drypan",
+              "from_node_id": "re_dry_pan_audio",
+              "from_port_id": "xout"
+            },
+            {
+              "token": "wetpan",
+              "from_node_id": "re_wet_pan_audio",
               "from_port_id": "xout"
             }
           ]
@@ -2441,7 +2677,7 @@
           ]
         },
         "re_out_right::asignal": {
-          "expression": "(dry + (fresh * gain + old * tail - dry) * mix * 0.01) * ampdb(level)",
+          "expression": "(dry * (1 - mix * 0.01) * (1 + (drypan - abs(drypan)) * 0.005) + (fresh * gain + old * tail) * mix * 0.01 * (1 + (wetpan - abs(wetpan)) * 0.005)) * ampdb(level)",
           "inputs": [
             {
               "token": "dry",
@@ -2477,6 +2713,96 @@
               "token": "level",
               "from_node_id": "re_level_audio",
               "from_port_id": "xout"
+            },
+            {
+              "token": "drypan",
+              "from_node_id": "re_dry_pan_audio",
+              "from_port_id": "xout"
+            },
+            {
+              "token": "wetpan",
+              "from_node_id": "re_wet_pan_audio",
+              "from_port_id": "xout"
+            }
+          ]
+        },
+        "re_dry_pan_initial::kgate": {
+          "expression": "now == 0",
+          "inputs": [
+            {
+              "token": "now",
+              "from_node_id": "re_now",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_dry_pan_smooth::ksig": {
+          "expression": "target - initial",
+          "inputs": [
+            {
+              "token": "target",
+              "from_node_id": "re_dry_pan",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "initial",
+              "from_node_id": "re_dry_pan_initial",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_dry_pan_audio::xin": {
+          "expression": "base + change",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "re_dry_pan_initial",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "change",
+              "from_node_id": "re_dry_pan_change",
+              "from_port_id": "aout"
+            }
+          ]
+        },
+        "re_wet_pan_initial::kgate": {
+          "expression": "now == 0",
+          "inputs": [
+            {
+              "token": "now",
+              "from_node_id": "re_now",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_wet_pan_smooth::ksig": {
+          "expression": "target - initial",
+          "inputs": [
+            {
+              "token": "target",
+              "from_node_id": "re_wet_pan",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "initial",
+              "from_node_id": "re_wet_pan_initial",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "re_wet_pan_audio::xin": {
+          "expression": "base + change",
+          "inputs": [
+            {
+              "token": "base",
+              "from_node_id": "re_wet_pan_initial",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "change",
+              "from_node_id": "re_wet_pan_change",
+              "from_port_id": "aout"
             }
           ]
         }
