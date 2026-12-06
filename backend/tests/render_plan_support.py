@@ -124,3 +124,21 @@ def prepared_partition(case="two", ksmps=32, *, sample_bytes=8):
     plan = plan_render_partitions(dependency, policy=RendererPolicy(mode="parallel", max_workers=4),
                                  costs=synthetic_costs(dependency), sample_bytes=sample_bytes)
     return targets, plan, compiler.compile_realtime_partitions(targets, graph, mixer, plan)
+
+
+def trance_gate_inputs():
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    targets, graph, mixer = planner_inputs("four")
+    for index in range(2):
+        identity = f"delay{index}"
+        target = next(t for t in targets if t.assignment_id == identity)
+        target.patch = load_patch_fixture("trance_gate")
+        target.performance_controller_values.update(tg_gate_channel=3, tg_gate_controller=41 + index)
+        for route in graph.routes:
+            if route.target_id == identity:
+                route.target_port = "left"
+            if route.source_id == identity:
+                route.source_port = "left"
+    targets[0].patch.graph.nodes.append(NodeInstance(id="writer", opcode="initc7", params={"ichan": 3, "ictlno": 43}))
+    return targets, graph, mixer

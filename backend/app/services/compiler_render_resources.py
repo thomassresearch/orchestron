@@ -29,7 +29,7 @@ from backend.app.services.compiler_orchestra import OrchestraEmitter
 from backend.app.services.performance_controller_service import controller_bindings
 from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES, input_bounds, private_table_size
 
-CAPABILITY_VERSION = "whole-instrument-resources-v6"
+CAPABILITY_VERSION = "whole-instrument-resources-v7"
 
 # Semantic identities bind the resource rules to shipped compiler definitions.
 # Ordinary filters, arithmetic, envelopes and internal branches remain intact.
@@ -95,21 +95,27 @@ class RenderResourceAnalysis:
     patch_work: tuple[tuple[str, int], ...]
 
 
-def _static_input(node, port, context, layout):
+def _static_input(node, port, context, layout, *, init_bindings=None):
     if lookup_input_formula_config(layout, f"{node.id}::{port.id}") is not None:
         return None, False
     links = context.inbound_index.get((node.id, port.id), [])
     if links:
-        source = context.compiled_nodes[links[0].from_node_id].node
-        if len(links) != 1 or source.opcode != "const_i" or links[0].from_port_id != "iout":
+        if len(links) != 1 or links[0].from_port_id != "iout":
             return None, False
-        return source.params.get("value", 0), True
+        source = context.compiled_nodes[links[0].from_node_id].node
+        if source.opcode == "const_i":
+            return source.params.get("value", 0), True
+        if init_bindings and source.opcode == "perf_controller":
+            binding = init_bindings[source.id]
+            if binding["controller_type"] == "integer" and binding["update_mode"] == "init":
+                return binding["value"], True
+        return None, False
     return node.params.get(port.id, port.default), True
 
 
-def _midi_selector(compiled, port_id, context, layout, minimum, maximum):
+def _midi_selector(compiled, port_id, context, layout, minimum, maximum, bindings=None):
     port = next(p for p in compiled.spec.inputs if p.id == port_id)
-    value, static = _static_input(compiled.node, port, context, layout)
+    value, static = _static_input(compiled.node, port, context, layout, init_bindings=bindings)
     if static:
         if isinstance(value, str) and re.fullmatch(r"[0-9]+(?:\.0+)?", value.strip()):
             value = float(value)
@@ -120,14 +126,17 @@ def _midi_selector(compiled, port_id, context, layout, minimum, maximum):
     return None
 
 
-def _cc_address(compiled, target, context, layout):
+def _cc_address(compiled, target, context, layout, controllers=None):
     if compiled.spec.name == "midictrl":
         # The note supplies the channel. Continuous and omni assignments have
         # no single proven note channel.
         channel = target.midi_channel if not target.always_on and target.midi_channel else None
         return channel, _midi_selector(compiled, "inum", context, layout, 0, 127)
-    return (_midi_selector(compiled, "ichan", context, layout, 1, 16),
-            _midi_selector(compiled, "ictlno", context, layout, 0, 127))
+    # Only continuous ctrl7 latches its selectors at startup. A later note
+    # or initc7 writer may observe values changed after planning.
+    bindings = controllers if target.always_on and compiled.spec.name == "ctrl7" else None
+    return (_midi_selector(compiled, "ichan", context, layout, 1, 16, bindings),
+            _midi_selector(compiled, "ictlno", context, layout, 0, 127, bindings))
 
 
 def _midi_colocations(writers, readers):
@@ -306,7 +315,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
             elif name in MIDI_READERS:
                 resource("midi:ordered-stream", node, "host", "subscribe")
                 if name in {"ctrl7", "midictrl"}:
-                    cc_readers[_cc_address(compiled, target, context, layout)].add(stage)
+                    cc_readers[_cc_address(compiled, target, context, layout, controllers)].add(stage)
                 if name == "midi_legato":
                     legato_stages.append(stage)
                     resource("legato:" + identity, node, "instance", "read_write")

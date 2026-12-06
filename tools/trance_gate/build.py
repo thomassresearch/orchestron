@@ -20,7 +20,7 @@ from backend.app.services.opcode_service import OpcodeService  # noqa: E402
 
 PATCH_ID = "46336034-3d43-4b9d-af44-ce2715ed747b"
 DESCRIPTION = (
-    "Continuous stereo Trance Gate. CH16 CC24 sets amplitude to CC/127. "
+    "Continuous stereo Trance Gate. Configure each input independently under MIDI settings. By default CH16 CC24 sets amplitude to CC/127. "
     "CH16 CC29: 127 starts a triangle LFO at Start frequency; 0 sweeps back and stops. "
     "Repeated 127 holds; other values leave the switch unchanged. On retrigger, frequency "
     "and phase restart. Sweep time is the full linear start-to-end duration; early release "
@@ -28,7 +28,7 @@ DESCRIPTION = (
     "Threshold. Either CC24 or the LFO can open the gate. Shared Attack/Release half-times "
     "(defaults 5/10 ms) smooth the combined gain. Starts closed and never resets shared CC "
     "state. Use as a serial mixer insert with CH16 controller Step lanes and Reset Value 0. "
-    "Leave CC24 at 0 for LFO-only gating. Restart the rack after changing performance controls."
+    "Disable direct gate MIDI for LFO-only gating. Restart the rack after changing MIDI addresses."
     " Stereo (0–1, default 0) scales channel balance: the current triangle while the LFO "
     "runs (including return), otherwise a held noise sample on each CC24 zero-to-positive "
     "opening. Repeated positive CC24 values hold the position. Pan holds through release."
@@ -57,15 +57,33 @@ def build_patch() -> PatchDocument:
     for index, (identity, label, minimum, maximum, default, scale) in enumerate(settings):
         node(identity, "perf_controller", (index % 4) * 360, -1000 + (index // 4) * 350,
              label=label, min=minimum, max=maximum, default=default, scale=scale)
-    node("tg_cc", "ctrl7", 0, 0, ichan=16, ictlno=24, kmin=0, kmax=1, ifn=0)
+    for row, (name, reader, label, cc, maximum) in enumerate([
+        ("gate", "tg_cc", "Gate", 24, 1), ("lfo", "tg_lfo_cc", "LFO", 29, 127)
+    ]):
+        y = row * 650
+        prefix = f"tg_{name}_"
+        enabled = prefix + "enabled"
+        node(enabled, "perf_controller", -720, y, label="Enable direct gate MIDI" if not row else "Enable LFO MIDI",
+             controller_group="MIDI settings", controller_type="bool", min=0, max=1, default=1, scale="linear")
+        node(reader, "ctrl7", -360, y, kmin=0, kmax=maximum, ifn=0)
+        for index, (suffix, title, inlet, low, high, default) in enumerate([
+            ("channel", "MIDI channel", "ichan", 1, 16, 16),
+            ("controller", "CC", "ictlno", 0, 127, cc)
+        ]):
+            node(prefix + suffix, "perf_controller", -1080, y + index * 310, label=f"{label} {title}",
+                 controller_group="MIDI settings", controller_type="integer", min=low, max=high,
+                 default=default, scale="linear")
+            wire(prefix + suffix, "iout", reader, inlet)
+        node(prefix + "input", "k_mul", 0, y)
+        wire(reader, "kout", prefix + "input", "a")
+        wire(enabled, "iout", prefix + "input", "b")
     node("tg_target_audio", "upsamp", 360, 0)
-    wire("tg_cc", "kout", "tg_target_audio", "ksig")
+    wire("tg_gate_input", "kout", "tg_target_audio", "ksig")
     node("tg_stereo_audio", "upsamp", 1080, 350)
     wire("tg_stereo", "iout", "tg_stereo_audio", "ksig")
-    node("tg_lfo_cc", "ctrl7", 0, 350, ichan=16, ictlno=29, kmin=0, kmax=127, ifn=0)
     node("tg_lfo", "swept_gate", 720, 350)
-    wire("tg_lfo_cc", "kout", "tg_lfo", "kcommand")
-    wire("tg_cc", "kout", "tg_lfo", "kmanual")
+    wire("tg_lfo_input", "kout", "tg_lfo", "kcommand")
+    wire("tg_gate_input", "kout", "tg_lfo", "kmanual")
     for identity, inlet in [("tg_lfo_start", "istart"), ("tg_lfo_end", "iend"),
                             ("tg_lfo_time", "itime"), ("tg_lfo_threshold", "ithreshold")]:
         wire(identity, "iout", "tg_lfo", inlet)

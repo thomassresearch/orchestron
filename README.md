@@ -43,6 +43,8 @@ Performance Creator can arrange and move named song sections across tracks, vary
 
 ### Perform · Mixer
 
+Give each [Trance Gate](documentation/instrument_design/trance_gate.md) its own rhythm. Choose separate MIDI channels and CC numbers for direct gating and LFO sweeps, or share a controller across several gates. Switch either input on or off during playback.
+
 At the start of the song, the pad and Master meters are already moving while the percussion is still silent. Each strip has its own gain, stereo balance and sends. Bring up the flute’s reverb send to move it further into the room.
 
 ![Live mixer for Evening at the Lake, with stereo meters, instrument faders, individual reverb sends and a pinned Master strip](screenshots/perform-mixer-evening-at-the-lake.png)

@@ -8834,9 +8834,13 @@ def test_waveguide_performance_csd_export_shares_udos(tmp_path: Path, event_sour
      {"saw_base": 200, "saw_range": 4, "saw_sensitivity": 8, "saw_integration": 30,
       "saw_resonance": .65, "saw_quantization": 0, "saw_transition": 5, "saw_link": 1}),
     ("trance_gate", {"tg_attack": 3, "tg_release": 17, "tg_lfo_start": 7, "tg_lfo_end": 25,
-                    "tg_lfo_time": 2.5, "tg_lfo_threshold": .7, "tg_stereo": .6},
+                    "tg_lfo_time": 2.5, "tg_lfo_threshold": .7, "tg_stereo": .6,
+                    "tg_gate_enabled": 0, "tg_gate_channel": 3, "tg_gate_controller": 0,
+                    "tg_lfo_enabled": 1, "tg_lfo_channel": 5, "tg_lfo_controller": 127},
      {"tg_attack": 5, "tg_release": 10, "tg_lfo_start": 2, "tg_lfo_end": 16,
-      "tg_lfo_time": 4, "tg_lfo_threshold": .5, "tg_stereo": 0}),
+      "tg_lfo_time": 4, "tg_lfo_threshold": .5, "tg_stereo": 0,
+      "tg_gate_enabled": 1, "tg_gate_channel": 16, "tg_gate_controller": 24,
+      "tg_lfo_enabled": 1, "tg_lfo_channel": 16, "tg_lfo_controller": 29}),
     ("autopanner", {"ap_tempo": 137, "ap_beats": 1.375, "ap_depth": .63},
      {"ap_tempo": 120, "ap_beats": 4, "ap_depth": 1}),
     ("stereo_moog_filter", {"smf_cutoff": 2500, "smf_resonance": .75, "smf_channel": 3},
@@ -9026,10 +9030,13 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
                     ("Transition half-time (ms)", 1, 100, 5), ("Stereo Link", 0, 1, 1)]
     elif fixture == "trance_gate":
         values = dict(tg_attack=3, tg_release=17, tg_lfo_start=7, tg_lfo_end=25,
-                      tg_lfo_time=2.5, tg_lfo_threshold=.7, tg_stereo=.6)
+                      tg_lfo_time=2.5, tg_lfo_threshold=.7, tg_stereo=.6, tg_gate_enabled=0, tg_gate_channel=4,
+                      tg_gate_controller=11, tg_lfo_enabled=1, tg_lfo_channel=8, tg_lfo_controller=39)
         controls = [("Attack half-time (ms)", 1, 500, 5), ("Release half-time (ms)", 1, 1000, 10),
                     ("Start frequency (Hz)", .1, 40, 2), ("End frequency (Hz)", .1, 40, 16),
-                    ("Sweep time (s)", .01, 60, 4), ("Threshold", 0, 1, .5), ("Stereo", 0, 1, 0)]
+                    ("Sweep time (s)", .01, 60, 4), ("Threshold", 0, 1, .5), ("Stereo", 0, 1, 0),
+                    ("Enable direct gate MIDI", 0, 1, 1), ("Gate MIDI channel", 1, 16, 16), ("Gate CC", 0, 127, 24),
+                    ("Enable LFO MIDI", 0, 1, 1), ("LFO MIDI channel", 1, 16, 16), ("LFO CC", 0, 127, 29)]
     elif fixture == "autopanner":
         values = dict(ap_tempo=137, ap_beats=1.375, ap_depth=.63)
         controls = [("Tempo (BPM)", 40, 180, 120), ("Beats per cycle", .125, 16, 4), ("Depth", 0, 1, 1)]

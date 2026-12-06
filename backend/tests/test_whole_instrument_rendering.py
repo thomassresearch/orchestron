@@ -200,13 +200,24 @@ def test_lake_sequential_native_audio_and_meters_match_exactly(master_insert):
 @pytest.mark.parametrize('case', ['lake', 'lake_master_insert', 'shared_tables'])
 @pytest.mark.parametrize('coordination_frames', [32, 128, 255, 256, 1024])
 def test_public_selection_persistent_processes_and_midi_match_single(monkeypatch, case, coordination_frames):
+    inputs = lake_inputs(master_insert=case == 'lake_master_insert') if case.startswith('lake') else planner_inputs('tables')
+    check_parallel_audio(monkeypatch, inputs, coordination_frames, 3, lake_events())
+
+
+def test_parallel_trance_gates_match_single(monkeypatch):
+    from backend.tests.render_plan_support import trance_gate_inputs
+
+    events = sorted(lake_events() + [(0, [0xB2, 41, 127]), (5000, [0xB2, 42, 80]), (9000, [0xBF, 29, 127])])
+    check_parallel_audio(monkeypatch, trance_gate_inputs(), 128, 5, events)
+
+
+def check_parallel_audio(monkeypatch, inputs, coordination_frames, worker_count, events):
     from backend.app.engine.parallel_csound_renderer import MAX_REQUEST_FRAMES
     from backend.app.engine.render_capacity import MIB
 
     monkeypatch.setenv('VISUALCSOUND_FORCE_MOCK_ENGINE', 'false')
     compiler = CompilerService(OpcodeService('/static/icons'))
-    targets, graph, mixer = (lake_inputs(master_insert=case == 'lake_master_insert')
-                             if case.startswith('lake') else planner_inputs('tables'))
+    targets, graph, mixer = inputs
     canonical = compiler.compile_patch_bundle(targets, 'internal:loopback', 'null', audio_graph=graph, mixer=mixer)
     selected = replace(RenderRelease(Settings()).options(parallel_batch_frames=coordination_frames),
                        admission=options().admission)
@@ -218,16 +229,17 @@ def test_public_selection_persistent_processes_and_midi_match_single(monkeypatch
         parallel.start(canonical.csd, 'internal:loopback', 'null')
         for worker in (single, parallel):
             worker.configure_mixer(canonical.manifest, mixer_control_values(canonical.manifest, mixer))
-        assert parallel.renderer_diagnostics['selected'] == 'parallel', parallel.renderer_diagnostics
-        assert parallel.renderer_diagnostics['worker_count'] == 3
+        assert parallel.renderer_diagnostics['selected'] == 'parallel', str(parallel.renderer_diagnostics)
+        assert not parallel.renderer_diagnostics['fallback_reason']
+        assert parallel.renderer_diagnostics['worker_count'] == worker_count, parallel.renderer_diagnostics
         ksmps = parallel.runtime_ksmps
         assert parallel.renderer_diagnostics['coordination_frames'] == ksmps * max(1, coordination_frames // ksmps)
         resource_bytes = sum(r.memory_bytes for r in parallel._candidate[1].graph.resources)
         assert selected.admission.leases[0].memory_bytes == (
-            3 * 128 * MIB + parallel._coordinator._layout.size + MAX_REQUEST_FRAMES * 8 + resource_bytes)
+            worker_count * 128 * MIB + parallel._coordinator._layout.size + MAX_REQUEST_FRAMES * 8 + resource_bytes)
         processes = parallel._coordinator.process_ids
         for worker in (single, parallel):
-            for sample, message in lake_events():
+            for sample, message in events:
                 worker.enqueue_timestamped_midi(message, source='lake-parity', target_engine_sample=sample)
         single_audio, parallel_audio = [], []
         for _ in range(32):

@@ -28,8 +28,14 @@ def main():
         raise RuntimeError("The expected library ID no longer belongs to Trance Gate")
     patch = build_patch().model_dump(mode="json", by_alias=True,
                                     exclude={"id", "created_at", "updated_at"})
-    # Audio engine preferences belong to the saved instrument, not this upgrade.
-    patch["graph"]["engine_config"] = original["graph"]["engine_config"]
+    stock = json.loads((Path(__file__).resolve().parents[2] /
+                        "backend/tests/fixtures/patches/trance_gate_stereo_original.patch.json").read_text())
+    stock["graph"].pop("engine_config", None)
+    if original["graph"] == patch["graph"]:
+        print("Trance Gate is already current.")
+        return
+    if any(original.get(key) != stock[key] for key in ("graph", "description", "instrument_type", "is_template", "always_on")):
+        raise RuntimeError("Customized Trance Gate detected. Library left unchanged.")
     args.backup_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     backup = args.backup_dir / f"trance_gate_before_{stamp}.json"

@@ -1308,6 +1308,9 @@ def test_swept_gate_helper_is_emitted_once_in_all_compilation_paths(mixer, mode)
     assert bindings["gate0"]["tg_stereo"]["value"] == 0
     assert bindings["gate1"]["tg_stereo"]["value"] == 1
     assert bindings["gate0"]["tg_stereo"]["channel"] != bindings["gate1"]["tg_stereo"]["channel"]
+    midi = [item for item in bindings["gate0"].values() if item["controller_group"] == "MIDI settings"]
+    assert [(item["controller_type"], item["update_mode"]) for item in midi] == [
+        ("bool", "live"), ("integer", "init"), ("integer", "init")] * 2
     original = load_patch_fixture("trance_gate_original")
     assert "vcs_swept_gate" not in CompilerService(OpcodeService("/static/icons")).compile_patch(original, "0", "none").orc
 

@@ -278,3 +278,36 @@ def test_stereo_balance_keeps_channels_separate_and_reaches_both_sides(mode):
         np.testing.assert_array_equal(isolated[:, index], actual[:, index])
         assert isolated[:, index].max() > .12
         assert np.isfinite(isolated).all()
+
+
+@pytest.mark.parametrize("mode", ["midi", "score"])
+@pytest.mark.parametrize("direct,lfo", [(0, 0), (0, 1), (1, 0), (1, 1)])
+def test_independent_inputs_match_stock_with_only_enabled_events(mode, direct, lfo):
+    manual = [(.128, 16, 24, 100), (.384, 16, 24, 0)]
+    sweep = [(0, 16, 29, 127), (.512, 16, 29, 0)]
+    expected = render(sorted(manual * direct + sweep * lfo), mode=mode, fixture="trance_gate_stereo_original")
+    events = [(t, 3, 41, v) for t, _, _, v in manual] + [(t, 5, 41, v) for t, _, _, v in sweep]
+    events += [(0, 16, 24, 127), (0, 16, 29, 127), (0, 3, 42, 127)]
+    settings = dict(tg_gate_enabled=direct, tg_gate_channel=3, tg_gate_controller=41,
+                    tg_lfo_enabled=lfo, tg_lfo_channel=5, tg_lfo_controller=41)
+    np.testing.assert_array_equal(render(sorted(events), mode=mode, values=settings), expected)
+    if not direct and not lfo:
+        np.testing.assert_array_equal(render(sorted(events), mode=mode, values=settings, output="pan"), LEVEL * .5)
+
+
+@pytest.mark.parametrize("prefix,cc", [("gate", 24), ("lfo", 29)])
+def test_live_enable_reads_held_value_and_disabling_releases(prefix, cc):
+    from backend.tools.stereo_delay_audio import compile_probe, render_probe
+
+    key = f"tg_{prefix}_enabled"
+    artifact = compile_probe(load_patch_fixture("trance_gate"), mode="score", values={
+        key: 0, "tg_lfo_start": 10, "tg_lfo_end": 10, "tg_lfo_threshold": 0,
+    })
+    channel = artifact.manifest["performanceControllers"]["delay"][key]["channel"]
+    samples = render_probe(artifact, np.full((SR, 2), LEVEL), 1,
+                           score_events=f"i 9000 0 .001 {15 * 128 + cc} 127",
+                           control_events=[(.2, channel, 1), (.5, channel, 0), (.8, channel, 1)])
+    np.testing.assert_array_equal(samples[:int(.19 * SR)], 0)
+    assert samples[int(.4 * SR), 0] > .12
+    assert samples[int(.75 * SR), 0] < .0001
+    assert samples[int(.95 * SR), 0] > .12
