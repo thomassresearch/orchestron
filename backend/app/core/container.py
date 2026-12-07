@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from backend.app.services.bundle_streams import StagedImports
 
 from backend.app.core.config import Settings
 from backend.app.services.compiler_service import CompilerService
@@ -34,3 +36,4 @@ class AppContainer:
     midi_service: MidiService
     event_bus: SessionEventBus
     session_service: SessionService
+    staged_imports: StagedImports = field(default_factory=StagedImports)

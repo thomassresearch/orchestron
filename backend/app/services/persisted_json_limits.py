@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from typing import Any
 
 
-DEFAULT_APP_STATE_MAX_BYTES = 8 * 1024 * 1024
+DEFAULT_BUNDLE_JSON_MAX_BYTES = 128 * 1024 * 1024
+DEFAULT_APP_STATE_MAX_BYTES = DEFAULT_BUNDLE_JSON_MAX_BYTES
 DEFAULT_PATCH_GRAPH_MAX_BYTES = 4 * 1024 * 1024
 DEFAULT_PATCH_UI_LAYOUT_MAX_BYTES = 1 * 1024 * 1024
-DEFAULT_PERFORMANCE_CONFIG_MAX_BYTES = 8 * 1024 * 1024
+DEFAULT_PERFORMANCE_CONFIG_MAX_BYTES = DEFAULT_BUNDLE_JSON_MAX_BYTES
 DEFAULT_PERSISTED_JSON_STRING_MAX_BYTES = 64 * 1024
 PERSISTED_JSON_REQUEST_OVERHEAD_BYTES = 256 * 1024
 
@@ -33,7 +34,9 @@ def dump_compact_json(value: Any) -> str:
 
 
 def compact_json_size_bytes(value: Any) -> int:
-    return len(dump_compact_json(value).encode("utf-8"))
+    from backend.app.services.bundle_streams import json_chunks
+
+    return sum(map(len, json_chunks(value)))
 
 
 def assert_json_document_size(*, value: Any, field_name: str, max_bytes: int) -> None:

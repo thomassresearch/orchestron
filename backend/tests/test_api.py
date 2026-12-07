@@ -8564,6 +8564,58 @@ def _transactional_import_zip():
     return archive.getvalue()
 
 
+def test_large_performance_json_round_trip(tmp_path):
+    config = {"parts": ["x" * (32 * 1024)] * 640}
+    performance = {"name": "Large song", "config": config}
+    payload = {"format": "orchestron.performance", "performance": performance}
+    with _client(tmp_path) as client:
+        exported = client.post("/api/bundles/export/performance", json=payload)
+        assert exported.status_code == 200, exported.text[:500]
+        assert len(exported.content) > 20 * 1024 * 1024
+        preview = client.post("/api/bundles/import/expand?preview=true", content=exported.content)
+        assert preview.status_code == 200, preview.text[:500]
+        plan = {"performance": {"type": "create", "payload": preview.json()["performance"]}}
+        result = client.post(
+            "/api/bundles/import/commit",
+            files={"bundle": ("song.orch.json", exported.content)},
+            data={"plan": json.dumps(plan)},
+        )
+        assert result.status_code == 200, result.text[:500]
+        saved_id = result.json()["performance"]["id"]
+        saved = client.get(f"/api/performances/{saved_id}").json()
+        assert saved["config"]["parts"] == config["parts"]
+        recovery = client.put("/api/app-state", json={"state": {"version": 1, "performance": saved}})
+        assert recovery.status_code == 200, recovery.text[:500]
+
+
+def test_import_plan_metadata_does_not_reduce_bundle_budget(tmp_path, monkeypatch):
+    performance = {"name": "Song", "config": {}}
+    payload = {"format": "orchestron.performance", "performance": performance}
+    with _client(tmp_path) as client:
+        exported = client.post("/api/bundles/export/performance", json=payload)
+        assert exported.status_code == 200
+        monkeypatch.setattr(client.app.state.container.settings, "bundle_import_json_max_bytes", len(exported.content))
+        renamed = {**exported.json()["performance"], "name": "Renamed" * 16}
+        plan = json.dumps({"performance": {"type": "create", "payload": renamed}})
+        assert len(plan.encode()) > len(exported.content)
+        result = client.post(
+            "/api/bundles/import/commit",
+            files={"bundle": ("song.orch.json", exported.content)},
+            data={"plan": plan},
+        )
+        assert result.status_code == 200, result.text
+
+
+def test_native_export_respects_lower_performance_storage_limit(tmp_path):
+    performance = {"name": "Song", "config": {"notes": "x" * 512}}
+    with _client(tmp_path, performance_config_max_bytes=256) as client:
+        result = client.post("/api/bundles/export/performance", json={
+            "format": "orchestron.performance", "performance": performance,
+        })
+        assert result.status_code == 422
+        assert "config exceeds maximum persisted JSON size" in result.text
+
+
 def test_import_preview_does_not_store_assets_and_commit_is_atomic(tmp_path):
     archive = _transactional_import_zip()
     with _client(tmp_path) as client:
@@ -12383,6 +12435,7 @@ def test_native_export_respects_round_trip_json_limit(tmp_path, endpoint):
         assert exported.status_code == 200, exported.text
         expanded = client.post("/api/bundles/import/expand", content=exported.content)
         assert expanded.json() == payload
+        assert client.post("/api/bundles/import/expand", content=exported.content + b" ").status_code == 413
         payload["items"].append(21)
         assert client.post(f"/api/bundles/export/{endpoint}", json=payload).status_code == 413
 
@@ -12989,3 +13042,49 @@ def test_instrument_controller_requires_only_its_owners_channel(tmp_path):
             assert client.put(url, json={"config": config}).status_code == 422
         track.update(targetChannels=[6], automationTarget={"instrumentId": "synth", "controllerNodeIds": ["gain"]})
         assert client.put(url, json={"config": config}).status_code == 422
+
+
+def test_staged_native_import_remaps_without_resending_config(tmp_path):
+    patch = {**_minimal_patch_payload(name="Lead"), "sourcePatchId": "original"}
+    config = {"instruments": [{"id": "lead", "patchId": "original", "patchName": "Lead"}],
+              "parts": ["𝄞" * 12000] * 30}
+    payload = {"format": "orchestron.performance", "version": 1, "patch_definitions": [patch],
+               "performance": {"name": "Song", "config": config}}
+    with _client(tmp_path) as client:
+        exported = client.post("/api/bundles/export/performance", json=payload)
+        assert exported.status_code == 200, exported.text[:200]
+        stage = client.post("/api/bundles/import/stage", content=exported.content)
+        assert stage.status_code == 200 and len(stage.content) < 1024
+        preview = stage.json()["preview"]
+        assert preview["performance"]["config"]["instruments"][0]["patchId"] == "original"
+        assert not client.get("/api/patches").json()
+        headers = {"X-Import-Token": stage.json()["token"]}
+        plan = {"patches": [{"id": "target", "sourcePatchId": "original", "type": "create", "name": "New lead"}],
+                "performance": {"type": "create", "payload": {"name": "Copy", "patchIds": ["target"]}}}
+        url = "/api/bundles/import/stage/commit"
+        result = client.post(url, headers=headers, json=plan)
+        assert result.status_code == 200 and len(result.content) < 256, result.text[:200]
+        assert client.post(url, headers=headers, json=plan).status_code == 410
+        saved = client.get("/api/performances/" + result.json()["performance"]["id"]).json()
+        assert saved["config"]["parts"] == config["parts"]
+        assert saved["config"]["instruments"][0]["patchId"] == "target"
+        assert client.get("/api/patches/target").json()["name"] == "New lead"
+
+
+def test_staged_zip_cancel_rollback_and_commit(tmp_path):
+    with _client(tmp_path) as client:
+        def stage():
+            response = client.post("/api/bundles/import/stage", content=_transactional_import_zip())
+            assert response.status_code == 200, response.text
+            return {"X-Import-Token": response.json()["token"]}
+
+        headers = stage()
+        assert client.delete("/api/bundles/import/stage", headers=headers).status_code == 204
+        url = "/api/bundles/import/stage/commit"
+        plan = {"patches": [{"id": "target", "sourcePatchId": "source", "type": "create", "name": "Lead"}]}
+        assert client.post(url, headers=headers, json=plan).status_code == 410
+        invalid = {"patches": [{**plan["patches"][0], "type": "update"}]}
+        assert client.post(url, headers=stage(), json=invalid).status_code == 404
+        assert not list((tmp_path / "gen_audio_assets").iterdir())
+        assert client.post(url, headers=stage(), json=plan).status_code == 200
+        assert (tmp_path / "gen_audio_assets" / "import.sf2").read_bytes() == b"RIFF fake test soundfont"

@@ -18,6 +18,7 @@ export function isProjectArchivePreview(value: unknown): value is ProjectArchive
 export interface ProjectArchiveImport {
   preview: ProjectArchivePreview;
   file: File;
+  token: string;
   folders: string[];
   initialFolder: string;
 }
@@ -35,6 +36,7 @@ export function ProjectArchiveImportDialog({ archive, close, report }: {
   const text = copy[useAppStore(s => s.guiLanguage)];
   const blocked = useAppStore(s => s.loading || s.activeSessionState === "running" || s.sampleUploads > 0);
   const [folder, setFolder] = useState(archive.initialFolder);
+  const [token, setToken] = useState<string | undefined>(archive.token);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit() {
@@ -45,7 +47,8 @@ export function ProjectArchiveImportDialog({ archive, close, report }: {
       const state = useAppStore.getState();
       const confirmed = await confirmReplacement(state);
       if (!confirmed) return;
-      const saved = await api.importProject(archive.file, folder);
+      setToken(undefined); // A retry after a failed commit uses the original file.
+      const saved = await api.importProject(archive.file, folder, token);
       close();
       try {
         await Promise.all([state.refreshPatches(), state.refreshPerformances()]);

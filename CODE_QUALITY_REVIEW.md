@@ -42,7 +42,7 @@ Final verification: **1,129 backend tests passed**, **666 frontend tests passed*
 - `/api/bundles/import/expand` retains its default asset-storage behavior for existing CLI consumers; `?preview=true` is read-only. Transactional library imports use the new commit endpoint.
 - Import rollback handles validation and storage failures. Filesystem writes and SQLite are separate storage systems; this does not promise recovery from power loss at every instruction boundary.
 - Full compilation requires a stopped engine. Live sequencer editing continues through the existing configuration preparation path.
-- CSD export requests use the configured bundle JSON limit (8 MiB by default), in addition to the existing MIDI-event and generation-time limits.
+- CSD export requests use the configured bundle JSON limit (128 MiB by default), in addition to the existing MIDI-event and generation-time limits.
 - README, backend reference, localized help and the generated user documentation PDF are updated. The changed PDF pages were visually checked.
 
 ## Further improvement plan

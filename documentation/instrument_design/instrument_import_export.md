@@ -80,7 +80,7 @@ For ZIP imports that include referenced GEN01 audio or `sfload` SoundFont assets
 
 ## Import limits and compatibility
 
-Keep the downloaded archive intact: missing audio assets prevent import. Default limits are 256 MiB for the compressed file, 8 MiB for its instrument/performance definitions, 512 ZIP entries, and 256 MiB total unpacked content. An installation may use different limits; the import error identifies the rejected input.
+Keep the downloaded archive intact: missing audio assets prevent import. Default limits are 256 MiB for the compressed file, 128 MiB for its instrument/performance definitions, 512 ZIP entries, and 256 MiB total unpacked content. An installation may use different limits; the import error identifies the rejected input.
 
 Instrument Type survives export/import. Older bundles infer Continuous for always-on instruments and Melody for unmatched MIDI instruments. For format and deployment details, see the [technical reference](../../specifications/manual-reference/instrument_import_export.md).
 

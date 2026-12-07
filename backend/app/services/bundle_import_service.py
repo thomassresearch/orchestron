@@ -58,7 +58,7 @@ def import_definitions(payload: object) -> list[ExportedPatchDefinition]:
     return definitions
 
 
-def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: object) -> dict:
+def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: object, *, ids_only=False) -> dict:
     definitions = {d.source_patch_id: d for d in import_definitions(payload)}
     settings = container.settings
     with container.database.session() as db:
@@ -97,7 +97,7 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
                 result = patch_service.create_patch(PatchCreateRequest.model_validate(data), patch_id=operation.id)
             else:
                 result = patch_service.update_patch(operation.id, PatchUpdateRequest.model_validate(data))
-            imported.append(result.model_dump(mode="json", by_alias=True))
+            imported.append({"id": result.id} if ids_only else result.model_dump(mode="json", by_alias=True))
         performance = None
         if plan.performance:
             operation = plan.performance
@@ -110,5 +110,5 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
                 if "folder" not in operation.payload.model_fields_set:
                     update.pop("folder")
                 result = performances.update_performance(operation.performanceId, PerformanceUpdateRequest.model_validate(update))
-            performance = result.model_dump(mode="json", by_alias=True)
+            performance = {"id": result.id} if ids_only else result.model_dump(mode="json", by_alias=True)
     return {"patches": imported, "performance": performance}

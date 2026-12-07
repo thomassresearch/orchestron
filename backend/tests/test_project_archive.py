@@ -62,7 +62,10 @@ def test_project_archive_transfers_working_copy_sibling_takes_and_historical_aud
         assert preview.json() == {"format": "orchestron.project", "versionCount": 3, "name": "Evening"}
         assert not client.get("/api/performances").json()
         assert not container.gen_asset_service.resolve_audio_path("historic.wav").exists()
-        result = client.post("/api/bundles/import/project", params={"folder": "Tour/Live"}, content=archive)
+        staged = client.post("/api/bundles/import/stage", content=archive).json()
+        assert staged["preview"] == preview.json()
+        result = client.post("/api/bundles/import/project", params={"folder": "Tour/Live"},
+                             headers={"X-Import-Token": staged["token"]})
         assert result.status_code == 201, result.text
         copy_id = result.json()["id"]
         assert copy_id != project_id

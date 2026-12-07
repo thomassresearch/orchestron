@@ -145,6 +145,7 @@ async def lifespan(app: FastAPI):
         await app.state.container.session_service.start_configuration_compiler()
         yield
     finally:
+        app.state.container.staged_imports.close()
         await app.state.container.session_service.shutdown()
 
 

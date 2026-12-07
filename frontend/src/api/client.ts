@@ -1,3 +1,4 @@
+import { nativeJsonBlob } from "./nativeBundle";
 import { withLaneOutput } from "../lib/laneOutput";
 import type { EngineConfig, InstrumentType, SessionRendererRequest } from "../types";
 import type { SampleAsset, SampleAssets, SessionInstrumentAssignment } from "../types";
@@ -129,40 +130,37 @@ export const api = {
   repairPerformanceMaster: (config: SequencerConfigSnapshot) => request<SequencerConfigSnapshot>("/performances/repair-master", { method: "POST", body: JSON.stringify({ config }) }),
   listOpcodes: () => request<OpcodeSpec[]>("/opcodes"),
   exportPatchBundle: (payload: Record<string, unknown>) =>
-    requestBlob("/bundles/export/patch", { method: "POST", body: JSON.stringify(payload) }),
+    requestBlob("/bundles/export/patch", { method: "POST", body: nativeJsonBlob(payload) }),
   exportPerformanceBundle: (payload: Record<string, unknown>) =>
-    requestBlob("/bundles/export/performance", { method: "POST", body: JSON.stringify(payload) }),
+    requestBlob("/bundles/export/performance", { method: "POST", body: nativeJsonBlob(payload) }),
   exportProject: (id: string) => requestBlob(`/bundles/export/project/${encodeURIComponent(id)}`),
-  importProject: (file: File, folder: string) =>
+  importProject: (file: File, folder: string, token?: string) =>
     request<{ id: string; name: string; folder: string }>(`/bundles/import/project?folder=${encodeURIComponent(folder)}`, {
-      method: "POST", headers: { "Content-Type": "application/zip" }, body: file
+      method: "POST", headers: token ? { "X-Import-Token": token } : { "Content-Type": "application/zip" }, body: token ? undefined : file
     }),
   exportPerformanceCsdBundle: (payload: Record<string, unknown>) =>
     requestBlob("/bundles/export/performance-csd", { method: "POST", body: JSON.stringify(payload) }),
-  commitImportBundle: async (file: File, plan: import("../lib/bundleImportExport").BundleImportPlan): Promise<{ patches: Patch[]; performance: Performance | null }> => {
-    const body = new FormData();
-    body.append("bundle", file);
-    body.append("plan", JSON.stringify(plan));
-    const response = await fetch(`${API_BASE}/bundles/import/commit`, { method: "POST", body });
-    if (!response.ok) throw new ApiError(response.status, response.statusText, await response.text());
-    return response.json();
-  },
-  expandImportBundle: async (file: File, preview = false) => {
-    const response = await fetch(`${API_BASE}/bundles/import/expand?preview=${preview}`, {
-      method: "POST",
-      headers: {
-        "X-File-Name": file.name,
-        "Content-Type": file.type && file.type.trim().length > 0 ? file.type : "application/octet-stream"
-      },
-      body: file
+  stageImport: (file: File) => request<{ token: string; preview: unknown }>("/bundles/import/stage", {
+    method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
+  }),
+  discardImport: (token: string) => request<void>("/bundles/import/stage", {
+    method: "DELETE", headers: { "X-Import-Token": token }
+  }).catch(() => undefined), // Abandoned uploads also expire on the server.
+  expandStaged: (token: string) => request<unknown>("/bundles/import/expand", {
+    method: "POST", headers: { "X-Import-Token": token }
+  }),
+  commitStaged: (token: string, plan: import("../lib/bundleImportExport").BundleImportPlan) => {
+    const { patches, performance } = plan;
+    const choices = performance && {
+      ...performance,
+      payload: {
+        name: performance.payload.name, description: performance.payload.description, folder: performance.payload.folder,
+        patchIds: performance.payload.config.instruments.map(item => item.patchId)
+      }
+    };
+    return request<{ patches: { id: string }[]; performance: { id: string } | null }>("/bundles/import/stage/commit", {
+      method: "POST", headers: { "X-Import-Token": token }, body: JSON.stringify({ patches, performance: choices })
     });
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new ApiError(response.status, response.statusText, text);
-    }
-
-    return (await response.json()) as unknown;
   },
   uploadGenAudioAsset: async (file: File) => {
     const response = await fetch(`${API_BASE}/assets/gen-audio`, {

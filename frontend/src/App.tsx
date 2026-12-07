@@ -744,40 +744,44 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const onImportInstrumentDefinitionFile = useCallback(
     (file: File) => {
       void (async () => {
-        const parsed = await api.expandImportBundle(file, true);
-        const patchDefinitions = extractImportPatchDefinitions(parsed);
+        const { token, preview: parsed } = await api.stageImport(file);
+        try {
+          const patchDefinitions = extractImportPatchDefinitions(parsed);
 
-        if (patchDefinitions.length === 0) {
-          throw new Error("Import file does not contain an instrument definition.");
-        }
-
-        const patchCatalog = [...patches];
-        let conflictDecisions = collectPatchImportConflictItems(patchDefinitions, patchCatalog);
-        if (conflictDecisions.length > 0) {
-          const decision = await requestImportConflictDialog(conflictDecisions);
-          if (!decision.confirmed) {
-            return;
+          if (patchDefinitions.length === 0) {
+            throw new Error("Import file does not contain an instrument definition.");
           }
-          const validationError = validateImportConflictItems(decision.items, patchCatalog, performances, importDialogCopy);
-          if (validationError) {
-            throw new Error(validationError);
+
+          const patchCatalog = [...patches];
+          let conflictDecisions = collectPatchImportConflictItems(patchDefinitions, patchCatalog);
+          if (conflictDecisions.length > 0) {
+            const decision = await requestImportConflictDialog(conflictDecisions);
+            if (!decision.confirmed) {
+              return;
+            }
+            const validationError = validateImportConflictItems(decision.items, patchCatalog, performances, importDialogCopy);
+            if (validationError) {
+              throw new Error(validationError);
+            }
+            conflictDecisions = decision.items;
           }
-          conflictDecisions = decision.items;
-        }
 
-        const { patchConflictsBySourceId } = partitionImportConflictItems(conflictDecisions);
+          const { patchConflictsBySourceId } = partitionImportConflictItems(conflictDecisions);
 
-        const { plan } = planPatchImports(patchDefinitions, patchCatalog, patchConflictsBySourceId);
-        const committed = await api.commitImportBundle(file, plan);
-        const firstImportedPatchId = committed.patches[0]?.id;
+          const { plan } = planPatchImports(patchDefinitions, patchCatalog, patchConflictsBySourceId);
+          const committed = await api.commitStaged(token, plan);
+          const firstImportedPatchId = committed.patches[0]?.id;
 
-        if (patchDefinitions.length > 0) {
-          await refreshPatches();
+          if (patchDefinitions.length > 0) {
+            await refreshPatches();
+          }
+          if (firstImportedPatchId) {
+            await loadPatch(firstImportedPatchId);
+          }
+          setInstrumentPatchIoError(null);
+        } finally {
+          void api.discardImport(token);
         }
-        if (firstImportedPatchId) {
-          await loadPatch(firstImportedPatchId);
-        }
-        setInstrumentPatchIoError(null);
       })().catch((error) => {
         setInstrumentPatchIoError(error instanceof Error ? error.message : "Failed to import instrument definition.");
       });
@@ -1009,7 +1013,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     await state.flushMixer();
     await state.flushPerformanceControllers();
     if (useAppStore.getState().sampleUploads) throw new Error(sampleCopy(state.guiLanguage).wait);
-    const exportState = structuredClone(useAppStore.getState().sequencer);
+    const exportState = useAppStore.getState().sequencer;
     const snapshot = structuredClone(buildSequencerConfigSnapshot());
     // CSD export validates routing after the backend selects device/routing
     // instruments. Native exports still validate the complete saved rack.
@@ -1100,89 +1104,95 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const onImportSequencerConfig = useCallback(
     (file: File) => {
       void (async () => {
-        const parsed = await api.expandImportBundle(file, true);
-        if (isProjectArchivePreview(parsed)) {
-          const folders = await api.listProjectFolders();
-          setProjectImport({ file, preview: parsed, folders, initialFolder: folders.includes(saveFolder) ? saveFolder : "" });
-          return;
-        }
-        const exported = parsePerformanceExportPayload(parsed);
-
-        if (!exported) {
-          const expanded = await api.expandImportBundle(file);
-          if (!await confirmReplacement(useAppStore.getState())) return;
-          applySequencerConfigSnapshot(expanded);
-          setSequencerError(null);
-          return;
-        }
-
-        const selection = await requestImportSelectionDialog(exported.patch_definitions.length > 0);
-        if (!selection.confirmed || (!selection.importPerformance && !selection.importPatchDefinitions)) {
-          return;
-        }
-
-        let patchCatalog = [...patches];
-        let performanceCatalog = performances.filter(p => (p.folder ?? "") === saveFolder);
-        const conflictItems = [
-          ...(selection.importPatchDefinitions
-            ? collectPatchImportConflictItems(exported.patch_definitions, patchCatalog)
-            : []),
-          ...(selection.importPerformance
-            ? collectPerformanceImportConflictItems(exported, performanceCatalog)
-            : [])
-        ];
-
-        let conflictDecisions = conflictItems;
-        if (conflictItems.length > 0) {
-          const decision = await requestImportConflictDialog(conflictItems);
-          if (!decision.confirmed) {
+        const { token, preview: parsed } = await api.stageImport(file);
+        let handedOff = false;
+        try {
+          if (isProjectArchivePreview(parsed)) {
+            const folders = await api.listProjectFolders();
+            handedOff = true;
+            setProjectImport({ file, token, preview: parsed, folders, initialFolder: folders.includes(saveFolder) ? saveFolder : "" });
             return;
           }
-          const validationError = validateImportConflictItems(
-            decision.items,
-            patchCatalog,
-            performanceCatalog,
-            importDialogCopy
-          );
-          if (validationError) {
-            throw new Error(validationError);
+          const exported = parsePerformanceExportPayload(parsed);
+
+          if (!exported) {
+            const expanded = await api.expandStaged(token);
+            if (!await confirmReplacement(useAppStore.getState())) return;
+            applySequencerConfigSnapshot(expanded);
+            setSequencerError(null);
+            return;
           }
-          conflictDecisions = decision.items;
-        }
 
-        const { patchConflictsBySourceId, performanceConflict } = partitionImportConflictItems(conflictDecisions);
-        const { plan, catalog, patchIdMap } = planPatchImports(
-          selection.importPatchDefinitions ? exported.patch_definitions : [], patchCatalog, patchConflictsBySourceId
-        );
-        patchCatalog = catalog;
+          const selection = await requestImportSelectionDialog(exported.patch_definitions.length > 0);
+          if (!selection.confirmed || (!selection.importPerformance && !selection.importPatchDefinitions)) {
+            return;
+          }
 
-        if (selection.importPerformance) {
-          const resolvedConfig = resolveImportedPerformanceConfig(exported, patchIdMap, patchCatalog);
-          if (!hasResolvableImportedPerformance(resolvedConfig, patchCatalog)) {
-            throw new Error(
-              "No instrument assignments in this import match available patches. Import patch definitions or create matching patch names first."
+          let patchCatalog = [...patches];
+          let performanceCatalog = performances.filter(p => (p.folder ?? "") === saveFolder);
+          const conflictItems = [
+            ...(selection.importPatchDefinitions
+              ? collectPatchImportConflictItems(exported.patch_definitions, patchCatalog)
+              : []),
+            ...(selection.importPerformance
+              ? collectPerformanceImportConflictItems(exported, performanceCatalog)
+              : [])
+          ];
+
+          let conflictDecisions = conflictItems;
+          if (conflictItems.length > 0) {
+            const decision = await requestImportConflictDialog(conflictItems);
+            if (!decision.confirmed) {
+              return;
+            }
+            const validationError = validateImportConflictItems(
+              decision.items,
+              patchCatalog,
+              performanceCatalog,
+              importDialogCopy
             );
+            if (validationError) {
+              throw new Error(validationError);
+            }
+            conflictDecisions = decision.items;
           }
 
-          performanceCatalog = (await refreshPerformances()).filter(p => (p.folder ?? "") === saveFolder);
-          const operation = resolvePerformanceImportOperation(
-            exported,
-            performanceCatalog,
-            performanceConflict,
-            resolvedConfig
+          const { patchConflictsBySourceId, performanceConflict } = partitionImportConflictItems(conflictDecisions);
+          const { plan, catalog, patchIdMap } = planPatchImports(
+            selection.importPatchDefinitions ? exported.patch_definitions : [], patchCatalog, patchConflictsBySourceId
           );
-          operation.payload.folder = saveFolder;
-          plan.performance = operation;
+          patchCatalog = catalog;
+
+          if (selection.importPerformance) {
+            const resolvedConfig = resolveImportedPerformanceConfig(exported, patchIdMap, patchCatalog);
+            if (!hasResolvableImportedPerformance(resolvedConfig, patchCatalog)) {
+              throw new Error(
+                "No instrument assignments in this import match available patches. Import patch definitions or create matching patch names first."
+              );
+            }
+
+            performanceCatalog = (await refreshPerformances()).filter(p => (p.folder ?? "") === saveFolder);
+            const operation = resolvePerformanceImportOperation(
+              exported,
+              performanceCatalog,
+              performanceConflict,
+              resolvedConfig
+            );
+            operation.payload.folder = saveFolder;
+            plan.performance = operation;
+          }
+
+          const confirmed = selection.importPerformance ? await confirmReplacement(useAppStore.getState()) : undefined;
+          if (confirmed === null) return;
+          const committed = await api.commitStaged(token, plan);
+          await refreshPatches();
+          await refreshPerformances();
+          if (committed.performance) await loadPerformance(committed.performance.id, confirmed);
+
+          setSequencerError(null);
+        } finally {
+          if (!handedOff) void api.discardImport(token);
         }
-
-        const confirmed = selection.importPerformance ? await confirmReplacement(useAppStore.getState()) : undefined;
-        if (confirmed === null) return;
-        const committed = await api.commitImportBundle(file, plan);
-        await refreshPatches();
-        await refreshPerformances();
-        if (committed.performance) await loadPerformance(committed.performance.id, confirmed);
-
-        setSequencerError(null);
       })().catch((error) => {
         setSequencerError(error instanceof Error ? error.message : appCopy.errors.failedToLoadSequencerConfig);
       });
@@ -1895,7 +1905,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
       {csdExportControls && <CsdExportOptionsDialog {...csdExportControls} guiLanguage={guiLanguage} onClose={closeCsdExportOptions} />}
 
-      {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => setProjectImport(null)} report={setSequencerError} />}
+      {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => { void api.discardImport(projectImport.token); setProjectImport(null); }} report={setSequencerError} />}
 
       <ImportDialogs
         importDialogCopy={importDialogCopy}

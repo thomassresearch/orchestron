@@ -588,8 +588,14 @@ Each `PortSpec` includes `id`, `name`, `signal_type`, `accepted_signal_types`, `
 | `POST` | `/api/bundles/export/performance-csd` | `PerformanceCsdExportRequest` | `application/zip` | Exports an offline Csound render package. |
 | `POST` | `/api/bundles/import/expand` | raw JSON bytes or ZIP bytes | expanded JSON payload | Optional `X-File-Name` header helps ZIP detection. `?preview=true` validates without storing assets. Returns `400` for malformed imports. |
 | `POST` | `/api/bundles/import/commit` | multipart `bundle` file and JSON `plan` field | imported patches and optional performance | Commits selected definitions and assets together after confirmation. |
+| `POST` | `/api/bundles/import/stage` | raw JSON or ZIP | token and preview metadata | Retains one temporary upload while the user resolves conflicts. |
+| `POST` | `/api/bundles/import/stage/commit` | `X-Import-Token` and JSON choices | imported IDs | Uses rack-ordered `patchIds` in place of the full performance config. |
+| `DELETE` | `/api/bundles/import/stage` | `X-Import-Token` | 204 | Discards a pending upload. |
 
 Bundle behavior:
+
+- A backend process retains up to four pending imports for 15 minutes each. Route follow-up requests to the same process. A token is single-use and also works on the project import and legacy expansion endpoints in place of the request body. The browser discards cancelled uploads. Shutdown closes remaining files.
+- Native JSON input is parsed incrementally. Output is encoded into temporary storage before response headers are sent so a size or validation failure cannot produce a partial download. Each active configuration still needs to fit in memory. The default JSON, performance storage and recovery limits are 128 MiB each. Archive and individual instrument limits apply independently.
 
 - If the export payload does not reference stored GEN/sample assets, the response is plain JSON with header `X-Orchestron-Export-Format: json`.
 - If the payload references stored audio assets, the response becomes a ZIP archive with header `X-Orchestron-Export-Format: zip`.

@@ -78,6 +78,8 @@ Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument D
 
 To explore the arrangement pictured above, download the [Evening at the Lake performance](examples/performances/Evening_at_the_Lake.orch.json) with GitHub’s **Download raw file** button. Stop the audition, open **Perform → Project → Import**, select the file, import the performance and its patches, then press **Play**. In **Project**, choose a **Save folder** or create a nested folder such as `Live/November`. To reopen the song, choose its **Load folder** and then **Load Performance**. Open **Project → History** to save a named version, load an earlier take and branch from it. Click the pencil beside a version to rename it. Use its trash button to delete it and choose whether to keep its branches. **Save Performance** updates your working copy. **Export with history** downloads that copy and every branch together. Open the ZIP with **Project → Import** and choose its destination folder. [Version history guide](documentation/performance/performance.md#save-versions-and-branch)
 
+Orchestron processes native imports and exports in chunks. Performance bundles can contain up to 128 MiB of JSON by default, including instrument definitions. See [import and export limits](documentation/performance/performance_import_export.md#assets-and-export-limits).
+
 Press **Ctrl+C** in the terminal to stop Orchestron. Run the same `docker run` command to reopen your saved work. [First-song walkthrough](documentation/getting_started.md) · [macOS](INSTALL.macos.md) · [Linux](INSTALL.linux.md) · [Windows](INSTALL.windows.md)
 
 ## Built With Codex
