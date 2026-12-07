@@ -16,7 +16,7 @@ from backend.app.services.opcode_service import OpcodeService
 from backend.app.services.render_partition_plan import plan_render_partitions, validate_partition_plan
 from backend.tests.lake_render_support import lake_inputs, lake_events
 from backend.tests.render_plan_support import planner_inputs
-from backend.tests.session_parallel_support import options
+from backend.tests.session_parallel_support import options, unpinned_test_workers
 from backend.tools._sequential_partition_probe import compare_sequential
 
 
@@ -215,6 +215,7 @@ def check_parallel_audio(monkeypatch, inputs, coordination_frames, worker_count,
     from backend.app.engine.parallel_csound_renderer import MAX_REQUEST_FRAMES
     from backend.app.engine.render_capacity import MIB
 
+    unpinned_test_workers(monkeypatch)
     monkeypatch.setenv('VISUALCSOUND_FORCE_MOCK_ENGINE', 'false')
     compiler = CompilerService(OpcodeService('/static/icons'))
     targets, graph, mixer = inputs
