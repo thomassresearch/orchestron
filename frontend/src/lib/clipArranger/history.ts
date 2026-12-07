@@ -122,9 +122,10 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
           if (normalizeDevice) d.device = normalizeDevice(d);
         }
       }
-      const previous = entry.previousChannel;
-      if (previous !== undefined && (!previous || typeof previous.laneId !== "string" || !Number.isInteger(previous.channel) ||
-          previous.channel < 1 || previous.channel > 16)) conflict();
+      for (const route of [entry.previousChannel, entry.nextChannel]) {
+        if (route !== undefined && (!route || typeof route.laneId !== "string" || !Number.isInteger(route.channel) ||
+            route.channel < 1 || route.channel > 16)) conflict();
+      }
       const group = entry.instrumentDeletion;
       if (group && (entry.deviceChange || typeof group.ownerId !== "string" || !group.ownerId ||
           !Array.isArray(group.devices) || group.devices.length > 72 || (!group.rack && !group.devices.length) ||
@@ -217,12 +218,12 @@ export function replayArrangement(state: SequencerState, forward: boolean, runni
   let devices = change ? applyLaneDevice(state, change, forward) : state;
   if (entry?.material) devices = materialDevices(devices, entry.material, forward);
   if (entry?.instrumentDeletion) devices = applyDeletedDevices(devices, entry.instrumentDeletion.devices, forward);
-  const previous = entry?.previousChannel;
-  if (!forward && previous) {
-    const lane = next.model.lanes.find(l => l.id === previous.laneId);
-    if (lane && !lane.instrumentId && !lane.arpeggiatorId && (lane.source === "sequencer" || lane.source === "score")) {
+  const route = forward ? entry?.nextChannel : entry?.previousChannel;
+  if (route) {
+    const lane = next.model.lanes.find(l => l.id === route.laneId);
+    if (lane && !lane.instrumentId && !lane.arpeggiatorId && (lane.source === "sequencer" || lane.source === "score" || lane.source === "drummer")) {
       const key = sourceKeys[lane.source];
-      devices = { ...devices, [key]: devices[key].map(t => t.id === lane.id ? { ...t, midiChannel: previous.channel } : t) };
+      devices = { ...devices, [key]: devices[key].map(t => t.id === lane.id ? { ...t, midiChannel: route.channel } : t) };
     }
   }
   if (change?.source === "arpeggiator" && (change.action === "add") === forward &&

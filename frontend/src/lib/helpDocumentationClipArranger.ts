@@ -6,13 +6,13 @@ export const clipArrangerHelp: Record<GuiLanguage, string> = {
 
 A clip sets where a phrase plays on the timeline. Its patterns hold the music. You can reuse a pattern in several clips.
 
-1. Choose **Add track** for a Melodic, Score, Drummer, Controller or Arpeggiator lane. The **Add track** control sits below the lanes. The new track focuses its channel and its editor stays closed.
+1. Choose **Add track…** below the timeline. Choose the track type and destination, then **Add track** for a first clip. In an instrument group, **Add track** creates an empty track for that instrument.
 2. Click the track name to expand it. Use the pencil beside the track name to rename it. A faint cyan band marks the expanded track across the timeline.
 3. Double-click empty timeline space or use the track **+** to create an empty four-beat clip; its inline **+** adds patterns, groups, supergroups or rests.
 
 ## Tracks and instruments
 
-With the engine stopped, use **Add lane** on an instrument to layer Melodic, Score and Drummer clips. Each lane has its own editor, Mute and Solo. Drag clips to a compatible lane on either instrument. Undo restores a deleted child lane. Right-click the instrument header and choose **Delete instrument lane** to remove its tracks, clips and automation. If an ARP or another track uses the instrument, it stays in the rack. Assign a track to it to show the row again. Only rows with tracks require confirmation. With the engine stopped, **Undo** restores a deleted instrument row or standalone track with all its clips. Removing the instrument from the rack instead keeps its lanes for reassignment.
+With the engine stopped, use **Add track** on an instrument to layer Melodic, Score and Drummer clips. Each lane has its own editor, Mute and Solo. Drag clips to a compatible lane on either instrument. Undo restores a deleted child lane. Right-click the instrument header and choose **Delete instrument group** to remove its tracks, clips and automation. If an ARP or another track uses the instrument, it stays in the rack. Assign a track to it to show the row again. Only rows with tracks require confirmation. With the engine stopped, **Undo** restores a deleted instrument row or standalone track with all its clips. Removing the instrument from the rack instead keeps its lanes for reassignment.
 
 The instrument header shows its name, shared MIDI channel and **Controllers**. A divider marks each instrument. Each sequencer’s clips line up with its name on the row below the header.
 
@@ -20,9 +20,9 @@ Click the instrument name or arrow to hide its tracks. The cyan line shows music
 
 ### Channels and assignments
 
-The channel menu shows the instrument name beside each occupied channel. Stop the engine to choose a free channel for all its lanes.
+Stop the engine. Choose **Move to…** (⇄) beside Solo to move a track and its clips to another instrument. **Unassign instrument** keeps the track silent until you choose **Assign instrument…**. In the instrument group, **⋮ → Change MIDI channel…** changes the MIDI input channel for all its tracks.
 
-In Arrange, set IN once for the whole ARP and choose a rack instrument under OUT. Choose **Controllers** beside OUT to adjust the sound shared by all chord lanes. Use **Add chord lane** for a Melodic or Score part, or send notes from a keyboard or external MIDI to IN. **CH05 · ARP · Rising** feeds the ARP. Removing the ARP sends the chords directly to its instrument. If the target is missing, the lanes stay silent until reassigned.
+In Arrange, set IN once for the whole ARP and choose a rack instrument under OUT. Choose **Controllers** beside OUT to adjust the sound shared by all chord lanes. Use **Add chord lane** for a Melodic or Score part, or send notes from a keyboard or external MIDI to IN. **ARP · Rising · CH05** feeds the ARP. Removing the ARP sends the chords directly to its instrument. If the target is missing, the lanes stay silent until reassigned.
 
 Standalone controllers retain their target channels and arpeggiators show input → output. Use **Assign instrument** to reconnect an unassigned group. Its menu can also add a playable instrument. On standalone tracks, the channel badge still lets you choose a sound by category.
 
@@ -113,13 +113,13 @@ Right-click the transposition badge on a melodic or Score pattern and choose **A
 
 Ein Clip legt fest, wo eine Phrase auf der Zeitleiste erklingt. Seine Patterns enthalten die Musik. Dasselbe Pattern kann in mehreren Clips vorkommen.
 
-1. Mit **Spur hinzufügen** eine Melodie-, Score-, Drummer-, Controller- oder Arpeggiator-Spur erstellen. Das **+** unter den Spuren setzt den Fokus auf den Kanal der neuen Spur. Der Editor bleibt geschlossen.
+1. Unter der Zeitleiste **Spur hinzufügen…** wählen. Spurtyp und Ziel wählen und mit **Spur hinzufügen** den ersten Clip erstellen. In einer Instrumentengruppe entsteht eine leere Spur für dieses Instrument.
 2. Klicke auf den Spurnamen, um die Spur aufzuklappen. Mit dem Stift neben dem Spurnamen kannst du die Spur umbenennen. Ein dezenter türkisfarbener Streifen markiert die aufgeklappte Spur über die gesamte Zeitleiste.
 3. Ein Doppelklick auf freie Zeitleistenfläche oder das **+** der Spur erstellt einen leeren Clip mit vier Schlägen; sein internes **+** fügt Patterns, Gruppen, Supergruppen oder Pausen hinzu.
 
 ## Spuren und Instrumente
 
-Bei gestoppter Audio-Engine kannst du über **Spur hinzufügen** am Instrument Melodie-, Score- und Schlagzeugspuren übereinanderlegen. Jede Spur hat einen eigenen Editor, Mute und Solo. Ziehe Clips auf eine passende Spur desselben oder eines anderen Instruments. Rückgängig stellt gelöschte Unterspuren wieder her. Rechtsklick auf den Instrumentenkopf und **Instrumentenspur löschen** entfernt Spuren, Clips und Automation. Nutzt ein ARP oder eine andere Spur das Instrument, bleibt es im Rack. Weise ihm eine Spur zu, um die Zeile wieder einzublenden. Nur bei vorhandenen Spuren ist eine Bestätigung nötig. Bei gestoppter Audio-Engine stellt **Rückgängig** eine gelöschte Instrumentenzeile oder einzelne Spur mit allen Clips wieder her. Beim Entfernen über das Rack bleiben die Spuren erhalten.
+Bei gestoppter Audio-Engine kannst du über **Spur hinzufügen** am Instrument Melodie-, Score- und Schlagzeugspuren übereinanderlegen. Jede Spur hat einen eigenen Editor, Mute und Solo. Ziehe Clips auf eine passende Spur desselben oder eines anderen Instruments. Rückgängig stellt gelöschte Unterspuren wieder her. Rechtsklick auf den Instrumentenkopf und **Instrumentengruppe löschen** entfernt Spuren, Clips und Automation. Nutzt ein ARP oder eine andere Spur das Instrument, bleibt es im Rack. Weise ihm eine Spur zu, um die Zeile wieder einzublenden. Nur bei vorhandenen Spuren ist eine Bestätigung nötig. Bei gestoppter Audio-Engine stellt **Rückgängig** eine gelöschte Instrumentenzeile oder einzelne Spur mit allen Clips wieder her. Beim Entfernen über das Rack bleiben die Spuren erhalten.
 
 Der Instrumentenkopf zeigt Namen, gemeinsamen MIDI-Kanal und **Regler**. Eine Trennlinie markiert jedes Instrument. Darunter stehen die Clips jedes Sequenzers in der Zeile seines Namens.
 
@@ -127,9 +127,9 @@ Klicke auf den Instrumentennamen oder den Pfeil, um die Spuren einzuklappen. Die
 
 ### Kanäle und Zuweisungen
 
-Im Kanalmenü steht neben jedem belegten Kanal der Instrumentenname. Bei gestoppter Engine lässt sich ein freier Kanal für alle Spuren wählen.
+Engine stoppen. Mit **Verschieben nach…** (⇄) neben Solo die Spur mit allen Clips einem anderen Instrument zuweisen. **Instrumentenzuweisung aufheben** schaltet sie bis **Instrument zuweisen…** stumm. **⋮ → MIDI-Kanal ändern…** ändert den MIDI-Eingangskanal der ganzen Instrumentengruppe.
 
-Im Arranger gilt IN für alle Patterns des Arpeggiators. Unter OUT das Rack-Instrument wählen. Mit **Regler** neben OUT den gemeinsamen Klang aller Akkordspuren einstellen. Über **Akkordspur hinzufügen** eine Melodie- oder Score-Spur anlegen oder Noten per Tastatur oder externem MIDI an IN senden. **CH05 · ARP · Rising** steuert den Arpeggiator an. Nach dem Entfernen spielen die Akkordspuren das Zielinstrument direkt. Fehlt das Ziel, bleiben sie bis zur Zuweisung stumm.
+Im Arranger gilt IN für alle Patterns des Arpeggiators. Unter OUT das Rack-Instrument wählen. Mit **Regler** neben OUT den gemeinsamen Klang aller Akkordspuren einstellen. Über **Akkordspur hinzufügen** eine Melodie- oder Score-Spur anlegen oder Noten per Tastatur oder externem MIDI an IN senden. **ARP · Rising · CH05** steuert den Arpeggiator an. Nach dem Entfernen spielen die Akkordspuren das Zielinstrument direkt. Fehlt das Ziel, bleiben sie bis zur Zuweisung stumm.
 
 Eigenständige Controller behalten ihre Zielkanäle, Arpeggiatoren zeigen Eingang → Ausgang. Mit **Instrument zuweisen** lässt sich die ganze Gruppe erneut verbinden oder ein spielbares Instrument hinzufügen. Auf eigenständigen Spuren lässt sich über das Kanalfeld weiterhin ein Klang nach Kategorie auswählen.
 
@@ -220,13 +220,13 @@ Klicke mit der rechten Maustaste auf die Transpositionsschaltfläche bei einem M
 
 Un clip détermine où une phrase est jouée sur la ligne de temps. Ses motifs contiennent la musique. Un même motif peut servir dans plusieurs clips.
 
-1. Choisissez **Ajouter une piste** mélodique, de partition, de batterie, de contrôleur ou d’arpégiateur. Le **+** sous les pistes place le focus sur le canal de la nouvelle piste. L’éditeur reste fermé.
+1. Sous la timeline, choisissez **Ajouter une piste…**, le type et la destination. Confirmez avec **Ajouter une piste** pour créer le premier clip. Dans un groupe d’instruments, cette commande crée une piste vide pour cet instrument.
 2. Cliquez sur le nom de la piste pour la déplier. Cliquez sur le crayon à côté du nom pour renommer la piste. Une discrète bande cyan marque la piste dépliée sur toute la chronologie.
 3. Double-cliquez dans une zone vide de la chronologie ou utilisez le **+** de la piste pour créer un clip vide de quatre temps ; son **+** interne ajoute motifs, groupes, supergroupes ou silences.
 
 ## Pistes et instruments
 
-Moteur arrêté, choisissez **Ajouter une piste** sur un instrument pour superposer des clips mélodiques, de partition ou de batterie. Chaque piste possède son éditeur et ses commandes Muet et Solo. Glissez un clip vers une piste compatible de cet instrument ou d’un autre. Annuler restaure une piste supprimée. Faites un clic droit sur l’en-tête et choisissez **Supprimer la piste d’instrument** pour supprimer ses pistes, clips et automatisations. Si un arpégiateur ou une autre piste utilise l’instrument, il reste dans le rack. Affectez-lui une piste pour réafficher la ligne. Seules les lignes avec des pistes demandent confirmation. Moteur arrêté, **Annuler** restaure la ligne d’instrument ou la piste indépendante supprimée avec tous ses clips. Le retrait depuis le rack conserve les pistes.
+Moteur arrêté, choisissez **Ajouter une piste** sur un instrument pour superposer des clips mélodiques, de partition ou de batterie. Chaque piste possède son éditeur et ses commandes Muet et Solo. Glissez un clip vers une piste compatible de cet instrument ou d’un autre. Annuler restaure une piste supprimée. Faites un clic droit sur l’en-tête et choisissez **Supprimer le groupe d’instruments** pour supprimer ses pistes, clips et automatisations. Si un arpégiateur ou une autre piste utilise l’instrument, il reste dans le rack. Affectez-lui une piste pour réafficher la ligne. Seules les lignes avec des pistes demandent confirmation. Moteur arrêté, **Annuler** restaure la ligne d’instrument ou la piste indépendante supprimée avec tous ses clips. Le retrait depuis le rack conserve les pistes.
 
 L’en-tête de l’instrument affiche son nom, le canal MIDI commun et **Contrôleurs**. Une ligne sépare les instruments. Sous l’en-tête, les clips de chaque séquenceur figurent sur la même ligne que son nom.
 
@@ -234,9 +234,9 @@ Cliquez sur le nom de l’instrument ou la flèche pour masquer ses pistes. Le t
 
 ### Canaux et affectations
 
-Le menu affiche le nom de l’instrument à côté de chaque canal occupé. Arrêtez le moteur pour choisir un canal libre pour toutes ses pistes.
+Arrêtez le moteur. **Déplacer vers…** (⇄) à côté de Solo déplace la piste et ses clips vers un autre instrument. **Dissocier l’instrument** rend la piste silencieuse jusqu’à **Assigner un instrument…**. **⋮ → Changer le canal MIDI…** modifie le canal d’entrée MIDI du groupe entier.
 
-Dans l’arrangeur, IN est commun à tous les motifs de l’arpégiateur. Sélectionnez un instrument du rack sous OUT. Cliquez sur **Contrôleurs** à côté de OUT pour régler le son commun à toutes les pistes d’accords. Utilisez **Ajouter une piste d’accords** pour une piste mélodique ou de partition, ou envoyez des notes à IN depuis le clavier ou une source MIDI externe. **CH05 · ARP · Rising** alimente l’arpégiateur. Si vous le supprimez, les pistes jouent directement sur l’instrument cible. Sans cible, elles restent silencieuses jusqu’à leur réaffectation.
+Dans l’arrangeur, IN est commun à tous les motifs de l’arpégiateur. Sélectionnez un instrument du rack sous OUT. Cliquez sur **Contrôleurs** à côté de OUT pour régler le son commun à toutes les pistes d’accords. Utilisez **Ajouter une piste d’accords** pour une piste mélodique ou de partition, ou envoyez des notes à IN depuis le clavier ou une source MIDI externe. **ARP · Rising · CH05** alimente l’arpégiateur. Si vous le supprimez, les pistes jouent directement sur l’instrument cible. Sans cible, elles restent silencieuses jusqu’à leur réaffectation.
 
 Les contrôleurs indépendants conservent leurs canaux cibles et les arpégiateurs affichent entrée → sortie. Utilisez **Assigner un instrument** pour reconnecter tout le groupe ou ajouter un instrument jouable. Sur une piste indépendante, le sélecteur de canal permet aussi de choisir un son par catégorie.
 
@@ -327,13 +327,13 @@ Faites un clic droit sur le bouton de transposition dans un motif mélodique ou 
 
 Un clip determina dónde suena una frase en la línea de tiempo. Sus patrones contienen la música. Puedes usar el mismo patrón en varios clips.
 
-1. Elige **Añadir pista** melódica, de partitura, batería, controlador o arpegiador. El **+** debajo de las pistas sitúa el foco en el canal de la pista nueva. El editor permanece cerrado.
+1. Elige **Añadir pista…** debajo de la línea de tiempo. Elige el tipo y el destino y pulsa **Añadir pista** para crear el primer clip. En un grupo de instrumentos, esta acción crea una pista vacía para ese instrumento.
 2. Haz clic en el nombre de la pista para expandirla. Usa el lápiz junto al nombre para cambiarlo. Una tenue franja cian marca la pista expandida a lo largo de toda la línea temporal.
 3. Haz doble clic en un espacio vacío de la línea temporal o usa el **+** de la pista para crear un clip vacío de cuatro pulsos; su **+** interno añade patrones, grupos, supergrupos o silencios.
 
 ## Pistas e instrumentos
 
-Con el motor detenido, usa **Añadir pista** en el instrumento para superponer clips melódicos, de partitura y de batería. Cada pista tiene su propio editor y controles de silencio y solo. Arrastra clips a una pista compatible del mismo instrumento o de otro. Deshacer recupera una pista eliminada. Haz clic derecho en la cabecera y elige **Eliminar pista de instrumento** para eliminar sus pistas, clips y automatizaciones. Si un arpegiador u otra pista usa el instrumento, se mantiene en el rack. Asígnale una pista para volver a mostrar la fila. Solo se pide confirmación si hay pistas. Con el motor detenido, **Deshacer** recupera la fila de instrumento o la pista independiente eliminada con todos sus clips. Al retirar el instrumento desde el rack se conservan las pistas.
+Con el motor detenido, usa **Añadir pista** en el instrumento para superponer clips melódicos, de partitura y de batería. Cada pista tiene su propio editor y controles de silencio y solo. Arrastra clips a una pista compatible del mismo instrumento o de otro. Deshacer recupera una pista eliminada. Haz clic derecho en la cabecera y elige **Eliminar grupo de instrumentos** para eliminar sus pistas, clips y automatizaciones. Si un arpegiador u otra pista usa el instrumento, se mantiene en el rack. Asígnale una pista para volver a mostrar la fila. Solo se pide confirmación si hay pistas. Con el motor detenido, **Deshacer** recupera la fila de instrumento o la pista independiente eliminada con todos sus clips. Al retirar el instrumento desde el rack se conservan las pistas.
 
 La cabecera del instrumento muestra su nombre, el canal MIDI compartido y **Controladores**. Una línea separa los instrumentos. Bajo la cabecera, los clips de cada secuenciador aparecen en la misma fila que su nombre.
 
@@ -341,9 +341,9 @@ Haz clic en el nombre del instrumento o en la flecha para ocultar sus pistas. La
 
 ### Canales y asignaciones
 
-El menú muestra el nombre del instrumento junto a cada canal ocupado. Detén el motor para elegir un canal libre para todas sus pistas.
+Detén el motor. Usa **Mover a…** (⇄) junto a Solo para mover la pista y sus clips a otro instrumento. **Desasignar instrumento** deja la pista en silencio hasta que elijas **Asignar instrumento…**. **⋮ → Cambiar canal MIDI…** cambia el canal de entrada MIDI de todo el grupo.
 
-En el arreglador, IN se aplica a todos los patrones del arpegiador. Elige un instrumento del rack en OUT. Pulsa **Controladores** junto a OUT para ajustar el sonido compartido por todas las pistas de acordes. Usa **Añadir pista de acordes** para crear una pista melódica o de partitura, o envía notas a IN desde el teclado o MIDI externo. **CH05 · ARP · Rising** alimenta el arpegiador. Al eliminarlo, las pistas tocan directamente el instrumento de destino. Si falta el destino, permanecen en silencio hasta que se reasignen.
+En el arreglador, IN se aplica a todos los patrones del arpegiador. Elige un instrumento del rack en OUT. Pulsa **Controladores** junto a OUT para ajustar el sonido compartido por todas las pistas de acordes. Usa **Añadir pista de acordes** para crear una pista melódica o de partitura, o envía notas a IN desde el teclado o MIDI externo. **ARP · Rising · CH05** alimenta el arpegiador. Al eliminarlo, las pistas tocan directamente el instrumento de destino. Si falta el destino, permanecen en silencio hasta que se reasignen.
 
 Los controladores independientes conservan sus canales de destino y los arpegiadores muestran entrada → salida. Usa **Asignar instrumento** para volver a conectar todo el grupo o añadir un instrumento. En las pistas independientes puedes elegir un sonido por categoría desde el selector de canal.
 

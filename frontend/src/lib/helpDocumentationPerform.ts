@@ -89,7 +89,7 @@ En Arreglo, selecciona un clip o varios patrones consecutivos dentro de él y ac
   perform_arrange: {
     english: {
       title: "Arrange",
-      markdown: `Use **Add track** to choose a track type, then place clips on its timeline in the order you want to hear them. Select a clip to see its properties in the **Inspector**. Expand the track to see the patterns inside a clip.
+      markdown: `Use **Add track…** to choose a track type and destination. Use **Move to…** beside Solo to send a track and all its clips to another instrument. Select a clip to see its properties in the **Inspector**. Expand the track to see the patterns inside a clip.
 
 Double-click a pattern to edit its notes, drum hits or controller curve. For a shared pattern, choose whether to change this occurrence or all linked occurrences. Use **Play edit** to hear the draft. The arranger’s **Apply** applies the edits together. **Save Performance** stores the song.
 
@@ -97,7 +97,7 @@ In an older pad-based arrangement, double-click a pad occurrence to edit the phy
     },
     german: {
       title: "Arrangement",
-      markdown: `Wähle über **Spur hinzufügen** einen Spurtyp und platziere Clips in der gewünschten Spielreihenfolge auf der Zeitleiste. Wähle einen Clip aus, um seine Eigenschaften im **Inspektor** zu sehen. Klappe die Spur auf, um die Patterns im Clip zu sehen.
+      markdown: `Wähle über **Spur hinzufügen…** den Spurtyp und das Ziel. Mit **Verschieben nach…** neben Solo weist du die Spur mit allen Clips einem anderen Instrument zu. Wähle einen Clip aus, um seine Eigenschaften im **Inspektor** zu sehen. Klappe die Spur auf, um die Patterns im Clip zu sehen.
 
 Öffne ein Pattern per Doppelklick, um Noten, Schlagzeugschläge oder eine Reglerkurve zu bearbeiten. Bei einem gemeinsam genutzten Pattern wählst du, ob du dieses Vorkommen oder alle verknüpften Vorkommen ändern möchtest. Mit **Entwurf abspielen** hörst du deine Änderungen. **Anwenden** im Arranger übernimmt die Änderungen zusammen. **Performance speichern** sichert den Song.
 
@@ -105,7 +105,7 @@ In älteren Pad-Arrangements öffnet ein Doppelklick auf ein Vorkommen das zugeh
     },
     french: {
       title: "Arrangement",
-      markdown: `Choisissez un type de piste avec **Ajouter une piste**, puis placez les clips dans l’ordre de lecture sur sa chronologie. Sélectionnez un clip pour voir ses propriétés dans l’**Inspecteur**. Dépliez la piste pour voir les motifs du clip.
+      markdown: `Choisissez le type et la destination avec **Ajouter une piste…**. Utilisez **Déplacer vers…** à côté de Solo pour envoyer la piste et ses clips vers un autre instrument. Sélectionnez un clip pour voir ses propriétés dans l’**Inspecteur**. Dépliez la piste pour voir les motifs du clip.
 
 Double-cliquez sur un motif pour modifier ses notes, ses frappes de batterie ou sa courbe de contrôle. Pour un motif partagé, choisissez si la modification porte sur cette occurrence ou sur toutes les occurrences liées. **Écouter le brouillon** permet d’entendre le résultat. **Appliquer** dans l’arrangeur applique les modifications ensemble. **Enregistrer performance** conserve le morceau.
 
@@ -113,7 +113,7 @@ Dans un ancien arrangement à pads, double-cliquez sur une occurrence pour modif
     },
     spanish: {
       title: "Arreglo",
-      markdown: `Elige un tipo de pista con **Añadir pista** y coloca los clips en la línea de tiempo en el orden en que quieras oírlos. Selecciona un clip para ver sus propiedades en el **Inspector**. Despliega la pista para ver los patrones del clip.
+      markdown: `Elige el tipo y el destino con **Añadir pista…**. Usa **Mover a…** junto a Solo para enviar la pista y sus clips a otro instrumento. Selecciona un clip para ver sus propiedades en el **Inspector**. Despliega la pista para ver los patrones del clip.
 
 Haz doble clic en un patrón para editar sus notas, golpes de batería o curva de control. Si el patrón se comparte, elige si quieres cambiar esta aparición o todas las apariciones vinculadas. **Escuchar borrador** permite oír los cambios. **Aplicar** en el arreglador aplica las ediciones juntas. **Guardar performance** conserva la canción.
 

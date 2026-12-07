@@ -42,7 +42,7 @@ import { normalizeTimingOffset } from "../lib/sequencer";
 import { ArpeggiatorEditor } from "./sequencer/ArpeggiatorEditor";
 import { MidiChannelSelector } from "./sequencer/MidiChannelSelector";
 import { arpeggiatorCopy } from "./sequencer/arpeggiatorCopy";
-import { arpTarget, noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
+import { arpTarget, missingNoteInstrument, noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { useAppStore } from "../store/useAppStore";
 import { useSongPlaybackState } from "../hooks/useSongPlaybackState";
 import { pianoRollFollowingTheories } from "../lib/pianoRollFollowing";
@@ -1029,7 +1029,7 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
           position={(sequencer.cycle * sequencer.stepCount + sequencer.playhead) * sequencerTransportSubunitsPerStep()} onSeek={step => onSequencerArrangerLoopSelectionChange(sequencer.arrangerLoopSelection, step)}
           onLoopChange={onSequencerArrangerLoopSelectionChange}
           transport={!view && <ClipTransport language={guiLanguage} copy={arrangerCopy} onPlay={handleStartAll} onPause={handleStopAll} onStop={handleStopAllAndResetTransport} onRewind={onSequencerCycleRewind} onForward={onSequencerCycleForward} />}
-          onAddLane={source => { try { return addClipLane(source, addDevice[source]); } catch (e) { useAppStore.setState({ error: String(e) }); } }}
+          onAddLane={(source, destination) => { try { return addClipLane(source, addDevice[source], destination); } catch (e) { useAppStore.setState({ error: String(e) }); } }}
           renderEditor={renderDeviceEditor} /> : <>
         {isClipArrangerEnabled() && <button className="mt-3 rounded border border-cyan-700 px-3 py-2 text-xs text-cyan-200" onClick={() => {
           const result = migrateClipArrangement(useAppStore.getState().sequencer);
@@ -2716,7 +2716,8 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
                             }
                             const nextKey = Number(raw);
                             onDrummerSequencerRowKeyChange(track.id, row.id, nextKey);
-                            onDrummerSequencerRowKeyPreview?.(nextKey, track.midiChannel);
+                            if (!missingNoteInstrument(track.id, authored, context.instrumentBindings))
+                              onDrummerSequencerRowKeyPreview?.(nextKey, track.midiChannel);
                           }}
                           className="w-14 rounded border border-slate-600 bg-slate-950 px-1 py-0.5 text-center font-mono text-[11px] text-slate-100 outline-none ring-accent/40 transition focus:ring"
                           aria-label={`Drum key ${rowIndex + 1}`}

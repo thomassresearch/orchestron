@@ -43,7 +43,7 @@ See [Audition a draft](instrument_design/runtime_panel_and_compilation.md#auditi
 
 ### Enter and play three notes
 
-1. Return to **Arrange** and choose **Add track → Melodic** below the timeline. In the new lane’s channel menu select **CH01 · First Sound**. Double-click the first clip, **#1**, to open its pattern editor.
+1. Return to **Arrange** and choose **Add track → Melodic** below the timeline. Choose **First Sound · CH01** as the destination and click **Add track**. Double-click the first clip, **#1**, to open its pattern editor.
 2. Leave the default meter and subdivision. In steps **1**, **2** and **3**, change the pitch from **Rest** to **C**, **D** and **G** respectively. Keep the other steps as rests.
 3. Choose **Play edit** to preview the pattern, then **Stop edit**. Choose the arranger **Apply** in the top bar to commit the notes.
 4. Choose transport **Play** to hear the pattern on the timeline, then **Stop**. If the instrument engine is still running, choose **Stop Instruments** before starting or loading another project.

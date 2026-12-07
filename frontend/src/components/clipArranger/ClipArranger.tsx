@@ -3,9 +3,11 @@ import { VolumeX } from "lucide-react";
 import { placementCopy } from './placementCopy';
 import { ClipGroupFrames, groupText, layoutGroupFrames } from "./ClipGroupFrames";
 import { clipMemberships, createClipGroup, editClipGroup, sameMembership } from "../../lib/clipArranger/clipGroups";
-import { ArpTrackHeader, NoteDestination } from "./ArpTrackHeader";
+import { TrackMove } from "./TrackDestination";
+import type { TrackDestination } from "../../store/clipActions";
+import { ArpTrackHeader } from "./ArpTrackHeader";
 import { arpeggiatorCopy } from "../sequencer/arpeggiatorCopy";
-import { arpTarget, instrumentRows } from "../../lib/clipArranger/instrumentLanes";
+import { arpTarget, instrumentRows, isDetached, isNoteSource } from "../../lib/clipArranger/instrumentLanes";
 import { addInstrumentLane } from "../../store/clipActions";
 import { InstrumentTrackHeader, instrumentLaneCopy } from "./InstrumentTrackHeader";
 import { mappedControlGroups } from "../../lib/clipArranger/automation";
@@ -108,7 +110,7 @@ export type ClipArrangerProps = {
   position?: number; onSeek?: (step: number) => void; onLoopChange?: (range: { startStep: number; endStep: number } | null) => void;
   transport?: ReactNode; laneControls?: (id: string) => ReactNode;
   onRemoveLane?: (id: string) => void;
-  onAddLane?: (source: ClipLane["source"]) => OccurrenceTarget | void;
+  onAddLane?: (source: ClipLane["source"], destination?: TrackDestination) => OccurrenceTarget | void;
   requestClose?: (finish: () => void) => void;
 };
 
@@ -192,7 +194,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const [collapsedArps, setCollapsedArps] = usePerformanceEditorState<Record<string, boolean>>("arranger", "collapsedArps", {});
   const [drag, setDrag] = useState<ClipDrag | null>(null);
   const instrumentIds = rows.flatMap(row => row.ownerId ? [row.ownerId] : []);
-  const { folded, toggle, foldAll, hoverRow } = useInstrumentFolds(instrumentIds, viewport, drag?.mode === "move");
+  const { folded, toggle, foldAll, hoverRow, expand } = useInstrumentFolds(instrumentIds, viewport, drag?.mode === "move");
   const automationVisible = (row: typeof rows[number]) => !!row.ownerId && (automationOpen[row.ownerId] ?? row.automation.length > 0);
   const visibleRows = rows.reduce((count, row) => {
     if (row.ownerId && folded.has(row.ownerId) || row.arp && collapsedArps[row.arp.id]) return count + 1;
@@ -947,15 +949,27 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       </div>;
     });
   };
-  const addTrack = (kind: ClipLane["source"]) => {
+  const revealTrack = (lane: ClipLane) => {
+    if (lane.instrumentId) expand(lane.instrumentId);
+    if (lane.arpeggiatorId) setCollapsedArps(prev => ({ ...prev, [lane.arpeggiatorId!]: false }));
+    focusTrackChannel(lane.id);
+  };
+  const selectMovedTrack = (lane: ClipLane) => {
+    structure.clearSelection();
+    select({ laneId: lane.id });
+    setError(null);
+    revealTrack(lane);
+  };
+  const addTrack = (kind: ClipLane["source"], destination?: TrackDestination) => {
     const create = () => {
-      const target = onAddLane?.(kind);
+      const target = onAddLane?.(kind, destination);
       if (!target) return;
       useAppStore.setState({ clipEditingKey: null });
       shell?.revealEditor();
       structure.clearSelection();
       select({ laneId: target.laneId, clipId: target.clipId });
-      focusTrackChannel(target.laneId);
+      const lane = useAppStore.getState().sequencer.clipArrangement?.lanes.find(l => l.id === target.laneId);
+      if (lane) revealTrack(lane);
     };
     if (requestClose && editingTarget) requestClose(create);
     else create();
@@ -1153,7 +1167,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const savedLabel = automation?.name.match(/ · (CC \d+ · .*)$/)?.[1];
           const controlNames = controls?.map(id => row.patch?.performance_controllers?.find(c => c.node_id === id)?.label ?? id);
           const laneName = automation ? savedLabel ?? `CC ${automation.controllerNumber} · ${controlNames?.join(", ")}` : track?.name ?? lane.id;
-          const instrument = row.ownerId ? undefined : track && instrumentName?.(track);
+          const instrument = row.ownerId || isDetached(lane) ? undefined : track && instrumentName?.(track);
           const detailed = expanded === lane.id;
           const expandedHeight = track && "automationTarget" in track && track.automationTarget && track.controllerMode === "curve"
             ? lane.clips.some(cl => cl.children.some(item => "definitionId" in item && lane.definitions.find(d => d.id === item.definitionId)?.kind !== "pattern")) ? 198 : 154 : 152;
@@ -1167,14 +1181,16 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 sequencer={sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice}>
                 {titleButton}
               </PerformanceDeviceName> : titleButton}
-              {track && "midiChannel" in track && (lane.source === "sequencer" || lane.source === "score") && (row.ownerId || arp)
-                ? <NoteDestination lane={lane} channel={track.midiChannel} name={track.name} language={language} error={setError} />
-                : !row.ownerId && !arp && <div data-track-routing className="flex min-w-0 items-center gap-1">
-                <ArrangeTrackRouting id={lane.id} kind={lane.source} language={language} />
+              {!row.ownerId && !arp && !isDetached(lane) && <div data-track-routing className="flex min-w-0 items-center gap-1">
+                <ArrangeTrackRouting id={lane.id} kind={lane.source} language={language} moved={selectMovedTrack} />
                 {instrument && <div className="truncate text-[11px] leading-tight text-slate-300" title={instrument}>{instrument}</div>}
               </div>}
               <div className="text-[10px] text-slate-400">{c[lane.source === "sequencer" ? "melodic" : lane.source]} {track && "automationSuspended" in track && track.automationSuspended && <span title={automationCopy(language).suspended} aria-label={automationCopy(language).suspended} className="text-amber-300">⚠</span>}</div>
-              <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">{laneControls?.(lane.id)}{!row.ownerId && !arp && shell?.laneControllers(lane.id)}<button disabled={automation?.automationSuspended} className={`ml-auto rounded border px-2 text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${clipButtonTone.add}`} aria-label={`${c.add}: ${track?.name}`} onClick={() => { createEmpty(lane,Math.max(0,...lane.clips.map(cl=>cl.start+cl.length))); }}>+</button></div>
+              <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">{laneControls?.(lane.id)}
+                {track && isNoteSource(lane.source) && <TrackMove lane={lane} name={track.name} language={language} error={setError}
+                  current={arp ? "arp:" + arp.id : row.ownerId ? "instrument:" + row.ownerId : undefined}
+                  moved={selectMovedTrack} />}
+                {!row.ownerId && !arp && !isDetached(lane) && shell?.laneControllers(lane.id)}<button disabled={automation?.automationSuspended} className={`ml-auto rounded border px-2 text-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 ${clipButtonTone.add}`} aria-label={`${c.add}: ${track?.name}`} onClick={() => { createEmpty(lane,Math.max(0,...lane.clips.map(cl=>cl.start+cl.length))); }}>+</button></div>
             </div>
             <div data-clip-timeline tabIndex={-1} className="relative flex-1 select-none" onDoubleClick={e => {
               if (e.target === e.currentTarget) { createEmpty(lane,snappedStart(e.clientX - e.currentTarget.getBoundingClientRect().left)); }
@@ -1385,7 +1401,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           nudge={(group, direction) => editWindows(new Set(group.memberIds), "move", direction * Q / 4)}
           detach={group => detachWindows(new Set(group.memberIds))} copy={group => copyWindows(new Set(group.memberIds))} copyLabel={clipboardCopy[language].copy} collect={group=>copyWindows(new Set(group.memberIds),true)} />}
         {marquee.preview && <div aria-hidden className="arranger-marquee" style={marquee.preview.box} />}
-        {onAddLane && <div className="sticky left-0 w-fit px-2 pt-2"><AddArrangeTrack language={language} add={addTrack} running={engineRunning} /></div>}
+        {onAddLane && <div data-track-routing className="sticky left-0 w-fit px-2 pt-2"><AddArrangeTrack selected={selectedRow?.ownerId} language={language} add={addTrack} running={engineRunning} /></div>}
       </div>
     </div>
     {timeMenu && <TimelineTimeMenu collect={(base,content,start)=>setMaterials({capture:freezeCapture(useAppStore.getState(),base,content,start)})} location={timeMenu} language={language} defaultLength={beatsPerBar}

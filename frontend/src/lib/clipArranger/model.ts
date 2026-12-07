@@ -43,6 +43,7 @@ export type ClipHistoryEntry = {
   };
   instrumentDeletion?: import("./instrumentDeletion").InstrumentDeletion;
   deviceChange?: import("./instrumentLanes").LaneDeviceChange;
+  nextChannel?: { laneId: string; channel: number };
   previousChannel?: { laneId: string; channel: number };
   label: string;
   changes: ClipHistoryChange[];

@@ -4,19 +4,27 @@
 
 Open **Perform → Arrange**. The multitrack arranger brings melodic, Score, drummer, controller and arpeggiator tracks onto one timeline. Clips set where content plays; reusable patterns, groups and supergroups hold the music.
 
-**New** creates an empty arrangement and one piano keyboard. Choose **+ Add track** below the last lane. The new track has a first clip and pattern, and its channel dropdown has keyboard focus. Choose a channel to use the instruments already on it, or **Add Instrument…** to find a playable sound by category or search. Choosing a sound adds it to the rack and assigns the track to its channel. Double-click the clip when you are ready to edit. Double-click empty track space to add another clip. Use a clip’s **+** to add a new pattern or reuse existing content.
+**New** starts an empty arrangement with one piano keyboard. Stop the engine and choose **+ Add track…** below the timeline. Choose **Melodic**, **Score** or **Drummer** and a **Destination**. The selected instrument group is the default when available. Choose **Add Instrument…** to browse the library. Confirm with **Add track** to create the first clip and pattern, or **Cancel** to leave the rack and song unchanged. Double-click the pattern to edit it.
 
-The instrument header shows its name and MIDI channel once for all its lanes. Stop the engine and choose a free channel from **CH01 ▾** to move the instrument and all its notes and automation together. Occupied channels show their instrument name, for example **CH01 · Studio Piano**. Free channels show just the number, for example **CH05**. Hover over a truncated name to read it in full. The header stays in view as you scroll across the song. An unassigned channel shows **No rack instrument**. Controller lanes list their target channels, with **CH01–16** for all channels.
+![Choosing a Score track and its destination](../../screenshots/arranger-track-channels.png)
 
-Each [arpeggiator](arpeggiators.md) has separate **IN** and **OUT** menus. Use **Add chord lane** to create a Melodic or Score part beneath it. To move an existing part, select its destination in the lane, for example **CH05 · ARP · Arpeggiator 1**.
+An **instrument group** shows its name and MIDI input channel once above its tracks. To play one track through a different sound, click the two arrows **⇄** beside **Solo** and choose an instrument from **Move to…**. The track and all its clips move together. The destination opens automatically. Other tracks, automation and rack channels stay where they are. **Undo** reverses the move.
+
+![Moving Piano chords to Strings while leaving the melody on Studio Piano](../../screenshots/arranger-move-track.png)
+
+Choose **Unassign instrument** to keep the track silent, even if another instrument takes its old channel. You can also choose **Unassigned (silent)** when creating a track. Use **Assign instrument…** to reconnect it. For channel-based routing, choose **MIDI Channel** there and pick a free channel. A track routed by channel follows whatever instrument takes that channel.
+
+To change the MIDI input for the whole group, choose **⋮ → Change MIDI channel…** in the group header. Choose a free channel. All tracks and instrument automation follow the instrument. You can also change the channel in the rack. Stop the engine before changing routing.
+
+Each [arpeggiator](arpeggiators.md) has separate **IN** and **OUT** menus. Use **Add chord lane** to create a Melodic or Score part beneath it. To send an existing part to the arpeggiator, choose **Move to… → ARP · Arpeggiator 1 · CH05**, for example. Drummer tracks go directly to instruments.
 
 ![ARP input, target instrument and associated chord lanes](../../screenshots/arranger-arp-routing.png)
 
-![Track channel dropdowns, named patterns and the Add track control below the lanes](../../screenshots/arranger-track-channels.png)
+### Layer tracks on one instrument
 
-Each playable rack instrument also has an **Add lane** control. With the engine stopped, use it to add a Melodic, Score or Drummer sequencer. The new timeline is empty, ready for a clip at the first beat. A thin line across the timeline marks the start of each instrument. Each sequencer has its own row beneath the instrument header, with its clips beside its name. Each lane has its own timing, editor, Mute, Solo and audition.
+Choose **+ Add track** in an instrument group and pick Melodic, Score or Drummer. The group supplies the destination. This shortcut creates an empty timeline. Double-click empty space or use the track’s **+** to create a clip. Each track has its own timing, editor, Mute, Solo and audition.
 
-![Studio Piano with a shared channel selector, overlapping melody and Score clips, and two automation curves](../../screenshots/arranger-parallel-instrument-lanes.png)
+![Studio Piano with one MIDI input channel, overlapping melody and Score clips, and two automation curves](../../screenshots/arranger-parallel-instrument-lanes.png)
 
 Choose **Collapse all** beside the zoom controls to see one narrow row per instrument. The cyan line shows where any track has a musical clip. Overlapping clips form a single line. Gaps show where there are no clips. A thinner violet line shows automation, including curves hidden by the **Automation** button. Dim sections indicate muted clips or lanes. An amber pencil marks pending edits.
 
@@ -30,7 +38,7 @@ Clips on different lanes can play at the same time through the same mixer strip.
 
 With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If you use **Remove instrument** in the rack, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.
 
-To delete the entire row, stop the engine and right-click the instrument header or focus it and press **Shift+F10**. Choose **Delete instrument lane**. If no other track uses the instrument, the rack instance is removed. The library instrument stays available.
+To delete the entire row, stop the engine and right-click the instrument header or focus it and press **Shift+F10**. Choose **Delete instrument group**. If no other track uses the instrument, the rack instance is removed. The library instrument stays available.
 
 If an ARP or another track uses the instrument, the row disappears while the rack instance, mixer settings and routing stay in place. The ARP keeps its **OUT** selection and all its chord lanes. The row stays hidden when you reopen the performance. To show it again, assign a Melodic, Score or Drummer track to the instrument.
 
@@ -40,7 +48,7 @@ An empty row disappears immediately. If the row has any tracks, even without cli
 
 With the engine stopped, choose **Undo** once to restore the entire row, including its rack settings, routing and automation. This works for empty rows too. Earlier edits remain available in the arranger history. **Redo** removes the row again. If another instrument now uses the original MIDI channel, free that channel before retrying **Undo**.
 
-![Delete instrument lane on the Studio Piano header above two tracks](../../screenshots/arranger-delete-instrument.png)
+![Delete instrument group on the Studio Piano header above two tracks](../../screenshots/arranger-delete-instrument.png)
 
 Click the pencil beside a track title to rename it. Enter a name such as **Bassline** and press **Enter** to save, or **Escape** to cancel. The device uses the same name throughout the performance.
 
@@ -339,7 +347,7 @@ Zoom anywhere in the track window, including instrument headers. On a Mac trackp
 
 ![Two views of the arranger with the pointer on the same bar line before and after zooming in](../../screenshots/arranger-pointer-zoom.png)
 
-![Arranger after zooming in over the Studio Piano channel selector](../../screenshots/arranger-instrument-header-zoom.png)
+![Arranger after zooming in over the Studio Piano channel indicator](../../screenshots/arranger-instrument-header-zoom.png)
 
 To zoom around the middle of the tracks, use the **Zoom** slider. At close zoom the ruler and track backgrounds show subdivisions, beats, bar lines and stronger accents at bars 1, 5, 9 and 13. Zoom out to see intervals of four, sixteen or sixty-four bars.
 

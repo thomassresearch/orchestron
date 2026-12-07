@@ -1201,7 +1201,7 @@ Clip model v12 (performance v36, recovery v18) allows `muted: true` on a musical
 
 Clip model v11 (performance v35, recovery v17) adds mutually exclusive `arpeggiatorId` and `instrumentId` ownership for Melodic and Score lanes. An ARP lane retains `targetInstrumentId` (null for an unassigned output). Resolve the chord source against the ARP device input and the ARP output against its rack instance for playback and both offline modes. Missing targets consume notes silently. Removing the ARP transfers its chord lanes to its target in the same reversible device edit. The native envelope and runtime schedule formats are unchanged.
 
-When a destination edit starts on an unassigned MIDI channel, the history entry retains `previousChannel` with the lane ID (`laneId`) and `channel` (1–16). Undo restores that channel only if the restored lane has no owner.
+When a destination edit starts on an unassigned MIDI channel, the history entry retains `previousChannel` with the lane ID (`laneId`) and `channel` (1–16). Undo restores that channel only if the restored lane has no owner. The reverse transition from silent to channel-based routing records the same fields under `nextChannel` for Redo. An explicitly detached note track uses its own lane ID as a missing `instrumentId` so runtime and CSD export skip it even if the old channel is reused. The arranger shows this as a standalone track. A missing rack ID shared by orphaned tracks retains its group header.
 
 See the [frontend serializer and readers](frontend/src/store/appStoreModel.ts)
 and [Performance Creator normalization](integrations/skills/orchestron-performance-creator/src/orchestron/cli/orchestron_cli.py).

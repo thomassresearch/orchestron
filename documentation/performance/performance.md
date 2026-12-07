@@ -94,7 +94,7 @@ Click the trash button to delete a checkpoint. For a version with descendants, *
 2. Open **Compact rack** and choose **＋** to add a saved instrument. Its entry shows its MIDI channel. Use **Mix → Rack** to change assignments or reorder instruments.
 3. Open **Mix → Routing**, click an output socket, then click the effect, Master or output destination. Guided instruments connect to Master automatically.
 4. Open **Mix → Mixer** to check gain and mute on the instrument and Master strips. Choose **Start Instruments** when ready to play.
-5. In **Arrange**, choose **Add track**, assign the new lane to an instrument and open its first pattern. Choose the scope for shared content, then choose **Apply** to keep the arrangement edits together.
+5. In **Arrange**, choose **Add track**, choose a track type and destination, confirm with **Add track** and open the first pattern. Choose the scope for shared content, then choose **Apply** to keep the arrangement edits together.
 6. Save the performance to retain the rack, routes and current mix.
 7. Export the performance bundle for backup/sharing, or use `Export CSD (MIDI)` / `Export CSD (SCORE)` when you need an offline Csound render package.
 

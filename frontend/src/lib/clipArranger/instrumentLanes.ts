@@ -42,6 +42,18 @@ export function noteLaneOwnerId(id: string, state: SequencerState, bindings: Seq
   return lane && (lane.arpeggiatorId ?? lane.instrumentId ?? laneInstrument(lane, state, bindings)?.id);
 }
 
+// A detached track uses its own ID as a missing route. A rack removal
+// instead keeps the former rack ID, so its tracks can reconnect together.
+export function isDetached(lane: ClipLane) {
+  return lane.instrumentId === lane.id;
+}
+
+/** Editor key previews send manual MIDI, bypassing the playback compiler. */
+export function missingNoteInstrument(id: string, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  const lane = state.clipArrangement?.lanes.find(l => l.id === id);
+  return !!lane?.instrumentId && !laneInstrument(lane, state, bindings);
+}
+
 export function instrumentRows(lanes: ClipLane[], state: SequencerState, bindings: SequencerInstrumentBinding[]) {
   type Row = { arp?: ArpeggiatorState; ownerId?: string; instrument?: SequencerInstrumentBinding; lanes: ClipLane[]; automation: ClipLane[] };
   const rows: Row[] = [], groups = new Map<string, Row>();
@@ -73,7 +85,7 @@ export function instrumentRows(lanes: ClipLane[], state: SequencerState, binding
     const target = lane.source === "controller" && automationOwners.get(lane.id);
     const owner = lane.instrumentId ?? laneInstrument(lane, state, bindings)?.id;
     if (target) group(target).automation.push(lane);
-    else if (owner) group(owner).lanes.push(lane);
+    else if (owner && !isDetached(lane)) group(owner).lanes.push(lane);
     else rows.push({ lanes: [lane], automation: [] });
   }
   // Only suppress empty headers. Notes and automation always expose their owner.

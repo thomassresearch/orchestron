@@ -1,9 +1,15 @@
 // Stopped English workspace with an empty arrangement. Exercise real pointer sequences
 // from a closed dock, including a compact clip below a different expanded track.
 async page => {
-  const add = page.getByRole("combobox", { name: "Add track", exact: true });
-  await add.selectOption("sequencer");
-  await add.selectOption("sequencer");
+  const add = page.getByRole("button", { name: "＋ Add track…", exact: true });
+  const confirm = page.getByRole("button", { name: "Add track", exact: true });
+  const type = page.getByRole("combobox", { name: "Track type" });
+  for (let i = 0; i < 2; i++) {
+    await add.click();
+    await type.selectOption("sequencer");
+    await page.getByRole("combobox", { name: "Destination" }).selectOption("silent");
+    await confirm.click();
+  }
   const fixture = await page.evaluate(() => {
     const config = window.__workspaceTest.store.getState().buildSequencerConfigSnapshot();
     const model = config.sequencer.clipArrangement, lane = model.lanes[1], clip = lane.clips[0];

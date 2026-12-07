@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../backend/tests/fixtures/performances/device_names.json";
 import { useAppStore } from "../store/useAppStore";
@@ -112,12 +112,46 @@ it("offers independent ARP input and output menus, with optional Melodic and Sco
   const controls = header.getByRole("button", { name: "Controllers" });
   expect(controls.getAttribute("data-lane-controllers")).toBe(id);
   expect(container.querySelectorAll("[data-clip-lane] [data-lane-controllers]")).toHaveLength(0);
-  const destinations = screen.getAllByRole("combobox", { name: /Destination/ }) as HTMLSelectElement[];
-  expect(destinations.map(d => d.selectedOptions[0].text)).toEqual(["CH05 · ARP · Arpeggiator 1", "CH05 · ARP · Arpeggiator 1"]);
-  fireEvent.change(destinations[0], { target: { value: "6" } });
+  const moves = screen.getAllByRole("button", { name: /Move to…/ });
+  expect(moves).toHaveLength(2);
+  fireEvent.click(moves[0]);
+  expect(screen.queryByRole("menuitem", { name: /Arpeggiator 1/ })).toBeNull();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Synth · CH06" }));
   expect(store().sequencer.clipArrangement!.lanes[1].instrumentId).toBe("synth");
   expect(container.querySelector('[data-instrument-controllers="synth"]')).toBeTruthy();
   fireEvent.click(header.getByRole("button", { name: /ARP/ }));
   expect(header.getByRole("button", { name: "Controllers" })).toBe(controls);
   expect(container.querySelectorAll("[data-clip-lane]")).toHaveLength(1);
+});
+
+it("requires a destination for the first Score and lets an unassigned track move to a folded group", async () => {
+  const store = useAppStore.getState;
+  useAppStore.setState(s => ({ sequencerInstruments: [], sequencer: { ...s.sequencer, arpeggiators: [],
+    tracks: [], scoreTracks: [], drummerTracks: [], controllerSequencers: [],
+    clipArrangement: { version: 1, revision: 0, end: 322560, lanes: [] } } }));
+  const { container } = render(<Page workspace />);
+  fireEvent.click(await screen.findByRole("button", { name: "＋ Add track…" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Add track" }));
+  fireEvent.change(dialog.getByRole("combobox", { name: "Track type" }), { target: { value: "score" } });
+  const submit = dialog.getByRole("button", { name: "Add track" }) as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.change(dialog.getByRole("combobox", { name: "Destination" }), { target: { value: "silent" } });
+  fireEvent.click(submit);
+  const lane = store().sequencer.clipArrangement!.lanes[0];
+  expect(lane.clips).toHaveLength(1);
+  expect(lane.instrumentId).toBe(lane.id);
+  act(() => useAppStore.setState({ sequencerInstruments: ["Piano", "Strings"].map((id, i) => ({
+    id, patchId: id, midiChannel: i + 1, level: 1, effectRoutes: [], effectSourceIds: []
+  })) }));
+  fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+  fireEvent.click(screen.getByRole("button", { name: /Assign instrument… · Score/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Strings · CH02" }));
+  expect(container.querySelector('[data-instrument-id="Strings"]')).toBeTruthy();
+  expect(container.querySelectorAll("[data-folded-instrument]")).toHaveLength(1);
+  expect(container.querySelectorAll("select[data-instrument-channel], [data-clip-lane] select[data-track-channel]")).toHaveLength(0);
+  expect(store().sequencer.scoreTracks[0].midiChannel).toBe(2);
+  fireEvent.click(screen.getByRole("button", { name: "＋ Add track…" }));
+  expect((screen.getByRole("combobox", { name: "Destination" }) as HTMLSelectElement).value).toBe("instrument:Strings");
+  fireEvent.click(within(screen.getByRole("dialog")).getByText("Cancel"));
+  expect(store().sequencer.clipArrangement!.lanes).toHaveLength(1);
 });

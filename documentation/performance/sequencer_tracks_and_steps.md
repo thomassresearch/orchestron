@@ -27,7 +27,7 @@ The backend runs the step timing (native runtime clock), which reduces browser t
 
 ## Adding / Removing Melodic Sequencers
 
-Choose **Add track → Melodic** in the arranger, choose the destination instrument in the new lane’s channel menu, then double-click the first clip to edit its pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 melodic sequencers.
+Choose **Add track → Melodic** in the arranger, choose the destination instrument under **Destination** and confirm with **Add track**, then double-click the first clip to edit its pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 melodic sequencers.
 
 ## Per-Sequencer Controls
 

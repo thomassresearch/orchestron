@@ -27,7 +27,7 @@ Compared to melodic sequencers, drummer sequencers:
 
 ## Adding / Removing Drummer Sequencers
 
-Choose **Add track → Drummer** in the arranger, choose the drum instrument in the new lane’s channel menu, then open its first clip to edit the pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 drummer sequencers.
+Choose **Add track → Drummer** in the arranger, choose the drum instrument under **Destination** and confirm with **Add track**, then open its first clip to edit the pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 drummer sequencers.
 
 ## Per-Drummer-Sequencer Controls
 

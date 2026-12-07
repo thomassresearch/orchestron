@@ -3,8 +3,7 @@
 **Navigation:** [Up](performance.md) | [Previous](drummer_sequencers.md) | [Next](arpeggiators.md)
 
 Score Sequencers hold long, polyphonic passages with an independent start, duration
-and velocity for every note. Choose **Add track → Score** in the arranger. Choose the instrument with the channel dropdown in the new track header, then double-click its first pattern to open the Score editor. Match its MIDI channel to a
-rack instrument. A new pattern starts at four local bars.
+and velocity for every note. Choose **Add track → Score** in the arranger. Choose a **Destination** and confirm with **Add track**. Double-click the first pattern to open the Score editor. Use **Move to…** beside Solo to change the instrument later. A new pattern starts at four local bars.
 
 The **?** button at the top right opens the standard help modal in English,
 German, French or Spanish, following the GUI language. Use it from the Score pattern editor.
@@ -102,7 +101,7 @@ The clip arranger supports [shared repetition transpositions and independent nes
 
 Score patterns are edited directly from their clips in the [multitrack arranger](multitrack_arranger.md).
 
-1. Choose **Add track → Score** and match its MIDI channel to a rack instrument.
+1. Choose **Add track → Score** and choose a rack instrument as the destination.
 2. Use the track's first pattern, or add another clip with the track's **+** or by double-clicking empty lane space.
 3. For an empty clip, use its inline **+** / **Add content**, then **New pattern** to insert a Score pattern. Existing definitions can also be adopted as linked patterns.
 4. Double-click the nested pattern box, or focus its name and press **Enter**. The Score sequencer opens in context with the clip breadcrumb and draft controls.

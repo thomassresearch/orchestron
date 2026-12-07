@@ -3,6 +3,7 @@ import type { PreviewScoreNote } from "../components/sequencer/ScoreTransportCon
 import { scoreCopy } from "../components/sequencer/scoreCopy";
 import type { BrowserClockAudioClient } from "../lib/browserClockAudio";
 import { useAppStore } from "../store/useAppStore";
+import { missingNoteInstrument } from "../lib/clipArranger/instrumentLanes";
 import { api } from "../api/client";
 
 type Voice = {
@@ -43,6 +44,7 @@ export function useScoreKeyboardPreview(
     const key = `${source}:${note.midiChannel}:${note.pitch}`;
     const existing = voices.current.get(key);
     const state = useAppStore.getState();
+    if (missingNoteInstrument(note.trackId, state.sequencer, state.sequencerInstruments)) return onRelease;
     let end!: () => void;
     const released = new Promise<void>(resolve => { end = resolve; });
     const voice: Voice = existing ?? {
