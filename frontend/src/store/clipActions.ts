@@ -2,13 +2,13 @@ import { songPatternScale } from "../lib/clipArranger/patternScale";
 import { rackRemovalUpdate } from "./appStoreSequencerTracksSlice";
 import { tracksUsingRackInstrument } from "../lib/rackTrackUsage";
 import { bindArpRoutes, bindInstrumentLanes } from "../lib/clipArranger/rackLaneRouting";
-import { instrumentRows, arpTarget, alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
+import { instrumentRows, arpTarget, alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type InstrumentSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
 import { AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
 import { chooseAutomationMerge } from "../lib/clipArranger/automationMerge";
 import { arrangementReplayUpdate, captureRack } from "./instrumentDeletionHistory";
 import { deletedDevices, applyDeletedDevices } from "../lib/clipArranger/instrumentDeletion";
 import { mapClipHistory } from "../lib/clipArranger/history";
-import { defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreModel";
+import { defaultControllerSequencer, nextAvailableControllerSequencerNumber, defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreModel";
 import { defaultScoreTrack } from "../lib/scoreSequencer";
 import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
 import { contentFingerprint } from "../lib/clipArranger/comparison";
@@ -318,7 +318,7 @@ function createClipLane(source: import("../lib/clipArranger/model").SourceKind, 
   } catch (error) { useAppStore.setState({ sequencer: before.sequencer }); throw error; }
 }
 
-export function addInstrumentLane(source: NoteSource, instrumentId: string) {
+export function addInstrumentLane(source: InstrumentSource, instrumentId: string) {
   return addBoundLane(source, instrumentId, false);
 }
 
@@ -326,7 +326,7 @@ export function addChordLane(source: "score" | "sequencer", arpId: string) {
   return addBoundLane(source, arpId, true);
 }
 
-function addBoundLane(source: NoteSource, instrumentId: string, chord: boolean) {
+function addBoundLane(source: InstrumentSource, instrumentId: string, chord: boolean) {
   return withTrackSetup([], () => {
     const state = useAppStore.getState();
     const arp = state.sequencer.arpeggiators.find(a => a.id === instrumentId);
@@ -337,15 +337,24 @@ function addBoundLane(source: NoteSource, instrumentId: string, chord: boolean) 
       : bindInstrumentLanes(state.sequencer, state.sequencerInstruments, new Set([instrumentId]));
     const model = base.clipArrangement!;
     const devices = state.sequencer[sourceKeys[source]], n = devices.length + 1;
-    const device = source === "score" ? defaultScoreTrack(n, state.sequencer.timing)
-      : source === "drummer" ? defaultDrummerSequencerTrack(n, owner.midiChannel, state.sequencer.timing)
-      : defaultSequencerTrack(n, owner.midiChannel, state.sequencer.timing);
+    const timing = state.sequencer.timing;
+    const common = { action: "add" as const, index: devices.length, syncIds: [] };
+    let change: LaneDeviceChange;
+    if (source === "controller") {
+      change = { ...common, source, device: { ...defaultControllerSequencer(n, timing),
+        targetChannels: [owner.midiChannel], controllerNumber: nextAvailableControllerSequencerNumber(base.controllerSequencers) } };
+    } else {
+      const device = source === "score" ? defaultScoreTrack(n, timing)
+        : source === "drummer" ? defaultDrummerSequencerTrack(n, owner.midiChannel, timing)
+        : defaultSequencerTrack(n, owner.midiChannel, timing);
+      device.midiChannel = owner.midiChannel;
+      change = { ...common, source, device };
+    }
+    const { device } = change;
     device.id = crypto.randomUUID();
-    device.name = nextPerformanceDeviceName(state.sequencer, { score: "Score", drummer: "Drummer Sequencer", sequencer: "Melodic Sequencer" }[source], n);
-    device.midiChannel = owner.midiChannel;
+    device.name = nextPerformanceDeviceName(state.sequencer, { score: "Score", drummer: "Drummer Sequencer", sequencer: "Melodic Sequencer", controller: "Controller Sequencer" }[source], n);
     device.padLoopEnabled = true;
     device.padLoopRepeat = false;
-    const change: LaneDeviceChange = { action: "add", source, index: devices.length, device, syncIds: [] };
     const sequencer = applyLaneDevice(base, change, true);
     const first = { id: crypto.randomUUID(), name: "#1", kind: "pattern", revision: 0, source,
       payload: structuredClone(device.pads[0]) } as import("../lib/clipArranger/model").PatternDefinition;

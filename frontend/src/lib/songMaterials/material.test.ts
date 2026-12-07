@@ -472,3 +472,23 @@ it("auditions the frozen patch independently of the live rack, drafts, lane outp
   expect(auditionSetup(material, material.bpm, false).config.playback_loop).toBe(false);
   expect(() => auditionSetup({ ...material, patchDefinitions: [] }, 120, false)).toThrow();
 });
+
+it("places a controller on the new rack channel when copying a complete instrument group", () => {
+  const { state } = song();
+  const cc = defaultControllerSequencer();
+  Object.assign(cc, { targetChannels: [1], controllerNumber: 20, padLoopEnabled: true });
+  cc.padLoopPattern.rootSequence = [{ type: "pad", padIndex: 0 }];
+  const sequencer = { ...state.sequencer, controllerSequencers: [cc] };
+  const model = migrateClipArrangement(sequencer).model!;
+  model.version = 7;
+  for (const lane of model.lanes) lane.instrumentId = bass.id;
+  sequencer.clipArrangement = model;
+  const ids = new Set(model.lanes.flatMap(l => l.clips.map(c => c.id)));
+  const content = captureClips(model, sequencer, selectedClipSection(model, ids));
+  const material = { ...collect({ ...state, sequencer }, model, content), name: "Filtered bass" } as Material;
+  const { update } = plan(state, material, { sub: ["sub"] }, 32 * Q, { ...choices, owners: { bass: "+" } });
+  const controller = update.sequencer.controllerSequencers[0];
+  expect(controller).toMatchObject({ targetChannels: [2], controllerNumber: 20 });
+  const lane = update.sequencer.clipArrangement!.lanes.find(l => l.id === controller.id);
+  expect(lane?.instrumentId).toBe(update.sequencerInstruments[1].id);
+});

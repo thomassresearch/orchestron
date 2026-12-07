@@ -432,7 +432,8 @@ export function createPerformanceControlStoreActions(
     },
 
     setControllerSequencerTargetChannels: (id, channels) => {
-      if (get().sequencer.controllerSequencers.find(t => t.id === id)?.automationTarget) return;
+      if (get().sequencer.controllerSequencers.find(t => t.id === id)?.automationTarget ||
+          get().sequencer.clipArrangement?.lanes.some(l => l.id === id && l.instrumentId)) return;
       if (channels.length === 0) return;
       const targetChannels = normalizeControllerTargetChannels(channels);
       const sequencer = get().sequencer;

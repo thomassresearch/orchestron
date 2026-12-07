@@ -4,7 +4,7 @@ import { ControllerLaneButton, type SourceClip } from "./ControllerLaneButton";
 import { foldCopy } from "./InstrumentOverview";
 import { useContext, useState } from "react";
 import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
-import { noteSources, type NoteSource } from "../../lib/clipArranger/instrumentLanes";
+import { instrumentSources, type InstrumentSource } from "../../lib/clipArranger/instrumentLanes";
 import { tracksUsingRackInstrument } from "../../lib/rackTrackUsage";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { ArrangerContextMenu, type ArrangerMenuTarget } from "../sequencer/ArrangerContextMenu";
@@ -37,7 +37,7 @@ interface Props {
   laneIds: string[];
   ownerId: string; owner?: SequencerInstrumentBinding; name: string; language: GuiLanguage;
   hasAutomation: boolean; open: boolean; toggle: () => void; canAdd: boolean; reveal: () => void; sourceClip?: SourceClip;
-  add: (kind: NoteSource) => void; error: (message: string) => void;
+  add: (kind: InstrumentSource) => void; error: (message: string) => void;
 }
 
 export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerId, owner, name, language, hasAutomation, open, toggle, canAdd, reveal, sourceClip, add, error }: Props) {
@@ -90,9 +90,9 @@ export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerI
       {owner ? <>
         <label className={clipButtonClass("add") + " arranger-select-action"} title={running ? r.stop : c.add}>
           <span aria-hidden="true">＋ {c.add}</span>
-          <select aria-label={c.add + " · " + name} disabled={running} value="" onChange={e => add(e.target.value as NoteSource)}>
+          <select aria-label={c.add + " · " + name} disabled={running} value="" onChange={e => add(e.target.value as InstrumentSource)}>
             <option value="" disabled>{c.add}</option>
-            {noteSources.map(kind => <option key={kind} value={kind}>{kinds[kind === "sequencer" ? "melodic" : kind]}</option>)}
+            {instrumentSources.map(kind => <option key={kind} value={kind}>{kinds[kind === "sequencer" ? "melodic" : kind]}</option>)}
           </select>
         </label>
         {shell?.laneControllers(owner.id, "instrument")}

@@ -1,4 +1,5 @@
 import { useMaterialAudition } from "../../hooks/useMaterialAudition";
+import { confirmDelete } from "../../lib/confirmDelete";
 import { Play, Square, LoaderCircle, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -593,14 +594,15 @@ export function SongMaterials({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => {
-                        if (confirm(t.remove + " · " + edit.name + "?"))
+                      onClick={() =>
+                        confirmDelete(t.remove, edit.name, () => {
                           void run(async () => {
                             await request(path + "/" + edit.id + "?revision=" + edit.revision, { method: "DELETE" });
                             reload((n) => n + 1);
                             close();
                           });
-                      }}
+                        })
+                      }
                     >
                       {t.remove}
                     </button>

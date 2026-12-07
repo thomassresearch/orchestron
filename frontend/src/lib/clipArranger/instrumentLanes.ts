@@ -4,6 +4,8 @@ import { sourceKeys } from "./migration";
 import type { ClipLane, SourceKind } from "./model";
 
 export const noteSources = ["sequencer", "score", "drummer"] as const;
+export const instrumentSources = [...noteSources, "controller"] as const;
+export type InstrumentSource = typeof instrumentSources[number];
 export type NoteSource = typeof noteSources[number];
 export type NoteDevice = SequencerTrackState | ScoreTrackState | DrummerSequencerTrackState;
 export type LaneDeviceChange = { action: "add" | "delete"; index: number; syncIds: string[] } &
@@ -29,8 +31,8 @@ export function isNoteSource(source: SourceKind): source is NoteSource {
 
 /** Older lanes address channels, including arpeggiator inputs and ambiguous routes. */
 export function laneInstrument(lane: ClipLane, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
-  if (!isNoteSource(lane.source) || lane.arpeggiatorId) return undefined;
   if (lane.instrumentId !== undefined) return bindings.find(b => b.id === lane.instrumentId && b.midiChannel > 0);
+  if (!isNoteSource(lane.source) || lane.arpeggiatorId) return undefined;
   const channel = state[sourceKeys[lane.source]].find(t => t.id === lane.id)?.midiChannel;
   if (!channel || state.arpeggiators.some(a => a.inputChannel === channel)) return undefined;
   const matches = bindings.filter(b => b.midiChannel === channel);
@@ -107,6 +109,12 @@ export function alignInstrumentLaneChannels(state: SequencerState, bindings: Seq
     return targetChannel && targetChannel !== arp.targetChannel ? { ...arp, targetChannel } : arp;
   });
   let next = arpeggiators.some((a,i) => a !== state.arpeggiators[i]) ? { ...state, arpeggiators } : state;
+  const controllerSequencers = state.controllerSequencers.map(track => {
+    const channel = routes.get(track.id);
+    return channel && (track.targetChannels.length !== 1 || track.targetChannels[0] !== channel)
+      ? { ...track, targetChannels: [channel] } : track;
+  });
+  if (controllerSequencers.some((t, i) => t !== state.controllerSequencers[i])) next = { ...next, controllerSequencers };
   for (const source of noteSources) {
     const key = sourceKeys[source];
     if (state[key].some(device => routes.get(device.id) && routes.get(device.id) !== device.midiChannel)) {
@@ -138,7 +146,8 @@ export function instrumentPlaybackState<T extends SequencerState>(state: T, bind
   const lanes = model.lanes.filter(l => !routes.has(l.id) || routes.get(l.id));
   const audible = lanes.length === model.lanes.length ? model : { ...model, lanes };
   if (audible !== model) reconcileClipGroups(model, audible);
-  return { ...state, clipArrangement: audible, tracks, scoreTracks: route(state.scoreTracks), drummerTracks: route(state.drummerTracks) };
+  const controllerSequencers = state.controllerSequencers.filter(t => !routes.has(t.id) || routes.get(t.id));
+  return { ...state, clipArrangement: audible, controllerSequencers, tracks, scoreTracks: route(state.scoreTracks), drummerTracks: route(state.drummerTracks) };
 }
 
 export function applyLaneDevice(state: SequencerState, change: LaneDeviceChange, forward: boolean): SequencerState {

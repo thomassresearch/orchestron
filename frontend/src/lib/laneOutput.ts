@@ -21,6 +21,7 @@ export function reconcileLaneOutput(sequencer: SequencerState, reset = false, bi
     ...sequencer.arpeggiators.filter(t => t.playbackMode === "arranger").map(t => [t.id, { channels: [t.targetChannel], input: t.inputChannel }])
   ]);
   for (const lane of sequencer.clipArrangement?.lanes ?? []) {
+    if (lane.source === "controller") continue;
     const owner = laneInstrument(lane, sequencer, bindings);
     if (owner && routes[lane.id]) routes[lane.id].instrument = owner.id;
   }

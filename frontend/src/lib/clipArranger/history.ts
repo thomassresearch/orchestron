@@ -137,7 +137,6 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
           if (device.id !== change.device.id) conflict();
           change.device = device;
         }
-        if (change.source === "controller" && change.device.automationTarget?.instrumentId !== group?.ownerId) conflict();
       }
       if (entry.deviceChange && normalizeDevice) {
         const device = normalizeDevice(entry.deviceChange);
@@ -168,6 +167,8 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
           for (const change of changes) {
             const lane = (forward ? snapshot : next).lanes.find(l => l.id === change.device.id && l.source === change.source);
             if (!lane || lane.instrumentId && lane.instrumentId !== entry.instrumentDeletion.ownerId) conflict();
+            if (change.source === "controller" &&
+                (change.device.automationTarget?.instrumentId ?? lane.instrumentId) !== entry.instrumentDeletion.ownerId) conflict();
             expected = forward ? expected.filter(l => l.id !== lane.id) : [...expected, lane];
           }
         }

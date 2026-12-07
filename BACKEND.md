@@ -1438,7 +1438,7 @@ window the outermost looped reference on the final child path fills the availabl
 Runtime schedule v3 records `loop_start` in ticks so seeking into the tail avoids
 iterating over prior repetitions. Scoped repeats retain pitch from the enclosing pass.
 
-Clip model v7 permits Melodic, Score and Drummer lanes to reference a rack instance through `instrumentId`. Resolve the instance’s current channel at preparation and export. Missing owners suspend note output. Each child retains its own device ID and schedule. An arranger history entry can carry a reversible `deviceChange` for the source device, its position and incoming sync references. Instrument lane setup and replay of these entries require a stopped engine.
+Clip model v7 permits Melodic, Score, Drummer and Controller lanes to reference a rack instance through `instrumentId`. Resolve the instance’s current channel at preparation and export. Missing owners suspend output. A Controller child has exactly one `targetChannels` entry, a configurable `controllerNumber` and no `automationTarget`. It counts toward the generic controller limit. Standalone controllers never infer ownership from their channel. Each child retains its own device ID and schedule. An arranger history entry can carry a reversible `deviceChange` for the source device, its position and incoming sync references. Instrument lane setup and replay of these entries require a stopped engine.
 
 ### Instrument automation (performance v24, app state v6, clip model v2)
 

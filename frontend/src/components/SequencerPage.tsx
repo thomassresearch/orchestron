@@ -2979,7 +2979,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               >
                 {ui.clearSteps}
               </button>
-              {!controllerSequencer.automationTarget && <MidiChannelSelector channels={controllerSequencer.targetChannels} ui={ui}
+              {!controllerSequencer.automationTarget && !sequencer.clipArrangement?.lanes.some(l => l.id === controllerSequencer.id && l.instrumentId) && <MidiChannelSelector channels={controllerSequencer.targetChannels} ui={ui}
                 onChange={(channels) => onControllerSequencerTargetChannelsChange(controllerSequencer.id, channels)} />}
               <button hidden={singlePattern}
                 type="button"

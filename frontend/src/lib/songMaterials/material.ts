@@ -398,9 +398,10 @@ export function plan(state: AppStore, m: Material, matches: Matches, at: number,
           );
         return (
           !dest.automationTarget &&
+          l.instrumentId === owner &&
           dest.controllerNumber === device.controllerNumber &&
           dest.resetValue === device.resetValue &&
-          equalContent([...dest.targetChannels].sort(), [...device.targetChannels].sort())
+          (!!owner || equalContent([...dest.targetChannels].sort(), [...device.targetChannels].sort()))
         );
       }
       return !!owner && laneInstrument(l, seq, working.sequencerInstruments)?.id === owner;
@@ -466,6 +467,7 @@ export function plan(state: AppStore, m: Material, matches: Matches, at: number,
     if (lane.instrumentId) {
       lane.instrumentId = map(lane.instrumentId);
       if ("midiChannel" in device) device.midiChannel = channel(lane.instrumentId);
+      if ("targetChannels" in device) device.targetChannels = [channel(lane.instrumentId)];
     } else if (lane.arpeggiatorId) {
       const input = arpInputs.get(lane.arpeggiatorId);
       if (!input) throw Error("Include the arpeggiator");

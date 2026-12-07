@@ -600,3 +600,33 @@ it("replaces a melodic pitch and chord together in the draft, keeping step expre
   setSequencerTrackStepNote(lane.id, 0, 62, "none");
   check("none");
 });
+
+it("routes a configurable CC exclusively to its rack instrument through channel changes and history", async () => {
+  const { addInstrumentLane, deleteInstrumentGroup } = await import("./clipActions");
+  const { compileSequencerConfig } = await import("../sequencerConfig");
+  const state = useAppStore.getState;
+  const binding = { id: "synth", patchId: "patch", midiChannel: 6, level: 10, effectRoutes: [], effectSourceIds: [] };
+  useAppStore.setState({ sequencerInstruments: [binding] });
+  const id = addInstrumentLane("controller", binding.id)!;
+  const track = () => state().sequencer.controllerSequencers.find(t => t.id === id);
+  expect(track()?.targetChannels).toEqual([6]);
+  state().setControllerSequencerTargetChannels(id, [2, 6]);
+  state().setControllerSequencerNumber(id, 24);
+  expect(track()).toMatchObject({ targetChannels: [6], controllerNumber: 24 });
+  state().updateSequencerInstrumentChannel(binding.id, 5);
+  expect(track()?.targetChannels).toEqual([5]);
+  const wire = (mode: "runtime" | "export") => compileSequencerConfig(state().sequencer, state().sequencerInstruments,
+    mode, true, () => "Too many tracks").controller_tracks.find(t => t.track_id === id);
+  for (const mode of ["runtime", "export"] as const)
+    expect(wire(mode)).toMatchObject({ target_channels: [5], controller_number: 24 });
+  deleteInstrumentGroup(binding.id, [id]);
+  expect(track()).toBeUndefined();
+  const snapshot = buildSequencerConfigSnapshot(state().sequencer, state().sequencerInstruments);
+  const { sequencer } = parseSequencerConfigSnapshot(snapshot, [], null);
+  useAppStore.setState({ sequencer });
+  clipHistoryStep(false);
+  expect(track()).toMatchObject({ targetChannels: [5], controllerNumber: 24 });
+  useAppStore.setState({ sequencerInstruments: [{ ...binding, id: "replacement", midiChannel: 5 }] });
+  expect(wire("runtime")).toBeUndefined();
+  expect(wire("export")).toBeUndefined();
+});

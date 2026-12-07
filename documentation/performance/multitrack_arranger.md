@@ -22,9 +22,13 @@ Each [arpeggiator](arpeggiators.md) has separate **IN** and **OUT** menus. Use *
 
 ### Layer tracks on one instrument
 
-Choose **+ Add track** in an instrument group and pick Melodic, Score or Drummer. The group supplies the destination. This shortcut creates an empty timeline. Double-click empty space or use the track’s **+** to create a clip. Each track has its own timing, editor, Mute, Solo and audition.
+Choose **+ Add track** in an instrument group and pick Melodic, Score, Drummer or Controller. The group supplies the destination. This shortcut creates an empty timeline. Double-click empty space or use the track’s **+** to create a clip. Each track has its own timing, editor, Mute, Solo and audition.
 
 ![Studio Piano with one MIDI input channel, overlapping melody and Score clips, and two automation curves](../../screenshots/arranger-parallel-instrument-lanes.png)
+
+To keep an effect pattern beside the notes, choose **+ Add track → Controller** in the instrument header. Set **CC** on the track. It sends only on the instrument’s MIDI channel and follows channel changes. Set the insert to listen on that channel and CC. See [Controller sequencers](controller_sequencers.md#adding--removing-controller-sequencers) for examples.
+
+![Studio Piano on channel 6 with a Score track and a filter cutoff curve on CC20](../../screenshots/arranger-instrument-controller.png)
 
 Choose **Collapse all** beside the zoom controls to see one narrow row per instrument. The cyan line shows where any track has a musical clip. Overlapping clips form a single line. Gaps show where there are no clips. A thinner violet line shows automation, including curves hidden by the **Automation** button. Dim sections indicate muted clips or lanes. An amber pencil marks pending edits.
 
@@ -206,7 +210,9 @@ Use arranger **Play** to hear the result, **Undo** to reverse the paste or **App
 1. Right-click selected clip headers or a group label and choose **Add to Song Materials**. For a passage with leading or trailing silence, drag across the ruler, open the range menu and choose the same command. You can also select clips in **Project → History → Browse clips** without loading that version.
 2. Give the idea a name. Add comma-separated tags and notes to help you find it later. The selection includes your displayed edits. Collecting leaves the source open and unchanged.
 3. Review the instruments and **Related tracks**. Select the controller lanes that make the sound move. A star suggests a match. Check start and release events near the boundaries. Clear **Keep private inserts** to leave out the strip’s insert chain, or select **Patterns only** to leave all sounds behind.
-4. Choose **Save**. Open another song and click **Song Materials** in Arrange. Search by name, tag, source or instrument. **Edit** lets you rename or remove an entry. Removing it leaves previously inserted music intact.
+4. Choose **Save**. Open another song and click **Song Materials** in Arrange. Search by name, tag, source or instrument. Choose **Edit → Delete** to remove an entry. Check its name and choose **Delete** to confirm. **Cancel** or **Escape** returns to the editor. Previously inserted music stays in the song.
+
+![Song Materials confirmation with Cancel and Delete buttons](../../screenshots/song-materials-delete.png)
 
 ![Saving an eight-beat bass clip with tags and notes](../../screenshots/song-materials-collect.png)
 
@@ -266,11 +272,13 @@ For a new Score track, double-click its first clip to open the **Score sequencer
 piano keys to audition pitches or double-click them to append quarter notes.
 See the [Score pattern walkthrough](score_sequencers.md#create-a-score-pattern-in-the-clip-arranger).
 
-Double-click a pattern name or its note preview to open the editor. You can also focus the name and press Enter. The editor toolbar shows the pattern, loop pass and edit scope beside **Play edit**. The notes, drum cells or curve are immediately below. Click the scope or **Settings** to change the scope, rename the pattern or adjust track settings. You can edit notes/chords/holds/strums, sparse score notes, drum velocities/ratchets, both controller datasets, and arpeggiator parameters/presets. Lane-wide timing, routing and instrument settings affect the whole track.
+Double-click a pattern name or its note preview to open the editor. You can also focus the name and press Enter. The editor toolbar shows the pattern, loop pass and edit scope beside **Play edit**. The notes, drum cells or curve are immediately below. Click the scope or **Settings** to change the scope, rename the pattern or adjust track settings. You can edit notes/chords/holds/strums, sparse score notes, drum velocities/ratchets, controller curves, steps and gates, and arpeggiator parameters/presets. Lane-wide timing, routing and instrument settings affect the whole track.
 
 Press **Play** to hear musical edits at their position in the arrangement. You can keep editing while it plays or switch tracks to hear the result in context.
 
-Melodic and Score clips use compact Note maps. Drums use step dots with a fixed velocity gradient. Arpeggiators show parameters, because their pitches depend on incoming chords. Controller Step Mode uses bars; Curve Mode uses the real interpolation. Selecting a curve pattern also opens the production curve editor inside its expanded lane, sharing the same draft as the full editor. Drag, click and double-click retain their usual behavior; the point list offers numeric position and value editing, including independent endpoint values.
+Melodic and Score clips use compact Note maps. Drums use step dots with a fixed velocity gradient. Arpeggiators show parameters, because their pitches depend on incoming chords. Controller clips preview curves, step values or gate pulses. Double-click a pattern to edit it in the panel below the timeline. In **Settings**, choose **Curve Mode**, **Step Mode** or **Gate Mode**. Each mode keeps its edits when you switch. For exact curve values, open **Settings → Curve point · Position / Value**.
+
+![A filter cutoff pattern with a preview in the track and one curve editor below the timeline](../../screenshots/arranger-controller-curve-editor.png)
 
 Click a clip header to see its name beside the instrument in the Inspector. Its pencil renames the clip. Use **Move track up** and **Move track down** to reorder sibling lanes. At the edge of an instrument group, the arrow moves the group past its neighbor. You can click the arrow repeatedly to move farther.
 

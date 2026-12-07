@@ -1,3 +1,4 @@
+import { SEQUENCER_UI_COPY } from "../sequencer/sequencerUiCopy";
 import { ScratchToggle } from "../sequencer/KeyboardScratchpad";
 import { foldCopy, InstrumentOverview, useInstrumentFolds } from "./InstrumentOverview";
 import { VolumeX } from "lucide-react";
@@ -107,7 +108,6 @@ export type ClipArrangerProps = {
   stopAudition?: () => Promise<void>;
   editingTarget?: OccurrenceTarget;
   renderAutomation?: (target: OccurrenceTarget, range: [number, number]) => ReactNode;
-  inlineEditor?: { laneId: string; content: ReactNode };
   position?: number; onSeek?: (step: number) => void; onLoopChange?: (range: { startStep: number; endStep: number } | null) => void;
   transport?: ReactNode; laneControls?: (id: string) => ReactNode;
   onRemoveLane?: (id: string) => void;
@@ -148,7 +148,7 @@ function groupLabelSpace(height = 0): CSSProperties {
   return height ? { paddingTop: height, "--group-label-space": height + "px" } as CSSProperties : {};
 }
 
-export function ClipArranger({ editedNames, projected, impact, songEdits = [], onHelpRequest, instrumentName, model, sequencer, language, onChange, onEdit, structure, zoom, minZoom, setZoom, viewport, viewportWidth, laneHeaderWidth, editingTarget, transport, laneControls, onAddLane, inlineEditor, renderAutomation, position = 0, onSeek, onLoopChange, onRemoveLane, requestClose, stopAudition = async () => {} }: ClipArrangerProps) {
+export function ClipArranger({ editedNames, projected, impact, songEdits = [], onHelpRequest, instrumentName, model, sequencer, language, onChange, onEdit, structure, zoom, minZoom, setZoom, viewport, viewportWidth, laneHeaderWidth, editingTarget, transport, laneControls, onAddLane, renderAutomation, position = 0, onSeek, onLoopChange, onRemoveLane, requestClose, stopAudition = async () => {} }: ClipArrangerProps) {
   const c = clipCopy(language), t = structureCopy(language), timings = useMemo(() => arrangementTimings(sequencer), [sequencer]);
   const displayDraft = structure.previewDraft ?? structure.draft;
   const displayModel = useMemo(() => {
@@ -1076,7 +1076,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       const target = e.target as Element;
       if (target.closest("dialog")) return;
       if (e.detail === 0 && target.closest("[data-ruler-range]")) return;
-      if (!target.closest("[data-clip-group], [data-playhead-handle], [data-arranger-cut], [data-arranger-clip], [data-clip-inline-editor], [data-instrument-header], [data-instrument-overview], [data-lane-controllers], [data-track-routing]")) { select(null); structure.clearSelection(); }
+      if (!target.closest("[data-clip-group], [data-playhead-handle], [data-arranger-cut], [data-arranger-clip], [data-instrument-header], [data-instrument-overview], [data-lane-controllers], [data-track-routing]")) { select(null); structure.clearSelection(); }
     }} onContextMenuCapture={e => {
       if ((e.target as Element).closest("[data-clip-group]")) return;
       const laneId = playheadLane(e);
@@ -1187,7 +1187,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 <ArrangeTrackRouting id={lane.id} kind={lane.source} language={language} moved={selectMovedTrack} />
                 {instrument && <div className="truncate text-[11px] leading-tight text-slate-300" title={instrument}>{instrument}</div>}
               </div>}
-              <div className="text-[10px] text-slate-400">{c[lane.source === "sequencer" ? "melodic" : lane.source]} {track && "automationSuspended" in track && track.automationSuspended && <span title={automationCopy(language).suspended} aria-label={automationCopy(language).suspended} className="text-amber-300">⚠</span>}</div>
+              <div className="text-[10px] text-slate-400">{c[lane.source === "sequencer" ? "melodic" : lane.source]}
+                {lane.instrumentId && track && "controllerNumber" in track && <label className="ml-2 text-slate-300">CC{" "}
+                  <input type="number" min={0} max={127} aria-label={SEQUENCER_UI_COPY[language].controllerNumber + " · " + laneName}
+                    className="w-12 rounded border border-slate-600 bg-slate-900 px-1 text-xs text-slate-100"
+                    value={track.controllerNumber} onChange={e => useAppStore.getState().setControllerSequencerNumber(lane.id, Number(e.target.value))} />
+                </label>}
+                {track && "automationSuspended" in track && track.automationSuspended && <span title={automationCopy(language).suspended} aria-label={automationCopy(language).suspended} className="text-amber-300">⚠</span>}</div>
               <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-500">{laneControls?.(lane.id)}
                 {track && isNoteSource(lane.source) && <TrackMove lane={lane} name={track.name} language={language} error={setError}
                   current={arp ? "arp:" + arp.id : row.ownerId ? "instrument:" + row.ownerId : undefined}
@@ -1389,7 +1395,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   onCancel={() => { setCut(null); focusHeader(cut.clipId); }}
                   onCut={at => finishWindowEdit(lane, base => splitClip(base, lane.id, cut.clipId, at, timings))} />}
             </div>
-          </div>{detailed && inlineEditor?.laneId === lane.id && <div data-clip-inline-editor className="sticky left-0 p-2" style={{ width: Math.min(viewportWidth, 1200) }}>{inlineEditor.content}</div>}</div>;
+          </div></div>;
           })];
         })}
         {!!model.clipGroups?.length && <ClipGroupFrames frames={groupLabels.frames} rowOrder={frameRows.order}

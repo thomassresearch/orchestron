@@ -6,7 +6,7 @@ type Hit = { laneId: string; clipId: string };
 type Marquee = { box: Box; hits: Hit[] };
 
 const interactiveTargets = [
-  "[data-arranger-clip]", "[data-clip-group]", "[data-arranger-ruler]", "[data-arranger-cut]", "[data-clip-inline-editor]",
+  "[data-arranger-clip]", "[data-clip-group]", "[data-arranger-ruler]", "[data-arranger-cut]",
   "button", "input", "select", "textarea", "label", "a[href]", "summary", "dialog", "[role=dialog]", "[role=menu]",
   "[role=button]", "[role=slider]", "[role=separator]", "[contenteditable]:not([contenteditable=false])"
 ].join(",");

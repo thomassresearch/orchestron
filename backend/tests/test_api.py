@@ -12967,3 +12967,25 @@ def test_song_material_isolated_preview_requires_frozen_patches_and_ignores_host
         assert client.get("/api/patches").json() == []
         assert client.delete("/api/sessions/" + identity).is_success
         assert not service._sessions
+
+
+def test_instrument_controller_requires_only_its_owners_channel(tmp_path):
+    config = _clip_score_config()
+    config.update(version=31, instruments=[{"id": "synth", "patchId": "patch", "midiChannel": 6}])
+    seq = config["sequencer"]
+    track = {"id": "cc", "targetChannels": [6], "controllerNumber": 24}
+    seq["controllerSequencers"] = [track]
+    model = seq["clipArrangement"]
+    model["version"] = 7
+    model["lanes"].append({"id": "cc", "source": "controller", "instrumentId": "synth",
+                           "definitions": [], "clips": [], "cycleTicks": None})
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Insert control", "config": config})
+        assert saved.status_code == 201, saved.text
+        url = f'/api/performances/{saved.json()["id"]}'
+        assert client.get(url).json()["config"] == config
+        for channels in ([], [2], [2, 6], [6, 6]):
+            track["targetChannels"] = channels
+            assert client.put(url, json={"config": config}).status_code == 422
+        track.update(targetChannels=[6], automationTarget={"instrumentId": "synth", "controllerNodeIds": ["gain"]})
+        assert client.put(url, json={"config": config}).status_code == 422

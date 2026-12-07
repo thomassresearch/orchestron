@@ -342,7 +342,7 @@ Secuenciador por pasos estilo caja de ritmos para teclas MIDI fijas.
 
 Click the pen beside the device name to rename it. Save/Enter applies; Cancel/Escape discards. Clicking elsewhere does not save. Names must be nonempty, use at most 65 Unicode characters, contain no HTML or angle brackets, and be unique across all devices in the performance (ignoring case and surrounding whitespace). Names retain their capitalization and survive save/load and JSON/ZIP export/import. Existing imported names remain intact until renamed.
 
-Automate a MIDI CC value with a curve or a grid of optional integer steps.
+In Settings, choose Curve Mode, Step Mode or Gate Mode. Double-click a pattern to edit it below the timeline. For exact curve values, open Curve point in Settings.
 
 Gate Mode sends a pulse per value. Click a blank cell for 127. HOLD extends the previous pulse. Gate duration (1–99%) sets when the last step returns to Reset Value.
 
@@ -358,7 +358,7 @@ Gate Mode sends a pulse per value. Click a blank cell for 127. HOLD extends the 
 
 Zum Umbenennen auf den Stift neben dem Gerätenamen klicken. Speichern/Enter übernimmt, Abbrechen/Escape verwirft den Entwurf. Ein Klick außerhalb speichert nicht. Namen dürfen nicht leer sein, höchstens 65 Unicode-Zeichen enthalten und weder HTML noch spitze Klammern verwenden. Sie müssen für alle Geräte der Performance eindeutig sein; Groß-/Kleinschreibung und äußere Leerzeichen werden dabei ignoriert. Die Schreibweise bleibt erhalten, auch beim Speichern/Laden und JSON/ZIP-Export/Import. Vorhandene importierte Namen bleiben bis zum Umbenennen erhalten.
 
-Automatisiert einen MIDI-CC-Wert mit einer Kurve oder einem Raster optionaler Ganzzahlschritte.
+Wähle in den Einstellungen den Kurven-, Schritt- oder Gate-Modus. Doppelklicke auf ein Pattern, um es unter der Zeitleiste zu bearbeiten. Genaue Kurvenwerte kannst du in den Einstellungen unter Kurvenpunkt eingeben.
 
 Der Gate-Modus sendet pro Wert einen Impuls. Leere Zelle für 127 anklicken. HOLD verlängert den Impuls. Die Gate-Dauer (1–99 %) bestimmt den Zeitpunkt der Rückkehr zum Rücksetzwert im letzten Schritt.
 
@@ -374,7 +374,7 @@ Der Gate-Modus sendet pro Wert einen Impuls. Leere Zelle für 127 anklicken. HOL
 
 Cliquez sur le stylo à droite du nom pour le modifier. Enregistrer/Entrée applique ; Annuler/Échap abandonne. Cliquer ailleurs ne sauvegarde pas. Le nom doit être non vide, comporter au maximum 65 caractères Unicode, sans HTML ni chevrons, et être unique parmi tous les appareils de la performance, sans tenir compte de la casse ni des espaces aux extrémités. La casse est conservée, ainsi que les noms lors de l’enregistrement, du chargement et de l’export/import JSON/ZIP. Les noms importés existants restent intacts jusqu’à leur modification.
 
-Automatise une valeur MIDI CC avec une courbe ou une grille de pas entiers facultatifs.
+Dans les réglages, choisissez le mode Courbe, Pas ou Gate. Double-cliquez sur un motif pour le modifier sous la timeline. Pour saisir des valeurs précises, ouvrez les points de courbe dans les réglages.
 
 Le mode Gate envoie une impulsion par valeur. Cliquez sur une case vide pour 127. HOLD prolonge l’impulsion. La durée du gate (1–99 %) fixe le retour à la valeur de réinitialisation au dernier pas.
 
@@ -391,7 +391,7 @@ Le mode Gate envoie une impulsion par valeur. Cliquez sur une case vide pour 127
 
 Haz clic en el lápiz a la derecha del nombre para editarlo. Guardar/Enter aplica; Cancelar/Escape descarta. Hacer clic fuera no guarda. El nombre no puede estar vacío, debe tener como máximo 65 caracteres Unicode, no puede contener HTML ni corchetes angulares y debe ser único entre todos los dispositivos de la interpretación, sin distinguir mayúsculas ni espacios en los extremos. Se conservan las mayúsculas y los nombres al guardar, cargar y exportar/importar JSON/ZIP. Los nombres importados existentes se mantienen hasta que se renombren.
 
-Automatiza un valor MIDI CC con una curva o una cuadrícula de pasos enteros opcionales.
+En los ajustes, elige el modo Curva, Pasos o Gate. Haz doble clic en un patrón para editarlo debajo de la línea de tiempo. Para introducir valores exactos, abre los puntos de curva en los ajustes.
 
 El modo Gate envía un pulso por valor. Pulsa una celda vacía para 127. HOLD prolonga el pulso. La duración de puerta (1–99 %) determina cuándo se vuelve al valor de reinicio en el último paso.
 
@@ -903,22 +903,30 @@ for (const language of ["english", "german", "french", "spanish"] as const) {
 const controllerChannelHelp = {
   english: `### MIDI Channels
 
-Check the channels that receive this device's CC messages. All 16 are checked by default (OMNI), including when loading older performances. At least one must remain checked. Selections are saved and included in native JSON/ZIP and both CSD exports.
+A Controller track added on an instrument sends only on that instrument’s MIDI channel. Set **CC** on the track.
+
+For standalone devices, check the channels that receive this device's CC messages. All 16 are checked by default (OMNI), including when loading older performances. At least one must remain checked. Selections are saved and included in native JSON/ZIP and both CSD exports.
 
 Controller sequencers show 1–16 beside Clear Steps in one scrolling row; the selection applies to all pads. Channel edits follow the 80 ms live-edit path without resetting transport or queued pads. Manual controllers show 1–8 above 9–16 at the top right; changing channels while enabled immediately sends the current value to the new selection. In manual controllers and Curve Mode, removed channels retain their last value.`,
   german: `### MIDI-Kanäle
 
-Die Kanäle auswählen, die CC-Nachrichten dieses Geräts empfangen sollen. Standardmäßig sind alle 16 ausgewählt (OMNI), auch beim Laden älterer Performances. Mindestens einer muss ausgewählt bleiben. Die Auswahl wird gespeichert und in native JSON/ZIP- sowie beide CSD-Exporte übernommen.
+Eine am Instrument hinzugefügte Controller-Spur sendet nur auf dessen MIDI-Kanal. Stelle **CC** auf der Spur ein.
+
+Bei eigenständigen Geräten die Kanäle auswählen, die CC-Nachrichten dieses Geräts empfangen sollen. Standardmäßig sind alle 16 ausgewählt (OMNI), auch beim Laden älterer Performances. Mindestens einer muss ausgewählt bleiben. Die Auswahl wird gespeichert und in native JSON/ZIP- sowie beide CSD-Exporte übernommen.
 
 Controller-Sequencer zeigen 1–16 neben „Steps loeschen“ in einer horizontal scrollbaren Zeile; die Auswahl gilt für alle Pads. Kanaländerungen folgen dem 80-ms-Live-Edit-Ablauf ohne Transport oder vorgemerkte Pads zurückzusetzen. Manuelle Controller zeigen oben rechts 1–8 über 9–16; bei aktivem Controller wird der aktuelle Wert sofort an die neue Auswahl gesendet. Bei manuellen Controllern und im Kurvenmodus behalten abgewählte Kanäle ihren letzten Wert.`,
   french: `### Canaux MIDI
 
-Cochez les canaux qui reçoivent les messages CC de cet appareil. Les 16 sont cochés par défaut (OMNI), y compris au chargement des anciennes performances. Au moins un doit rester coché. La sélection est enregistrée et incluse dans les exports natifs JSON/ZIP et les deux exports CSD.
+Une piste Contrôleur ajoutée à un instrument émet uniquement sur son canal MIDI. Réglez le **CC** sur la piste.
+
+Pour un appareil indépendant, cochez les canaux qui reçoivent les messages CC de cet appareil. Les 16 sont cochés par défaut (OMNI), y compris au chargement des anciennes performances. Au moins un doit rester coché. La sélection est enregistrée et incluse dans les exports natifs JSON/ZIP et les deux exports CSD.
 
 Les séquenceurs contrôleur affichent 1–16 près de « Effacer pas », sur une ligne à défilement horizontal ; la sélection s'applique à tous les pads. Les changements suivent le délai de 80 ms sans réinitialiser le transport ni les pads en attente. Les contrôleurs manuels affichent 1–8 au-dessus de 9–16 en haut à droite ; changer les canaux pendant leur activation envoie immédiatement la valeur actuelle à la nouvelle sélection. Pour les contrôleurs manuels et le Mode courbe, les canaux décochés conservent leur dernière valeur.`,
   spanish: `### Canales MIDI
 
-Marca los canales que reciben los mensajes CC de este dispositivo. Los 16 están marcados por defecto (OMNI), también al cargar performances antiguas. Al menos uno debe permanecer marcado. La selección se guarda y se incluye en los exports nativos JSON/ZIP y en ambos exports CSD.
+Una pista Controlador añadida a un instrumento solo envía mensajes por su canal MIDI. Ajusta el **CC** en la pista.
+
+Para dispositivos independientes, marca los canales que reciben los mensajes CC de este dispositivo. Los 16 están marcados por defecto (OMNI), también al cargar performances antiguas. Al menos uno debe permanecer marcado. La selección se guarda y se incluye en los exports nativos JSON/ZIP y en ambos exports CSD.
 
 Los secuenciadores controladores muestran 1–16 junto a « Limpiar pasos » en una fila con desplazamiento horizontal; la selección se aplica a todos los pads. Los cambios siguen el flujo de edición de 80 ms sin reiniciar el transporte ni los pads en cola. Los controladores manuales muestran 1–8 sobre 9–16 arriba a la derecha; cambiar los canales mientras están activados envía el valor actual inmediatamente a la nueva selección. En los controladores manuales y Modo curva, los canales desmarcados conservan su último valor.`
 };
