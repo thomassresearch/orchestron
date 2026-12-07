@@ -107,11 +107,20 @@ function literalAudioPortNames(patch: Patch, opcode: "inleta" | "outleta"): stri
   return [...names].sort();
 }
 
+export function materialBindings(snapshot: SequencerConfigSnapshot) {
+  return snapshot.sequencer.clipHistory?.entries.flatMap(entry =>
+    entry.material?.racks.flatMap(r => r.bindings.map(b => b.binding)) ?? []) ?? [];
+}
+
 export function remapSnapshotPatchIds(
   snapshot: SequencerConfigSnapshot,
   patchIdMap: Map<string, string>,
   patches: PatchListItem[]
 ): SequencerConfigSnapshot {
+  if (materialBindings(snapshot).length) {
+    snapshot = structuredClone(snapshot);
+    for (const binding of materialBindings(snapshot)) binding.patchId = patchIdMap.get(binding.patchId) ?? binding.patchId;
+  }
   return {
     ...snapshot,
     instruments: snapshot.instruments.map((instrument) => {

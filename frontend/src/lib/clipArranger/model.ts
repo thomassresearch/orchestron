@@ -36,6 +36,11 @@ export type ClipHistoryChange =
   | { kind: "replace"; path: (string | number)[]; before?: unknown; after?: unknown }
   | { kind: "splice"; path: (string | number)[]; index: number; before: unknown[]; after: unknown[] };
 export type ClipHistoryEntry = {
+  material?: {
+    racks: (import("./instrumentDeletion").DeletedRack & { ownerId: string })[];
+    devices: import("./instrumentLanes").LaneDeviceChange[];
+    presets: import("../../types").SequencerState["arpeggiatorPresets"];
+  };
   instrumentDeletion?: import("./instrumentDeletion").InstrumentDeletion;
   deviceChange?: import("./instrumentLanes").LaneDeviceChange;
   previousChannel?: { laneId: string; channel: number };

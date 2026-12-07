@@ -41,6 +41,10 @@ To play along, open **Keyboard** and click the MIDI channel and instrument name 
 
 Performance Creator can arrange and move named song sections across tracks, vary one loop repetition, review pitches, save named takes, branch from earlier versions, and transfer a whole project between libraries. [Performance Creator guide](documentation/appendix/performance_creator_skill.md)
 
+**[Song Materials](documentation/performance/multitrack_arranger.md#reuse-music-across-performances)** keeps favourite grooves, fills and chord sequences from different projects together. Collect clips or sections with their sounds. Press Play on a card to hear it at its original tempo or the open song’s tempo, then drag it into another performance. Reuse rack instruments, bring along private inserts or play just the patterns through a new sound.
+
+![Song Materials beside the arranger](screenshots/song-materials-library.png)
+
 ### Perform · Mixer
 
 Give each [Trance Gate](documentation/instrument_design/trance_gate.md) its own rhythm. Choose separate MIDI channels and CC numbers for direct gating and LFO sweeps, or share a controller across several gates. Switch either input on or off during playback.

@@ -24,6 +24,7 @@ import type {
 type BrowserAudioStatus = "off" | "connecting" | "live" | "error";
 
 type BrowserClockCallbacks = {
+  privateOutput?: boolean;
   onStatusChange: (status: BrowserAudioStatus) => void;
   onErrorChange: (message: string | null) => void;
   onSequencerStatus: (status: SessionSequencerStatus) => void;
@@ -58,6 +59,15 @@ export class BrowserClockAudioClient {
   private readonly callbacks: BrowserClockCallbacks;
   private worker: Worker | null = null;
   private audioContext: AudioContext | null = null;
+  private outputGain?: GainNode;
+  private volume = 1;
+
+  setVolume(value: number) {
+    this.volume = Math.max(0, Math.min(1, value));
+    const gain = this.outputGain;
+    if (gain) gain.gain.setTargetAtTime(this.volume, gain.context.currentTime, 0.006);
+  }
+
   private audioNode: AudioWorkletNode | null = null;
   private sampleBufferSab: SharedArrayBuffer | null = null;
   private stateBufferSab: SharedArrayBuffer | null = null;
@@ -152,7 +162,7 @@ export class BrowserClockAudioClient {
     this.pipelineGeneration += 1;
     this.pipelinePromise = null;
     this.connectPromise = null;
-    releaseMixerTransport(this.connectedSessionId);
+    if (!this.callbacks.privateOutput) releaseMixerTransport(this.connectedSessionId);
     this.postWorker({ type: "disconnect" }, true);
     this.worker?.terminate();
     this.worker = null;
@@ -169,6 +179,8 @@ export class BrowserClockAudioClient {
       this.audioNode.disconnect();
       this.audioNode = null;
     }
+    this.outputGain?.disconnect();
+    this.outputGain = undefined;
     const context = this.audioContext;
     this.audioContext = null;
     this.sampleBufferSab = null;
@@ -224,7 +236,7 @@ export class BrowserClockAudioClient {
     return this.sendSequencerRequest(sessionId, {
       type: "sequencer_start",
       request_id: nextRequestId(),
-      config: payload.config ? withLaneOutput(payload.config) : null,
+      config: payload.config ? (this.callbacks.privateOutput ? payload.config : withLaneOutput(payload.config)) : null,
       arranger_active: payload.arrangerActive ?? false,
       position_step: payload.positionStep ?? null
     });
@@ -332,7 +344,12 @@ export class BrowserClockAudioClient {
     node.onprocessorerror = () => {
       if (this.audioNode === node) this.handleFatalError("Browser audio processor failed.");
     };
-    node.connect(context.destination);
+    if (this.callbacks.privateOutput) {
+      this.outputGain = context.createGain();
+      this.outputGain.gain.value = this.volume;
+      node.connect(this.outputGain);
+      this.outputGain.connect(context.destination);
+    } else node.connect(context.destination);
 
     const worker = new Worker(new URL("../audio/browserClockWorker.ts", import.meta.url), {
       type: "module",
@@ -359,7 +376,7 @@ export class BrowserClockAudioClient {
 
   private handleWorkerMessage(message: BrowserClockWorkerToMainMessage): void {
     switch (message.type) {
-      case "mixer_meters": publishMeters(message.levels); return;
+      case "mixer_meters": if (!this.callbacks.privateOutput) publishMeters(message.levels); return;
       case "mixer_ack":
       case "mixer_error": {
         const pending = this.pendingMixerRequests.get(message.requestId);
@@ -371,7 +388,7 @@ export class BrowserClockAudioClient {
       }
       case "connected":
         this.connectedSessionId = message.sessionId;
-        setMixerTransport({ id: message.sessionId, send: (mixer, revision) => this.sendMixer(mixer, revision) });
+        if (!this.callbacks.privateOutput) setMixerTransport({ id: message.sessionId, send: (mixer, revision) => this.sendMixer(mixer, revision) });
         this.callbacks.onSequencerStatus(message.sequencerStatus);
         this.finishConnect(null);
         this.syncStatus();
@@ -482,7 +499,7 @@ export class BrowserClockAudioClient {
   }
 
   private rejectPending(error: Error): void {
-    releaseMixerTransport(this.connectedSessionId);
+    if (!this.callbacks.privateOutput) releaseMixerTransport(this.connectedSessionId);
     for (const pending of this.pendingMixerRequests.values()) { window.clearTimeout(pending.timeoutId); pending.reject(error); }
     this.pendingMixerRequests.clear();
     for (const [requestId, pending] of this.pendingSequencerRequests) {

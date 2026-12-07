@@ -129,6 +129,7 @@ async def commit_import_bundle(request: Request, container: AppContainer = Depen
             }
             if plan.performance is not None:
                 selected["sampleAssets"] = plan.performance.payload.config.get("sampleAssets", {})
+                selected["sequencer"] = plan.performance.payload.config.get("sequencer", {})
             asset_names = collect_referenced_gen_audio_stored_names_from_payload(selected)
             # Hold asset ownership until SQLite commits; any validation, storage,
             # or commit failure removes only files created by this import.

@@ -37,6 +37,7 @@ import { effectRouteKey, effectRouteWouldCreateLoop } from "../lib/effectRouting
 import { normalizeGuiLanguage } from "../lib/guiLanguage";
 import {
   findPatchByName,
+  materialBindings,
   remapSnapshotPatchIds,
   toPatchListItem
 } from "../lib/patchCatalog";
@@ -131,7 +132,9 @@ export const DEFAULT_DRUMMER_ROW_KEYS = [36, 38, 42, 46] as const;
 export const APP_STATE_VERSION = 4 as const;
 
 export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[]) {
-  if (sequencer.controllerSequencers.some(t => t.controllerMode === "gate" || t.gatePercent !== undefined ||
+  if (sequencer.clipHistory?.entries.some(e => e.material?.devices.some(d =>
+      d.source === "controller" && (d.device.controllerMode === "gate" || d.device.gatePercent !== undefined))) ||
+      sequencer.controllerSequencers.some(t => t.controllerMode === "gate" || t.gatePercent !== undefined ||
       t.pads.some(p => p.gateSteps !== undefined))) return { performance: 37, recovery: 19 } as const;
   const clipVersion = sequencer.clipArrangement?.version ?? 0;
   if (clipVersion === 12 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
@@ -143,7 +146,7 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: S
   if (clipVersion === 9 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
     c.path.length === 1 && c.path[0] === "version" && (c.before === 9 || c.after === 9)))) return { performance: 33, recovery: 15 } as const;
   if (clipVersion === 8 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c => c.path[0] === "clipGroups"))) return { performance: 32, recovery: 14 } as const;
-  if (clipVersion === 7 || sequencer.clipHistory?.entries.some(entry => entry.deviceChange)) return { performance: 31, recovery: 13 } as const;
+  if (clipVersion === 7 || sequencer.clipHistory?.entries.some(entry => entry.deviceChange || entry.material)) return { performance: 31, recovery: 13 } as const;
   if (clipVersion === 6) return { performance: 30, recovery: 12 } as const;
   if (instruments.some(b => b.dx7Banks)) return { performance: 29, recovery: 11 } as const;
   if (clipVersion === 5) return { performance: 28, recovery: 10 } as const;
@@ -2745,7 +2748,7 @@ export async function hydrateEmbeddedPerformancePatches(
   }
 
   const referencedPatchIds = new Set(
-    snapshot.instruments.map((instrument) => instrument.patchId.trim()).filter((patchId) => patchId.length > 0)
+    [...snapshot.instruments, ...materialBindings(snapshot)].map((instrument) => instrument.patchId.trim()).filter((patchId) => patchId.length > 0)
   );
   const currentPatchIds = new Set(patches.map((patch) => patch.id));
   const patchIdMap = new Map<string, string>();

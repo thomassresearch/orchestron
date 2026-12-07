@@ -67,6 +67,8 @@ class PersistedJsonRequestLimitMiddleware:
         patches_path = f"{self._api_prefix}/patches"
         performances_path = f"{self._api_prefix}/performances"
 
+        if method in {"POST", "PATCH"} and path.startswith(f"{self._api_prefix}/song-materials"):
+            return self._settings.performance_config_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
         if method == "PUT" and path == app_state_path:
             return self._settings.app_state_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
         if method == "POST" and path == patches_path:

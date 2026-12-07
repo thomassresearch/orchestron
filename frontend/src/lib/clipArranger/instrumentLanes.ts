@@ -150,8 +150,8 @@ export function applyLaneDevice(state: SequencerState, change: LaneDeviceChange,
     const controllers = [...state.controllerSequencers];
     const current = controllers.findIndex(t => t.id === device.id);
     if (!device.id || !device.timing || !Array.isArray(device.pads) || !Number.isInteger(index) || index < 0 || index >= 72 ||
-        change.action !== "delete" || change.syncIds.length) throw Error("Invalid controller history.");
-    if (forward) {
+        !["add", "delete"].includes(change.action) || change.syncIds.length) throw Error("Invalid controller history.");
+    if ((change.action === "delete") === forward) {
       if (current < 0) throw Error("Missing controller device.");
       controllers.splice(current, 1);
     } else {

@@ -66,6 +66,8 @@ Right-click two or more selected windows and choose **Group clips**. Drag the **
 
 ## Copy and paste sections
 
+**Song Materials** keeps ideas across projects. Right-click selected clips or a ruler range and choose **Add to Song Materials**. Include related controls for gated sounds. Stop the engine and finish edits before dragging a card into another arrangement. Review the instrument and track choices. Undo reverses one insertion. Press Play on a card to listen independently. Choose the original or performance tempo, loop the passage or adjust its volume. Close the library to stop.
+
 Right-click selected clip headers and choose **Copy clips**, or choose **Browse clips** beside a checkpoint in Project history. Check a name under **Clip groups** to select all its members. To copy a time range, drag across the ruler and right-click the highlight. Choose **Copy section** or **Close time** for all tracks or one track.
 
 Set the playhead at the destination and right-click its line or click its handle to paste. **Paste clips** uses free space. Insert and overwrite affect the whole copied span. Copies on the original track can stay linked. Checkpoint copies share patterns within the pasted material. Use **Destination track** to choose a compatible track, then arranger **Apply** to keep the edit.
@@ -170,6 +172,8 @@ Klicke mit Umschalt auf einen weiteren Clip-Kopf derselben Spur. Wähle per Rech
 Klicke mit der rechten Maustaste auf zwei oder mehr ausgewählte Clips und wähle **Clips gruppieren**. Ziehe die Beschriftung **Clip Group**, um die Gruppe zeitlich zu verschieben. Ziehe sie mit gedrückter Wahl-/Alt-Taste, um die Gruppe zu kopieren. Am eigenen Namen lässt sich ein Clip einzeln verschieben. Der Stift benennt die Gruppe um. Ihr Kontextmenü bietet **Clipgruppe auflösen** und **Clips kopieren**. Vollständig kopierte Gruppen bleiben auch beim Einfügen in andere Versionen erhalten. Ein Clip kann mehreren benannten Gruppen angehören. Zeige auf eine Beschriftung oder fokussiere sie per Tastatur, um die Mitglieder hervorzuheben. Jeder Rahmen folgt den gemeinsam genutzten Clips. Eingeklappte Automationsspuren erscheinen in der Instrumentenzeile. Beim Kopieren eines Zeitbereichs bleiben alle Gruppen erhalten, deren Clips vollständig in den gewählten Spuren und im Zeitbereich liegen.
 
 ## Abschnitte kopieren und einfügen
+
+**Songmaterial** bleibt beim Projektwechsel erhalten. Wähle per Rechtsklick auf Clips oder einen Zeitbereich **Zum Songmaterial hinzufügen**. Nimm für Gate-Effekte auch die Steuerspuren mit. Stoppe die Engine und schließe Änderungen ab, bevor du eine Karte ins Arrangement ziehst. Prüfe Instrumente und Spuren. Rückgängig nimmt die gesamte Einfügung zurück. Mit Abspielen auf der Karte hörst du das Material unabhängig an. Wähle Original- oder Performance-Tempo, Schleife und Lautstärke. Schließen beendet das Vorhören.
 
 Wähle per Rechtsklick auf die markierten Clip-Köpfe **Clips kopieren** oder im Versionsverlauf **Clips durchsuchen**. Markiere unter **Clip-Gruppen** einen Namen, um alle zugehörigen Clips auszuwählen. Ziehe einen Bereich auf dem Zeitlineal auf und klicke mit der rechten Maustaste in die Markierung. Wähle **Abschnitt kopieren** oder **Zeit schließen** für alle Spuren oder eine Spur.
 
@@ -276,6 +280,8 @@ Sélectionnez au moins deux clips, puis choisissez **Grouper les clips** dans le
 
 ## Copier et coller des sections
 
+**Matériaux musicaux** conserve vos idées entre projets. Faites un clic droit sur des clips ou une plage et choisissez **Ajouter aux matériaux musicaux**. Incluez les pistes de contrôle du gate. Arrêtez le moteur et terminez les modifications avant de faire glisser une carte. Vérifiez les instruments et les pistes. Annuler inverse toute l’insertion. Utilisez Écouter sur une carte pour une écoute indépendante. Choisissez le tempo original ou celui de la performance, la boucle et le volume. Fermez la bibliothèque pour arrêter.
+
 Ouvrez le menu contextuel des en-têtes sélectionnés et choisissez **Copier les clips**, ou utilisez **Parcourir les clips** dans l’historique du projet. Cochez un nom sous **Groupes de clips** pour sélectionner tous ses clips. Faites glisser le pointeur sur la règle puis faites un clic droit sur la plage sélectionnée. Choisissez **Copier la section** ou **Fermer le temps** pour toutes les pistes ou une seule.
 
 Placez la tête de lecture à destination, puis faites un clic droit sur sa ligne ou cliquez sur sa poignée pour coller. **Coller les clips** utilise l’espace libre. Insérer ou remplacer affecte toute la durée copiée. Les motifs peuvent rester liés sur la piste d’origine. Les clips d’une version partagent leurs motifs entre les copies collées ensemble. Choisissez une **Piste de destination** compatible puis enregistrez dans l’arrangeur.
@@ -380,6 +386,8 @@ Con Mayús, haz clic en otra cabecera de la misma pista. Haz clic derecho en la 
 Selecciona al menos dos clips y elige **Agrupar clips** en su menú contextual. Arrastra la etiqueta **Clip Group** para mover el grupo en el tiempo. Mantén Opción/Alt al arrastrar para copiarlo. Arrastra el nombre de un clip para mover solo ese miembro. Usa el lápiz para cambiar el nombre del grupo. El menú de la etiqueta ofrece **Desagrupar clips** y **Copiar clips**. Al pegar se conservan los grupos copiados completos, incluso entre versiones. Un clip puede pertenecer a varios grupos con nombre. Sitúa el puntero sobre una etiqueta o dale el foco con el teclado para resaltar sus miembros. Cada contorno sigue los clips compartidos. Las pistas de automatización plegadas se representan en la fila de su instrumento. Al copiar desde la regla se conserva cada grupo incluido por completo en las pistas y el intervalo seleccionados.
 
 ## Copiar y pegar secciones
+
+**Materiales musicales** conserva ideas entre proyectos. Haz clic derecho en clips o en un intervalo y elige **Añadir a materiales musicales**. Incluye las pistas de control del gate. Detén el motor y termina las ediciones antes de arrastrar una tarjeta. Revisa los instrumentos y las pistas. Deshacer revierte toda la inserción. Pulsa Reproducir en una tarjeta para escucharla de forma independiente. Elige el tempo original o el de la interpretación, el bucle y el volumen. Cierra la biblioteca para detener la escucha.
 
 Haz clic derecho en las cabeceras seleccionadas y elige **Copiar clips**, o abre **Explorar clips** en el historial del proyecto. Marca un nombre en **Grupos de clips** para seleccionar todos sus clips. Arrastra sobre la regla y haz clic derecho en el intervalo resaltado. Elige **Copiar sección** o **Cerrar tiempo** para todas las pistas o una sola.
 

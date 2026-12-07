@@ -44,6 +44,8 @@
 
 Use **Export** for an editable backup or to share a complete performance. Use **Export CSD (MIDI)** or **Export CSD (SCORE)** to render a song outside Orchestron with Csound.
 
+To move a few editable clips between songs on this installation, use [Song Materials](multitrack_arranger.md#reuse-music-across-performances). Exporting a performance includes the parts inserted into it. The rest of the materials library stays on this installation.
+
 ## Choose an export
 
 | Action | Use it for | Result |

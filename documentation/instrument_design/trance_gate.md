@@ -38,6 +38,10 @@ The triangle runs from **0 to 1** and opens the gate only when strictly above **
 
 The requested gain is the **maximum of CC24/127 and the binary LFO gate**, smoothed by the shared Attack/Release envelope. Keep CC24 at **0** to hear only the LFO. CC24 at 127 keeps audio fully open even after the LFO stops; intermediate CC24 values set the level between LFO openings.
 
+## Reuse a gated passage
+
+When you [collect a gated part](../performance/multitrack_arranger.md#reuse-music-across-performances), keep the pad’s private insert and include the controller clips that drive each enabled input. The channel and CC choices and both switches travel with the gate. If you use a shared gate on Master, its settings stay in the original song.
+
 ## Step sequencer setup
 
 1. Add a Controller Sequencer in **Step Mode**, channel **16**, Controller **29**, **Reset Value 0**.

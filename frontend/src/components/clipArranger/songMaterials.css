@@ -1,0 +1,153 @@
+.sm-library,
+.sm-dialog {
+  color: #e2edf7;
+  background: #101b2b;
+  border: 1px solid #456079;
+  border-radius: 12px;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 16px 50px #02061770;
+}
+.sm-library {
+  position: absolute;
+  top: 45px;
+  right: 10px;
+  z-index: 48;
+  width: min(345px, 96%);
+  max-height: min(60vh, 420px);
+  overflow: auto;
+}
+.sm-dialog {
+  margin: auto;
+  width: min(30rem, 95vw);
+  max-height: 90dvh;
+  overflow: auto;
+}
+.sm-dialog::backdrop {
+  background: #020617aa;
+}
+:is(.sm-library, .sm-dialog) :is(header, footer, label) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+:is(.sm-library, .sm-dialog) header {
+  justify-content: space-between;
+  color: #a5f3fc;
+  font-size: 14px;
+}
+.sm-dialog footer {
+  justify-content: flex-end;
+}
+:is(.sm-library, .sm-dialog) :is(input:not([type="checkbox"]), textarea, select, button) {
+  background: #192b40;
+  color: #e2edf7;
+  border: 1px solid #456079;
+  padding: 5px 8px;
+  border-radius: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.sm-dialog :is(input:not([type="checkbox"]), textarea, select) {
+  flex: 1;
+}
+.sm-library article {
+  margin: 10px 0;
+  padding: 10px;
+  background: #172638;
+  border-radius: 8px;
+  cursor: grab;
+  overflow-wrap: anywhere;
+}
+:is(.sm-library, .sm-dialog) small {
+  display: block;
+  color: #b7c9df;
+  margin: 4px 0;
+}
+:is(.sm-library, .sm-dialog) p {
+  color: #f5d398;
+  margin: 8px 0;
+}
+:is(.sm-library, .sm-dialog) button:hover,
+.sm-dialog button.primary {
+  background: #a5f3fc;
+  color: #102437;
+}
+.sm-dialog button:disabled {
+  opacity: 0.5;
+}
+
+.sm-library[data-dragging] {
+  pointer-events: none;
+  opacity: 0.2;
+}
+.sm-library header input {
+  flex: 1;
+  width: 8rem;
+}
+
+.sm-preview {
+  position: relative;
+  height: 5px;
+  margin: 3px 0;
+  background: #0a1623;
+  border-radius: 2px;
+}
+.sm-preview span {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: #54c5c0;
+  border-right: 1px solid #142c38;
+}
+.sm-preview:nth-child(even) span {
+  background: #b9a7f5;
+}
+.sm-listen,
+.sm-track {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sm-listen select {
+  flex: 1;
+  max-width: 49%;
+  font-size: 12px;
+}
+.sm-listen input[type="range"] {
+  width: 61px;
+  padding: 0;
+  accent-color: #54c5c0;
+}
+.sm-track strong {
+  flex: 1;
+}
+.sm-library button.sm-play {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  color: #a5f3fc;
+}
+.sm-library button.sm-play[aria-pressed="true"] {
+  background: #54c5c0;
+  color: #102437;
+}
+.sm-library button.sm-play:disabled {
+  opacity: 0.4;
+  cursor: help;
+}
+.sm-preview i {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: white;
+  box-shadow: 0 0 4px #fff;
+}

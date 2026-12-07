@@ -212,3 +212,25 @@ def test_host_input_cleanup_releases_delivered_and_queued_midi(tmp_path, action)
             assert set(messages) == {(0x80, 60, 0), (0x82, 64, 0), (0xb0, 64, 0), (0xb2, 64, 0)}
             assert router.status()[0].held_notes == [70]
         client.portal.call(scenario)
+
+
+def test_private_material_session_releases_capacity_after_failed_resolution(tmp_path):
+    from backend.app.models.session import SessionCreateRequest
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    patch = load_patch_fixture("ambient_rounded_sub")
+    setup = SessionCreateRequest(patch_id=patch.id)
+    with _client(tmp_path, session_max_active_per_client=1) as client:
+        service = client.app.state.container.session_service
+        with pytest.raises(HTTPException) as missing:
+            client.portal.call(partial(service.create_session, setup, isolated=True))
+        assert missing.value.status_code == 422
+        create = partial(service.create_session, setup, isolated=True, preview_patches={patch.id: patch})
+        first = client.portal.call(create)
+        with pytest.raises(HTTPException) as full:
+            client.portal.call(create)
+        assert full.value.status_code == 429
+        client.portal.call(service.delete_session, first.session_id)
+        second = client.portal.call(create)
+        assert second.session_id != first.session_id
+        client.portal.call(service.delete_session, second.session_id)

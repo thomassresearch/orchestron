@@ -2,7 +2,7 @@ import { readBanks } from "../lib/markovPresets";
 import { libraryBaseline, loadedBaseline, performanceBaseline } from "./performanceChanges";
 import { prepareInstrumentLaneGroups } from "../lib/clipArranger/rackLaneRouting";
 import { versionNameError } from "../lib/versionNameCopy";
-import { performanceSaveFolder } from "../lib/patchCatalog";
+import { performanceSaveFolder, materialBindings } from "../lib/patchCatalog";
 import { sameDx7Banks } from "../lib/dx7Banks";
 import { observeMusicalEdit, observeStructuralEdit } from "./arrangementEdits";
 import { useArrangementEdits, workingArrangement, workingSequencer } from "../lib/clipArranger/editSession";
@@ -867,7 +867,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       try {
         const snapshot = buildSequencerConfigSnapshot(state.sequencer, state.sequencerInstruments, state.audioGraph, state.mixer, state.arrangerHistory, state.routingLayout, state.engineConfig, state.markovPresets);
         const selectedPatchIds = [
-          ...new Set(snapshot.instruments.map((instrument) => instrument.patchId.trim()).filter((patchId) => patchId.length > 0))
+          ...new Set([...snapshot.instruments,...materialBindings(snapshot)].map((instrument) => instrument.patchId.trim()).filter((patchId) => patchId.length > 0))
         ];
         const selectedPatches = await Promise.all(selectedPatchIds.map((patchId) => api.getPatch(patchId)));
         const patchNameById = new Map(selectedPatches.map((patch) => [patch.id, patch.name]));

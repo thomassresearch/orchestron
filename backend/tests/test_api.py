@@ -12890,3 +12890,80 @@ def test_staging_names_are_reserved_and_only_expired_staging_is_removed(tmp_path
         os.utime(path, (0, 0))
         assert store.garbage_collect_unreferenced_assets(referenced_stored_names=[]) == 1
         assert not path.exists()
+
+
+def test_song_material_invalid_capture_is_atomic(tmp_path: Path) -> None:
+    from backend.tests.test_song_materials import fragment
+
+    with _client(tmp_path) as client:
+        body = fragment()
+        for change in ({"name": " "}, {"version": 99}, {"content": {}}, {"devices": []},
+                       {"racks": [{"bindings": [{"binding": {"id": "a", "patchId": "missing"}}]}]}):
+            assert client.post("/api/song-materials", json={**body, **change}).status_code == 422
+        assert client.get("/api/song-materials").json() == []
+
+
+def test_song_material_preserves_history_only_samples_across_native_transfer(tmp_path):
+    from backend.app.api.assets import _run_asset_gc
+    from backend.tests.test_song_materials import fragment
+
+    with _client(tmp_path / "source", gen_audio_asset_gc_min_age_seconds=0) as client:
+        payload, sample = _sample_player_api_payload(client, "tiny.wav")
+        exported = payload["performanceExport"]
+        config = exported["performance"]["config"]
+        binding = config["instruments"].pop()
+        binding["sampleAssets"] = config.pop("sampleAssets")
+        rack = {"ownerId": binding["id"], "bindings": [{"binding": binding, "index": 0}],
+                "routes": [], "insertOwners": {}, "layout": {}, "banks": {}, "mixer": {"strips": {}, "sends": {}}}
+        capture = {**fragment(), "patterns": False, "racks": [rack], "sampleAssets": binding["sampleAssets"]}
+        saved = client.post("/api/song-materials", json=capture)
+        assert saved.status_code == 201, saved.text
+        _run_asset_gc(container=client.app.state.container)
+        config["version"] = 31
+        config.setdefault("sequencer", {})["clipHistory"] = {"version": 2, "cursor": 0, "entries": [
+            {"label": "Sample", "changes": [], "material": {"racks": [rack], "devices": [], "presets": []}}
+        ]}
+        response = client.post("/api/bundles/export/performance", json=exported)
+        assert response.status_code == 200, response.text
+        bundle = response.content
+        with zipfile.ZipFile(BytesIO(bundle)) as archive:
+            for key in ("source", "playback"):
+                assert "audio/" + sample["asset"][key]["stored_name"] in archive.namelist()
+    with _client(tmp_path / "destination", gen_audio_asset_gc_min_age_seconds=0) as client:
+        source = binding["patchId"]
+        binding["patchId"] = "restored-kit"
+        plan = {"patches": [{"type": "create", "id": "restored-kit", "sourcePatchId": source, "name": "Restored"}],
+                "performance": {"type": "create", "payload": exported["performance"]}}
+        imported = client.post("/api/bundles/import/commit", files={"bundle": ("kit.zip", bundle)},
+                               data={"plan": json.dumps(plan)})
+        assert imported.status_code == 200, imported.text
+        _run_asset_gc(container=client.app.state.container)
+        store = client.app.state.container.gen_asset_service
+        for key in ("source", "playback"):
+            assert store.resolve_audio_path(sample["asset"][key]["stored_name"]).is_file()
+
+
+def test_song_material_isolated_preview_requires_frozen_patches_and_ignores_host_midi(tmp_path, monkeypatch):
+    from backend.app.services.midi_service import INTERNAL_LOOPBACK_ID
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    with _client(tmp_path) as client:
+        service = client.app.state.container.session_service
+        monkeypatch.setattr(service, "_resolve_default_midi_input_id", lambda: "host-keyboard")
+        patch = load_patch_fixture("dx7").model_dump(mode="json")
+        request = {
+            "isolated": True,
+            "session": {"instruments": [{"id": "voice", "patch_id": patch["id"], "midi_channel": 1}]},
+            "patches": [patch],
+        }
+        url = "/api/sessions/preview"
+        rejected = client.post(url, json={**request, "patches": [{**patch, "id": "other"}]})
+        assert rejected.status_code == 422
+        assert not service._sessions
+        response = client.post(url, json=request)
+        assert response.status_code == 201, response.text
+        identity = response.json()["session_id"]
+        assert service._sessions[identity].midi_input == INTERNAL_LOOPBACK_ID
+        assert client.get("/api/patches").json() == []
+        assert client.delete("/api/sessions/" + identity).is_success
+        assert not service._sessions

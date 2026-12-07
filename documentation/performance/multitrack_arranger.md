@@ -191,6 +191,45 @@ On the original track in the open arrangement, copies share their patterns by de
 
 Use arranger **Play** to hear the result, **Undo** to reverse the paste or **Apply** to commit your pending edits. **Save Version** then creates a child of the loaded checkpoint. You can also copy whole clips first and load another version of the same performance before pasting. Loading a different performance clears the clipboard.
 
+## Reuse music across performances
+
+**Song Materials** keeps several editable ideas in one library on this installation. It survives project changes and restarts. Try collecting a bassline and a drum part together so that their pauses and accents stay aligned.
+
+1. Right-click selected clip headers or a group label and choose **Add to Song Materials**. For a passage with leading or trailing silence, drag across the ruler, open the range menu and choose the same command. You can also select clips in **Project → History → Browse clips** without loading that version.
+2. Give the idea a name. Add comma-separated tags and notes to help you find it later. The selection includes your displayed edits. Collecting leaves the source open and unchanged.
+3. Review the instruments and **Related tracks**. Select the controller lanes that make the sound move. A star suggests a match. Check start and release events near the boundaries. Clear **Keep private inserts** to leave out the strip’s insert chain, or select **Patterns only** to leave all sounds behind.
+4. Choose **Save**. Open another song and click **Song Materials** in Arrange. Search by name, tag, source or instrument. **Edit** lets you rename or remove an entry. Removing it leaves previously inserted music intact.
+
+![Saving an eight-beat bass clip with tags and notes](../../screenshots/song-materials-collect.png)
+
+### Listen before inserting
+
+Press **Play** beside a name to hear the captured instruments, private effects and selected control tracks. A white line follows playback across the little track diagrams. Choose another card to switch sounds. **Stop** or closing Song Materials ends the preview. When a passage finishes, effects have two seconds to fade.
+
+Choose **Original tempo** or **Performance tempo** to try the idea at the open song’s BPM. **Loop** repeats the whole selection, including rests. Changing either setting restarts the preview. The speaker slider changes only the preview volume. If your song is playing, you hear both independently. The preview starts immediately on its own beat and leaves the song’s playhead, rack, unsaved edits and Undo history alone.
+
+**Patterns only** and controller-only entries need a playable sound and note track before you can hear them. For a gated sound, collect the controller tracks that open the gate.
+
+### Insert a material
+
+Stop the engine and apply or cancel any pending destination edits. Drag a card to the desired beat or seek there and choose **Insert at playhead**. The review shows the start in quarter beats from the beginning of the song. The destination sets the tempo.
+
+![Looping a saved bass part in Song Materials](../../screenshots/song-materials-library.png)
+
+| Sound choice | What to expect |
+| --- | --- |
+| **Original sound** | Reuse matching instruments and settings or add a separate copy. The destination Master and any shared effects can change what you hear. |
+| **Adapt to performance** | Prefer the matching instrument already in the rack, even with different settings. Use its menu to choose a particular sound. |
+| **Patterns only** | Choose existing compatible tracks. No instruments or effects are added. |
+
+**Place** needs free space. Choose **New** for another lane, **Insert time** to move later music on the mapped tracks or **Overwrite** to replace the whole span, including rests. Review the channel numbers and any excluded routes. An explicit instrument choice uses that strip’s existing settings. Selecting **New** beside the instrument creates a separate instance. Selecting it beside the track creates another part.
+
+![Reviewing a separate bass instance on MIDI channel 2](../../screenshots/song-materials-insert.png)
+
+For a [Trance Gate](../instrument_design/trance_gate.md) part, check the active direct and LFO inputs. A second instance can still respond to the same channel and CC. Confirm shared control only if both parts should respond together. For independent rhythms, set different addresses and update the controlling lanes in the source before collecting. The sweep uses seconds and Hz, so its feel may change at a different tempo.
+
+Choose **Insert** and play the song. The new clips are independent of the library and source. Repeated uses of a pattern within the same insertion still share it. Stop playback and use **Undo** once to reverse the entire insertion. **Redo** restores it. New library instrument definitions remain available. **Save Performance** saves the resulting song separately.
+
 ## Mute part of a clip
 
 Right-click a pattern, group or supergroup and choose **Mute**. You can also focus its name and press **Shift+F10**. The music falls silent for that span, and everything after it stays on the same beat. Grey diagonal stripes and a crossed-out speaker mark the muted content. You can still see and edit the notes.

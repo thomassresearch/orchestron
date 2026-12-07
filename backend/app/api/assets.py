@@ -135,6 +135,8 @@ def _run_asset_gc(*, container: AppContainer) -> None:
             patch_documents=container.patch_repository.list(),
             performance_documents=container.performance_repository.list(),
         )
+        from backend.app.services.song_materials import pins
+        referenced.update(pins(container.database))
         referenced.update(container.performance_repository.version_asset_names())
         recovery = container.app_state_repository.get("last")
         if recovery:

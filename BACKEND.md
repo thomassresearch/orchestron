@@ -1247,6 +1247,22 @@ Sequencer status and sequencer PCM markers carry a session-local `source_transpo
 
 Status and PCM markers add `independent_sources`, `arrangement_running` and `arrangement_transport_subunit`; `arranger_active` continues to describe the global arranger control. `transport_subunit` is the shared clock. Device `runtime_pad_start_subunit` is a signed phase anchor in that clock (it can precede zero when joining partway through a song pad). The GUI keeps a separate stopped arranger cursor. Playback intent, pad overrides and clock mappings are session-only.
 
+### Song Materials
+
+The installation catalog stores immutable v1 fragments with separately indexed IDs, editable summaries and retained asset references. See the [capture model](backend/app/models/song_material.py), [API](backend/app/api/song_materials.py) and [implementation record](specifications/song-materials/implementation-record.md).
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/song-materials` | Read recent summaries with `q`, `offset` and `limit` without reading payloads. |
+| `POST /api/song-materials` | Capture a bounded fragment. The operation UUID deduplicates identical retries. A checkpoint ID selects historical definitions. |
+| `GET /api/song-materials/{id}` | Retrieve a snapshot and its current metadata revision. |
+| `PATCH` or `DELETE /api/song-materials/{id}?revision=N` | Update metadata or release the entry and its asset pins. |
+| `POST /api/song-materials/{id}/resolve` | Supply `revision` and optional `register` source patch IDs. Return equivalent playable library IDs. Only requested missing definitions are registered. |
+
+Material auditions use `POST /api/sessions/preview` with `isolated: true`. Every assignment must have a supplied patch and the session starts on internal loopback. This path uses normal session quotas and cleanup. The browser owns a separate clock client and output gain, with no mixer transport registration, global lane output or meter publication. No rendered preview is stored.
+
+The checkpoint clips endpoint also accepts `material=true` for the authored rack, graph, sample manifest and mixer. It does not restore historical patches. A clip-history v2 entry may contain `material` with added devices, rack groups and presets. This extension accompanies the ordinary reversible arrangement diff. Native saves, checkpoints and archives retain the referenced patches even on the Redo branch. Runtime schedules and CSD selection ignore this editor metadata.
+
 ### Arranger history metadata
 
 Legacy arrangements retain optional top-level `arrangerHistory` (metadata v1) with

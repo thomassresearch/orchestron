@@ -25,7 +25,7 @@ export function captureRack(state: AppStore, ownerId: string): DeletedRack {
 
 function conflict(): never { throw Error("The rack has changed. Check the instrument and its MIDI channel before retrying."); }
 
-function restoreRack(state: AppStore, ownerId: string, rack: DeletedRack) {
+export function restoreRack(state: AppStore, ownerId: string, rack: DeletedRack) {
   const bindings = [...state.sequencerInstruments], routes = [...state.audioGraph.routes];
   const ids = rackRemovalIds(rack.insertOwners, ownerId);
   if (!rack.bindings.some(b => b.binding.id === ownerId) || bindings.length + rack.bindings.length > 64) conflict();
@@ -58,6 +58,30 @@ export function arrangementReplayUpdate(state: AppStore, forward: boolean) {
   const index = (history?.cursor ?? 0) - (forward ? 0 : 1);
   const deletion = history?.entries[index]?.instrumentDeletion;
   const running = activeSessionState === "running";
+  const edit = history?.entries[index]?.material;
+  if (edit && !running) {
+    let working = state;
+    for (const rack of forward ? edit.racks : [...edit.racks].reverse()) {
+      if (forward) {
+        if (rack.bindings.some(({binding}) => !state.patches.some(p => p.id === binding.patchId))) conflict();
+        working = { ...working, ...restoreRack(working, rack.ownerId, rack) };
+      } else {
+        const current = captureRack(working, rack.ownerId);
+        const ids = new Set(rack.bindings.map(b => b.binding.id));
+        const owned = new Set(edit.devices.map(d => d.device.id));
+        if (current.bindings.length !== ids.size || current.bindings.some(({binding}) =>
+          !rack.bindings.some(b => b.binding.id === binding.id && b.binding.patchId === binding.patchId)) ||
+          current.routes.length !== rack.routes.length || current.routes.some(r => !rack.routes.some(t => t.route.id === r.route.id)) ||
+          sequencer.clipArrangement?.lanes.some(l => !owned.has(l.id) && ids.has(l.instrumentId ?? l.targetInstrumentId ?? "")) ||
+          sequencer.controllerSequencers.some(t => !owned.has(t.id) && ids.has(t.automationTarget?.instrumentId ?? ""))) conflict();
+        working = { ...working, ...rackRemovalUpdate(working, rack.ownerId) };
+      }
+    }
+    const next = replayArrangement(sequencer, forward, false, working.sequencerInstruments);
+    if (forward && next.arpeggiators.some(a => working.sequencerInstruments.some(b => b.midiChannel === a.inputChannel))) conflict();
+    const { sequencerInstruments: bindings, audioGraph, mixer, routingLayout, dx7BankEdits } = working;
+    return { sequencer: next, sequencerInstruments: bindings, audioGraph, mixer, routingLayout, dx7BankEdits };
+  }
   if (!deletion || running) return { sequencer: replayArrangement(sequencer, forward, running, sequencerInstruments) };
   const { ownerId, rack, devices } = deletion;
   if (forward && rack) {

@@ -71,7 +71,7 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-async function request<T>(path: string, init?: RequestInit, discardResponse = false): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit, discardResponse = false): Promise<T> {
   const providedHeaders = new Headers(init?.headers ?? {});
   const isFormDataBody = typeof FormData !== "undefined" && init?.body instanceof FormData;
   if (!isFormDataBody && !providedHeaders.has("Content-Type")) {
@@ -249,7 +249,7 @@ export const api = {
     request<void>(`/sessions/${id}/instruments/${encodeURIComponent(assignment)}/sample-preview`, { method: "POST", body: JSON.stringify(payload) }),
   createSession: (setup: SessionSetup) =>
     request<SessionCreateResponse>("/sessions", { method: "POST", body: JSON.stringify(setup) }),
-  createPreview: (payload: { patches: Patch[]; session: SessionSetup }) => request<SessionCreateResponse>("/sessions/preview", { method: "POST", body: JSON.stringify(payload) }),
+  createPreview: (payload: { isolated?: boolean; patches: Patch[]; session: SessionSetup }) => request<SessionCreateResponse>("/sessions/preview", { method: "POST", body: JSON.stringify(payload) }),
   updateFm6Preview: (sessionId: string, nodeId: string, values: Record<string, number>) =>
     request<void>(`/sessions/${encodeURIComponent(sessionId)}/instruments/preview/fm6-preview`,
       { method: "PATCH", body: JSON.stringify({ node_id: nodeId, values }) }),
