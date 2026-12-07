@@ -46,6 +46,11 @@ function chunkName(id: string): string | undefined {
     return "markov-generator";
   }
 
+  // Keep Score's UI separate from the transport shared with the app shell.
+  if (/\/src\/components\/sequencer\/(ScoreEditor|ScoreSequencers)\.tsx$/.test(id)) {
+    return "score-editor";
+  }
+
   // Keep the editor deferred with Perform. The app shell imports other modules in this directory.
   if (/\/src\/components\/clipArranger\/(ClipArranger|StructureEditor)\.tsx$/.test(id)) {
     return "clip-arranger";

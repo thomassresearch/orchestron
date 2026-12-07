@@ -6,6 +6,8 @@ Melodic sequencers are step-based pattern sequencers used for note playback.
 
 This page covers the **melodic sequencer** editor. Drum-machine style programming is documented in [Drummer Sequencers](drummer_sequencers.md).
 
+Drag a [Scratchpad](piano_rolls.md#keyboard-scratchpad) badge onto a step to replace the pitch and chord together. The preview shows the proposed change. A single note clears the chord. Velocity, Hold, timing and strum settings stay in place. Chromatic chords are welcome. If the pitches cannot be reproduced exactly, the step stays unchanged and you can use Score instead.
+
 Use the pen beside the device name to rename it. See [Device Names](performance.md#device-names) for editing controls, validation, and import/export behavior.
 
 See [Sequencer timing](sequencer_timing.md) for triplets, beat grouping and editing behavior.

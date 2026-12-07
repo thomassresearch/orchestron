@@ -39,6 +39,8 @@ Drag across the position ruler above the arranger tracks to loop any passage. Re
 
 To play along, open **Keyboard** and click the MIDI channel and instrument name beside the piano roll name. Choose the instrument you want to play from the channel list. The keyboard follows the tonic and mode of playing patterns, so Db and Db minor agree when both use Aeolian. [Piano roll controls](documentation/performance/piano_rolls.md#piano-roll-controls)
 
+Right-click a Perform keyboard key and choose **Memorize** to collect notes and Autochords. In **Arrange**, open the [Scratchpad](documentation/performance/piano_rolls.md#keyboard-scratchpad) beside **Song Materials**. Hold a badge to hear it through the selected keyboard, even with the keyboard closed. Drag a badge onto a melodic step or into the Score grid.
+
 Performance Creator can arrange and move named song sections across tracks, vary one loop repetition, review pitches, save named takes, branch from earlier versions, and transfer a whole project between libraries. [Performance Creator guide](documentation/appendix/performance_creator_skill.md)
 
 **[Song Materials](documentation/performance/multitrack_arranger.md#reuse-music-across-performances)** keeps favourite grooves, fills and chord sequences from different projects together. Collect clips or sections with their sounds. Press Play on a card to hear it at its original tempo or the open song’s tempo, then drag it into another performance. Reuse rack instruments, bring along private inserts or play just the patterns through a new sound.

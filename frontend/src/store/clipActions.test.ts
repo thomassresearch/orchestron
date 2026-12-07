@@ -581,3 +581,22 @@ it("keeps silent creation separate from advanced MIDI routing through redo and r
   expect(lane()?.instrumentId).toBeUndefined();
   expect(state().sequencer.scoreTracks.find(t => t.id === id)?.midiChannel).toBe(14);
 });
+
+it("replaces a melodic pitch and chord together in the draft, keeping step expression", () => {
+  const { sequencer, setSequencerTrackStepNote, setSequencerTrackStepStrum, setSequencerTrackStepTimingOffset } = useAppStore.getState();
+  const lane = sequencer.clipArrangement!.lanes[0], clip = lane.clips[0];
+  openClipEditor({ laneId: lane.id, clipId: clip.id, path: [clip.children[0].id], pass: 0 });
+  setSequencerTrackStepStrum(lane.id, 0, "down", 48);
+  setSequencerTrackStepTimingOffset(lane.id, 0, 15);
+  const check = (chord: string) => {
+    const s = useAppStore.getState();
+    expect(s.clipDrafts[s.clipEditingKey!].definition).toMatchObject({ payload: { steps: expect.arrayContaining([
+      expect.objectContaining({ note: 62, chord, strumDirection: "down", strumSpreadPercent: 48, timingOffsetPercent: 15 })
+    ]) } });
+    expect(s.sequencer.clipArrangement).toEqual(sequencer.clipArrangement);
+  };
+  setSequencerTrackStepNote(lane.id, 0, 62, "min7");
+  check("min7");
+  setSequencerTrackStepNote(lane.id, 0, 62, "none");
+  check("none");
+});

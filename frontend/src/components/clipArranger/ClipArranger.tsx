@@ -1,3 +1,4 @@
+import { ScratchToggle } from "../sequencer/KeyboardScratchpad";
 import { foldCopy, InstrumentOverview, useInstrumentFolds } from "./InstrumentOverview";
 import { VolumeX } from "lucide-react";
 import { placementCopy } from './placementCopy';
@@ -1036,6 +1037,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       <SongMaterials drag={item=>{setDragMaterial(item);if(!item)setGhost(undefined)}} key={generation} language={language} position={position} action={materials} clear={()=>setMaterials(undefined)}
         selected={ids=>{const lane=useAppStore.getState().sequencer.clipArrangement?.lanes.find(l=>l.clips.some(w=>w.id===ids[0]));
           if(lane)select({laneId:lane.id,clipId:ids[0],windowIds:ids})}}/>
+    {shell && <ScratchToggle language={language} />}
       {!shell && onSeek && <label className="text-xs text-slate-400">{c.position} <PositionInput key={generation} className={clipInput} beats={position / Q} onSeek={onSeek} /></label>}
       {loopTarget && onLoopChange && <button className={clipButton + (sequencer.arrangerLoopSelection ? " !border-amber-300 !bg-amber-300 !text-slate-950 ring-2 ring-amber-300" : "")} aria-pressed={!!sequencer.arrangerLoopSelection} title={sequencer.arrangerLoopSelection ? c.clearLoop : c[loopTarget.label]} onClick={() => onLoopChange(sequencer.arrangerLoopSelection ? null : loopTarget.range)}>{c.loop}</button>}
       <label className="flex items-center gap-2 text-xs text-slate-400">{c.zoom}<input aria-label={c.zoom} type="range" min="0" max="100" value={sliderValue} onChange={e => changeZoom(Number(e.target.value))} /></label>

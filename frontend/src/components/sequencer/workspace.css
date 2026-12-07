@@ -549,3 +549,24 @@
 .version-clip-list label, .version-clips footer { display: flex; align-items: center; gap: .5rem; }
 .version-clip-list input[type=checkbox] { width: auto; }
 .version-clip-list small { color: #9aaec0; }
+
+.ws-idea-layout { display: flex; min-height: 0; min-width: 0; }
+.ws-idea-layout > .ws-work { flex: 1; }
+.ws-ideas { display: flex; flex-direction: column; gap: 8px; width: clamp(185px, 17vw, 255px); padding: 10px; overflow: auto; background: #101c2d; border-left: 1px solid #405269; font-size: 12px; color: #dce9f6; }
+.ws-ideas li { display: flex; align-items: center; gap: 5px; margin-bottom: 5px; padding: 5px; cursor: grab; border: 1px solid #315768; border-radius: 6px; background: #152e3e; color: #aff2f5; }
+.ws-ideas li:hover { border-color: #61d6da; }
+.ws-ideas button { padding: 4px; border-radius: 4px; }
+.ws-ideas button:hover { background: #29455e; }
+.ws-ideas footer button { padding-inline: 8px; border: 1px solid #405269; }
+.ws-ideas ol { min-height: 46px; }
+@media (max-width: 700px), (max-height: 520px) {
+  .ws-idea-layout { flex-direction: column-reverse; }
+  .ws-ideas { flex-direction: row; width: 100%; align-items: center; padding: 4px; border-bottom: 1px solid #405269; }
+  .ws-ideas ol, .ws-ideas header { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .ws-ideas li { margin: 0; }
+  .ws-ideas:has(li) p:not([role=alert]) { display: none; }
+}
+.ws-ideas .ws-idea-play { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; text-align: left; font-family: ui-monospace, monospace; cursor: grab; user-select: none; }
+.ws-idea-play svg { color: #6dd8d4; cursor: pointer; touch-action: none; }
+.ws-ideas .ws-idea-play[aria-pressed=true] { background: #17584f; color: #e2fff5; box-shadow: inset 0 0 0 1px #65e6b4; }
+.ws-ideas .ws-idea-play[aria-pressed=true] svg { color: #a2ffcf; }

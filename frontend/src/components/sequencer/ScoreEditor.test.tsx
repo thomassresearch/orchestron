@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { badgeMime, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -347,4 +348,26 @@ it("ends the grid at the configured length and ignores drawing in the space beyo
   expect(commit).not.toHaveBeenCalled();
   drag(svg(), 570, 110, 650);
   expect(commit.mock.lastCall![0].notes[0]).toMatchObject({ startTicks: 156240, durationTicks: 5040 });
+});
+
+it("drops a complete voicing at one snapped time, preserving velocity and skipping duplicates", () => {
+  const commit = vi.fn();
+  const badge = { id: "chord", notes: [60, 64, 69], rootLabel: "C4", velocity: 93 };
+  useScratchpad.setState({ dragging: badge });
+  vi.stubGlobal("DragEvent", class extends MouseEvent {
+    dataTransfer: DataTransfer | null;
+    constructor(type: string, init: DragEventInit) { super(type, init); this.dataTransfer = init.dataTransfer ?? null; }
+  });
+  render(<Harness commit={commit} timing={{ stepsPerBeat: 4 }} />);
+  const dataTransfer = { types: [badgeMime], getData: () => badge.id };
+  const event = { dataTransfer, clientX: 81, clientY: 75 };
+  fireEvent.drop(svg(), { ...event, clientX: 40 });
+  fireEvent.dragOver(svg(), event);
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.drop(svg(), event);
+  fireEvent.drop(svg(), event);
+  expect(commit).toHaveBeenCalledTimes(1);
+  expect(commit.mock.calls[0][0].notes).toEqual(badge.notes.map(pitch =>
+    expect.objectContaining({ pitch, velocity: 93, startTicks: 5040, durationTicks: 5040 })));
+  useScratchpad.setState({ dragging: null });
 });

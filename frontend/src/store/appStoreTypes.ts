@@ -201,7 +201,7 @@ export interface AppStore {
   setSequencerTrackStepsPerBeat: (trackId: string, stepsPerBeat: number) => void;
   setSequencerTrackBeatRate: (trackId: string, numerator: number, denominator: number) => void;
   setSequencerTrackStepCount: (trackId: string, stepCount: number) => void;
-  setSequencerTrackStepNote: (trackId: string, index: number, note: number | null) => void;
+  setSequencerTrackStepNote: (trackId: string, index: number, note: number | null, chord?: SequencerChord) => void;
   setSequencerTrackStepChord: (trackId: string, index: number, chord: SequencerChord) => void;
   setSequencerTrackStepHold: (trackId: string, index: number, hold: boolean) => void;
   setSequencerTrackStepVelocity: (trackId: string, index: number, velocity: number) => void;

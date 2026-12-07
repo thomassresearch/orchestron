@@ -72,6 +72,25 @@ Each piano roll retains its own toggle and size through Save/Load, Clone, autosa
 </p>
 <p align="center"><em>With Autochord on, pressing C4 on the First Sound keyboard also sounds E4 and G4.</em></p>
 
+## Keyboard Scratchpad
+
+Right-click a key in **Perform → Keyboard** and choose **Memorize**. With Autochord on, choose the whole chord or just the root. If the harmony has changed since you played that key, **Last played** offers the earlier pitches while the keyboard remains open. Opening the menu does not play the key.
+
+![Scratchpad beside Song Materials in Arrange, with two saved chords](../../screenshots/keyboard-scratchpad.png)
+
+**Hold the speaker** on a badge to hear the saved pitches and velocity through the selected keyboard’s MIDI channel. Release to stop. You can also hold the badge label briefly, or focus the badge and hold **Space** or **Enter**. Drag from the grip to move a badge silently.
+
+The keyboard can stay closed. If needed, audition starts the instrument engine and leaves it running. It does not start the song or change your pattern. To try another sound, open **Keyboard** and change its destination.
+
+In **Arrange**, click **Scratchpad** beside **Song Materials** to hide or reopen the list. In legacy arrangements, look beside **Add track**. You can still memorize notes in Live and Mix. Switch to Arrange to see them.
+
+You can collect the same chord several times, drag badges into a new order, hover to see their pitches, remove one with **×**, or use **Copy all** to copy one entry per line. **Clear** asks before removing everything.
+
+- Drop a badge onto a [melodic step](sequencer_tracks_and_steps.md) to replace its note and chord. A single note clears the old chord.
+- Drop it into [Score](score_sequencers.md) to place all its pitches at the same time. A **Score only** badge contains a voicing that a melodic step cannot reproduce, such as a five-note chord.
+
+Each drop copies the idea and leaves the badge available. The list stays in this browser across performances and reloads. Clearing site data removes it. Performance files contain the music you insert and save, but do not include the scratchpad.
+
 ## Scale/Mode Following Behavior During Live Playback
 
 When the instrument engine is running and a piano roll is enabled, the piano roll follows the currently playing melodic and Score Sequencer patterns for harmonic guidance. Clip playback uses the pattern at the audible song position; Play edit uses the active audition pattern. Selecting or editing a different pattern, or queuing an audition, does not change the keyboard's guidance before it plays.

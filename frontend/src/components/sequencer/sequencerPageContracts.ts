@@ -91,7 +91,7 @@ export interface SequencerPageMelodicTrackActions {
   onSequencerTrackStepsPerBeatChange: (trackId: string, stepsPerBeat: number) => void;
   onSequencerTrackBeatRateChange: (trackId: string, numerator: number, denominator: number) => void;
   onSequencerTrackStepCountChange: (trackId: string, count: number) => void;
-  onSequencerTrackStepNoteChange: (trackId: string, index: number, note: number | null) => void;
+  onSequencerTrackStepNoteChange: (trackId: string, index: number, note: number | null, chord?: SequencerChord) => void;
   onSequencerTrackStepChordChange: (trackId: string, index: number, chord: SequencerChord) => void;
   onSequencerTrackStepHoldChange: (trackId: string, index: number, hold: boolean) => void;
   onSequencerTrackStepVelocityChange: (trackId: string, index: number, velocity: number) => void;
