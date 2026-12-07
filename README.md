@@ -43,7 +43,7 @@ Right-click a Perform keyboard key and choose **Memorize** to collect notes and 
 
 Performance Creator can arrange and move named song sections across tracks, vary one loop repetition, review pitches, save named takes, branch from earlier versions, and transfer a whole project between libraries. [Performance Creator guide](documentation/appendix/performance_creator_skill.md)
 
-**[Song Materials](documentation/performance/multitrack_arranger.md#reuse-music-across-performances)** keeps favourite grooves, fills and chord sequences from different projects together. Collect clips or sections with their sounds. Press Play on a card to hear it at its original tempo or the open song’s tempo, then drag it into another performance. Reuse rack instruments, bring along private inserts or play just the patterns through a new sound. **Edit → Delete** asks you to confirm the entry by name and leaves music already placed in songs intact.
+**[Song Materials](documentation/performance/multitrack_arranger.md#reuse-music-across-performances)** keeps favourite grooves, fills and chord sequences from different projects together. Collect clips or sections with their sounds. Press Play on a card to hear it at its original tempo or the open song’s tempo, then drag it into another performance. Reuse rack instruments, bring along private inserts or play just the patterns through a new sound. Review shared MIDI controls before inserting a part that could change an existing sound. **Edit → Delete** asks you to confirm the entry by name and leaves music already placed in songs intact.
 
 ![Song Materials beside the arranger](screenshots/song-materials-library.png)
 

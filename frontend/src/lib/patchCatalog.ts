@@ -107,8 +107,9 @@ function literalAudioPortNames(patch: Patch, opcode: "inleta" | "outleta"): stri
   return [...names].sort();
 }
 
-export function materialBindings(snapshot: SequencerConfigSnapshot) {
-  return snapshot.sequencer.clipHistory?.entries.flatMap(entry =>
+// Staged import previews carry only the rack. The server remaps their history at commit.
+export function materialBindings(snapshot: Partial<Pick<SequencerConfigSnapshot, "sequencer">>) {
+  return snapshot.sequencer?.clipHistory?.entries.flatMap(entry =>
     entry.material?.racks.flatMap(r => r.bindings.map(b => b.binding)) ?? []) ?? [];
 }
 

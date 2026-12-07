@@ -49,6 +49,27 @@ it("rejects ambiguous and malformed definitions instead of silently dropping the
   expect(() => parsePerformanceExportPayload({ ...exported, patch_definitions: [...exported.patch_definitions, ...exported.patch_definitions] })).toThrow(/duplicate/);
 });
 
+it("resolves the rack from a staged performance preview without sequencer data", () => {
+  const preview = parsePerformanceExportPayload({
+    format: "orchestron.performance",
+    version: 1,
+    performance: {
+      name: "Song", description: "",
+      config: { version: 37, instruments: [{ patchId: "source", patchName: "Bass" }] }
+    },
+    patch_definitions: [{
+      sourcePatchId: "source", name: "Bass", schema_version: 1,
+      graph: { nodes: [], connections: [], ui_layout: {} }
+    }]
+  })!;
+  const { plan, catalog, patchIdMap } = planPatchImports(preview.patch_definitions, [], new Map());
+  for (const mapping of [patchIdMap, new Map<string, string>()]) {
+    const resolved = resolveImportedPerformanceConfig(preview, mapping, catalog);
+    expect(resolved.instruments[0].patchId).toBe(plan.patches[0].id);
+  }
+  expect(preview.performance.config.instruments[0].patchId).toBe("source");
+});
+
 it("plans destination IDs before remapping performance references", () => {
   const exported = bundle();
   const source = exported.patch_definitions[0].sourcePatchId;

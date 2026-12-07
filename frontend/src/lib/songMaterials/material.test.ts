@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ReviewPanel } from "../../components/clipArranger/SongMaterials";
 import { auditionSetup } from "./audition";
 import subPatch from "../../../../backend/tests/fixtures/patches/ambient_rounded_sub.patch.json";
 import { expect, it } from "vitest";
@@ -87,6 +90,40 @@ it("uses configured gate inputs, including separate switches and defaults", () =
   expect(gateInputs({ ...bass, performanceControllerValues: { ...gate, tg_lfo_enabled: 0 } }, patch)).toEqual([]);
   expect(gateInputs(bass, { ...patch, performance_controllers: [] })).toEqual([]);
 });
+it.each([21, 74])("requires review when a standalone CC %i reaches an existing rack without another writer", (cc) => {
+  const { state } = song();
+  state.patches = [{
+    ...state.patches[0],
+    performance_controllers: automation.controls,
+    midi_inputs: [{ node_id: "brightness", cc: 74, label: "Brightness" }],
+  } as PatchListItem];
+  state.sequencerInstruments = [{ ...bass, performanceControllerMidiCCs: automation.mappings }];
+  const writer = defaultControllerSequencer();
+  Object.assign(writer, { controllerNumber: cc, padLoopEnabled: true });
+  writer.padLoopPattern.rootSequence = [{ type: "pad", padIndex: 0 }];
+  const sequencer = { ...state.sequencer, controllerSequencers: [writer] };
+  const model = migrateClipArrangement(sequencer).model!;
+  const lane = model.lanes.find(l => l.id === writer.id)!;
+  const content = captureClips(model, sequencer, selectedClipSection(model, new Set([lane.clips[0].id])));
+  const review = (channel: number) => {
+    writer.targetChannels = [channel];
+    const item: Material = {
+      ...collect({ ...state, sequencer }, model, content),
+      id: "cc", revision: 1, name: "CC", tags: [], notes: "", length: content.length,
+      tracks: 1, sounds: [], patchDefinitions: [],
+    };
+    const proposal = plan(state, item, {}, 0, choices);
+    return renderToStaticMarkup(createElement(ReviewPanel, {
+      review: { item, basis: state, matches: {}, at: 0 }, proposal, choices, choose: () => {}, language: "english",
+    }));
+  };
+  expect(review(2)).not.toContain("Use shared MIDI controls");
+  const html = review(1);
+  expect(html).toContain("Sub · 1");
+  expect(html).toContain("Use shared MIDI controls");
+  expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*required/);
+});
+
 it("reuses a matching instance and creates independent pattern copies", () => {
   const { state, material } = song();
   const a = plan(state, material, { sub: ["sub"] }, 32 * Q, choices);
@@ -333,6 +370,14 @@ it("A10 maps automation to the receiving rack, rejects missing nodes and retains
     expect(tracks).toHaveLength(2);
     expect(tracks[0].automationTarget?.instrumentId).toBe("other");
     expect(tracks[0].targetChannels).toEqual([4]);
+    for (const sound of ["original", "adapt"] as const) {
+      const repeated = plan({ ...dest, ...a.update }, m, { sub: ["sub"] }, 160 * Q, { ...choices, sound });
+      expect(repeated.update.sequencer.controllerSequencers).toEqual(tracks);
+      for (const track of tracks) {
+        const lane = repeated.update.sequencer.clipArrangement.lanes.find(l => l.id === track.id)!;
+        expect(lane.clips.map(c => c.start)).toEqual([64 * Q, 160 * Q]);
+      }
+    }
     expect(a.update.sequencer.clipArrangement.lanes.find((lane) => lane.id === tracks[0].id)!.clips[0].length).toEqual(
       model.lanes[1].clips[0].length,
     );

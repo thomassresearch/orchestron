@@ -26,7 +26,7 @@ import {
   type ClipLane,
 } from "../clipArranger/model";
 import { sampleManifest } from "../samplePlayer";
-import { automationRouting } from "../clipArranger/automation";
+import { automationRouting, mappedControls } from "../clipArranger/automation";
 import { mainPorts, newRoute } from "../audioRouting";
 import { insertChain } from "../insertRouting";
 import type { PatchListItem, SequencerInstrumentBinding as Binding } from "../../types";
@@ -68,6 +68,13 @@ export function gateInputs(b: Binding, patch?: PatchListItem) {
     const [enabled, channel, cc] = keys.map((k) => b.performanceControllerValues?.[k] ?? defaults.get(k)!);
     return enabled >= 0.5 ? [channel + "/" + cc] : [];
   });
+}
+
+export function receiverInputs(binding: Binding, patch?: PatchListItem) {
+  if (!patch) return [];
+  const inputs = new Set(gateInputs(binding, patch));
+  for (const { cc } of mappedControls(binding, [patch])) inputs.add(binding.midiChannel + "/" + cc);
+  return [...inputs];
 }
 
 // Only the reachable clip definitions carry music. Do not smuggle other pads or live launcher state into the library.
@@ -456,7 +463,7 @@ export function plan(state: AppStore, m: Material, matches: Matches, at: number,
         if ((target?.syncToTrackId ?? null) !== (device.syncToTrackId ? tracks.get(device.syncToTrackId) : null))
           throw Error("Choose a new track for sync");
       }
-      if (copied.context.automation.length && patterns) {
+      if (copied.context.automation.length) {
         const dest = seq.controllerSequencers.find((c) => c.id === id)?.automationTarget;
         if (dest) copied.context.automation[0] = dest.instrumentId;
       }

@@ -17,7 +17,7 @@ import { QUARTER_TICKS as Q, type ClipArrangement } from "../../lib/clipArranger
 import {
   candidates,
   collect,
-  gateInputs,
+  receiverInputs,
   plan,
   type Choices,
   type Material,
@@ -70,18 +70,13 @@ function stable(a: AppStore, b: AppStore) {
     a.patches === b.patches
   );
 }
-function controlInfo(state: AppStore, items: AppStore["sequencerInstruments"]) {
-  return items.flatMap((b) =>
-    gateInputs(
-      b,
-      state.patches.find((p) => p.id === b.patchId),
-    ),
-  );
+function controlInfo(state: AppStore, binding: AppStore["sequencerInstruments"][number]) {
+  return receiverInputs(binding, state.patches.find((patch) => patch.id === binding.patchId));
 }
 function related(c: Capture, dry: boolean) {
   const { state, model, content, start } = c;
   const racks = collect(state, model, content, false, dry).racks.flatMap((r) => r.bindings.map((b) => b.binding));
-  const inputs = controlInfo(state, racks);
+  const inputs = racks.flatMap((binding) => controlInfo(state, binding));
   return state.sequencer.controllerSequencers
     .filter(
       (t) =>
@@ -642,7 +637,7 @@ export function SongMaterials({
     </>
   );
 }
-function ReviewPanel({
+export function ReviewPanel({
   review,
   proposal,
   choices,
@@ -657,27 +652,29 @@ function ReviewPanel({
 }) {
   const { item: m, basis: s, at } = review,
     t = materialCopy[language];
-  const old = controlInfo(s, s.sequencerInstruments);
+  const receivers = s.sequencerInstruments.map((binding) => ({
+    binding,
+    inputs: controlInfo(s, binding),
+  }));
   const added =
     proposal?.update.sequencerInstruments.filter((b) => !s.sequencerInstruments.some((x) => x.id === b.id)) ?? [];
   const incoming = added.flatMap((b) => {
     const saved = m.patchDefinitions.find((d) => d.sourcePatchId === b.patchId && !review.matches[b.patchId]?.length);
     const definition = parseEmbeddedPerformancePatchDefinition(saved);
-    return gateInputs(
+    return receiverInputs(
       b,
       definition
         ? toPatchListItem({ ...definition, id: b.patchId, created_at: "", updated_at: "" })
         : s.patches.find((p) => p.id === b.patchId),
     );
   });
-  const affected = s.sequencerInstruments.filter((b) => controlInfo(s, [b]).length);
   const writeTargets =
     proposal?.update.sequencer.controllerSequencers.filter((d) =>
       Array.from(proposal.tracks.values()).includes(d.id),
     ) ?? [];
   const writers = [...s.sequencer.controllerSequencers, ...s.sequencer.midiControllers.filter((d) => d.enabled)];
   const pairs = (d: (typeof writers)[number]) => d.targetChannels.map((n) => n + "/" + d.controllerNumber);
-  const destination = new Set([...old, ...writers.flatMap(pairs)]);
+  const destination = new Set([...receivers.flatMap((r) => r.inputs), ...writers.flatMap(pairs)]);
   const controls = new Set([...incoming, ...writeTargets.flatMap(pairs)]);
   const shared = [...controls].filter((p) => destination.has(p) || incoming.filter((i) => i === p).length > 1);
   const reusedAutomation = writeTargets.filter(
@@ -810,7 +807,7 @@ function ReviewPanel({
           </p>
           <small>
             {[
-              ...affected.filter((b) => controlInfo(s, [b]).some((p) => shared.includes(p))).map(label),
+              ...receivers.filter((r) => r.inputs.some((p) => shared.includes(p))).map((r) => label(r.binding)),
               ...writers.filter((w) => pairs(w).some((p) => shared.includes(p))).map((w) => w.name),
             ].join(" · ")}
           </small>

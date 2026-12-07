@@ -240,6 +240,8 @@ Stop the engine and apply or cancel any pending destination edits. Drag a card t
 
 ![Reviewing a separate bass instance on MIDI channel 2](../../screenshots/song-materials-insert.png)
 
+If a controller track sends to a channel and CC already used by a rack control or a fixed `midictrl` input, the review lists the affected instrument. Check **Use shared MIDI controls** only if the new part should control that sound too.
+
 For a [Trance Gate](../instrument_design/trance_gate.md) part, check the active direct and LFO inputs. A second instance can still respond to the same channel and CC. Confirm shared control only if both parts should respond together. For independent rhythms, set different addresses and update the controlling lanes in the source before collecting. The sweep uses seconds and Hz, so its feel may change at a different tempo.
 
 Choose **Insert** and play the song. The new clips are independent of the library and source. Repeated uses of a pattern within the same insertion still share it. Stop playback and use **Undo** once to reverse the entire insertion. **Redo** restores it. New library instrument definitions remain available. **Save Performance** saves the resulting song separately.
