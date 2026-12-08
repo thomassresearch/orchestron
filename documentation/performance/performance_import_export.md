@@ -42,7 +42,7 @@
 
 <a id="clip-transposition"></a>
 
-Use **Export** for an editable backup or to share a complete performance. Use **Export CSD (MIDI)** or **Export CSD (SCORE)** to render a song outside Orchestron with Csound.
+Choose **Perform → Project → Export…**. Select **Performance** to keep editing in Orchestron, **Audio file** to listen or share, or **Csound** to render externally.
 
 To move a few editable clips between songs on this installation, use [Song Materials](multitrack_arranger.md#reuse-music-across-performances). Exporting a performance includes the parts inserted into it. The rest of the materials library stays on this installation.
 
@@ -50,16 +50,17 @@ To move a few editable clips between songs on this installation, use [Song Mater
 
 | Action | Use it for | Result |
 | --- | --- | --- |
-| Export | Backup, sharing or later editing in Orchestron | A native `.orch.json` or `.orch.zip` bundle |
+| Audio file | Listen, share or master the mix | Stereo WAV, AIFF, FLAC or MP3 |
+| Performance | Backup, sharing or later editing in Orchestron | A native `.orch.json` or `.orch.zip` bundle |
 | History → Export with history | Transfer the saved working copy and all its branches | One `.orch.project.zip` archive |
-| Export CSD (MIDI) | Offline rendering with a separate MIDI score | A ZIP containing CSD, MIDI, assets and rendering instructions |
-| Export CSD (SCORE) | Offline rendering with notes and controllers in the Csound score | A ZIP containing CSD, assets, rendering instructions and any warnings |
+| Csound (MIDI) | Offline rendering with a separate MIDI score | A ZIP containing CSD, MIDI, assets and rendering instructions |
+| Csound (SCORE) | Offline rendering with notes and controllers in the Csound score | A ZIP containing CSD, assets, rendering instructions and any warnings |
 
 Save open musical and structural drafts before exporting. Temporary auditions are not authored content. Exporting does not replace **Save Performance** in your library.
 
 ## Native performance export
 
-Choose **Project → Export** in any Perform view. The bundle preserves the project’s audio engine settings, the whole rack, instrument definitions, routes, Master and inserts, mixer settings, device names and channels, saved patterns, arrangement, transposition, instrument settings and MIDI mappings. Arranger Undo/Redo history is also retained when compatible.
+Choose **Project → Export… → Performance** in any Perform view. The bundle preserves the project’s audio engine settings, the whole rack, instrument definitions, routes, Master and inserts, mixer settings, device names and channels, saved patterns, arrangement, transposition, instrument settings and MIDI mappings. Arranger Undo/Redo history is also retained when compatible.
 
 When instruments use uploaded audio samples, SoundFonts or analysis files, Orchestron creates a ZIP containing the required assets. Otherwise it can use JSON. Keep the downloaded bundle intact for importing on another machine.
 
@@ -92,10 +93,45 @@ For patch-name conflicts, choose overwrite, rename or skip. For the performance 
 
 ![Resolve existing patch and performance names](../../screenshots/perform_import_conflict_dialog.png)
 
+## Render an audio file
+
+1. Save open arrangement edits, set a finite song end and disable looping.
+2. Choose **Project → Export… → Audio file**. Select a format and sample rate. Orchestron renders directly at **48 kHz** by default or **44.1 kHz** with a one-sample control interval (`ksmps=1`). Live engine settings stay unchanged.
+3. Choose the bit depth or MP3 bitrate. Leave normalization off to preserve the mix, or enable it to set the highest sample peak to −1 dBFS. If a conversion may clip, you can still choose normalization before encoding.
+4. Choose **Render audio**. The export captures the arrangement and mix at that moment. Choose **Minimize** to keep editing or open **Project → Export…** again to start another render.
+5. The browser tries to download each file when it is ready. If it blocks multiple downloads, select the progress bar and choose **Download** for each file you need.
+
+![Audio export with WAV, sample rate, bit depth and normalization controls](../../screenshots/performance-audio-export.png)
+
+| Format | Choose it for | Options |
+| --- | --- | --- |
+| WAV | Mastering and further mixing with extra headroom | 32-bit float (default), 24-bit or 16-bit PCM |
+| AIFF | Audio workstation interchange | 24-bit (default) or 16-bit PCM |
+| FLAC | Smaller lossless copies | 24-bit (default) or 16-bit |
+| MP3 | Sharing and listening | 320 (default), 256, 192 or 128 kbps |
+
+The duration estimate includes two seconds for effects. One-shot samples near the end can extend it. The progress bar measures rendered audio time, so a difficult passage can take longer than its playing time. MIDI events are delivered at their calculated sample positions. Timing may differ slightly from a separate MIDI file.
+
+![Rendering progress with elapsed and remaining time, speed, Minimize and Cancel](../../screenshots/performance-audio-progress.png)
+
+### Follow background exports
+
+The thin bar below **Project** shows a different export every second. For example, **2/5** means you are looking at the second of five exports. Hover over the bar or focus it with the keyboard to pause the rotation. When space is tight, look for an underline and a count on **Project**. In other views, look in the app header.
+
+![Progress below Project while five audio exports run](../../screenshots/background-tasks-toolbar.png)
+
+Select the bar to reopen a single task or see all **Background tasks**. Choose **Details** to check timing or respond to a clipping warning. **Cancel** stops only that export and removes its unfinished audio. To stop every active export, choose **Cancel all** and confirm. **Clear completed** removes finished tasks from the list without affecting downloaded files.
+
+![Background tasks with individual progress bars, Details, Cancel and Cancel all](../../screenshots/background-tasks-list.png)
+
+By default you can have five active exports in one tab. Queued exports and those waiting for a decision also count. When you reach the limit, wait for a task to finish or cancel one. You can still export an editable performance or Csound package.
+
+Keep this tab open. By default, the server cancels a render after two minutes without contact. Reloading the same tab restores available tasks. Use **Download** for restored results. Completed files expire after 30 minutes. The default maximum length is 30 minutes including tails. An unavailable format requires server support.
+
 ## Render with Csound
 
 1. Finish the arrangement and set a finite song end. Disable looping for the offline export.
-2. Open **Project** and choose **Export CSD (MIDI)** or **Export CSD (SCORE)**.
+2. Open **Project → Export… → Csound** and select **MIDI** or **SCORE**.
 3. When the performance uses instrument opcodes, samples or cartridges that need companion files, leave **Place companion files in the assets/ subfolder** checked to keep them in `assets/`, or clear it to put them beside the CSD. For SCORE exports with controller sequencers, choose **Maximum deviation** in the same dialog. Select **Export CSD** to continue.
 4. Extract the ZIP. Open the included `README.txt` and run its Csound command from the extracted directory.
 5. Read `WARNINGS.txt` when present before relying on the rendered result.
@@ -118,7 +154,7 @@ Both exports include [Gate Mode](controller_sequencers.md#gate-mode) pulses, HOL
 
 SCORE export preserves eligible original controller curves. Where a curve needs approximation, **Maximum deviation** accepts **1–10 CC units**, default **1**, on the 0–127 MIDI scale. A larger allowance can reduce data at the cost of accuracy. Changing the allowance may have no effect when original curves can be used directly. Step patterns and abrupt resets retain their events.
 
-![CSD export options showing maximum controller deviation and the companion-file folder choice](../../screenshots/csd_export_accuracy.png)
+![Csound export with event source and companion-file location](../../screenshots/performance-csound-export.png)
 
 Any actual curve approximation is described in the exported warnings. MIDI export retains the captured MIDI events.
 

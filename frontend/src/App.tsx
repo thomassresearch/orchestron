@@ -1,10 +1,12 @@
+import { TaskDetails, TaskIndicator } from "./components/BackgroundTasks";
+import { restoreAudio } from "./api/audioTasks";
 import { compileSequencerConfig } from "./sequencerConfig";
 import { isProjectArchivePreview, ProjectArchiveImportDialog, type ProjectArchiveImport } from "./components/sequencer/ProjectArchiveImportDialog";
 import { arrangementPlayback } from "./store/arrangementEdits";
 import { useStructureDraft } from "./lib/clipArranger/structureStore";
 import { DraftResolutionDialog } from "./components/clipArranger/DraftResolutionDialog";
 import { registerAutomationRuntime } from "./lib/clipArranger/automationRuntime";
-import { confirmReplacement } from "./lib/clipArranger/draftResolution";
+import { confirmReplacement, hasPendingClipEdits } from "./lib/clipArranger/draftResolution";
 import { ScoreTransportContext } from "./components/sequencer/ScoreTransportContext";
 import { EngineStatusLine } from "./components/EngineStatusLine";
 import { PerformanceAuditionContext } from "./components/sequencer/PerformanceAudition";
@@ -21,8 +23,9 @@ import { createPerformanceEditorStore } from "./components/sequencer/Performance
 
 import { api } from "./api/client";
 import { ConfirmationListDialog } from "./components/ConfirmationListDialog";
-import { CsdExportOptionsDialog } from "./components/CsdExportOptionsDialog";
-import { useCsdExportOptionsDialog } from "./hooks/useCsdExportOptionsDialog";
+import { exportCopy } from "./components/exportCopy";
+import { PerformanceExport } from "./components/PerformanceExport";
+import type { CsdExportOptions } from "./hooks/useCsdExportOptionsDialog";
 import { HelpIconButton } from "./components/HelpIconButton";
 import { ImportDialogs } from "./components/ImportDialogs";
 import { OpcodeCatalog } from "./components/OpcodeCatalog";
@@ -38,7 +41,6 @@ import {
   collectPerformanceImportConflictItems,
   extractImportPatchDefinitions,
   hasResolvableImportedPerformance,
-  performanceHasCsdCompanionFiles,
   parsePerformanceExportPayload,
   partitionImportConflictItems,
   resolveImportedPerformanceConfig,
@@ -342,7 +344,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const [activeHelpDocumentation, setActiveHelpDocumentation] = useState<HelpDocId | null>(null);
   const [activeOpcodeDocumentation, setActiveOpcodeDocumentation] = useState<string | null>(null);
   const [sequencerError, setSequencerError] = useState<string | null>(null);
-  const { controls: csdExportControls, request: requestCsdExportOptions, close: closeCsdExportOptions } = useCsdExportOptionsDialog();
+  useEffect(() => { restoreAudio(); }, []);
+  const [exportOpen, setExportOpen] = useState(false);
   const [projectImport, setProjectImport] = useState<ProjectArchiveImport | null>(null);
   const csdExportInProgress = useRef(false);
   const [instrumentPatchIoError, setInstrumentPatchIoError] = useState<string | null>(null);
@@ -1009,6 +1012,9 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
   const buildCurrentPerformanceExport = useCallback(async (purpose: "native" | "csd" = "native") => {
     const state = useAppStore.getState();
+    if (hasPendingClipEdits(state.sequencer.clipArrangement, state.clipDrafts)) {
+      throw new Error(exportCopy(state.guiLanguage).draft);
+    }
     if (state.sampleUploads) throw new Error(sampleCopy(state.guiLanguage).wait);
     await state.flushMixer();
     await state.flushPerformanceControllers();
@@ -1047,58 +1053,55 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
       URL.revokeObjectURL(url);
       setSequencerError(null);
     } catch (error) {
-      setSequencerError(error instanceof Error ? error.message : appCopy.errors.failedToSaveSequencerConfig);
+      throw error instanceof Error ? error : new Error(appCopy.errors.failedToSaveSequencerConfig);
     }
   }, [
     appCopy.errors.failedToSaveSequencerConfig,
     buildCurrentPerformanceExport
   ]);
 
-  const onExportPerformanceCsd = useCallback(async (eventSource: "midiFile" | "score" = "midiFile") => {
+  const prepareRender = useCallback(async () => {
+    const { exportedPerformanceName, payload, exportState } = await buildCurrentPerformanceExport("csd");
+    const exportPayload: PerformanceCsdExportRequestPayload = {
+      performanceExport: payload,
+      sequencerConfig: buildBackendSequencerConfig(exportState, "export"),
+      eventSource: "midiFile",
+      midiControllers: exportState.midiControllers
+        .filter((controller) => controller.enabled)
+        .map((controller) => ({
+          controllerNumber: controller.controllerNumber,
+          targetChannels: controller.targetChannels,
+          value: controller.value,
+          enabled: controller.enabled
+        }))
+    };
+    return { payload: exportPayload, filename: sanitizePerformanceFileBaseName(exportedPerformanceName) };
+  }, [buildBackendSequencerConfig, buildCurrentPerformanceExport]);
+
+  const onExportPerformanceCsd = useCallback(async (eventSource: "midiFile" | "score", options: CsdExportOptions) => {
     if (csdExportInProgress.current) return;
     csdExportInProgress.current = true;
     try {
-      const { exportedPerformanceName, payload, exportState } = await buildCurrentPerformanceExport("csd");
-      const exportPayload: PerformanceCsdExportRequestPayload = {
-        performanceExport: payload,
-        sequencerConfig: buildBackendSequencerConfig(exportState, "export"),
-        eventSource,
-        midiControllers: exportState.midiControllers
-          .filter((controller) => controller.enabled)
-          .map((controller) => ({
-            controllerNumber: controller.controllerNumber,
-            targetChannels: controller.targetChannels,
-            value: controller.value,
-            enabled: controller.enabled
-          }))
-      };
-      const showCurveAccuracy = eventSource === "score" && exportState.controllerSequencers.length > 0;
-      const showCompanionLocation = performanceHasCsdCompanionFiles(payload);
-      if (showCurveAccuracy || showCompanionLocation) {
-        const options = await requestCsdExportOptions({ showCurveAccuracy, showCompanionLocation });
-        if (!options) return;
-        Object.assign(exportPayload, options);
-      }
+      const { payload, filename } = await prepareRender();
+      const exportPayload = { ...payload, eventSource, ...options };
       const { blob } = await api.exportPerformanceCsdBundle(exportPayload as unknown as Record<string, unknown>);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `${sanitizePerformanceFileBaseName(exportedPerformanceName)}.csd.zip`;
+      anchor.download = `${filename}.csd.zip`;
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
       setSequencerError(null);
     } catch (error) {
-      setSequencerError(error instanceof Error ? error.message : appCopy.errors.failedToExportPerformanceCsd);
+      throw error instanceof Error ? error : new Error(appCopy.errors.failedToExportPerformanceCsd);
     } finally {
       csdExportInProgress.current = false;
     }
   }, [
     appCopy.errors.failedToExportPerformanceCsd,
-    buildBackendSequencerConfig,
-    buildCurrentPerformanceExport,
-    requestCsdExportOptions
+    prepareRender
   ]);
 
   const onImportSequencerConfig = useCallback(
@@ -1326,9 +1329,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     onLoadPerformance: (performanceId: string) => {
       void loadPerformance(performanceId);
     },
-    onExportConfig: onExportSequencerConfig,
-    onExportCsdMidi: () => onExportPerformanceCsd("midiFile"),
-    onExportCsdScore: () => onExportPerformanceCsd("score"),
+    onExportConfig: () => setExportOpen(true),
     onImportConfig: onImportSequencerConfig
   };
   const onStopArrangerTransport = useCallback((resetPlayhead: boolean) => {
@@ -1589,6 +1590,15 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const bounded = performWorkspace && activePage === "sequencer";
   return (
     <div data-perform-workspace={bounded || undefined} className="app-shell text-slate-100">
+      <PerformanceExport open={exportOpen} setOpen={setExportOpen} language={guiLanguage} name={performanceName}
+        native={onExportSequencerConfig} csd={onExportPerformanceCsd} prepare={prepareRender}
+        controllers={sequencerConfig.controllerSequencers.length > 0}
+        duration={() => {
+          const config = buildBackendSequencerConfig(undefined, "export");
+          return Math.max(1, (config.playback_end_step ?? config.step_count) - (config.playback_start_step ?? 0))
+            * 60 / (8 * config.timing.tempo_bpm) + 2;
+        }} />
+      <TaskDetails language={guiLanguage} />
       <DraftResolutionDialog language={guiLanguage} />
       {activePage === "sequencer" && !bounded && <EngineStatusLine diagnostics={sequencerPageData.browserAudioDiagnostics} />}
       <div data-app-frame>
@@ -1607,6 +1617,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
             </button>
           </nav>
           <div className="app-utilities">
+            {!bounded && <TaskIndicator language={guiLanguage} />}
             <button type="button" aria-current={activePage === "config" ? "page" : undefined} onClick={() => setActivePage("config")}>
               <Settings aria-hidden="true" />{appCopy.config}
             </button>
@@ -1903,7 +1914,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
         />
       )}
 
-      {csdExportControls && <CsdExportOptionsDialog {...csdExportControls} guiLanguage={guiLanguage} onClose={closeCsdExportOptions} />}
+
 
       {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => { void api.discardImport(projectImport.token); setProjectImport(null); }} report={setSequencerError} />}
 

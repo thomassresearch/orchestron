@@ -1,0 +1,52 @@
+import type { GuiLanguage } from "../types";
+
+const labels = {
+  tasks: ["Background tasks","Hintergrundaufgaben","Tâches en arrière-plan","Tareas en segundo plano"],
+  details: ["Details","Details","Détails","Detalles"],
+  clear: ["Dismiss","Ausblenden","Masquer","Ocultar"],
+  clearDone: ["Clear completed","Abgeschlossene entfernen","Effacer les tâches terminées","Borrar completadas"],
+  cancelAll: ["Cancel all","Alle abbrechen","Tout annuler","Cancelar todas"],
+  confirmAll: ["Cancel all active tasks?","Alle aktiven Aufgaben abbrechen?","Annuler toutes les tâches actives ?","¿Cancelar todas las tareas activas?"],
+  limit: ["Audio export limit reached. Wait for a task to finish or cancel one.","Exportlimit erreicht. Warten Sie auf den Abschluss oder brechen Sie eine Aufgabe ab.","Limite d’export audio atteinte. Attendez la fin d’une tâche ou annulez-en une.","Límite de exportación alcanzado. Espera a que termine una tarea o cancela una."],
+  attention: ["Review required","Prüfung nötig","À vérifier","Revisar"],
+  ready: ["Completed","Abgeschlossen","Terminées","Completadas"],
+  draft: ["Apply or cancel pending arrangement edits before exporting.", "Vor dem Export ausstehende Arrangement-Änderungen anwenden oder verwerfen.", "Appliquez ou annulez les modifications de l’arrangement avant l’export.", "Aplica o cancela los cambios pendientes del arreglo antes de exportar."],
+  title: ["Export performance", "Performance exportieren", "Exporter la performance", "Exportar interpretación"],
+  native: ["Performance", "Performance", "Performance", "Interpretación"],
+  audio: ["Audio file", "Audiodatei", "Fichier audio", "Archivo de audio"],
+  backup: ["Save an editable copy with instruments, arrangement, mix and assets.", "Bearbeitbare Kopie mit Instrumenten, Arrangement, Mix und Medien speichern.", "Enregistrer une copie modifiable avec instruments, arrangement, mixage et fichiers associés.", "Guardar una copia editable con instrumentos, arreglo, mezcla y recursos."],
+  history: ["For all versions, use History → Export with history.", "Für alle Versionen Verlauf → Mit Verlauf exportieren wählen.", "Pour toutes les versions, utilisez Historique → Exporter avec historique.", "Para todas las versiones, usa Historial → Exportar con historial."],
+  render: ["Render audio", "Audio rendern", "Générer l’audio", "Renderizar audio"],
+  rate: ["Sample rate", "Abtastrate", "Fréquence d’échantillonnage", "Frecuencia de muestreo"],
+  bits: ["Bit depth", "Bittiefe", "Résolution", "Profundidad de bits"],
+  bitrate: ["Bitrate", "Bitrate", "Débit", "Tasa de bits"],
+  normalize: ["Normalize peak to −1 dBFS", "Spitze auf −1 dBFS normalisieren", "Normaliser la crête à −1 dBFS", "Normalizar el pico a −1 dBFS"],
+  unavailable: ["Unavailable on this server", "Auf diesem Server nicht verfügbar", "Indisponible sur ce serveur", "No disponible en este servidor"],
+  cancel: ["Cancel", "Abbrechen", "Annuler", "Cancelar"],
+  close: ["Close", "Schließen", "Fermer", "Cerrar"],
+  minimize: ["Minimize", "Minimieren", "Réduire", "Minimizar"],
+  download: ["Download", "Herunterladen", "Télécharger", "Descargar"],
+  elapsed: ["Elapsed", "Verstrichen", "Temps écoulé", "Transcurrido"],
+  remaining: ["Remaining", "Verbleibend", "Temps restant", "Restante"],
+  queued: ["Queued", "Warteschlange", "En attente", "En cola"],
+  preparing: ["Preparing performance", "Performance wird vorbereitet", "Préparation de la performance", "Preparando interpretación"],
+  compiling: ["Compiling instruments", "Instrumente werden kompiliert", "Compilation des instruments", "Compilando instrumentos"],
+  rendering: ["Rendering audio", "Audio wird gerendert", "Génération audio", "Renderizando audio"],
+  analyzing: ["Checking levels", "Pegel werden geprüft", "Vérification des niveaux", "Comprobando niveles"],
+  encoding: ["Encoding audio", "Audio wird kodiert", "Encodage audio", "Codificando audio"],
+  finalizing: ["Verifying file", "Datei wird geprüft", "Vérification du fichier", "Verificando archivo"],
+  cancelling: ["Stopping and cleaning up", "Beenden und Aufräumen", "Arrêt et nettoyage", "Deteniendo y limpiando"],
+  cancelled: ["Export cancelled", "Export abgebrochen", "Export annulé", "Exportación cancelada"],
+  completed: ["Audio ready", "Audio bereit", "Audio prêt", "Audio listo"],
+  failed: ["Export failed", "Export fehlgeschlagen", "Échec de l’export", "Error de exportación"],
+  awaiting_confirmation: ["Peaks exceed 0 dBFS. Conversion may clip.", "Spitzen über 0 dBFS. Übersteuerung möglich.", "Crêtes au-dessus de 0 dBFS. Risque d’écrêtage.", "Picos por encima de 0 dBFS. Posible saturación."],
+  proceed: ["Continue anyway", "Trotzdem fortfahren", "Continuer quand même", "Continuar de todos modos"],
+  reconnect: ["Reconnecting…", "Verbindung wird hergestellt…", "Reconnexion…", "Reconectando…"],
+  estimate: ["Estimated", "Geschätzt", "Estimation", "Estimación"],
+  source: ["Event source", "Ereignisquelle", "Source des événements", "Origen de eventos"],
+  format: ["Format", "Format", "Format", "Formato"]
+};
+export function exportCopy(language: GuiLanguage) {
+  const index = { english: 0, german: 1, french: 2, spanish: 3 }[language];
+  return Object.fromEntries(Object.entries(labels).map(([name, words]) => [name, words[index]])) as Record<keyof typeof labels, string>;
+}

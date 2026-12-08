@@ -87,6 +87,7 @@ RUN VISUALCSOUND_SEQUENCER_IMPLEMENTATION=cython .venv/bin/python -c \
 RUN .venv/bin/python -c \
     "from backend.app.engine.rust_worker.build import default_library; from backend.app.engine.rust_worker.bridge import WORKER_ABI, worker_implementation; assert worker_implementation() == 'rust'; import ctypes; lib = ctypes.CDLL(str(default_library())); assert lib.worker_abi() == WORKER_ABI"
 
+RUN .venv/bin/python -c "from backend.app.services.render_jobs import formats; assert len(formats()) == 4"
 COPY frontend ./frontend
 COPY --from=frontend-build /build/frontend/dist ./frontend/dist
 COPY Makefile ./Makefile

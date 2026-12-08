@@ -1,5 +1,6 @@
 services:
   orchestron:
+    init: true
     build:
       context: .
       dockerfile: Dockerfile

@@ -21,7 +21,8 @@ from backend.app.core.logging import configure_logging
 from backend.app.services.compiler_service import CompilerService
 from backend.app.services.app_state_service import AppStateService
 from backend.app.services.event_bus import SessionEventBus
-from backend.app.api import song_materials
+from backend.app.api import song_materials, render_jobs
+from backend.app.services.render_jobs import RenderJobs
 from backend.app.services.song_materials import pins as material_asset_names
 from backend.app.services.gen_asset_references import collect_persisted_gen_audio_stored_names, collect_referenced_gen_audio_stored_names_from_payload
 from backend.app.services.gen_asset_service import GenAssetService
@@ -141,10 +142,12 @@ async def lifespan(app: FastAPI):
     settings.gen_audio_assets_dir.mkdir(parents=True, exist_ok=True)
 
     app.state.container = _build_container(settings, renderer_options=app.state.renderer_options)
+    app.state.render_jobs = RenderJobs(app.state.container)
     try:
         await app.state.container.session_service.start_configuration_compiler()
         yield
     finally:
+        app.state.render_jobs.close()
         app.state.container.staged_imports.close()
         await app.state.container.session_service.shutdown()
 
@@ -206,6 +209,7 @@ def create_app(*, renderer_options=None) -> FastAPI:
                 },
             )
 
+    app.include_router(render_jobs.router, prefix=settings.api_prefix)
     app.include_router(song_materials.router, prefix=settings.api_prefix)
     app.include_router(opcodes.router, prefix=settings.api_prefix)
     app.include_router(assets.router, prefix=settings.api_prefix)

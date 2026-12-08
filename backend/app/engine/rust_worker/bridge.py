@@ -131,6 +131,19 @@ class RustBatchLoop:
         if not self.handle:
             raise RuntimeError("Cannot initialize Rust batch loop")
 
+    def render_midi(self, count, messages):
+        """Offline stereo batches have sparse, sample-indexed MIDI and no shared buses."""
+        if not self.handle or not 1 <= count <= self.blocks:
+            raise ValueError("Invalid offline batch bounds")
+        events = (Events * count)() if messages else None
+        for offset, data in messages.items():
+            if not 0 <= offset < count:
+                raise ValueError("Invalid event offset")
+            events[offset] = Events(data, len(data), None, 0, None, 0)
+        code = self.lib.worker_render(self.handle, 0, count, events)
+        if code:
+            raise RuntimeError(ERRORS.get(code, f"Unknown Rust worker status {code}"))
+
     def render(self, slot, block_count, deliveries):
         if not self.handle or slot not in (0, 1) or not 1 <= block_count <= self.blocks:
             raise ValueError("Invalid Rust batch bounds")

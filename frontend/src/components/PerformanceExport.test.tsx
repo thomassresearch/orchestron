@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { PerformanceExport } from "./PerformanceExport";
+import { TaskDetails, TaskIndicator } from "./BackgroundTasks";
+import { dismissTask, useTasks } from "../store/backgroundTasks";
+import { restoreAudio, trackAudio } from "../api/audioTasks";
+import { ApiError } from "../api/client";
+import * as jobs from "../api/renderJobs";
+
+afterEach(() => {
+  cleanup();
+  useTasks.setState((s) => ({ tasks: s.tasks.map((task) => ({ ...task, status: "cancelled" })), limit: 5 }));
+  useTasks.getState().tasks.forEach((task) => dismissTask(task.provider.id));
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+function setup() {
+  const props = {
+    open: true,
+    setOpen: vi.fn(),
+    language: "english" as const,
+    name: "Dawn",
+    native: vi.fn(),
+    csd: vi.fn(),
+    prepare: vi.fn(),
+    duration: () => 125,
+    controllers: true
+  };
+  vi.spyOn(jobs, "renderCapabilities").mockResolvedValue({
+    formats: ["wav", "aiff", "flac", "mp3"],
+    clientLimit: 5
+  });
+  render(
+    <>
+      <PerformanceExport {...props} />
+      <TaskDetails language="english" />
+    </>
+  );
+  return props;
+}
+it("keeps the native action and both CSD modes in one dialog", async () => {
+  const props = setup();
+  fireEvent.click(screen.getByText("Csound"));
+  fireEvent.change(screen.getByLabelText("Event source"), { target: { value: "score" } });
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "4" } });
+  fireEvent.click(screen.getByText("Export CSD"));
+  await waitFor(() =>
+    expect(props.csd).toHaveBeenCalledWith("score", { controllerCurveTolerance: 4, samplesInSubfolder: true })
+  );
+});
+it("submits MP3 options, shows progress and explicitly cancels", async () => {
+  const props = setup();
+  props.prepare.mockResolvedValue({ payload: {}, filename: "Dawn" });
+  const start = vi
+    .spyOn(jobs, "startRender")
+    .mockImplementation(async (_, options, name) => ({ id: "123", token: "secret", options, name }));
+  const request = vi
+    .spyOn(jobs, "jobRequest")
+    .mockImplementation(async () =>
+      Response.json({ status: "rendering", durationSeconds: 125, renderedSeconds: 50, elapsedSeconds: 10 })
+    );
+  fireEvent.click(screen.getByText("Audio file"));
+  fireEvent.change(screen.getByLabelText("Format"), { target: { value: "mp3" } });
+  fireEvent.change(screen.getByLabelText("Sample rate"), { target: { value: "44100" } });
+  expect(screen.queryByLabelText("Bit depth")).toBeNull();
+  expect((screen.getByLabelText("Bitrate") as HTMLSelectElement).value).toBe("320");
+  const submit = screen.getByText("Render audio");
+  await waitFor(() => expect(submit.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(submit);
+  await screen.findByText("40%");
+  expect(start).toHaveBeenCalledWith(
+    {},
+    expect.objectContaining({ format: "mp3", sampleRate: "44100", bitrate: "320" }),
+    "Dawn"
+  );
+  fireEvent.click(screen.getAllByText("Cancel").pop()!);
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({ id: "123" }), "", "DELETE");
+});
+
+function tasks(count: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    status: "running" as const,
+    phase: () => "Rendering",
+    progress: 10 + i,
+    provider: {
+      id: String(i),
+      type: "audio",
+      title: "WAV",
+      subject: "Mix " + i,
+      description: "Stereo",
+      read: async () => null
+    }
+  }));
+}
+it("rotates once per second, pauses on hover and keeps its position across progress updates", () => {
+  vi.useFakeTimers();
+  useTasks.setState({ tasks: tasks(5) });
+  render(<TaskIndicator language="english" />);
+  const indicator = screen.getByRole("button");
+  expect(indicator.textContent).toContain("Mix 0");
+  act(() => {
+    vi.advanceTimersByTime(900);
+    useTasks.setState({ tasks: tasks(5) });
+  });
+  expect(indicator.textContent).toContain("Mix 0");
+  act(() => vi.advanceTimersByTime(100));
+  expect(indicator.textContent).toContain("Mix 1");
+  fireEvent.mouseEnter(indicator);
+  act(() => vi.advanceTimersByTime(2000));
+  expect(indicator.textContent).toContain("Mix 1");
+  fireEvent.mouseLeave(indicator);
+  act(() => vi.advanceTimersByTime(4000));
+  expect(indicator.textContent).toContain("Mix 0");
+});
+it("limits only active audio jobs and frees a slot on completion", async () => {
+  useTasks.setState({ tasks: tasks(5) });
+  setup();
+  fireEvent.click(screen.getByText("Audio file"));
+  await screen.findByText(/Audio export limit reached/);
+  expect(screen.getByText("Render audio").hasAttribute("disabled")).toBe(true);
+  act(() => useTasks.setState({ tasks: [...tasks(4), { ...tasks(5)[4], status: "completed" }] }));
+  await waitFor(() => expect(screen.getByText("Render audio").hasAttribute("disabled")).toBe(false));
+});
+
+const audioJob = (id: string) => ({
+  id,
+  token: "secret",
+  name: "Mix",
+  options: { format: "wav", bits: "32", bitrate: "320", sampleRate: "48000", normalize: false }
+});
+it("restores old and new jobs once, drops missing jobs and expires results without downloading again", async () => {
+  vi.useFakeTimers();
+  const read = vi.spyOn(jobs, "jobRequest").mockImplementation(async (job) => {
+    if (job.id === "gone") throw new ApiError(404, "Not Found", "");
+    return Response.json({ status: "completed", expiresIn: 10 });
+  });
+  const download = vi.spyOn(jobs, "downloadAudio").mockResolvedValue();
+  sessionStorage.setItem("orchestron.audio.job", JSON.stringify(audioJob("old")));
+  sessionStorage.setItem("orchestron.audio.jobs", JSON.stringify([audioJob("new"), audioJob("gone")]));
+  restoreAudio();
+  restoreAudio();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(useTasks.getState().tasks.map((t) => t.provider.id)).toEqual(["new", "old"]);
+  expect(useTasks.getState().selected).toBeNull();
+  expect(sessionStorage.getItem("orchestron.audio.job")).toBeNull();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(useTasks.getState().tasks).toEqual([]);
+  expect(sessionStorage.getItem("orchestron.audio.jobs")).toBe("[]");
+  expect(download).not.toHaveBeenCalled();
+});
+it("reconnects after an interrupted poll and downloads a fresh result just once", async () => {
+  vi.useFakeTimers();
+  const read = vi
+    .spyOn(jobs, "jobRequest")
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(Response.json({ status: "completed", expiresIn: 120 }));
+  const download = vi.spyOn(jobs, "downloadAudio").mockResolvedValue();
+  trackAudio(audioJob("retry"));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(useTasks.getState().tasks[0].offline).toBe(true);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(download).toHaveBeenCalledTimes(1);
+  expect(useTasks.getState().tasks[0].status).toBe("completed");
+});

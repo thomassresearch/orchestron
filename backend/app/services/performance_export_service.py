@@ -40,7 +40,6 @@ from backend.app.services.performance_export_curves import (
 
 OFFLINE_RENDER_SR = 48_000
 OFFLINE_RENDER_KSMPS = 1
-OFFLINE_RENDER_CONTROL_RATE = 48_000
 OFFLINE_RENDER_RELEASE_TAIL_SECONDS = 2.0
 MIDI_TICKS_PER_QUARTER = 480
 
@@ -93,7 +92,8 @@ class OfflineMidiExportNoNoteEventsError(ValueError):
 
 
 class _MidiCaptureService:
-    def __init__(self, *, max_events: int, sample_cancels=None) -> None:
+    def __init__(self, *, max_events: int, sample_cancels=None, rate=OFFLINE_RENDER_SR) -> None:
+        self.rate = rate
         self._max_events = max(1, int(max_events))
         self.events: list[CapturedMidiEvent] = []
         self.current_time_seconds = 0.0
@@ -152,7 +152,7 @@ class _MidiCaptureService:
     ) -> bool:
         _ = (source_timestamp_ns, mapped_backend_monotonic_ns, sync_stale)
         if target_engine_sample is not None:
-            event_time = max(0.0, int(target_engine_sample) / float(OFFLINE_RENDER_SR))
+            event_time = max(0.0, int(target_engine_sample) / float(self.rate))
         else:
             event_time = self.current_time_seconds + max(0.0, float(delivery_delay_seconds or 0.0))
         self._append_event(time_seconds=event_time, message=message, source=source, sample_source=sample_source)
@@ -182,6 +182,17 @@ class _MidiCaptureService:
         return "offline-export"
 
 
+@dataclass
+class PreparedAudio:
+    csd: str
+    events: list[CapturedMidiEvent]
+    duration: float
+    assets: list[BundledAsset]
+    sources: dict[str, str]
+    warnings: list[str]
+    zero_dbfs: float
+
+
 class PerformanceExportService:
     def __init__(
         self,
@@ -192,6 +203,16 @@ class PerformanceExportService:
         self._gen_asset_service = gen_asset_service
 
     def build_performance_csd_archive(self, request: PerformanceCsdExportRequest, *, output: BinaryIO | None = None) -> bytes | None:
+        return self._prepare(request, output=output)
+
+    def prepare_audio(self, request: PerformanceCsdExportRequest, rate: int) -> PreparedAudio:
+        if rate not in (44100, 48000):
+            raise ValueError("Unsupported audio sample rate")
+        return self._prepare(request.model_copy(update={"event_source": "midiFile", "samples_in_subfolder": True}),
+                             audio_rate=rate)
+
+    def _prepare(self, request, *, output=None, audio_rate=None):
+        rate = audio_rate or OFFLINE_RENDER_SR
         exported = request.performance_export
         if exported.performance.config.audio_graph is not None:
             normalized = normalize_master_bundle(exported.model_dump(mode="json", by_alias=True))
@@ -245,7 +266,7 @@ class PerformanceExportService:
             packaged_asset_paths=frozenset(asset.archive_path for asset in bundle_index.assets),
             performance_input_mode="score" if request.event_source == "score" else "midi",
             profile=CompilationProfile.OFFLINE,
-            engine_config=self._offline_engine_config(config.engine_config),
+            engine_config=self._offline_engine_config(config.engine_config, rate),
             audio_graph=config.audio_graph,
             mixer=config.mixer,
         )
@@ -261,6 +282,7 @@ class PerformanceExportService:
         sample_cancels = []
         sampler_export = any(has_sample_player(target.patch) for target in targets)
         captured_events = self._capture_offline_midi_events(
+            rate=rate,
             request=request,
             controller_default_channels=controller_default_channels,
             **({"spline_capture": spline_capture} if spline_capture is not None else {}),
@@ -282,7 +304,7 @@ class PerformanceExportService:
 
         warnings = list(compile_artifact.diagnostics)
         sample_lines, render_end, dropped = self._sample_score_lines(
-            captured_events, sample_cancels, sample_bindings, playback_duration_seconds,
+            captured_events, sample_cancels, sample_bindings, playback_duration_seconds, rate,
         )
         if dropped:
             warnings.append(f"Sample Player skipped {dropped} attacks at the voice limit.")
@@ -321,7 +343,18 @@ class PerformanceExportService:
 
         orchestra, udo_files = bundle_index.extract_instrument_udos(orchestra, compile_artifact.orc)
         orchestra = orchestra.replace('chnget:k("vcs_cloud_bpm")', str(request.sequencer_config.timing.tempo_bpm))
-        orchestra = self._rewrite_orc_for_offline_render(orchestra)
+        orchestra = self._rewrite_orc_for_offline_render(orchestra, rate)
+        if audio_rate:
+            controllers = self._mapped_controller_lines(captured_events, targets, compile_artifact.manifest, rate=rate)
+            # Keep filenames, metadata and user-supplied options out of the executable wrapper.
+            csd = "\n".join([
+                "<CsoundSynthesizer>", "<CsOptions>", "-n -d -m0", "</CsOptions>",
+                "<CsInstruments>", orchestra, "</CsInstruments>", "<CsScore>",
+                "f 1 0 16384 10 1", *(line for _, line in controllers), *(line for _, line in sample_lines),
+                f"f 0 {render_end + 1:.10f}", "e", "</CsScore>", "</CsoundSynthesizer>",
+            ])
+            return PreparedAudio(csd, captured_events, render_end, [*bundle_index.assets, *sample_files],
+                                 udo_files, warnings, config.engine_config.zero_dbfs)
         if request.event_source == "score":
             csd = self._build_offline_score_csd(
                 orc=orchestra,
@@ -415,12 +448,11 @@ class PerformanceExportService:
                 raise ValueError(f"Rack instance {item.id or item.patch_id} has an incompatible sample map.")
 
     @staticmethod
-    def _sample_score_lines(events, cancels, bindings, duration):
+    def _sample_score_lines(events, cancels, bindings, duration, rate=OFFLINE_RENDER_SR):
         if not bindings:
             return [], duration + OFFLINE_RENDER_RELEASE_TAIL_SECONDS, 0
         from backend.app.engine.sample_voices import SampleVoices, sample_owner_keys
 
-        rate = OFFLINE_RENDER_SR
         end = round(duration * rate)
         voices = SampleVoices(bindings, rate, 1)
         attacks = []
@@ -632,20 +664,20 @@ class PerformanceExportService:
         return False
 
     @staticmethod
-    def _offline_engine_config(engine_config: EngineConfig) -> EngineConfig:
+    def _offline_engine_config(engine_config: EngineConfig, rate=OFFLINE_RENDER_SR) -> EngineConfig:
         payload = engine_config.model_dump(by_alias=True)
         payload.update(
             {
-                "sr": OFFLINE_RENDER_SR,
-                "control_rate": OFFLINE_RENDER_CONTROL_RATE,
+                "sr": rate,
+                "control_rate": rate,
                 "ksmps": OFFLINE_RENDER_KSMPS,
             }
         )
         return EngineConfig.model_validate(payload)
 
     @staticmethod
-    def _rewrite_orc_for_offline_render(orc: str) -> str:
-        rewritten = re.sub(r"^sr\s*=\s*\d+\s*$", f"sr = {OFFLINE_RENDER_SR}", orc, count=1, flags=re.MULTILINE)
+    def _rewrite_orc_for_offline_render(orc: str, rate=OFFLINE_RENDER_SR) -> str:
+        rewritten = re.sub(r"^sr\s*=\s*\d+\s*$", f"sr = {rate}", orc, count=1, flags=re.MULTILINE)
         rewritten = re.sub(
             r"^ksmps\s*=\s*\d+\s*$",
             f"ksmps = {OFFLINE_RENDER_KSMPS}",
@@ -786,9 +818,10 @@ class PerformanceExportService:
         request: PerformanceCsdExportRequest,
         controller_default_channels: tuple[int, ...],
         spline_capture: SplineCapture | None = None,
+        rate=OFFLINE_RENDER_SR,
         sample_cancels=None,
     ) -> list[CapturedMidiEvent]:
-        capture = _MidiCaptureService(max_events=OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS, sample_cancels=sample_cancels)
+        capture = _MidiCaptureService(max_events=OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS, sample_cancels=sample_cancels, rate=rate)
         self._append_initial_midi_controller_events(
             capture=capture,
             request=request,
@@ -835,7 +868,7 @@ class PerformanceExportService:
                 if config is None:
                     break
                 capture.current_time_seconds = scheduled_time
-                capture.current_sample = int(round(scheduled_time * OFFLINE_RENDER_SR))
+                capture.current_sample = int(round(scheduled_time * rate))
                 block_start_sample = capture.current_sample
                 if spline_capture is not None:
                     spline_capture.observe(runtime, config, current_subunit, scheduled_time)
@@ -844,11 +877,11 @@ class PerformanceExportService:
                     current_subunit,
                     scheduled_time=scheduled_time,
                 )
-                block_end_sample = int(round(scheduled_time * OFFLINE_RENDER_SR))
+                block_end_sample = int(round(scheduled_time * rate))
                 router.advance_render_block(
                     block_start_sample=block_start_sample,
                     block_end_sample=max(block_start_sample + 1, block_end_sample),
-                    sample_rate=OFFLINE_RENDER_SR,
+                    sample_rate=rate,
                     tempo_bpm=request.sequencer_config.timing.tempo_bpm,
                 )
                 capture.current_time_seconds = scheduled_time
@@ -926,7 +959,7 @@ class PerformanceExportService:
             )
 
     @staticmethod
-    def _mapped_controller_lines(events, targets, manifest, *, midi_tempo=None, note_events=None):
+    def _mapped_controller_lines(events, targets, manifest, *, midi_tempo=None, note_events=None, rate=OFFLINE_RENDER_SR):
         routes = {}
         read_times = {}
         note_times_by_channel = defaultdict(set)
@@ -975,7 +1008,7 @@ class PerformanceExportService:
                 result.append((time, channel, mapped))
         if read_times:
             result = PerformanceExportService._compact_mapped_controller_events(result, read_times)
-        return [(time, f'i 1 {time:.10f} {1 / OFFLINE_RENDER_SR:.10f} {channel} {mapped:.17g}')
+        return [(time, f'i 1 {time:.10f} {1 / rate:.10f} {channel} {mapped:.17g}')
                 for time, channel, mapped in result]
 
     @staticmethod

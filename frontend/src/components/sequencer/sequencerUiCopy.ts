@@ -44,8 +44,6 @@ export type SequencerUiCopy = {
   deletePerformanceDialogTitle: string;
   deletePerformanceDialogMessage: (name: string) => string;
   export: string;
-  exportCsdMidi: string;
-  exportCsdScore: string;
   import: string;
   noInstrumentHint: string;
   patch: (index: number) => string;
@@ -273,8 +271,6 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     deletePerformanceDialogMessage: (name) =>
       `This will permanently delete the performance "${name}" and all its saved versions.`,
     export: "Export",
-    exportCsdMidi: "Export CSD (MIDI)",
-    exportCsdScore: "Export CSD (SCORE)",
     import: "Import",
     noInstrumentHint: "Add at least one saved instrument to start the engine.",
     patch: (index) => `Patch ${index}`,
@@ -475,8 +471,6 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     deletePerformanceDialogMessage: (name) =>
       `Die Performance "${name}" und alle gespeicherten Versionen werden dauerhaft gelöscht.`,
     export: "Export",
-    exportCsdMidi: "CSD exportieren (MIDI)",
-    exportCsdScore: "CSD exportieren (SCORE)",
     import: "Import",
     noInstrumentHint: "Fuege mindestens ein gespeichertes Instrument hinzu, um die Engine zu starten.",
     patch: (index) => `Patch ${index}`,
@@ -678,8 +672,6 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     deletePerformanceDialogMessage: (name) =>
       `La performance "${name}" et toutes ses versions seront supprimées définitivement.`,
     export: "Exporter",
-    exportCsdMidi: "Exporter CSD (MIDI)",
-    exportCsdScore: "Exporter CSD (SCORE)",
     import: "Importer",
     noInstrumentHint: "Ajoutez au moins un instrument sauvegarde pour demarrer le moteur.",
     patch: (index) => `Patch ${index}`,
@@ -881,8 +873,6 @@ export const SEQUENCER_UI_COPY: Record<GuiLanguage, SequencerUiCopy> = {
     deletePerformanceDialogMessage: (name) =>
       `La performance "${name}" y todas sus versiones se eliminarán permanentemente.`,
     export: "Exportar",
-    exportCsdMidi: "Exportar CSD (MIDI)",
-    exportCsdScore: "Exportar CSD (SCORE)",
     import: "Importar",
     noInstrumentHint: "Agrega al menos un instrumento guardado para iniciar el motor.",
     patch: (index) => `Patch ${index}`,

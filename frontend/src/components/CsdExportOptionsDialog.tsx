@@ -42,8 +42,9 @@ const COPY = {
   }
 } satisfies Record<GuiLanguage, Record<string, string>>;
 
-export function CsdExportOptionsDialog({ guiLanguage, showCurveAccuracy, showCompanionLocation, onClose }: CsdExportControls & {
+export function CsdExportOptionsDialog({ guiLanguage, embedded, showCurveAccuracy, showCompanionLocation, onClose }: CsdExportControls & {
   guiLanguage: GuiLanguage;
+  embedded?: boolean;
   onClose: (options: CsdExportOptions | null) => void;
 }) {
   const copy = COPY[guiLanguage];
@@ -57,16 +58,14 @@ export function CsdExportOptionsDialog({ guiLanguage, showCurveAccuracy, showCom
     return () => previous?.focus();
   }, []);
 
-  return <ModalFrame ariaLabel={copy.title} title={copy.title} subtitle={showCurveAccuracy ? copy.description : undefined}
-    maxWidthClassName="max-w-lg" onClose={() => onClose(null)} closeOnEscape>
-    <form ref={form} onSubmit={event => {
+  const controls = <form ref={form} onSubmit={event => {
       event.preventDefault();
       onClose({
         ...(showCurveAccuracy && { controllerCurveTolerance: tolerance }),
         ...(showCompanionLocation && { samplesInSubfolder })
       });
     }} onKeyDown={event => {
-      if (event.key !== "Tab") return;
+      if (embedded || event.key !== "Tab") return;
       const controls = form.current?.querySelectorAll<HTMLElement>("input, button");
       const first = controls?.[0], last = controls?.[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -97,6 +96,10 @@ export function CsdExportOptionsDialog({ guiLanguage, showCurveAccuracy, showCom
         <button type="button" onClick={() => onClose(null)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-slate-200 hover:border-slate-400">{copy.cancel}</button>
         <button type="submit" className="rounded-lg border border-cyan-500/70 bg-cyan-500/15 px-3 py-2 text-sm font-semibold text-cyan-200 hover:bg-cyan-500/25">{copy.export}</button>
       </div>
-    </form>
+    </form>;
+  if (embedded) return controls;
+  return <ModalFrame ariaLabel={copy.title} title={copy.title} subtitle={showCurveAccuracy ? copy.description : undefined}
+    maxWidthClassName="max-w-lg" onClose={() => onClose(null)} closeOnEscape>
+    {controls}
   </ModalFrame>;
 }
