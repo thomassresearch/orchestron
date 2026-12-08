@@ -7,7 +7,8 @@ Documentation tooling and native macOS MIDI diagnostics.
 Edit the manual in `documentation/`. The GitHub Wiki sync workflow validates pull requests
 and publishes from `main` on manual, screenshot or generator changes. Run it manually on
 `main` to retry publication. The first time, initialize the GitHub Wiki with a page named
-`Home` containing only `# Orchestron`. The workflow uses the repository token with
+`Home` with any starter text. The first sync replaces that page with the manual homepage.
+The previous version stays in Wiki history. The workflow uses the repository token with
 Contents write permission and pushes to the Wiki's default branch.
 
 Preview locally with `node tools/sync_github_wiki.mjs "$(mktemp -d)"` or pass an

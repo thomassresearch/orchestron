@@ -81,7 +81,8 @@ export function syncWiki(directory, files) {
   const root = fs.realpathSync(directory);
   const manifest = path.join(root, inventory);
   if (fs.lstatSync(manifest, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Unsafe inventory');
-  const previous = new Set(fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')) : []);
+  const firstSync = !fs.existsSync(manifest);
+  const previous = new Set(!firstSync ? JSON.parse(fs.readFileSync(manifest, 'utf8')) : []);
   for (const name of new Set([...previous, ...files.keys()])) {
     if (!/^(?:[A-Za-z0-9-]+|_Sidebar)\.md$/.test(name) &&
         !/^orchestron-screenshots\/(?:[\w -]+\/)*[\w .-]+\.(?:png|jpe?g|webp|gif|svg)$/i.test(name)) {
@@ -94,8 +95,7 @@ export function syncWiki(directory, files) {
     }
     if (!fs.existsSync(file)) continue;
     if (!previous.has(name)) {
-      const placeholder = name === 'Home.md' && fs.readFileSync(file, 'utf8').trim() === '# Orchestron';
-      if (!placeholder) throw new Error('Unmanaged Wiki file: ' + name);
+      if (!firstSync || name !== 'Home.md') throw new Error('Unmanaged Wiki file: ' + name);
     }
     if (previous.has(name) && name.endsWith('.md') && !fs.readFileSync(file, 'utf8').startsWith(marker)) {
       throw new Error('Missing generated page marker: ' + name);

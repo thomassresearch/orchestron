@@ -65,9 +65,11 @@ test('repeat sync prunes only managed files and rejects collisions and symlinks'
   const files = generateWiki(root, 'owner/repo', 'main');
   fs.writeFileSync(path.join(wiki, 'Notes.md'), 'personal');
   fs.writeFileSync(path.join(wiki, 'Home.md'), 'existing home');
-  assert.throws(() => syncWiki(wiki, files), /Unmanaged Wiki file: Home/);
-  fs.writeFileSync(path.join(wiki, 'Home.md'), '# Orchestron\n');
   syncWiki(wiki, files);
+  assert.equal(fs.readFileSync(path.join(wiki, 'Home.md'), 'utf8'), files.get('Home.md'));
+  fs.writeFileSync(path.join(wiki, 'Home.md'), 'manual replacement');
+  assert.throws(() => syncWiki(wiki, files), /Missing generated page marker: Home/);
+  fs.writeFileSync(path.join(wiki, 'Home.md'), files.get('Home.md'));
   syncWiki(wiki, files);
   files.delete('A-Page.md');
   files.delete('orchestron-screenshots/a.png');
