@@ -2,6 +2,21 @@
 
 Documentation tooling and native macOS MIDI diagnostics.
 
+## GitHub Wiki
+
+Edit the manual in `documentation/`. The GitHub Wiki sync workflow validates pull requests
+and publishes from `main` on manual, screenshot or generator changes. Run it manually on
+`main` to retry publication. The first time, initialize the GitHub Wiki with a page named
+`Home` containing only `# Orchestron`. The workflow uses the repository token with
+Contents write permission and pushes to the Wiki's default branch.
+
+Preview locally with `node tools/sync_github_wiki.mjs "$(mktemp -d)"` or pass an
+existing empty directory as the argument. The generator writes the manifest's chapters,
+`_Sidebar.md`, referenced screenshots and a tracking file (`.orchestron-wiki.json`).
+Keep the tracking file in the Wiki so renamed or removed pages and images can be pruned.
+Generated pages and assets are replaced on sync. Unmanaged filename collisions stop
+publication. Keep independently authored Wiki pages under distinct names.
+
 ## User manual
 
 `documentation/manual.json` is the only source of inclusion, reading order and parentage.

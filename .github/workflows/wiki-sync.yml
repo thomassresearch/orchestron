@@ -1,0 +1,58 @@
+name: GitHub Wiki sync
+
+on:
+  pull_request:
+    paths: &manual
+      - 'documentation/**'
+      - 'screenshots/**'
+      - 'tools/manual*'
+      - 'tools/sync_github_wiki*'
+      - '.github/workflows/wiki-sync.yml'
+  push:
+    branches: [main]
+    paths: *manual
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: make docs-check
+      - name: Generate preview
+        run: node tools/sync_github_wiki.mjs "$(mktemp -d)"
+
+  publish:
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'thomassresearch/orchestron'
+    permissions:
+      contents: write
+    concurrency:
+      group: orchestron-wiki
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Update generated Wiki files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wiki="$(mktemp -d)"
+          gh auth setup-git --hostname github.com
+          git clone --depth 1 "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$wiki"
+          node tools/sync_github_wiki.mjs "$wiki"
+          cd "$wiki"
+          git add -A
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Sync Orchestron manual"
+          git push origin HEAD
