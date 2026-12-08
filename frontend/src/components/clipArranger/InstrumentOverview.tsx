@@ -42,7 +42,13 @@ export function useInstrumentFolds(ids: string[], viewport: RefObject<HTMLDivEle
     }, 500);
     return () => window.clearTimeout(timer);
   }, [dragging, hover, folded, setFolded]);
-  return { folded, toggle, hoverRow, foldAll: (collapse: boolean) => setFolded(new Set(collapse ? ids : [])) };
+  const expand = (id: string) => {
+    if (!folded.has(id)) return;
+    const next = new Set(folded);
+    next.delete(id);
+    setFolded(next);
+  };
+  return { folded, toggle, hoverRow, expand, foldAll: (collapse: boolean) => setFolded(new Set(collapse ? ids : [])) };
 }
 
 type Span = { start: number; end: number };

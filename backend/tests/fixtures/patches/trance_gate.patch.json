@@ -1,6 +1,6 @@
 {
   "name": "Trance Gate",
-  "description": "Continuous stereo Trance Gate. CH16 CC24 sets amplitude to CC/127. CH16 CC29: 127 starts a triangle LFO at Start frequency; 0 sweeps back and stops. Repeated 127 holds; other values leave the switch unchanged. On retrigger, frequency and phase restart. Sweep time is the full linear start-to-end duration; early release returns proportionally sooner. The 0–1 triangle starts at zero rising and opens above Threshold. Either CC24 or the LFO can open the gate. Shared Attack/Release half-times (defaults 5/10 ms) smooth the combined gain. Starts closed and never resets shared CC state. Use as a serial mixer insert with CH16 controller Step lanes and Reset Value 0. Leave CC24 at 0 for LFO-only gating. Restart the rack after changing performance controls. Stereo (0–1, default 0) scales channel balance: the current triangle while the LFO runs (including return), otherwise a held noise sample on each CC24 zero-to-positive opening. Repeated positive CC24 values hold the position. Pan holds through release.",
+  "description": "Continuous stereo Trance Gate. Configure each input independently under MIDI settings. By default CH16 CC24 sets amplitude to CC/127. CH16 CC29: 127 starts a triangle LFO at Start frequency; 0 sweeps back and stops. Repeated 127 holds; other values leave the switch unchanged. On retrigger, frequency and phase restart. Sweep time is the full linear start-to-end duration; early release returns proportionally sooner. The 0–1 triangle starts at zero rising and opens above Threshold. Either CC24 or the LFO can open the gate. Shared Attack/Release half-times (defaults 5/10 ms) smooth the combined gain. Starts closed and never resets shared CC state. Use as a serial mixer insert with CH16 controller Step lanes and Reset Value 0. Disable direct gate MIDI for LFO-only gating. Restart the rack after changing MIDI addresses. Stereo (0–1, default 0) scales channel balance: the current triangle while the LFO runs (including return), otherwise a held noise sample on each CC24 zero-to-positive opening. Repeated positive CC24 values hold the position. Pan holds through release.",
   "is_template": false,
   "always_on": true,
   "instrument_type": "continuous",
@@ -113,18 +113,149 @@
         }
       },
       {
+        "id": "tg_gate_enabled",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Enable direct gate MIDI",
+          "controller_group": "MIDI settings",
+          "controller_type": "bool",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "scale": "linear"
+        },
+        "position": {
+          "x": -720.0,
+          "y": 0.0
+        }
+      },
+      {
         "id": "tg_cc",
         "opcode": "ctrl7",
         "params": {
-          "ichan": 16,
-          "ictlno": 24,
           "kmin": 0,
           "kmax": 1,
           "ifn": 0
         },
         "position": {
+          "x": -360.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "tg_gate_channel",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Gate MIDI channel",
+          "controller_group": "MIDI settings",
+          "controller_type": "integer",
+          "min": 1,
+          "max": 16,
+          "default": 16,
+          "scale": "linear"
+        },
+        "position": {
+          "x": -1080.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "tg_gate_controller",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Gate CC",
+          "controller_group": "MIDI settings",
+          "controller_type": "integer",
+          "min": 0,
+          "max": 127,
+          "default": 24,
+          "scale": "linear"
+        },
+        "position": {
+          "x": -1080.0,
+          "y": 310.0
+        }
+      },
+      {
+        "id": "tg_gate_input",
+        "opcode": "k_mul",
+        "params": {},
+        "position": {
           "x": 0.0,
           "y": 0.0
+        }
+      },
+      {
+        "id": "tg_lfo_enabled",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Enable LFO MIDI",
+          "controller_group": "MIDI settings",
+          "controller_type": "bool",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "scale": "linear"
+        },
+        "position": {
+          "x": -720.0,
+          "y": 650.0
+        }
+      },
+      {
+        "id": "tg_lfo_cc",
+        "opcode": "ctrl7",
+        "params": {
+          "kmin": 0,
+          "kmax": 127,
+          "ifn": 0
+        },
+        "position": {
+          "x": -360.0,
+          "y": 650.0
+        }
+      },
+      {
+        "id": "tg_lfo_channel",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "LFO MIDI channel",
+          "controller_group": "MIDI settings",
+          "controller_type": "integer",
+          "min": 1,
+          "max": 16,
+          "default": 16,
+          "scale": "linear"
+        },
+        "position": {
+          "x": -1080.0,
+          "y": 650.0
+        }
+      },
+      {
+        "id": "tg_lfo_controller",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "LFO CC",
+          "controller_group": "MIDI settings",
+          "controller_type": "integer",
+          "min": 0,
+          "max": 127,
+          "default": 29,
+          "scale": "linear"
+        },
+        "position": {
+          "x": -1080.0,
+          "y": 960.0
+        }
+      },
+      {
+        "id": "tg_lfo_input",
+        "opcode": "k_mul",
+        "params": {},
+        "position": {
+          "x": 0.0,
+          "y": 650.0
         }
       },
       {
@@ -142,21 +273,6 @@
         "params": {},
         "position": {
           "x": 1080.0,
-          "y": 350.0
-        }
-      },
-      {
-        "id": "tg_lfo_cc",
-        "opcode": "ctrl7",
-        "params": {
-          "ichan": 16,
-          "ictlno": 29,
-          "kmin": 0,
-          "kmax": 127,
-          "ifn": 0
-        },
-        "position": {
-          "x": 0.0,
           "y": 350.0
         }
       },
@@ -261,7 +377,55 @@
     ],
     "connections": [
       {
+        "from_node_id": "tg_gate_channel",
+        "from_port_id": "iout",
+        "to_node_id": "tg_cc",
+        "to_port_id": "ichan"
+      },
+      {
+        "from_node_id": "tg_gate_controller",
+        "from_port_id": "iout",
+        "to_node_id": "tg_cc",
+        "to_port_id": "ictlno"
+      },
+      {
         "from_node_id": "tg_cc",
+        "from_port_id": "kout",
+        "to_node_id": "tg_gate_input",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "tg_gate_enabled",
+        "from_port_id": "iout",
+        "to_node_id": "tg_gate_input",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "tg_lfo_channel",
+        "from_port_id": "iout",
+        "to_node_id": "tg_lfo_cc",
+        "to_port_id": "ichan"
+      },
+      {
+        "from_node_id": "tg_lfo_controller",
+        "from_port_id": "iout",
+        "to_node_id": "tg_lfo_cc",
+        "to_port_id": "ictlno"
+      },
+      {
+        "from_node_id": "tg_lfo_cc",
+        "from_port_id": "kout",
+        "to_node_id": "tg_lfo_input",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "tg_lfo_enabled",
+        "from_port_id": "iout",
+        "to_node_id": "tg_lfo_input",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "tg_gate_input",
         "from_port_id": "kout",
         "to_node_id": "tg_target_audio",
         "to_port_id": "ksig"
@@ -273,13 +437,13 @@
         "to_port_id": "ksig"
       },
       {
-        "from_node_id": "tg_lfo_cc",
+        "from_node_id": "tg_lfo_input",
         "from_port_id": "kout",
         "to_node_id": "tg_lfo",
         "to_port_id": "kcommand"
       },
       {
-        "from_node_id": "tg_cc",
+        "from_node_id": "tg_gate_input",
         "from_port_id": "kout",
         "to_node_id": "tg_lfo",
         "to_port_id": "kmanual"
@@ -478,15 +642,6 @@
         "tg_output": true
       }
     },
-    "engine_config": {
-      "sr": 48000,
-      "control_rate": 1500,
-      "ksmps": 32,
-      "nchnls": 2,
-      "software_buffer": 128,
-      "hardware_buffer": 512,
-      "0dbfs": 1.0
-    },
     "audio_interface": {
       "role": "effect",
       "groups": [
@@ -518,8 +673,5 @@
       "guided": false
     },
     "control_flow": {}
-  },
-  "id": "46336034-3d43-4b9d-af44-ce2715ed747b",
-  "created_at": "2026-10-25T13:47:28.240901Z",
-  "updated_at": "2026-10-25T13:47:28.240998Z"
+  }
 }

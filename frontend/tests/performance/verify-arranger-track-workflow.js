@@ -5,7 +5,9 @@ async page => {
   const button = (name, area = page) => area.getByRole("button", { name, exact: true });
   const state = fn => page.evaluate(fn);
   const check = (ok, message) => { if (!ok) throw Error(message); };
-  const add = page.getByRole("combobox", { name: "Add track", exact: true });
+  const add = page.getByRole("button", { name: "＋ Add track…", exact: true });
+  const confirm = page.getByRole("button", { name: "Add track", exact: true });
+  const type = page.getByRole("combobox", { name: "Track type" });
   const editor = page.getByRole("region", { name: "Editing", exact: true });
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const name = inspector.getByRole("textbox", { name: "Pattern name", exact: true });
@@ -20,12 +22,13 @@ async page => {
     await button(patch, dialog).click();
   };
   const addTrack = async (patch, pattern) => {
-    await add.selectOption("sequencer");
-    const channel = page.locator("[data-track-channel]").last();
+    await add.click();
+    await type.selectOption("sequencer");
+    await button("＋ Add Instrument…").click();
+    await choosePatch(patch);
+    await confirm.click();
     await page.waitForFunction(() => document.activeElement?.hasAttribute("data-track-channel"));
     check(!await editor.count(), "Creating a track opened the editor");
-    await channel.selectOption("add");
-    await choosePatch(patch);
     await selectLastPattern();
     await patternPencil.click();
     await name.fill(pattern);
@@ -108,10 +111,16 @@ async page => {
   await button("Save").click();
   check(await state(() => window.__workspaceTest.store.getState().sequencer.clipArrangement.lanes[1].definitions.some(d=>d.name==="Bass turnaround")), "Rename-only local variation was not saved");
   await page.getByRole("button",{name:"Back to overview",exact:true}).click();
-  const destination = page.locator("select[data-instrument-channel]").last();
+  const openChannel = async () => {
+    await button("Instrument group · Finger Bass").click();
+    await page.getByRole("menuitem", { name: "Change MIDI channel…" }).click();
+  };
+  await openChannel();
+  const destination = page.getByRole("combobox", { name: "MIDI input channel" });
   check(await destination.locator('option[value="1"]').isDisabled(), "The other instrument already owns channel 1");
   await destination.selectOption("4");
   check(await state(() => window.__workspaceTest.store.getState().sequencer.tracks[1].midiChannel === 4), "The bass lane did not follow its instrument");
+  await openChannel();
   await destination.selectOption("2");
   await state(() => {
     const s = window.__workspaceTest.store.getState();
@@ -122,7 +131,9 @@ async page => {
   check(await strip.evaluate(el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft > 0; }), "Narrow rack did not scroll");
   await button("Add Instrument", rack).click();
   await choosePatch("Electric Piano");
-  await add.selectOption("controller");
+  await add.click();
+  await type.selectOption("controller");
+  await confirm.click();
   const targets = page.locator("button[data-track-channel]").last();
   await targets.click();
   const targetsDialog = page.getByRole("dialog");

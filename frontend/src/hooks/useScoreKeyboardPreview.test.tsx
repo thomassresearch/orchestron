@@ -146,3 +146,18 @@ it("reports audio priming failure without starting instruments", async () => {
   expect(error).toHaveBeenLastCalledWith("Audio unavailable");
   expect(start).not.toHaveBeenCalled(); expect(ended).toHaveBeenCalledOnce();
 });
+
+it("keeps manual Score previews silent when the old channel is reused after unassignment", () => {
+  useAppStore.setState(s => ({
+    sequencer: { ...s.sequencer, clipArrangement: { version: 7, revision: 0, end: 20160, lanes: [
+      { id: note.trackId, source: "score", instrumentId: note.trackId, clips: [], definitions: [], cycleTicks: null }
+    ] } },
+    sequencerInstruments: [{ id: "replacement", patchId: "strings", midiChannel: note.midiChannel, level: 10, effectRoutes: [], effectSourceIds: [] }]
+  }));
+  const { result } = setup(), ended = vi.fn();
+  const release = result.current(note, ended);
+  expect(prime).not.toHaveBeenCalled();
+  expect(sendManualMidi).not.toHaveBeenCalled();
+  release();
+  expect(ended).toHaveBeenCalledOnce();
+});

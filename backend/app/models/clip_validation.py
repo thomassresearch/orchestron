@@ -2,6 +2,7 @@
 from fractions import Fraction
 
 from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
+from backend.app.models.markov_presets import validate_markov_presets
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 # Indexed by authored clip version, starting at v1.
@@ -99,6 +100,8 @@ def _validate_controller_gates(sequencer, version, recovery):
 
 
 def validate_authored_clips(document, *, recovery=False):
+    if isinstance(document, dict) and "markovPresets" in document:
+        validate_markov_presets(document["markovPresets"])
     sequencer = document.get("sequencer", {}) if isinstance(document, dict) else {}
     if isinstance(document, dict) and isinstance(sequencer, dict):
         _validate_controller_gates(sequencer, document.get("version"), recovery)
@@ -166,8 +169,18 @@ def validate_authored_clips(document, *, recovery=False):
                 raise ValueError("Invalid arpeggiator destination.")
         if "instrumentId" in lane:
             owner = lane["instrumentId"]
-            if model["version"] < 7 or source not in ("sequencer", "drummer", "score") or not isinstance(owner, str) or not 1 <= len(owner) <= 128:
+            if model["version"] < 7 or source == "arpeggiator" or not isinstance(owner, str) or not 1 <= len(owner) <= 128:
                 raise ValueError("Invalid instrument lane binding.")
+            if source == "controller":
+                instruments = document.get("instruments", document.get("sequencerInstruments", []))
+                binding = next((i for i in instruments if isinstance(i, dict) and i.get("id") == owner), None)
+                channels = track.get("targetChannels")
+                if track.get("automationTarget") is not None or not isinstance(channels, list) or len(channels) != 1:
+                    raise ValueError("An instrument controller requires one MIDI channel and a configurable CC.")
+                _integer(channels[0], 1, 16)
+                _integer(track.get("controllerNumber"), 0, 127)
+                if binding and binding.get("midiChannel") and channels != [binding["midiChannel"]]:
+                    raise ValueError("Controller routing must match its instrument.")
         target = track.get("automationTarget")
         if target is not None:
             from backend.app.models.session import AutomationTarget

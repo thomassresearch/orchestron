@@ -44,6 +44,8 @@
 
 Use **Export** for an editable backup or to share a complete performance. Use **Export CSD (MIDI)** or **Export CSD (SCORE)** to render a song outside Orchestron with Csound.
 
+To move a few editable clips between songs on this installation, use [Song Materials](multitrack_arranger.md#reuse-music-across-performances). Exporting a performance includes the parts inserted into it. The rest of the materials library stays on this installation.
+
 ## Choose an export
 
 | Action | Use it for | Result |
@@ -130,7 +132,11 @@ Bypassed inserts pass their inputs onward without processing. Their exclusive as
 
 Upload or import samples, SoundFonts and analysis files through Orchestron. Raw backend filesystem paths cannot be used as substitutes for bundled assets.
 
-Offline exports must be finite. The range and its absolute end are limited to 65,536 transport steps, with at most 16 notes on one step and an event budget of 200,000. If an export exceeds a limit, shorten or simplify the exported arrangement. Large bundles may also reach the server's configured size limit.
+Offline exports must be finite. The range and its absolute end are limited to 65,536 transport steps, with at most 16 notes on one step and an event budget of 200,000. If an export exceeds a limit, shorten or simplify the exported arrangement.
+
+Native export and import share a default limit of 128 MiB for the performance and its embedded instrument definitions together. For ZIP files, the limit applies to the unpacked JSON. CSD export requests use the same limit. Saving a performance and recovering the workspace each have a separate 128 MiB default. If you transfer a bundle between installations, check that the destination allows the same sizes.
+
+Orchestron uploads your file once while you choose how to handle conflicts. Cancelling clears the temporary copy. If the preview expires after 15 minutes, select the file again. The original file stays unchanged.
 
 ## Compatibility and recovery
 

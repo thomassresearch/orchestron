@@ -1,0 +1,751 @@
+{
+  "sourcePatchId": "granular-clouds-v1",
+  "name": "Granular Clouds",
+  "description": "Continuous stereo insert. Position looks back from the newest audio. Freeze holds until released. Trigger starts a timed tail. Window 0/1/2 = Hann/Sine/Tukey. Quantisation 0\u20137 = off, chromatic, major, minor, major/minor pentatonic, major/minor triad. Interval 0\u20138 = 1/64, 1/32T, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4T, 1/4. Only buffer length requires restart.",
+  "isTemplate": false,
+  "alwaysOn": true,
+  "instrumentType": "continuous",
+  "schema_version": 1,
+  "graph": {
+    "nodes": [
+      {
+        "id": "cloud_buffer",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Buffer (s)",
+          "min": 0.25,
+          "max": 8,
+          "default": 4,
+          "scale": "linear",
+          "controller_group": "Capture",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "cloud_freeze",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Freeze",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "scale": "linear",
+          "controller_group": "Capture",
+          "controller_type": "bool"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "cloud_position",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Position (%)",
+          "min": 0,
+          "max": 100,
+          "default": 20,
+          "scale": "linear",
+          "controller_group": "Capture",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 200.0
+        }
+      },
+      {
+        "id": "cloud_spray",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Position randomness (%)",
+          "min": 0,
+          "max": 100,
+          "default": 40,
+          "scale": "linear",
+          "controller_group": "Capture",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 200.0
+        }
+      },
+      {
+        "id": "cloud_size",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Grain size (ms)",
+          "min": 5,
+          "max": 500,
+          "default": 120,
+          "scale": "linear",
+          "controller_group": "Grains",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 400.0
+        }
+      },
+      {
+        "id": "cloud_density",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Grains per second",
+          "min": 1,
+          "max": 100,
+          "default": 24,
+          "scale": "linear",
+          "controller_group": "Grains",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 400.0
+        }
+      },
+      {
+        "id": "cloud_jitter",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Timing randomness (%)",
+          "min": 0,
+          "max": 100,
+          "default": 35,
+          "scale": "linear",
+          "controller_group": "Grains",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 600.0
+        }
+      },
+      {
+        "id": "cloud_amplitude",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Amplitude randomness (%)",
+          "min": 0,
+          "max": 100,
+          "default": 25,
+          "scale": "linear",
+          "controller_group": "Grains",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 600.0
+        }
+      },
+      {
+        "id": "cloud_reverse",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Reverse probability (%)",
+          "min": 0,
+          "max": 100,
+          "default": 20,
+          "scale": "linear",
+          "controller_group": "Grains",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 800.0
+        }
+      },
+      {
+        "id": "cloud_window",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Window",
+          "min": 0,
+          "max": 2,
+          "default": 0,
+          "scale": "linear",
+          "controller_group": "Grains",
+          "controller_type": "integer"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 800.0
+        }
+      },
+      {
+        "id": "cloud_pitch",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Transpose (st)",
+          "min": -24,
+          "max": 24,
+          "default": 0,
+          "scale": "linear",
+          "controller_group": "Pitch",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 1000.0
+        }
+      },
+      {
+        "id": "cloud_variation",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Pitch randomness (st)",
+          "min": 0,
+          "max": 24,
+          "default": 0.3,
+          "scale": "linear",
+          "controller_group": "Pitch",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 1000.0
+        }
+      },
+      {
+        "id": "cloud_scale",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Quantisation",
+          "min": 0,
+          "max": 7,
+          "default": 0,
+          "scale": "linear",
+          "controller_group": "Pitch",
+          "controller_type": "integer"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 1200.0
+        }
+      },
+      {
+        "id": "cloud_spread",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Grain pan spread (%)",
+          "min": 0,
+          "max": 100,
+          "default": 65,
+          "scale": "linear",
+          "controller_group": "Stereo",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 1200.0
+        }
+      },
+      {
+        "id": "cloud_dry",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Dry pan",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "scale": "linear",
+          "controller_group": "Stereo",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 1400.0
+        }
+      },
+      {
+        "id": "cloud_wet",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Wet pan",
+          "min": -100,
+          "max": 100,
+          "default": 0,
+          "scale": "linear",
+          "controller_group": "Stereo",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 1400.0
+        }
+      },
+      {
+        "id": "cloud_auto",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Automatic tail",
+          "min": 0,
+          "max": 1,
+          "default": 1,
+          "scale": "linear",
+          "controller_group": "Phrase",
+          "controller_type": "bool"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 1600.0
+        }
+      },
+      {
+        "id": "cloud_threshold",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Silence (dBFS)",
+          "min": -80,
+          "max": -20,
+          "default": -50,
+          "scale": "linear",
+          "controller_group": "Phrase",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 1600.0
+        }
+      },
+      {
+        "id": "cloud_silence",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Silence duration (ms)",
+          "min": 50,
+          "max": 2000,
+          "default": 300,
+          "scale": "linear",
+          "controller_group": "Phrase",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 1800.0
+        }
+      },
+      {
+        "id": "cloud_trigger",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Trigger",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "scale": "linear",
+          "controller_group": "Phrase",
+          "controller_type": "bool"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 1800.0
+        }
+      },
+      {
+        "id": "cloud_duration",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Cloud duration (s)",
+          "min": 0.1,
+          "max": 30,
+          "default": 4,
+          "scale": "linear",
+          "controller_group": "Phrase",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 2000.0
+        }
+      },
+      {
+        "id": "cloud_fade",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Fade-out (s)",
+          "min": 0.01,
+          "max": 15,
+          "default": 2,
+          "scale": "linear",
+          "controller_group": "Phrase",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 2000.0
+        }
+      },
+      {
+        "id": "cloud_sync",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Tempo sync",
+          "min": 0,
+          "max": 1,
+          "default": 0,
+          "scale": "linear",
+          "controller_group": "Timing & output",
+          "controller_type": "bool"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 2200.0
+        }
+      },
+      {
+        "id": "cloud_division",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Grain interval",
+          "min": 0,
+          "max": 8,
+          "default": 2,
+          "scale": "linear",
+          "controller_group": "Timing & output",
+          "controller_type": "integer"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 2200.0
+        }
+      },
+      {
+        "id": "cloud_reverb",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Reverb (%)",
+          "min": 0,
+          "max": 100,
+          "default": 15,
+          "scale": "linear",
+          "controller_group": "Timing & output",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 2400.0
+        }
+      },
+      {
+        "id": "cloud_mix",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Wet mix (%)",
+          "min": 0,
+          "max": 100,
+          "default": 40,
+          "scale": "linear",
+          "controller_group": "Timing & output",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 680.0,
+          "y": 2400.0
+        }
+      },
+      {
+        "id": "cloud_gain",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Output (dB)",
+          "min": -60,
+          "max": 6,
+          "default": -3,
+          "scale": "linear",
+          "controller_group": "Timing & output",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 320.0,
+          "y": 2600.0
+        }
+      },
+      {
+        "id": "cloud_in_left",
+        "opcode": "inleta",
+        "params": {
+          "sname": "left"
+        },
+        "position": {
+          "x": 0.0,
+          "y": 200.0
+        }
+      },
+      {
+        "id": "cloud_in_right",
+        "opcode": "inleta",
+        "params": {
+          "sname": "right"
+        },
+        "position": {
+          "x": 0.0,
+          "y": 800.0
+        }
+      },
+      {
+        "id": "cloud_processor",
+        "opcode": "granular_clouds",
+        "params": {},
+        "position": {
+          "x": 1200.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "cloud_out_left",
+        "opcode": "outleta",
+        "params": {
+          "sname": "left"
+        },
+        "position": {
+          "x": 2000.0,
+          "y": 200.0
+        }
+      },
+      {
+        "id": "cloud_out_right",
+        "opcode": "outleta",
+        "params": {
+          "sname": "right"
+        },
+        "position": {
+          "x": 2000.0,
+          "y": 800.0
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from_node_id": "cloud_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "aleft"
+      },
+      {
+        "from_node_id": "cloud_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "aright"
+      },
+      {
+        "from_node_id": "cloud_buffer",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "ibuffer"
+      },
+      {
+        "from_node_id": "cloud_freeze",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kfreeze"
+      },
+      {
+        "from_node_id": "cloud_position",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kposition"
+      },
+      {
+        "from_node_id": "cloud_spray",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kspray"
+      },
+      {
+        "from_node_id": "cloud_size",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "ksize"
+      },
+      {
+        "from_node_id": "cloud_density",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kdensity"
+      },
+      {
+        "from_node_id": "cloud_jitter",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kjitter"
+      },
+      {
+        "from_node_id": "cloud_amplitude",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kamplitude"
+      },
+      {
+        "from_node_id": "cloud_reverse",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kreverse"
+      },
+      {
+        "from_node_id": "cloud_window",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kwindow"
+      },
+      {
+        "from_node_id": "cloud_pitch",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kpitch"
+      },
+      {
+        "from_node_id": "cloud_variation",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kvariation"
+      },
+      {
+        "from_node_id": "cloud_scale",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kscale"
+      },
+      {
+        "from_node_id": "cloud_spread",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kspread"
+      },
+      {
+        "from_node_id": "cloud_dry",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kdry"
+      },
+      {
+        "from_node_id": "cloud_wet",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kwet"
+      },
+      {
+        "from_node_id": "cloud_auto",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kauto"
+      },
+      {
+        "from_node_id": "cloud_threshold",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kthreshold"
+      },
+      {
+        "from_node_id": "cloud_silence",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "ksilence"
+      },
+      {
+        "from_node_id": "cloud_trigger",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "ktrigger"
+      },
+      {
+        "from_node_id": "cloud_duration",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kduration"
+      },
+      {
+        "from_node_id": "cloud_fade",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kfade"
+      },
+      {
+        "from_node_id": "cloud_sync",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "ksync"
+      },
+      {
+        "from_node_id": "cloud_division",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kdivision"
+      },
+      {
+        "from_node_id": "cloud_reverb",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kreverb"
+      },
+      {
+        "from_node_id": "cloud_mix",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kmix"
+      },
+      {
+        "from_node_id": "cloud_gain",
+        "from_port_id": "iout",
+        "to_node_id": "cloud_processor",
+        "to_port_id": "kgain"
+      },
+      {
+        "from_node_id": "cloud_processor",
+        "from_port_id": "aleftout",
+        "to_node_id": "cloud_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "cloud_processor",
+        "from_port_id": "arightout",
+        "to_node_id": "cloud_out_right",
+        "to_port_id": "asignal"
+      }
+    ],
+    "ui_layout": {
+      "input_formulas": {},
+      "audio_blocks": {
+        "cloud_input": true,
+        "cloud_output": true
+      }
+    },
+    "audio_interface": {
+      "role": "effect",
+      "groups": [
+        {
+          "id": "cloud_input",
+          "name": "Stereo Input",
+          "direction": "input",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        },
+        {
+          "id": "cloud_output",
+          "name": "Stereo Output",
+          "direction": "output",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        }
+      ],
+      "mainInput": "cloud_input",
+      "mainOutput": "cloud_output",
+      "guided": false
+    },
+    "control_flow": {}
+  }
+}

@@ -4,13 +4,14 @@ The ring always records, including while the snapshot is frozen. Table copies
 occur only on capture edges; ftgentmp releases all four tables with the instance.
 """
 
+from backend.app.services.compiler_clouds import CLOUDS_OPCODE
 from backend.app.services.compiler_common import PatchInstrumentTarget
 
 
 def granular_header(targets: list[PatchInstrumentTarget]) -> list[str]:
-    if any(n.opcode == 'stereo_capture' for t in targets for n in t.patch.graph.nodes):
-        return [CAPTURE_OPCODES]
-    return []
+    names = {node.opcode for target in targets for node in target.patch.graph.nodes}
+    return [body for name, body in (("stereo_capture", CAPTURE_OPCODES), ("granular_clouds", CLOUDS_OPCODE))
+            if name in names]
 
 
 CAPTURE_OPCODES = r"""opcode vcs_capture_read, k, kii

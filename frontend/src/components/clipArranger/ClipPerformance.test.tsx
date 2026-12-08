@@ -37,7 +37,8 @@ it("renames a track from its pencil while keeping expansion on the title button"
   const input = header.getByRole("textbox", { name: "Device name" });
   fireEvent.change(input, { target: { value: "Bassline" } });
   fireEvent.keyDown(input, { key: "Enter" });
-  const title = header.getByRole("button", { name: /Bassline/, expanded: false });
+  expect(header.getByRole("button", { name: "Move to… · Bassline" })).toBeTruthy();
+  const title = header.getByRole("button", { name: "▸ Bassline", expanded: false });
   expect(useAppStore.getState().sequencer.tracks[0].name).toBe("Bassline");
   fireEvent.click(title);
   expect(title.getAttribute("aria-expanded")).toBe("true");

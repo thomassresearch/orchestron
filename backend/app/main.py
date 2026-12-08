@@ -21,6 +21,8 @@ from backend.app.core.logging import configure_logging
 from backend.app.services.compiler_service import CompilerService
 from backend.app.services.app_state_service import AppStateService
 from backend.app.services.event_bus import SessionEventBus
+from backend.app.api import song_materials
+from backend.app.services.song_materials import pins as material_asset_names
 from backend.app.services.gen_asset_references import collect_persisted_gen_audio_stored_names, collect_referenced_gen_audio_stored_names_from_payload
 from backend.app.services.gen_asset_service import GenAssetService
 from backend.app.services.midi_service import MidiService
@@ -120,6 +122,7 @@ def _build_container(settings: Settings, *, renderer_options=None) -> AppContain
         performance_documents=performance_repository.list(),
     )
     referenced_assets.update(performance_repository.version_asset_names())
+    referenced_assets.update(material_asset_names(container.database))
     recovery = app_state_repository.get("last")
     if recovery:
         referenced_assets.update(collect_referenced_gen_audio_stored_names_from_payload(recovery.state))
@@ -142,6 +145,7 @@ async def lifespan(app: FastAPI):
         await app.state.container.session_service.start_configuration_compiler()
         yield
     finally:
+        app.state.container.staged_imports.close()
         await app.state.container.session_service.shutdown()
 
 
@@ -202,6 +206,7 @@ def create_app(*, renderer_options=None) -> FastAPI:
                 },
             )
 
+    app.include_router(song_materials.router, prefix=settings.api_prefix)
     app.include_router(opcodes.router, prefix=settings.api_prefix)
     app.include_router(assets.router, prefix=settings.api_prefix)
     app.include_router(bundles.router, prefix=settings.api_prefix)

@@ -39,7 +39,7 @@ import { beginStructure, structureChildren } from "../../lib/clipArranger/struct
 import { structureAuditionDraft } from "../../lib/clipArranger/structureAudition";
 import { structureCopy } from "./structureCopy";
 import { ContentEditor } from "./ContentEditor";
-import { InlineCurve } from "./InlineCurve";
+import { CurvePointSettings } from "./CurvePointSettings";
 import { songPatternEdits } from "../../lib/clipArranger/songDrafts";
 import { clipCopy } from "./copy";
 
@@ -258,6 +258,7 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
         {() => <TransposeInspector key={key} language={language} stopAudition={stopEdit} />}
       </EditorDetails> : <TransposeInspector key={key} language={language} stopAudition={stopEdit} />)}
       <AutomationDuration language={language} />
+      {curve && !curve.automationTarget && <CurvePointSettings track={curve} language={language} window={curveWindow} />}
       <p className="text-[11px] text-slate-400">{c.laneSettings}</p>
     </div>;
     const surface = !scope ? null : <>
@@ -296,7 +297,6 @@ export function ClipPerformance({ language, instrumentName, renderEditor, transp
         onPointChange={(id, p, v) => useAppStore.getState().setControllerSequencerKeypoint(curve.id, id, p, v)}
         onPointRemove={id => useAppStore.getState().removeControllerSequencerKeypoint(curve.id, id)} />;
       }}
-      inlineEditor={curve && !curve.automationTarget ? { laneId: curve.id, content: <InlineCurve track={curve} language={language} window={curveWindow} /> } : undefined}
       impact={impact}
       transport={<>{transport}{shell ? <WorkspacePanel name="editorCommand">{editControls}</WorkspacePanel> : editControls}</>} />
     <WorkspacePanel name="editor">{renderPanel()}</WorkspacePanel>

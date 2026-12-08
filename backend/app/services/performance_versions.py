@@ -11,7 +11,7 @@ from sqlalchemy.orm import load_only
 from backend.app.core.container import AppContainer
 from backend.app.models.performance import PerformanceResponse, VersionCreateRequest, VersionRenameRequest, VersionSummary
 from backend.app.models.version_label import version_label_key
-from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload
+from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload, material_bindings
 from backend.app.services.persisted_json_limits import dump_compact_json
 from backend.app.storage.project_folders import attach_folder, store_project
 from backend.app.storage.db import PatchRecord, PerformanceRecord, PerformanceVersionRecord, utcnow
@@ -160,7 +160,7 @@ def create_version(container: AppContainer, request: VersionCreateRequest) -> Ve
         if not isinstance(instruments, list) or any(not isinstance(item, dict) for item in instruments):
             raise HTTPException(422, "Expected a list of rack instruments")
         definitions = {}
-        for binding in instruments:
+        for binding in [*instruments, *material_bindings(config)]:
             patch_id = binding.get("patchId")
             if patch_id is None or patch_id == "":
                 continue
@@ -253,7 +253,7 @@ def restore_version_patch(db, definition, *, import_missing=False):
     return candidate
 
 
-def version_clip_source(container: AppContainer, project_id: str, version_id: str) -> dict:
+def version_clip_source(container: AppContainer, project_id: str, version_id: str, *, material=False) -> dict:
     """Read authored sequencer data without restoring historical library instruments."""
     version = PerformanceVersionRecord
     with container.database.session() as db:
@@ -265,6 +265,8 @@ def version_clip_source(container: AppContainer, project_id: str, version_id: st
     if not isinstance(sequencer, dict):
         raise HTTPException(422, "Invalid checkpoint sequencer")
     sequencer.pop("clipHistory", None)
+    if material:
+        return {k: config[k] for k in ("version", "sequencer", "instruments", "sampleAssets", "mixer", "audioGraph") if k in config}
     return {"version": config.get("version", 1), "sequencer": sequencer}
 
 
@@ -277,7 +279,7 @@ def load_version(container: AppContainer, project_id: str, version_id: str) -> P
         config = json.loads(row.config_json)
         # The catalog now supplies the exact restored definitions to the normal project loader.
         mapping = {d["sourcePatchId"]: restore_version_patch(db, d) for d in config.pop("patchDefinitions")}
-        for binding in config.get("instruments", []):
+        for binding in [*config.get("instruments", []), *material_bindings(config)]:
             if binding.get("patchId") in mapping:
                 binding["patchId"] = mapping[binding["patchId"]]
         return PerformanceResponse(

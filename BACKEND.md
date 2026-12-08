@@ -312,6 +312,14 @@ Important consequence: sessions are **not persisted**. Restarting the backend dr
 
 ### GenAssetService
 
+Startup and quota cleanup retain all primary files, including GEN01 sources,
+SoundFonts, Sample Player originals and decoded playback WAVs, even with an
+empty reference list. Only expired upload/import staging files and disposable
+numeric aliases can be collected. Retained files count toward quotas. DX7
+cartridges live inline in performance and recovery data. Back up the database
+and audio directory together. Before manual removal, check every library
+sharing the directory, including history and recovery.
+
 The Sample Player uses the same managed storage, quotas and atomic import batches.
 `POST /api/assets/samples` accepts a bounded raw WAV, MP3 or M4A (AAC/ALAC) body with an optional UTF-8
 percent-encoded `X-File-Name`, and responds with `{asset_id, asset}`. FFprobe validates
@@ -580,8 +588,14 @@ Each `PortSpec` includes `id`, `name`, `signal_type`, `accepted_signal_types`, `
 | `POST` | `/api/bundles/export/performance-csd` | `PerformanceCsdExportRequest` | `application/zip` | Exports an offline Csound render package. |
 | `POST` | `/api/bundles/import/expand` | raw JSON bytes or ZIP bytes | expanded JSON payload | Optional `X-File-Name` header helps ZIP detection. `?preview=true` validates without storing assets. Returns `400` for malformed imports. |
 | `POST` | `/api/bundles/import/commit` | multipart `bundle` file and JSON `plan` field | imported patches and optional performance | Commits selected definitions and assets together after confirmation. |
+| `POST` | `/api/bundles/import/stage` | raw JSON or ZIP | token and preview metadata | Retains one temporary upload while the user resolves conflicts. |
+| `POST` | `/api/bundles/import/stage/commit` | `X-Import-Token` and JSON choices | imported IDs | Uses rack-ordered `patchIds` in place of the full performance config. |
+| `DELETE` | `/api/bundles/import/stage` | `X-Import-Token` | 204 | Discards a pending upload. |
 
 Bundle behavior:
+
+- A backend process retains up to four pending imports for 15 minutes each. Route follow-up requests to the same process. A token is single-use and also works on the project import and legacy expansion endpoints in place of the request body. The browser discards cancelled uploads. Shutdown closes remaining files.
+- Native JSON input is parsed incrementally. Output is encoded into temporary storage before response headers are sent so a size or validation failure cannot produce a partial download. Each active configuration still needs to fit in memory. The default JSON, performance storage and recovery limits are 128 MiB each. Archive and individual instrument limits apply independently.
 
 - If the export payload does not reference stored GEN/sample assets, the response is plain JSON with header `X-Orchestron-Export-Format: json`.
 - If the payload references stored audio assets, the response becomes a ZIP archive with header `X-Orchestron-Export-Format: zip`.
@@ -1154,6 +1168,10 @@ and [sequencer tests](backend/tests/test_api_sequencer.py), alongside the
 [API suite](backend/tests/test_api.py) and the service-specific tests in
 [backend/tests](backend/tests). See [development checks](DEVELOPMENT.md) for CI isolation and commands.
 
+### Markov preset banks
+
+Optional top-level `markovPresets` is editor metadata like arranger history. Performance snapshots, recovery and native bundles carry two ten-entry arrays (`melody`, `duration`). Each slot is null or a named matrix with unique ordered state keys, disabled keys and a final Start row. Optional `activity` gives the last positive percentage for each key, defaulting to 100 for legacy slots. Disabled keys override it to zero. The editor matches durations as reduced fractions of a whole note. Existing document versions and playback schedules are unchanged. Both CSD requests omit the banks. See [validation](backend/app/models/markov_presets.py).
+
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
@@ -1189,7 +1207,7 @@ Clip model v12 (performance v36, recovery v18) allows `muted: true` on a musical
 
 Clip model v11 (performance v35, recovery v17) adds mutually exclusive `arpeggiatorId` and `instrumentId` ownership for Melodic and Score lanes. An ARP lane retains `targetInstrumentId` (null for an unassigned output). Resolve the chord source against the ARP device input and the ARP output against its rack instance for playback and both offline modes. Missing targets consume notes silently. Removing the ARP transfers its chord lanes to its target in the same reversible device edit. The native envelope and runtime schedule formats are unchanged.
 
-When a destination edit starts on an unassigned MIDI channel, the history entry retains `previousChannel` with the lane ID (`laneId`) and `channel` (1–16). Undo restores that channel only if the restored lane has no owner.
+When a destination edit starts on an unassigned MIDI channel, the history entry retains `previousChannel` with the lane ID (`laneId`) and `channel` (1–16). Undo restores that channel only if the restored lane has no owner. The reverse transition from silent to channel-based routing records the same fields under `nextChannel` for Redo. An explicitly detached note track uses its own lane ID as a missing `instrumentId` so runtime and CSD export skip it even if the old channel is reused. The arranger shows this as a standalone track. A missing rack ID shared by orphaned tracks retains its group header.
 
 See the [frontend serializer and readers](frontend/src/store/appStoreModel.ts)
 and [Performance Creator normalization](integrations/skills/orchestron-performance-creator/src/orchestron/cli/orchestron_cli.py).
@@ -1234,6 +1252,22 @@ This command opts the session into a monotonic shared sequencer clock with a sep
 Sequencer status and sequencer PCM markers carry a session-local `source_transport_revision`. An applied device or arranger transport command advances it, as does a full sequencer stop in independent playback. After the browser accepts a new revision, older sequencer markers or replies from that session cannot restore a finished preview or change the device’s launch state. Arpeggiator markers follow their own clock.
 
 Status and PCM markers add `independent_sources`, `arrangement_running` and `arrangement_transport_subunit`; `arranger_active` continues to describe the global arranger control. `transport_subunit` is the shared clock. Device `runtime_pad_start_subunit` is a signed phase anchor in that clock (it can precede zero when joining partway through a song pad). The GUI keeps a separate stopped arranger cursor. Playback intent, pad overrides and clock mappings are session-only.
+
+### Song Materials
+
+The installation catalog stores immutable v1 fragments with separately indexed IDs, editable summaries and retained asset references. See the [capture model](backend/app/models/song_material.py), [API](backend/app/api/song_materials.py) and [implementation record](specifications/song-materials/implementation-record.md).
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/song-materials` | Read recent summaries with `q`, `offset` and `limit` without reading payloads. |
+| `POST /api/song-materials` | Capture a bounded fragment. The operation UUID deduplicates identical retries. A checkpoint ID selects historical definitions. |
+| `GET /api/song-materials/{id}` | Retrieve a snapshot and its current metadata revision. |
+| `PATCH` or `DELETE /api/song-materials/{id}?revision=N` | Update metadata or release the entry and its asset pins. |
+| `POST /api/song-materials/{id}/resolve` | Supply `revision` and optional `register` source patch IDs. Return equivalent playable library IDs. Only requested missing definitions are registered. |
+
+Material auditions use `POST /api/sessions/preview` with `isolated: true`. Every assignment must have a supplied patch and the session starts on internal loopback. This path uses normal session quotas and cleanup. The browser owns a separate clock client and output gain, with no mixer transport registration, global lane output or meter publication. No rendered preview is stored.
+
+The checkpoint clips endpoint also accepts `material=true` for the authored rack, graph, sample manifest and mixer. It does not restore historical patches. A clip-history v2 entry may contain `material` with added devices, rack groups and presets. This extension accompanies the ordinary reversible arrangement diff. Native saves, checkpoints and archives retain the referenced patches even on the Redo branch. Runtime schedules and CSD selection ignore this editor metadata.
 
 ### Arranger history metadata
 
@@ -1410,7 +1444,7 @@ window the outermost looped reference on the final child path fills the availabl
 Runtime schedule v3 records `loop_start` in ticks so seeking into the tail avoids
 iterating over prior repetitions. Scoped repeats retain pitch from the enclosing pass.
 
-Clip model v7 permits Melodic, Score and Drummer lanes to reference a rack instance through `instrumentId`. Resolve the instance’s current channel at preparation and export. Missing owners suspend note output. Each child retains its own device ID and schedule. An arranger history entry can carry a reversible `deviceChange` for the source device, its position and incoming sync references. Instrument lane setup and replay of these entries require a stopped engine.
+Clip model v7 permits Melodic, Score, Drummer and Controller lanes to reference a rack instance through `instrumentId`. Resolve the instance’s current channel at preparation and export. Missing owners suspend output. A Controller child has exactly one `targetChannels` entry, a configurable `controllerNumber` and no `automationTarget`. It counts toward the generic controller limit. Standalone controllers never infer ownership from their channel. Each child retains its own device ID and schedule. An arranger history entry can carry a reversible `deviceChange` for the source device, its position and incoming sync references. Instrument lane setup and replay of these entries require a stopped engine.
 
 ### Instrument automation (performance v24, app state v6, clip model v2)
 

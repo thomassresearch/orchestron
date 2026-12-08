@@ -26,6 +26,8 @@ import { migrateClipArrangement } from "../lib/clipArranger/migration";
 import { commitClipArrangement } from "../store/clipActions";
 import { ScoreSequencers } from "./sequencer/ScoreSequencers";
 import { ControllerSequencerStepEditor, controllerModeCopy } from "./sequencer/ControllerSequencerStepEditor";
+import { draggedBadge, stepChord, useScratchpad, badgeLabel } from "../lib/keyboardScratchpad";
+import { scratchCopy } from "./sequencer/scratchpadCopy";
 import { MelodicStepProperties, melodicStepCopy } from "./sequencer/MelodicStepProperties";
 import { DrummerRatchetControl, drummerRatchetCopy, drummerCellDescription } from "./sequencer/DrummerRatchetControl";
 import { BeatGroupHeaders, SequencerTimingControls, TempoInput } from "./sequencer/SequencerTimingControls";
@@ -42,7 +44,7 @@ import { normalizeTimingOffset } from "../lib/sequencer";
 import { ArpeggiatorEditor } from "./sequencer/ArpeggiatorEditor";
 import { MidiChannelSelector } from "./sequencer/MidiChannelSelector";
 import { arpeggiatorCopy } from "./sequencer/arpeggiatorCopy";
-import { arpTarget, noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
+import { arpTarget, missingNoteInstrument, noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { useAppStore } from "../store/useAppStore";
 import { useSongPlaybackState } from "../hooks/useSongPlaybackState";
 import { pianoRollFollowingTheories } from "../lib/pianoRollFollowing";
@@ -1029,7 +1031,7 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
           position={(sequencer.cycle * sequencer.stepCount + sequencer.playhead) * sequencerTransportSubunitsPerStep()} onSeek={step => onSequencerArrangerLoopSelectionChange(sequencer.arrangerLoopSelection, step)}
           onLoopChange={onSequencerArrangerLoopSelectionChange}
           transport={!view && <ClipTransport language={guiLanguage} copy={arrangerCopy} onPlay={handleStartAll} onPause={handleStopAll} onStop={handleStopAllAndResetTransport} onRewind={onSequencerCycleRewind} onForward={onSequencerCycleForward} />}
-          onAddLane={source => { try { return addClipLane(source, addDevice[source]); } catch (e) { useAppStore.setState({ error: String(e) }); } }}
+          onAddLane={(source, destination) => { try { return addClipLane(source, addDevice[source], destination); } catch (e) { useAppStore.setState({ error: String(e) }); } }}
           renderEditor={renderDeviceEditor} /> : <>
         {isClipArrangerEnabled() && <button className="mt-3 rounded border border-cyan-700 px-3 py-2 text-xs text-cyan-200" onClick={() => {
           const result = migrateClipArrangement(useAppStore.getState().sequencer);
@@ -1603,6 +1605,8 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
     const track = sequencer.tracks.find(item => item.id === propertiesTarget.trackId);
     if (!track || track.activePad !== propertiesTarget.padIndex || propertiesTarget.step >= track.stepCount) setPropertiesTarget(null);
   }, [sequencer.tracks, propertiesTarget]);
+  const dragging = useScratchpad(s => s.dragging);
+  const [ideaTarget, setIdeaTarget] = useState<string | null>(null);
   const [stepSelectPreview, setStepSelectPreview] = usePerformanceEditorState<Record<string, string>>("page", "stepSelectPreview", {});
   const padTransposePressRef = useRef<Record<string, { timerId: number; longPressTriggered: boolean }>>({});
   const padTransposePressKey = useCallback((trackId: string, padIndex: number, direction: -1 | 1) => {
@@ -1705,6 +1709,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
           sequencer.isPlaying && playbackSequencer.tracks.find(t => t.id === track.id)?.activePad === track.activePad
         );
 
+        const compatible = dragging && stepChord(dragging, track.scaleRoot, track.mode);
         const clearSteps = () => confirmDelete(ui.clearSteps, track.name, () => onSequencerTrackClearSteps(track.id));
         const generator = <MarkovGenerator id={track.id} name={track.name} language={guiLanguage} timing={track.timing} padIndex={track.activePad}
           pattern={{ source: "sequencer", payload: track.pads[track.activePad] ?? track.pads[0] }}
@@ -2008,6 +2013,12 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                       key={`${track.id}-step-${step}`}
                       style={{ borderLeftWidth: sequencerStepBoundary(track.timing, step).barStart ? 3 : sequencerStepBoundary(track.timing, step).beatStart ? 2 : 1 }}
                       onDragOver={(event) => {
+                        if (draggedBadge(event.dataTransfer)) {
+                          event.preventDefault(); event.stopPropagation();
+                          event.dataTransfer.dropEffect = compatible ? "copy" : "none";
+                          setIdeaTarget(stepKey);
+                          return;
+                        }
                         if (!dragEventHasMimeType(event, SEQUENCER_STEP_DRAG_MIME)) {
                           return;
                         }
@@ -2015,7 +2026,17 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                         event.stopPropagation();
                         event.dataTransfer.dropEffect = "copy";
                       }}
+                      onDragLeave={event => {
+                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIdeaTarget(null);
+                      }}
                       onDrop={(event) => {
+                        const idea = draggedBadge(event.dataTransfer, true);
+                        if (idea) {
+                          event.preventDefault(); event.stopPropagation(); setIdeaTarget(null);
+                          const chord = stepChord(idea, track.scaleRoot, track.mode);
+                          if (chord) onSequencerTrackStepNoteChange(track.id, step, idea.notes[0], chord);
+                          return;
+                        }
                         const payload = parseSequencerStepDragPayload(event);
                         if (!payload) {
                           return;
@@ -2033,13 +2054,16 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                           openProperties(track.id, track.activePad, step, event.target as HTMLElement);
                         }
                       }}
-                      className={`rounded-md border p-1.5 transition ${propertiesTarget?.trackId === track.id && propertiesTarget.step === step ? "ring-2 ring-cyan-400" : ""} ${isActive
+                      className={`relative rounded-md border p-1.5 transition ${propertiesTarget?.trackId === track.id && propertiesTarget.step === step ? "ring-2 ring-cyan-400" : ""} ${isActive
                           ? "border-accent bg-accent/15 shadow-[0_0_0_1px_rgba(14,165,233,0.55)]"
                           : isInScale
                             ? "border-emerald-500/70 bg-emerald-900/20"
                             : "border-slate-700 bg-slate-900"
                         }`}
                     >
+                      {dragging && ideaTarget === stepKey && <div className={`pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-md border bg-slate-950/90 p-1 text-center text-xs ${compatible ? "border-emerald-300 text-emerald-200" : "border-amber-300 text-amber-200"}`}>
+                        {compatible ? badgeLabel(dragging) : scratchCopy[guiLanguage].blocked}
+                      </div>}
                       <div className="grid grid-cols-[auto_3ch_auto_1fr] items-center whitespace-nowrap text-left font-mono text-[10px] uppercase tracking-normal text-slate-400">
                         <div
                           draggable
@@ -2716,7 +2740,8 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
                             }
                             const nextKey = Number(raw);
                             onDrummerSequencerRowKeyChange(track.id, row.id, nextKey);
-                            onDrummerSequencerRowKeyPreview?.(nextKey, track.midiChannel);
+                            if (!missingNoteInstrument(track.id, authored, context.instrumentBindings))
+                              onDrummerSequencerRowKeyPreview?.(nextKey, track.midiChannel);
                           }}
                           className="w-14 rounded border border-slate-600 bg-slate-950 px-1 py-0.5 text-center font-mono text-[11px] text-slate-100 outline-none ring-accent/40 transition focus:ring"
                           aria-label={`Drum key ${rowIndex + 1}`}
@@ -2954,7 +2979,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               >
                 {ui.clearSteps}
               </button>
-              {!controllerSequencer.automationTarget && <MidiChannelSelector channels={controllerSequencer.targetChannels} ui={ui}
+              {!controllerSequencer.automationTarget && !sequencer.clipArrangement?.lanes.some(l => l.id === controllerSequencer.id && l.instrumentId) && <MidiChannelSelector channels={controllerSequencer.targetChannels} ui={ui}
                 onChange={(channels) => onControllerSequencerTargetChannelsChange(controllerSequencer.id, channels)} />}
               <button hidden={singlePattern}
                 type="button"
@@ -3362,6 +3387,7 @@ function PianoRollsBody({ context, compact = false }: { context: ReturnType<type
             <div className="max-w-full">
               <PianoRollKeyboard
                 key={roll.midiChannel}
+                language={context.guiLanguage}
                 ui={ui}
                 roll={roll}
                 instrumentsRunning={instrumentsRunning}

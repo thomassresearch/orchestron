@@ -1,6 +1,6 @@
 # Granular Capture: Stutter, Freeze and Grains
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](stereo_moog_filter.md)
+**Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](granular_clouds.md)
 
 **Granular Capture** is one continuous stereo effect with Stutter and Granular playback and a shared Freeze control. Add it as a mixer insert, feed its grouped stereo input, and route its grouped output onward. It records incoming audio continuously, even while playing a frozen snapshot. The two channels keep separate samples and share capture timing and grain positions.
 
@@ -75,4 +75,4 @@ Use normal sequencer step lengths for the MIDI switches. Extremely short on/off 
 - [Download Granular Capture](../../examples/instruments/Granular_Capture.orch.instrument.json)
 - [Processor design and technical checks](../../specifications/manual-reference/granular_capture.md)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](stereo_moog_filter.md)
+**Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](granular_clouds.md)

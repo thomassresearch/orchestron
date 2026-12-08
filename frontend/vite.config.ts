@@ -20,7 +20,6 @@ const OPCODE_DOCS_PATTERNS = [
   "/src/components/OpcodeDocumentationModal.tsx"
 ];
 
-const RETE_VENDOR_PATTERNS = ["node_modules/rete", "node_modules/rete-"];
 const REACT_VENDOR_PATTERNS = ["node_modules/react", "node_modules/react-dom", "node_modules/scheduler"];
 
 function matchesAnyPattern(id: string, patterns: string[]): boolean {
@@ -40,6 +39,18 @@ function chunkName(id: string): string | undefined {
     return "sequencer-translations";
   }
 
+  if (
+    /\/src\/components\/sequencer\/(?:Markov[^/]+\.tsx|useMarkovAudition\.ts)$/.test(id) ||
+    id.endsWith("/src/lib/markovPattern.ts")
+  ) {
+    return "markov-generator";
+  }
+
+  // Keep Score's UI separate from the transport shared with the app shell.
+  if (/\/src\/components\/sequencer\/(ScoreEditor|ScoreSequencers)\.tsx$/.test(id)) {
+    return "score-editor";
+  }
+
   // Keep the editor deferred with Perform. The app shell imports other modules in this directory.
   if (/\/src\/components\/clipArranger\/(ClipArranger|StructureEditor)\.tsx$/.test(id)) {
     return "clip-arranger";
@@ -56,10 +67,6 @@ function chunkName(id: string): string | undefined {
 
   if (matchesAnyPattern(id, OPCODE_DOCS_PATTERNS)) {
     return "opcode-docs";
-  }
-
-  if (matchesAnyPattern(id, RETE_VENDOR_PATTERNS)) {
-    return "rete-vendor";
   }
 
   if (matchesAnyPattern(id, REACT_VENDOR_PATTERNS)) {
@@ -81,7 +88,16 @@ export default defineConfig(({ command }) => ({
         codeSplitting: {
           // Shared UI helpers must not pull their documentation consumers into startup imports.
           includeDependenciesRecursively: false,
-          groups: [{ name: chunkName }]
+          groups: [
+            // Both views use the viewport. Keep editor-only plugins and their styling
+            // out of this chunk so loading Perform cannot initialize AudioGraphEditor.
+            {
+              name: "rete-vendor",
+              test: /node_modules\/rete(-area-plugin)?\//,
+              includeDependenciesRecursively: true
+            },
+            { name: chunkName }
+          ]
         }
       }
     }

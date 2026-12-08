@@ -2,17 +2,20 @@
 async page => {
   const b = (name, area = page) => area.getByRole("button", { name, exact: true });
   await page.locator(".ws-project summary").click(); await b("New").click();
-  const add = page.getByRole("combobox", { name: "Add track", exact: true });
+  const add = page.getByRole("button", { name: "＋ Add track…", exact: true });
+  const confirm = page.getByRole("button", { name: "Add track", exact: true });
+  const type = page.getByRole("combobox", { name: "Track type" });
   const inspector = page.getByRole("complementary", { name: "Inspector" });
   const edit = page.getByRole("region", { name: "Editing", exact: true });
-  await add.selectOption("sequencer");
-  const channel = page.locator("[data-track-channel]").last();
-  if (await edit.count() || !await channel.evaluate(el => el === document.activeElement)) throw Error("Expected focus on the new track channel");
+  await add.click();
+  await type.selectOption("sequencer");
+  if (await edit.count() || await confirm.isEnabled()) throw Error("Empty rack must require an explicit destination");
   if (await inspector.getByRole("combobox", { name: /MIDI channel|Add Instrument/i }).count()) throw Error("Found routing in the Inspector");
-  await channel.selectOption("add");
+  await b("＋ Add Instrument…").click();
   const browser = page.getByRole("dialog", { name: "Add Instrument" });
   await browser.getByRole("searchbox").fill("UX Baseline Direct");
   await b("UX Baseline Direct", browser).click();
+  await confirm.click();
   await page.waitForFunction(() => window.__workspaceTest.store.getState().sequencerInstruments.length === 1);
   const assigned = await page.evaluate(() => {
     const s = window.__workspaceTest.store.getState();
@@ -20,7 +23,9 @@ async page => {
   });
   if (!assigned) throw Error("The new track did not receive the instrument's channel");
   for (const kind of ["drummer", "score", "controller", "arpeggiator"]) {
-    await add.selectOption(kind);
+    await add.click();
+    await type.selectOption(kind);
+    await confirm.click();
     await page.waitForFunction(kind => {
       const s = window.__workspaceTest.store.getState();
       return !s.clipEditingKey && s.sequencer.clipArrangement.lanes.at(-1)?.source === kind;
@@ -61,9 +66,11 @@ async page => {
   await page.waitForFunction(() => window.__workspaceTest.store.getState().sequencer.clipArrangement.lanes.length === 0);
   // Simulate the initial library of a new installation without removing anything from the backend.
   await page.evaluate(() => window.__workspaceTest.store.setState({ patches: [] }));
-  await add.selectOption("sequencer");
-  await channel.selectOption("add");
-  await b("Create playable instrument", page.getByRole("dialog")).click();
+  await add.click();
+  await type.selectOption("sequencer");
+  await b("＋ Add Instrument…").click();
+  await b("Create playable instrument").click();
+  await confirm.click();
   await b("Editor").click();
   await page.waitForFunction(() => {
     const s = window.__workspaceTest.store.getState();

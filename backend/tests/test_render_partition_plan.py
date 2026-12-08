@@ -465,3 +465,26 @@ def test_shared_fixture_builder_preserves_t01_canonical_csd_hashes(ksmps, monkey
             assert csd.count(settled_ramp) == 1, f"{key}: expected exactly one recorded settled mixer ramp"
             csd = csd.replace(settled_ramp, "\n" + reference_ramp, 1)
         assert hashlib.sha256(csd.encode()).hexdigest() == baseline["cases"][key]["reference"]["csd_hash"], key
+
+
+def test_continuous_gate_addresses_use_initialized_instance_values(compiler):
+    from backend.tests.render_plan_support import trance_gate_inputs
+
+    targets, routes, _ = trance_gate_inputs()
+    gate = targets[1].performance_controller_values
+
+    def analyze():
+        graph = compiler.analyze_realtime_graph(targets, routes)
+        assert not graph.blockers
+        return graph.input_hash, [c.stages for c in graph.colocations if c.reason == "midi_controller_initialization"]
+
+    initial, groups = analyze()
+    assert not groups
+    gate["tg_gate_controller"] = 43
+    changed, groups = analyze()
+    assert initial != changed
+    assert groups == [("patch:delay0", "patch:source0")]
+    gate["tg_gate_channel"] = 4
+    assert not analyze()[1]
+    targets[0].patch.graph.nodes[-1].params.update(ichan=16, ictlno=29)
+    assert analyze()[1] == [("patch:delay0", "patch:delay1", "patch:source0")]

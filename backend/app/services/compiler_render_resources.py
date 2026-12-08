@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 
 from backend.app.models.opcode import SignalType
-from backend.app.models.patch import validate_gen_node_layout_config
+from backend.app.models.patch import GenNodeConfig, validate_gen_node_layout_config
 from backend.app.models.render_plan import (
     DX7_VOICE_RESERVE, RenderCoLocation, RenderHelper, RenderPlanDiagnostic, RenderResourceAccess,
 )
@@ -25,10 +25,11 @@ from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES
 from backend.app.services.compiler_graph import compile_graph_context
 from backend.app.services.compiler_render_costs import dx7_startup_work, estimate_patch_work
 from backend.app.services.compiler_legato import has_legato, validate_legato
+from backend.app.services.compiler_orchestra import OrchestraEmitter
 from backend.app.services.performance_controller_service import controller_bindings
 from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES, input_bounds, private_table_size
 
-CAPABILITY_VERSION = "whole-instrument-resources-v5"
+CAPABILITY_VERSION = "whole-instrument-resources-v7"
 
 # Semantic identities bind the resource rules to shipped compiler definitions.
 # Ordinary filters, arithmetic, envelopes and internal branches remain intact.
@@ -63,6 +64,21 @@ def opcode_semantic_hash(spec) -> str:
     return stable_hash(spec.model_dump(mode="json", include={"name", "inputs", "outputs", "template"}))
 
 
+def _has_local_generator_state(config: GenNodeConfig) -> bool:
+    if not config.routine_name:
+        return (config.routine_number in {2, 5, 7, 9, 10, 11, 16, 17, 19, 20}
+                and not config.raw_args and not config.raw_args_text)
+    if config.routine_name != "padsynth" or config.table_number <= 0:
+        return False
+    # Csound padsynth_gen.cpp uses a local random engine and an in-place FFT.
+    # Six parameters precede the partial amplitudes. Expressions could read
+    # arbitrary engine state, so inspect the same literals the emitter uses.
+    args = OrchestraEmitter.gen_raw_arguments(config)
+    return len(args) >= 7 and all(
+        type(value) is int or (isinstance(value, float) and math.isfinite(value)) for value in args
+    )
+
+
 def _node_layout(layout, key, node_id):
     nodes = layout.get(key)
     config = nodes.get(node_id) if isinstance(nodes, dict) else None
@@ -79,21 +95,27 @@ class RenderResourceAnalysis:
     patch_work: tuple[tuple[str, int], ...]
 
 
-def _static_input(node, port, context, layout):
+def _static_input(node, port, context, layout, *, init_bindings=None):
     if lookup_input_formula_config(layout, f"{node.id}::{port.id}") is not None:
         return None, False
     links = context.inbound_index.get((node.id, port.id), [])
     if links:
-        source = context.compiled_nodes[links[0].from_node_id].node
-        if len(links) != 1 or source.opcode != "const_i" or links[0].from_port_id != "iout":
+        if len(links) != 1 or links[0].from_port_id != "iout":
             return None, False
-        return source.params.get("value", 0), True
+        source = context.compiled_nodes[links[0].from_node_id].node
+        if source.opcode == "const_i":
+            return source.params.get("value", 0), True
+        if init_bindings and source.opcode == "perf_controller":
+            binding = init_bindings[source.id]
+            if binding["controller_type"] == "integer" and binding["update_mode"] == "init":
+                return binding["value"], True
+        return None, False
     return node.params.get(port.id, port.default), True
 
 
-def _midi_selector(compiled, port_id, context, layout, minimum, maximum):
+def _midi_selector(compiled, port_id, context, layout, minimum, maximum, bindings=None):
     port = next(p for p in compiled.spec.inputs if p.id == port_id)
-    value, static = _static_input(compiled.node, port, context, layout)
+    value, static = _static_input(compiled.node, port, context, layout, init_bindings=bindings)
     if static:
         if isinstance(value, str) and re.fullmatch(r"[0-9]+(?:\.0+)?", value.strip()):
             value = float(value)
@@ -104,14 +126,17 @@ def _midi_selector(compiled, port_id, context, layout, minimum, maximum):
     return None
 
 
-def _cc_address(compiled, target, context, layout):
+def _cc_address(compiled, target, context, layout, controllers=None):
     if compiled.spec.name == "midictrl":
         # The note supplies the channel. Continuous and omni assignments have
         # no single proven note channel.
         channel = target.midi_channel if not target.always_on and target.midi_channel else None
         return channel, _midi_selector(compiled, "inum", context, layout, 0, 127)
-    return (_midi_selector(compiled, "ichan", context, layout, 1, 16),
-            _midi_selector(compiled, "ictlno", context, layout, 0, 127))
+    # Only continuous ctrl7 latches its selectors at startup. A later note
+    # or initc7 writer may observe values changed after planning.
+    bindings = controllers if target.always_on and compiled.spec.name == "ctrl7" else None
+    return (_midi_selector(compiled, "ichan", context, layout, 1, 16, bindings),
+            _midi_selector(compiled, "ictlno", context, layout, 0, 127, bindings))
 
 
 def _midi_colocations(writers, readers):
@@ -242,8 +267,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
                     block("unbounded_table_allocation", node, "Per-note automatic ftgen has no bounded lifetime; retain single rendering.")
                 if config.is_gen01_routine or config.table_size <= 0:
                     block("asset_memory_unknown", node, "Sample-backed table allocation needs a bounded native memory estimate.")
-                elif (config.routine_name or config.routine_number not in {2, 5, 7, 9, 10, 11, 16, 17, 19, 20}
-                      or config.raw_args or config.raw_args_text):
+                elif not _has_local_generator_state(config):
                     block("table_generator_state_unknown", node, "This table generator may read additional engine state.")
             elif name in {"sfload", "sfplay3", "sfinstr3", "adsyn"}:
                 config = _node_layout(layout, f"{name}_nodes", node.id)
@@ -257,6 +281,10 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
             elif hashes[name] != AUDITED_OPCODE_HASHES[name]:
                 resource("unknown:" + name, node, "unknown", "read_write")
                 block("opcode_definition_changed", node, f"Opcode '{name}' differs from the audited semantic definition.")
+            elif name == "granular_clouds":
+                # 10.5 seconds of stereo doubles at 48 kHz plus reverb and voice state.
+                resource("clouds:" + identity + ":" + node.id, node, "instance", "read_write", 10 * 1024**2)
+                resource("channel:vcs_cloud_bpm", node, "host", "read")
             elif name == "sample_player":
                 resource("sample-voices:" + identity, node, "instance", "read_write")
                 for sample in {item.sha256: item for item in target.samples.values()}.values():
@@ -287,7 +315,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
             elif name in MIDI_READERS:
                 resource("midi:ordered-stream", node, "host", "subscribe")
                 if name in {"ctrl7", "midictrl"}:
-                    cc_readers[_cc_address(compiled, target, context, layout)].add(stage)
+                    cc_readers[_cc_address(compiled, target, context, layout, controllers)].add(stage)
                 if name == "midi_legato":
                     legato_stages.append(stage)
                     resource("legato:" + identity, node, "instance", "read_write")

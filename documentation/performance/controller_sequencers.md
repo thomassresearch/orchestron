@@ -25,7 +25,13 @@ Typical uses:
 
 ## Adding / Removing Controller Sequencers
 
-Choose **Add track → Controller** in the arranger, then open the new lane’s first clip to edit the pattern. Choose the target channels and CC number in the controller settings. Select a clip on the track to access **Remove track**. A performance can contain up to 16 controller sequencers.
+To keep a controller beside the notes, stop the engine and choose **Add track → Controller** on the instrument header. Set **CC** on the new track, then use **+** to add a clip and add a pattern inside it. The track sends only on the instrument’s MIDI channel. It follows channel changes and falls silent if you remove the instrument from the rack. Use **Assign instrument** to reconnect the group.
+
+For a **Trance Gate** insert, match **Gate MIDI channel** to the instrument and use CC24 for the gate level. For **Stereo Moog Filter**, match its MIDI channel and use CC20 for cutoff or CC21 for resonance. Both examples default to channel 16. Restart the rack after changing the insert’s MIDI settings.
+
+For a standalone controller, choose **Add track… → Controller** below the timeline. Open the first pattern and choose the target channels and CC number in **Settings**.
+
+Select a clip on the track to access **Remove track**. A performance can contain up to 16 controller sequencers.
 
 ## Per-Controller-Sequencer Controls
 
@@ -33,7 +39,7 @@ Each controller sequencer provides:
 
 - Running/stopped state badge
 - `Controller #` (`0..127`)
-- **MIDI Channels** checkboxes, 1–16 in one row beside `Clear Steps`
+- **MIDI Channels** checkboxes for standalone tracks, 1–16 in one row beside `Clear Steps`
 - `Meter` (`2..7` over `4` or `8`)
 - `Subdivision` (1, 2, 3, 4, 6 or 8 steps per local meter beat)
 - `Advanced timing → Playback speed` (`1:1`, `2:1`, `3:2`, `4:3`, `3:4`, `5:4`, `4:5`, `7:4`)
@@ -46,7 +52,7 @@ Each controller sequencer provides:
 
 ### MIDI Channels
 
-Check the channels that receive the sequencer's CC messages. All 16 are checked by default (OMNI); at least one must remain checked. The row scrolls horizontally on narrow screens. This is a track setting shared by all its patterns.
+On a standalone track, check the channels that receive the sequencer’s CC messages. All 16 are checked by default (OMNI); at least one must remain checked. The row scrolls horizontally on narrow screens. This is a track setting shared by all its patterns.
 
 Channel edits use the same 80 ms live-edit synchronization as curve edits and take effect at the next engine block without restarting transport. In Curve Mode, the current curve value is sent to the new selection; removed channels retain their last received value. In Step Mode, departing CC/channel pairs receive Reset Value, newly targeted pairs receive Reset Value, and continuing pairs hold their state until the next populated step.
 
@@ -101,7 +107,7 @@ See [Granular Capture](../instrument_design/granular_capture.md) for a complete 
 
 ## Curve Editor Interactions
 
-The curve editor is an interactive graph view (spline-based curve display and sampling).
+Double-click a curve pattern to edit it below the timeline. The clip shows a preview. Open **Settings → Curve point · Position / Value** to enter exact values. The percentage range shows how much of the pattern the clip plays.
 
 When all keypoints have the same value, the curve appears as a horizontal line across the editor. This also applies to the minimum (`0`) and maximum (`127`) CC values.
 
@@ -153,7 +159,7 @@ In **Live**, find the controller’s target MIDI channels beside its name. Its p
 
 ## Inline automation editing
 
-Controller curves can also be edited directly inside an expanded clip. See [Instrument automation](instrument_automation.md) for generating curves tied to rack controls.
+Generated instrument automation curves can also be edited directly inside an expanded clip. See [Instrument automation](instrument_automation.md) for generating curves tied to rack controls.
 
 ![Controller curves inside the arranger](../../screenshots/clip-arranger-instrument-automation.png)
 

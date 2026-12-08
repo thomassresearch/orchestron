@@ -16,7 +16,9 @@ export type TimeMenuLocation = { x: number; y: number; tick: number; laneId?: st
 
 const beat = (tick: number) => Number((tick / QUARTER_TICKS).toFixed(4));
 
-export function TimelineTimeMenu({ location, language, defaultLength, onClose, onError, model, sequencer, timings }: {
+import { materialCopy } from "./materialCopy";
+export function TimelineTimeMenu({ collect, location, language, defaultLength, onClose, onError, model, sequencer, timings }: {
+  collect?:(model:ClipArrangement,content:ReturnType<typeof captureClips>,start:number)=>void;
   location: TimeMenuLocation; language: GuiLanguage; defaultLength: number; onClose: () => void;
   onError: (message: string) => void; model: ClipArrangement; sequencer: SequencerState; timings: LaneTiming;
 }) {
@@ -67,6 +69,12 @@ export function TimelineTimeMenu({ location, language, defaultLength, onClose, o
           const section = copyClipRange(base, lanes, location.tick, location.end - location.tick);
           setClipClipboard(captureClips(base, sequencer, section), { section: true });
         })}>{c.copySection}</button>
+        {collect&&<button className={clipButton} onClick={()=>run(()=>{
+          const base=arrangementForCopy(),section=copyClipRange(base,lanes,location.tick,location.end-location.tick);
+          section.lanes=section.lanes.filter(l=>l.clips.length);
+          if(!section.lanes.length)throw Error(materialCopy[language].empty);
+          collect(base,captureClips(base,sequencer,section),location.tick);
+        })}>{materialCopy[language].add}</button>}
         <button className={clipButtonClass("remove")} disabled={!lanes.length} onClick={() => {
           onClose();
           confirmDelete(c.closeTime, beat(location.tick) + "–" + beat(location.end) + " " + c.beats, () => {

@@ -36,8 +36,14 @@ export type ClipHistoryChange =
   | { kind: "replace"; path: (string | number)[]; before?: unknown; after?: unknown }
   | { kind: "splice"; path: (string | number)[]; index: number; before: unknown[]; after: unknown[] };
 export type ClipHistoryEntry = {
+  material?: {
+    racks: (import("./instrumentDeletion").DeletedRack & { ownerId: string })[];
+    devices: import("./instrumentLanes").LaneDeviceChange[];
+    presets: import("../../types").SequencerState["arpeggiatorPresets"];
+  };
   instrumentDeletion?: import("./instrumentDeletion").InstrumentDeletion;
   deviceChange?: import("./instrumentLanes").LaneDeviceChange;
+  nextChannel?: { laneId: string; channel: number };
   previousChannel?: { laneId: string; channel: number };
   label: string;
   changes: ClipHistoryChange[];
@@ -183,7 +189,7 @@ export function validateArrangement(arrangement: ClipArrangement, timings: LaneT
     if (lane.targetInstrumentId !== undefined && (arrangement.version < 11 || lane.source !== "arpeggiator" ||
       lane.targetInstrumentId !== null && (typeof lane.targetInstrumentId !== "string" || !lane.targetInstrumentId.length || lane.targetInstrumentId.length > 128)))
       throw new ClipError("invalid", "Invalid arpeggiator destination.");
-    if (lane.instrumentId !== undefined && (arrangement.version < 7 || !["sequencer", "score", "drummer"].includes(lane.source) ||
+    if (lane.instrumentId !== undefined && (arrangement.version < 7 || lane.source === "arpeggiator" || timings[lane.id]?.automation ||
       typeof lane.instrumentId !== "string" || !lane.instrumentId.length || lane.instrumentId.length > 128)) throw new ClipError("invalid", "Invalid instrument lane binding.");
     if (!["sequencer", "score", "drummer", "controller", "arpeggiator"].includes(lane.source)) throw new ClipError("invalid", "Unknown source type.");
     if (lane.definitions.length > CLIP_LIMITS.definitions * (lane.id === auditionLaneId ? 2 : 1) || lane.clips.length > CLIP_LIMITS.clips) throw new ClipError("limit", "Lane resource limit exceeded.");

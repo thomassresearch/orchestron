@@ -2,13 +2,13 @@ import { songPatternScale } from "../lib/clipArranger/patternScale";
 import { rackRemovalUpdate } from "./appStoreSequencerTracksSlice";
 import { tracksUsingRackInstrument } from "../lib/rackTrackUsage";
 import { bindArpRoutes, bindInstrumentLanes } from "../lib/clipArranger/rackLaneRouting";
-import { instrumentRows, arpTarget, alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
+import { instrumentRows, arpTarget, alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type InstrumentSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
 import { AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
 import { chooseAutomationMerge } from "../lib/clipArranger/automationMerge";
 import { arrangementReplayUpdate, captureRack } from "./instrumentDeletionHistory";
 import { deletedDevices, applyDeletedDevices } from "../lib/clipArranger/instrumentDeletion";
 import { mapClipHistory } from "../lib/clipArranger/history";
-import { defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreModel";
+import { defaultControllerSequencer, nextAvailableControllerSequencerNumber, defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreModel";
 import { defaultScoreTrack } from "../lib/scoreSequencer";
 import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
 import { contentFingerprint } from "../lib/clipArranger/comparison";
@@ -224,11 +224,49 @@ function revealInstrument(model: ClipArrangement, id?: string) {
   if (!model.hiddenInstrumentIds.length) delete model.hiddenInstrumentIds;
 }
 
-/** Keep source creation atomic with its first clip; existing factories own musical defaults. */
-export function addClipLane(source: import("../lib/clipArranger/model").SourceKind, create: () => void) {
-  return withTrackSetup([], () => createClipLane(source, create));
+export type NoteDestination = { channel: number } | { instrumentId: string } | { arpeggiatorId: string } | { unassigned: true };
+export type TrackDestination = NoteDestination | { patchId: string };
+
+function withDestination<T>(target: TrackDestination | undefined, apply: (route?: NoteDestination) => T | undefined) {
+  const state = useAppStore.getState();
+  if (target && state.activeSessionState === "running") return;
+  if (!target || !("patchId" in target)) return apply(target);
+  const id = state.addSequencerInstrument(target.patchId);
+  if (!id) return;
+  let result: T | undefined;
+  try {
+    result = apply({ instrumentId: id });
+    return result;
+  } finally {
+    if (!result) useAppStore.setState({ sequencerInstruments: state.sequencerInstruments, audioGraph: state.audioGraph, mixer: state.mixer });
+  }
 }
-function createClipLane(source: import("../lib/clipArranger/model").SourceKind, create: () => void) {
+
+function resolveRoute(target: NoteDestination, source: NoteSource, laneId: string) {
+  const state = useAppStore.getState();
+  if ("channel" in target) {
+    const channel = target.channel;
+    if (Number.isInteger(channel) && channel >= 1 && channel <= 16 &&
+        !state.sequencerInstruments.some(b => b.midiChannel === channel) &&
+        !state.sequencer.arpeggiators.some(a => a.inputChannel === channel)) return { channel };
+    throw Error("MIDI channel unavailable");
+  }
+  if ("unassigned" in target) return { instrumentId: laneId };
+  if ("arpeggiatorId" in target) {
+    const arp = state.sequencer.arpeggiators.find(a => a.id === target.arpeggiatorId);
+    if (arp && source !== "drummer") return { arpeggiatorId: arp.id, channel: arp.inputChannel };
+  } else {
+    const binding = state.sequencerInstruments.find(b => b.id === target.instrumentId && b.midiChannel > 0);
+    if (binding) return { instrumentId: binding.id, channel: binding.midiChannel };
+  }
+  throw Error("Destination unavailable");
+}
+
+/** Keep source creation atomic with its first clip; existing factories own musical defaults. */
+export function addClipLane(source: import("../lib/clipArranger/model").SourceKind, create: () => void, target?: TrackDestination) {
+  return withTrackSetup([], () => withDestination(target, route => createClipLane(source, create, route)));
+}
+function createClipLane(source: import("../lib/clipArranger/model").SourceKind, create: () => void, target?: NoteDestination) {
   const before = useAppStore.getState();
   if (!before.sequencer.clipArrangement) return;
   try {
@@ -250,6 +288,12 @@ function createClipLane(source: import("../lib/clipArranger/model").SourceKind, 
     lane.clips = [{ id: crypto.randomUUID(), name: first.name, start: 0,
       length: contentLength(lane, [{ id: "length", definitionId: first.id }], arrangementTimings(current.sequencer)[lane.id]),
       offset: 0, mode: "loop", children: [{ id: crypto.randomUUID(), definitionId: first.id }] }];
+    if (target && isNoteSource(source)) {
+      const route = resolveRoute(target, source, lane.id);
+      if (route.arpeggiatorId) lane.arpeggiatorId = route.arpeggiatorId;
+      else if (route.instrumentId) lane.instrumentId = route.instrumentId;
+      if (route.channel) Object.assign(isolated[key][0], { midiChannel: route.channel });
+    }
     const owner = laneInstrument(lane, current.sequencer, current.sequencerInstruments);
     if (owner && current.activeSessionState === "running") throw Error("Stop the engine before changing instrument lanes.");
     const base = owner ? bindInstrumentLanes(current.sequencer, current.sequencerInstruments, new Set([owner.id])) : current.sequencer;
@@ -257,14 +301,14 @@ function createClipLane(source: import("../lib/clipArranger/model").SourceKind, 
     if (owner) lane.instrumentId = owner.id;
     if (source === "arpeggiator" && "inputChannel" in track)
       lane.targetInstrumentId = arpTarget(lane, track, current.sequencerInstruments)?.id ?? null;
-    const next = { ...model, version: source === "arpeggiator" && model.version < 11 ? 11 as const : owner && model.version < 7 ? 7 as const : model.version, revision: model.revision + 1,
+    const next = { ...model, version: (source === "arpeggiator" || lane.arpeggiatorId) && model.version < 11 ? 11 as const : lane.instrumentId && model.version < 7 ? 7 as const : model.version, revision: model.revision + 1,
       end: Math.max(model.end, lane.clips[0].length), lanes: [...model.lanes, lane] };
     revealInstrument(next, owner?.id);
     const device = isolated[key][0];
     const devices = base[key].map(t => t.id === track.id ? device : t);
     const change = source === "arpeggiator" && "inputChannel" in device
       ? { action: "add" as const, source, device, index: devices.indexOf(device), syncIds: [] }
-      : owner && isNoteSource(source) && "midiChannel" in device
+      : (owner || target) && isNoteSource(source) && "midiChannel" in device
       ? { action: "add" as const, source, device, index: devices.indexOf(device), syncIds: [] } : undefined;
     validateArrangement(next, arrangementTimings(base));
     useAppStore.setState({ sequencer: { ...base, [key]: devices, clipArrangement: next,
@@ -274,7 +318,7 @@ function createClipLane(source: import("../lib/clipArranger/model").SourceKind, 
   } catch (error) { useAppStore.setState({ sequencer: before.sequencer }); throw error; }
 }
 
-export function addInstrumentLane(source: NoteSource, instrumentId: string) {
+export function addInstrumentLane(source: InstrumentSource, instrumentId: string) {
   return addBoundLane(source, instrumentId, false);
 }
 
@@ -282,7 +326,7 @@ export function addChordLane(source: "score" | "sequencer", arpId: string) {
   return addBoundLane(source, arpId, true);
 }
 
-function addBoundLane(source: NoteSource, instrumentId: string, chord: boolean) {
+function addBoundLane(source: InstrumentSource, instrumentId: string, chord: boolean) {
   return withTrackSetup([], () => {
     const state = useAppStore.getState();
     const arp = state.sequencer.arpeggiators.find(a => a.id === instrumentId);
@@ -293,15 +337,24 @@ function addBoundLane(source: NoteSource, instrumentId: string, chord: boolean) 
       : bindInstrumentLanes(state.sequencer, state.sequencerInstruments, new Set([instrumentId]));
     const model = base.clipArrangement!;
     const devices = state.sequencer[sourceKeys[source]], n = devices.length + 1;
-    const device = source === "score" ? defaultScoreTrack(n, state.sequencer.timing)
-      : source === "drummer" ? defaultDrummerSequencerTrack(n, owner.midiChannel, state.sequencer.timing)
-      : defaultSequencerTrack(n, owner.midiChannel, state.sequencer.timing);
+    const timing = state.sequencer.timing;
+    const common = { action: "add" as const, index: devices.length, syncIds: [] };
+    let change: LaneDeviceChange;
+    if (source === "controller") {
+      change = { ...common, source, device: { ...defaultControllerSequencer(n, timing),
+        targetChannels: [owner.midiChannel], controllerNumber: nextAvailableControllerSequencerNumber(base.controllerSequencers) } };
+    } else {
+      const device = source === "score" ? defaultScoreTrack(n, timing)
+        : source === "drummer" ? defaultDrummerSequencerTrack(n, owner.midiChannel, timing)
+        : defaultSequencerTrack(n, owner.midiChannel, timing);
+      device.midiChannel = owner.midiChannel;
+      change = { ...common, source, device };
+    }
+    const { device } = change;
     device.id = crypto.randomUUID();
-    device.name = nextPerformanceDeviceName(state.sequencer, { score: "Score", drummer: "Drummer Sequencer", sequencer: "Melodic Sequencer" }[source], n);
-    device.midiChannel = owner.midiChannel;
+    device.name = nextPerformanceDeviceName(state.sequencer, { score: "Score", drummer: "Drummer Sequencer", sequencer: "Melodic Sequencer", controller: "Controller Sequencer" }[source], n);
     device.padLoopEnabled = true;
     device.padLoopRepeat = false;
-    const change: LaneDeviceChange = { action: "add", source, index: devices.length, device, syncIds: [] };
     const sequencer = applyLaneDevice(base, change, true);
     const first = { id: crypto.randomUUID(), name: "#1", kind: "pattern", revision: 0, source,
       payload: structuredClone(device.pads[0]) } as import("../lib/clipArranger/model").PatternDefinition;
@@ -321,22 +374,32 @@ function addBoundLane(source: NoteSource, instrumentId: string, chord: boolean) 
   });
 }
 
-export function assignNoteDestination(laneId: string, channel: number) {
-  return withTrackSetup([], () => {
-    const { sequencer, sequencerInstruments: bindings, activeSessionState } = useAppStore.getState();
-    if (activeSessionState === "running" || !sequencer.clipArrangement) return;
-    const arp = sequencer.arpeggiators.find(a => a.inputChannel === channel);
-    const instrument = bindings.find(b => b.midiChannel === channel);
-    const base = bindArpRoutes(bindInstrumentLanes(sequencer, bindings, new Set(bindings.map(b => b.id))), bindings);
+export function assignNoteDestination(laneId: string, target: TrackDestination | number) {
+  const state = useAppStore.getState();
+  let destination: TrackDestination;
+  if (typeof target === "number") {
+    const arp = state.sequencer.arpeggiators.find(a => a.inputChannel === target);
+    const binding = state.sequencerInstruments.find(b => b.midiChannel === target);
+    if (arp) destination = { arpeggiatorId: arp.id };
+    else if (binding) destination = { instrumentId: binding.id };
+    else return;
+  } else destination = target;
+  return withTrackSetup([], () => withDestination(destination, route => {
+    const { sequencer, sequencerInstruments: bindings } = useAppStore.getState();
+    if (!route || !sequencer.clipArrangement) return;
+    const previousBindings = state.sequencerInstruments;
+    const base = bindArpRoutes(bindInstrumentLanes(sequencer, previousBindings, new Set(previousBindings.map(b => b.id))), previousBindings);
     const model = base.clipArrangement!, lane = model.lanes.find(l => l.id === laneId);
-    if (!lane || (lane.source !== "sequencer" && lane.source !== "score")) return;
+    if (!lane || !isNoteSource(lane.source)) return;
+    if ("channel" in route && lane.instrumentId !== lane.id) return;
+    const { instrumentId, arpeggiatorId } = resolveRoute(route, lane.source, laneId);
+    if (instrumentId === lane.instrumentId && arpeggiatorId === lane.arpeggiatorId) return;
     const updated = { ...lane };
     delete updated.instrumentId;
     delete updated.arpeggiatorId;
-    if (arp) updated.arpeggiatorId = arp.id;
-    else if (instrument) updated.instrumentId = instrument.id;
-    else return;
-    const next: ClipArrangement = { ...model, revision: model.revision + 1, version: arp && model.version < 11 ? 11 : model.version < 7 ? 7 : model.version,
+    if (arpeggiatorId) updated.arpeggiatorId = arpeggiatorId;
+    else if (instrumentId) updated.instrumentId = instrumentId;
+    const next: ClipArrangement = { ...model, revision: model.revision + 1, version: arpeggiatorId && model.version < 11 ? 11 : model.version < 7 ? 7 : model.version,
       lanes: model.lanes.map(l => l === lane ? updated : l) };
     revealInstrument(next, updated.instrumentId);
     validateArrangement(next, arrangementTimings(base));
@@ -346,8 +409,15 @@ export function assignNoteDestination(laneId: string, channel: number) {
       const previous = base[sourceKeys[lane.source]].find(t => t.id === laneId);
       if (previous) clipHistory.entries[clipHistory.cursor - 1].previousChannel = { laneId, channel: previous.midiChannel };
     }
-    useAppStore.setState({ sequencer: alignInstrumentLaneChannels({ ...base, clipArrangement: next, clipHistory }, bindings) });
-  });
+    let result = alignInstrumentLaneChannels({ ...base, clipArrangement: next, clipHistory }, bindings);
+    if ("channel" in route) {
+      const key = sourceKeys[lane.source];
+      clipHistory.entries[clipHistory.cursor - 1].nextChannel = { laneId, channel: route.channel };
+      result = { ...result, [key]: result[key].map(t => t.id === laneId ? { ...t, midiChannel: route.channel } : t) };
+    }
+    useAppStore.setState({ sequencer: result });
+    return updated;
+  }));
 }
 
 export function deleteInstrumentGroup(ownerId: string, expectedIds: string[]) {

@@ -1,3 +1,4 @@
+import { KeyboardScratchpad } from "./KeyboardScratchpad";
 import { sameArrangement, useArrangementEdits, workingSequencer } from "../../lib/clipArranger/editSession";
 import { clipLoopTarget, type ClipSelection } from "../../lib/clipArranger/loopTarget";
 import type { StructureFocus, StructureSelection } from "../../lib/clipArranger/structure";
@@ -313,6 +314,7 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
       {rackOpen && <div ref={rackMenu} className={floatingRack ? "ws-rack-menu" : undefined}><CompactRack language={language}
         onOpenControls={view === "mix" && mixSurface === "rack" ? undefined : openInstrumentControls} onNavigate={view === "mix" ? undefined : navigate} /></div>}
     </header>
+    <div className="ws-idea-layout">
     <div className="ws-work" ref={work} data-sidebar={!narrow && inspector || undefined}>
       <div className="ws-panes" ref={main} data-short-panes={size.mainHeight <= 155 || undefined} style={{ "--dock-height": height + "px" } as CSSProperties} data-split={dock && !single || undefined} data-scope-only={scopeOnly || undefined} data-compact-controllers={compactControls && !single || undefined}>
         <RetainedScroll key={view} owner="page" field="overviewScroll" className="ws-overview" data-compact-launch={compactLauncher || undefined} hidden={single && !showOverview} role="region" aria-label={c.overview}>
@@ -338,6 +340,10 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
           {view === "arrange" && model && !selected && <p>{clip.select}</p>}<div ref={setInspectorHost} />
         </RetainedScroll>
       </aside>}
+    </div>
+      {view === "arrange" && <PerformViewContext.Provider value={null}>
+        <KeyboardScratchpad language={language} />
+      </PerformViewContext.Provider>}
     </div>
     {keyboardOpen && <section id={keyboardId} className="ws-keyboard" aria-label={c.keyboard}>
       <PerformViewContext.Provider value={null}>{keyboard}</PerformViewContext.Provider>

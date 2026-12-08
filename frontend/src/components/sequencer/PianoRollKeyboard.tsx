@@ -1,3 +1,6 @@
+import { MemorizeMenu, type KeyMenu } from "./KeyboardScratchpad";
+import type { Idea } from "../../lib/keyboardScratchpad";
+import type { GuiLanguage } from "../../types";
 import { pianoRollChordNotes } from "../../lib/pianoRollChord";
 import { useRetainedScroll } from "./PerformanceEditorState";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -228,6 +231,7 @@ function pianoRollHighlightTheoriesEqual(a: PianoRollHighlightTheory[], b: Piano
 }
 
 interface PianoRollKeyboardProps {
+  language?: GuiLanguage;
   ui: SequencerUiCopy;
   roll: PianoRollState;
   instrumentsRunning: boolean;
@@ -238,6 +242,7 @@ interface PianoRollKeyboardProps {
 
 export const PianoRollKeyboard = memo(function PianoRollKeyboard({
   ui,
+  language = "english",
   roll,
   instrumentsRunning,
   highlightTheories,
@@ -443,14 +448,29 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
     [roll.id, updateActivePianoNotes]
   );
 
+  const lastPlayed = useRef(new Map<number, Idea>());
+  const [menu, setMenu] = useState<KeyMenu | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const ideaForKey = useCallback((note: number): Idea => ({
+    notes: roll.autoChordEnabled ? pianoRollChordNotes(note, roll.autoChordSize, effectiveTheories) : [note],
+    rootLabel: noteLabelsByNote.get(note) ?? String(note),
+    velocity: roll.velocity
+  }), [effectiveTheories, noteLabelsByNote, roll.autoChordEnabled, roll.autoChordSize, roll.velocity]);
+  const openMenu = (event: React.MouseEvent<HTMLButtonElement>, note: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu({ x: event.clientX, y: event.clientY, key: event.currentTarget,
+      current: ideaForKey(note), last: lastPlayed.current.get(note) });
+  };
+
   const pressNote = useCallback(
     (owner: number, note: number) => {
       if (!interactive) return;
       releasePianoPointer(owner);
       const channel = roll.midiChannel;
-      const notes = roll.autoChordEnabled
-        ? pianoRollChordNotes(note, roll.autoChordSize, effectiveTheories)
-        : [note];
+      const idea = ideaForKey(note);
+      lastPlayed.current.set(note, idea);
+      const { notes } = idea;
       pianoPointerNotesRef.current[owner] = { notes, channel };
       for (const chordNote of notes) {
         const key = `${channel}:${chordNote}`;
@@ -464,18 +484,24 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
       }
       updateActivePianoNotes();
     },
-    [interactive, effectiveTheories, onNoteOn, roll.id, roll.midiChannel, roll.velocity,
-      roll.autoChordEnabled, roll.autoChordSize, releasePianoPointer, updateActivePianoNotes]
+    [interactive, ideaForKey, onNoteOn, roll.id, roll.midiChannel, roll.velocity,
+      releasePianoPointer, updateActivePianoNotes]
   );
 
   const handlePianoPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, note: number) => {
-    if (event.button !== 0 || !interactive) return;
+    if (event.button !== 0 || event.ctrlKey || !interactive) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     pressNote(event.pointerId, note);
   };
   const keyOwner = (key: string) => key === " " ? -1 : key === "Enter" ? -2 : null;
   const keyboardPress = (event: React.KeyboardEvent<HTMLButtonElement>, note: number) => {
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      const { left, top } = event.currentTarget.getBoundingClientRect();
+      setMenu({ x: left, y: top, key: event.currentTarget, current: ideaForKey(note), last: lastPlayed.current.get(note) });
+      return;
+    }
     const owner = keyOwner(event.key);
     if (owner === null) return;
     event.preventDefault();
@@ -531,6 +557,7 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
 
   return (
     <div className="relative rounded-xl border border-slate-700 bg-slate-950/70 p-2.5">
+      {menu && <MemorizeMenu menu={menu} language={language} close={closeMenu} />}
       <div className="piano-keyboard-hint mb-2 text-[11px] text-slate-500">{ui.keyboardInfo}</div>
 
       {pianoHasOverflow && (
@@ -582,6 +609,7 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
                   disabled={!interactive}
                   aria-label={key.label}
                   aria-pressed={isActive}
+                  onContextMenu={event => openMenu(event, key.note)}
                   onKeyDown={event => keyboardPress(event, key.note)}
                   onPointerDown={(event) => handlePianoPointerDown(event, key.note)}
                   onPointerUp={handlePianoPointerUp}
@@ -621,6 +649,7 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
                   disabled={!interactive}
                   aria-label={key.label}
                   aria-pressed={isActive}
+                  onContextMenu={event => openMenu(event, key.note)}
                   onKeyDown={event => keyboardPress(event, key.note)}
                   onPointerDown={(event) => handlePianoPointerDown(event, key.note)}
                   onPointerUp={handlePianoPointerUp}
@@ -659,6 +688,7 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
 
 function arePianoRollKeyboardPropsEqual(previous: PianoRollKeyboardProps, next: PianoRollKeyboardProps): boolean {
   return (
+    previous.language === next.language &&
     previous.ui === next.ui &&
     previous.roll === next.roll &&
     previous.instrumentsRunning === next.instrumentsRunning &&

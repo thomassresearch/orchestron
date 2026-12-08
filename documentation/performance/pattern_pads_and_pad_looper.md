@@ -7,7 +7,7 @@ A pattern holds the musical content for one track. A clip places that content on
 ## Create and reuse patterns
 
 1. Choose **Add track** in the [multitrack arranger](multitrack_arranger.md).
-2. Choose the channel in the new track header and double-click its first pattern to edit.
+2. Choose the track type and destination, click **Add track** and double-click its first pattern to edit.
 3. For another clip, double-click empty track space or use the track's **+**.
 4. Open the clip's **+** or **Add content** and choose **New pattern**, then double-click the pattern to edit it.
 

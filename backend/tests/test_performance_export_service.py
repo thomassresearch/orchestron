@@ -418,3 +418,26 @@ def test_export_resolves_chord_and_arp_routes_by_identity(event_source):
 
     assert sounding_channels(resolved) == {6}
     assert sounding_channels(missing) == set()
+
+
+@pytest.mark.parametrize("event_source", ["midiFile", "score"])
+def test_instrument_controller_export_follows_rack_and_skips_orphans(exporter, event_source):
+    from backend.app.models.export import PerformanceCsdExportRequest
+    from backend.app.services.performance_export_selection import resolve_export_lane_channels
+
+    config = json.loads((Path(__file__).parent / "fixtures/sequencers/trance_gate_steps.json").read_text())
+    lane = {"id": "trance-gate", "instrumentId": "synth", "source": "controller", "definitions": [], "clips": []}
+    sequencer = {"clipArrangement": {"version": 7, "revision": 0, "end": 20160, "lanes": [lane]},
+                 "controllerSequencers": [{"id": "trance-gate", "targetChannels": [6], "controllerNumber": 24}]}
+    rack = [{"id": "synth", "patchId": "patch", "midiChannel": 6}]
+    for owner, expected in [("synth", {(6, 24)}), ("missing", set())]:
+        lane["instrumentId"] = owner
+        request = PerformanceCsdExportRequest.model_validate({
+            "performanceExport": {"format": "orchestron.performance", "version": 1, "exported_at": "test",
+                                  "performance": {"name": "Gate", "config": {
+                                      "version": 31, "instruments": rack, "sequencer": sequencer}}},
+            "sequencerConfig": config, "eventSource": event_source,
+        })
+        resolved = resolve_export_lane_channels(request)
+        events = exporter._capture_offline_midi_events(request=resolved, controller_default_channels=(1, 16))
+        assert {((e.message[0] & 0x0F) + 1, e.message[1]) for e in events if e.message[0] & 0xF0 == 0xB0} == expected

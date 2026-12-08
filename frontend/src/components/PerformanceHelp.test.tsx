@@ -108,7 +108,7 @@ it.each([undefined, "0"])("shows the clip arranger for saved clips with VITE_CLI
   vi.stubEnv("VITE_CLIP_ARRANGER", flag);
   render(<Page language="english" />);
   expect(screen.getByRole("region", { name: /Multitrack arranger/i })).toBeTruthy();
-  expect(screen.getByRole("combobox", { name: "Add track" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "＋ Add track…" })).toBeTruthy();
 });
 
 it.each(cases)("opens Mixer help in %s while expanded and collapsed without toggling or changing the mix", (language, title, _arranger, _intro, feedback) => {

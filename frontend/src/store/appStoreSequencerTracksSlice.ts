@@ -326,7 +326,7 @@ export function createSequencerTrackStoreActions(
 
     buildSequencerConfigSnapshot: () => {
       const state = get();
-      return buildSequencerConfigSnapshot(state.sequencer, state.sequencerInstruments, state.audioGraph, state.mixer, state.arrangerHistory, state.routingLayout, state.engineConfig);
+      return buildSequencerConfigSnapshot(state.sequencer, state.sequencerInstruments, state.audioGraph, state.mixer, state.arrangerHistory, state.routingLayout, state.engineConfig, state.markovPresets);
     },
 
     applySequencerConfigSnapshot: (snapshot) => {
@@ -345,7 +345,7 @@ export function createSequencerTrackStoreActions(
           savedPerformanceBaseline: null,
           sequencerEditingPads: {},
           performanceAuditions: {},
-          engineConfig: parsed.engineConfig,
+          markovPresets: parsed.markovPresets, engineConfig: parsed.engineConfig,
           sequencer: parsed.sequencer,
           arrangerHistory: parsed.arrangerHistory,
           arrangerHistoryNotice: parsed.arrangerHistoryNotice,
@@ -702,7 +702,7 @@ export function createSequencerTrackStoreActions(
       });
     },
 
-    setSequencerTrackStepNote: (trackId, index, note) => {
+    setSequencerTrackStepNote: (trackId, index, note, chord) => {
       if (index < 0 || index >= STEP_CAPACITY) {
         return;
       }
@@ -721,11 +721,13 @@ export function createSequencerTrackStoreActions(
             const activePadState = pads[activePad] ?? fallbackSequencerPadStateForTrack(track);
             const stepState = activePadState.steps[index] ?? createEmptySequencerStep();
             const nextNote = normalizeStepNote(note);
-            if (stepState.note === nextNote) return track;
+            const nextChord = chord === undefined ? stepState.chord : normalizeSequencerChord(chord);
+            if (stepState.note === nextNote && stepState.chord === nextChord) return track;
             const steps = [...activePadState.steps];
             steps[index] = {
               ...stepState,
-              note: nextNote
+              note: nextNote,
+              chord: nextChord
             };
             pads[activePad] = {
               ...activePadState,

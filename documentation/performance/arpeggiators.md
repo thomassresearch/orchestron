@@ -15,7 +15,7 @@ Click **Controllers** beside **OUT** to adjust the target instrument and its ded
 
 ![Controllers beside OUT in the arpeggiator header above two chord lanes](../../screenshots/arranger-arp-routing.png)
 
-To reuse a Melodic or Score lane, choose **CH05 · ARP · Arpeggiator 1** in its destination menu. It moves under the ARP with its clips intact. Selecting **CH06 · Ambient Rounded Sub** plays the instrument directly. You can also play the ARP from the keyboard or external MIDI on CH05.
+To reuse a Melodic or Score lane, choose **Move to… → ARP · Arpeggiator 1 · CH05** beside Solo. It moves under the ARP with its clips intact. Selecting **Ambient Rounded Sub · CH06** plays the instrument directly. You can also play the ARP from the keyboard or external MIDI on CH05.
 
 Every pattern shares the header’s routing. Use **Routing** in the pattern settings to return to the header. Changing **IN** moves the associated chord lanes with it. Set your external keyboard to the new channel yourself. If the instrument moves to another channel, **OUT** follows it. An ARP cannot feed another ARP.
 

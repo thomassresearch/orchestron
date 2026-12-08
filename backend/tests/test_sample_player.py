@@ -139,7 +139,12 @@ def test_composite_upload_quota_rolls_back_new_source_and_retains_existing(tmp_p
         upload(store, "mono.wav")
     assert [item.name for item in tmp_path.iterdir()] == [existing.stored_name]
     store.garbage_collect_unreferenced_assets(referenced_stored_names=set(), min_age_seconds=0)
+    assert store.resolve_audio_path(existing.stored_name).read_bytes() == b"legacy"
+    store.resolve_audio_path(existing.stored_name).unlink()
     asset = upload(store, "mono.wav").asset
+    before = {item.name: item.read_bytes() for item in tmp_path.iterdir()}
+    store.garbage_collect_unreferenced_assets(referenced_stored_names=set(), min_age_seconds=0)
+    assert {item.name: item.read_bytes() for item in tmp_path.iterdir()} == before
     assert {item.name for item in tmp_path.iterdir()} == {asset.source.stored_name, asset.playback.stored_name}
 
 

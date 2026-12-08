@@ -1,0 +1,8 @@
+{
+  "tg_gate_enabled": 0,
+  "tg_gate_channel": 12,
+  "tg_gate_controller": 55,
+  "tg_lfo_enabled": 1,
+  "tg_lfo_channel": 15,
+  "tg_lfo_controller": 31
+}

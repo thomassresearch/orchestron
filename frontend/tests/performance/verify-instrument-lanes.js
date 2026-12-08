@@ -35,10 +35,14 @@ async (page, capture = true) => {
     seq.clipArrangement.end = 12*20160;
     store.setState({sequencer:seq, sequencerInstruments:[piano, strings], patches});
   });
-  const add = page.getByRole("combobox", {name:"Add lane · Studio Piano", exact:true});
+  const add = page.getByRole("combobox", {name:"Add track · Studio Piano", exact:true});
   await page.evaluate(() => window.__clipTest.store.setState({activeSessionState:"running"}));
-  await page.waitForFunction(() => document.querySelector('select[aria-label="Add lane · Studio Piano"]')?.disabled);
-  if (!await page.locator('[data-instrument-channel="piano"]').isDisabled()) throw Error("Rack channel still editable during playback");
+  await page.waitForFunction(() => document.querySelector('select[aria-label="Add track · Studio Piano"]')?.disabled);
+  const openMenu = () => page.getByRole("button", { name: "Instrument group · Studio Piano" }).click();
+  const change = page.getByRole("menuitem", { name: "Change MIDI channel…" });
+  await openMenu();
+  if (!await change.isDisabled()) throw Error("Rack channel still editable during playback");
+  await page.keyboard.press("Escape");
   await page.evaluate(() => window.__clipTest.store.setState({activeSessionState:"idle"}));
   await add.selectOption("score");
   const id = await page.evaluate(() => window.__clipTest.store.getState().sequencer.scoreTracks.at(-1).id);
@@ -65,12 +69,12 @@ async (page, capture = true) => {
   check(await page.locator("[data-instrument-channel]").count() === 2, "Expected exactly one channel per instrument");
   check(await page.locator("[data-instrument-controllers]").count() === 2, "Expected exactly one Controllers button per instrument");
   check(!await destination.locator("[data-instrument-channel],[data-lane-controllers]").count(), "Shared controls repeated on a child lane");
-  check(await channel.locator('option[value="2"]').isDisabled(), "Occupied rack channel was available");
-  check(await channel.getByRole("option", { name: "CH01 · Studio Piano", exact: true }).count() === 1, "Current instrument name missing");
-  check(await channel.getByRole("option", { name: "CH02 · Strings", exact: true }).isDisabled(), "Expected the occupied channel to name its instrument");
-  await channel.selectOption({ label: "CH05" });
-  check(await channel.locator("option:checked").textContent() === "CH05 · Studio Piano", "Instrument label did not follow the channel change");
-  check(await channel.getByRole("option", { name: "CH01", exact: true }).isEnabled(), "Vacated channel still has an instrument label");
+  await openMenu();
+  await change.click();
+  const picker = page.getByRole("combobox", { name: "MIDI input channel" });
+  check(await picker.getByRole("option", { name: "CH02 · Strings", exact: true }).isDisabled(), "Occupied rack channel was available");
+  await picker.selectOption({ label: "CH05" });
+  check(await channel.textContent() === "CH05", "Instrument label did not follow the channel change");
   await page.waitForFunction(() => {
     const {sequencer:s} = window.__clipTest.store.getState();
     return [...s.tracks, ...s.scoreTracks.filter(t => t.id !== "strings-score")].every(t => t.midiChannel === 5);
@@ -78,13 +82,15 @@ async (page, capture = true) => {
   const clip = page.locator('[data-arranger-clip="chords"]');
   const automation = header.getByRole("button", {name:"Automation", exact:true});
   const snapshot = () => page.evaluate(() => JSON.stringify(window.__clipTest.store.getState().sequencer));
+  await clip.locator("[data-clip-header]").click();
+  const generate = header.getByRole("button", {name:/Add controller lanes/});
+  const dialog = page.getByRole("dialog", {name:"Add controller lanes"});
   const beforeOpen = await snapshot();
-  if (capture) await timeline.screenshot({path:"screenshots/arranger-track-channels.png"});
-  await automation.click();
-  check(await page.locator("[data-automation-placeholder]").count() === 2, "Expected a placeholder per mapped CC");
+  await generate.click();
+  check(await dialog.getByRole("checkbox").count() === 2, "Expected a choice per mapped CC");
   check(await snapshot() === beforeOpen, "Opening automation modified the song");
-  const target = page.locator('[data-automation-placeholder="21"] [data-automation-timeline]');
-  await target.dblclick({position:{x:40,y:15}});
+  await dialog.getByRole("checkbox").first().check();
+  await dialog.getByRole("button", {name:"Apply (1)"}).click();
   await page.waitForFunction(() => window.__clipTest.store.getState().sequencer.controllerSequencers.length === 1);
   const curve = await page.evaluate(() => {
     const s = window.__clipTest.store.getState().sequencer;
@@ -92,12 +98,15 @@ async (page, capture = true) => {
     return {cc:t.controllerNumber, channels:t.targetChannels, clip:s.clipArrangement.lanes.find(l => l.id === t.id).clips[0]};
   });
   check(curve.cc === 21 && curve.channels[0] === 5 && curve.clip.start === 20160 && curve.clip.length === 80640, "Curve timing or routing was incorrect");
-  await clip.locator("[data-clip-header]").click();
-  const generate = header.getByRole("button", {name:"Generate for selected clip"});
-  await generate.click();
+  const generateAll = async () => {
+    await generate.click();
+    await dialog.getByRole("button", {name:"Select all"}).click();
+    await dialog.getByRole("button", {name:"Apply (2)"}).click();
+  };
+  await generateAll();
   await page.waitForFunction(() => window.__clipTest.store.getState().sequencer.controllerSequencers.length === 2);
   const generated = await snapshot();
-  await generate.click();
+  await generateAll();
   check(await snapshot() === generated, "Generating twice changed existing curves");
   await page.evaluate(() => getSelection()?.removeAllRanges());
   if (capture) await timeline.screenshot({path:"screenshots/arranger-parallel-instrument-lanes.png"});
@@ -175,7 +184,7 @@ async (page, capture = true) => {
   await destination.locator('[data-arranger-clip="chords"]').waitFor();
   await controls.getByRole("button", {name:"Redo",exact:true}).click();
   await page.locator('[data-clip-lane="strings-score"] [data-arranger-clip="chords"]').waitFor();
-  await controls.getByRole("button", {name:"Save",exact:true}).click();
+  await controls.getByRole("button", {name:"Apply",exact:true}).click();
   const routed = await page.evaluate(async () => {
     const {instrumentPlaybackState} = await import("/src/lib/clipArranger/instrumentLanes.ts");
     const {sequencer, sequencerInstruments} = window.__clipTest.store.getState();

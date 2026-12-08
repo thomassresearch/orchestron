@@ -154,6 +154,9 @@
                 "path": "instrument_design/granular_capture.md"
               },
               {
+                "path": "instrument_design/granular_clouds.md"
+              },
+              {
                 "path": "instrument_design/stereo_moog_filter.md"
               },
               {

@@ -62,7 +62,11 @@ async (page, { keyboardOpen = page.viewportSize().height <= 460, screenshots = f
     await (await close.isVisible() ? close : button("Back to overview")).click();
   }
   for (const kind of ["sequencer", "drummer", "score", "controller", "arpeggiator"]) {
-    await page.getByRole("combobox", { name: "Add track", exact: true }).selectOption(kind);
+    await button("＋ Add track…").click();
+    await page.getByRole("combobox", { name: "Track type" }).selectOption(kind);
+    if (["sequencer", "drummer", "score"].includes(kind))
+      await page.getByRole("combobox", { name: "Destination" }).selectOption("silent");
+    await button("Add track").click();
     devices[kind] = await page.locator("[data-clip-lane]").last().getAttribute("data-clip-lane");
     await button("Editor").click();
     if (keyboardOpen) await button("Keyboard").click();

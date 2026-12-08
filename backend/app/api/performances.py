@@ -143,8 +143,8 @@ def rename_version(performance_id: str, version_id: str, request: VersionRenameR
 
 
 @router.get("/{performance_id}/versions/{version_id}/clips")
-def version_clips(performance_id: str, version_id: str, container: AppContainer = Depends(get_container)):
-    return JSONResponse(performance_versions.version_clip_source(container, performance_id, version_id))
+def version_clips(performance_id: str, version_id: str, material: bool = False, container: AppContainer = Depends(get_container)):
+    return JSONResponse(performance_versions.version_clip_source(container, performance_id, version_id, material=material))
 
 
 @router.post("/{performance_id}/versions/{version_id}/load", response_model=PerformanceResponse)

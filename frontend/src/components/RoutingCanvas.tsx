@@ -61,11 +61,12 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
   const visible = filter ? new Map([...model.nodes].filter(([id]) => loopNodes.has(id))) : model.nodes;
   const paths = useMemo(() => routingCablePaths(cables, visible, positions), [cables, visible, positions]);
   const cableKinds = new Set(cables.map(c => c.implicit ? "automatic" : c.routes[0].kind));
-  const viewport = useRoutingViewport(visible, positions);
-  const filteredIds = filter ? JSON.stringify([...visible.keys()]) : "";
-  useEffect(() => {
-    if (filteredIds && viewport.plane) viewport.fit();
-  }, [filteredIds, viewport.plane]);
+  const viewport = useRoutingViewport(visible, positions, filter);
+  function showAll() {
+    setOnlyFeedback(false);
+    setReportOpen(false);
+    viewport.showAll();
+  }
   const [pending, setGesture] = useState<{gesture: CableGesture; graph: AudioGraph; exact: boolean} | null>(null);
   const gesture = useMemo(() => {
     if (!pending || pending.graph !== graph || pending.exact !== exact || running) return null;
@@ -160,7 +161,7 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
     if (node) {
       if (hasStrip(node.id)) { previousSelection.current = node.id; select(node.id); }
       showNode(node.id);
-      viewport.center(node);
+      viewport.reveal(node.id);
     }
     choose(routeId ?? null);
     setChannelId(routeId ?? null);
@@ -294,10 +295,11 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
       <div className="rc-navigation"><button type="button" onClick={() => {
         setDraft(null); drag.current = null;
         useAppStore.setState({ routingLayout: {} });
-        requestAnimationFrame(() => viewport.fit());
+        showAll();
       }}>{t("autoLayout")}</button><button type="button" aria-label={t("zoomOut")} onClick={() => viewport.zoom(.8)}>−</button>
         <button type="button" aria-label={t("zoomIn")} onClick={() => viewport.zoom(1.25)}>+</button>
-        <button type="button" onClick={() => viewport.fit()}>{t("fit")}</button></div>
+        <button type="button" onClick={showAll}>{t("fit")}</button>
+        {viewport.canGoBack && <button type="button" onClick={() => { setReportOpen(false); viewport.back(); checkButton.current?.focus(); }}>{t("backToOverview")}</button>}</div>
     </div>
     {reportOpen && <section id={reportId} className="rc-report" aria-label={t("diagnostics")}>
       <div className="rc-report-heading"><strong>{t("diagnostics")}</strong>

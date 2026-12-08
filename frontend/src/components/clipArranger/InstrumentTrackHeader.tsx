@@ -1,8 +1,10 @@
+import { routingCopy } from "./TrackDestination";
+import { WorkspaceDialog } from "../sequencer/WorkspaceDialog";
 import { ControllerLaneButton, type SourceClip } from "./ControllerLaneButton";
 import { foldCopy } from "./InstrumentOverview";
 import { useContext, useState } from "react";
 import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
-import { noteSources, type NoteSource } from "../../lib/clipArranger/instrumentLanes";
+import { instrumentSources, type InstrumentSource } from "../../lib/clipArranger/instrumentLanes";
 import { tracksUsingRackInstrument } from "../../lib/rackTrackUsage";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { ArrangerContextMenu, type ArrangerMenuTarget } from "../sequencer/ArrangerContextMenu";
@@ -17,17 +19,17 @@ import { clipButtonClass } from "./buttonStyles";
 import { clipCopy } from "./copy";
 
 export const instrumentLaneCopy = {
-  english: { add: "Add lane", unassigned: "Unassigned instrument", assign: "Assign instrument", automation: "Automation", generate: "Generate for selected clip", curve: "Add four-beat curve" },
+  english: { add: "Add track", unassigned: "Unassigned instrument", assign: "Assign instrument", automation: "Automation", generate: "Generate for selected clip", curve: "Add four-beat curve" },
   german: { add: "Spur hinzufügen", unassigned: "Kein Instrument zugewiesen", assign: "Instrument zuweisen", automation: "Automation", generate: "Für gewählten Clip erzeugen", curve: "Kurve mit vier Schlägen hinzufügen" },
   french: { add: "Ajouter une piste", unassigned: "Instrument non assigné", assign: "Assigner un instrument", automation: "Automation", generate: "Générer pour le clip sélectionné", curve: "Ajouter une courbe de quatre temps" },
   spanish: { add: "Añadir pista", unassigned: "Instrumento sin asignar", assign: "Asignar instrumento", automation: "Automatización", generate: "Generar para el clip seleccionado", curve: "Añadir curva de cuatro pulsos" },
 };
 
 const deletion = {
-  english: { label: "Delete instrument lane", message: "Delete all tracks, clips and automation in this row? This also removes any assigned rack instance. You can undo this deletion.", shared: "Delete all tracks, clips and automation in this row? The instrument stays in the rack for other tracks and arpeggiators. You can undo this deletion." },
-  german: { label: "Instrumentenspur löschen", message: "Alle Spuren, Clips und Automationen dieser Zeile löschen? Dabei wird auch eine zugewiesene Rack-Instanz entfernt. Du kannst das Löschen rückgängig machen.", shared: "Alle Spuren, Clips und Automationen dieser Zeile löschen? Das Instrument bleibt für andere Spuren und Arpeggiatoren im Rack. Du kannst das Löschen rückgängig machen." },
-  french: { label: "Supprimer la piste d’instrument", message: "Supprimer toutes les pistes, tous les clips et toutes les automatisations de cette ligne ? Toute instance associée sera retirée du rack. Vous pouvez annuler cette suppression.", shared: "Supprimer les pistes, clips et automatisations de cette ligne ? L’instrument reste dans le rack pour les autres pistes et arpégiateurs. Vous pouvez annuler cette suppression." },
-  spanish: { label: "Eliminar pista de instrumento", message: "¿Eliminar todas las pistas, clips y automatizaciones de esta fila? También se eliminará la instancia del rack si está asignada. Puedes deshacer esta acción.", shared: "¿Eliminar las pistas, clips y automatizaciones de esta fila? El instrumento seguirá en el rack para otras pistas y arpegiadores. Puedes deshacer esta acción." },
+  english: { label: "Delete instrument group", message: "Delete all tracks, clips and automation in this row? This also removes any assigned rack instance. You can undo this deletion.", shared: "Delete all tracks, clips and automation in this row? The instrument stays in the rack for other tracks and arpeggiators. You can undo this deletion." },
+  german: { label: "Instrumentengruppe löschen", message: "Alle Spuren, Clips und Automationen dieser Zeile löschen? Dabei wird auch eine zugewiesene Rack-Instanz entfernt. Du kannst das Löschen rückgängig machen.", shared: "Alle Spuren, Clips und Automationen dieser Zeile löschen? Das Instrument bleibt für andere Spuren und Arpeggiatoren im Rack. Du kannst das Löschen rückgängig machen." },
+  french: { label: "Supprimer le groupe d’instruments", message: "Supprimer toutes les pistes, tous les clips et toutes les automatisations de cette ligne ? Toute instance associée sera retirée du rack. Vous pouvez annuler cette suppression.", shared: "Supprimer les pistes, clips et automatisations de cette ligne ? L’instrument reste dans le rack pour les autres pistes et arpégiateurs. Vous pouvez annuler cette suppression." },
+  spanish: { label: "Eliminar grupo de instrumentos", message: "¿Eliminar todas las pistas, clips y automatizaciones de esta fila? También se eliminará la instancia del rack si está asignada. Puedes deshacer esta acción.", shared: "¿Eliminar las pistas, clips y automatizaciones de esta fila? El instrumento seguirá en el rack para otras pistas y arpegiadores. Puedes deshacer esta acción." },
 };
 
 interface Props {
@@ -35,7 +37,7 @@ interface Props {
   laneIds: string[];
   ownerId: string; owner?: SequencerInstrumentBinding; name: string; language: GuiLanguage;
   hasAutomation: boolean; open: boolean; toggle: () => void; canAdd: boolean; reveal: () => void; sourceClip?: SourceClip;
-  add: (kind: NoteSource) => void; error: (message: string) => void;
+  add: (kind: InstrumentSource) => void; error: (message: string) => void;
 }
 
 export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerId, owner, name, language, hasAutomation, open, toggle, canAdd, reveal, sourceClip, add, error }: Props) {
@@ -47,7 +49,8 @@ export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerI
   const assign = (id: string) => void assignInstrumentGroup(ownerId, id).catch(e => error(String(e)));
   const c = instrumentLaneCopy[language], kinds = clipCopy(language), ui = SEQUENCER_UI_COPY[language];
   const [menu, setMenu] = useState<ArrangerMenuTarget | null>(null);
-  const copy = deletion[language];
+  const copy = deletion[language], r = routingCopy[language];
+  const [channelOpen, setChannelOpen] = useState(false);
   const remove = () => {
     setMenu(null);
     const apply = () => {
@@ -76,26 +79,20 @@ export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerI
         <span aria-hidden="true">{folded ? "▸" : "▾"}</span><strong className="truncate">{name}</strong>
         {folded && changed && <span className="text-amber-300" title={kinds.unsaved}>✎</span>}
       </button>
-      {owner && folded && <span className="font-mono text-xs text-cyan-200">{channelLabel(owner.midiChannel)}</span>}
-      {owner && !folded && <label className="ws-channel-trigger" title={ui.midiChannel}>
-        <span aria-hidden="true">{channelLabel(owner.midiChannel)} ▾</span>
-        <select data-instrument-channel={owner.id} aria-label={ui.midiChannel + " · " + name} disabled={running}
-          value={owner.midiChannel} onChange={e => useAppStore.getState().updateSequencerInstrumentChannel(owner.id, Number(e.target.value))}>
-          {MIDI_CHANNELS.map(ch => (
-            <option key={ch} value={ch} disabled={arps.some(a => a.inputChannel === ch) || bindings.some(b => b.id !== owner.id && b.midiChannel === ch)}>
-              {midiChannelOptionLabel(ch, bindings, patches, arps)}
-            </option>
-          ))}
-        </select>
-      </label>}
+      {owner && <span data-instrument-channel={owner.id} title={r.input} className="font-mono text-xs text-cyan-200">{channelLabel(owner.midiChannel)}</span>}
+      <button type="button" aria-label={r.group + " · " + name} aria-haspopup="menu" aria-expanded={!!menu}
+        className="rounded px-1.5 text-base text-slate-200 hover:bg-slate-700" onClick={e => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          setMenu({ anchor: e.currentTarget, x: rect.left, y: rect.bottom });
+        }}>⋮</button>
     </div>
     {!folded && <div className="arranger-instrument-actions">
       {owner ? <>
-        <label className={clipButtonClass("add") + " arranger-select-action"} title={c.add}>
+        <label className={clipButtonClass("add") + " arranger-select-action"} title={running ? r.stop : c.add}>
           <span aria-hidden="true">＋ {c.add}</span>
-          <select aria-label={c.add + " · " + name} disabled={running} value="" onChange={e => add(e.target.value as NoteSource)}>
+          <select aria-label={c.add + " · " + name} disabled={running} value="" onChange={e => add(e.target.value as InstrumentSource)}>
             <option value="" disabled>{c.add}</option>
-            {noteSources.map(kind => <option key={kind} value={kind}>{kinds[kind === "sequencer" ? "melodic" : kind]}</option>)}
+            {instrumentSources.map(kind => <option key={kind} value={kind}>{kinds[kind === "sequencer" ? "melodic" : kind]}</option>)}
           </select>
         </label>
         {shell?.laneControllers(owner.id, "instrument")}
@@ -113,9 +110,26 @@ export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerI
       {canAdd && owner && <ControllerLaneButton owner={owner} language={language} source={sourceClip} reveal={reveal} />}
     </div>}
     {menu && <ArrangerContextMenu target={menu} title={name} onClose={() => setMenu(null)}>
+      {owner && <button type="button" role="menuitem" disabled={running} title={running ? r.stop : undefined}
+        className="w-full rounded px-2 py-2 text-left hover:bg-slate-800 disabled:opacity-50"
+        onClick={() => { setMenu(null); setChannelOpen(true); }}>{r.channel}</button>}
       <button type="button" role="menuitem" disabled={running} onClick={remove}
         className="w-full rounded px-2 py-2 text-left text-rose-200 hover:bg-slate-800 disabled:opacity-50">{copy.label}</button>
     </ArrangerContextMenu>}
+    {channelOpen && owner && <WorkspaceDialog title={r.channel + " · " + name} onClose={() => setChannelOpen(false)}>
+      <label>{r.input}
+        <select className="ml-2 rounded bg-slate-800 p-2" disabled={running} value={owner.midiChannel}
+          onChange={e => {
+            useAppStore.getState().updateSequencerInstrumentChannel(owner.id, Number(e.target.value));
+            setChannelOpen(false);
+          }}>
+          {MIDI_CHANNELS.map(ch => <option key={ch} value={ch} disabled={arps.some(a => a.inputChannel === ch) || bindings.some(b => b.id !== owner.id && b.midiChannel === ch)}>
+            {midiChannelOptionLabel(ch, bindings, patches, arps)}
+          </option>)}
+        </select>
+      </label>
+      <div className="mt-4 text-right"><button className={clipButtonClass("neutral")} onClick={() => setChannelOpen(false)}>{kinds.cancel}</button></div>
+    </WorkspaceDialog>}
     {addingInstrument && <RackAddDialog language={language} playableOnly onClose={() => setAddingInstrument(false)} onAdd={patchId => {
       const binding = addArrangeInstrument(patchId);
       if (binding) assign(binding.id);

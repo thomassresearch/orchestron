@@ -41,6 +41,7 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 
 class PreviewSessionRequest(BaseModel):
+    isolated: bool = False
     session: SessionCreateRequest
     patches: list[PatchDocument] = Field(min_length=1, max_length=64)
 
@@ -56,7 +57,7 @@ async def preview_session(request_body: PreviewSessionRequest, request: Request,
                           container: AppContainer = Depends(get_container)):
     return await container.session_service.create_session(request_body.session,
         client_key=request.client.host if request.client else "unknown",
-        preview_patches={p.id: p for p in request_body.patches})
+        isolated=request_body.isolated, preview_patches={p.id: p for p in request_body.patches})
 
 
 class Fm6PreviewUpdate(BaseModel):

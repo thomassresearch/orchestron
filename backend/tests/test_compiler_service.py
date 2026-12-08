@@ -1308,6 +1308,9 @@ def test_swept_gate_helper_is_emitted_once_in_all_compilation_paths(mixer, mode)
     assert bindings["gate0"]["tg_stereo"]["value"] == 0
     assert bindings["gate1"]["tg_stereo"]["value"] == 1
     assert bindings["gate0"]["tg_stereo"]["channel"] != bindings["gate1"]["tg_stereo"]["channel"]
+    midi = [item for item in bindings["gate0"].values() if item["controller_group"] == "MIDI settings"]
+    assert [(item["controller_type"], item["update_mode"]) for item in midi] == [
+        ("bool", "live"), ("integer", "init"), ("integer", "init")] * 2
     original = load_patch_fixture("trance_gate_original")
     assert "vcs_swept_gate" not in CompilerService(OpcodeService("/static/icons")).compile_patch(original, "0", "none").orc
 
@@ -1442,3 +1445,27 @@ def test_timing_and_comparison_opcode_statements(opcode, params, statement):
     patch = PatchDocument(name="Opcode rates", graph=PatchGraph(nodes=nodes, connections=links))
     artifact = CompilerService(service).compile_patch(patch, "0", "none")
     assert f"{output.signal_type}_probe_{output.id}_1 {statement}" in [line.strip() for line in orc_code_lines(artifact.orc)]
+
+
+@pytest.mark.parametrize("mixer", [False, True])
+def test_clouds_private_state_and_live_controls(mixer):
+    from backend.app.models.audio import AudioGraph, AudioRoute
+    from backend.app.services.compiler_common import PatchInstrumentTarget
+    from backend.app.services.compiler_render_resources import analyze_render_resources
+    from backend.tests.csound_test_support import load_patch_fixture
+    patch = load_patch_fixture("granular_clouds")
+    targets = [PatchInstrumentTarget(patch, 0, assignment_id=f"g{i}", always_on=True) for i in range(2)]
+    routes = [AudioRoute(id=f"r{i}{side}", sourceId=f"g{i}", sourcePort=side,
+                         targetId="$output", targetPort=side) for i in range(2) for side in ("left", "right")]
+    opcodes = OpcodeService("/static/icons")
+    artifact = CompilerService(opcodes).compile_patch_bundle(
+        targets, midi_input="0", rtmidi_module="none", audio_graph=AudioGraph(routes=routes) if mixer else None)
+    assert artifact.orc.count("opcode vcs_granular_clouds,") == 1
+    assert artifact.orc.count('chnget:k("vcs_cloud_bpm")') == 2
+    assert "tablecopy" not in artifact.orc
+    controls = artifact.manifest["performanceControllers"]
+    assert controls["g0"]["cloud_mix"]["channel"] != controls["g1"]["cloud_mix"]["channel"]
+    assert [key for key, item in controls["g0"].items() if item["update_mode"] != "live"] == ["cloud_buffer"]
+    resources = analyze_render_resources(targets, opcodes)
+    assert not resources.blockers
+    assert sum(r.resource == "channel:vcs_cloud_bpm" for r in resources.accesses) == 2

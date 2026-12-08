@@ -43,6 +43,13 @@ def resolve_export_lane_channels(request: PerformanceCsdExportRequest) -> Perfor
                     updates["sync_to_track_id"] = None
                 result.append(track.model_copy(update=updates))
         return result
+    controllers = []
+    for track in config.controller_tracks:
+        identity = lane_id(track.track_id)
+        if identity not in routes:
+            controllers.append(track)
+        elif routes[identity]:
+            controllers.append(track.model_copy(update={"target_channels": [routes[identity]]}))
     inputs = {arp.input_channel for arp in config.arpeggiators}
     arps = []
     for arp in config.arpeggiators:
@@ -50,7 +57,7 @@ def resolve_export_lane_channels(request: PerformanceCsdExportRequest) -> Perfor
         updates = {"target_channel": target} if target and target not in inputs else {"processing_mode": "mute"}
         arps.append(arp.model_copy(update=updates))
     return request.model_copy(update={"sequencer_config": config.model_copy(update={
-        "arpeggiators": arps,
+        "arpeggiators": arps, "controller_tracks": controllers,
         "tracks": route(config.tracks), "score_tracks": route(config.score_tracks)
     })})
 

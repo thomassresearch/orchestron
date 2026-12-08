@@ -4,6 +4,8 @@ import { sourceKeys } from "./migration";
 import type { ClipLane, SourceKind } from "./model";
 
 export const noteSources = ["sequencer", "score", "drummer"] as const;
+export const instrumentSources = [...noteSources, "controller"] as const;
+export type InstrumentSource = typeof instrumentSources[number];
 export type NoteSource = typeof noteSources[number];
 export type NoteDevice = SequencerTrackState | ScoreTrackState | DrummerSequencerTrackState;
 export type LaneDeviceChange = { action: "add" | "delete"; index: number; syncIds: string[] } &
@@ -29,8 +31,8 @@ export function isNoteSource(source: SourceKind): source is NoteSource {
 
 /** Older lanes address channels, including arpeggiator inputs and ambiguous routes. */
 export function laneInstrument(lane: ClipLane, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
-  if (!isNoteSource(lane.source) || lane.arpeggiatorId) return undefined;
   if (lane.instrumentId !== undefined) return bindings.find(b => b.id === lane.instrumentId && b.midiChannel > 0);
+  if (!isNoteSource(lane.source) || lane.arpeggiatorId) return undefined;
   const channel = state[sourceKeys[lane.source]].find(t => t.id === lane.id)?.midiChannel;
   if (!channel || state.arpeggiators.some(a => a.inputChannel === channel)) return undefined;
   const matches = bindings.filter(b => b.midiChannel === channel);
@@ -40,6 +42,18 @@ export function laneInstrument(lane: ClipLane, state: SequencerState, bindings: 
 export function noteLaneOwnerId(id: string, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
   const lane = state.clipArrangement?.lanes.find(l => l.id === id);
   return lane && (lane.arpeggiatorId ?? lane.instrumentId ?? laneInstrument(lane, state, bindings)?.id);
+}
+
+// A detached track uses its own ID as a missing route. A rack removal
+// instead keeps the former rack ID, so its tracks can reconnect together.
+export function isDetached(lane: ClipLane) {
+  return lane.instrumentId === lane.id;
+}
+
+/** Editor key previews send manual MIDI, bypassing the playback compiler. */
+export function missingNoteInstrument(id: string, state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  const lane = state.clipArrangement?.lanes.find(l => l.id === id);
+  return !!lane?.instrumentId && !laneInstrument(lane, state, bindings);
 }
 
 export function instrumentRows(lanes: ClipLane[], state: SequencerState, bindings: SequencerInstrumentBinding[]) {
@@ -73,7 +87,7 @@ export function instrumentRows(lanes: ClipLane[], state: SequencerState, binding
     const target = lane.source === "controller" && automationOwners.get(lane.id);
     const owner = lane.instrumentId ?? laneInstrument(lane, state, bindings)?.id;
     if (target) group(target).automation.push(lane);
-    else if (owner) group(owner).lanes.push(lane);
+    else if (owner && !isDetached(lane)) group(owner).lanes.push(lane);
     else rows.push({ lanes: [lane], automation: [] });
   }
   // Only suppress empty headers. Notes and automation always expose their owner.
@@ -95,6 +109,12 @@ export function alignInstrumentLaneChannels(state: SequencerState, bindings: Seq
     return targetChannel && targetChannel !== arp.targetChannel ? { ...arp, targetChannel } : arp;
   });
   let next = arpeggiators.some((a,i) => a !== state.arpeggiators[i]) ? { ...state, arpeggiators } : state;
+  const controllerSequencers = state.controllerSequencers.map(track => {
+    const channel = routes.get(track.id);
+    return channel && (track.targetChannels.length !== 1 || track.targetChannels[0] !== channel)
+      ? { ...track, targetChannels: [channel] } : track;
+  });
+  if (controllerSequencers.some((t, i) => t !== state.controllerSequencers[i])) next = { ...next, controllerSequencers };
   for (const source of noteSources) {
     const key = sourceKeys[source];
     if (state[key].some(device => routes.get(device.id) && routes.get(device.id) !== device.midiChannel)) {
@@ -126,7 +146,8 @@ export function instrumentPlaybackState<T extends SequencerState>(state: T, bind
   const lanes = model.lanes.filter(l => !routes.has(l.id) || routes.get(l.id));
   const audible = lanes.length === model.lanes.length ? model : { ...model, lanes };
   if (audible !== model) reconcileClipGroups(model, audible);
-  return { ...state, clipArrangement: audible, tracks, scoreTracks: route(state.scoreTracks), drummerTracks: route(state.drummerTracks) };
+  const controllerSequencers = state.controllerSequencers.filter(t => !routes.has(t.id) || routes.get(t.id));
+  return { ...state, clipArrangement: audible, controllerSequencers, tracks, scoreTracks: route(state.scoreTracks), drummerTracks: route(state.drummerTracks) };
 }
 
 export function applyLaneDevice(state: SequencerState, change: LaneDeviceChange, forward: boolean): SequencerState {
@@ -150,8 +171,8 @@ export function applyLaneDevice(state: SequencerState, change: LaneDeviceChange,
     const controllers = [...state.controllerSequencers];
     const current = controllers.findIndex(t => t.id === device.id);
     if (!device.id || !device.timing || !Array.isArray(device.pads) || !Number.isInteger(index) || index < 0 || index >= 72 ||
-        change.action !== "delete" || change.syncIds.length) throw Error("Invalid controller history.");
-    if (forward) {
+        !["add", "delete"].includes(change.action) || change.syncIds.length) throw Error("Invalid controller history.");
+    if ((change.action === "delete") === forward) {
       if (current < 0) throw Error("Missing controller device.");
       controllers.splice(current, 1);
     } else {

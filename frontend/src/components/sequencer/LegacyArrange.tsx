@@ -1,3 +1,4 @@
+import { ScratchToggle } from "../sequencer/KeyboardScratchpad";
 import { PatternEditor } from "./PatternEditor";
 import { PlaybackSourceToggle } from "./PlaybackSourceToggle";
 import { useContext, useLayoutEffect, useRef, type ReactNode } from "react";
@@ -9,7 +10,7 @@ import { sourceKeys } from "../../lib/clipArranger/migration";
 import type { MidiDevice } from "../../lib/midiControllerChannels";
 import type { SourceKind } from "../../lib/clipArranger/model";
 import { focusTrackChannel } from "./ArrangeTrackRouting";
-import { AddArrangeTrack } from "../clipArranger/AddArrangeTrack";
+import { LegacyAddTrack } from "../clipArranger/AddArrangeTrack";
 import { arrangeCopy } from "../clipArranger/arrangeCopy";
 import { clipButtonClass } from "../clipArranger/buttonStyles";
 import { LivePadEditorContext } from "../clipArranger/context";
@@ -64,7 +65,8 @@ export function LegacyArrange({ sequencer, language, instrumentName, add, naviga
   }, [edited?.id, edited?.pad]);
   return <>
     {children((kind, id, pad) => { if (!edited || edited.kind === kind) setTarget({ kind, id, pad }); }, open)}
-    <AddArrangeTrack language={language} add={kind => {
+    {shell && <ScratchToggle language={language} />}
+    <LegacyAddTrack language={language} add={kind => {
       const before = useAppStore.getState().sequencer[sourceKeys[kind]];
       add(kind);
       const created = useAppStore.getState().sequencer[sourceKeys[kind]].find(t => !before.some(old => old.id === t.id));

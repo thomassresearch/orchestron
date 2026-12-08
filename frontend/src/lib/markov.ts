@@ -1,3 +1,4 @@
+import { activityRow } from "./markovActivity";
 // Rows 0..n-1 describe states; the final row is Start.
 type Weights = number[] | Map<number, number>;
 type OnsetMixture = { parts: [Map<number, number>, number][]; total: number };
@@ -45,7 +46,8 @@ export function replaceRow(chain: Chain, from: number, values: number[], hideRes
 /** Count each pair across adjacent onsets, including the loop seam. Keep large Score rows sparse. */
 export function learnChain(keys: (number | string)[], observations: Observations): Chain {
   const index = new Map(keys.map((key, i) => [key, i]));
-  const add = (counts: Map<number, number>, key: number, n: number) => counts.set(key, (counts.get(key) ?? 0) + n);
+  const add = (counts: Map<number, number>, key: number, n: number) =>
+    counts.set(key, (counts.get(key) ?? 0) + n);
   function normalize(counts: Map<number, number>) {
     const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
     return new Map([...counts].map(([i, n]) => [i, (100 * n) / total]));
@@ -94,10 +96,18 @@ export type MarkovRecipe = {
   rhythmLength: number;
   seed: number;
   restState?: number;
+  pitchActivity?: number[];
+  rhythmActivity?: number[];
   maxNotes?: number;
 };
 export type MarkovEvent = { start: number; length: number; state: number; durationState: number };
-export type MarkovError = "pitchPath" | "rhythmPath" | "searchLimit" | "capacity" | "scoreRange" | "emptyRows";
+export type MarkovError =
+  | "pitchPath"
+  | "rhythmPath"
+  | "searchLimit"
+  | "capacity"
+  | "scoreRange"
+  | "emptyRows";
 
 export function phraseLengths(steps: number) {
   const lengths: number[] = [];
@@ -110,7 +120,9 @@ export function phraseLengths(steps: number) {
 }
 
 export function durationStates(subdivision: number, steps: number) {
-  return [...new Set([1, 2, 4, 8, subdivision, subdivision * 2])].filter((n) => n <= steps).sort((a, b) => a - b);
+  return [...new Set([1, 2, 4, 8, subdivision, subdivision * 2])]
+    .filter((n) => n <= steps)
+    .sort((a, b) => a - b);
 }
 
 function gcd(a: number, b: number) {
@@ -138,7 +150,9 @@ export function initialChain(size: number, kind: ChainKind, hasRest = true): num
   }
   // Score notes can have thousands of distinct lengths. Identical default rows
   // share storage until the user edits a row.
-  return kind === "rhythm" ? Array(size + 1).fill(row(0)) : Array.from({ length: size + 1 }, (_, i) => row(i));
+  return kind === "rhythm"
+    ? Array(size + 1).fill(row(0))
+    : Array.from({ length: size + 1 }, (_, i) => row(i));
 }
 
 export type NamedChain = { keys: string[]; chain: Chain };
@@ -156,7 +170,9 @@ export function remapChain(previous: NamedChain, keys: string[], kind: ChainKind
     const original = previous.chain[index];
     const cached = kind === "rhythm" && cache.get(original);
     if (cached) return cached;
-    const weights = indexes.map((j, col) => (j === undefined ? weight(defaults[i], col) : weight(original, j)));
+    const weights = indexes.map((j, col) =>
+      j === undefined ? weight(defaults[i], col) : weight(original, j),
+    );
     const total = weights.reduce((a, b) => a + b, 0);
     const result = total ? weights.map((w) => (100 * w) / total) : defaults[i];
     if (kind === "rhythm") cache.set(original, result);
@@ -167,7 +183,8 @@ export function remapChain(previous: NamedChain, keys: string[], kind: ChainKind
 export function redistribute(original: number[], edge: number, percent: number) {
   const others = original.reduce((sum, n, i) => sum + (i === edge ? 0 : n), 0);
   if (original.length === 1) return [100];
-  if (!others) return original.map((_, i) => (i === edge ? percent : (100 - percent) / (original.length - 1)));
+  if (!others)
+    return original.map((_, i) => (i === edge ? percent : (100 - percent) / (original.length - 1)));
   return original.map((n, i) => (i === edge ? percent : ((100 - percent) * n) / others));
 }
 
@@ -217,8 +234,30 @@ function walk(
   }
 }
 
+// Preserve shared rows and sparse learned Score matrices. Never mutate authored weights.
+function activityChain(chain: Chain, levels: number[] | undefined, kind: string) {
+  if (!levels || levels.every((v) => v === 100)) return chain;
+  const cache = new Map<ChainRow, Weights>();
+  return chain.map((row, i) => {
+    if (levels[i] === 0) return row;
+    const known = cache.get(row);
+    if (known) return known;
+    const raw = weights(row);
+    const ids = Array.isArray(raw) ? null : [...raw.keys()];
+    const values = activityRow(
+      Array.isArray(raw) ? raw : [...raw.values()],
+      ids ? ids.map((j) => levels[j]) : levels,
+    );
+    if (values.reduce((a, b) => a + b, 0) < 99.999999) throw Error("activity:" + kind + ":" + i);
+    const result = ids ? new Map(ids.map((j, k) => [j, values[k]])) : values;
+    cache.set(row, result);
+    return result;
+  });
+}
 export function generateMarkov(steps: number, durations: number[], recipe: MarkovRecipe): MarkovEvent[] {
-  const { pitchLength, rhythmLength, pitch, rhythm } = recipe;
+  const { pitchLength, rhythmLength } = recipe;
+  const pitch = activityChain(recipe.pitch, recipe.pitchActivity, "pitch"),
+    rhythm = activityChain(recipe.rhythm, recipe.rhythmActivity, "rhythm");
   if (pitchLength < 1 || rhythmLength < 1 || steps % pitchLength || steps % rhythmLength)
     throw new Error("rhythmPath");
   const block = gcd(pitchLength, rhythmLength);

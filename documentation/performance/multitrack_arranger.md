@@ -4,19 +4,31 @@
 
 Open **Perform → Arrange**. The multitrack arranger brings melodic, Score, drummer, controller and arpeggiator tracks onto one timeline. Clips set where content plays; reusable patterns, groups and supergroups hold the music.
 
-**New** creates an empty arrangement and one piano keyboard. Choose **+ Add track** below the last lane. The new track has a first clip and pattern, and its channel dropdown has keyboard focus. Choose a channel to use the instruments already on it, or **Add Instrument…** to find a playable sound by category or search. Choosing a sound adds it to the rack and assigns the track to its channel. Double-click the clip when you are ready to edit. Double-click empty track space to add another clip. Use a clip’s **+** to add a new pattern or reuse existing content.
+**New** starts an empty arrangement with one piano keyboard. Stop the engine and choose **+ Add track…** below the timeline. Choose **Melodic**, **Score** or **Drummer** and a **Destination**. The selected instrument group is the default when available. Choose **Add Instrument…** to browse the library. Confirm with **Add track** to create the first clip and pattern, or **Cancel** to leave the rack and song unchanged. Double-click the pattern to edit it.
 
-The instrument header shows its name and MIDI channel once for all its lanes. Stop the engine and choose a free channel from **CH01 ▾** to move the instrument and all its notes and automation together. Occupied channels show their instrument name, for example **CH01 · Studio Piano**. Free channels show just the number, for example **CH05**. Hover over a truncated name to read it in full. The header stays in view as you scroll across the song. An unassigned channel shows **No rack instrument**. Controller lanes list their target channels, with **CH01–16** for all channels.
+![Choosing a Score track and its destination](../../screenshots/arranger-track-channels.png)
 
-Each [arpeggiator](arpeggiators.md) has separate **IN** and **OUT** menus. Use **Add chord lane** to create a Melodic or Score part beneath it. To move an existing part, select its destination in the lane, for example **CH05 · ARP · Arpeggiator 1**.
+An **instrument group** shows its name and MIDI input channel once above its tracks. To play one track through a different sound, click the two arrows **⇄** beside **Solo** and choose an instrument from **Move to…**. The track and all its clips move together. The destination opens automatically. Other tracks, automation and rack channels stay where they are. **Undo** reverses the move.
+
+![Moving Piano chords to Strings while leaving the melody on Studio Piano](../../screenshots/arranger-move-track.png)
+
+Choose **Unassign instrument** to keep the track silent, even if another instrument takes its old channel. You can also choose **Unassigned (silent)** when creating a track. Use **Assign instrument…** to reconnect it. For channel-based routing, choose **MIDI Channel** there and pick a free channel. A track routed by channel follows whatever instrument takes that channel.
+
+To change the MIDI input for the whole group, choose **⋮ → Change MIDI channel…** in the group header. Choose a free channel. All tracks and instrument automation follow the instrument. You can also change the channel in the rack. Stop the engine before changing routing.
+
+Each [arpeggiator](arpeggiators.md) has separate **IN** and **OUT** menus. Use **Add chord lane** to create a Melodic or Score part beneath it. To send an existing part to the arpeggiator, choose **Move to… → ARP · Arpeggiator 1 · CH05**, for example. Drummer tracks go directly to instruments.
 
 ![ARP input, target instrument and associated chord lanes](../../screenshots/arranger-arp-routing.png)
 
-![Track channel dropdowns, named patterns and the Add track control below the lanes](../../screenshots/arranger-track-channels.png)
+### Layer tracks on one instrument
 
-Each playable rack instrument also has an **Add lane** control. With the engine stopped, use it to add a Melodic, Score or Drummer sequencer. The new timeline is empty, ready for a clip at the first beat. A thin line across the timeline marks the start of each instrument. Each sequencer has its own row beneath the instrument header, with its clips beside its name. Each lane has its own timing, editor, Mute, Solo and audition.
+Choose **+ Add track** in an instrument group and pick Melodic, Score, Drummer or Controller. The group supplies the destination. This shortcut creates an empty timeline. Double-click empty space or use the track’s **+** to create a clip. Each track has its own timing, editor, Mute, Solo and audition.
 
-![Studio Piano with a shared channel selector, overlapping melody and Score clips, and two automation curves](../../screenshots/arranger-parallel-instrument-lanes.png)
+![Studio Piano with one MIDI input channel, overlapping melody and Score clips, and two automation curves](../../screenshots/arranger-parallel-instrument-lanes.png)
+
+To keep an effect pattern beside the notes, choose **+ Add track → Controller** in the instrument header. Set **CC** on the track. It sends only on the instrument’s MIDI channel and follows channel changes. Set the insert to listen on that channel and CC. See [Controller sequencers](controller_sequencers.md#adding--removing-controller-sequencers) for examples.
+
+![Studio Piano on channel 6 with a Score track and a filter cutoff curve on CC20](../../screenshots/arranger-instrument-controller.png)
 
 Choose **Collapse all** beside the zoom controls to see one narrow row per instrument. The cyan line shows where any track has a musical clip. Overlapping clips form a single line. Gaps show where there are no clips. A thinner violet line shows automation, including curves hidden by the **Automation** button. Dim sections indicate muted clips or lanes. An amber pencil marks pending edits.
 
@@ -30,7 +42,7 @@ Clips on different lanes can play at the same time through the same mixer strip.
 
 With the engine stopped, select a child lane and choose **Remove track**. Undo restores its sequencer, clips and routing. Removing the last lane leaves the instrument row available. Changing the instrument’s rack channel carries its lanes along. If you use **Remove instrument** in the rack, its lanes show **Unassigned instrument** and stay silent until you choose **Assign instrument** on their shared header. This reconnects the whole group. Curves without a matching MIDI-mapped controller stay suspended.
 
-To delete the entire row, stop the engine and right-click the instrument header or focus it and press **Shift+F10**. Choose **Delete instrument lane**. If no other track uses the instrument, the rack instance is removed. The library instrument stays available.
+To delete the entire row, stop the engine and right-click the instrument header or focus it and press **Shift+F10**. Choose **Delete instrument group**. If no other track uses the instrument, the rack instance is removed. The library instrument stays available.
 
 If an ARP or another track uses the instrument, the row disappears while the rack instance, mixer settings and routing stay in place. The ARP keeps its **OUT** selection and all its chord lanes. The row stays hidden when you reopen the performance. To show it again, assign a Melodic, Score or Drummer track to the instrument.
 
@@ -40,7 +52,7 @@ An empty row disappears immediately. If the row has any tracks, even without cli
 
 With the engine stopped, choose **Undo** once to restore the entire row, including its rack settings, routing and automation. This works for empty rows too. Earlier edits remain available in the arranger history. **Redo** removes the row again. If another instrument now uses the original MIDI channel, free that channel before retrying **Undo**.
 
-![Delete instrument lane on the Studio Piano header above two tracks](../../screenshots/arranger-delete-instrument.png)
+![Delete instrument group on the Studio Piano header above two tracks](../../screenshots/arranger-delete-instrument.png)
 
 Click the pencil beside a track title to rename it. Enter a name such as **Bassline** and press **Enter** to save, or **Escape** to cancel. The device uses the same name throughout the performance.
 
@@ -191,6 +203,49 @@ On the original track in the open arrangement, copies share their patterns by de
 
 Use arranger **Play** to hear the result, **Undo** to reverse the paste or **Apply** to commit your pending edits. **Save Version** then creates a child of the loaded checkpoint. You can also copy whole clips first and load another version of the same performance before pasting. Loading a different performance clears the clipboard.
 
+## Reuse music across performances
+
+**Song Materials** keeps several editable ideas in one library on this installation. It survives project changes and restarts. Try collecting a bassline and a drum part together so that their pauses and accents stay aligned.
+
+1. Right-click selected clip headers or a group label and choose **Add to Song Materials**. For a passage with leading or trailing silence, drag across the ruler, open the range menu and choose the same command. You can also select clips in **Project → History → Browse clips** without loading that version.
+2. Give the idea a name. Add comma-separated tags and notes to help you find it later. The selection includes your displayed edits. Collecting leaves the source open and unchanged.
+3. Review the instruments and **Related tracks**. Select the controller lanes that make the sound move. A star suggests a match. Check start and release events near the boundaries. Clear **Keep private inserts** to leave out the strip’s insert chain, or select **Patterns only** to leave all sounds behind.
+4. Choose **Save**. Open another song and click **Song Materials** in Arrange. Search by name, tag, source or instrument. Choose **Edit → Delete** to remove an entry. Check its name and choose **Delete** to confirm. **Cancel** or **Escape** returns to the editor. Previously inserted music stays in the song.
+
+![Song Materials confirmation with Cancel and Delete buttons](../../screenshots/song-materials-delete.png)
+
+![Saving an eight-beat bass clip with tags and notes](../../screenshots/song-materials-collect.png)
+
+### Listen before inserting
+
+Press **Play** beside a name to hear the captured instruments, private effects and selected control tracks. A white line follows playback across the little track diagrams. Choose another card to switch sounds. **Stop** or closing Song Materials ends the preview. When a passage finishes, effects have two seconds to fade.
+
+Choose **Original tempo** or **Performance tempo** to try the idea at the open song’s BPM. **Loop** repeats the whole selection, including rests. Changing either setting restarts the preview. The speaker slider changes only the preview volume. If your song is playing, you hear both independently. The preview starts immediately on its own beat and leaves the song’s playhead, rack, unsaved edits and Undo history alone.
+
+**Patterns only** and controller-only entries need a playable sound and note track before you can hear them. For a gated sound, collect the controller tracks that open the gate.
+
+### Insert a material
+
+Stop the engine and apply or cancel any pending destination edits. Drag a card to the desired beat or seek there and choose **Insert at playhead**. The review shows the start in quarter beats from the beginning of the song. The destination sets the tempo.
+
+![Looping a saved bass part in Song Materials](../../screenshots/song-materials-library.png)
+
+| Sound choice | What to expect |
+| --- | --- |
+| **Original sound** | Reuse matching instruments and settings or add a separate copy. The destination Master and any shared effects can change what you hear. |
+| **Adapt to performance** | Prefer the matching instrument already in the rack, even with different settings. Use its menu to choose a particular sound. |
+| **Patterns only** | Choose existing compatible tracks. No instruments or effects are added. |
+
+**Place** needs free space. Choose **New** for another lane, **Insert time** to move later music on the mapped tracks or **Overwrite** to replace the whole span, including rests. Review the channel numbers and any excluded routes. An explicit instrument choice uses that strip’s existing settings. Selecting **New** beside the instrument creates a separate instance. Selecting it beside the track creates another part.
+
+![Reviewing a separate bass instance on MIDI channel 2](../../screenshots/song-materials-insert.png)
+
+If a controller track sends to a channel and CC already used by a rack control or a fixed `midictrl` input, the review lists the affected instrument. Check **Use shared MIDI controls** only if the new part should control that sound too.
+
+For a [Trance Gate](../instrument_design/trance_gate.md) part, check the active direct and LFO inputs. A second instance can still respond to the same channel and CC. Confirm shared control only if both parts should respond together. For independent rhythms, set different addresses and update the controlling lanes in the source before collecting. The sweep uses seconds and Hz, so its feel may change at a different tempo.
+
+Choose **Insert** and play the song. The new clips are independent of the library and source. Repeated uses of a pattern within the same insertion still share it. Stop playback and use **Undo** once to reverse the entire insertion. **Redo** restores it. New library instrument definitions remain available. **Save Performance** saves the resulting song separately.
+
 ## Mute part of a clip
 
 Right-click a pattern, group or supergroup and choose **Mute**. You can also focus its name and press **Shift+F10**. The music falls silent for that span, and everything after it stays on the same beat. Grey diagonal stripes and a crossed-out speaker mark the muted content. You can still see and edit the notes.
@@ -219,11 +274,13 @@ For a new Score track, double-click its first clip to open the **Score sequencer
 piano keys to audition pitches or double-click them to append quarter notes.
 See the [Score pattern walkthrough](score_sequencers.md#create-a-score-pattern-in-the-clip-arranger).
 
-Double-click a pattern name or its note preview to open the editor. You can also focus the name and press Enter. The editor toolbar shows the pattern, loop pass and edit scope beside **Play edit**. The notes, drum cells or curve are immediately below. Click the scope or **Settings** to change the scope, rename the pattern or adjust track settings. You can edit notes/chords/holds/strums, sparse score notes, drum velocities/ratchets, both controller datasets, and arpeggiator parameters/presets. Lane-wide timing, routing and instrument settings affect the whole track.
+Double-click a pattern name or its note preview to open the editor. You can also focus the name and press Enter. The editor toolbar shows the pattern, loop pass and edit scope beside **Play edit**. The notes, drum cells or curve are immediately below. Click the scope or **Settings** to change the scope, rename the pattern or adjust track settings. You can edit notes/chords/holds/strums, sparse score notes, drum velocities/ratchets, controller curves, steps and gates, and arpeggiator parameters/presets. Lane-wide timing, routing and instrument settings affect the whole track.
 
 Press **Play** to hear musical edits at their position in the arrangement. You can keep editing while it plays or switch tracks to hear the result in context.
 
-Melodic and Score clips use compact Note maps. Drums use step dots with a fixed velocity gradient. Arpeggiators show parameters, because their pitches depend on incoming chords. Controller Step Mode uses bars; Curve Mode uses the real interpolation. Selecting a curve pattern also opens the production curve editor inside its expanded lane, sharing the same draft as the full editor. Drag, click and double-click retain their usual behavior; the point list offers numeric position and value editing, including independent endpoint values.
+Melodic and Score clips use compact Note maps. Drums use step dots with a fixed velocity gradient. Arpeggiators show parameters, because their pitches depend on incoming chords. Controller clips preview curves, step values or gate pulses. Double-click a pattern to edit it in the panel below the timeline. In **Settings**, choose **Curve Mode**, **Step Mode** or **Gate Mode**. Each mode keeps its edits when you switch. For exact curve values, open **Settings → Curve point · Position / Value**.
+
+![A filter cutoff pattern with a preview in the track and one curve editor below the timeline](../../screenshots/arranger-controller-curve-editor.png)
 
 Click a clip header to see its name beside the instrument in the Inspector. Its pencil renames the clip. Use **Move track up** and **Move track down** to reorder sibling lanes. At the edge of an instrument group, the arrow moves the group past its neighbor. You can click the arrow repeatedly to move farther.
 
@@ -300,7 +357,7 @@ Zoom anywhere in the track window, including instrument headers. On a Mac trackp
 
 ![Two views of the arranger with the pointer on the same bar line before and after zooming in](../../screenshots/arranger-pointer-zoom.png)
 
-![Arranger after zooming in over the Studio Piano channel selector](../../screenshots/arranger-instrument-header-zoom.png)
+![Arranger after zooming in over the Studio Piano channel indicator](../../screenshots/arranger-instrument-header-zoom.png)
 
 To zoom around the middle of the tracks, use the **Zoom** slider. At close zoom the ruler and track backgrounds show subdivisions, beats, bar lines and stronger accents at bars 1, 5, 9 and 13. Zoom out to see intervals of four, sixteen or sixty-four bars.
 

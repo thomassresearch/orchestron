@@ -1,3 +1,4 @@
+import { draggedBadge, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -118,10 +119,40 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   const beatStride = zoom < 8 ? track.timing.meterNumerator * Math.ceil(30 / zoom / track.timing.meterNumerator) : 1;
   const beatStart = Math.max(0, Math.floor((view.left - 64) / zoom / beatStride) * beatStride);
   const beats = Array.from({ length: Math.max(0, Math.min(Math.ceil((pad.lengthBeats - beatStart + 1) / beatStride), Math.ceil(view.width / zoom / beatStride) + 3)) }, (_, i) => i * beatStride + beatStart).filter(b => b <= pad.lengthBeats);
-  const coords = (e: ReactPointerEvent<SVGSVGElement>) => {
+  const coords = (e: ReactPointerEvent<SVGSVGElement> | React.DragEvent<SVGSVGElement>) => {
     const bounds = e.currentTarget.getBoundingClientRect();
     return { x: Math.max(0, Math.min(length, snap((e.clientX - bounds.left + view.left - 64) / zoom * beat))),
       pitch: Math.max(0, Math.min(127, 127 - Math.floor((e.clientY - bounds.top + view.top - 28) / row))) };
+  };
+  const dragging = useScratchpad(s => s.dragging);
+  const [dropTime, setDropTime] = useState<number | null>(null);
+  const badgeDrop = (e: React.DragEvent<SVGSVGElement>, commit: boolean) => {
+    const badge = draggedBadge(e.dataTransfer, commit);
+    if (!badge) return;
+    e.preventDefault(); e.stopPropagation();
+    const bounds = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - bounds.left;
+    if (x < 64 || x + view.left >= width + 64 || e.clientY - bounds.top + view.top < 28) {
+      e.dataTransfer.dropEffect = "none"; setDropTime(null); return;
+    }
+    const startTicks = Math.min(coords(e).x, length - step);
+    if (!commit) { e.dataTransfer.dropEffect = "copy"; setDropTime(startTicks); return; }
+    setDropTime(null);
+    const added = badge.notes.filter(pitch => !pad.notes.some(n =>
+      n.pitch === pitch && n.startTicks === startTicks && n.durationTicks === step
+    )).map(pitch => ({ id: crypto.randomUUID(), pitch, startTicks, durationTicks: step, velocity: badge.velocity }));
+    if (added.length && onCommit({ ...pad, notes: [...pad.notes, ...added] })) {
+      setSelected(added.map(n => n.id)); setPropertyId(null); setPosition(startTicks);
+      // Fixed pitches may be outside the visible rows, even when the drop time is visible.
+      const el = scroll.current;
+      if (el) {
+        const top = (127 - Math.max(...badge.notes)) * row + 28;
+        const bottom = (128 - Math.min(...badge.notes)) * row + 28;
+        if (top < el.scrollTop || bottom > el.scrollTop + el.clientHeight) {
+          el.scrollTop = Math.max(0, bottom - el.clientHeight, Math.min(top, (top + bottom - el.clientHeight) / 2));
+        }
+      }
+    }
   };
   const down = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.button !== 0 || (e.target as Element).closest("[data-keyboard]")) return;
@@ -218,6 +249,8 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       <div style={{ width: Math.max(width + 64, view.width), height, position: "relative" }}>
         <svg role="application" aria-label={`${track.name} ${c.title}`} tabIndex={0} width={view.width} height={view.height}
           viewBox={`${view.left} ${view.top} ${view.width} ${view.height}`} style={{ position: "absolute", left: view.left, top: view.top, touchAction: "none" }}
+          onDragOver={e => badgeDrop(e, false)} onDrop={e => badgeDrop(e, true)}
+          onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTime(null); }}
           onPointerDown={down} onPointerMove={move} onPointerCancel={cancel} onLostPointerCapture={cancel}
           onPointerUp={() => { const next = previewRef.current; cancel(); if (next) onCommit({ ...pad, notes: next }); }}
           onContextMenu={e => { e.preventDefault(); const id = (e.target as Element).closest("[data-note]")?.getAttribute("data-note"); if (id) { setSelected([id]); setPropertyId(id); } }}
@@ -246,6 +279,11 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
             <rect data-note={n.id} data-edge="start" x={x} y={y} width={Math.min(6, w / 3)} height={row - 2} fill="transparent" style={{ cursor: "ew-resize" }} />
             <rect data-note={n.id} data-edge="end" x={x + w - Math.min(6, w / 3)} y={y} width={Math.min(6, w / 3)} height={row - 2} fill="transparent" style={{ cursor: "ew-resize" }} />
           </g>; })}
+          {dragging && dropTime !== null && <g pointerEvents="none">
+            <line x1={64 + dropTime / beat * zoom} x2={64 + dropTime / beat * zoom} y1={28} y2={height} stroke="#5eead4" />
+            {dragging.notes.map(pitch => <rect key={pitch} x={64 + dropTime / beat * zoom} y={(127 - pitch) * row + 29}
+              width={step / beat * zoom} height={row - 2} rx={3} fill="#5eead488" stroke="#99f6e4" />)}
+          </g>}
           {marquee && <rect x={64 + marquee.a / beat * zoom} y={(127 - marquee.high) * row + 28} width={(marquee.b - marquee.a) / beat * zoom} height={(marquee.high - marquee.low + 1) * row} fill="#22d3ee22" stroke="#22d3ee" pointerEvents="none" />}
           {soundingPad === padIndex && <ScorePlayhead track={track} pad={pad} width={width} height={height} readPosition={readPosition} />}
           {rows.map(i => { const pitch = 127 - i, degree = scaleDegreeForNote(pitch, pad.scaleRoot, pad.mode), black = [1,3,6,8,10].includes(pitch % 12), pressed = pressedPitches.includes(pitch); return <g key={i} data-keyboard="true"

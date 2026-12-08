@@ -3,8 +3,7 @@
 **Navigation:** [Up](performance.md) | [Previous](drummer_sequencers.md) | [Next](arpeggiators.md)
 
 Score Sequencers hold long, polyphonic passages with an independent start, duration
-and velocity for every note. Choose **Add track → Score** in the arranger. Choose the instrument with the channel dropdown in the new track header, then double-click its first pattern to open the Score editor. Match its MIDI channel to a
-rack instrument. A new pattern starts at four local bars.
+and velocity for every note. Choose **Add track → Score** in the arranger. Choose a **Destination** and confirm with **Add track**. Double-click the first pattern to open the Score editor. Use **Move to…** beside Solo to change the instrument later. A new pattern starts at four local bars.
 
 The **?** button at the top right opens the standard help modal in English,
 German, French or Spanish, following the GUI language. Use it from the Score pattern editor.
@@ -22,6 +21,7 @@ pitches remain available. Coloured rows and keyboard markers show scale degrees;
 notes outside the selected mode remain editable. Each pad remembers its own
 scale and mode. Changing these controls updates guidance without moving notes.
 
+- **Insert a note or chord.** Drag a [Scratchpad](piano_rolls.md#keyboard-scratchpad) badge horizontally to preview the snapped start. All captured pitches keep their octaves and velocity, regardless of the row you point at. Each new note lasts one grid step. Notes already present at the same pitch, start and duration are skipped. The new notes are selected together.
 - **Play a key:** press and hold a vertical piano key to audition its pitch at velocity 100 through this device's MIDI channel. Release to stop; focused keys also respond to Enter and Space. The instrument engine starts automatically if needed, without starting the score or arranger, and remains running until stopped. Releasing during startup cancels that pending note. Collapsing, leaving the editor or losing focus releases held keys.
 - **Collect a melody:** double-click a key to append a quarter note at velocity 100 to the edited pad. Start at zero if empty, otherwise exactly after the latest note end, including hidden notes. Subdivision is ignored: a quarter occupies one local beat in /4 or two in /8. Pattern length stays fixed; increase it first if the whole note will not fit. Each insertion is one Undo action and selects and reveals the new note. Insertion works without audio. Collect pitches, then arrange their rhythm and duration.
 - **Draw:** drag empty space to set a note's start and duration. Drag a note to move it; drag either edge to resize it. Creation, movement and resizing snap to the selected subdivision. Changing subdivision leaves existing notes in place.
@@ -102,7 +102,7 @@ The clip arranger supports [shared repetition transpositions and independent nes
 
 Score patterns are edited directly from their clips in the [multitrack arranger](multitrack_arranger.md).
 
-1. Choose **Add track → Score** and match its MIDI channel to a rack instrument.
+1. Choose **Add track → Score** and choose a rack instrument as the destination.
 2. Use the track's first pattern, or add another clip with the track's **+** or by double-clicking empty lane space.
 3. For an empty clip, use its inline **+** / **Add content**, then **New pattern** to insert a Score pattern. Existing definitions can also be adopted as linked patterns.
 4. Double-click the nested pattern box, or focus its name and press **Enter**. The Score sequencer opens in context with the clip breadcrumb and draft controls.

@@ -8,7 +8,22 @@
 
 ## MIDI controls
 
-Both controllers use **MIDI channel 16**, independently of the source instrument's note channel.
+Open **Mix → Mixer**, select the strip and choose **Instrument controls**. Under **MIDI settings**, choose a channel and controller number for each input. The effect listens independently of the instrument supplying its audio.
+
+| MIDI settings | Range | Default |
+| --- | --- | --- |
+| Enable direct gate MIDI | Off / On | On |
+| Gate MIDI channel | 1–16 | 16 |
+| Gate CC | 0–127 | 24 |
+| Enable LFO MIDI | Off / On | On |
+| LFO MIDI channel | 1–16 | 16 |
+| LFO CC | 0–127 | 29 |
+
+Restart the rack after changing a channel or CC number. Both switches work live. Turning off direct gating removes its contribution to gain and prevents new random pan triggers. Turning off LFO MIDI starts the return sweep if the LFO is running. With both switches off, the gate closes after the return and release. Re-enabling an input reads its current MIDI value.
+
+For two independent gates, leave the first on channel 16 and set both channels of the second to 15. To share a sweep but play different rhythms, keep both LFOs on channel 16, CC29 and change the second **Gate CC** to 25. To gate several instruments together, route them through one shared gate and remove any unwanted dry paths.
+
+The examples below use the default addresses on **MIDI channel 16**.
 
 | Controller | Behavior |
 | --- | --- |
@@ -23,6 +38,10 @@ The triangle runs from **0 to 1** and opens the gate only when strictly above **
 
 The requested gain is the **maximum of CC24/127 and the binary LFO gate**, smoothed by the shared Attack/Release envelope. Keep CC24 at **0** to hear only the LFO. CC24 at 127 keeps audio fully open even after the LFO stops; intermediate CC24 values set the level between LFO openings.
 
+## Reuse a gated passage
+
+When you [collect a gated part](../performance/multitrack_arranger.md#reuse-music-across-performances), keep the pad’s private insert and include the controller clips that drive each enabled input. The channel and CC choices and both switches travel with the gate. If you use a shared gate on Master, its settings stay in the original song.
+
 ## Step sequencer setup
 
 1. Add a Controller Sequencer in **Step Mode**, channel **16**, Controller **29**, **Reset Value 0**.
@@ -30,11 +49,11 @@ The requested gain is the **maximum of CC24/127 and the binary LFO gate**, smoot
 3. Leave CC24 at 0 for LFO-only gating, or add a separate CC24 lane for direct amplitude steps.
 4. Allow time after the last 0 for the return sweep and release envelope. Stopping the audio engine itself stops all processing immediately.
 
-Starting an instance does not initialize or reset either shared controller. A fresh runtime starts silent; an existing CC29 value of 127 starts the LFO when the instance starts. Instances share CH16/CC24 and CH16/CC29 commands but have independent phase, sweep and envelope settings. Avoid using those same channel/CC pairs for unrelated automation. Muted controller lanes hold their last received value; send 0 explicitly when needed.
+Starting an instance does not initialize or reset either shared controller. A fresh runtime starts silent; an existing CC29 value of 127 starts the LFO when the instance starts. Instances listening on the same channel and CC share commands but have independent phase, sweep and envelope settings. Avoid using those same channel/CC pairs for unrelated automation. Muted controller lanes hold their last received value; send 0 explicitly when needed.
 
 ## Performance settings
 
-![Trance Gate performance controls](../../screenshots/trance_gate_controls.png)
+![Trance Gate with the six MIDI settings at their defaults](../../screenshots/trance_gate_controls.png)
 
 | Control | Range | Default |
 | --- | --- | --- |
@@ -60,7 +79,7 @@ Stereo movement does not add gain or crossfeed. Random manual pan positions belo
 
 ## Graph and exports
 
-Native exports preserve the graph and seven performance controls. MIDI and SCORE CSD exports include the processor and the same explicit-channel automation. The finite export must include enough time for the return and release: send 0 early enough, leave trailing rests, or extend the final `f 0` duration as described in the export's rendering instructions.
+Native exports preserve the graph and thirteen performance controls. MIDI and SCORE CSD exports include the processor and the same explicit-channel automation. The finite export must include enough time for the return and release: send 0 early enough, leave trailing rests, or extend the final `f 0` duration as described in the export's rendering instructions.
 
 See the [processor design and reproduction notes](../../specifications/manual-reference/trance_gate.md) for technical details.
 

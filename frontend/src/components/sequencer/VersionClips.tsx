@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { api } from "../../api/client";
+import { SongMaterials, freezeCapture, type LibraryAction } from "../clipArranger/SongMaterials";
+import { materialCopy } from "../clipArranger/materialCopy";
+import { useAppStore } from "../../store/useAppStore";
+import { normalizePersistedSequencerInstruments } from "../../store/appStoreModel";
+import { emptyAudioGraph, emptyMixer } from "../../lib/audioRouting";
+import { request, api } from "../../api/client";
 import { captureClips, selectedClipSection } from "../../lib/clipArranger/clipboard";
 import { migrateClipArrangement, sourceKeys } from "../../lib/clipArranger/migration";
 import { clipWindows, QUARTER_TICKS, type ClipArrangement } from "../../lib/clipArranger/model";
@@ -14,6 +19,7 @@ import { clipCopy } from "../clipArranger/copy";
 export function VersionClips({ version, language, loading, close }: {
   version: PerformanceVersion; language: GuiLanguage; loading: string; close: () => void;
 }) {
+  const [action,setAction]=useState<LibraryAction>();
   const t = clipboardCopy[language];
   const [source, setSource] = useState<{ state: SequencerState; model: ClipArrangement | null }>();
   const [error, setError] = useState("");
@@ -72,7 +78,19 @@ export function VersionClips({ version, language, loading, close }: {
           {clipDisplayName(lane, clip)} <small>{clip.start / QUARTER_TICKS} · {clipCopy(language).beats}</small>
         </label>)}
       </fieldset>)}</div>}
-      <footer><button type="button" disabled={!selected.size} onClick={() => {
+      <footer>
+      {action&&<SongMaterials action={action} clear={()=>setAction(undefined)} language={language} position={0}/>}
+      <button type="button" disabled={!selected.size} onClick={async()=>{
+        try {
+          const model=source.model!,content=captureClips(model,source.state,selectedClipSection(model,selected));
+          const raw=await request<SequencerConfigSnapshot>(`/performances/${version.performance_id}/versions/${version.id}/clips?material=true`);
+          const state={...useAppStore.getState(),sequencer:source.state,performanceName:version.label,
+            sequencerInstruments:normalizePersistedSequencerInstruments(raw.instruments,[],null,raw.sampleAssets),
+            audioGraph:raw.audioGraph??emptyAudioGraph(),mixer:raw.mixer??emptyMixer(),routingLayout:{},dx7BankEdits:{}};
+          setAction({capture:freezeCapture(state,model,content,undefined,version.id)});
+        }catch(e){setError(String(e))}
+      }}>{materialCopy[language].add}</button>
+      <button type="button" disabled={!selected.size} onClick={() => {
         try {
           const section = selectedClipSection(source.model!, selected);
           setClipClipboard(captureClips(source.model!, source.state, section), { checkpoint: version.label });

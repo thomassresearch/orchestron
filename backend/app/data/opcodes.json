@@ -17162,6 +17162,274 @@
     "icon_filename": "moogladder.svg"
   },
   {
+    "name": "granular_clouds",
+    "category": "delay",
+    "description": "Continuous stereo granular insert with live capture, freeze and timed phrase tails.",
+    "documentation_markdown": "Record stereo history and play up to 32 overlapping grains. Use Freeze for a sustained hold or raise Trigger for a timed tail. Only buffer length is fixed at startup. See the Granular Clouds guide for intervals and scales.",
+    "documentation_url": "https://github.com/thomassresearch/orchestron/blob/main/documentation/instrument_design/granular_clouds.md",
+    "inputs": [
+      {
+        "id": "aleft",
+        "name": "aleft",
+        "signal_type": "a",
+        "required": true,
+        "default": 0,
+        "description": "Left input"
+      },
+      {
+        "id": "aright",
+        "name": "aright",
+        "signal_type": "a",
+        "required": true,
+        "default": 0,
+        "description": "Right input"
+      },
+      {
+        "id": "ibuffer",
+        "name": "ibuffer",
+        "signal_type": "i",
+        "required": false,
+        "default": 4,
+        "description": "Buffer (s) (0.25 to 8)"
+      },
+      {
+        "id": "kfreeze",
+        "name": "kfreeze",
+        "signal_type": "k",
+        "required": false,
+        "default": 0,
+        "description": "Freeze (0 to 1)"
+      },
+      {
+        "id": "kposition",
+        "name": "kposition",
+        "signal_type": "k",
+        "required": false,
+        "default": 20,
+        "description": "Position (%) (0 to 100)"
+      },
+      {
+        "id": "kspray",
+        "name": "kspray",
+        "signal_type": "k",
+        "required": false,
+        "default": 40,
+        "description": "Position randomness (%) (0 to 100)"
+      },
+      {
+        "id": "ksize",
+        "name": "ksize",
+        "signal_type": "k",
+        "required": false,
+        "default": 120,
+        "description": "Grain size (ms) (5 to 500)"
+      },
+      {
+        "id": "kdensity",
+        "name": "kdensity",
+        "signal_type": "k",
+        "required": false,
+        "default": 24,
+        "description": "Grains per second (1 to 100)"
+      },
+      {
+        "id": "kjitter",
+        "name": "kjitter",
+        "signal_type": "k",
+        "required": false,
+        "default": 35,
+        "description": "Timing randomness (%) (0 to 100)"
+      },
+      {
+        "id": "kamplitude",
+        "name": "kamplitude",
+        "signal_type": "k",
+        "required": false,
+        "default": 25,
+        "description": "Amplitude randomness (%) (0 to 100)"
+      },
+      {
+        "id": "kreverse",
+        "name": "kreverse",
+        "signal_type": "k",
+        "required": false,
+        "default": 20,
+        "description": "Reverse probability (%) (0 to 100)"
+      },
+      {
+        "id": "kwindow",
+        "name": "kwindow",
+        "signal_type": "k",
+        "required": false,
+        "default": 0,
+        "description": "Window (0 to 2)"
+      },
+      {
+        "id": "kpitch",
+        "name": "kpitch",
+        "signal_type": "k",
+        "required": false,
+        "default": 0,
+        "description": "Transpose (st) (-24 to 24)"
+      },
+      {
+        "id": "kvariation",
+        "name": "kvariation",
+        "signal_type": "k",
+        "required": false,
+        "default": 0.3,
+        "description": "Pitch randomness (st) (0 to 24)"
+      },
+      {
+        "id": "kscale",
+        "name": "kscale",
+        "signal_type": "k",
+        "required": false,
+        "default": 0,
+        "description": "Quantisation (0 to 7)"
+      },
+      {
+        "id": "kspread",
+        "name": "kspread",
+        "signal_type": "k",
+        "required": false,
+        "default": 65,
+        "description": "Grain pan spread (%) (0 to 100)"
+      },
+      {
+        "id": "kdry",
+        "name": "kdry",
+        "signal_type": "k",
+        "required": false,
+        "default": 0,
+        "description": "Dry pan (-100 to 100)"
+      },
+      {
+        "id": "kwet",
+        "name": "kwet",
+        "signal_type": "k",
+        "required": false,
+        "default": 0,
+        "description": "Wet pan (-100 to 100)"
+      },
+      {
+        "id": "kauto",
+        "name": "kauto",
+        "signal_type": "k",
+        "required": false,
+        "default": 1,
+        "description": "Automatic tail (0 to 1)"
+      },
+      {
+        "id": "kthreshold",
+        "name": "kthreshold",
+        "signal_type": "k",
+        "required": false,
+        "default": -50,
+        "description": "Silence (dBFS) (-80 to -20)"
+      },
+      {
+        "id": "ksilence",
+        "name": "ksilence",
+        "signal_type": "k",
+        "required": false,
+        "default": 300,
+        "description": "Silence duration (ms) (50 to 2000)"
+      },
+      {
+        "id": "ktrigger",
+        "name": "ktrigger",
+        "signal_type": "k",
+        "required": false,
+        "default": 0,
+        "description": "Trigger (0 to 1)"
+      },
+      {
+        "id": "kduration",
+        "name": "kduration",
+        "signal_type": "k",
+        "required": false,
+        "default": 4,
+        "description": "Cloud duration (s) (0.1 to 30)"
+      },
+      {
+        "id": "kfade",
+        "name": "kfade",
+        "signal_type": "k",
+        "required": false,
+        "default": 2,
+        "description": "Fade-out (s) (0.01 to 15)"
+      },
+      {
+        "id": "ksync",
+        "name": "ksync",
+        "signal_type": "k",
+        "required": false,
+        "default": 0,
+        "description": "Tempo sync (0 to 1)"
+      },
+      {
+        "id": "kdivision",
+        "name": "kdivision",
+        "signal_type": "k",
+        "required": false,
+        "default": 2,
+        "description": "Grain interval (0 to 8)"
+      },
+      {
+        "id": "kreverb",
+        "name": "kreverb",
+        "signal_type": "k",
+        "required": false,
+        "default": 15,
+        "description": "Reverb (%) (0 to 100)"
+      },
+      {
+        "id": "kmix",
+        "name": "kmix",
+        "signal_type": "k",
+        "required": false,
+        "default": 40,
+        "description": "Wet mix (%) (0 to 100)"
+      },
+      {
+        "id": "kgain",
+        "name": "kgain",
+        "signal_type": "k",
+        "required": false,
+        "default": -3,
+        "description": "Output (dB) (-60 to 6)"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "aleftout",
+        "name": "aleftout",
+        "signal_type": "a",
+        "required": true,
+        "default": null,
+        "description": ""
+      },
+      {
+        "id": "arightout",
+        "name": "arightout",
+        "signal_type": "a",
+        "required": true,
+        "default": null,
+        "description": ""
+      }
+    ],
+    "template": "{aleftout}, {arightout} vcs_granular_clouds {aleft}, {aright}, {ibuffer}, {kfreeze}, {kposition}, {kspray}, {ksize}, {kdensity}, {kjitter}, {kamplitude}, {kreverse}, {kwindow}, {kpitch}, {kvariation}, {kscale}, {kspread}, {kdry}, {kwet}, {kauto}, {kthreshold}, {ksilence}, {ktrigger}, {kduration}, {kfade}, {ksync}, {kdivision}, {kreverb}, {kmix}, {kgain}, chnget:k(\"vcs_cloud_bpm\")",
+    "tags": [
+      "granular",
+      "stereo",
+      "freeze",
+      "virtual",
+      "clouds"
+    ],
+    "icon_filename": "moogladder.svg"
+  },
+  {
     "name": "stereo_capture",
     "category": "delay",
     "description": "Orchestron stereo stutter, freeze and granular capture processor.",

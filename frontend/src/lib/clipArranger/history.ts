@@ -112,9 +112,20 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
       if (!equal(history.basis, model)) conflict();
     }
     for (const entry of history.entries) {
-      const previous = entry.previousChannel;
-      if (previous !== undefined && (!previous || typeof previous.laneId !== "string" || !Number.isInteger(previous.channel) ||
-          previous.channel < 1 || previous.channel > 16)) conflict();
+      if (entry.material) {
+        const { racks, devices, presets } = entry.material;
+        if (entry.instrumentDeletion || entry.deviceChange || !Array.isArray(racks) || racks.length > 64 ||
+          !Array.isArray(devices) || devices.length > 128 || !Array.isArray(presets)) conflict();
+        for (const rack of racks) validateRack?.(rack, rack.ownerId);
+        for (const d of devices) {
+          if (d.action !== "add") conflict();
+          if (normalizeDevice) d.device = normalizeDevice(d);
+        }
+      }
+      for (const route of [entry.previousChannel, entry.nextChannel]) {
+        if (route !== undefined && (!route || typeof route.laneId !== "string" || !Number.isInteger(route.channel) ||
+            route.channel < 1 || route.channel > 16)) conflict();
+      }
       const group = entry.instrumentDeletion;
       if (group && (entry.deviceChange || typeof group.ownerId !== "string" || !group.ownerId ||
           !Array.isArray(group.devices) || group.devices.length > 72 || (!group.rack && !group.devices.length) ||
@@ -126,7 +137,6 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
           if (device.id !== change.device.id) conflict();
           change.device = device;
         }
-        if (change.source === "controller" && change.device.automationTarget?.instrumentId !== group?.ownerId) conflict();
       }
       if (entry.deviceChange && normalizeDevice) {
         const device = normalizeDevice(entry.deviceChange);
@@ -141,6 +151,15 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
       for (let i = forward ? cursor : cursor - 1; i >= 0 && i < history.entries.length; i += forward ? 1 : -1) {
         const entry = history.entries[i], next = applyEntry(snapshot, entry, forward);
         let expected = snapshot.lanes;
+        if (entry.material) {
+          if (!devices) conflict();
+          devices = materialDevices(devices, entry.material, forward);
+          for (const d of entry.material.devices) {
+            const lane = (forward ? next : snapshot).lanes.find(l => l.id === d.device.id && l.source === d.source);
+            if (!lane) conflict();
+            expected = forward ? [...expected, lane] : expected.filter(l => l.id !== lane.id);
+          }
+        }
         if (entry.instrumentDeletion) {
           if (!devices) conflict();
           const { devices: changes } = entry.instrumentDeletion;
@@ -148,6 +167,8 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
           for (const change of changes) {
             const lane = (forward ? snapshot : next).lanes.find(l => l.id === change.device.id && l.source === change.source);
             if (!lane || lane.instrumentId && lane.instrumentId !== entry.instrumentDeletion.ownerId) conflict();
+            if (change.source === "controller" &&
+                (change.device.automationTarget?.instrumentId ?? lane.instrumentId) !== entry.instrumentDeletion.ownerId) conflict();
             expected = forward ? expected.filter(l => l.id !== lane.id) : [...expected, lane];
           }
         }
@@ -168,9 +189,21 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
   } catch { return emptyClipHistory(); }
 }
 
+function materialDevices(state: SequencerState, edit: NonNullable<ClipHistoryEntry["material"]>, forward: boolean) {
+  const ids = new Set(edit.devices.map(d => d.device.id));
+  if (!forward && state.tracks.some(t => t.syncToTrackId && ids.has(t.syncToTrackId) && !ids.has(t.id))) conflict();
+  for (const d of forward ? edit.devices : [...edit.devices].reverse()) {
+    if (forward && d.source === "arpeggiator" && state.arpeggiators.some(a => a.inputChannel === d.device.inputChannel)) conflict();
+    state = applyLaneDevice(state, d, forward);
+  }
+  const presets = new Set(edit.presets.map(p => p.id));
+  return { ...state, arpeggiatorPresets: forward ? [...state.arpeggiatorPresets, ...clone(edit.presets)] :
+    state.arpeggiatorPresets.filter(p => !presets.has(p.id)) };
+}
+
 export function requiresStoppedEngine(entry?: ClipHistoryEntry) {
   if (!entry) return false;
-  if (entry.deviceChange || entry.instrumentDeletion || entry.changes.some(c => c.path[0] === "hiddenInstrumentIds")) return true;
+  if (entry.material || entry.deviceChange || entry.instrumentDeletion || entry.changes.some(c => c.path[0] === "hiddenInstrumentIds")) return true;
   const lanes = entry.changes.filter(change => change.path[0] === "lanes");
   return lanes.length > 0 && lanes.some(change => change.path.length === 3 && ["instrumentId", "arpeggiatorId", "targetInstrumentId"].includes(String(change.path[2])));
 }
@@ -184,13 +217,14 @@ export function replayArrangement(state: SequencerState, forward: boolean, runni
   const next = replayClipEdit(history, model, forward, arrangementTimings(state));
   if (next.model === model) return state;
   let devices = change ? applyLaneDevice(state, change, forward) : state;
+  if (entry?.material) devices = materialDevices(devices, entry.material, forward);
   if (entry?.instrumentDeletion) devices = applyDeletedDevices(devices, entry.instrumentDeletion.devices, forward);
-  const previous = entry?.previousChannel;
-  if (!forward && previous) {
-    const lane = next.model.lanes.find(l => l.id === previous.laneId);
-    if (lane && !lane.instrumentId && !lane.arpeggiatorId && (lane.source === "sequencer" || lane.source === "score")) {
+  const route = forward ? entry?.nextChannel : entry?.previousChannel;
+  if (route) {
+    const lane = next.model.lanes.find(l => l.id === route.laneId);
+    if (lane && !lane.instrumentId && !lane.arpeggiatorId && (lane.source === "sequencer" || lane.source === "score" || lane.source === "drummer")) {
       const key = sourceKeys[lane.source];
-      devices = { ...devices, [key]: devices[key].map(t => t.id === lane.id ? { ...t, midiChannel: previous.channel } : t) };
+      devices = { ...devices, [key]: devices[key].map(t => t.id === lane.id ? { ...t, midiChannel: route.channel } : t) };
     }
   }
   if (change?.source === "arpeggiator" && (change.action === "add") === forward &&

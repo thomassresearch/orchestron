@@ -140,6 +140,7 @@ class SessionService:
         *,
         client_key: str = "unknown",
         preview_patches: dict | None = None,
+        isolated: bool = False,
     ) -> SessionCreateResponse:
         self._remember_running_loop()
         client_key = self._admission.normalize_client_key(client_key)
@@ -148,6 +149,8 @@ class SessionService:
 
         def build_runtime(request: SessionCreateRequest) -> RuntimeSession:
             instruments = self._instrument_resolver.resolve_request(request)
+            if isolated and any(i.patch_id not in (preview_patches or {}) for i in instruments):
+                raise HTTPException(status_code=422, detail="Missing private preview patch")
             resolver = self._resolver_for_patches(preview_patches or {})
             levels = [i.level for i in instruments]
             instruments = resolver.normalize(instruments)
@@ -170,8 +173,7 @@ class SessionService:
             else:
                 resolver.resolve_audio_routes(instruments)
 
-            midi_inputs = self._midi_service.list_inputs()
-            default_midi = self._resolve_default_midi_input_id(midi_inputs)
+            default_midi = INTERNAL_LOOPBACK_ID if isolated else self._resolve_default_midi_input_id()
 
             renderer_options = self._renderer_options
             if renderer_options is None and request.renderer_mode == "auto":
@@ -629,6 +631,7 @@ class SessionService:
         runtime.state = SessionState.RUNNING
         if not was_running:
             runtime.sample_previews.clear()
+            runtime.cloud_tempo = 0 if 'vcs_cloud_bpm' in runtime.compile_artifact.orc else None
         if runtime.audio_graph is not None and not was_running:
             runtime.worker.configure_mixer(runtime.compile_artifact.manifest,
                 mixer_control_values(runtime.compile_artifact.manifest, runtime.mixer))
@@ -1015,6 +1018,9 @@ class SessionService:
                 ksmps=runtime.worker.runtime_ksmps,
                 block_start_sample=block_start_sample,
             )
+            if runtime.cloud_tempo is not None and runtime.cloud_tempo != tempo_bpm:
+                runtime.worker.queue_control_channels({"vcs_cloud_bpm": tempo_bpm})
+                runtime.cloud_tempo = tempo_bpm
             start_sample = (
                 runtime.worker.render_sample_cursor
                 if block_start_sample is None

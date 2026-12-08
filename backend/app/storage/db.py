@@ -16,6 +16,18 @@ class Base(DeclarativeBase):
     pass
 
 
+class SongMaterialRecord(Base):
+    __tablename__ = "song_materials"
+
+    id = Column(String(64), primary_key=True)
+    revision = Column(Integer, nullable=False)
+    updated = Column(DateTime(timezone=True), nullable=False)
+    digest = Column(String(64), nullable=False)
+    summary = Column(Text, nullable=False)
+    payload = Column(Text, nullable=False)
+    assets = Column(Text, nullable=False)
+
+
 class PatchRecord(Base):
     __tablename__ = "patches"
 

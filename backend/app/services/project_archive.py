@@ -15,8 +15,10 @@ from backend.app.models.performance import PerformanceBase
 from backend.app.models.version_label import unique_legacy_labels, version_label_key
 from backend.app.services.gen_asset_references import (
     collect_referenced_gen_audio_stored_names_from_payload as asset_names,
+    material_bindings,
 )
 from backend.app.services.performance_versions import patch_definition, restore_version_patch
+from backend.app.services.bundle_streams import write_json as stream_json
 from backend.app.services.persisted_json_limits import dump_compact_json
 from backend.app.storage.db import PatchRecord, PerformanceRecord, PerformanceVersionRecord
 from backend.app.storage.project_folders import store_project
@@ -81,7 +83,7 @@ def _rack_patch_ids(config):
         not isinstance(b, dict) or (b.get("patchId") is not None and not isinstance(b["patchId"], str)) for b in rack
     ):
         raise ValueError("Invalid archive rack instruments.")
-    return {b["patchId"] for b in rack if b.get("patchId")}
+    return {b["patchId"] for b in [*rack, *material_bindings(config)] if b.get("patchId")}
 
 
 def _complete_working_rack(db, config):
@@ -126,11 +128,9 @@ def write_archive(container, project_id, output):
                 raise HTTPException(413, "Project exceeds the archive member or uncompressed size limit.")
 
         def write_json(path, payload):
-            data = dump_compact_json(payload).encode()
-            if len(data) > limits.bundle_import_json_max_bytes:
-                raise HTTPException(413, "A project archive JSON member exceeds the size limit.")
-            reserve(len(data))
-            archive.writestr(path, data)
+            with archive.open(path, "w") as target:
+                size = stream_json(target, payload, limits.bundle_import_json_max_bytes)
+                reserve(size)
 
         config = json.loads(working.config_json)
         _complete_working_rack(db, config)
@@ -141,7 +141,7 @@ def write_archive(container, project_id, output):
                 PerformanceVersionRecord.performance_id == project_id, PerformanceVersionRecord.id == base["id"]))
         ):
             config.pop("versionBase")  # A clone or an older editor may point at a missing checkpoint.
-        container.performance_service._validate_config(config)
+        _snapshot(container, working, config)
         write_json(WORKING, config)
         assets = asset_names(config)
         versions = []
@@ -152,6 +152,7 @@ def write_archive(container, project_id, output):
         )
         for index, row in enumerate(db.scalars(stmt.execution_options(yield_per=1))):
             config = json.loads(row.config_json)
+            _snapshot(container, row, config)
             write_json(version_member(index), config)
             assets.update(asset_names(config))
             versions.append(
@@ -258,7 +259,7 @@ def import_snapshots(container, manifest, read_config, folder, audio_names):
             identity = restore_version_patch(db, definition, import_missing=True)
             db.flush()
             restored[definition["sourcePatchId"]] = patch_definition(db.get(PatchRecord, identity))
-        for binding in config.get("instruments", []):
+        for binding in [*config.get("instruments", []), *material_bindings(config)]:
             definition = restored.get(binding.get("patchId"))
             if definition and definition["sourcePatchId"] != binding["patchId"]:
                 binding["patchId"] = definition["sourcePatchId"]

@@ -3,6 +3,7 @@ import type { PreviewScoreNote } from "../components/sequencer/ScoreTransportCon
 import { scoreCopy } from "../components/sequencer/scoreCopy";
 import type { BrowserClockAudioClient } from "../lib/browserClockAudio";
 import { useAppStore } from "../store/useAppStore";
+import { missingNoteInstrument } from "../lib/clipArranger/instrumentLanes";
 import { api } from "../api/client";
 
 type Voice = {
@@ -39,10 +40,11 @@ export function useScoreKeyboardPreview(
   }, []);
 
   return useCallback<PreviewScoreNote>((note, onRelease) => {
-    const source = `score-keyboard:${note.trackId}`;
+    const source = "trackId" in note ? `score-keyboard:${note.trackId}` : `scratchpad:${note.keyboardId}`;
     const key = `${source}:${note.midiChannel}:${note.pitch}`;
     const existing = voices.current.get(key);
     const state = useAppStore.getState();
+    if ("trackId" in note && missingNoteInstrument(note.trackId, state.sequencer, state.sequencerInstruments)) return onRelease;
     let end!: () => void;
     const released = new Promise<void>(resolve => { end = resolve; });
     const voice: Voice = existing ?? {
@@ -81,7 +83,7 @@ export function useScoreKeyboardPreview(
         const midi = { channel: note.midiChannel, note: note.pitch, source_id: source };
         try {
           await client.current.sendManualMidi(voice.session, {
-            ...midi, type: "note_on", velocity: 100,
+            ...midi, type: "note_on", velocity: "velocity" in note ? note.velocity : 100,
             source_scale_root: note.scaleRoot, source_scale_type: note.scaleType, source_mode: note.mode
           }, { source });
           await released;

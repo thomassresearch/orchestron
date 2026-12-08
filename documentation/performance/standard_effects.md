@@ -14,6 +14,7 @@ These supplied stereo effects can process individual instrument strips or the co
 - [Parametric Equalizer](../instrument_design/parametric_equalizer.md)
 - [Stereo Widener, Bit Crusher, and Harmonizer](../instrument_design/continuous_effects.md)
 - [Granular Capture: Stutter, Freeze and Grains](../instrument_design/granular_capture.md)
+- [Granular Clouds](../instrument_design/granular_clouds.md)
 - [Stereo Moog Filter](../instrument_design/stereo_moog_filter.md)
 - [Stereo Auto Wah Wah](../instrument_design/stereo_auto_wah_wah.md)
 - [Trance Gate](../instrument_design/trance_gate.md)

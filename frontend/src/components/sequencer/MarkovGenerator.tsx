@@ -1,3 +1,5 @@
+import { MarkovBank } from "./MarkovBank";
+import { durationIdentity } from "../../lib/markovPresets";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ClipEditingContext } from "../clipArranger/context";
 import { usePerformanceEditorState } from "./PerformanceEditorState";
@@ -31,10 +33,19 @@ import { localBeatTicks } from "../../lib/clipArranger/model";
 import { SCORE_MAX_PAD_NOTES, SCORE_MAX_TOTAL_NOTES } from "../../lib/scoreSequencer";
 import { useAppStore } from "../../store/useAppStore";
 import { sequencerEditAccess } from "../../store/sequencerEdits";
-import type { GuiLanguage, DrummerSequencerRowState, ScorePadState, SequencerTimingConfig } from "../../types";
+import type {
+  GuiLanguage,
+  DrummerSequencerRowState,
+  ScorePadState,
+  SequencerTimingConfig,
+} from "../../types";
 import "./markov.css";
 
 type Settings = {
+  pitchLevels?: Record<string, number>;
+  rhythmLevels?: Record<string, number>;
+  pitchMuted?: string[];
+  rhythmMuted?: string[];
   recipe: MarkovRecipe;
   octave: number;
   selected: string[];
@@ -44,7 +55,13 @@ type Settings = {
   keptPitch?: NamedChain & { source: string };
   keptRhythm?: { chain: Chain; source: string };
 };
-type Take = { events: MarkovEvent[]; pattern: GeneratedPattern; labels: string[]; filters: string; rest: number };
+type Take = {
+  events: MarkovEvent[];
+  pattern: GeneratedPattern;
+  labels: string[];
+  filters: string;
+  rest: number;
+};
 type Props = {
   id: string;
   name: string;
@@ -104,8 +121,12 @@ export function MarkovGenerator(props: Props) {
   const label = markovCopy[props.language].title;
   return (
     <>
-      {props.renderTrigger ? props.renderTrigger(label, launch) : (
-        <button type="button" className="mk-launch" onClick={launch}>{label}</button>
+      {props.renderTrigger ? (
+        props.renderTrigger(label, launch)
+      ) : (
+        <button type="button" className="mk-launch" onClick={launch}>
+          {label}
+        </button>
       )}
       {open === identity && (
         <GeneratorDialog
@@ -134,11 +155,19 @@ function GeneratorDialog({
   save,
   close,
   onScoreApply,
-}: Props & { clipKey: string | null; saved: Settings | null; save: (s: Settings) => void; close: () => void }) {
+}: Props & {
+  clipKey: string | null;
+  saved: Settings | null;
+  save: (s: Settings) => void;
+  close: () => void;
+}) {
   const c = markovCopy[language],
     drum = pattern.source === "drummer",
     steps = pattern.payload.lengthBeats * timing.stepsPerBeat;
-  const defaultDurations = useMemo(() => durationStates(timing.stepsPerBeat, steps), [timing.stepsPerBeat, steps]);
+  const defaultDurations = useMemo(
+    () => durationStates(timing.stepsPerBeat, steps),
+    [timing.stepsPerBeat, steps],
+  );
   const lengths = useMemo(() => phraseLengths(steps), [steps]);
   const [base] = useState(pattern);
   const [settings, setSettings] = useState<Settings>(
@@ -187,7 +216,10 @@ function GeneratorDialog({
   const perStep = keepDurations ? material.unitsPerStep : 1;
   // In a groove, a Rest would skip an attack and join two allowed hit spacings.
   const hasRest = !(drum && keepDurations);
-  const pitchStates = useMemo(() => [...(drum ? hits.map(drumHitKey) : pitches), "rest"], [drum, hits, pitches]);
+  const pitchStates = useMemo(
+    () => [...(drum ? hits.map(drumHitKey) : pitches), "rest"],
+    [drum, hits, pitches],
+  );
   const fullPitchKeys = useMemo(() => pitchStates.map(String), [pitchStates]);
   const pitchKeys = useMemo(
     () => (hasRest ? fullPitchKeys : fullPitchKeys.slice(0, -1)),
@@ -222,9 +254,38 @@ function GeneratorDialog({
     if (settings.keptRhythm?.source === rhythmSource) return settings.keptRhythm.chain;
     return learnChain(durations, material.durationEvents);
   }, [keepDurations, settings.keptRhythm, rhythmSource, original.rhythm, durations, material]);
+  const timeKeys = useMemo(
+    () => durations.map((n) => durationIdentity(n, perStep, timing.stepsPerBeat, timing.meterDenominator)),
+    [durations, perStep, timing.stepsPerBeat, timing.meterDenominator],
+  );
+  const melodyKeys = useMemo(() => pitchKeys.map((k) => (drum ? "hit:" + k : k)), [pitchKeys, drum]);
+  function disabled(keys: string[], muted?: string[]) {
+    const result = new Set<number>(),
+      muteSet = new Set(muted);
+    keys.forEach((k, i) => {
+      if (muteSet.has(k)) result.add(i);
+    });
+    if (result.size === keys.length) result.clear();
+    return result;
+  }
+  const pitchOff = useMemo(
+    () => disabled(melodyKeys, settings.pitchMuted),
+    [melodyKeys, settings.pitchMuted],
+  );
+  const rhythmOff = useMemo(() => disabled(timeKeys, settings.rhythmMuted), [timeKeys, settings.rhythmMuted]);
+  const pitchLevels = useMemo(
+    () => melodyKeys.map((k, i) => (pitchOff.has(i) ? 0 : (settings.pitchLevels?.[k] ?? 100))),
+    [melodyKeys, pitchOff, settings.pitchLevels],
+  );
+  const rhythmLevels = useMemo(
+    () => timeKeys.map((k, i) => (rhythmOff.has(i) ? 0 : (settings.rhythmLevels?.[k] ?? 100))),
+    [timeKeys, rhythmOff, settings.rhythmLevels],
+  );
   const recipe = useMemo(
     () => ({
       ...original,
+      pitchActivity: pitchLevels,
+      rhythmActivity: rhythmLevels,
       pitch,
       rhythm,
       restState: hasRest ? pitchKeys.length - 1 : -1,
@@ -232,15 +293,20 @@ function GeneratorDialog({
       rhythmLength: original.rhythmLength * perStep,
       maxNotes: base.source === "score" ? SCORE_MAX_PAD_NOTES : undefined,
     }),
-    [original, pitch, rhythm, hasRest, pitchKeys.length, perStep, base.source],
+    [pitchLevels, rhythmLevels, original, pitch, rhythm, hasRest, pitchKeys.length, perStep, base.source],
   );
-  const filters = JSON.stringify([keepPitches, keepDurations, drum && (keepPitches || keepDurations) && selected]);
+  const filters = JSON.stringify([
+    keepPitches,
+    keepDurations,
+    drum && (keepPitches || keepDurations) && selected,
+  ]);
   const rowName = (row: string) => String(rows.find((r) => r.id === row)?.key ?? "–");
   const labels = [
     ...(drum
       ? hits.map((g) => g.map(rowName).join("+"))
       : pitches.map(
-          (p) => midiNoteLabel(p, base.source !== "drummer" && base.payload.scaleRoot.includes("b")).split(" ")[0],
+          (p) =>
+            midiNoteLabel(p, base.source !== "drummer" && base.payload.scaleRoot.includes("b")).split(" ")[0],
         )),
     ...(hasRest ? [c.rest] : []),
   ];
@@ -287,8 +353,15 @@ function GeneratorDialog({
     function fail(reason: string) {
       if (!cancelled) {
         setBusy(false);
+        const [type, graph, index] = reason.split(":");
+        const pitchProblem = graph === "pitch";
+        const state = (pitchProblem ? labels : durationKeys)[Number(index)] ?? c.start;
         setError(
-          reason === "rhythmPath" && keepDurations ? c.keptRhythmPath : (c[reason as MarkovError] ?? reason),
+          type === "activity"
+            ? (pitchProblem ? pitchTitle : durationTitle) + " · " + state + " — " + c.insufficient
+            : reason === "rhythmPath" && keepDurations
+              ? c.keptRhythmPath
+              : (c[reason as MarkovError] ?? reason),
         );
         if (!take && audioRef.current.playing) void audioRef.current.stop();
       }
@@ -366,7 +439,40 @@ function GeneratorDialog({
     timing.stepsPerBeat,
   ]);
   // Candidate IDs, durations and row selection are frozen at generation, including during audition.
-  const update = (part: Partial<MarkovRecipe>) => setSettings((s) => ({ ...s, recipe: { ...s.recipe, ...part } }));
+  const update = (part: Partial<MarkovRecipe>) =>
+    setSettings((s) => ({ ...s, recipe: { ...s.recipe, ...part } }));
+  function storePitch(chain: Chain, pitchMuted = settings.pitchMuted, pitchLevels = settings.pitchLevels) {
+    setSettings((s) =>
+      keepPitches
+        ? { ...s, pitchLevels, pitchMuted, keptPitch: { source: pitchSource, keys: fullPitchKeys, chain } }
+        : { ...s, pitchLevels, pitchMuted, recipe: { ...s.recipe, pitch: chain } },
+    );
+  }
+  function storeRhythm(
+    chain: Chain,
+    rhythmMuted = settings.rhythmMuted,
+    rhythmLevels = settings.rhythmLevels,
+  ) {
+    setSettings((s) =>
+      keepDurations
+        ? { ...s, rhythmLevels, rhythmMuted, keptRhythm: { source: rhythmSource, chain } }
+        : { ...s, rhythmLevels, rhythmMuted, recipe: { ...s.recipe, rhythm: chain } },
+    );
+  }
+  function muted(keys: string[], off: Set<number>, toggle?: number) {
+    return keys.filter((_, i) => off.has(i) !== (i === toggle));
+  }
+  function setActivity(isPitch: boolean, i: number, value: number, prior?: number) {
+    const keys = isPitch ? melodyKeys : timeKeys,
+      off = isPitch ? pitchOff : rhythmOff;
+    if (value === 0 && !off.has(i) && off.size === keys.length - 1) return;
+    const levels = isPitch ? settings.pitchLevels : settings.rhythmLevels;
+    const remembered = value || prior;
+    const next = remembered ? { ...levels, [keys[i]]: remembered } : levels;
+    const mask = muted(keys, off, off.has(i) !== (value === 0) ? i : undefined);
+    if (isPitch) storePitch(fullPitch, mask, next);
+    else storeRhythm(rhythm, mask, next);
+  }
   function changeHits(next: string[], nextGroups: string[][]) {
     const keys = (list: string[][]) => [...list.map(drumHitKey), "rest"];
     const chain = remapChain(
@@ -426,7 +532,9 @@ function GeneratorDialog({
       if (column === lastColumn) return [];
       lastColumn = column;
       const rest = event.state === take.rest;
-      const y = rest ? 42 : 34 - (30 * event.state) / Math.max(1, take.labels.length - (take.rest < 0 ? 1 : 2));
+      const y = rest
+        ? 42
+        : 34 - (30 * event.state) / Math.max(1, take.labels.length - (take.rest < 0 ? 1 : 2));
       return [
         <rect
           key={event.start}
@@ -438,7 +546,8 @@ function GeneratorDialog({
           fill={graphColors[event.state % graphColors.length]}
         >
           <title>
-            {take.labels[event.state]} · {durationLabel(Math.round(event.length * perStep), perStep)} {c.steps}
+            {take.labels[event.state]} · {durationLabel(Math.round(event.length * perStep), perStep)}{" "}
+            {c.steps}
           </title>
         </rect>,
       ];
@@ -455,160 +564,169 @@ function GeneratorDialog({
       }}
     >
       <header className="mk-heading">
-        <div>
-          <small>{name}</small>
-          <h2>{c.title}</h2>
-        </div>
+        <h2>{c.title}</h2>
+        <small title={name}>{name}</small>
+        {nonempty && (
+          <div className="mk-filters">
+            <label>
+              <input
+                type="checkbox"
+                checked={keepPitches}
+                onChange={(e) =>
+                  setSettings({ ...settings, keepPitches: e.target.checked, keptPitch: undefined })
+                }
+              />{" "}
+              {c.keepPitches}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={keepDurations}
+                onChange={(e) =>
+                  setSettings({ ...settings, keepDurations: e.target.checked, keptRhythm: undefined })
+                }
+              />{" "}
+              {c.keepDurations}
+            </label>
+          </div>
+        )}
+        {drum ? (
+          <details className="mk-options">
+            <summary>
+              {c.rows} · {selected.length}
+            </summary>
+            <div>
+              {rows.map((row) => (
+                <label key={row.id}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(row.id)}
+                    disabled={selected.length === 1 && selected[0] === row.id}
+                    onChange={(e) => {
+                      const next = rows
+                        .filter((r) => (r.id === row.id ? e.target.checked : selected.includes(r.id)))
+                        .map((r) => r.id);
+                      changeHits(
+                        next,
+                        groups.filter((g) => g.every((r) => next.includes(r))),
+                      );
+                      setCombination([]);
+                    }}
+                  />{" "}
+                  {row.key}
+                </label>
+              ))}
+            </div>
+            <div>
+              {selected.map((row) => (
+                <button
+                  key={row}
+                  aria-pressed={combination.includes(row)}
+                  onClick={() =>
+                    setCombination((g) => (g.includes(row) ? g.filter((r) => r !== row) : [...g, row]))
+                  }
+                >
+                  {rowName(row)}
+                </button>
+              ))}
+              <button
+                disabled={
+                  combination.length < 2 ||
+                  groups.some(
+                    (g) => g.length === combination.length && g.every((r) => combination.includes(r)),
+                  )
+                }
+                onClick={() => {
+                  changeHits(selected, [...groups, selected.filter((r) => combination.includes(r))]);
+                  setCombination([]);
+                }}
+              >
+                {c.combo}
+              </button>
+            </div>
+          </details>
+        ) : (
+          <label className="mk-register">
+            {c.octave}{" "}
+            <select
+              disabled={keepPitches}
+              value={octave}
+              onChange={(e) => setSettings((s) => ({ ...s, octave: +e.target.value }))}
+            >
+              {[-1, 0, 1, 2, 3, 4, 5, 6, 7, 8]
+                .filter(
+                  (n) => base.source !== "drummer" && scalePitches(base.payload, n).every((p) => p <= 127),
+                )
+                .map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+            </select>
+          </label>
+        )}
         <button aria-label={c.close} onClick={dismiss}>
           ×
         </button>
       </header>
       <p className="mk-hint">{c.hint}</p>
-      {nonempty && (
-        <div className="mk-filters">
-          <label>
-            <input
-              type="checkbox"
-              checked={keepPitches}
-              onChange={(e) => setSettings({ ...settings, keepPitches: e.target.checked, keptPitch: undefined })}
-            />{" "}
-            {c.keepPitches}
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={keepDurations}
-              onChange={(e) =>
-                setSettings({ ...settings, keepDurations: e.target.checked, keptRhythm: undefined })
-              }
-            />{" "}
-            {c.keepDurations}
-          </label>
-        </div>
-      )}
-      {drum ? (
-        <details className="mk-options">
-          <summary>
-            {c.rows} · {selected.length}
-          </summary>
-          <div>
-            {rows.map((row) => (
-              <label key={row.id}>
-                <input
-                  type="checkbox"
-                  checked={selected.includes(row.id)}
-                  disabled={selected.length === 1 && selected[0] === row.id}
-                  onChange={(e) => {
-                    const next = rows
-                      .filter((r) => (r.id === row.id ? e.target.checked : selected.includes(r.id)))
-                      .map((r) => r.id);
-                    changeHits(
-                      next,
-                      groups.filter((g) => g.every((r) => next.includes(r))),
-                    );
-                    setCombination([]);
-                  }}
-                />{" "}
-                {row.key}
-              </label>
-            ))}
-          </div>
-          <div>
-            {selected.map((row) => (
-              <button
-                key={row}
-                aria-pressed={combination.includes(row)}
-                onClick={() => setCombination((g) => (g.includes(row) ? g.filter((r) => r !== row) : [...g, row]))}
-              >
-                {rowName(row)}
-              </button>
-            ))}
-            <button
-              disabled={
-                combination.length < 2 ||
-                groups.some((g) => g.length === combination.length && g.every((r) => combination.includes(r)))
-              }
-              onClick={() => {
-                changeHits(selected, [...groups, selected.filter((r) => combination.includes(r))]);
-                setCombination([]);
-              }}
-            >
-              {c.combo}
-            </button>
-          </div>
-        </details>
-      ) : (
-        <label className="mk-register">
-          {c.octave}{" "}
-          <select
-            disabled={keepPitches}
-            value={octave}
-            onChange={(e) => setSettings((s) => ({ ...s, octave: +e.target.value }))}
-          >
-            {[-1, 0, 1, 2, 3, 4, 5, 6, 7, 8]
-              .filter((n) => base.source !== "drummer" && scalePitches(base.payload, n).every((p) => p <= 127))
-              .map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-          </select>
-        </label>
-      )}
       <div className="mk-graphs">
         <MarkovGraph
           key={JSON.stringify([keepPitches, pitchKeys])}
           title={pitchTitle}
+          phrase={phrase("pitchLength", pitchTitle)}
           copy={c}
           labels={labels}
           chain={recipe.pitch}
           playing={active?.state}
           previous={prev?.state ?? labels.length}
-          onChange={(from, values) => {
-            const chain = replaceRow(fullPitch, from, values, !hasRest);
-            if (keepPitches)
-              setSettings((s) => ({ ...s, keptPitch: { source: pitchSource, keys: fullPitchKeys, chain } }));
-            else update({ pitch: chain });
-          }}
+          levels={pitchLevels}
+          setLevel={(i, v, prior) => setActivity(true, i, v, prior)}
+          off={pitchOff}
+          toggle={(i) => storePitch(fullPitch, muted(melodyKeys, pitchOff, i))}
+          onChange={(from, values) => storePitch(replaceRow(fullPitch, from, values, !hasRest))}
         >
-          {phrase("pitchLength", pitchTitle)}
+          <MarkovBank
+            bank="melody"
+            levels={settings.pitchLevels}
+            keys={melodyKeys}
+            off={muted(melodyKeys, pitchOff)}
+            chain={pitch}
+            copy={c}
+            load={(rows, off, levels) => {
+              if (hasRest) return storePitch(rows, off, levels);
+              let chain = fullPitch;
+              rows.forEach((row, i) => {
+                chain = replaceRow(chain, i, row, true);
+              });
+              storePitch(chain, off, levels);
+            }}
+          />
         </MarkovGraph>
         <MarkovGraph
           key={"rhythm" + JSON.stringify([keepDurations, durationKeys])}
           title={durationTitle}
+          phrase={phrase("rhythmLength", durationTitle)}
           copy={c}
           labels={durationKeys}
           chain={recipe.rhythm}
           playing={active?.durationState}
           previous={prev?.durationState ?? durations.length}
-          onChange={(from, values) => {
-            const chain = replaceRow(rhythm, from, values);
-            if (keepDurations) setSettings((s) => ({ ...s, keptRhythm: { source: rhythmSource, chain } }));
-            else update({ rhythm: chain });
-          }}
+          levels={rhythmLevels}
+          setLevel={(i, v, prior) => setActivity(false, i, v, prior)}
+          off={rhythmOff}
+          toggle={(i) => storeRhythm(rhythm, muted(timeKeys, rhythmOff, i))}
+          onChange={(from, values) => storeRhythm(replaceRow(rhythm, from, values))}
         >
-          {phrase("rhythmLength", durationTitle)}
+          <MarkovBank
+            bank="duration"
+            levels={settings.rhythmLevels}
+            keys={timeKeys}
+            off={muted(timeKeys, rhythmOff)}
+            chain={rhythm}
+            copy={c}
+            load={storeRhythm}
+          />
         </MarkovGraph>
       </div>
-      <section className="mk-take">
-        <h3>
-          {c.take}{" "}
-          <small>
-            {steps} {c.steps}
-          </small>
-        </h3>
-        <svg viewBox="0 0 900 48" preserveAspectRatio="none" role="img" aria-label={c.take}>
-          {preview}
-          {audibleStep >= 0 && (
-            <line
-              x1={(900 * audibleStep) / steps}
-              x2={(900 * audibleStep) / steps}
-              y1="0"
-              y2="48"
-              stroke="white"
-              strokeWidth="2"
-            />
-          )}
-        </svg>
-      </section>
       {(error || stale || busy) && (
         <p role="status" className="mk-status">
           {stale ? c.stale : busy ? c.working : error}
@@ -628,6 +746,27 @@ function GeneratorDialog({
         <button disabled={stale} onClick={() => update({ seed: seed() })}>
           {c.generate}
         </button>
+        <section className="mk-take">
+          <h3>
+            {c.take}{" "}
+            <small>
+              {steps} {c.steps}
+            </small>
+          </h3>
+          <svg viewBox="0 0 900 48" preserveAspectRatio="none" role="img" aria-label={c.take}>
+            {preview}
+            {audibleStep >= 0 && (
+              <line
+                x1={(900 * audibleStep) / steps}
+                x2={(900 * audibleStep) / steps}
+                y1="0"
+                y2="48"
+                stroke="white"
+                strokeWidth="2"
+              />
+            )}
+          </svg>
+        </section>
         <button
           className="mk-use"
           disabled={!take || busy || stale || (audio.playing && (audio.prepared !== take.pattern || queued))}

@@ -4,7 +4,7 @@ import { WorkspaceDialog } from "./WorkspaceDialog";
 import { RackAddDialog } from "./RackAddDialog";
 import { shellCopy } from "./WorkspacePanels";
 import { channelLabel, MIDI_CHANNELS, midiChannelOptionLabel } from "../../lib/midiControllerChannels";
-import { arpTarget } from "../../lib/clipArranger/instrumentLanes";
+import { arpTarget, isNoteSource } from "../../lib/clipArranger/instrumentLanes";
 import { sourceKeys } from "../../lib/clipArranger/migration";
 import type { ClipLane, SourceKind } from "../../lib/clipArranger/model";
 import { updateScoreTrack } from "../../store/scoreActions";
@@ -17,10 +17,7 @@ import { SEQUENCER_UI_COPY } from "./sequencerUiCopy";
 
 export function focusTrackChannel(id: string) {
   requestAnimationFrame(() => {
-    const lane = document.querySelector<HTMLElement>(`[data-clip-lane="${CSS.escape(id)}"]`);
-    const owner = lane?.dataset.instrumentId;
-    const control = document.querySelector<HTMLElement>(`[data-track-channel="${CSS.escape(id)}"]`) ??
-      (owner ? document.querySelector<HTMLElement>(`[data-instrument-channel="${CSS.escape(owner)}"]`) : null);
+    const control = [...document.querySelectorAll<HTMLElement>("[data-track-channel]")].find(el => el.dataset.trackChannel === id);
     control?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     control?.focus();
   });
@@ -74,14 +71,15 @@ export function ArpRouting({ arp, language, bindings, patches, running, lane, ch
   </>;
 }
 
-export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind, language }: {
-  id: string; kind: SourceKind; language: GuiLanguage;
+export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind, language, moved }: {
+  id: string; kind: SourceKind; language: GuiLanguage; moved?: (lane: ClipLane) => void;
 }) {
   const track = useAppStore(s => s.sequencer[sourceKeys[kind]].find(t => t.id === id));
   const patches = useAppStore(s => s.patches);
   const bindings = useAppStore(s => s.sequencerInstruments);
   const arpeggiators = useAppStore(s => s.sequencer.arpeggiators);
   const running = useAppStore(s => s.activeSessionState === "running");
+  const clipTrack = useAppStore(s => isNoteSource(kind) && s.sequencer.clipArrangement?.lanes.some(l => l.id === id));
   const [open, setOpen] = useState<"channels" | "add" | null>(null);
   const ui = SEQUENCER_UI_COPY[language];
   if (!track) return null;
@@ -92,8 +90,10 @@ export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind,
     if ("targetChannels" in track && !track.automationTarget && !track.targetChannels.includes(value)) {
       state.setControllerSequencerTargetChannels(id, [...track.targetChannels, value].sort((a, b) => a - b));
     }
-    if (state.sequencer.clipArrangement?.lanes.some(l => l.id === id) && (kind === "sequencer" || kind === "score") && (arpeggiators.some(a => a.inputChannel === value) || bindings.some(b => b.midiChannel === value))) {
-      assignNoteDestination(id, value);
+    if (clipTrack &&
+        (kind !== "drummer" && arpeggiators.some(a => a.inputChannel === value) || bindings.some(b => b.midiChannel === value))) {
+      const next = assignNoteDestination(id, value);
+      if (next) moved?.(next);
       return;
     }
     if (kind === "sequencer") state.setSequencerTrackMidiChannel(id, value);
@@ -102,6 +102,11 @@ export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind,
   };
   const add = (patchId: string) => {
     if (!useAppStore.getState().sequencer[sourceKeys[kind]].some(t => t.id === id)) return;
+    if (clipTrack) {
+      const next = assignNoteDestination(id, { patchId });
+      if (next) moved?.(next);
+      return;
+    }
     const binding = addArrangeInstrument(patchId);
     if (binding) assign(binding.midiChannel);
   };
@@ -129,9 +134,9 @@ export const ArrangeTrackRouting = memo(function ArrangeTrackRouting({ id, kind,
   return <>
     <label className="ws-channel-trigger">
       <span aria-hidden="true">{label} ▾</span>
-      <select disabled={running && (kind === "sequencer" || kind === "score")} data-track-channel={id} aria-label={`${ui.midiChannel} · ${track.name}`} value={channel}
+      <select disabled={running && (clipTrack || kind === "sequencer" || kind === "score")} data-track-channel={id} aria-label={`${ui.midiChannel} · ${track.name}`} value={channel}
         onChange={e => e.target.value === "add" ? setOpen("add") : assign(Number(e.target.value))}>
-        {MIDI_CHANNELS.map(ch => <option key={ch} value={ch}>{optionLabel(ch)}</option>)}
+        {MIDI_CHANNELS.map(ch => <option key={ch} value={ch} disabled={clipTrack && kind === "drummer" && arpeggiators.some(a => a.inputChannel === ch)}>{optionLabel(ch)}</option>)}
         <option value="add" disabled={running}>＋ {ui.addInstrument}…</option>
       </select>
     </label>

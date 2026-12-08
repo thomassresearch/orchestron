@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from backend.app.services.persisted_json_limits import (
     DEFAULT_APP_STATE_MAX_BYTES,
+    DEFAULT_BUNDLE_JSON_MAX_BYTES,
     DEFAULT_PATCH_GRAPH_MAX_BYTES,
     DEFAULT_PATCH_UI_LAYOUT_MAX_BYTES,
     DEFAULT_PERFORMANCE_CONFIG_MAX_BYTES,
@@ -55,7 +56,7 @@ class Settings(BaseSettings):
     gen_audio_assets_max_count: int = Field(default=1024, gt=0)
     gen_audio_asset_gc_min_age_seconds: float = Field(default=24 * 60 * 60, ge=0.0)
     bundle_import_max_bytes: int = Field(default=256 * 1024 * 1024, gt=0)
-    bundle_import_json_max_bytes: int = Field(default=8 * 1024 * 1024, gt=0)
+    bundle_import_json_max_bytes: int = Field(default=DEFAULT_BUNDLE_JSON_MAX_BYTES, gt=0)
     bundle_import_zip_max_members: int = Field(default=512, gt=0)
     bundle_import_zip_max_uncompressed_bytes: int = Field(default=256 * 1024 * 1024, gt=0)
     app_state_max_bytes: int = Field(default=DEFAULT_APP_STATE_MAX_BYTES, gt=0)

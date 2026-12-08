@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useScratchpad } from "../../lib/keyboardScratchpad";
 import { StrictMode } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -100,4 +101,18 @@ it("releases a reused pointer before starting its next chord", () => {
   render(view()); down("C4"); down("D4");
   expect(off.mock.calls.map(call => call[1])).toEqual([60, 64, 67]);
   expect(on.mock.calls.slice(3).map(call => call[1])).toEqual([62, 65, 69]);
+});
+it("memorizes the previous voicing or just the root without sending more MIDI", () => {
+  const result = render(view());
+  down("C4"); up("C4");
+  roll = { ...roll, autoChordSize: 4 };
+  result.rerender(view());
+  fireEvent.contextMenu(key("C4"));
+  expect(key("Memorize C(4) maj7")).toBeTruthy();
+  fireEvent.click(key("Last played C(4) maj"));
+  fireEvent.contextMenu(key("C4"));
+  fireEvent.click(key("Memorize C(4)"));
+  expect(useScratchpad.getState().entries.map(b => b.notes)).toEqual([[60, 64, 67], [60]]);
+  expect(on).toHaveBeenCalledTimes(3);
+  expect(off).toHaveBeenCalledTimes(3);
 });

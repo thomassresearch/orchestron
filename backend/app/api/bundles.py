@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from tempfile import SpooledTemporaryFile, TemporaryDirectory
 from pathlib import Path
 import filecmp
@@ -16,8 +15,9 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
-from backend.app.services.persisted_json_limits import dump_compact_json
+from backend.app.services.persisted_json_limits import PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
 from backend.app.services import project_archive
+from backend.app.services.bundle_streams import ImportBundleTooLargeError, json_chunks, read_json, write_json
 from backend.app.storage.project_folders import FolderPath
 from backend.app.services.bundle_import_service import BundleImportPlan, apply_import_plan, import_definitions
 
@@ -25,10 +25,12 @@ from backend.app.api.deps import get_container
 from backend.app.core.container import AppContainer
 from backend.app.models.export import PerformanceCsdExportRequest, PerformanceExportPayload
 from backend.app.models.patch import normalize_project_engine
+from backend.app.models.performance import PerformanceCreateRequest
 from backend.app.services.compiler_service import CompilationError
 from backend.app.services.gen_asset_references import (
     sample_manifest_from_payload,
     collect_referenced_gen_audio_stored_names_from_payload,
+    material_bindings,
     is_root_json_entry,
     normalize_zip_member_name,
 )
@@ -43,10 +45,6 @@ router = APIRouter(prefix="/bundles", tags=["bundles"])
 
 _IMPORT_READ_CHUNK_BYTES = 1024 * 1024
 _ZIP_MAGIC_PREFIXES = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
-
-
-class ImportBundleTooLargeError(ValueError):
-    pass
 
 
 def _strip_patch_engine_settings(payload: dict) -> None:
@@ -87,7 +85,9 @@ def _normalize_import_payload(parsed: object, container: AppContainer) -> object
 
 @router.post("/import/commit")
 async def commit_import_bundle(request: Request, container: AppContainer = Depends(get_container)) -> JSONResponse:
-    max_size = container.settings.bundle_import_max_bytes + container.settings.bundle_import_json_max_bytes + 64 * 1024
+    # The plan wraps the configuration with destination IDs and conflict choices.
+    plan_limit = container.settings.bundle_import_json_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
+    max_size = container.settings.bundle_import_max_bytes + plan_limit + 64 * 1024
     _reject_declared_oversized_import(content_length=request.headers.get("content-length"), max_size=max_size)
 
     async def limited_stream():
@@ -105,7 +105,7 @@ async def commit_import_bundle(request: Request, container: AppContainer = Depen
             limited_stream(),
             max_files=1,
             max_fields=1,
-            max_part_size=container.settings.bundle_import_json_max_bytes,
+            max_part_size=plan_limit,
         ).parse()
     except MultiPartException as err:
         raise HTTPException(status_code=413, detail=str(err)) from err
@@ -121,22 +121,7 @@ async def commit_import_bundle(request: Request, container: AppContainer = Depen
             parsed = _expand_import_payload(
                 payload_file=bundle.file, filename=bundle.filename, container=container, preview=True
             )
-            selected_ids = {p.sourcePatchId for p in plan.patches}
-            selected = {
-                "patch_definitions": [
-                    d.model_dump(mode="json") for d in import_definitions(parsed) if d.source_patch_id in selected_ids
-                ]
-            }
-            if plan.performance is not None:
-                selected["sampleAssets"] = plan.performance.payload.config.get("sampleAssets", {})
-            asset_names = collect_referenced_gen_audio_stored_names_from_payload(selected)
-            # Hold asset ownership until SQLite commits; any validation, storage,
-            # or commit failure removes only files created by this import.
-            with container.gen_asset_service.import_batch(asset_names):
-                _expand_import_payload(
-                    payload_file=bundle.file, filename=bundle.filename, container=container, asset_names=asset_names
-                )
-                return JSONResponse(apply_import_plan(container, plan, parsed))
+            return _commit_plan(container, bundle.file, parsed, plan)
 
         return await run_in_threadpool(commit)
     except (ImportBundleTooLargeError, GenAudioAssetQuotaExceededError) as err:
@@ -145,6 +130,146 @@ async def commit_import_bundle(request: Request, container: AppContainer = Depen
         raise HTTPException(status_code=400, detail=str(err)) from err
     finally:
         await form.close()
+
+
+def _commit_plan(container, source, parsed, plan, *, ids_only=False):
+    selected_ids = {p.sourcePatchId for p in plan.patches}
+    selected = {
+        "patch_definitions": [
+            d.model_dump(mode="json") for d in import_definitions(parsed) if d.source_patch_id in selected_ids
+        ]
+    }
+    if plan.performance is not None:
+        selected["sampleAssets"] = plan.performance.payload.config.get("sampleAssets", {})
+        selected["sequencer"] = plan.performance.payload.config.get("sequencer", {})
+    asset_names = collect_referenced_gen_audio_stored_names_from_payload(selected)
+    # Hold asset ownership until SQLite commits; any validation, storage,
+    # or commit failure removes only files created by this import.
+    with container.gen_asset_service.import_batch(asset_names):
+        if asset_names and zipfile.is_zipfile(source):
+            with zipfile.ZipFile(source) as archive:
+                members = _validate_zip_import_metadata(archive=archive, container=container)
+                _process_assets(archive, members, parsed, container, False, asset_names)
+        return JSONResponse(apply_import_plan(container, plan, parsed, ids_only=ids_only))
+
+
+def _preview_metadata(parsed):
+    if not isinstance(parsed, dict):
+        return None
+    if parsed.get("format") == project_archive.FORMAT:
+        return parsed
+
+    def definition(item):
+        # Conflict planning needs identity and type, never graph contents.
+        return {**{key: item[key] for key in (
+            "sourcePatchId", "name", "isTemplate", "is_template", "alwaysOn", "always_on",
+            "instrumentType", "instrument_type", "schema_version",
+        ) if key in item}, "graph": {"nodes": [], "connections": [], "ui_layout": {}}}
+
+    if "sourcePatchId" in parsed:
+        return definition(parsed)
+    if parsed.get("format") != "orchestron.performance" or parsed.get("version") != 1:
+        return None
+    performance = parsed["performance"]
+    config = performance["config"]
+    instruments = config.get("instruments", [])
+    if not isinstance(instruments, list) or any(
+        not isinstance(item, dict) or (item.get("patchId") is not None and not isinstance(item["patchId"], str))
+        for item in instruments
+    ):
+        raise ValueError("Invalid performance rack.")
+    for binding in material_bindings(config):
+        if binding.get("patchId") is not None and not isinstance(binding["patchId"], str):
+            raise ValueError("Invalid historical instrument reference.")
+    rack = [{key: item.get(key) for key in ("patchId", "patchName")} for item in instruments]
+    return {
+        "format": parsed["format"], "version": 1,
+        "performance": {"name": performance.get("name"), "description": performance.get("description"),
+                        "config": {"version": config.get("version"), "instruments": rack}},
+        "patch_definitions": [definition(item) for item in parsed.get("patch_definitions", [])],
+    }
+
+
+@router.post("/import/stage")
+async def stage_import(request: Request, container: AppContainer = Depends(get_container)):
+    limit = container.settings.bundle_import_max_bytes
+    _reject_declared_oversized_import(content_length=request.headers.get("content-length"), max_size=limit)
+    source = None
+    try:
+        source = await _read_limited_import_body(request=request, max_size=limit)
+        filename = request.headers.get("x-file-name")
+
+        def preview():
+            return _preview_metadata(_expand_import_payload(
+                payload_file=source, filename=filename, container=container, preview=True
+            ))
+
+        metadata = await run_in_threadpool(preview)
+        token = container.staged_imports.add(source, filename)
+        source = None
+        return {"token": token, "preview": metadata}
+    except ImportBundleTooLargeError as err:
+        raise HTTPException(413, str(err)) from err
+    except (ValueError, RecursionError) as err:
+        raise HTTPException(400, str(err)) from err
+    finally:
+        if source is not None:
+            source.close()
+
+
+@router.delete("/import/stage", status_code=204)
+def discard_import(x_import_token: str = Header(), container: AppContainer = Depends(get_container)):
+    container.staged_imports.discard(x_import_token)
+
+
+def _restore_plan(raw, parsed):
+    if not isinstance(raw, dict):
+        raise ValueError("Invalid import choices.")
+    operation = raw.get("performance")
+    if operation is not None:
+        if not isinstance(operation, dict) or not isinstance(operation.get("payload"), dict):
+            raise ValueError("Invalid performance choices.")
+        if not isinstance(parsed, dict) or parsed.get("format") != "orchestron.performance":
+            raise ValueError("Expected a native performance.")
+        config = parsed["performance"]["config"]
+        choices = operation["payload"]
+        ids = choices.pop("patchIds", None)
+        rack = config.get("instruments", [])
+        if not isinstance(ids, list) or len(ids) != len(rack):
+            raise ValueError("Invalid rack mapping.")
+        for binding, target in zip(rack, ids):
+            if target is not None:
+                if not isinstance(target, str):
+                    raise ValueError("Invalid patch ID.")
+                binding["patchId"] = target
+        choices["config"] = config
+    plan = BundleImportPlan.model_validate(raw)
+    if plan.performance:
+        mapping = {patch.sourcePatchId: patch.id for patch in plan.patches}
+        for binding in material_bindings(plan.performance.payload.config):
+            if binding.get("patchId") in mapping:
+                binding["patchId"] = mapping[binding["patchId"]]
+    return plan
+
+
+@router.post("/import/stage/commit")
+async def commit_staged(request: Request, x_import_token: str = Header(),
+                        container: AppContainer = Depends(get_container)):
+    try:
+        limit = container.settings.bundle_import_json_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
+        with await _read_limited_import_body(request=request, max_size=limit) as body:
+            source, filename = container.staged_imports.take(x_import_token)
+            with source:
+                def commit():
+                    raw = read_json(body, limit, "Import choices exceed maximum size.")
+                    parsed = _expand_import_payload(payload_file=source, filename=filename, container=container, preview=True)
+                    return _commit_plan(container, source, parsed, _restore_plan(raw, parsed), ids_only=True)
+
+                return await run_in_threadpool(commit)
+    except (ImportBundleTooLargeError, GenAudioAssetQuotaExceededError) as err:
+        raise HTTPException(413, str(err)) from err
+    except (ValueError, RecursionError) as err:
+        raise HTTPException(400, str(err)) from err
 
 
 @router.get("/export/project/{project_id}")
@@ -166,7 +291,9 @@ async def import_project(request: Request, folder: FolderPath, container: AppCon
     limit = container.settings.bundle_import_max_bytes
     _reject_declared_oversized_import(content_length=request.headers.get("content-length"), max_size=limit)
     try:
-        with await _read_limited_import_body(request=request, max_size=limit) as source:
+        token = request.headers.get("x-import-token")
+        source = container.staged_imports.take(token)[0] if token else await _read_limited_import_body(request=request, max_size=limit)
+        with source:
             return await run_in_threadpool(_expand_zip_import_payload, payload_file=source, container=container,
                                            project_folder=folder)
     except (ImportBundleTooLargeError, GenAudioAssetQuotaExceededError) as err:
@@ -175,12 +302,36 @@ async def import_project(request: Request, folder: FolderPath, container: AppCon
         raise HTTPException(400, str(err)) from err
 
 
+async def _native_export(request, container, build):
+    # Allow formatting whitespace on input. The compact output must fit exactly.
+    limit = container.settings.bundle_import_json_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
+    _reject_declared_oversized_import(content_length=request.headers.get("content-length"), max_size=limit)
+    try:
+        with await _read_limited_import_body(request=request, max_size=limit) as source:
+            def encode():
+                payload = read_json(source, limit, "Export request exceeds maximum size.")
+                if not isinstance(payload, dict):
+                    raise ValueError("Expected a JSON object.")
+                return build(payload, container)
+
+            return await run_in_threadpool(encode)
+    except ImportBundleTooLargeError as err:
+        raise HTTPException(413, str(err)) from err
+    except (ValueError, RecursionError) as err:
+        raise HTTPException(422, str(err)) from err
+
+
 @router.post("/export/patch")
-def export_patch_bundle(
-    payload: dict[str, object],
+async def export_patch_bundle(
+    request: Request,
     container: AppContainer = Depends(get_container),
 ) -> Response:
+    return await _native_export(request, container, _export_patch)
+
+
+def _export_patch(payload, container):
     _strip_patch_engine_settings(payload)
+    _validate_export_definitions(payload, container)
     return _build_export_response(
         payload=payload,
         json_entry_name="instrument.orch.instrument.json",
@@ -189,12 +340,30 @@ def export_patch_bundle(
 
 
 @router.post("/export/performance")
-def export_performance_bundle(
-    payload: dict[str, object],
+async def export_performance_bundle(
+    request: Request,
     container: AppContainer = Depends(get_container),
 ) -> Response:
+    return await _native_export(request, container, _export_performance)
+
+
+def _validate_export_definitions(payload, container):
+    definitions = import_definitions(payload)
+    if len(definitions) > 512:
+        raise HTTPException(413, "Too many instrument definitions for one import.")
+    for definition in definitions:
+        container.patch_service._validate_graph(definition.graph)
+
+
+def _export_performance(payload, container):
     try:
         payload = _normalize_import_payload(payload, container)
+        _validate_export_definitions(payload, container)
+        if payload.get("format") == "orchestron.performance":
+            # A configured storage limit can be lower than the bundle limit.
+            document = PerformanceCreateRequest.model_validate(payload["performance"])
+            container.performance_service._validate_config(document.config)
+            _preview_metadata(payload)
         manifest = sample_manifest_from_payload(payload)
         if manifest:
             PerformanceExportService.validate_sample_capabilities(PerformanceExportPayload.model_validate(payload))
@@ -256,7 +425,7 @@ def export_performance_csd_bundle(
     return _archive_response(archive_file)
 
 
-def _archive_response(archive_file: BinaryIO) -> StreamingResponse:
+def _archive_response(archive_file: BinaryIO, kind: str = "zip") -> StreamingResponse:
     archive_file.seek(0)
 
     def chunks():
@@ -268,8 +437,8 @@ def _archive_response(archive_file: BinaryIO) -> StreamingResponse:
 
     return StreamingResponse(
         chunks(),
-        media_type="application/zip",
-        headers={"X-Orchestron-Export-Format": "zip"},
+        media_type=f"application/{kind}",
+        headers={"X-Orchestron-Export-Format": kind},
         background=BackgroundTask(archive_file.close),
     )
 
@@ -280,7 +449,7 @@ async def expand_import_bundle(
     x_file_name: str | None = Header(default=None, alias="X-File-Name"),
     preview: bool = False,
     container: AppContainer = Depends(get_container),
-) -> JSONResponse:
+) -> StreamingResponse:
     _reject_declared_oversized_import(
         content_length=request.headers.get("content-length"),
         max_size=container.settings.bundle_import_max_bytes,
@@ -288,16 +457,17 @@ async def expand_import_bundle(
 
     payload_file: BinaryIO | None = None
     try:
-        payload_file = await _read_limited_import_body(
-            request=request,
-            max_size=container.settings.bundle_import_max_bytes,
-        )
+        token = request.headers.get("x-import-token")
+        if token:
+            payload_file, x_file_name = container.staged_imports.take(token)
+        else:
+            payload_file = await _read_limited_import_body(request=request, max_size=container.settings.bundle_import_max_bytes)
 
         def expand():
             parsed = _expand_import_payload(
                 payload_file=payload_file, filename=x_file_name, container=container, preview=preview
             )
-            return JSONResponse(content=parsed)
+            return StreamingResponse(json_chunks(parsed), media_type="application/json")
 
         response = await run_in_threadpool(expand)
     except ImportBundleTooLargeError as err:
@@ -320,29 +490,17 @@ def _build_export_response(
     container: AppContainer,
 ) -> Response:
     settings = container.settings
-    try:
-        json_bytes = dump_compact_json(payload).encode("utf-8")
-    except ValueError as err:
-        raise HTTPException(422, "Bundle must contain valid UTF-8 JSON.") from err
-    if len(json_bytes) > settings.bundle_import_json_max_bytes:
-        raise HTTPException(413, "Bundle JSON exceeds the import size limit.")
     stored_names = sorted(collect_referenced_gen_audio_stored_names_from_payload(payload))
-    if not stored_names:
-        if len(json_bytes) > settings.bundle_import_max_bytes:
-            raise HTTPException(413, "Bundle exceeds the import file size limit.")
-        return Response(
-            content=json_bytes,
-            media_type="application/json",
-            headers={"X-Orchestron-Export-Format": "json"},
-        )
-
     if len(stored_names) + 1 > settings.bundle_import_zip_max_members:
         raise HTTPException(413, "Bundle exceeds the import member limit.")
-    total_size = len(json_bytes)
-    archive_buffer = SpooledTemporaryFile(max_size=1024 * 1024)
+    archive_buffer = SpooledTemporaryFile(max_size=_IMPORT_READ_CHUNK_BYTES)
     try:
+        if not stored_names:
+            write_json(archive_buffer, payload, min(settings.bundle_import_json_max_bytes, settings.bundle_import_max_bytes))
+            return _archive_response(archive_buffer, "json")
         with zipfile.ZipFile(archive_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr(json_entry_name, json_bytes)
+            with archive.open(json_entry_name, "w") as target:
+                total_size = write_json(target, payload, settings.bundle_import_json_max_bytes)
             for stored_name in stored_names:
                 source_path = container.gen_asset_service.resolve_audio_path(stored_name)
                 if not source_path.exists():
@@ -354,13 +512,16 @@ def _build_export_response(
                 archive.write(source_path, f"audio/{stored_name}")
         if archive_buffer.tell() > settings.bundle_import_max_bytes:
             raise HTTPException(413, "Bundle exceeds the import file size limit.")
+        archive_buffer.seek(0)
+        with zipfile.ZipFile(archive_buffer) as archive:
+            _validate_zip_import_metadata(archive=archive, container=container)
+        return _archive_response(archive_buffer)
     except ValueError as err:
         archive_buffer.close()
         raise HTTPException(status_code=400, detail=str(err)) from err
-    except Exception:
+    except BaseException:
         archive_buffer.close()
         raise
-    return _archive_response(archive_buffer)
 
 
 def _expand_import_payload(
@@ -379,24 +540,21 @@ def _expand_import_payload(
             payload_file=payload_file, container=container, preview=preview, asset_names=asset_names
         )
 
+    limit = container.settings.bundle_import_json_max_bytes
+    payload = read_json(payload_file, limit, f"Import JSON exceeds maximum size ({limit} bytes).")
+    parsed = _normalize_import_payload(payload, container)
+    if sample_manifest_from_payload(parsed):
+        raise ValueError("A mapped Sample Player performance requires a ZIP with its original and playback audio.")
+    return parsed
+
+
+def _read_zip_json(archive, member, limit):
     try:
-        payload = _read_limited_file_bytes(
-            payload_file,
-            max_size=container.settings.bundle_import_json_max_bytes,
-            too_large_message=(
-                f"Import JSON exceeds maximum size ({container.settings.bundle_import_json_max_bytes} bytes)."
-            ),
-        )
-        decoded = payload.decode("utf-8")
-    except UnicodeDecodeError as err:
-        raise ValueError("Import file is neither valid UTF-8 JSON nor a ZIP archive.") from err
-    try:
-        parsed = _normalize_import_payload(json.loads(decoded), container)
-        if sample_manifest_from_payload(parsed):
-            raise ValueError("A mapped Sample Player performance requires a ZIP with its original and playback audio.")
-        return parsed
-    except json.JSONDecodeError as err:
-        raise ValueError(f"Import JSON could not be parsed: {err.msg}") from err
+        with archive.open(member) as source:
+            return read_json(source, limit, f"Import ZIP JSON file exceeds maximum size ({limit} bytes).",
+                             size=member.file_size)
+    except (RuntimeError, zipfile.BadZipFile) as err:
+        raise ValueError("Invalid ZIP JSON member.") from err
 
 
 def _expand_zip_import_payload(
@@ -419,21 +577,7 @@ def _expand_zip_import_payload(
         if len(json_entries) != 1:
             raise ValueError("Import ZIP must contain exactly one JSON file at the archive root.")
 
-        try:
-            json_payload = _read_zip_member_bytes(
-                archive=archive,
-                member=json_entries[0],
-                max_size=container.settings.bundle_import_json_max_bytes,
-                too_large_message=(
-                    "Import ZIP JSON file exceeds maximum size "
-                    f"({container.settings.bundle_import_json_max_bytes} bytes)."
-                ),
-            )
-            parsed = json.loads(json_payload.decode("utf-8"))
-        except UnicodeDecodeError as err:
-            raise ValueError("Import ZIP JSON file must be UTF-8 encoded.") from err
-        except json.JSONDecodeError as err:
-            raise ValueError(f"Import ZIP JSON could not be parsed: {err.msg}") from err
+        parsed = _read_zip_json(archive, json_entries[0], container.settings.bundle_import_json_max_bytes)
 
         if isinstance(parsed, dict) and parsed.get("format") == project_archive.FORMAT:
             manifest = project_archive.ProjectManifest.model_validate(parsed)
@@ -454,9 +598,7 @@ def _expand_zip_import_payload(
                 return {"format": manifest.format, "name": manifest.working.name, "versionCount": len(manifest.versions)}
 
             def read_config(path):
-                raw = _read_zip_member_bytes(archive=archive, member=members[path], max_size=max_json,
-                                             too_large_message="Project snapshot exceeds the JSON size limit.")
-                return json.loads(raw.decode("utf-8"))
+                return _read_zip_json(archive, members[path], max_json)
 
             with container.gen_asset_service.import_batch(names):
                 _assert_zip_audio_members_fit_quota(container=container, member_by_normalized_name=members, referenced_names=names)
@@ -467,52 +609,56 @@ def _expand_zip_import_payload(
             raise ValueError("Expected a project archive with version history.")
 
         parsed = _normalize_import_payload(parsed, container)
-        referenced_names = collect_referenced_gen_audio_stored_names_from_payload(parsed)
-        if asset_names is not None:
-            referenced_names &= asset_names
-        if not referenced_names:
-            return parsed
+        return _process_assets(archive, member_by_normalized_name, parsed, container, preview, asset_names)
 
-        for stored_name in sorted(referenced_names):
-            expected_member_name = f"audio/{stored_name}"
-            member = member_by_normalized_name.get(expected_member_name)
-            if member is None:
-                raise ValueError(f"Import ZIP is missing referenced GEN audio asset 'audio/{stored_name}'.")
 
-        manifest = sample_manifest_from_payload(parsed)
-        if preview:
-            if manifest:
-                _verify_sample_zip(archive, member_by_normalized_name, manifest, container)
-            # Check decompression/CRC and all definitions before user confirmation.
-            for stored_name in sorted(referenced_names):
-                for _chunk in _iter_zip_member_chunks(
-                    archive=archive,
-                    member=member_by_normalized_name[f"audio/{stored_name}"],
-                    max_size=container.gen_asset_service.max_audio_asset_bytes,
-                    too_large_message="Audio import payload exceeds maximum size.",
-                ):
-                    pass
-        else:
-            with container.gen_asset_service.import_batch(referenced_names):
-                _assert_zip_audio_members_fit_quota(
-                    container=container,
-                    member_by_normalized_name=member_by_normalized_name,
-                    referenced_names=referenced_names,
-                )
-                for stored_name in sorted(referenced_names):
-                    member = member_by_normalized_name[f"audio/{stored_name}"]
-                    _import_zip_audio_member(
-                        container=container, archive=archive, member=member, stored_name=stored_name
-                    )
-                selected_manifest = {key: asset for key, asset in manifest.items()
-                                     if asset.source.stored_name in referenced_names and
-                                     asset.playback.stored_name in referenced_names}
-                verify_sample_assets(selected_manifest, container.gen_asset_service)
-                for asset in selected_manifest.values():
-                    container.gen_asset_service.lease_audio_asset(asset.source.stored_name)
-                    container.gen_asset_service.lease_audio_asset(asset.playback.stored_name)
-
+def _process_assets(archive, member_by_normalized_name, parsed, container, preview, asset_names):
+    referenced_names = collect_referenced_gen_audio_stored_names_from_payload(parsed)
+    if asset_names is not None:
+        referenced_names &= asset_names
+    if not referenced_names:
         return parsed
+
+    for stored_name in sorted(referenced_names):
+        expected_member_name = f"audio/{stored_name}"
+        member = member_by_normalized_name.get(expected_member_name)
+        if member is None:
+            raise ValueError(f"Import ZIP is missing referenced GEN audio asset 'audio/{stored_name}'.")
+
+    manifest = sample_manifest_from_payload(parsed)
+    if preview:
+        if manifest:
+            _verify_sample_zip(archive, member_by_normalized_name, manifest, container)
+        # Check decompression/CRC and all definitions before user confirmation.
+        for stored_name in sorted(referenced_names):
+            for _chunk in _iter_zip_member_chunks(
+                archive=archive,
+                member=member_by_normalized_name[f"audio/{stored_name}"],
+                max_size=container.gen_asset_service.max_audio_asset_bytes,
+                too_large_message="Audio import payload exceeds maximum size.",
+            ):
+                pass
+    else:
+        with container.gen_asset_service.import_batch(referenced_names):
+            _assert_zip_audio_members_fit_quota(
+                container=container,
+                member_by_normalized_name=member_by_normalized_name,
+                referenced_names=referenced_names,
+            )
+            for stored_name in sorted(referenced_names):
+                member = member_by_normalized_name[f"audio/{stored_name}"]
+                _import_zip_audio_member(
+                    container=container, archive=archive, member=member, stored_name=stored_name
+                )
+            selected_manifest = {key: asset for key, asset in manifest.items()
+                                 if asset.source.stored_name in referenced_names and
+                                 asset.playback.stored_name in referenced_names}
+            verify_sample_assets(selected_manifest, container.gen_asset_service)
+            for asset in selected_manifest.values():
+                container.gen_asset_service.lease_audio_asset(asset.source.stored_name)
+                container.gen_asset_service.lease_audio_asset(asset.playback.stored_name)
+
+    return parsed
 
 
 def _reject_declared_oversized_import(*, content_length: str | None, max_size: int) -> None:
@@ -545,7 +691,7 @@ async def _read_limited_import_body(*, request: Request, max_size: int) -> Binar
             raise ValueError("Import file is empty.")
         payload_file.seek(0)
         return payload_file
-    except Exception:
+    except BaseException:
         payload_file.close()
         raise
 
@@ -689,42 +835,6 @@ def _verify_sample_zip(archive, members, manifest, container):
                     raise ValueError(f"Sample member conflicts with managed audio: {name}.")
                 paths[name] = path
             verify_sample_asset(asset, paths.__getitem__)
-
-
-def _read_limited_file_bytes(
-    file_obj: BinaryIO,
-    *,
-    max_size: int,
-    too_large_message: str,
-) -> bytes:
-    chunks: list[bytes] = []
-    size = 0
-    while True:
-        chunk = file_obj.read(_IMPORT_READ_CHUNK_BYTES)
-        if not chunk:
-            break
-        size += len(chunk)
-        if size > max_size:
-            raise ImportBundleTooLargeError(too_large_message)
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
-def _read_zip_member_bytes(
-    *,
-    archive: zipfile.ZipFile,
-    member: zipfile.ZipInfo,
-    max_size: int,
-    too_large_message: str,
-) -> bytes:
-    return b"".join(
-        _iter_zip_member_chunks(
-            archive=archive,
-            member=member,
-            max_size=max_size,
-            too_large_message=too_large_message,
-        )
-    )
 
 
 def _iter_zip_member_chunks(
