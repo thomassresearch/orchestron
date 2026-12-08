@@ -259,19 +259,17 @@ function placeIndicator(el: HTMLElement) {
   el.style.width = (small ? p.width : Math.min(330, right - p.left)) + "px";
 }
 
-export function TaskIndicator({ language, project = false }: { language: GuiLanguage; project?: boolean }) {
+export function TaskIndicator({ language }: { language: GuiLanguage }) {
   const tasks = useTasks((s) => s.tasks);
   if (!tasks.length) return null;
-  return <Indicator tasks={tasks} language={language} project={project} />;
+  return <Indicator tasks={tasks} language={language} />;
 }
 function Indicator({
   tasks,
-  language,
-  project
+  language
 }: {
   tasks: BackgroundTask[];
   language: GuiLanguage;
-  project: boolean;
 }) {
   const t = exportCopy(language);
   const ref = useRef<HTMLButtonElement>(null);
@@ -293,7 +291,6 @@ function Indicator({
     return () => clearInterval(interval);
   }, [hover, focus, anchor, rotation.length, key, attention]);
   useLayoutEffect(() => {
-    if (!project) return;
     const el = ref.current!,
       band = el.parentElement!;
     const resize = () => placeIndicator(el);
@@ -303,7 +300,7 @@ function Indicator({
     for (const item of [band, ...Array.from(band.children), band.querySelector("summary")!])
       if (item !== el) observer.observe(item);
     return () => observer.disconnect();
-  }, [project]);
+  }, []);
   const i = index % rotation.length,
     task = rotation[i];
   const Icon =
@@ -332,7 +329,7 @@ function Indicator({
       <button
         ref={ref}
         type="button"
-        className={"bg-indicator " + (project ? "bg-project" : "bg-global")}
+        className="bg-indicator bg-project"
         data-status={task.offline ? "attention" : task.status}
         title={title}
         aria-label={t.tasks + " · " + title}

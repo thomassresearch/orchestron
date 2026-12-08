@@ -1,4 +1,4 @@
-import { TaskDetails, TaskIndicator } from "./components/BackgroundTasks";
+import { TaskDetails } from "./components/BackgroundTasks";
 import { restoreAudio } from "./api/audioTasks";
 import { compileSequencerConfig } from "./sequencerConfig";
 import { isProjectArchivePreview, ProjectArchiveImportDialog, type ProjectArchiveImport } from "./components/sequencer/ProjectArchiveImportDialog";
@@ -1617,7 +1617,6 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
             </button>
           </nav>
           <div className="app-utilities">
-            {!bounded && <TaskIndicator language={guiLanguage} />}
             <button type="button" aria-current={activePage === "config" ? "page" : undefined} onClick={() => setActivePage("config")}>
               <Settings aria-hidden="true" />{appCopy.config}
             </button>

@@ -98,7 +98,12 @@ function tasks(count: number) {
 it("rotates once per second, pauses on hover and keeps its position across progress updates", () => {
   vi.useFakeTimers();
   useTasks.setState({ tasks: tasks(5) });
-  render(<TaskIndicator language="english" />);
+  render(
+    <div className="ws-control-band">
+      <details><summary>Project</summary></details>
+      <TaskIndicator language="english" />
+    </div>
+  );
   const indicator = screen.getByRole("button");
   expect(indicator.textContent).toContain("Mix 0");
   act(() => {

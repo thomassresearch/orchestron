@@ -116,7 +116,7 @@ The duration estimate includes two seconds for effects. One-shot samples near th
 
 ### Follow background exports
 
-The thin bar below **Project** shows a different export every second. For example, **2/5** means you are looking at the second of five exports. Hover over the bar or focus it with the keyboard to pause the rotation. When space is tight, look for an underline and a count on **Project**. In other views, look in the app header.
+The thin bar below **Project** shows a different export every second. For example, **2/5** means you are looking at the second of five exports. Hover over the bar or focus it with the keyboard to pause the rotation. When space is tight, look for an underline and a count on **Project**. Exports continue while you use **Instrument Design** or **Audio Settings**. Return to **Perform** to check progress.
 
 ![Progress below Project while five audio exports run](../../screenshots/background-tasks-toolbar.png)
 
