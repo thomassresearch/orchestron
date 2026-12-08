@@ -13088,3 +13088,160 @@ def test_staged_zip_cancel_rollback_and_commit(tmp_path):
         assert not list((tmp_path / "gen_audio_assets").iterdir())
         assert client.post(url, headers=stage(), json=plan).status_code == 200
         assert (tmp_path / "gen_audio_assets" / "import.sf2").read_bytes() == b"RIFF fake test soundfont"
+
+
+@pytest.mark.parametrize("fmt,bits", [("wav", 32), ("wav", 16), ("aiff", 24), ("flac", 24), ("mp3", 16)])
+@pytest.mark.parametrize("rate", [44100, 48000])
+def test_audio_render_job(tmp_path, fmt, bits, rate):
+    import time
+    from backend.app.services.render_jobs import formats
+    if fmt not in formats():
+        pytest.skip("Native audio rendering dependencies unavailable")
+    with _client(tmp_path) as client:
+        response = client.post("/api/render-jobs", params=dict(format=fmt, sampleRate=rate, bits=bits,
+                               bitrate=320, normalize=False), headers={"X-Render-Client": "0123456789abcdef"},
+                               json=_performance_csd_export_payload())
+        assert response.status_code == 202, response.text
+        path = "/api/render-jobs/" + response.json()["id"]
+        headers = {"X-Render-Token": response.json()["token"]}
+        assert client.get(path, headers={"X-Render-Token": "wrong"}).status_code == 404
+        for _ in range(200):
+            state = client.get(path, headers=headers).json()
+            if state["status"] in ("completed", "failed"):
+                break
+            time.sleep(.1)
+        assert state["status"] == "completed", state
+        assert state["peak"] == pytest.approx(.1)
+        assert state["durationSeconds"] == 2.5
+        from backend.app.services.render_jobs import clean_abandoned
+        clean_abandoned()  # Retained downloads must survive sweeping.
+        download = client.get(path + "/download", headers=headers)
+        assert download.status_code == 200
+        assert download.content.startswith({"wav": b"RIFF", "aiff": b"FORM", "flac": b"fLaC", "mp3": b"ID3"}[fmt])
+
+
+def test_render_job_cancel_and_lease(tmp_path):
+    import time
+    from backend.app.services.render_jobs import formats
+    if not formats():
+        pytest.skip("Audio dependencies unavailable")
+    with _client(tmp_path) as client:
+        manager = client.app.state.render_jobs
+        manager.settings.render_workers = 1
+        def submit(owner):
+            response = client.post("/api/render-jobs?format=wav&sampleRate=48000&bits=32&bitrate=320&normalize=false",
+                                   headers={"X-Render-Client": owner * 16}, json=_performance_csd_export_payload())
+            assert response.status_code == 202, response.text
+            key = response.json()["id"]
+            return "/api/render-jobs/" + key, {"X-Render-Token": response.json()["token"]}, manager.jobs[key]
+
+        path, headers, job = submit("a")
+        queued_path, queued_headers, queued = submit("b")
+        assert manager.settings.render_lease == 900
+        with manager.lock:
+            queued.seen -= 840
+        assert client.get(queued_path, headers=queued_headers).status_code == 200
+        with manager.lock:
+            assert time.monotonic() - queued.seen < 60
+        for _ in range(100):
+            if (job.directory / "group").exists():
+                break
+            time.sleep(.02)
+        pid = int((job.directory / "group").read_text())
+        with manager.lock:
+            queued.seen -= 901
+        for _ in range(2):
+            assert client.delete(path, headers=headers).status_code == 200
+        for _ in range(100):
+            if job.finished and queued.finished:
+                break
+            time.sleep(.1)
+        assert job.state["status"] == queued.state["status"] == "cancelled"
+        assert not job.directory.exists() and not queued.directory.exists()
+        with pytest.raises(ProcessLookupError):
+            os.killpg(pid, 0)
+
+
+def test_render_sample_tail_and_normalize(tmp_path):
+    import time
+    import numpy as np
+    from backend.app.services.render_jobs import formats
+    if not formats():
+        pytest.skip("Audio dependencies unavailable")
+    with _client(tmp_path) as client:
+        payload, _ = _sample_player_api_payload(client, "long.wav")
+        response = client.post("/api/render-jobs?format=wav&sampleRate=44100&bits=32&bitrate=320&normalize=true",
+                               headers={"X-Render-Client": "1234567890123456"}, json=payload)
+        assert response.status_code == 202, response.text
+        path = "/api/render-jobs/" + response.json()["id"]
+        headers = {"X-Render-Token": response.json()["token"]}
+        for _ in range(150):
+            state = client.get(path, headers=headers).json()
+            if state["status"] in ("completed", "failed"):
+                break
+            time.sleep(.1)
+        assert state["status"] == "completed", state
+        assert state["durationSeconds"] > 2.5
+        wav = client.get(path + "/download", headers=headers).content
+        pcm = np.frombuffer(wav, "<f4", offset=wav.index(b"data") + 8)
+        assert np.max(np.abs(pcm)) == pytest.approx(10 ** (-1/20), abs=1e-5)
+
+
+def test_render_clipping_decision(tmp_path):
+    import time
+    from backend.app.services.render_jobs import formats
+    if not formats():
+        pytest.skip("Audio dependencies unavailable")
+    payload = _performance_csd_export_payload()
+    payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"][0]["params"]["value"] = 1.25
+    with _client(tmp_path) as client:
+        response = client.post("/api/render-jobs?format=flac&sampleRate=48000&bits=16&bitrate=320&normalize=false",
+                               headers={"X-Render-Client": "1234567890123456"}, json=payload)
+        assert response.status_code == 202, response.text
+        path = "/api/render-jobs/" + response.json()["id"]
+        headers = {"X-Render-Token": response.json()["token"]}
+        for target in ["awaiting_confirmation", "completed"]:
+            for _ in range(150):
+                state = client.get(path, headers=headers).json()
+                if state["status"] in (target, "failed"):
+                    break
+                time.sleep(.1)
+            assert state["status"] == target, state
+            if target == "awaiting_confirmation":
+                assert client.post(path + "/continue?normalize=true", headers=headers).status_code == 200
+
+
+def test_five_background_exports_share_client_but_cancel_independently(tmp_path):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from backend.app.services.render_jobs import formats
+    if not formats():
+        pytest.skip("Native renderer unavailable")
+    with _client(tmp_path) as client:
+        limits = client.get("/api/render-jobs/capabilities").json()
+        assert limits["workers"] == limits["clientLimit"] == 5
+        payload = _performance_csd_export_payload()
+        payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"][0]["params"]["value"] = 1.25
+        def submit(_):
+            return client.post("/api/render-jobs?format=flac&sampleRate=48000&bits=16&bitrate=320&normalize=false",
+                               headers={"X-Render-Client": "same-render-client"}, json=payload)
+        with ThreadPoolExecutor(6) as pool:
+            responses = list(pool.map(submit, range(6)))
+        assert sorted(r.status_code for r in responses) == [202] * 5 + [429]
+        manager = client.app.state.render_jobs
+        jobs = [manager.jobs[r.json()["id"]] for r in responses if r.status_code == 202]
+        for _ in range(300):
+            if all(j.state["status"] == "awaiting_confirmation" for j in jobs):
+                break
+            time.sleep(.1)
+        assert all(j.state["status"] == "awaiting_confirmation" for j in jobs)
+        with manager.lock:
+            jobs[0].cancel()
+        for _ in range(100):
+            if jobs[0].finished:
+                break
+            time.sleep(.05)
+        assert jobs[0].state["status"] == "cancelled"
+        assert all(j.state["status"] == "awaiting_confirmation" for j in jobs[1:])
+        assert submit(0).status_code == 202
+    assert all(not j.directory.exists() and j.process.poll() is not None for j in jobs)

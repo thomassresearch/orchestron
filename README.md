@@ -126,8 +126,14 @@ Python coordinates the workers and schedules events. Inside each worker, a Rust 
 
 The Perform footer uses the available space for worker CPU readings, with **Playback buffer** next to **Parallel playback** on the right. Independent voices can use an extra CPU during heavy chords and return it for another instrument after sustained low load. [Live status and troubleshooting](documentation/performance/live_status_and_safety_controls.md#footer-status-bar)
 
+### Export a performance or render audio
+
+Choose **Perform → Project → Export…** to save an editable performance, render a stereo mix or prepare a Csound package. **Audio file** renders WAV, AIFF, FLAC or MP3 at 48 or 44.1 kHz with `ksmps=1`. Minimize the dialog to keep working. The thin progress bar below **Project** cycles through up to five active exports. Select it to review, download or cancel individual exports. [Audio export guide](documentation/performance/performance_import_export.md#render-an-audio-file)
+
+![Audio file export settings](screenshots/performance-audio-export.png)
+
 ### Export the song as Csound
 
-Open **Perform → Project** and export a standard Csound `.csd` you can read, edit and render outside Orchestron. **Export CSD (SCORE)** puts notes and controller events in the Csound score. **Export CSD (MIDI)** pairs the orchestra with a separate MIDI file. Both packages include each instrument’s user-defined opcodes in shared `.udo` files. The export dialog lets you place these files and other assets in `assets/` or beside the CSD. Each package includes a command to render a 48 kHz, 32-bit float WAV with the effect tails intact. [CSD export guide](documentation/performance/performance_import_export.md#render-with-csound)
+Open **Perform → Project → Export… → Csound** and export a standard Csound `.csd` you can read, edit and render outside Orchestron. **SCORE** puts notes and controller events in the Csound score. **MIDI** pairs the orchestra with a separate MIDI file. Both packages include each instrument’s user-defined opcodes in shared `.udo` files. The export dialog lets you place these files and other assets in `assets/` or beside the CSD. Each package includes a command to render a 48 kHz, 32-bit float WAV with the effect tails intact. [CSD export guide](documentation/performance/performance_import_export.md#render-with-csound)
 
 Hear what those exports sound like and open their Csound source in the Web IDE. [Evening at the Lake](https://ide.csound.com/editor/cY2vOMFTGj823JGQSe3u) · [Sunlit Strings — A Guitar Duet](https://ide.csound.com/editor/YI93mfrDDAFyDtk7ZyIn) · [Grain of Salt](https://ide.csound.com/editor/QDGRs0r2DmBLGqXYKFmk) · [More Orchestron songs by Thomassresearch](https://ide.csound.com/profile/Thomassresearch)

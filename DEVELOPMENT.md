@@ -60,6 +60,45 @@ refactor measurements below are historical context. They were diagnostic runs.
 See [compiled playback](BACKEND.md#compiled-sequencer-playback) for implementation
 selection, build modes and parity checks.
 
+## Dependabot remediation
+
+[Remediate Dependabot alerts](.github/workflows/dependabot-remediation.yml) runs
+Mondays at 04:37 UTC. You can also run it from **Actions** on the default branch.
+Leave the alert number blank to select the highest-severity eligible alert, or
+enter an open alert number to prioritize it. Each run attempts one alert.
+The job summaries show outstanding alerts, patch eligibility, audit findings,
+build and test results, and any resulting draft PR.
+
+- `DEPENDABOT_TOKEN` needs repository **Dependabot alerts: read** permission.
+- `OPENAI_API_KEY` must have access to `gpt-6.1-terra`. The workflow checks
+  access through the Models API and uses the Codex CLI with low reasoning effort.
+  [OpenAI model reference](https://developers.openai.com/api/docs/models/gpt-6.1-terra)
+- The default publisher uses `GITHUB_TOKEN`. Enable **Allow GitHub Actions to
+  create and approve pull requests** in the repository's Actions settings.
+  A maintainer must then approve the PR's workflow runs. For unattended CI, add
+  `REMEDIATION_PR_TOKEN` as a repository-scoped fine-grained PAT with
+  **Contents: read/write** and **Pull requests: read/write**. A GitHub App
+  installation token with those permissions can also be supplied by minting it
+  in the publish job. Existing CI path filters still apply.
+  [GitHub token and workflow triggers](https://docs.github.com/en/actions/concepts/security/github_token)
+
+The [project map](.github/dependabot-remediation/projects.json) pairs tracked
+manifests and lockfiles for npm, uv/PyPI and Cargo. The workflow prefers the first
+compatible patched release. It leaves unsupported version ranges, missing fixes
+and major upgrades for manual review. The validation runner compares OSV audits
+of the original and candidate lockfiles. Pre-existing findings appear in the
+summary. The selected advisory and newly reported findings block publishing.
+
+Selection and publication get their own credentials. Codex receives the OpenAI
+key and the selected alert metadata. Validation runs on a separate runner with
+no repository secrets. The publisher checks the artifact hash and dependency
+file scope against the selected revision before committing. GitHub reevaluates
+alerts after the usual merge and dependency graph update.
+
+To extract a reusable workflow, move the workflow, prompt, setup and remediation
+helper together. Retain the project map and validation commands as caller-specific
+inputs. Keep the publish job independent of project commands.
+
 ## Refactoring rules
 
 - Preserve REST, WebSocket, persisted-state and export contracts across structural moves.

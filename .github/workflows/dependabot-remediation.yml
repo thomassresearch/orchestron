@@ -1,0 +1,170 @@
+name: Remediate Dependabot alerts
+
+on:
+  schedule:
+    - cron: '37 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      alert_number:
+        description: Optional open Dependabot alert number to prioritize
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: dependabot-remediation-${{ github.repository }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  select:
+    # The pipeline and all helpers must come from the default branch.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      alert: ${{ steps.select.outputs.alert }}
+      base_sha: ${{ steps.select.outputs.base_sha }}
+      ecosystem: ${{ steps.select.outputs.ecosystem }}
+      checks: ${{ steps.select.outputs.checks }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Select one open alert
+        id: select
+        env:
+          DEPENDABOT_TOKEN: ${{ secrets.DEPENDABOT_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_ALERT: ${{ inputs.alert_number }}
+        run: python3 .github/dependabot-remediation/remediate.py select
+
+  propose:
+    needs: select
+    if: needs.select.outputs.alert != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.codex.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.select.outputs.base_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install uv
+        if: needs.select.outputs.ecosystem == 'pip'
+        run: bash .github/dependabot-remediation/setup.sh uv
+      - name: Install Rust
+        if: needs.select.outputs.ecosystem == 'rust'
+        run: bash .github/dependabot-remediation/setup.sh rust
+      - name: Install OpenAI Codex CLI
+        run: bash .github/dependabot-remediation/setup.sh codex
+      - name: Propose a dependency patch with Codex
+        id: codex
+        env:
+          ALERT: ${{ needs.select.outputs.alert }}
+          BASE_SHA: ${{ needs.select.outputs.base_sha }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          CODEX_MODEL: gpt-6.1-terra
+          PATCH: ${{ runner.temp }}/remediation.patch
+        run: bash .github/dependabot-remediation/propose.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.codex.outputs.artifact != ''
+        with:
+          name: ${{ steps.codex.outputs.artifact }}
+          path: ${{ runner.temp }}/remediation.patch
+          if-no-files-found: error
+          retention-days: 3
+
+  validate:
+    needs: [select, propose]
+    if: needs.propose.outputs.artifact != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      patch_sha256: ${{ steps.policy.outputs.sha256 }}
+    env:
+      ALERT: ${{ needs.select.outputs.alert }}
+      BASE_SHA: ${{ needs.select.outputs.base_sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.select.outputs.base_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.propose.outputs.artifact }}
+          path: ${{ runner.temp }}/candidate
+      - name: Apply and verify dependency-only patch
+        id: policy
+        env:
+          PATCH: ${{ runner.temp }}/candidate/remediation.patch
+        run: python3 .github/dependabot-remediation/remediate.py apply
+      - name: Install OSV-Scanner
+        run: bash .github/dependabot-remediation/setup.sh audit
+      - name: Compare baseline and candidate dependency audits
+        run: python3 .github/dependabot-remediation/remediate.py audit
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: needs.select.outputs.checks == 'frontend' || needs.select.outputs.checks == 'python-skill'
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install uv
+        if: needs.select.outputs.ecosystem == 'pip' || needs.select.outputs.checks == 'rust-worker'
+        run: bash .github/dependabot-remediation/setup.sh uv
+      - name: Install Rust
+        if: needs.select.outputs.ecosystem == 'rust' || needs.select.outputs.checks == 'backend'
+        run: bash .github/dependabot-remediation/setup.sh rust
+      - name: Build and test the affected project
+        env:
+          CHECKS: ${{ needs.select.outputs.checks }}
+          PROJECT_DIR: ${{ fromJSON(needs.select.outputs.alert).project.directory }}
+        run: bash .github/dependabot-remediation/validate.sh
+
+  publish:
+    needs: [select, propose, validate]
+    if: needs.validate.result == 'success' && needs.validate.outputs.patch_sha256 != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      ALERT: ${{ needs.select.outputs.alert }}
+      BASE_SHA: ${{ needs.select.outputs.base_sha }}
+      BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      EXPECTED_SHA256: ${{ needs.validate.outputs.patch_sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.select.outputs.base_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.propose.outputs.artifact }}
+          path: ${{ runner.temp }}/candidate
+      - name: Verify the validated patch on a fresh checkout
+        env:
+          PATCH: ${{ runner.temp }}/candidate/remediation.patch
+        run: python3 .github/dependabot-remediation/remediate.py apply
+      - name: Create remediation branch and pull request
+        env:
+          DEPENDABOT_TOKEN: ${{ secrets.DEPENDABOT_TOKEN }}
+          GH_TOKEN: ${{ secrets.REMEDIATION_PR_TOKEN || github.token }}
+          USING_WORKFLOW_TOKEN: ${{ secrets.REMEDIATION_PR_TOKEN == '' }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: python3 .github/dependabot-remediation/remediate.py publish

@@ -64,8 +64,6 @@ export interface SequencerPagePerformanceActions {
   onDeletePerformance: () => void;
   onLoadPerformance: (performanceId: string) => void;
   onExportConfig: () => void;
-  onExportCsdMidi: () => void;
-  onExportCsdScore: () => void;
   onImportConfig: (file: File) => void;
 }
 

@@ -54,15 +54,14 @@ Open **Project** for the name, description and library actions. **Save Performan
 - `Save Performance`
 - `Clone`
 - `Delete`
-- `Export`
-- `Export CSD (MIDI)`
-- `Export CSD (SCORE)`
+- `Export…`
 - `Import`
 
 These actions operate on the performance configuration (instrument rack + audio routing/mixer + sequencers + controllers + piano rolls), not on individual patch definitions.
 
-- `Export` writes an Orchestron `.orch.json` / `.orch.zip` performance bundle for backup, sharing, and re-import.
-- `Export CSD (MIDI)` creates a Csound package with a MIDI file; `Export CSD (SCORE)` embeds the events in the Csound score. See [Performance Import / Export](performance_import_export.md) for choosing a format, samples, rendering and release tails.
+- **Audio file** renders a stereo WAV, AIFF, FLAC or MP3.
+- **Performance** writes an Orchestron `.orch.json` / `.orch.zip` performance bundle for backup, sharing, and re-import.
+- **Csound → MIDI** creates a Csound package with a MIDI file. **Csound → SCORE** embeds the events in the Csound score. See [Performance Import / Export](performance_import_export.md) for choosing a format, samples, rendering and release tails.
 
 ## Instrument Assignments (Rack Slots)
 

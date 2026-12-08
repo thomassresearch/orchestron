@@ -23,9 +23,13 @@ export function occurrenceEditIntent(model: ClipArrangement, draft: DefinitionDr
   return { ...intent, ...initialEditIntent(relationship, loopPass) };
 }
 export const useClipResolution = create<{ pending: { resolve: (accepted: boolean) => void } | null }>(() => ({ pending: null }));
-export function resolveClipDrafts(model: ClipArrangement | undefined, drafts: Record<string, DefinitionDraft>): Promise<boolean> {
+export function hasPendingClipEdits(model: ClipArrangement | undefined, drafts: Record<string, DefinitionDraft>) {
   const session = useArrangementEdits.getState().session;
-  if ((!session || sameArrangement(session.basis, session.model)) && !hasStructureEdits(useStructureDraft.getState().draft) && !hasChangedClipDrafts(session?.model ?? model, drafts)) return Promise.resolve(true);
+  return !!(session && !sameArrangement(session.basis, session.model)) ||
+    hasStructureEdits(useStructureDraft.getState().draft) || hasChangedClipDrafts(session?.model ?? model, drafts);
+}
+export function resolveClipDrafts(model: ClipArrangement | undefined, drafts: Record<string, DefinitionDraft>): Promise<boolean> {
+  if (!hasPendingClipEdits(model, drafts)) return Promise.resolve(true);
   if (useClipResolution.getState().pending) return Promise.resolve(false);
   return new Promise(resolve => useClipResolution.setState({ pending: { resolve: accepted => { useClipResolution.setState({ pending: null }); resolve(accepted); } } }));
 }

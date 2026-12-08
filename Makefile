@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .PHONY: docs-check
 docs-check:
 	node tools/build_user_docs_pdf.mjs --check
-	node --test tools/manual.test.mjs
+	node --test tools/manual.test.mjs tools/sync_github_wiki.test.mjs
 	python3 -m unittest discover -s .codex/hooks/tests
 
 MIDI_PULSE_BIN := tools/midi_pulse

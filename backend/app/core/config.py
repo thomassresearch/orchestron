@@ -35,6 +35,15 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     debug: bool = False
 
+    render_workers: int = Field(5, ge=1, le=5)
+    render_client_limit: int = Field(5, ge=1, le=5)
+    render_queue_size: int = Field(4, ge=0)
+    render_max_duration: int = Field(1800, ge=1)
+    render_timeout: int = Field(3600, ge=1)
+    render_lease: int = Field(15 * 60, ge=1)
+    render_retention: int = Field(1800, ge=1)
+    render_quota_bytes: int = Field(2**31, ge=1)
+
     api_prefix: str = "/api"
 
     database_url: str = Field(

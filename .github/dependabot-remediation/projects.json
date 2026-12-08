@@ -1,0 +1,10 @@
+[
+  {"directory": "frontend", "ecosystem": "npm", "manifest": "package.json", "lockfile": "package-lock.json", "checks": "frontend"},
+  {"directory": ".", "ecosystem": "pip", "manifest": "pyproject.toml", "lockfile": "uv.lock", "checks": "backend"},
+  {"directory": "integrations/skills/orchestron-composition-creator", "ecosystem": "pip", "manifest": "pyproject.toml", "lockfile": "uv.lock", "checks": "python-skill"},
+  {"directory": "integrations/skills/orchestron-patch-creator", "ecosystem": "pip", "manifest": "pyproject.toml", "lockfile": "uv.lock", "checks": "python-skill"},
+  {"directory": "integrations/skills/orchestron-performance-creator", "ecosystem": "pip", "manifest": "pyproject.toml", "lockfile": "uv.lock", "checks": "python-skill"},
+  {"directory": "integrations/skills/sung-melody-transcription", "ecosystem": "pip", "manifest": "pyproject.toml", "lockfile": "uv.lock", "checks": "python-skill"},
+  {"directory": "backend/app/engine/rust_worker", "ecosystem": "rust", "manifest": "Cargo.toml", "lockfile": "Cargo.lock", "checks": "rust-worker"},
+  {"directory": "host-midi-helper", "ecosystem": "rust", "manifest": "Cargo.toml", "lockfile": "Cargo.lock", "checks": "host-midi"}
+]

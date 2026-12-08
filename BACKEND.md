@@ -1507,3 +1507,28 @@ CLI projection freeze fixed-index contributions into constant plans in runtime
 schedule v2. Authored profiles remain linked, so later profile edits are projected
 again. Persistence, native bundles and both CSD modes accept v26; native envelope
 versions are unchanged. See the [structural contract](specifications/redesign-arranger/implementation-record.md#grouping-across-loop-repetitions).
+
+## Offline audio export
+
+The audio renderer runs on macOS and Linux with the packaged native Rust worker, double-precision Csound, FFmpeg and FFprobe. Use one FastAPI process per server. The queue and ownership tokens live in that process. Keep the Docker init process enabled. The server needs writable temporary storage for staged assets, an intermediate stereo float WAV (384,000 bytes/s at 48 kHz), and the encoded result.
+
+| Method and path under the API prefix | Contract |
+| --- | --- |
+| GET `/render-jobs/capabilities` | Supported formats, maximum duration, workers, queueSize, clientLimit and retentionSeconds |
+| POST `/render-jobs` | Send the performance CSD export JSON, an opaque `X-Render-Client` identifier and query parameters `format`, `sampleRate`, `bits`, `bitrate` and `normalize`. Returns HTTP 202 with an ID and secret token. |
+| GET `/render-jobs/{id}` | Poll status and renew the active job lease. Timing fields are in seconds. |
+| POST `/render-jobs/{id}/continue?normalize=true` | Resolve a pending peak warning. Use false to accept possible clipping. |
+| DELETE `/render-jobs/{id}` | Request cancellation. Continue polling until cleanup is confirmed. |
+| GET `/render-jobs/{id}/download` | Stream the verified file during the retention period. |
+
+All ID routes require the secret `X-Render-Token` header. The client identifier limits simultaneous jobs per client and grants no access to results. Keep tokens out of URLs and logs. The browser stores each job and its token in session storage so reloading the same tab can reconnect. Finished status includes the remaining retention time in `expiresIn` seconds.
+
+By default five workers serve all clients, with four additional queue slots. `VISUALCSOUND_RENDER_CLIENT_LIMIT` caps each client at five active jobs by default. Admission counts staging, queued, running, cancelling and decision-pending jobs. It reserves space for intermediate and output audio before staging. A full queue or client limit returns HTTP 429 and insufficient free space returns HTTP 507.
+
+Shared export preparation selects routed instruments and captures timestamped events. In audio jobs the native worker applies those events directly at the selected sample rate. Sample Player attacks and cancels use the offline score. CSD package defaults and native bundles remain unchanged.
+
+The independent watchdog owns a backend lifetime pipe and starts each stage in a private process group. Cancellation, timeout and pipe loss stop the group and reap the child. Linux workers also request a parent-death signal and use a private cgroup when delegation permits it. The API publishes cancellation after verified exit and temporary file removal. It retries failed final cleanup every five seconds independently of other jobs.
+
+The API, watchdog and workers share locks on the job directory and its `.owner` file. Completed results stay locked during retention. Cleanup removes the marker last. A sweep at startup and every five minutes skips locked directories and live process groups. It only examines private, server-owned temporary directories matching the render naming pattern. Without a marker it waits at least 24 hours and accepts only empty directories or a single old audio result with a known output name and no symbolic or hard links. Unrecognized contents are left alone. Failed deletions are logged and retried.
+
+The `VISUALCSOUND_RENDER_` settings in [Settings](backend/app/core/config.py) control worker count, queue depth, maximum duration, timeout, heartbeat lease, file retention and temporary byte budget. Times are in seconds. Keep the existing event capture budgets independent of the longer synthesis timeout.

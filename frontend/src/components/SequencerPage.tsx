@@ -368,8 +368,6 @@ function useSequencerPageContext({
     onDeletePerformance,
     onLoadPerformance,
     onExportConfig,
-    onExportCsdMidi,
-    onExportCsdScore,
     onImportConfig
   } = performanceActions;
   const {
@@ -670,8 +668,6 @@ function useSequencerPageContext({
     onClonePerformance,
     onSavePerformance,
     onExportConfig,
-    onExportCsdMidi,
-    onExportCsdScore,
     triggerConfigLoad,
     openDeletePerformanceDialog,
     instrumentBindings,
@@ -1257,8 +1253,6 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
     onClonePerformance,
     onSavePerformance,
     onExportConfig,
-    onExportCsdMidi,
-    onExportCsdScore,
     triggerConfigLoad,
     openDeletePerformanceDialog,
   } = context;
@@ -1323,23 +1317,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
         disabled={sampleUploads > 0}
         className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
       >
-        {ui.export}
-      </button>
-      <button
-        type="button"
-        onClick={onExportCsdMidi}
-        disabled={sampleUploads > 0}
-        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
-      >
-        {ui.exportCsdMidi}
-      </button>
-      <button
-        type="button"
-        onClick={onExportCsdScore}
-        disabled={sampleUploads > 0}
-        className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
-      >
-        {ui.exportCsdScore}
+        {ui.export}…
       </button>
       <button
         type="button"

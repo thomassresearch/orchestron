@@ -1,3 +1,4 @@
+import { TaskIndicator } from "../BackgroundTasks";
 import { KeyboardScratchpad } from "./KeyboardScratchpad";
 import { sameArrangement, useArrangementEdits, workingSequencer } from "../../lib/clipArranger/editSession";
 import { clipLoopTarget, type ClipSelection } from "../../lib/clipArranger/loopTarget";
@@ -291,6 +292,7 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
           {unsavedLabel && <span className="text-mint font-bold" role="img" title={unsavedLabel} aria-label={unsavedLabel}>*</span>}
           {save}
         </div>
+        <TaskIndicator language={language} />
         <div className="ws-transport-row"><div className="ws-transport" role="group" aria-label={c.transport}>{transport}<SongPositionControls language={language} onSeek={onSeek} onTempo={onTempo} /></div>
           {compactArrangeEditor && <button className="ws-back" ref={back} onClick={returnToOverview}>{backLabel}</button>}
         </div>

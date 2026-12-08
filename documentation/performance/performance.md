@@ -96,7 +96,7 @@ Click the trash button to delete a checkpoint. For a version with descendants, *
 4. Open **Mix → Mixer** to check gain and mute on the instrument and Master strips. Choose **Start Instruments** when ready to play.
 5. In **Arrange**, choose **Add track**, choose a track type and destination, confirm with **Add track** and open the first pattern. Choose the scope for shared content, then choose **Apply** to keep the arrangement edits together.
 6. Save the performance to retain the rack, routes and current mix.
-7. Export the performance bundle for backup/sharing, or use `Export CSD (MIDI)` / `Export CSD (SCORE)` when you need an offline Csound render package.
+7. Choose [Project → Export…](performance_import_export.md) to save an editable performance, render an audio file or prepare a Csound package.
 
 Tracks start compact. Expand a track to work with nested patterns, groups and supergroups. Double-click content to edit it and use **Play edit** to audition the draft. Lane Mute/Solo is temporary and independent of the instrument mixer; see [lane controls](multitrack_arranger.md#temporary-lane-mute-and-solo).
 
