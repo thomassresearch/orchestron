@@ -126,7 +126,7 @@ Select the bar to reopen a single task or see all **Background tasks**. Choose *
 
 By default you can have five active exports in one tab. Queued exports and those waiting for a decision also count. When you reach the limit, wait for a task to finish or cancel one. You can still export an editable performance or Csound package.
 
-Keep this tab open. By default, the server cancels a render after two minutes without contact. Reloading the same tab restores available tasks. Use **Download** for restored results. Completed files expire after 30 minutes. The default maximum length is 30 minutes including tails. An unavailable format requires server support.
+By default, the server cancels a render after 15 minutes without contact. Each successful status check restarts the full 15-minute countdown. Returning to the same tab before the timeout lets it reconnect. Use **Download** for restored results. Completed files expire after 30 minutes. The default maximum length is 30 minutes including tails. An unavailable format requires server support.
 
 ## Render with Csound
 

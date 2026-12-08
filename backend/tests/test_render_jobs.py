@@ -105,8 +105,8 @@ def test_cleanup_skips_owned_jobs(tmp_path, monkeypatch):
     if os.name != "posix":
         pytest.skip("POSIX supervisor")
     monkeypatch.setattr(render_jobs.tempfile, "gettempdir", lambda: str(tmp_path))
-    directory = tmp_path / "orch-audio-test"
-    directory.mkdir()
+    directory = tmp_path / "orch-audio-test0000"
+    directory.mkdir(mode=0o700)
     with render_jobs.lock_directory(directory):
         render_jobs.clean_abandoned()
         assert directory.exists()
@@ -248,4 +248,139 @@ def test_staging_reserves_client_slot_and_disk_until_failure(monkeypatch):
     monkeypatch.setattr(manager, "stage", stage)
     with pytest.raises(OSError, match="Cannot stage input"):
         manager.submit(None, options, "first")
+    manager.close()
     assert not manager.staging and not manager.jobs
+
+
+def test_sweep_protects_active_and_ambiguous_directories(tmp_path, monkeypatch):
+    from backend.app.services import render_jobs as jobs
+
+    monkeypatch.setattr(jobs.tempfile, "gettempdir", lambda: str(tmp_path))
+
+    def legacy(name):
+        directory = tmp_path / ("orch-audio-" + name)
+        directory.mkdir(mode=0o700)
+        audio = directory / "audio.mp3"
+        audio.write_bytes(b"result")
+        os.utime(audio, (1, 1))
+        os.utime(directory, (1, 1))
+        return directory
+
+    old = legacy("expired1")
+    recent = legacy("recent01")
+    os.utime(recent, None)
+    unknown = legacy("unknown1")
+    (unknown / "other").touch()
+    os.utime(unknown, (1, 1))
+    live = legacy("running1")
+    (live / ".owner").touch()
+    (live / "group").write_text(str(os.getpgrp()))
+    outside = tmp_path / "unrelated"
+    outside.mkdir()
+    (outside / ".owner").touch()
+    (tmp_path / "orch-audio-symlink1").symlink_to(outside)
+    active = legacy("active01")
+    with jobs.lock_directory(active):
+        (active / ".owner").unlink()
+        os.utime(active, (1, 1))
+        jobs.clean_abandoned()
+        assert not old.exists()
+        for directory in (recent, unknown, live, active):
+            assert (directory / "audio.mp3").read_bytes() == b"result"
+        assert (outside / ".owner").exists()
+
+
+def test_periodic_sweep_after_owner_crash(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from backend.app.services import render_jobs as jobs
+
+    monkeypatch.setattr(jobs.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(jobs, "SWEEP_INTERVAL", 0.03)
+    manager = jobs.RenderJobs(SimpleNamespace(settings=None, gen_asset_service=None))
+    directory = tmp_path / "orch-audio-crashed1"
+    directory.mkdir(mode=0o700)
+    try:
+        with jobs.lock_directory(directory) as lease:
+            (directory / "partial.wav").touch()
+            child = subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(30)"], pass_fds=lease.fds,
+            )
+        try:
+            jobs.clean_abandoned()
+            assert (directory / "partial.wav").exists()
+        finally:
+            child.kill()
+            child.wait()
+        for _ in range(100):
+            if not directory.exists():
+                break
+            time.sleep(.02)
+        assert not directory.exists()
+    finally:
+        manager.close()
+    assert not manager.sweeper.is_alive()
+
+
+def test_cancel_cleanup_retries_without_blocking_other_jobs(tmp_path, monkeypatch, caplog):
+    from types import SimpleNamespace
+    from backend.app.core.config import Settings
+    from backend.app.services import render_jobs as jobs
+
+    monkeypatch.setattr(jobs.tempfile, "gettempdir", lambda: str(tmp_path))
+    manager = jobs.RenderJobs(SimpleNamespace(settings=Settings(), gen_asset_service=None))
+    try:
+        for key in ("blocked1", "healthy1"):
+            directory = tmp_path / ("orch-audio-" + key)
+            directory.mkdir(mode=0o700)
+            job = jobs.Job(directory, "test", "wav")
+            manager.jobs[key] = job
+            job.cancel()
+        blocked = manager.jobs["blocked1"]
+        clear = jobs.clear_directory
+
+        def fail_first(directory, keep=None):
+            if directory == blocked.directory:
+                raise PermissionError("busy")
+            clear(directory, keep)
+
+        monkeypatch.setattr(jobs, "clear_directory", fail_first)
+        manager.tick()
+        assert "cleanup pending" in caplog.text
+        assert blocked.state["status"] == "cancelling"
+        assert not manager.jobs["healthy1"].directory.exists()
+        monkeypatch.setattr(jobs, "clear_directory", clear)
+        jobs.clean_abandoned()
+        assert (blocked.directory / ".owner").exists()
+        blocked.retry_at = 0
+        manager.tick()
+        assert blocked.state["status"] == "cancelled"
+        assert not blocked.directory.exists()
+    finally:
+        manager.close()
+
+
+def test_interrupted_result_removal_preserves_marker_for_next_sweep(tmp_path, monkeypatch, caplog):
+    from pathlib import Path
+    from backend.app.services import render_jobs as jobs
+
+    monkeypatch.setattr(jobs.tempfile, "gettempdir", lambda: str(tmp_path))
+    directory = tmp_path / "orch-audio-expired2"
+    directory.mkdir(mode=0o700)
+    job = jobs.Job(directory, "test", "mp3")
+    job.result.write_bytes(b"finished")
+    job.finish({"status": "completed"})
+    unlink = Path.unlink
+
+    def busy(path, **kwargs):
+        if path == job.result:
+            raise PermissionError("busy")
+        unlink(path, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", busy)
+        jobs.RenderJobs.discard(job)
+        assert "deferred to sweep" in caplog.text
+        assert (directory / ".owner").is_file()
+        assert job.result.exists()
+    jobs.clean_abandoned()
+    assert not directory.exists()

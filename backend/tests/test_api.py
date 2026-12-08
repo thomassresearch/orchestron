@@ -13113,6 +13113,8 @@ def test_audio_render_job(tmp_path, fmt, bits, rate):
         assert state["status"] == "completed", state
         assert state["peak"] == pytest.approx(.1)
         assert state["durationSeconds"] == 2.5
+        from backend.app.services.render_jobs import clean_abandoned
+        clean_abandoned()  # Retained downloads must survive sweeping.
         download = client.get(path + "/download", headers=headers)
         assert download.status_code == 200
         assert download.content.startswith({"wav": b"RIFF", "aiff": b"FORM", "flac": b"fLaC", "mp3": b"ID3"}[fmt])
@@ -13134,14 +13136,20 @@ def test_render_job_cancel_and_lease(tmp_path):
             return "/api/render-jobs/" + key, {"X-Render-Token": response.json()["token"]}, manager.jobs[key]
 
         path, headers, job = submit("a")
-        _, _, queued = submit("b")
+        queued_path, queued_headers, queued = submit("b")
+        assert manager.settings.render_lease == 900
+        with manager.lock:
+            queued.seen -= 840
+        assert client.get(queued_path, headers=queued_headers).status_code == 200
+        with manager.lock:
+            assert time.monotonic() - queued.seen < 60
         for _ in range(100):
             if (job.directory / "group").exists():
                 break
             time.sleep(.02)
         pid = int((job.directory / "group").read_text())
         with manager.lock:
-            queued.seen -= 130
+            queued.seen -= 901
         for _ in range(2):
             assert client.delete(path, headers=headers).status_code == 200
         for _ in range(100):

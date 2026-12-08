@@ -1,7 +1,9 @@
 """Single-server render queue. No child inherits another job's lifetime pipe."""
 
 from dataclasses import dataclass, field
-from typing import BinaryIO
+from contextlib import ExitStack
+import re
+import stat
 from functools import lru_cache
 import json
 import logging
@@ -23,43 +25,108 @@ from backend.app.engine.ctcsound_loader import load_ctcsound_module
 from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload
 from backend.app.services.performance_export_selection import select_performance_csd_instruments
 from backend.app.services.performance_export_service import PerformanceExportService
+from backend.app.services.render_cleanup import clear_directory
 
 LOG = logging.getLogger(__name__)
 SUPERVISOR = Path(__file__).with_name("render_supervisor.py").resolve()
 TERMINAL = {"completed", "failed", "cancelled"}
 
 
-def lock_directory(directory: Path) -> BinaryIO:
-    import fcntl
+SWEEP_INTERVAL = 300
+ORPHAN_GRACE = 24 * 3600
 
-    handle = (directory / ".owner").open("a+b")
-    try:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return handle
-    except OSError:
-        handle.close()
-        raise
+
+class DirectoryLease(ExitStack):
+    """Keep the directory inode locked even if the ownership file disappears."""
+
+    def __init__(self, directory: Path, *, create: bool):
+        import fcntl
+
+        super().__init__()
+        self.closed = False
+        with ExitStack() as stack:
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            stack.callback(os.close, fd)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.fds = (fd,)
+            # Retain compatibility with watchdogs that only hold the marker lock.
+            try:
+                marker = os.open(".owner", os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK |
+                                 (os.O_CREAT if create else 0), 0o600, dir_fd=fd)
+            except FileNotFoundError:
+                if create:
+                    raise
+            else:
+                stack.callback(os.close, marker)
+                owner = os.fstat(marker)
+                if (not stat.S_ISREG(owner.st_mode) or owner.st_size or owner.st_nlink != 1
+                        or owner.st_uid != os.getuid()):
+                    raise ValueError("Invalid render ownership marker")
+                fcntl.flock(marker, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.fds = (fd, marker)
+            self.enter_context(stack.pop_all())
+
+    def close(self):
+        super().close()
+        self.closed = True
+
+
+def lock_directory(directory: Path) -> DirectoryLease:
+    return DirectoryLease(directory, create=True)
+
+
+def stale_unmarked(directory: Path, info: os.stat_result) -> bool:
+    # Only recover the known legacy layout. Age alone never proves ownership.
+    cutoff = time.time() - ORPHAN_GRACE
+    if info.st_mtime > cutoff:
+        return False
+    entries = list(directory.iterdir())
+    if not entries:
+        return True
+    if len(entries) != 1 or entries[0].name not in {"audio.wav", "audio.aiff", "audio.mp3", "audio.flac"}:
+        return False
+    audio = entries[0].lstat()
+    return (stat.S_ISREG(audio.st_mode) and audio.st_uid == os.getuid()
+            and audio.st_nlink == 1 and audio.st_mtime <= cutoff)
 
 
 def clean_abandoned():
-    # Both API and watchdog retain this lock. Never signal a PID from an old run.
     if os.name != "posix":
         return
     for directory in Path(tempfile.gettempdir()).glob("orch-audio-*"):
         try:
-            if directory.is_symlink() or directory.stat().st_uid != os.getuid() or not (directory / ".owner").is_file():
+            info = directory.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077
+                    or not re.fullmatch(r"orch-audio-[a-z0-9_]{8}", directory.name)):
                 continue
-            with lock_directory(directory):
+            # Never compete with a new submission between mkdtemp and its first lock.
+            if not (directory / ".owner").exists() and info.st_mtime > time.time() - ORPHAN_GRACE:
+                continue
+            with DirectoryLease(directory, create=False) as lease:
+                locked = os.fstat(lease.fds[0])
+                if not os.path.samestat(locked, directory.lstat()):
+                    continue
+                if len(lease.fds) == 1 and not stale_unmarked(directory, locked):
+                    continue
                 group = directory / "group"
+                if group.is_symlink():
+                    continue
                 if group.exists():
+                    if not stat.S_ISREG(group.lstat().st_mode):
+                        continue
+                    pid = int(group.read_text())
+                    if pid <= 1:
+                        continue
                     try:
-                        os.killpg(int(group.read_text()), 0)
+                        os.killpg(pid, 0)
                         continue
                     except ProcessLookupError:
                         pass
-                shutil.rmtree(directory)
-        except (OSError, ValueError):
+                clear_directory(directory)
+        except (BlockingIOError, FileNotFoundError):
             continue
+        except (OSError, ValueError, OverflowError):
+            LOG.warning("Cannot safely clean render directory %s, will retry", directory, exc_info=True)
 
 
 @lru_cache
@@ -91,7 +158,9 @@ class Job:
     owner: str
     fmt: str
     reserved: int = 0
-    lease: BinaryIO = field(init=False)
+    lease: DirectoryLease = field(init=False)
+    pending_finish: dict | None = None
+    retry_at: float = 0
     token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
     state: dict = field(default_factory=lambda: {"status": "queued"})
     seen: float = field(default_factory=monotonic)
@@ -110,7 +179,7 @@ class Job:
         if self.finished or self.state["status"] == "cancelling":
             return
         self.state = {"status": "cancelling"}
-        if self.process:
+        if self.process and not self.process.stdin.closed:
             try:
                 self.process.stdin.write(b"x")
                 self.process.stdin.flush()
@@ -120,15 +189,10 @@ class Job:
     def finish(self, state):
         if self.state["status"] == "cancelling":
             state = {"status": "cancelled"}
-        for path in self.directory.iterdir():
-            if path in (self.result, self.directory / ".owner") and state["status"] == "completed":
-                continue
-            if path.is_dir():
-                shutil.rmtree(path)
-            else:
-                path.unlink()
+        self.pending_finish = state
+        clear_directory(self.directory, self.result if state["status"] == "completed" else None)
+        self.pending_finish = None
         if state["status"] != "completed":
-            self.directory.rmdir()
             self.lease.close()
         self.finished = monotonic()
         self.state = state
@@ -162,13 +226,12 @@ class Job:
         self.state = {"status": "preparing"}
         env = dict(os.environ, PYTHONPATH=os.pathsep.join(str(Path(p).resolve()) for p in sys.path))
         self.process = subprocess.Popen(
-            [sys.executable, str(SUPERVISOR)],
+            [sys.executable, str(SUPERVISOR), *map(str, self.lease.fds)],
             stdin=subprocess.PIPE,
             cwd=self.directory,
             start_new_session=True,
             env=env,
-            pass_fds=(self.lease.fileno(),),
-            stderr=subprocess.DEVNULL,
+            pass_fds=self.lease.fds,
         )
 
 
@@ -183,6 +246,16 @@ class RenderJobs:
         self.closed = False
         self.thread = None
         self.staging: dict[str, tuple[str, int]] = {}
+        self.stop_sweeps = threading.Event()
+        self.sweeper = threading.Thread(target=self.sweep, daemon=True, name="render-cleanup")
+        self.sweeper.start()
+
+    def sweep(self):
+        while not self.stop_sweeps.wait(SWEEP_INTERVAL):
+            try:
+                clean_abandoned()
+            except Exception:
+                LOG.exception("Render sweep failed, will retry")
 
     def submit(self, payload, options, owner):
         settings = self.settings
@@ -255,10 +328,9 @@ class RenderJobs:
                     self.thread.start()
             return {"id": key, "token": job.token}
         except Exception:
-            job.lease.close()
             with self.lock:
                 self.jobs.pop(key, None)
-            shutil.rmtree(job.directory, ignore_errors=True)
+            self.discard(job)
             raise
 
     def get(self, key, token):
@@ -268,31 +340,52 @@ class RenderJobs:
         job.seen = monotonic()
         return job
 
+    @staticmethod
+    def discard(job):
+        # Only called after process exit or before launch. The sweeper retries failures.
+        try:
+            if not job.lease.closed:
+                clear_directory(job.directory)
+        except OSError:
+            LOG.warning("Render removal deferred to sweep: %s", job.directory, exc_info=True)
+        finally:
+            job.lease.close()
+
     def tick(self):
         running = 0
         queued = 0
         for key, job in list(self.jobs.items()):
             if job.finished:
                 if self.closed or monotonic() - job.finished > self.settings.render_retention:
-                    shutil.rmtree(job.directory, ignore_errors=True)
-                    job.lease.close()
+                    self.discard(job)
                     del self.jobs[key]
                 continue
             if self.closed or monotonic() - job.seen > self.settings.render_lease:
                 job.cancel()
-            if job.process:
-                job.poll()
-            elif job.state["status"] == "cancelling":
-                job.finish({"status": "cancelled"})
-            elif running < self.settings.render_workers:
-                try:
-                    job.start()
-                except OSError:
-                    job.finish({"status": "failed", "error": "Cannot start renderer"})
-            else:
-                queued += 1
-                job.state["position"] = queued
-            if job.process and not job.finished:
+            try:
+                if job.pending_finish is not None:
+                    if self.closed or monotonic() >= job.retry_at:
+                        job.finish(job.pending_finish)
+                elif job.process:
+                    job.poll()
+                elif job.state["status"] == "cancelling":
+                    job.finish({"status": "cancelled"})
+                elif running < self.settings.render_workers:
+                    try:
+                        job.start()
+                    except OSError:
+                        job.finish({"status": "failed", "error": "Cannot start renderer"})
+                else:
+                    queued += 1
+                    job.state["position"] = queued
+            except OSError:
+                LOG.exception("Render cleanup pending for %s", job.directory)
+                if job.pending_finish is not None:
+                    job.retry_at = monotonic() + 5
+                    if self.closed:
+                        job.lease.close()
+                        del self.jobs[key]
+            if job.process and not job.finished and job.pending_finish is None:
                 running += 1
 
     def monitor(self):
@@ -311,5 +404,7 @@ class RenderJobs:
         with self.lock:
             self.closed = True
             thread = self.thread
+        self.stop_sweeps.set()
+        self.sweeper.join()
         if thread:
             thread.join()

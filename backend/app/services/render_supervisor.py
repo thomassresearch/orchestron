@@ -102,8 +102,11 @@ def run(command, *, synth=False, output=None):
         command,
         stdin=subprocess.DEVNULL,
         stdout=output or subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         start_new_session=True,
         preexec_fn=child_setup,
+        # Protect the interval before the worker group is recorded, even if both parents die.
+        pass_fds=lease_fds,
     )
     try:
         Path("group").write_text(str(proc.pid))
@@ -196,6 +199,9 @@ def supervise():
 
 
 if __name__ == "__main__":
+    from render_cleanup import clear_directory
+
+    lease_fds = tuple(map(int, sys.argv[1:]))
     supervisor = os.getpid()
     group = delegated_group()
     options = json.loads(Path("options.json").read_text())
@@ -206,7 +212,11 @@ if __name__ == "__main__":
     except Cancelled:
         publish(status="cancelled")
         if not os.read(0, 1):  # backend died
-            shutil.rmtree(Path.cwd())
+            try:
+                clear_directory(Path.cwd())
+            except OSError as exc:
+                # The next API sweep retries after this watchdog releases the locks.
+                print(f"Deferred render cleanup: {exc}", file=sys.stderr)
     except Exception as exc:
         publish(status="failed", error=str(exc)[:512])
     finally:
