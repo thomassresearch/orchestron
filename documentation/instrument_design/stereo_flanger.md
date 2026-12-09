@@ -53,11 +53,13 @@ sweep in opposite directions. It does not cross-feed audio between channels.
 audio at one. Intermediate settings produce the familiar flanging interference;
 wet-only settings emphasize pitch modulation and feedback coloration.
 
+![Stereo Flanger modulation rate, delay, depth, feedback, stereo phase and mix](../../screenshots/supplied/stereo_flanger_controls.png)
+
 <a id="editable-graph-and-validation"></a>
 
 ## Edit the sound
 
-The graph uses two audio-rate `poscil3` sine oscillators, two `flanger` delay
+The graph uses native Csound opcodes for two audio-rate `poscil3` sine oscillators, two `flanger` delay
 lines and stereo input and output blocks.
 Native bundles and both CSD modes preserve the graph and instance settings.
 

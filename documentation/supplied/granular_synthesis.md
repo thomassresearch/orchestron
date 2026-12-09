@@ -12,4 +12,10 @@ Import and save the instrument in **Instrument Design**, then add it to a perfor
 
 ![Granular Synthesis controller groups](../../screenshots/granular_controller_groups.png)
 
+## Instrument graph
+
+Trace the two grain streams from the source tables to the filters. The envelope shapes each note, and the stereo controls spread the streams across the output.
+
+![Granular Synthesis graph showing two grain streams and their output paths](../../screenshots/supplied/granular_synthesis_graph.png)
+
 **Navigation:** [Up](instruments.md) | [Previous](analog_drumkit.md) | [Next](../performance/standard_effects.md)

@@ -21,6 +21,16 @@ Compressor Effect is a supplied Continuous stereo effect instrument. It processe
 | Rise | 0.1 s | Controls how quickly gain increases. |
 | Fall | 0.01 s | Controls how quickly gain decreases. |
 
+![Compressor Effect controls showing which settings require a restart](../../screenshots/supplied/compressor_effect_controls.png)
+
 Start with **Threshold** and listen for changes in the louder notes. The **Upper**, **Lower**, **Rise** and **Fall** settings feed initialization inputs. Restart the instrument engine to hear changes to those settings.
+
+<!-- pagebreak -->
+
+## Instrument graph
+
+Follow the two parallel paths from Stereo Input to Stereo Output. Each channel has its own compressor, and the five rack controls feed both.
+
+![Two independent compression paths sharing five controls](../../screenshots/supplied/compressor_effect_graph.png)
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](ducker.md) | [Next](../instrument_design/tube_overdrive.md)

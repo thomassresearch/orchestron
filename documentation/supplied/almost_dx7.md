@@ -19,6 +19,8 @@ Each new note reads the performance controls; held notes retain their original s
 | Vibrato | 0–100 cents | 0 | Pitch vibrato at 5 Hz. |
 | Output | −36–0 dB | −12 dB | Gain before the mixer. |
 
+![Almost DX7 preset, brightness, envelope, vibrato and output controls](../../screenshots/supplied/almost_dx7_controls.png)
+
 ## Choose a preset
 
 | Preset | Sound | Algorithm |
@@ -90,5 +92,13 @@ uses two pairs of close modulator ratios for a flickering tone. All eight effect
 come from the six operators and their envelopes. Their tails are part of the dry voice.
 
 ![Almost DX7 audition with its integer preset selector and performance controls](../../screenshots/almost_dx7_audition.png)
+
+<!-- pagebreak -->
+
+## Instrument graph
+
+Follow the MIDI pitch and velocity into the [FM6 virtual opcode](../instrument_design/fm6_voice.md). The rack controls shape its voice before the mono signal is panned to the stereo output.
+
+![Almost DX7 rack controls and MIDI inputs connected to the FM6 voice](../../screenshots/supplied/almost_dx7_graph.png)
 
 **Navigation:** [Up](instruments.md) | [Previous](instruments.md) | [Next](real_dx7.md)

@@ -8,7 +8,13 @@ Each speech channel shapes its corresponding carrier channel independently. Feed
 
 Hold a bright synth chord and speak a phrase into the speech input. Listen for the rhythm and vowels of your voice coming through the chord. Try the same phrase with a softer pad to compare the clarity of the words.
 
+For a recorded vocal, assign a spoken phrase to a key in [Sample Player](../performance/sample_player.md). Route it to **speech** and a sustained Ambient Wavetable Cloud chord to **sound**. Trigger the recording while holding the chord.
+
+![Sample Player and Ambient Wavetable Cloud feeding the separate Vocoder inputs](../../screenshots/supplied/vocoder_routing.png)
+
 ## Shape the voice
+
+![Vocoder spectral detail, gain, compression and carrier mix](../../screenshots/supplied/vocoder_controls.png)
 
 **Spectral Detail** ranges from 16 to 128 (default 80). Lower it for a smoother sound or raise it to bring out finer details of the voice.
 
@@ -19,5 +25,11 @@ Hold a bright synth chord and speak a phrase into the speech input. Listen for t
 **Output Gain (dB)** trims the result from −24 to 0 dB (default −6). Set the mix and compression ratio, then use Output Gain to place the result in the performance. All four controls update live for each rack instance.
 
 The processed sound arrives slightly after the input. When playing live, try holding the chord just before you start each phrase so the first syllable has a sound to shape.
+
+## Instrument graph
+
+Follow the speech signal through its filters to the analysis stage. Its changing spectrum shapes the carrier on each side. The patch blends in the dry carrier before compressing the stereo output.
+
+![Vocoder showing speech analysis and carrier processing on both channels](../../screenshots/supplied/vocoder_graph.png)
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](harmonizer.md) | [Next](../instrument_design/granular_capture.md)

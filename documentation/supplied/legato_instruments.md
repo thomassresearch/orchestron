@@ -18,6 +18,26 @@ Listen for individual frets as you slide between notes. The default Slide half-t
 frets have more distinct dwell times. Reset an existing rack override to adopt
 this default.
 
+![Legato guitar with Slide half-time at 0.12 seconds](../../screenshots/supplied/steel_string_guitar_legato_controls.png)
+
+<!-- pagebreak -->
+
+Follow the [legato node](../instrument_design/midi_legato.md) into the pitch path. It lets one pluck ring while you move between frets.
+
+![Legato guitar graph with one ringing string and a pitch slide](../../screenshots/supplied/steel_string_guitar_legato_graph.png)
+
+### Compare the polyphonic guitar
+
+Play a chord and shorten **Release** to hear how the notes die away when you lift your fingers. Each key starts its own string, so this version has no Slide control.
+
+![Polyphonic guitar pluck, brightness, resonance, sustain and release controls](../../screenshots/supplied/steel_string_guitar_polyphonic_controls.png)
+
+<!-- pagebreak -->
+
+Follow each pluck through the string model and body resonances to the stereo output.
+
+![Polyphonic guitar with a separate pluck for each note](../../screenshots/supplied/steel_string_guitar_polyphonic_graph.png)
+
 ## Expressive tenor saxophone example
 
 [Tenor Saxophone — Expressive Legato](../../examples/instruments/Tenor_Saxophone_Expressive_Legato.orch.instrument.json)
@@ -37,5 +57,11 @@ apply at the next phrase, while note velocity remains live throughout legato.
 
 Wide leaps can change the tone of the reed. The [Csound STK plugin](../instrument_design/stk_instruments.md) and its
 rawwave data are required and included in Orchestron's Docker image. The [example guide](../../examples/instruments/tenor_saxophone/README.md) includes import instructions, control translations and WAV previews.
+
+![Expressive tenor saxophone tone, growl, squeal and vibrato controls](../../screenshots/supplied/tenor_saxophone_expressive_legato_controls.png)
+
+Follow the breath and pitch paths into the reed model. The filters shape its tone, while a second pitch path adds the overblown octave at high velocities.
+
+![Tenor saxophone reed model, expression and octave paths](../../screenshots/supplied/tenor_saxophone_expressive_legato_graph.png)
 
 **Navigation:** [Up](instruments.md) | [Previous](real_dx7.md) | [Next](../instrument_design/steel_string_waveguide.md)

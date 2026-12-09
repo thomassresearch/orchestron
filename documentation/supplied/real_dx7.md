@@ -14,8 +14,20 @@ The **Tine Keys** electric piano uses three modulator–carrier pairs in algorit
 
 Choose the sound for each rack instance in Perform under **Instrument controls → Bank / Preset**. Preset **00** plays the saved editor voice, including your edits or an imported program. Presets **01–32** play the numbered sounds in the selected bank. A held note keeps the sound it had at key-down through release. [DX7 banks](../performance/performance_controllers.md#dx7-banks)
 
+![Real DX7 bank and preset selectors with Tine Keys selected](../../screenshots/supplied/real_dx7_controls.png)
+
 ## Edit the saved voice
 
 Open the instrument in Instrument Design and click **DX7**. [Import a SysEx program](../instrument_design/dx7_voice.md#import-a-yamaha-dx7-sysex-program) or adjust the operators and audition the result. Choose **Apply to draft**, save the instrument and select **00** in Perform to hear the edited voice.
+
+![DX7 voice editor with an operator and its envelope selected](../../screenshots/dx7_voice_editor.png)
+
+<!-- pagebreak -->
+
+## Instrument graph
+
+The MIDI key selects the pitch and velocity shapes the attack. The [DX7 virtual opcode](../instrument_design/dx7_voice.md) generates one signal that the patch sends equally to the left and right channels.
+
+![Real DX7 graph with MIDI inputs, FM voice and stereo output](../../screenshots/supplied/real_dx7_graph.png)
 
 **Navigation:** [Up](instruments.md) | [Previous](almost_dx7.md) | [Next](legato_instruments.md)

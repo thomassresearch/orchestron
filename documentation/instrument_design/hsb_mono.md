@@ -15,6 +15,8 @@ to the performance rack, and route **Stereo Output → Master**. Play MIDI notes
 | Legato half-time (s) | 0.001–0.5, logarithmic | 0.060 | 5 |
 | MIDI control channel | 1–16 | 16 | — |
 
+![HSB Mono octave cycle, brightness, slide time and MIDI control channel](../../screenshots/supplied/hsb_mono_controls.png)
+
 Send CCs on the selected control channel, independently of the note channel.
 For each mapped controller, **value 0 recalls the rack setting**; values 1–127
 span its full range. Use controller-sequencer **Reset Value 0**. CC changes have
@@ -33,5 +35,13 @@ spectral weighting across octaves. The amplitude envelope is 6 ms / 150 ms /
 80% / 80 ms and responds to note velocity.
 
 [Authoring details and reproducible previews](../../examples/instruments/hsb_mono/README.md).
+
+<!-- pagebreak -->
+
+## Instrument graph
+
+Follow the pitch from the legato node to the oscillator. The brightness and tonality controls change the blend of octaves, while a single envelope shapes the whole connected phrase.
+
+![HSB Mono pitch, oscillator and envelope paths](../../screenshots/supplied/hsb_mono_graph.png)
 
 **Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](../supplied/enough.md)

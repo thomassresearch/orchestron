@@ -114,4 +114,20 @@ Start from defaults and keep all assigned CCs at zero for these recipes:
 | Shimmer | Wave Position 0.75, Shimmer 0.4, Tone 10,000 Hz, Stereo Width 0.9 |
 | Drifting cloud | Scan Depth 0.4, Motion Rate 0.12 Hz, Drift 6 cents, Detune 12 cents, Stereo Width 1 |
 
+## Instrument graphs
+
+### Ambient Rounded Sub
+
+Follow the sine and triangle waves into the saturation and low-pass filter stages. The pulse changes the volume of the bass while its pitch stays steady.
+
+![Rounded Sub oscillators, saturation, filter and pulse paths](../../screenshots/supplied/ambient_rounded_sub_graph.png)
+
+<!-- pagebreak -->
+
+### Ambient Wavetable Cloud
+
+The three detuned voices scan through their waveforms at slightly different speeds. Follow the octave layer into the mix, then trace the voices to the stereo output. Set **Stereo Width** to zero to hear them together in the center.
+
+![Wavetable Cloud voice layers and stereo paths](../../screenshots/supplied/ambient_wavetable_cloud_graph.png)
+
 **Navigation:** [Up](../supplied/instruments.md) | [Previous](steel_string_waveguide.md) | [Next](hsb_mono.md)

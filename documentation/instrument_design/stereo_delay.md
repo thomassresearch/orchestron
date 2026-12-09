@@ -30,6 +30,8 @@ or downstream mixer.
 | Feedback | 0 | 0.9 | 0.5 | Linear |
 | Stereo | 0 | 1 | 0.5 | Linear |
 
+![Stereo Delay tempo, beat interval, feedback and stereo spread](../../screenshots/supplied/stereo_delay_controls.png)
+
 **Tempo and Beats** set the interval to `60 × Beats / Tempo` seconds, rounded to
 the nearest audio sample. At 120 BPM, Beats 1 means 0.5 seconds and Beats 4 means
 2 seconds. Fractional Beats are supported. The full range is approximately

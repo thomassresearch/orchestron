@@ -11,8 +11,6 @@ Turn a guitar, voice or whole mix into a shifting stereo texture. Granular Cloud
 3. Play a phrase, then pause. After 300 ms of silence the effect holds the phrase for four seconds, fading over the final two. New input brings back live playback.
 4. For a sustained pad, turn **Freeze** on while the sound is playing. Move **Position** to explore the recording. Release Freeze to record again.
 
-![Granular Clouds compiled as a Continuous instrument with grouped stereo ports](../../screenshots/granular_clouds.png)
-
 ## Shape the texture
 
 **Buffer** sets the recording length from 0.25 to 8 seconds. Changing it requires a restart, which clears the recording. All other settings work live. **Position** moves from the newest usable sound at 0% to the oldest at 100%. **Position randomness** scatters grains around that point. Grains shorten when there is too little recorded audio for their speed and length.
@@ -22,6 +20,8 @@ Turn a guitar, voice or whole mix into a shifting stereo texture. Granular Cloud
 - **Reverse probability** sets the share played backward. Use 0% for forward only, 50% for a mix or 100% for reverse only.
 - **Transpose** shifts by up to two octaves in either direction. **Pitch randomness** adds a random interval before quantisation. The total shift stays within two octaves.
 - **Grain pan spread** scatters grains across the stereo field. **Dry pan** and **Wet pan** balance each path separately, from −100 left to +100 right. Zero preserves both channels. **Reverb** affects only grains. **Output** adjusts the combined level.
+
+![Granular Clouds controls grouped by recording, grains, pitch and playback](../../screenshots/supplied/granular_clouds_controls.png)
 
 ## Pitch and timing
 
@@ -46,5 +46,13 @@ Turn **Tempo sync** on to replace the free launch rate with **Grain interval** a
 **Automatic tail** listens for both channels to stay below **Silence** for the **Silence duration**. Raise the threshold if background noise prevents the hold. The hold excludes the quiet gap. **Cloud duration** includes **Fade-out**, which cannot exceed the duration.
 
 Switch **Trigger** on to hold the latest audio manually. Switch it off before triggering again. If you trigger over sustained sound, the next onset after a brief gap returns to live recording. **Freeze** takes priority over a timed hold. A freeze before any sound has arrived holds silence. The dry signal always follows the input.
+
+<!-- pagebreak -->
+
+## Instrument graph
+
+The left and right inputs feed the [Granular Clouds virtual opcode](granular_processing.md#generate-a-cloud-with-granular_clouds). The bank of rack controls sets how the node records, scatters and blends the grains before sending them to Stereo Output.
+
+![Granular Clouds stereo inputs and rack controls feeding the granular processor](../../screenshots/supplied/granular_clouds_graph.png)
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_capture.md) | [Next](stereo_moog_filter.md)

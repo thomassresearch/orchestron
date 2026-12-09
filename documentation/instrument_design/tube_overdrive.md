@@ -7,8 +7,6 @@ and import it using **Instrument Design → Import**. This separate continuous
 instrument adds warm stereo saturation with standard Csound opcodes. The original
 **Overdrive** example remains available for comparison.
 
-![Tube Overdrive stereo graph and performance controllers](../../screenshots/tube_overdrive_graph.jpg)
-
 ## Use as an insert
 
 1. Import the instrument and open **Perform** with the instruments stopped.
@@ -29,6 +27,8 @@ send levels; the patch has no internal dry/wet control.
 | Tone (Hz) | 2,000 | 12,000 | 6,500 | Logarithmic |
 | Output (dB) | −18 | +6 | −3 | Linear |
 
+![Tube Overdrive drive, tone and output controls](../../screenshots/supplied/tube_overdrive_controls.png)
+
 **Drive** increases gain before saturation. Start around 3–6 dB for subtle color,
 12 dB for moderate breakup, and 18–24 dB for stronger overdrive. Input level also
 determines how hard the effect is driven. **0 dB Drive is not bypass.**
@@ -42,6 +42,8 @@ the downstream mixer gain if the meter clips.
 Each instance has its own Drive, Tone and Output settings. Native performance bundles and both CSD export modes retain these settings. Adjust them in the rack controls.
 
 ## How the graph works
+
+![Tube Overdrive stereo graph and performance controllers](../../screenshots/tube_overdrive_graph.jpg)
 
 Both channels follow the same chain:
 

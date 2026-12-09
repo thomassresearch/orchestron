@@ -13,8 +13,6 @@ change very little. Loud chords saturate gradually as the limited signal approac
 ±1. For a cleaner sound, reduce the level at the source. The strip fader comes
 after the insert, so it cannot change how hard the filter is driven.
 
-![Stereo Moog Filter graph in Instrument Design](../../screenshots/stereo_moog_filter_graph.png)
-
 ## Performance settings
 
 | Setting | Range | Default |
@@ -28,6 +26,8 @@ blend or smoothing. Use the mixer strip for output level. Resonance near 1 can
 self-oscillate, so leave headroom.
 
 <!-- pagebreak -->
+
+![Stereo Moog Filter cutoff, resonance and control channel](../../screenshots/supplied/stereo_moog_filter_controls.png)
 
 ## MIDI control
 
@@ -58,12 +58,16 @@ one resets these two CCs for other receivers. Channel 16/CC20–21 also overlap
 Granular Capture's default Stutter and Freeze switches. Assign different MIDI
 Control Channels when using the effects independently.
 
+<!-- pagebreak -->
+
 ## Graph and exports
 
 Two native [moogvcf](https://csound.com/docs/manual/moogvcf.html) nodes process the
 audio channels. Two [ctrl7](https://csound.com/docs/manual/ctrl7.html) nodes supply
 normalized live factors, and two [initc7](https://csound.com/docs/manual/initc7.html)
 nodes set their starting values. Each channel responds to the same two MIDI controls.
+
+![Stereo Moog Filter graph in Instrument Design](../../screenshots/stereo_moog_filter_graph.png)
 
 Native instrument and performance exports preserve the graph and instance
 settings. MIDI and SCORE exports include the starting controller values and automation. Their timing can differ by one control block.

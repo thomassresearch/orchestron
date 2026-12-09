@@ -42,11 +42,25 @@ The editable graph separates the pluck, string model, body resonance and output 
 
 <a id="string-interface"></a>
 
+<!-- pagebreak -->
+
 ## Graph and controls
 
 ![Editable physical guitar graph](../../screenshots/steel_string_waveguide_revision.png)
 
 ![Eight performance controls](../../screenshots/steel_string_waveguide_controls.jpg)
+
+### Independent Plucks
+
+Play the same note several times and raise **Natural variation** to compare the attacks. The controls match the Physical Model, so you can start with the same settings on both guitars.
+
+![Independent Plucks controls including Natural variation](../../screenshots/supplied/steel_string_guitar_independent_plucks_controls.png)
+
+<!-- pagebreak -->
+
+In this version, follow the noise and note seed from [Instance Noise](waveguide_string.md#vary-repeated-plucks) to the pluck and string model. The body resonances then shape the stereo output.
+
+![Independent Plucks graph showing the noise source and string model](../../screenshots/supplied/steel_string_guitar_independent_plucks_graph.png)
 
 ## Listen in context
 

@@ -14,4 +14,10 @@ tambourine 54 each have one individual characteristic control. New notes adopt c
 
 ![Lower controls including individual tom tuning and tambourine decay](../../screenshots/analog_drumkit_breakbeat_controls_lower.png)
 
+## Instrument graph
+
+The MIDI key selects a voice in the [Switch block](../instrument_design/control_flow.md). The rack controls on the left feed the individual voices. Expand the cases to compare the kick on key 36 with the snare on 38. The selected voice feeds the stereo output.
+
+![Analog Drumkit with the percussion cases collapsed into one Switch block](../../screenshots/supplied/analog_drumkit_graph.png)
+
 **Navigation:** [Up](instruments.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](granular_synthesis.md)

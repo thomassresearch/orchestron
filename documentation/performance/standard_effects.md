@@ -6,6 +6,8 @@ Each supplied effect is a complete Continuous instrument with an editable graph.
 
 Use an insert for a single stereo path or a shared return for parallel processing. Effects with separate signal inputs need explicit routing. For example, [Ducker](../supplied/ducker.md) uses a kick to control a bass line, while the [Vocoder](../supplied/vocoder.md) uses speech to shape a carrier.
 
+In **Mix**, select the effect and open **Instrument controls**. Adjust **Live** settings as you listen. For **Requires restart**, stop and restart the instruments. To explore a graph, open the effect in **Instrument Design** and choose **Fit**.
+
 ## Effect Guides
 
 <!-- manual-contents:start -->
@@ -27,6 +29,8 @@ Use an insert for a single stereo path or a shared return for parallel processin
 - [Stereo Auto Wah Wah](../instrument_design/stereo_auto_wah_wah.md)
 - [Trance Gate](../instrument_design/trance_gate.md)
 <!-- manual-contents:end -->
+
+<!-- pagebreak -->
 
 ## Inserts and Sends
 
