@@ -75,7 +75,7 @@ The modal includes:
 - Inputs and outputs (with detailed port descriptions)
 - Syntax/template summary
 - Tags
-- `Open Csound Reference` link to the official Csound documentation page for that opcode
+- **Open Csound Reference**, when available. For Orchestron nodes this can open a related Csound topic or an Orchestron guide. See [Using the Opcode Catalog](../instrument_design/opcode_catalog_and_documentation.md).
 
 ## Modal Behavior
 

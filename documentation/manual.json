@@ -22,19 +22,50 @@
             "path": "instrument_design/input_formula_assistant.md"
           },
           {
-            "path": "instrument_design/gen_table_editor.md"
+            "path": "instrument_design/orchestron_nodes.md",
+            "children": [
+              {
+                "path": "instrument_design/gen_table_editor.md"
+              },
+              {
+                "path": "instrument_design/fm6_voice.md"
+              },
+              {
+                "path": "instrument_design/dx7_voice.md"
+              },
+              {
+                "path": "instrument_design/control_flow.md"
+              },
+              {
+                "path": "instrument_design/midi_legato.md"
+              },
+              {
+                "path": "instrument_design/performance_controls.md"
+              }
+            ]
           },
           {
-            "path": "instrument_design/fm6_voice.md"
-          },
-          {
-            "path": "instrument_design/control_flow.md"
-          },
-          {
-            "path": "instrument_design/midi_legato.md"
-          },
-          {
-            "path": "instrument_design/performance_controls.md"
+            "path": "instrument_design/csound_opcodes.md",
+            "children": [
+              {
+                "path": "instrument_design/timing_and_comparisons.md"
+              },
+              {
+                "path": "instrument_design/filters_and_equalization.md"
+              },
+              {
+                "path": "instrument_design/dynamics_and_compression.md"
+              },
+              {
+                "path": "instrument_design/oscillators_and_resynthesis.md"
+              },
+              {
+                "path": "instrument_design/physical_modeling.md"
+              },
+              {
+                "path": "instrument_design/stk_instruments.md"
+              }
+            ]
           },
           {
             "path": "instrument_design/runtime_panel_and_compilation.md"

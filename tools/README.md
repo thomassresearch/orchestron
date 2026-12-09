@@ -4,8 +4,10 @@ Documentation tooling and native macOS MIDI diagnostics.
 
 ## GitHub Wiki
 
-Edit the manual in `documentation/`. The GitHub Wiki sync workflow validates pull requests
-and publishes from `main` on manual, screenshot or generator changes. Run it manually on
+Edit the manual in `documentation/`. The User manual workflow validates relevant pull requests
+and generates a local Wiki preview. GitHub Wiki sync publishes from `main` when manual
+Markdown, `documentation/manual.json`, screenshots, the generator or the sync workflow
+changes. PDF-only changes skip publication. Run GitHub Wiki sync manually on
 `main` to retry publication. The first time, initialize the GitHub Wiki with a page named
 `Home` with any starter text. The first sync replaces that page with the manual homepage.
 The previous version stays in Wiki history. The workflow uses the repository token with

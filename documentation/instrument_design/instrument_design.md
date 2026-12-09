@@ -12,22 +12,19 @@ Create or load an instrument, connect its graph, compile and audition it, then s
 
 <!-- manual-contents:start -->
 - [Patch Toolbar and Instrument Tabs](patch_toolbar_and_tabs.md)
-- [Opcode Catalog and Integrated Documentation](opcode_catalog_and_documentation.md)
+- [Using the Opcode Catalog](opcode_catalog_and_documentation.md)
 - [Graph Editor](graph_editor.md)
 - [Input Formula Assistant](input_formula_assistant.md)
-- [GEN Table Editor (GEN Meta-Opcode)](gen_table_editor.md)
-- [FM6 Voice and Almost DX7](fm6_voice.md)
-- [If, Switch and Drumset](control_flow.md)
-- [Monophonic Legato](midi_legato.md)
-- [Defining Performance Controls](performance_controls.md)
+- [Orchestron-Specific Building Blocks](orchestron_nodes.md)
+- [Working with Csound Opcodes](csound_opcodes.md)
 - [Runtime Panel and Compilation Workflow](runtime_panel_and_compilation.md)
 - [Instrument Import / Export and CSD Export](instrument_import_export.md)
-- [Supported Opcodes](supported_opcodes.md)
+- [Opcode and Building Block Reference](supported_opcodes.md)
 <!-- manual-contents:end -->
 
 ## What You Can Do Here
 
-- Build instruments visually from Csound opcodes using the graph editor.
+- Build instruments visually from Csound opcodes and Orchestron nodes using the graph editor.
 - Maintain multiple instrument tabs (parallel drafts or different patches).
 - Use localized integrated help and opcode-level documentation without leaving the app.
 - Choose built-in instrument, effect and output starters and define grouped stereo audio interfaces.

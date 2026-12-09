@@ -1,6 +1,6 @@
 # If, Switch and Drumset
 
-**Navigation:** [Up](instrument_design.md) | [Previous](fm6_voice.md) | [Next](midi_legato.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](dx7_voice.md) | [Next](midi_legato.md)
 
 <a id="patchapi-format"></a>
 
@@ -36,4 +36,4 @@ Continuous switching, nested blocks, numeric results, raw jumps, crossfades, MID
 
 Save the instrument to retain its branches, case sizes and formulas. Native export/import and performance exports preserve the selected synthesis behavior.
 
-**Navigation:** [Up](instrument_design.md) | [Previous](fm6_voice.md) | [Next](midi_legato.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](dx7_voice.md) | [Next](midi_legato.md)

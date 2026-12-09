@@ -1,6 +1,6 @@
 # Monophonic Legato
 
-**Navigation:** [Up](instrument_design.md) | [Previous](control_flow.md) | [Next](performance_controls.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](control_flow.md) | [Next](performance_controls.md)
 
 <a id="implementation-references"></a>
 
@@ -58,4 +58,4 @@ can add up to two initial note periods of delay, and wide leaps can color the
 timbre. The graph stays editable using existing opcodes. Csound STK and its
 rawwave data are required and included in Orchestron's Docker image. The [example guide](../../examples/instruments/tenor_saxophone/README.md) includes import instructions, control translations and WAV previews.
 
-**Navigation:** [Up](instrument_design.md) | [Previous](control_flow.md) | [Next](performance_controls.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](control_flow.md) | [Next](performance_controls.md)

@@ -36,6 +36,11 @@ Legacy paths and environment variables retain the VisualCSound name. Keep this g
 - `documentation/manual.json` owns manual order and parentage. Classify every documentation
   Markdown page once; align contents and Up/Previous/Next links, then run `make docs-check`.
   Ordinary cross-links never define PDF order. See [manual maintenance](tools/README.md#user-manual).
+- Keep catalog instructions focused on finding, adding and getting help for nodes. List new
+  entries with their origin in the [reference](documentation/instrument_design/supported_opcodes.md)
+  and cover ports in integrated help. Put detailed editor and Orchestron workflows under
+  [Orchestron nodes](documentation/instrument_design/orchestron_nodes.md), and practical Csound
+  examples and plugin requirements under [Csound guides](documentation/instrument_design/csound_opcodes.md).
 - README is for user capabilities, screenshots, and getting started. Preserve its title/opening
   through the user-documentation link and the full **Built With Codex** section unless the user
   requests changes. Keep implementation decisions here or in linked technical references.

@@ -1,8 +1,10 @@
 # FM6 Voice and Almost DX7
 
-**Navigation:** [Up](instrument_design.md) | [Previous](gen_table_editor.md) | [Next](control_flow.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](gen_table_editor.md) | [Next](dx7_voice.md)
 
 `fm6_voice` is a dry six-operator synthesizer inspired by 1980s FM sounds. Each sine operator has its own tuning, level, velocity response and ADSR envelope. Operators modulate other operators or contribute directly to the output. This is a simplified phase-modulation instrument, without DX7 SysEx import or exact hardware emulation.
+
+For Yamaha SysEx programs, use the [DX7 Voice Editor](dx7_voice.md). [Compare the two FM editors](orchestron_nodes.md#which-fm-editor-should-i-use).
 
 ## Start with Almost DX7
 
@@ -161,4 +163,4 @@ FM6 also exposes **Feedback override** and **Vibrato rate**. Override **−1** u
 
 Carriers use a fixed mix scale, so changing algorithms does not normalize loudness. Adjust carrier levels and Output as needed. Extreme ratios, modulation and feedback can produce aliasing on high notes; reduce those settings for cleaner tones.
 
-**Navigation:** [Up](instrument_design.md) | [Previous](gen_table_editor.md) | [Next](control_flow.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](gen_table_editor.md) | [Next](dx7_voice.md)

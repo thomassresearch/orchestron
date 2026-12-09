@@ -1,6 +1,6 @@
 # GEN Table Editor (GEN Meta-Opcode)
 
-**Navigation:** [Up](instrument_design.md) | [Previous](input_formula_assistant.md) | [Next](fm6_voice.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](orchestron_nodes.md) | [Next](fm6_voice.md)
 
 The `GEN` meta-opcode is a specialized table generator node that opens a dedicated editor for building `ftgen` / `ftgenonce` lines visually.
 
@@ -158,4 +158,4 @@ Use this to verify the exact Csound line before compile.
 - **Save GEN** applies the table settings to this node. Save the instrument to keep them in your library.
 - Closing without saving leaves the previous GEN node settings unchanged.
 
-**Navigation:** [Up](instrument_design.md) | [Previous](input_formula_assistant.md) | [Next](fm6_voice.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](orchestron_nodes.md) | [Next](fm6_voice.md)

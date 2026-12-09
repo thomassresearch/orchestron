@@ -10,6 +10,8 @@ on:
       - 'integrations/**'
       - 'README.md'
       - 'tools/manual*'
+      - 'tools/sync_github_wiki*'
+      - '.github/workflows/wiki-sync.yml'
       - 'tools/build_user_docs_pdf.mjs'
       - 'tools/check_user_docs_pdf.py'
       - '.codex/hooks/**'
@@ -30,3 +32,5 @@ jobs:
           persist-credentials: false
       - name: Check hierarchy, navigation, links and heading guard
         run: make docs-check
+      - name: Generate preview
+        run: node tools/sync_github_wiki.mjs "$(mktemp -d)"

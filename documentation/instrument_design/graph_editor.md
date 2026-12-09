@@ -115,7 +115,7 @@ The constant opcodes (`const_a`, `const_i`, `const_k`, `const_s`) provide inline
 
 ### Custom IIR Coefficients
 
-The `zfilter2` node has an inline comma-separated coefficient field. Its Coefficients socket also accepts ordered init-rate connections that replace the field. See [ZDF and custom IIR filters](opcode_catalog_and_documentation.md#zdf-and-custom-iir-filters) for coefficient order, counts, and Csound compatibility limits.
+The `zfilter2` node has an inline comma-separated coefficient field. Its Coefficients socket also accepts ordered init-rate connections that replace the field. See [Custom IIR filters with zfilter2](filters_and_equalization.md#custom-iir-filters-with-zfilter2) for coefficient order, counts, and Csound compatibility limits.
 
 ### Documentation Button (`?`)
 

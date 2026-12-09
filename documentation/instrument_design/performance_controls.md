@@ -1,6 +1,6 @@
 # Defining Performance Controls
 
-**Navigation:** [Up](instrument_design.md) | [Previous](midi_legato.md) | [Next](runtime_panel_and_compilation.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](midi_legato.md) | [Next](csound_opcodes.md)
 
 Add controls to an instrument when performers should be able to adjust its sound without editing the graph. Each rack instance can retain different values.
 
@@ -34,4 +34,4 @@ Matching group names appear inside one labeled border in Perform. Groups and con
 
 Save the instrument, add it to a rack, and adjust its controls. See [Using Performance Controls](../performance/performance_controllers.md) for MIDI assignments, saving and the Live / Requires restart labels.
 
-**Navigation:** [Up](instrument_design.md) | [Previous](midi_legato.md) | [Next](runtime_panel_and_compilation.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](midi_legato.md) | [Next](csound_opcodes.md)

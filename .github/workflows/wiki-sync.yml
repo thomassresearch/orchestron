@@ -1,16 +1,15 @@
 name: GitHub Wiki sync
 
 on:
-  pull_request:
-    paths: &manual
-      - 'documentation/**'
+  push:
+    branches: [main]
+    paths:
+      - 'documentation/**/*.md'
+      - 'documentation/manual.json'
       - 'screenshots/**'
       - 'tools/manual*'
       - 'tools/sync_github_wiki*'
       - '.github/workflows/wiki-sync.yml'
-  push:
-    branches: [main]
-    paths: *manual
   workflow_dispatch:
 
 permissions:
@@ -29,7 +28,7 @@ jobs:
 
   publish:
     needs: validate
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'thomassresearch/orchestron'
+    if: github.ref == 'refs/heads/main' && github.repository == 'thomassresearch/orchestron'
     permissions:
       contents: write
     concurrency:

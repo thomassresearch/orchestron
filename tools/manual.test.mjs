@@ -67,8 +67,14 @@ test('the real manual owns each reported topic under the agreed chapter', () => 
  for (const page of ['configuration/midi_setup_and_inputs.md', ...['live_status_and_safety_controls', 'multitrack_arranger', 'instrument_automation', 'score_sequencers', 'sequencer_timing'].map(name => `performance/${name}.md`)]) {
   assert.equal(parents.get(page), 'performance/performance.md', page);
  }
- for (const name of ['supported_opcodes', 'input_formula_assistant', 'control_flow', 'midi_legato', 'opcode_catalog_and_documentation', 'graph_editor', 'gen_table_editor', 'performance_controls']) {
+ for (const name of ['supported_opcodes', 'input_formula_assistant', 'orchestron_nodes', 'csound_opcodes', 'opcode_catalog_and_documentation', 'graph_editor']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/instrument_design.md', name);
+ }
+ for (const name of ['gen_table_editor', 'fm6_voice', 'dx7_voice', 'control_flow', 'midi_legato', 'performance_controls']) {
+  assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/orchestron_nodes.md', name);
+ }
+ for (const name of ['timing_and_comparisons', 'filters_and_equalization', 'dynamics_and_compression', 'oscillators_and_resynthesis', 'physical_modeling', 'stk_instruments']) {
+  assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/csound_opcodes.md', name);
  }
  for (const name of ['steel_string_waveguide', 'ambient_techno', 'hsb_mono', 'enough_and_logan', 'goa_trance_fm_lead']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'supplied/instruments.md', name);
