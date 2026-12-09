@@ -469,8 +469,9 @@ function renderBlocks(blocks, context) {
       continue;
     }
     if (block.type === "paragraph") {
-      const cssClass = block.text.startsWith('**Navigation:**') ? ' class="manual-navigation"' : '';
-      html.push(`<p${cssClass}>${renderInline(block.text, context)}</p>`);
+      // Markdown and Wiki keep both navigation rows. PDF links are placed after pagination.
+      if (block.text.startsWith('**Navigation:**')) continue;
+      html.push(`<p>${renderInline(block.text, context)}</p>`);
       continue;
     }
 
@@ -663,7 +664,6 @@ function buildMainHtml({ title, tocHtml, sectionsHtml }) {
       .page-title { font-size: 26px; margin: 0 0 16px; }
       .source-heading-2 { font-size: 22px; }
       .source-heading-3 { font-size: 18px; }
-      .manual-navigation { font-size: 9pt; color: var(--muted); }
       .toc-heading {
         margin: 0 0 18pt;
         text-align: center;
@@ -989,9 +989,7 @@ function buildFooterHtml() {
       }
       .footer {
         height: 10mm;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+        text-align: center;
         border-top: 1px solid #ced5e3;
         padding: 1.8mm 2mm 0;
         box-sizing: border-box;
@@ -1001,9 +999,9 @@ function buildFooterHtml() {
   </head>
   <body onload="subst()">
     <div class="footer">
-      <span>Orchestron</span>
+      <span style="float:left">Orchestron</span>
+      <span style="float:right" class="isodate"></span>
       <span>Page <span class="page"></span> / <span class="topage"></span></span>
-      <span class="isodate"></span>
     </div>
     <script>
       function subst() {
@@ -1036,7 +1034,7 @@ function runWkhtmltopdfPage({ inputPath, headerPath, footerPath, outputPath, tit
     "--margin-top",
     "26",
     "--margin-bottom",
-    "18",
+    "24",
     "--margin-left",
     "16",
     "--margin-right",
@@ -1048,7 +1046,7 @@ function runWkhtmltopdfPage({ inputPath, headerPath, footerPath, outputPath, tit
     "--footer-html",
     footerPath,
     "--footer-spacing",
-    "5",
+    "10",
     "--title",
     title,
     "--javascript-delay",
@@ -1079,7 +1077,7 @@ function runWkhtmltopdfDocument({ coverPath, mainPath, headerPath, footerPath, o
     "--margin-top",
     "26",
     "--margin-bottom",
-    "18",
+    "24",
     "--margin-left",
     "16",
     "--margin-right",
@@ -1091,7 +1089,7 @@ function runWkhtmltopdfDocument({ coverPath, mainPath, headerPath, footerPath, o
     "--footer-html",
     footerPath,
     "--footer-spacing",
-    "5",
+    "10",
     "--title",
     title,
     "--outline-depth",
@@ -1259,6 +1257,7 @@ function main() {
   }));
   const contentPath = path.join(tempDir, "main.html");
   const outlinePath = path.join(tempDir, "outline.xml");
+  const renderedPath = path.join(tempDir, "rendered.pdf");
   fs.mkdirSync(path.dirname(outputFile), { recursive: true });
   // Separate section renders estimate pagination. In the assembled document,
   // margin collapsing and image placement can change a section's page count.
@@ -1274,7 +1273,7 @@ function main() {
       mainPath: contentPath,
       headerPath,
       footerPath,
-      outputPath: outputFile,
+      outputPath: renderedPath,
       title: args.title,
       outlinePath
     });
@@ -1284,6 +1283,19 @@ function main() {
     if (measuredEntries.every((entry, index) => entry.page === tocEntries[index].page)) break;
     if (attempt === 2) throw new Error("PDF table-of-contents pagination did not stabilize.");
     tocEntries = measuredEntries;
+  }
+
+  // Qt offsets footer link annotations by the header margin. Place the visible
+  // labels and hit areas together, using the final TOC destinations.
+  const navigation = tocEntries.map(({ page }, i) => ({
+    page, parent: selected.indexOf(selected[i].parent)
+  }));
+  const result = spawnSync("uv", [
+    "run", "--no-project", "--with", "pypdf>=6,<8", "python",
+    path.join(__dirname, "add_pdf_navigation.py"), renderedPath, outputFile
+  ], { input: JSON.stringify(navigation), encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(`PDF navigation failed: ${result.error?.message || result.stderr}`);
   }
 
   if (!args.keepTemp) {

@@ -1,12 +1,12 @@
-# Working with Csound Opcodes
+# Working with Native Csound Opcodes
 
-**Navigation:** [Up](instrument_design.md) | [Previous](performance_controls.md) | [Next](timing_and_comparisons.md)
+**Navigation:** [Up](instrument_design.md) | [Previous](input_formula_assistant.md) | [Next](timing_and_comparisons.md)
 
 These examples show how to wire selected Csound opcodes in Orchestron. Start with the sound or behaviour you want. For a complete list of supported nodes, see the [Opcode and Building Block Reference](supported_opcodes.md).
 
 ## Choose a task
 
-Sample a changing signal, remove low frequencies, make room for a kick drum, create a continuously rising tone or model an acoustic instrument. The STK instruments require an additional plugin and sound files.
+Sample a changing signal, remove low frequencies, make room for a kick drum, create a continuously rising tone or model an acoustic instrument. For models that require an additional plugin, see [STK Plugin Opcodes](stk_instruments.md).
 
 <!-- manual-contents:start -->
 - [Timing, Triggers and Signal Comparisons](timing_and_comparisons.md)
@@ -14,8 +14,21 @@ Sample a changing signal, remove low frequencies, make room for a kick drum, cre
 - [Dynamics and Compression](dynamics_and_compression.md)
 - [Oscillators and Additive Resynthesis](oscillators_and_resynthesis.md)
 - [Physical Modeling](physical_modeling.md)
-- [STK Instruments](stk_instruments.md)
 <!-- manual-contents:end -->
+
+## Catalog names and Csound names
+
+A **native Csound opcode** is an operation that Csound provides directly. Most catalog entries use the same name as the Csound operation. Some expose a particular form under a different name. Use the left column to search in Orchestron and the middle column to look up the underlying operation in the Csound manual.
+
+| Catalog name | Csound opcode | What the node selects |
+| --- | --- | --- |
+| `linseg_a`, `samphold_a` | `linseg`, `samphold` | Audio-rate output |
+| `min_a`, `max_a` | `min`, `max` | Audio-rate comparison |
+| `min_i`, `max_i` | `min`, `max` | Comparison at initialization |
+| `k_to_a` | `interp` | Interpolation from control to audio rate |
+| `adsr` | `madsr` | Four envelope controls with MIDI release |
+
+The catalog’s `adsr` mapping is easy to miss because Csound also has an opcode named `adsr`. Choose the `madsr` node to access its additional inputs.
 
 ## Read the examples
 
@@ -23,4 +36,4 @@ The letters on ports tell you when a value can change. An **i** input takes a va
 
 A prefilled required input gives you a starting value in Orchestron. Leaving an optional input unset usually lets Csound supply its default. When an example produces mono audio, connect it to both inputs of `outs` to hear it in the centre.
 
-**Navigation:** [Up](instrument_design.md) | [Previous](performance_controls.md) | [Next](timing_and_comparisons.md)
+**Navigation:** [Up](instrument_design.md) | [Previous](input_formula_assistant.md) | [Next](timing_and_comparisons.md)

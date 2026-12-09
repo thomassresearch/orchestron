@@ -34,6 +34,7 @@ export interface Gen19Partial {
 }
 
 export interface GenNodeConfig {
+  displayName?: string;
   mode: GenNodeMode;
   tableNumber: number;
   startTime: number;
@@ -330,6 +331,7 @@ export function normalizeGenNodeConfig(raw: unknown): GenNodeConfig {
 
   return {
     mode,
+    ...(typeof raw.displayName === "string" && raw.displayName ? { displayName: raw.displayName.slice(0, 80) } : {}),
     tableNumber: toInt(raw.tableNumber, defaults.tableNumber),
     startTime: toNumber(raw.startTime, defaults.startTime),
     tableSize: clampGenTableSize(toInt(raw.tableSize, defaults.tableSize)),
@@ -374,8 +376,8 @@ export function readGenNodeConfigMap(uiLayout: JsonObject): GenNodeConfigMap {
 }
 
 export function getGenNodeConfig(uiLayout: JsonObject, nodeId: string): GenNodeConfig {
-  const map = readGenNodeConfigMap(uiLayout);
-  return map[nodeId] ? normalizeGenNodeConfig(map[nodeId]) : defaultGenNodeConfig();
+  const map = uiLayout[GEN_NODES_LAYOUT_KEY];
+  return isRecord(map) && nodeId.trim() ? normalizeGenNodeConfig(map[nodeId]) : defaultGenNodeConfig();
 }
 
 export function writeGenNodeConfigMap(uiLayout: JsonObject, map: GenNodeConfigMap): JsonObject {
@@ -408,6 +410,7 @@ export function setGenNodeConfig(uiLayout: JsonObject, nodeId: string, config: G
 function genNodeConfigToJson(config: GenNodeConfig): JsonValue {
   return {
     mode: config.mode,
+    ...(config.displayName ? { displayName: config.displayName } : {}),
     tableNumber: config.tableNumber,
     startTime: config.startTime,
     tableSize: config.tableSize,

@@ -1,8 +1,8 @@
-# STK Instruments
+# STK Plugin Opcodes
 
-**Navigation:** [Up](csound_opcodes.md) | [Previous](physical_modeling.md) | [Next](runtime_panel_and_compilation.md)
+**Navigation:** [Up](instrument_design.md) | [Previous](physical_modeling.md) | [Next](orchestron_nodes.md)
 
-Search for `stk` to find the 27 Synthesis Toolkit instruments in the `physical_modeling`, `fm`, and `oscillator` categories. They include strings, winds, percussion, voices, organs, and electric pianos. Each node produces one mono audio signal; connect it to both `outs` inputs for centered stereo output.
+Each STK node is a Csound plugin opcode you can wire into an instrument. Search for `stk` to find the 27 Synthesis Toolkit models in the `physical_modeling`, `fm`, and `oscillator` categories. They include strings, winds, percussion, voices, organs, and electric pianos. Each node produces one mono audio signal; connect it to both `outs` inputs for centered stereo output.
 
 ## Check the plugin and sounds
 
@@ -20,4 +20,4 @@ STK instruments need the [Csound STK plugin](https://github.com/csound/plugins) 
 
 Play a repeated note through [STKBandedWG](https://csound.com/docs/manual/STKBandedWG.html). Compare its initial sound with **kv7** set to **3**. Leave the other controller values unset to hear the effect of that preset alone.
 
-**Navigation:** [Up](csound_opcodes.md) | [Previous](physical_modeling.md) | [Next](runtime_panel_and_compilation.md)
+**Navigation:** [Up](instrument_design.md) | [Previous](physical_modeling.md) | [Next](orchestron_nodes.md)

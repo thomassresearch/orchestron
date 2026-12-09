@@ -2,6 +2,8 @@
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](autopanner.md) | [Next](continuous_effects.md)
 
+The supplied effect instrument uses fourteen [pareq opcodes](filters_and_equalization.md#adjust-a-band-with-pareq), one per band on each channel. Each rack gain control adjusts the matching pair.
+
 [Download Parametric Equalizer](../../examples/instruments/Parametric_Equalizer.orch.instrument.json)
 and import it using **Instrument Design → Import**. This continuous stereo effect
 has seven peaking bands, with independent left/right signal paths and linked gain

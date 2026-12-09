@@ -1,6 +1,6 @@
 # Runtime Panel and Compilation Workflow
 
-**Navigation:** [Up](instrument_design.md) | [Previous](stk_instruments.md) | [Next](instrument_import_export.md)
+**Navigation:** [Up](instrument_design.md) | [Previous](control_flow.md) | [Next](instrument_import_export.md)
 
 The Runtime panel supports live testing of the current patch and exposes compile/runtime diagnostics for the unified browser-clock runtime.
 
@@ -34,7 +34,7 @@ After compiling a patch, the panel shows the generated ORC text.
 This is useful for:
 
 - Verifying the compiled signal chain
-- Understanding how formulas/GEN/meta-opcodes are rendered
+- Checking the Csound code for your input formulas and GEN tables
 - Debugging compile issues with concrete generated code
 
 A compilable patch must contain at least one audio output sink: either `outs` for direct stereo output or `outleta` for named audio routing into another instrument. This allows source instruments to feed always-on effects without also writing directly to the final stereo output.
@@ -135,4 +135,4 @@ For other graph edits during audition, a **Draft changed** message reminds you t
 
 The mini keyboard initially shows the octave containing the first MIDI-number Switch case (36 for Drumset); other patches start at 60. Play 38 or 42 to test other drums, or an unmatched note to check Default Silence. Use the octave buttons to reach other pitches. See the [Branching guide](control_flow.md).
 
-**Navigation:** [Up](instrument_design.md) | [Previous](stk_instruments.md) | [Next](instrument_import_export.md)
+**Navigation:** [Up](instrument_design.md) | [Previous](control_flow.md) | [Next](instrument_import_export.md)

@@ -2,6 +2,8 @@
 
 **Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](enough_and_logan.md)
 
+This supplied instrument combines the native [hsboscil oscillator](oscillators_and_resynthesis.md#create-a-rising-tone-with-hsboscil) with the [midi_legato virtual opcode](midi_legato.md) for connected notes.
+
 Import [HSB Mono](../../examples/instruments/HSB_Mono.orch.instrument.json), add it
 to the performance rack, and route **Stereo Output → Master**. Play MIDI notes
 36–84 for the intended bass/lead range. The sound blends five sine-wave octaves.

@@ -57,8 +57,9 @@ Open the saved instrument in Instrument Design to explore its delay paths and pe
 
 ![Stereo Delay graph with its four performance controllers](../../screenshots/stereo_delay_graph.png)
 
-The graph uses existing `delay`, `flanger`, `upsamp`, `mix2`, `inleta`, `outleta`
-and `perf_controller` nodes. Long intervals with high Feedback need long
+The patch uses native Csound opcodes `delay` and `flanger` for the echoes, `upsamp` for signal conversion, and `inleta` and `outleta` for routing. Orchestron’s `mix2` combines signals, and its [perf_controller virtual opcode](performance_controls.md) exposes the rack controls.
+
+Long intervals with high Feedback need long
 render tails; the instrument does not extend the export duration automatically.
 
 References: [Csound flanger](https://csound.com/docs/manual/flanger.html),

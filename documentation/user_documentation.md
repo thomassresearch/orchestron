@@ -20,7 +20,7 @@
 
 <a id="file-format-quick-reference"></a>
 
-Orchestron lets you build instruments, arrange music and perform it in your browser. You can start with a built-in instrument, import a supplied sound, or design your own graph of Csound opcodes.
+Orchestron lets you build instruments, arrange music and perform it in your browser. You can start with a built-in instrument, import a supplied sound, or build your own patch with native Csound opcodes and Orchestron virtual opcodes.
 
 ## Start here
 

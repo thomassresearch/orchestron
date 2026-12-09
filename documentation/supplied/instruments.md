@@ -1,12 +1,15 @@
 # Supplied Instruments
 
-**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](../instrument_design/steel_string_waveguide.md)
+**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](almost_dx7.md)
 
 These instruments respond to MIDI notes. Import and save one, add it to a performance, then use a piano roll or sequencer on its assigned channel. Each guide gives the playing behavior and controls specific to that sound.
 
 ## Instrument guides
 
 <!-- manual-contents:start -->
+- [Almost DX7](almost_dx7.md)
+- [Real DX7](real_dx7.md)
+- [Legato Guitar and Tenor Saxophone](legato_instruments.md)
 - [Physical Steel-String Guitar](../instrument_design/steel_string_waveguide.md)
 - [Ambient Techno Instruments](../instrument_design/ambient_techno.md)
 - [HSB Mono](../instrument_design/hsb_mono.md)
@@ -18,11 +21,11 @@ For processors that receive audio from another instrument, see [Standard Effects
 
 ## More instrument examples
 
-[Almost DX7](../instrument_design/fm6_voice.md) is a dry six-operator FM instrument with 32 starter sounds and an integer preset selector. Presets 13–20 add sub, rubber, fingered, picked, fretless, slap, hollow and growling basses. Presets 25–32 range from sustained wind to metallic strikes and sci-fi signals. Its FM6 editor provides eight algorithms, per-operator ADSRs and operator-6 feedback.
+For a sampler, import the [Sample Player instrument](../../examples/instruments/Sample_Player.orch.instrument.json) and [assign samples in Perform](../performance/sample_player.md). Each rack instance has its own note map.
 
-[Real DX7](../instrument_design/dx7_voice.md) starts with the velocity-sensitive Tine Keys electric piano. Use its DX7 editor to choose a preset, edit a six-operator voice or import a Yamaha SysEx program.
+### Analog Drumkit
 
-The [Analog Drumkit](../../examples/instruments/Analog_Drumkit.orch.instrument.json) has shared
+The [Analog Drumkit](../../examples/instruments/Analog_Drumkit.orch.instrument.json) can be played on its assigned MIDI channel in Perform. Route Stereo Output to Master. The kit has shared
 **BD snappiness** for notes 35/36, shared **Hi-hat tuning** for 42/46, and **Snare
 tuning** for 38. Each defaults to **1**, preserving the original sound. Side stick
 37, clap 39, electric snare 40, toms 41/43/45/47/48/50, crash 49, ride 51 and
@@ -34,8 +37,7 @@ tambourine 54 each have one individual characteristic control. New notes adopt c
 
 ### Granular Synthesis
 
-[Download Granular Synthesis](../../examples/instruments/Granular_Synthesis.orch.instrument.json). This instrument
-exposes 30 settings for its two `grain3` streams: harmonic source shaping, grain
+[Download Granular Synthesis](../../examples/instruments/Granular_Synthesis.orch.instrument.json). The instrument uses two instances of the native Csound opcode `grain3` to create overlapping streams of grains. Its 30 settings cover harmonic source shaping, grain
 windows, density and duration, pitch and phase scatter, random distributions,
 internal motion, filters, ADSR and stereo width. Pan and level use the rack mixer.
 The controls are grouped into Source, Grains, Pitch, Grain Position, Motion,
@@ -48,4 +50,4 @@ Import its native bundle in Instrument Design, then add it to a performance to e
 filter, envelopes and performance settings. [Ambient Wavetable Cloud](../../examples/instruments/Ambient_Wavetable_Cloud.orch.instrument.json) groups its
 14 controls into Wavetable, Motion, Stereo, Envelope and Output & MIDI.
 
-**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](../instrument_design/steel_string_waveguide.md)
+**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](almost_dx7.md)

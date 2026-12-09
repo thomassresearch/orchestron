@@ -10,24 +10,15 @@ rack, and route its Stereo Output to Master. Both graphs remain editable.
 
 ## Enough
 
-Five sine oscillators form an evolving FM network. The 20× operator modulates the
-4× operator; that signal and a separate 9× operator modulate a 3× operator, which
-modulates the final 1× carrier. Modulation depths recede during a held note,
-leaving a pure sine after two seconds at the default Evolution setting.
+Hold a note and listen as the bright FM tone fades to a pure sine wave over two seconds. Raise **Evolution** to stretch out the change or increase **Timbre** for a more pronounced attack. Try a stereo delay or reverb for a spacious pad.
 
-This graph uses ordinary `oscil3` nodes. It intentionally omits the source's tiny
-0.0001 self-feedback term. Cubic-interpolated oscillators also differ from the
-source's sample-by-sample phase advancement and rounded table lookup. This is an
-editable adaptation of the original algorithm, not a sample-identical recreation.
+In **Instrument Design**, follow the five native Csound `oscil3` oscillators. Four shape the tone of the final oscillator. The sound gradually softens as their influence fades.
 
 ![Enough's editable FM graph](../../screenshots/instrument_enough.jpg)
 
 ## Logan
 
-Two audio-rate phase ramps drive mirrored and limited waveform shapes. Their
-combination alternates between two cubic-shaped waveforms at the fundamental
-frequency. The shape moves from 0.93 to 0.03 over five seconds by default.
-The phase-shaping network retains the source equations.
+Hold a note for five seconds to hear Logan sweep between two wave shapes. Change **Timbre** and play the note again to compare the starting tones. Shorten **Evolution** to fit the sweep into a short phrase.
 
 ![Logan's editable phase-shaping graph](../../screenshots/instrument_logan.jpg)
 
@@ -41,18 +32,10 @@ The phase-shaping network retains the source equations.
 | Level | Per-channel gain, 0–1; default 0.5 | Per-channel gain, 0–0.25; default 0.06 |
 
 Settings are read when each note starts. Held notes retain their settings.
-Velocity changes final loudness without changing modulation depth. Both
-instruments add a 1 ms MIDI attack and decay with full sustain, and use a
-release-sensitive envelope. Centered stereo output preserves the source's
-per-channel gain; chord levels add together, so reduce Level or the mixer strip
-for dense chords. The source project's delay and reverb are not included.
+Velocity changes final loudness without changing modulation depth. For dense chords, reduce **Level** or lower the mixer strip to leave headroom. The source project's delay and reverb are not included.
 
 ## Reusable building blocks
 
-The catalog also provides `phasor` (an audio-rate phase ramp), `mirror` (reflection
-between thresholds), and `linseg_a` (an audio-rate linear envelope). Existing
-`linseg` nodes retain their control-rate output. `linseg_a` emits native Csound
-`linseg`; its final value holds after the last segment. Omit optional duration
-and endpoint pairs together.
+To explore Logan’s waveform in **Instrument Design**, follow the native Csound opcodes `phasor` and `mirror`. The first creates a repeating ramp and the second folds it back at the limits. The catalog’s `linseg_a` selects the audio-rate form of Csound’s `linseg` for a smooth transition between shapes.
 
 **Navigation:** [Up](../supplied/instruments.md) | [Previous](hsb_mono.md) | [Next](goa_trance_fm_lead.md)

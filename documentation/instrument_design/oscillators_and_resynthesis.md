@@ -12,6 +12,8 @@ Use `hsboscil` to create a tone that seems to rise or fall endlessly. Choose `ad
 
 Connect the mono output to both inputs of `outs`. Increase **Tonality** steadily while holding **Brightness** constant, then try moving **Brightness** on its own to hear the difference.
 
+Play the supplied [HSB Mono instrument](hsb_mono.md) to hear this oscillator with MIDI controls and legato phrasing.
+
 ## Additive Resynthesis with adsyn
 
 [`adsyn`](https://csound.com/docs/manual/adsyn.html) resynthesizes sinusoidal

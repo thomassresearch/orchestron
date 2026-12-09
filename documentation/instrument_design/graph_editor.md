@@ -123,7 +123,9 @@ Nodes with documentation expose a `?` button to open the opcode documentation mo
 
 ### GEN Button (for `GEN` node)
 
-The `GEN` meta-opcode node shows a `GEN` button that opens the specialized GEN table editor.
+Click **GEN** or the thumbnail to open the [GEN Table Editor](gen_table_editor.md). Use **Node name** to distinguish tables in a large patch. The card shows the saved routine, size and normalization setting. The thumbnail updates when you choose **Save GEN**.
+
+![A named GEN07 node with its envelope and table settings](../../screenshots/instrument_gen_node.png)
 
 ## Layout Persistence
 

@@ -2,6 +2,8 @@
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](granular_clouds.md)
 
+The supplied effect uses the [stereo_capture virtual opcode](granular_processing.md#repeat-a-slice-with-stereo_capture). The instrument adds MIDI switches and rack controls around that node.
+
 **Granular Capture** is one continuous stereo effect with Stutter and Granular playback and a shared Freeze control. Add it as a mixer insert, feed its grouped stereo input, and route its grouped output onward. It records incoming audio continuously, even while playing a frozen snapshot. The two channels keep separate samples and share capture timing and grain positions.
 
 <p align="center">

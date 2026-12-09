@@ -25,6 +25,6 @@ Optional `irattles` and `irubbers` default to **0**, disabling that preparation.
 
 Either table can be used alone. When only a rubber table is connected, the rattle argument stays 0. These examples render with the 60 Hz starting settings; retune stiffness and preparations when changing register. The native physical model can become unstable with other combinations, including these rubber settings at 220 Hz with stiffness 1. Start with low output gain when experimenting.
 
-For other acoustic models, see [STK Instruments](stk_instruments.md) and the [Steel String Waveguide](steel_string_waveguide.md) example.
+For other acoustic models, see [STK Plugin Opcodes](stk_instruments.md) and the [Steel String Waveguide](steel_string_waveguide.md) example.
 
 **Navigation:** [Up](csound_opcodes.md) | [Previous](oscillators_and_resynthesis.md) | [Next](stk_instruments.md)

@@ -67,20 +67,30 @@ test('the real manual owns each reported topic under the agreed chapter', () => 
  for (const page of ['configuration/midi_setup_and_inputs.md', ...['live_status_and_safety_controls', 'multitrack_arranger', 'instrument_automation', 'score_sequencers', 'sequencer_timing'].map(name => `performance/${name}.md`)]) {
   assert.equal(parents.get(page), 'performance/performance.md', page);
  }
- for (const name of ['supported_opcodes', 'input_formula_assistant', 'orchestron_nodes', 'csound_opcodes', 'opcode_catalog_and_documentation', 'graph_editor']) {
+ for (const name of ['supported_opcodes', 'input_formula_assistant', 'orchestron_nodes', 'csound_opcodes', 'stk_instruments', 'editor_constructs', 'opcode_catalog_and_documentation', 'graph_editor']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/instrument_design.md', name);
  }
- for (const name of ['gen_table_editor', 'fm6_voice', 'dx7_voice', 'control_flow', 'midi_legato', 'performance_controls']) {
+ for (const name of ['fm6_voice', 'dx7_voice', 'midi_legato', 'performance_controls', 'granular_processing', 'swept_gate', 'waveguide_string', 'sample_player_node']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/orchestron_nodes.md', name);
  }
- for (const name of ['timing_and_comparisons', 'filters_and_equalization', 'dynamics_and_compression', 'oscillators_and_resynthesis', 'physical_modeling', 'stk_instruments']) {
+ for (const name of ['timing_and_comparisons', 'filters_and_equalization', 'dynamics_and_compression', 'oscillators_and_resynthesis', 'physical_modeling']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/csound_opcodes.md', name);
  }
+ for (const name of ['gen_table_editor', 'control_flow']) {
+  assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/editor_constructs.md', name);
+ }
+ for (const name of ['almost_dx7', 'real_dx7', 'legato_instruments']) {
+  assert.equal(parents.get(`supplied/${name}.md`), 'supplied/instruments.md', name);
+ }
+ for (const name of ['ducker', 'compressor_effect']) {
+  assert.equal(parents.get(`supplied/${name}.md`), 'performance/standard_effects.md', name);
+ }
+
  for (const name of ['steel_string_waveguide', 'ambient_techno', 'hsb_mono', 'enough_and_logan', 'goa_trance_fm_lead']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'supplied/instruments.md', name);
  }
  assert.equal(parents.get('performance/standard_effects.md'), 'supplied/supplied.md');
- assert.deepEqual(manual.excluded.map(entry => entry.path), ['docker_images.md']);
+ assert.deepEqual(manual.excluded.map(entry => entry.path), ['docker_images.md', 'AGENTS.md']);
  assert.ok(manual.entries.findIndex(entry => entry.path === 'instrument_design/instrument_design.md') < manual.entries.findIndex(entry => entry.path === 'performance/performance.md'));
 });
 

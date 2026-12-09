@@ -44,6 +44,6 @@ Supply exactly `im + in` coefficients. The editor supports 1–51 numerator coef
 
 [`pareq`](https://csound.com/docs/manual/pareq.html), in **filter**, offers **Mode** 0 = peaking, 1 = low shelf, 2 = high shelf. **Gain** is linear: 1 is neutral, less than 1 cuts, greater than 1 boosts. Frequency, gain and Q accept control or init rate; their editor defaults are 1000 Hz, 1 and approximately 0.7071. Optional init-rate **SkipInit** defaults to 0; setting it alone retains peaking mode.
 
-Connect audio to **pareq** and listen with **Mode** 0. Leave **Frequency** at 1000 Hz and change **Gain** from 1 to 0.5 to cut the midrange. Return it to 1 to compare.
+Connect audio to **pareq** and listen with **Mode** 0. Leave **Frequency** at 1000 Hz and change **Gain** from 1 to 0.5 to cut the midrange. Return it to 1 to compare. For a complete stereo processor, see the [Parametric Equalizer effect](parametric_equalizer.md).
 
 **Navigation:** [Up](csound_opcodes.md) | [Previous](timing_and_comparisons.md) | [Next](dynamics_and_compression.md)

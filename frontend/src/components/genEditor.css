@@ -1,0 +1,163 @@
+.gen-modal-header {
+  position: relative;
+}
+.gen-modal-header > div:last-child {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+}
+.gen-header {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) minmax(80px, 0.7fr) auto minmax(90px, 0.8fr) minmax(125px, 1fr);
+  align-items: end;
+  gap: 10px;
+  padding-top: 6px;
+}
+.gen-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.gen-controls {
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.gen-controls label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.gen-header label:not(.gen-normal) {
+  display: grid;
+  gap: 3px;
+  color: #a5b4cb;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.gen-normal {
+  line-height: 1.25;
+  align-self: center;
+}
+.gen-controls :is(input:not([type="checkbox"]), select, button) {
+  min-width: 0;
+  border: 1px solid #394960;
+  border-radius: 6px;
+  background: #0a1224;
+  padding: 6px 9px;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 16px;
+}
+.gen-controls input[type="number"] {
+  width: 87px;
+  font-variant-numeric: tabular-nums;
+}
+.gen-header :is(input[type="number"], select) {
+  width: 100%;
+}
+.gen-controls input[type="checkbox"] {
+  accent-color: #22d3ee;
+}
+.gen-controls input:not([type]) {
+  flex: 1;
+}
+.gen-controls button:hover:not(:disabled),
+.gen-controls :focus-visible {
+  border-color: #67e8f9;
+}
+.gen-controls button[aria-pressed="true"],
+.gen-controls button.gen-save {
+  background: #114154;
+  border-color: #0891b2;
+  color: #cffafe;
+}
+.gen-controls :disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.gen-mode {
+  display: flex;
+}
+.gen-mode button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.gen-mode button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.gen-plot {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+  background: #050d1d;
+  overflow: hidden;
+  cursor: crosshair;
+}
+.gen-plot text {
+  fill: #a8b8d1;
+  font-size: 11px;
+}
+.gen-body details {
+  border-top: 1px solid #334155;
+}
+.gen-body summary {
+  cursor: pointer;
+  padding: 10px 0;
+  color: #a5c6de;
+  font-weight: 600;
+}
+.gen-rows input {
+  min-width: 0;
+  max-width: 100%;
+}
+.gen-rows [data-gen-row] {
+  padding: 3px;
+}
+.gen-rows [data-active="true"] {
+  background: rgba(45, 212, 191, 0.09);
+  outline: 1px solid #2c6872;
+  border-radius: 5px;
+}
+@media (max-width: 850px) {
+  .gen-header {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .gen-routine {
+    grid-column: span 2;
+  }
+  .gen-mode {
+    grid-row: 2;
+    grid-column: 3;
+  }
+  .gen-normal {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
+@media (max-width: 540px) {
+  .gen-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .gen-mode {
+    grid-column: 2;
+  }
+  .gen-normal {
+    grid-row: 3;
+    grid-column: 2;
+    max-width: 145px;
+  }
+  .gen-modal-header {
+    padding: 6px 10px;
+  }
+  .gen-controls button {
+    padding: 5px 6px;
+  }
+  .gen-row {
+    gap: 5px;
+  }
+  .gen-rows .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+}

@@ -1,12 +1,12 @@
-# DX7 Voice Editor and Real DX7
+# DX7 Voice Editor
 
-**Navigation:** [Up](orchestron_nodes.md) | [Previous](fm6_voice.md) | [Next](control_flow.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](fm6_voice.md) | [Next](midi_legato.md)
 
-Use Orchestron’s `fm_dx7` node to play a six-operator FM voice, edit a preset or import a Yamaha DX7 program. For a simpler synthesizer with ADSR envelopes, see [FM6 Voice and Almost DX7](fm6_voice.md).
+Use the Orchestron virtual opcode `fm_dx7` to play a six-operator FM voice, edit a preset or import a Yamaha DX7 program. For a simpler synthesizer with ADSR envelopes, see [FM6 Voice](fm6_voice.md).
 
-## Try Real DX7
+<a id="try-real-dx7"></a>
 
-To try a complete instrument, import [Real DX7](../../examples/instruments/Real_DX7.orch.instrument.json) from the example instruments. Its **Tine Keys** electric piano uses three modulator–carrier pairs in algorithm 5. Play softly and then strike the same key harder to hear how velocity changes the attack.
+For a playable example with MIDI and stereo output already connected, see [Real DX7](../supplied/real_dx7.md).
 
 ## Connect the fm_dx7 node
 
@@ -56,8 +56,8 @@ Double-click the **Max release (s)** input socket on the graph node. Leave it at
 
 DX7 voices free their slots once all carriers reach silence and their remaining envelope stages stay silent. This can happen while you hold a percussive sound. A voice that swells again on key-up keeps its slot. If the instrument also has another sound source or an effect with its own tail, that sound can continue. With **maxalloc**, each new note takes a free slot first. At the limit, the quietest released voice fades out over 8 ms as the new note starts. When every slot holds a pressed key, the oldest voice fades.
 
-## Choose banks and presets in Perform
+<a id="choose-banks-and-presets-in-perform"></a>
 
-Choose the sound for each rack instance in Perform under **Instrument controls → Bank / Preset**. Preset **00** plays the saved editor voice, including your edits or an imported program. Presets **01–32** play the numbered sounds in the selected bank. A held note keeps the sound it had at key-down through release. [DX7 banks](../performance/performance_controllers.md#dx7-banks)
+To select sounds on a rack instance, see [DX7 banks in Perform](../performance/performance_controllers.md#dx7-banks).
 
-**Navigation:** [Up](orchestron_nodes.md) | [Previous](fm6_voice.md) | [Next](control_flow.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](fm6_voice.md) | [Next](midi_legato.md)

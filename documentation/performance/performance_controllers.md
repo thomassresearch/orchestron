@@ -9,7 +9,7 @@ Use an instrument’s performance controls to adjust envelope times, tone or oth
 
 ## DX7 banks
 
-Open **Instrument controls** for a rack instrument that uses **fm_dx7**. Choose a **Bank**, then a **Preset**, or click **◀** and **▶** beside either selector to move one entry at a time. Bank arrows skip empty cartridge slots and keep the current preset number. The dot-matrix display shows the bank and preset numbers in smaller type, followed by the voice name on one line. Its color matches the selected instrument in the compact rack. You can switch sounds while playing. Each new note takes the current sound and held notes keep their sound through release.
+Open **Instrument controls** for a rack instrument that uses the [Orchestron virtual opcode `fm_dx7`](../instrument_design/dx7_voice.md), such as the supplied [Real DX7 instrument](../supplied/real_dx7.md). Choose a **Bank**, then a **Preset**, or click **◀** and **▶** beside either selector to move one entry at a time. Bank arrows skip empty cartridge slots and keep the current preset number. The dot-matrix display shows the bank and preset numbers in smaller type, followed by the voice name on one line. Its color matches the selected instrument in the compact rack. You can switch sounds while playing. Each new note takes the current sound and held notes keep their sound through release.
 
 Bank **00 · Factory** contains the 32 built-in presets. In any bank, **00 · Editor voice** plays the voice saved on the node. Presets **01–32** play the numbered programs in the selected bank.
 
@@ -21,19 +21,19 @@ To manage a rack instance’s cartridges, stop the instruments and open **Manage
 2. To update an occupied slot, choose **Replace .syx** or **Remove**. Removing the selected bank returns the selector to the factory bank.
 3. Click **Save** to keep your changes in the performance. It appears after a cartridge change and disappears after a successful save. You can edit several slots and save once. Use the main **Save Performance** command to keep changes to the bank and preset selections alone.
 
-Both CSD export modes include the selected settings and imported cartridges. Saving a performance keeps the original cartridge bytes. Operator envelope rates and levels from 100 to 127 play at 99.
+Save the performance to keep the imported cartridges with this rack instrument. Both CSD export modes include the selected sound and cartridges. If an imported envelope rate or level exceeds 99, it plays at 99.
 
 ![DX7 instrument controls in Arrange with search results showing bank and preset names](../../screenshots/performance_dx7_banks.png)
 
 ## Define a Controller
 
-To add or wire a control, follow [Defining Performance Controls](../instrument_design/performance_controls.md) in Instrument Design. The rest of this guide explains using controls already supplied by an instrument.
+To add or wire a control, follow [Performance Controller](../instrument_design/performance_controls.md) in Instrument Design. The rest of this guide explains using controls already supplied by an instrument.
 
 ## Tune a Rack Instrument
 
-In Arrange, click **Controllers** in the instrument header. For an arpeggiator, use **Controllers** beside **OUT** in the ARP header. Its instrument and dedicated inserts appear in the lower panel. Choose **Back to editor** to resume your open clip or pad. For a group of instruments, open **Compact rack**, click an instrument, Shift-click others and choose **Instrument controls**. Both paths show compact knobs, integer steppers and toggles below the Arrange timeline. These controls are 10% smaller than in Mix and Rack. In Live, **Instrument controls** opens the group in Mix.
+In Arrange, click **Controllers** in the instrument header. For an arpeggiator, use **Controllers** beside **OUT** in the ARP header. Its instrument and dedicated inserts appear in the lower panel. Choose **Back to editor** to resume your open clip or pad. For a group of instruments, open **Compact rack**, click an instrument, Shift-click others and choose **Instrument controls**. Both paths show compact knobs, integer steppers and toggles below the Arrange timeline. In Live, **Instrument controls** opens the group in Mix.
 
-**Mix → Rack** shows each instance’s controls beside its assignment. Related controls may appear in labeled groups such as Filter or Envelope. The layout adjusts to browser width and zoom without losing unfinished edits. To change group names or wiring, use [Defining Performance Controls](../instrument_design/performance_controls.md).
+**Mix → Rack** shows each instance’s controls beside its assignment. Related controls may appear in labeled groups such as Filter or Envelope. The layout adjusts to browser width and zoom without losing unfinished edits. To change group names or wiring, use [Performance Controller](../instrument_design/performance_controls.md).
 
 ![Compact controller groups with a horizontal four-control Envelope](../../screenshots/performance_controller_groups_compact.png)
 

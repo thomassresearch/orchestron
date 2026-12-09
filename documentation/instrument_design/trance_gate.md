@@ -2,6 +2,8 @@
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_auto_wah_wah.md) | [Next](../configuration/configuration.md)
 
+The supplied effect instrument uses the [swept_gate virtual opcode](swept_gate.md) to generate gate and pan signals. The surrounding graph applies them to incoming stereo audio.
+
 **Trance Gate** is a continuous stereo insert with direct MIDI gating and a swept triangle LFO. Import the [native instrument](../../examples/instruments/Trance_Gate.orch.instrument.json), save it, and insert it on an instrument strip or Master. Both channels share the same gain envelope while keeping their audio separate. Use a serial insert: a parallel dry route continues passing ungated audio.
 
 ![Trance Gate graph with swept LFO](../../screenshots/trance_gate_graph.png)

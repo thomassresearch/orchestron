@@ -48,9 +48,30 @@ def verify(pdf_path, build_dir):
     assert len(rows) == len(entries), 'PDF must contain the complete declared manual'
     first_content_page = int(rows[0][1])
     toc_text = ' '.join(' '.join(page.extract_text().split()) for page in reader.pages[1:first_content_page - 1])
+    assert '<strong>Navigation:</strong>' not in source, 'Inline navigation in PDF body'
+    starts = [int(row[1]) for row in rows]
+    ancestors_by_depth = {}
+    parent_pages = []
+    for start, (_, _, depth) in zip(starts, entries):
+        parent_pages.append(ancestors_by_depth.get(depth - 1))
+        ancestors_by_depth[depth] = start
+    section = -1
     toc_links = []
     internal_count = 0
     for index, page in enumerate(reader.pages):
+        if index + 1 in starts:
+            section += 1
+        expected = {}
+        if section >= 0:
+            parent = parent_pages[section]
+            if section:
+                expected['Previous'] = starts[section - 1]
+            if parent:
+                expected['Up'] = parent
+            if section + 1 < len(entries):
+                expected['Next'] = starts[section + 1]
+        footer = {}
+        hit_boxes = {}
         for reference in page.get('/Annots', []):
             annotation = reference.get_object()
             action = annotation.get('/A', {})
@@ -60,9 +81,34 @@ def verify(pdf_path, build_dir):
             assert target in reader.named_destinations, f'Unresolved PDF link on page {index + 1}: {target}'
             number = page_number(reader, reader.named_destinations[target])
             assert 1 <= number <= len(reader.pages), f'Out-of-range PDF link: {number}'
+            x, y, right, top = map(float, annotation['/Rect'])
+            if y < 58:
+                assert (y, top) == (43, 58), f'Misplaced footer link on page {index + 1}'
+                label = 'Previous' if x < 100 else 'Next' if x > 450 else 'Up'
+                assert label not in footer, f'Duplicate {label} on page {index + 1}'
+                footer[label] = number
+                hit_boxes[label] = (x, right)
             internal_count += 1
             if 1 <= index < first_content_page - 1:
                 toc_links.append(number)
+        assert footer == expected, f'Navigation on page {index + 1}: {footer} != {expected}'
+        labels = []
+
+        def check_label(text, cm, tm, font, size):
+            label = text.strip()
+            if not label or not font or font.get('/BaseFont') != '/Helvetica-Bold':
+                return
+            # Qt inverts the body coordinates. A leaked transform can leave a
+            # working annotation at the bottom with its label elsewhere.
+            assert label in hit_boxes, f'Unexpected footer label on page {index + 1}: {label}'
+            left, right = hit_boxes[label]
+            x = cm[0] * tm[4] + cm[2] * tm[5] + cm[4]
+            y = cm[1] * tm[4] + cm[3] * tm[5] + cm[5]
+            assert left <= x <= right and y == 49, f'Misplaced {label} text on page {index + 1}'
+            labels.append(label)
+
+        page.extract_text(visitor_text=check_label)
+        assert labels == list(expected), f'Wrong navigation labels on page {index + 1}'
     assert len(toc_links) == len(rows) * 2, 'Each contents row must link both its title and page number'
     outline = list(bookmarks(reader.outline))
     for index, ((level, number, encoded_title), (title, parent, depth)) in enumerate(zip(rows, entries)):
@@ -79,7 +125,7 @@ def verify(pdf_path, build_dir):
     ids = set(re.findall(r'\bid="([^"]+)"', source))
     links = set(re.findall(r'href="#([^"]+)"', source))
     assert links <= ids, f'Missing HTML destinations: {links - ids}'
-    print(f'PDF verified: {len(reader.pages)} pages, {len(rows)} contents entries, {internal_count} internal links; page numbers and bookmark parents agree.')
+    print(f'PDF verified: {len(reader.pages)} pages, {len(rows)} contents entries, {internal_count} internal links; page numbers, bookmark parents and footer navigation agree.')
 
 
 if __name__ == '__main__':

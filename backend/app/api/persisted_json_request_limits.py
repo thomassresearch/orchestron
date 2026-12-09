@@ -71,7 +71,7 @@ class PersistedJsonRequestLimitMiddleware:
             return self._settings.performance_config_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
         if method == "PUT" and path == app_state_path:
             return self._settings.app_state_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
-        if method == "POST" and path == patches_path:
+        if method == "POST" and path in (patches_path, f"{self._api_prefix}/gen/verify"):
             return self._settings.patch_graph_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES
         if method == "PUT" and path.startswith(f"{patches_path}/"):
             return self._settings.patch_graph_max_bytes + PERSISTED_JSON_REQUEST_OVERHEAD_BYTES

@@ -1,6 +1,6 @@
 # If, Switch and Drumset
 
-**Navigation:** [Up](orchestron_nodes.md) | [Previous](dx7_voice.md) | [Next](midi_legato.md)
+**Navigation:** [Up](editor_constructs.md) | [Previous](gen_table_editor.md) | [Next](runtime_panel_and_compilation.md)
 
 <a id="patchapi-format"></a>
 
@@ -24,9 +24,11 @@ Each case grows to fit its nodes. Drag the title or empty area of **Case Result*
 - This restriction applies to **membership transfers**. Existing shared main-graph inputs remain valid; you can deliberately connect them after placing the nodes. Case-local values still leave through Case Result only. Main-graph-only constructs, nested blocks and independent Case Result transfers are refused.
 - Release to commit positions and membership together. A refused drop, **Escape**, pointer cancellation or loss of focus restores the entire group and clears highlighting. A refused drop leaves Silence unchanged.
 
-### Play the Drumset template
+<a id="play-the-drumset-template"></a>
 
-Choose **New instrument → Drumset** for 17 analog percussion voices: **35/36** kicks, **37** side stick, **38** snare, **39** clap, **40** electric snare, **41/43/45/47/48/50** toms, **42/46** closed/open hi-hat, **49** crash, **51** ride and **54** tambourine. Other notes select Default Silence. Velocity scales finite envelopes; branch-local `xtratim` preserves tails after short note-offs. Shared BD snappiness, shared hi-hat tuning and snare tuning default to **1**, preserving the previous sounds. Each added voice has one characteristic control. Save, assign a MIDI channel in Perform and route Stereo Output through the mixer. Controls affect newly started notes.
+### Explore Switch in the Drumset template
+
+Choose **New instrument → Drumset** and open the Switch block. Its cases map MIDI keys to 17 analog percussion voices. **35/36** kicks, **37** side stick, **38** snare, **39** clap, **40** electric snare, **41/43/45/47/48/50** toms, **42/46** closed/open hi-hat, **49** crash, **51** ride and **54** tambourine. Other notes select Default Silence. Velocity scales finite envelopes; branch-local `xtratim` preserves tails after short note-offs. Shared BD snappiness, shared hi-hat tuning and snare tuning default to **1**, preserving the previous sounds. Each added voice has one characteristic control. Inspect the case for key 38, then compare its nodes with the case for key 36. Controls affect newly started notes. For the complete kit and its controls, see [Analog Drumkit](../supplied/instruments.md#analog-drumkit).
 
 Processing after the block runs **once per voice**. Put effects in the performance mixer when they should process the **sum of the whole kit**. For velocity-dependent timbre, feed `ampmidi` into an If selector and place the alternative sounds in its cases.
 
@@ -36,4 +38,4 @@ Continuous switching, nested blocks, numeric results, raw jumps, crossfades, MID
 
 Save the instrument to retain its branches, case sizes and formulas. Native export/import and performance exports preserve the selected synthesis behavior.
 
-**Navigation:** [Up](orchestron_nodes.md) | [Previous](dx7_voice.md) | [Next](midi_legato.md)
+**Navigation:** [Up](editor_constructs.md) | [Previous](gen_table_editor.md) | [Next](runtime_panel_and_compilation.md)

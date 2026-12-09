@@ -22,29 +22,6 @@
             "path": "instrument_design/input_formula_assistant.md"
           },
           {
-            "path": "instrument_design/orchestron_nodes.md",
-            "children": [
-              {
-                "path": "instrument_design/gen_table_editor.md"
-              },
-              {
-                "path": "instrument_design/fm6_voice.md"
-              },
-              {
-                "path": "instrument_design/dx7_voice.md"
-              },
-              {
-                "path": "instrument_design/control_flow.md"
-              },
-              {
-                "path": "instrument_design/midi_legato.md"
-              },
-              {
-                "path": "instrument_design/performance_controls.md"
-              }
-            ]
-          },
-          {
             "path": "instrument_design/csound_opcodes.md",
             "children": [
               {
@@ -61,9 +38,49 @@
               },
               {
                 "path": "instrument_design/physical_modeling.md"
+              }
+            ]
+          },
+          {
+            "path": "instrument_design/stk_instruments.md"
+          },
+          {
+            "path": "instrument_design/orchestron_nodes.md",
+            "children": [
+              {
+                "path": "instrument_design/fm6_voice.md"
               },
               {
-                "path": "instrument_design/stk_instruments.md"
+                "path": "instrument_design/dx7_voice.md"
+              },
+              {
+                "path": "instrument_design/midi_legato.md"
+              },
+              {
+                "path": "instrument_design/performance_controls.md"
+              },
+              {
+                "path": "instrument_design/granular_processing.md"
+              },
+              {
+                "path": "instrument_design/swept_gate.md"
+              },
+              {
+                "path": "instrument_design/waveguide_string.md"
+              },
+              {
+                "path": "instrument_design/sample_player_node.md"
+              }
+            ]
+          },
+          {
+            "path": "instrument_design/editor_constructs.md",
+            "children": [
+              {
+                "path": "instrument_design/gen_table_editor.md"
+              },
+              {
+                "path": "instrument_design/control_flow.md"
               }
             ]
           },
@@ -144,6 +161,15 @@
             "path": "supplied/instruments.md",
             "children": [
               {
+                "path": "supplied/almost_dx7.md"
+              },
+              {
+                "path": "supplied/real_dx7.md"
+              },
+              {
+                "path": "supplied/legato_instruments.md"
+              },
+              {
                 "path": "instrument_design/steel_string_waveguide.md"
               },
               {
@@ -163,6 +189,12 @@
           {
             "path": "performance/standard_effects.md",
             "children": [
+              {
+                "path": "supplied/ducker.md"
+              },
+              {
+                "path": "supplied/compressor_effect.md"
+              },
               {
                 "path": "instrument_design/tube_overdrive.md"
               },
@@ -240,6 +272,10 @@
     {
       "path": "docker_images.md",
       "reason": "Developer release publishing and retention procedures, outside the user manual."
+    },
+    {
+      "path": "AGENTS.md",
+      "reason": "Writing instructions for coding agents, outside the user manual."
     }
   ]
 }

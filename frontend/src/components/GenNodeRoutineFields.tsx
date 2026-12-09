@@ -1,6 +1,6 @@
 import { confirmDelete } from "../lib/confirmDelete";
 import type { Dispatch, JSX, SetStateAction } from "react";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 import { AssetUploadCard } from "./AssetUploadCard";
 import {
@@ -49,7 +49,18 @@ export type GenRoutineFieldsCopy = {
   customWindowOption: (value: number) => string;
 };
 
+const SelectedRow = createContext(-1);
+function Row({ index, children, className }: { index: number; children: React.ReactNode; className: string }) {
+  const active = useContext(SelectedRow) === index;
+  return (
+    <div className={className} data-active={active} data-gen-row={index}>
+      {children}
+    </div>
+  );
+}
+
 type GenNodeRoutineFieldsProps = {
+  selectedRow: number;
   copy: GenRoutineFieldsCopy;
   routineKind: GenRoutineEditorKind;
   draft: GenNodeConfig;
@@ -111,28 +122,32 @@ function NumberListEditor({
       </div>
       <div className="space-y-2">
         {values.map((entry, index) => (
-          <div key={`${label}-${index}`} className="flex items-center gap-2">
+          <Row index={index} key={`${label}-${index}`} className="flex items-center gap-2">
             <div className="w-8 shrink-0 text-right font-mono text-[11px] text-slate-400">{index + 1}</div>
-            <input
-              type="text"
-              value={String(entry)}
-              onChange={(event) => {
+            <GenNumberInput
+              label={`${label} ${index + 1}`}
+              value={entry}
+              positive={false}
+              onChange={(value) => {
                 const next = [...values];
-                next[index] = parseNumericInput(event.target.value, next[index] ?? 0);
+                next[index] = value;
                 onChange(next);
               }}
-              className="w-full rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
             />
             <button
               type="button"
-              onClick={() => confirmDelete(removeRowTitle, index + 1, () => onChange(values.filter((_, rowIndex) => rowIndex !== index)))}
+              onClick={() =>
+                confirmDelete(removeRowTitle, index + 1, () =>
+                  onChange(values.filter((_, rowIndex) => rowIndex !== index))
+                )
+              }
               className="rounded-md border border-rose-500/50 bg-rose-950/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-rose-200 transition hover:bg-rose-900/30"
               disabled={values.length <= 1}
               title={values.length <= 1 ? keepOneTitle : removeRowTitle}
             >
               {deleteLabel}
             </button>
-          </div>
+          </Row>
         ))}
       </div>
     </div>
@@ -140,6 +155,7 @@ function NumberListEditor({
 }
 
 function NumericPairListEditor({
+  maxRows,
   label,
   rows,
   onAddRow,
@@ -153,6 +169,7 @@ function NumericPairListEditor({
   secondPlaceholder
 }: {
   label: string;
+  maxRows: number;
   rows: NumericPairRow[];
   onAddRow: () => void;
   onChangeRow: (index: number, row: NumericPairRow) => void;
@@ -171,36 +188,25 @@ function NumericPairListEditor({
         <button
           type="button"
           onClick={onAddRow}
+          disabled={rows.length >= maxRows}
           className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-cyan-400/70 hover:text-cyan-200"
         >
           {addLabel}
         </button>
       </div>
       {rows.map((row, index) => (
-        <div key={`${label}-${index}`} className="grid grid-cols-[1fr_1fr_auto] gap-2">
-          <input
-            type="text"
-            value={String(row.first)}
-            onChange={(event) =>
-              onChangeRow(index, {
-                ...row,
-                first: parseNumericInput(event.target.value, row.first)
-              })
-            }
-            className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
-            placeholder={firstPlaceholder}
+        <Row index={index} key={`${label}-${index}`} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+          <GenNumberInput
+            label={`${firstPlaceholder} ${index + 1} · 1`}
+            value={row.first}
+            positive={false}
+            onChange={(first) => onChangeRow(index, { ...row, first })}
           />
-          <input
-            type="text"
-            value={String(row.second)}
-            onChange={(event) =>
-              onChangeRow(index, {
-                ...row,
-                second: parseNumericInput(event.target.value, row.second)
-              })
-            }
-            className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
-            placeholder={secondPlaceholder}
+          <GenNumberInput
+            label={`${secondPlaceholder} ${index + 1} · 2`}
+            value={row.second}
+            positive={false}
+            onChange={(second) => onChangeRow(index, { ...row, second })}
           />
           <button
             type="button"
@@ -211,7 +217,7 @@ function NumericPairListEditor({
           >
             {deleteLabel}
           </button>
-        </div>
+        </Row>
       ))}
     </div>
   );
@@ -258,16 +264,11 @@ function Gen11RoutineFields({
       </label>
       <label className="flex flex-col gap-1">
         <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.rMultiplier}</span>
-        <input
-          type="text"
-          value={String(draft.gen11Multiplier)}
-          onChange={(event) =>
-            setDraft((current) => ({
-              ...current,
-              gen11Multiplier: parseNumericInput(event.target.value, current.gen11Multiplier)
-            }))
-          }
-          className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
+        <GenNumberInput
+          label={copy.rMultiplier}
+          value={draft.gen11Multiplier}
+          positive={false}
+          onChange={(value) => setDraft((current) => ({ ...current, gen11Multiplier: value }))}
         />
       </label>
     </div>
@@ -289,27 +290,23 @@ function Gen7RoutineFields({
     <div className="space-y-3">
       <label className="flex flex-col gap-1">
         <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.startValue}</span>
-        <input
-          type="text"
-          value={String(draft.segmentStartValue)}
-          onChange={(event) =>
-            setDraft((current) => ({
-              ...current,
-              segmentStartValue: parseNumericInput(event.target.value, current.segmentStartValue)
-            }))
-          }
-          className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
+        <GenNumberInput
+          label={copy.startValue}
+          value={draft.segmentStartValue}
+          positive={false}
+          onChange={(value) => setDraft((current) => ({ ...current, segmentStartValue: value }))}
         />
       </label>
 
       <NumericPairListEditor
+        maxRows={255}
         label={copy.segmentsLengthValue}
         rows={rows}
         onAddRow={() =>
           setDraft((current) => ({
             ...current,
             segments:
-              current.segments.length >= MAX_GEN_ARGUMENT_COUNT
+              current.segments.length >= 255
                 ? current.segments
                 : [...current.segments, { length: Math.max(1, current.tableSize), value: 0 }]
           }))
@@ -332,8 +329,8 @@ function Gen7RoutineFields({
         deleteLabel={copy.deleteShort}
         keepOneTitle={copy.keepAtLeastOneEntry}
         removeRowTitle={copy.removeRow}
-        firstPlaceholder="Length"
-        secondPlaceholder="Value"
+        firstPlaceholder={copy.segmentsLengthValue}
+        secondPlaceholder={copy.segmentsLengthValue}
       />
     </div>
   );
@@ -354,15 +351,16 @@ function Gen17RoutineFields({
     <div className="space-y-3">
       <p className="text-xs text-slate-400">{copy.gen17Hint}</p>
       <NumericPairListEditor
+        maxRows={256}
         label={copy.xyPairs}
         rows={rows}
         onAddRow={() =>
           setDraft((current) => ({
             ...current,
             gen17Pairs:
-              current.gen17Pairs.length >= MAX_GEN_ARGUMENT_COUNT
+              current.gen17Pairs.length >= 256
                 ? current.gen17Pairs
-                : [...current.gen17Pairs, { x: current.gen17Pairs.length * 16, y: 0 }]
+                : [...current.gen17Pairs, { x: (current.gen17Pairs[current.gen17Pairs.length - 1]?.x ?? -1) + 1, y: 0 }]
           }))
         }
         onChangeRow={(index, row) =>
@@ -390,14 +388,22 @@ function Gen17RoutineFields({
   );
 }
 
-function Gen19NumberInput({ value, label, positive, onChange }: {
+function GenNumberInput({
+  value,
+  label,
+  positive,
+  onChange
+}: {
   value: number;
   label: string;
   positive: boolean;
   onChange: (value: number) => void;
 }): JSX.Element {
   const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
+  useEffect(
+    () => setText((current) => (current.trim() && Number(current) === value ? current : String(value))),
+    [value]
+  );
   return (
     <input
       type="text"
@@ -416,7 +422,11 @@ function Gen19NumberInput({ value, label, positive, onChange }: {
   );
 }
 
-function Gen19RoutineFields({ copy, draft, setDraft }: {
+function Gen19RoutineFields({
+  copy,
+  draft,
+  setDraft
+}: {
   copy: GenRoutineFieldsCopy;
   draft: GenNodeConfig;
   setDraft: Dispatch<SetStateAction<GenNodeConfig>>;
@@ -435,20 +445,21 @@ function Gen19RoutineFields({ copy, draft, setDraft }: {
     <div className="space-y-3">
       <p className="text-xs text-slate-400">{copy.gen19Hint}</p>
       {rows.map((row, index) => (
-        <div key={index} className="flex items-end gap-2">
+        <Row index={index} key={index} className="grid grid-cols-2 items-end gap-2 sm:flex">
           {columns.map(([field, label]) => (
             <label key={field} className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-[11px] text-slate-400">{label}</span>
-              <Gen19NumberInput
+              <GenNumberInput
                 label={`${label} ${index + 1}`}
                 value={row[field]}
                 positive={field === "partial"}
                 onChange={(value) => {
                   setDraft((current) => ({
                     ...current,
-                    gen19Partials: current.gen19Partials?.map((partial, rowIndex) =>
-                      rowIndex === index ? { ...partial, [field]: value } : partial
-                    ) ?? null
+                    gen19Partials:
+                      current.gen19Partials?.map((partial, rowIndex) =>
+                        rowIndex === index ? { ...partial, [field]: value } : partial
+                      ) ?? null
                   }));
                 }}
               />
@@ -460,26 +471,38 @@ function Gen19RoutineFields({ copy, draft, setDraft }: {
             title={rows.length <= 1 ? copy.keepAtLeastOneEntry : copy.removeRow}
             aria-label={`${copy.removeRow} ${index + 1}`}
             onClick={() => {
-              confirmDelete(copy.removeRow, index + 1, () => setDraft((current) => ({
-                ...current,
-                gen19Partials: current.gen19Partials?.filter((_, rowIndex) => rowIndex !== index) ?? null
-              })));
+              confirmDelete(copy.removeRow, index + 1, () =>
+                setDraft((current) => ({
+                  ...current,
+                  gen19Partials: current.gen19Partials?.filter((_, rowIndex) => rowIndex !== index) ?? null
+                }))
+              );
             }}
             className="rounded-md border border-rose-700/70 px-2 py-1.5 text-xs text-rose-200 disabled:opacity-40"
-          >{copy.deleteShort}</button>
-        </div>
+          >
+            {copy.deleteShort}
+          </button>
+        </Row>
       ))}
       <button
         type="button"
         disabled={rows.length >= MAX_GEN19_PARTIAL_COUNT}
-        onClick={() => setDraft((current) => ({
-          ...current,
-          gen19Partials: current.gen19Partials && current.gen19Partials.length < MAX_GEN19_PARTIAL_COUNT
-            ? [...current.gen19Partials, { partial: current.gen19Partials.length + 1, strength: 0, phase: 0, offset: 0 }]
-            : current.gen19Partials
-        }))}
+        onClick={() =>
+          setDraft((current) => ({
+            ...current,
+            gen19Partials:
+              current.gen19Partials && current.gen19Partials.length < MAX_GEN19_PARTIAL_COUNT
+                ? [
+                    ...current.gen19Partials,
+                    { partial: current.gen19Partials.length + 1, strength: 0, phase: 0, offset: 0 }
+                  ]
+                : current.gen19Partials
+          }))
+        }
         className="rounded-md border border-cyan-600/70 px-2 py-1 text-xs text-cyan-200 disabled:opacity-40"
-      >{copy.add}</button>
+      >
+        {copy.add}
+      </button>
     </div>
   );
 }
@@ -526,32 +549,22 @@ function Gen20RoutineFields({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1">
           <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.max}</span>
-          <input
-            type="text"
-            value={String(draft.gen20Max)}
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                gen20Max: parseNumericInput(event.target.value, current.gen20Max)
-              }))
-            }
-            className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
+          <GenNumberInput
+            label={copy.max}
+            value={draft.gen20Max}
+            positive={false}
+            onChange={(value) => setDraft((current) => ({ ...current, gen20Max: value }))}
           />
         </label>
 
         {usesOptionalValue ? (
           <label className="flex flex-col gap-1">
             <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.opt}</span>
-            <input
-              type="text"
-              value={String(draft.gen20Opt)}
-              onChange={(event) =>
-                setDraft((current) => ({
-                  ...current,
-                  gen20Opt: parseNumericInput(event.target.value, current.gen20Opt)
-                }))
-              }
-              className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
+            <GenNumberInput
+              label={copy.opt}
+              value={draft.gen20Opt}
+              positive={false}
+              onChange={(value) => setDraft((current) => ({ ...current, gen20Opt: value }))}
             />
           </label>
         ) : (
@@ -599,16 +612,11 @@ function Gen1RoutineFields({
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col gap-1">
           <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.skipTime}</span>
-          <input
-            type="text"
-            value={String(draft.sampleSkipTime)}
-            onChange={(event) =>
-              setDraft((current) => ({
-                ...current,
-                sampleSkipTime: parseNumericInput(event.target.value, current.sampleSkipTime)
-              }))
-            }
-            className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
+          <GenNumberInput
+            label={copy.skipTime}
+            value={draft.sampleSkipTime}
+            positive={false}
+            onChange={(value) => setDraft((current) => ({ ...current, sampleSkipTime: value }))}
           />
         </label>
         <label className="flex flex-col gap-1">
@@ -670,8 +678,7 @@ function RawArgumentsRoutineFields({
         />
       </label>
       <p className="text-xs text-slate-400">
-        {copy.rawArgsHelpBeforeExpr}{" "}
-        <span className="font-mono text-slate-300">{copy.rawArgsHelpExprPrefix}</span>{" "}
+        {copy.rawArgsHelpBeforeExpr} <span className="font-mono text-slate-300">{copy.rawArgsHelpExprPrefix}</span>{" "}
         {copy.rawArgsHelpAfterExpr}
       </p>
     </div>
@@ -679,6 +686,7 @@ function RawArgumentsRoutineFields({
 }
 
 export function GenNodeRoutineFields({
+  selectedRow,
   copy,
   routineKind,
   draft,
@@ -690,69 +698,62 @@ export function GenNodeRoutineFields({
   onUploadSampleFile
 }: GenNodeRoutineFieldsProps): JSX.Element {
   return (
-    <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
-      <div className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
-        {copy.routineParameters}
+    <SelectedRow.Provider value={selectedRow}>
+      <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
+        {routineKind === "gen10" ? (
+          <NumberListEditor
+            label={copy.harmonicAmplitudes}
+            values={draft.harmonicAmplitudes}
+            onChange={(values) =>
+              setDraft((current) => ({ ...current, harmonicAmplitudes: values.slice(0, MAX_GEN_ARGUMENT_COUNT) }))
+            }
+            addLabel={copy.add}
+            deleteLabel={copy.deleteShort}
+            keepOneTitle={copy.keepAtLeastOneEntry}
+            removeRowTitle={copy.removeRow}
+          />
+        ) : null}
+
+        {routineKind === "gen11" ? <Gen11RoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
+
+        {routineKind === "gen2" ? (
+          <NumberListEditor
+            label={copy.valueList}
+            values={draft.valueList}
+            onChange={(values) =>
+              setDraft((current) => ({ ...current, valueList: values.slice(0, MAX_GEN_ARGUMENT_COUNT) }))
+            }
+            addLabel={copy.add}
+            deleteLabel={copy.deleteShort}
+            keepOneTitle={copy.keepAtLeastOneEntry}
+            removeRowTitle={copy.removeRow}
+          />
+        ) : null}
+
+        {routineKind === "gen7" ? <Gen7RoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
+
+        {routineKind === "gen17" ? <Gen17RoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
+
+        {routineKind === "gen19" ? <Gen19RoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
+
+        {routineKind === "gen20" ? (
+          <Gen20RoutineFields copy={copy} draft={draft} setDraft={setDraft} gen20WindowOptions={gen20WindowOptions} />
+        ) : null}
+
+        {routineKind === "gen1" ? (
+          <Gen1RoutineFields
+            copy={copy}
+            draft={draft}
+            setDraft={setDraft}
+            uploading={uploading}
+            uploadError={uploadError}
+            onClearSampleAsset={onClearSampleAsset}
+            onUploadSampleFile={onUploadSampleFile}
+          />
+        ) : null}
+
+        {routineKind === "raw" ? <RawArgumentsRoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
       </div>
-
-      {routineKind === "gen10" ? (
-        <NumberListEditor
-          label={copy.harmonicAmplitudes}
-          values={draft.harmonicAmplitudes}
-          onChange={(values) =>
-            setDraft((current) => ({ ...current, harmonicAmplitudes: values.slice(0, MAX_GEN_ARGUMENT_COUNT) }))
-          }
-          addLabel={copy.add}
-          deleteLabel={copy.deleteShort}
-          keepOneTitle={copy.keepAtLeastOneEntry}
-          removeRowTitle={copy.removeRow}
-        />
-      ) : null}
-
-      {routineKind === "gen11" ? <Gen11RoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
-
-      {routineKind === "gen2" ? (
-        <NumberListEditor
-          label={copy.valueList}
-          values={draft.valueList}
-          onChange={(values) =>
-            setDraft((current) => ({ ...current, valueList: values.slice(0, MAX_GEN_ARGUMENT_COUNT) }))
-          }
-          addLabel={copy.add}
-          deleteLabel={copy.deleteShort}
-          keepOneTitle={copy.keepAtLeastOneEntry}
-          removeRowTitle={copy.removeRow}
-        />
-      ) : null}
-
-      {routineKind === "gen7" ? <Gen7RoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
-
-      {routineKind === "gen17" ? <Gen17RoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
-
-      {routineKind === "gen19" ? <Gen19RoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
-
-      {routineKind === "gen20" ? (
-        <Gen20RoutineFields
-          copy={copy}
-          draft={draft}
-          setDraft={setDraft}
-          gen20WindowOptions={gen20WindowOptions}
-        />
-      ) : null}
-
-      {routineKind === "gen1" ? (
-        <Gen1RoutineFields
-          copy={copy}
-          draft={draft}
-          setDraft={setDraft}
-          uploading={uploading}
-          uploadError={uploadError}
-          onClearSampleAsset={onClearSampleAsset}
-          onUploadSampleFile={onUploadSampleFile}
-        />
-      ) : null}
-
-      {routineKind === "raw" ? <RawArgumentsRoutineFields copy={copy} draft={draft} setDraft={setDraft} /> : null}
-    </div>
+    </SelectedRow.Provider>
   );
 }

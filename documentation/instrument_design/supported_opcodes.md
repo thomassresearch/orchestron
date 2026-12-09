@@ -61,7 +61,7 @@ The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **216** build
 | const_i | Orchestron | - | 1 (i) | Init-rate constant value. |
 | const_k | Orchestron | - | 1 (k) | Control-rate constant value. |
 | const_s | Orchestron | - | 1 (S) | String constant value. |
-| [perf_controller](performance_controls.md) | Orchestron | - | 1 (i) | Virtual per-instance performance setting with a labeled rack knob. |
+| [perf_controller](performance_controls.md) | Orchestron | - | 1 (i) | Virtual opcode that adds a knob, integer stepper or switch to each rack instance. |
 
 ### control_flow — editor constructs
 
@@ -85,8 +85,8 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | deltap | Csound | 1 (k) | 1 (a) | Read a delay tap using linear interpolation. |
 | deltap3 | Csound | 1 (k) | 1 (a) | Read a delay tap using cubic interpolation. |
 | flanger | Csound | 4 (a, k, k, i) | 1 (a) | Flanger effect with delay modulation and feedback. |
-| [granular_clouds](granular_clouds.md) | Orchestron | 29 (a, a, i, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k) | 2 (a, a) | Stereo live grains, phrase tails, freeze and tempo sync. |
-| [stereo_capture](granular_capture.md) | Orchestron | 13 (a, a, k, k, k, k, i, i, i, i, i, i, i) | 2 (a, a) | Orchestron stereo stutter, freeze and granular processor. |
+| [granular_clouds](granular_processing.md#generate-a-cloud-with-granular_clouds) | Orchestron | 29 (a, a, i, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k, k) | 2 (a, a) | Stereo live grains, phrase tails, freeze and tempo sync. |
+| [stereo_capture](granular_processing.md#repeat-a-slice-with-stereo_capture) | Orchestron | 13 (a, a, k, k, k, k, i, i, i, i, i, i, i) | 2 (a, a) | Orchestron stereo stutter, freeze and granular processor. |
 | vcomb | Csound | 6 (a, k, k, i, i, i) | 1 (a) | Variable-time comb reverb with controllable loop time. |
 | vdelay3 | Csound | 4 (a, k, i, i) | 1 (a) | Variable delay line with cubic interpolation. |
 | vdelayxs | Csound | 6 (a, a, a, i, i, i) | 2 (a, a) | Stereo variable delay with high-quality sinc interpolation. |
@@ -235,7 +235,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | release | Csound | - | 1 (k) | Return 1 during note release phase and 0 otherwise. |
 | [samphold](timing_and_comparisons.md) | Csound | 4 (k, k, i, i) | 1 (k) | Control-rate sample-and-hold processor. |
 | [samphold_a](timing_and_comparisons.md) | Csound | 4 (a, a, i, i) | 1 (a) | Uses `samphold`. Pass audio while the gate is nonzero and hold the last sample while it is zero. |
-| [swept_gate](trance_gate.md) | Orchestron | 6 (k, i, i, i, i, k) | 2 (a, a) | Orchestron swept triangle gate with LFO and sample-and-hold random panning. |
+| [swept_gate](swept_gate.md) | Orchestron | 6 (k, i, i, i, i, k) | 2 (a, a) | Orchestron swept triangle gate with LFO and sample-and-hold random panning. |
 | [trigger](timing_and_comparisons.md) | Csound | 3 (k, k, k) | 1 (k) | Pulse on rising, falling or bidirectional threshold crossings. |
 | vibr | Csound | 4 (k, k, i, i) | 1 (k) | Simple vibrato control oscillator with table lookup. |
 | vibrato | Csound | 9 (k, k, k, k, k, k, k, k, i) | 1 (k) | Randomized vibrato generator. |
@@ -244,7 +244,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 
 | Opcode | Origin | Inputs | Outputs | Short Description |
 | --- | --- | --- | --- | --- |
-| [instance_noise](steel_string_waveguide.md) | Orchestron | 1 (k) | 2 (a, i) | Per-instance white noise and a separate seed for each note. Connect the seed to waveguide_string for independent pluck variation. |
+| [instance_noise](waveguide_string.md#vary-repeated-plucks) | Orchestron | 1 (k) | 2 (a, i) | Per-instance white noise and a separate seed for each note. Connect the seed to waveguide_string for independent pluck variation. |
 | noise | Csound | 4 (k, k, i, i) | 1 (a) | Variable-color random audio noise. |
 | pinker | Csound | - | 1 (a) | Pink noise generator. |
 | pinkish | Csound | 2 (a, i) | 1 (a) | Pinkening filter for shaping white noise toward a pink spectrum. |
@@ -275,7 +275,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | voice | Csound | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Formant-based vocal source synthesizer. |
 | vosim | Csound | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Vocal formant synthesis using overlapping sinusoidal bursts. |
 | phasor | Csound | 2 (k, i) | 1 (a) | Audio-rate normalized phase ramp; accepts audio-rate frequency. |
-| [sample_player](../performance/sample_player.md) | Orchestron | - | 2 (a, a) | Plays the WAV, MP3 or M4A assigned to the exact note on this rack instance. |
+| [sample_player](sample_player_node.md) | Orchestron | - | 2 (a, a) | Plays the WAV, MP3 or M4A assigned to the exact note on this rack instance. |
 
 ### output
 
@@ -315,7 +315,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | wgbowedbar | Csound | 9 (k, k, k, k, k, i, i, i, i) | 1 (a) | Waveguide bowed-bar model. |
 | wgclar | Csound | 10 (k, k, k, i, i, k, k, k, i, i) | 1 (a) | Waveguide clarinet model. |
 | wgflute | Csound | 10 (k, k, k, i, i, k, k, k, i, i) | 1 (a) | Waveguide flute model. |
-| [waveguide_string](steel_string_waveguide.md) | Orchestron | 10 (a, i, i, i, i, i, i, i, i, k) | 2 (a, a) | Virtual dual-polarization string with local sample feedback and compensated dispersion. |
+| [waveguide_string](waveguide_string.md#excite-a-string) | Orchestron | 10 (a, i, i, i, i, i, i, i, i, k) | 2 (a, a) | Virtual string model with separate string and bridge outputs. |
 | wgpluck2 | Csound | 5 (i, k, i, k, k) | 1 (a) | Waveguide plucked string model with pick and reflection controls. |
 | wguide2 | Csound | 4 (a, k, k, k) | 1 (a) | Two-point waveguide resonator. |
 
@@ -363,7 +363,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 
 | Opcode | Origin | Inputs | Outputs | Short Description |
 | --- | --- | --- | --- | --- |
-| [GEN](gen_table_editor.md) | Orchestron | - | 1 (i) | Routine-aware function table generator (meta-opcode) that renders ftgen/ftgenonce from a specialized editor, including GEN19 sinusoidal partials with phase and DC offset. |
+| [GEN](gen_table_editor.md) | Orchestron | - | 1 (i) | Editor construct for drawing or loading a Csound function table. Connect its table number to an oscillator or lookup node. |
 | ftgen | Csound | 12 (i, i, i, i, i, i, i, i, i, i, i, i) | 1 (i) | Create a function table at init time using a GEN routine. |
 | ftgenonce | Csound | 12 (i, i, i, i, i, i, i, i, i, i, i, i) | 1 (i) | Generate a function table once and reuse it across instances. |
 | vco2init | Csound | 6 (i, i, i, i, i, i) | 1 (i) | Precompute band-limited wavetable sets for vco2 oscillators. |

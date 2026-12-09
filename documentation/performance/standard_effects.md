@@ -1,12 +1,16 @@
 # Standard Effects
 
-**Navigation:** [Up](../supplied/supplied.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](../instrument_design/tube_overdrive.md)
+**Navigation:** [Up](../supplied/supplied.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](../supplied/ducker.md)
 
-These supplied stereo effects can process individual instrument strips or the combined mix as Master inserts. They can also run as separate rack instruments receiving effect sends. Import and save an effect in Instrument Design to make it available in Perform. For a speech-shaped carrier, see the [Vocoder controls and wiring](../instrument_design/continuous_effects.md#vocoder).
+Each supplied effect is a complete Continuous instrument with an editable graph. Import and save it in Instrument Design, then add it in Perform. For individual processing nodes, see [Native Csound Opcodes](../instrument_design/csound_opcodes.md) and [Orchestron Virtual Opcodes](../instrument_design/orchestron_nodes.md).
+
+Use an insert for a single stereo path or a shared return for parallel processing. Effects with separate signal inputs need explicit routing. For example, [Ducker](../supplied/ducker.md) uses a kick to control a bass line, while the [Vocoder](../instrument_design/continuous_effects.md#vocoder) uses speech to shape a carrier.
 
 ## Effect Guides
 
 <!-- manual-contents:start -->
+- [Ducker](../supplied/ducker.md)
+- [Compressor Effect](../supplied/compressor_effect.md)
 - [Tube Overdrive](../instrument_design/tube_overdrive.md)
 - [Stereo Delay](../instrument_design/stereo_delay.md)
 - [Stereo Flanger](../instrument_design/stereo_flanger.md)
@@ -43,4 +47,4 @@ and add it as a mixer insert. **Amount** ranges from `0.001` to `0.1` seconds (d
 
 Update older copies before using large Amount values, then restart the rack.
 
-**Navigation:** [Up](../supplied/supplied.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](../instrument_design/tube_overdrive.md)
+**Navigation:** [Up](../supplied/supplied.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](../supplied/ducker.md)

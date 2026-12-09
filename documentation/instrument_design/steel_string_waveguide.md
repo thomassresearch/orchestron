@@ -1,6 +1,6 @@
 # Physical Steel-String Guitar
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](../supplied/instruments.md) | [Next](ambient_techno.md)
+**Navigation:** [Up](../supplied/instruments.md) | [Previous](../supplied/legato_instruments.md) | [Next](ambient_techno.md)
 
 **Steel String Guitar — Physical Model** is a polyphonic Melody instrument.
 Each note has its own pluck and string state. Overlapping notes and manually timed
@@ -11,6 +11,8 @@ Import `Steel_String_Guitar_Physical_Model.orch.instrument.json` from the
 add it to Perform, and route its Stereo Output to Master. The output is centered
 and dry. Play E2–E6 for the intended register; use note lengths to control damping.
 There is no legato, sample playback, convolution, reverb, or pitch-transposition stage.
+
+For the underlying virtual opcodes, see [Waveguide String and Instance Noise](waveguide_string.md). The Physical Model uses `waveguide_string`. Independent Plucks adds `instance_noise` for separate noise and seed sequences.
 
 ## Playing controls
 
@@ -56,4 +58,4 @@ Play the guitar dry first, then add a little room reverb and try overlapping not
 - [Csound deltap3](https://csound.com/docs/manual/deltap3.html): fractional delay taps.
 - [Csound setksmps](https://csound.com/docs/manual/setksmps.html): local sample processing.
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](../supplied/instruments.md) | [Next](ambient_techno.md)
+**Navigation:** [Up](../supplied/instruments.md) | [Previous](../supplied/legato_instruments.md) | [Next](ambient_techno.md)

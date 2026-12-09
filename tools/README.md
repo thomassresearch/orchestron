@@ -48,7 +48,12 @@ navigation, local links, heading anchors, images and prohibited headings, and ru
 manifest/link tests and save-hook regressions. No backend, audio engine or PDF renderer is needed.
 CI runs it for documentation and related tooling changes.
 
-Build with `node tools/build_user_docs_pdf.mjs` (requires `wkhtmltopdf`). Existing
+Build with `node tools/build_user_docs_pdf.mjs` (requires `wkhtmltopdf` and `uv`).
+The PDF renderer omits both Markdown navigation lines. Once pagination settles,
+`tools/add_pdf_navigation.py` uses pypdf through `uv` to place Previous, Up and Next
+above the page footer. These links follow the selected manual sections and omit
+destinations outside a partial build. Cover and contents pages have no navigation.
+Keep the Markdown rows for the Wiki. Existing
 `--output`, `--logo`, `--title` and `--keep-temp` options remain available. `--input`
 selects a declared page and its descendants; excluded/unknown inputs fail.
 `--check` validates without rendering. Cross-references never change the selected pages.
@@ -63,7 +68,7 @@ inspect the complete contents, chapter starts, nested guide entries and changed 
 For an independent PDF audit, build with `--keep-temp` and run
 `uv run --with pypdf python tools/check_user_docs_pdf.py --build-dir <printed-directory>`.
 It checks the rendered contents numbers, both links on every contents row, all internal
-link destinations, and bookmark parentage against the manifest. Visual inspection is still required.
+link destinations, footer navigation and bookmark parentage against the manifest. Visual inspection is still required.
 
 The [retained technical background](../specifications/manual-reference/README.md) contains
 material removed from the end-user guide. Current behavior is defined by the linked source

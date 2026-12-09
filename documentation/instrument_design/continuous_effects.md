@@ -46,7 +46,7 @@ Two spectral pitch shifters add fixed harmony voices. Intervals round to whole s
 
 Left and right channels are processed separately. The effect does not detect a key or scale and does not preserve vocal formants. Sustained notes and chords suit this algorithm; sharp transients can smear or ring. There is no feedback tail.
 
-**Measured processing latency is 1536 samples (32 ms at 48 kHz)** on the validated Csound 6.18 runtime. The dry path uses the same delay, including at Mix 0. Use Mix 1 for a send return; a separate undelayed parallel dry route will still differ in timing.
+Allow about **32 ms of delay at 48 kHz**, even at **Mix 0**. The effect delays the dry sound to keep it aligned with the harmonies. For a send return, set **Mix** to **1**. The direct sound will arrive slightly before the harmonies.
 
 [Csound pvscale reference](https://csound.com/docs/manual/pvscale.html) · [Csound fold reference](https://csound.com/docs/manual/fold.html)
 
@@ -58,17 +58,17 @@ Left and right channels are processed separately. The effect does not detect a k
 
 Each speech channel shapes its corresponding carrier channel independently. Feed mono speech to both speech channels. The effect runs without MIDI notes.
 
-Quiet syllables drive the analysis at nearly the same level as loud ones. Each speech input has a fixed 20:1 compressor with a −48 dBFS knee, 0.5 ms attack, 45 ms release and 1 ms lookahead. After compression, a 300 Hz high-pass and a 3 kHz low-pass filter roll off rumble and hiss before spectral analysis. The carrier has its own full-band analysis path.
+Hold a bright synth chord and speak a phrase into the speech input. Listen for the rhythm and vowels of your voice coming through the chord. Try the same phrase with a softer pad to compare the clarity of the words.
 
-**Spectral Detail** ranges from 16 to 128 (default 80), rounded to whole cepstral coefficients. Lower values smooth the spectral envelope more.
+**Spectral Detail** ranges from 16 to 128 (default 80). Lower it for a smoother sound or raise it to bring out finer details of the voice.
 
-**Dry Mixin** adds the original stereo `sound` input to the full vocoded signal before the output compressor. Its logarithmic gain starts at 0.0001 (−80 dB, the default). Each tenfold increase raises the dry carrier by 20 dB, up to 0.1 (−20 dB). Raise it to hear more of the carrier chords, including during speech pauses.
+**Dry Mixin** adds some of the original carrier sound. Start at the minimum (0.0001) to hear the vocoded sound clearly. Raise it toward 0.1 if you want the chord to continue through pauses in the speech.
 
-**Output Compression Ratio** controls syllable peaks in the finished vocal. The default is 4:1. Turn it down to 1:1 for the original dynamics or up toward 10:1 for stronger peak control. Both channels follow the louder peak, keeping the stereo image stable. The compressor uses a −36 dBFS threshold, 0.5 ms attack, 80 ms release and 5 ms lookahead. Automatic makeup gain rises with the ratio, from 0 dB at 1:1 to +10.5 dB at 4:1.
+**Output Compression Ratio** controls syllable peaks. Start at 4:1. Turn it down to 1:1 for the original dynamics or up toward 10:1 to even out the volume. Check the output level as you increase compression because the effect also raises the gain.
 
 **Output Gain (dB)** trims the result from −24 to 0 dB (default −6). Set the mix and compression ratio, then use Output Gain to place the result in the performance. All four controls update live for each rack instance.
 
-The graph uses `pvsanal`, `pvsvoc` and `pvsynth`, with a 1024-sample Hann window and 256-sample hop. Allow for a short delay when playing live. See the [Csound pvsvoc reference](https://csound.com/docs/manual/pvsvoc.html).
+The processed sound arrives slightly after the input. When playing live, try holding the chord just before you start each phrase so the first syllable has a sound to shape.
 
 ## Download the effects
 

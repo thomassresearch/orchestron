@@ -4,7 +4,9 @@
 
 This chapter covers the complete **Instrument Design** workflow on the `Instrument Design` page.
 
-Start with a built-in playable instrument or import a supplied sound. You can work with an empty library. If you are new to the app, complete [Getting Started](../getting_started.md) first.
+You can start with a built-in instrument even when your library is empty. If you are new to the app, complete [Getting Started](../getting_started.md) first.
+
+To play a complete sound or process a mixer channel, start with [Supplied Instruments and Effects](../supplied/supplied.md). To build your own, choose nodes from the catalog.
 
 Create or load an instrument, connect its graph, compile and audition it, then save it. The following guides explain each step and the more advanced authoring tools.
 
@@ -15,8 +17,10 @@ Create or load an instrument, connect its graph, compile and audition it, then s
 - [Using the Opcode Catalog](opcode_catalog_and_documentation.md)
 - [Graph Editor](graph_editor.md)
 - [Input Formula Assistant](input_formula_assistant.md)
-- [Orchestron-Specific Building Blocks](orchestron_nodes.md)
-- [Working with Csound Opcodes](csound_opcodes.md)
+- [Working with Native Csound Opcodes](csound_opcodes.md)
+- [STK Plugin Opcodes](stk_instruments.md)
+- [Orchestron Virtual Opcodes](orchestron_nodes.md)
+- [Editor Constructs](editor_constructs.md)
 - [Runtime Panel and Compilation Workflow](runtime_panel_and_compilation.md)
 - [Instrument Import / Export and CSD Export](instrument_import_export.md)
 - [Opcode and Building Block Reference](supported_opcodes.md)
@@ -30,7 +34,7 @@ Create or load an instrument, connect its graph, compile and audition it, then s
 - Choose built-in instrument, effect and output starters and define grouped stereo audio interfaces.
 - Compile the current graph, inspect generated ORC, and audition drafts in isolation with compact performance controls and a mini keyboard.
 - Define advanced input-combine formulas when multiple signals feed the same input.
-- Configure function tables with the `GEN` meta-opcode (including `GEN01` audio-file tables and `GENpadsynth`).
+- Use the [GEN Table Editor](gen_table_editor.md) to create Csound function tables, including `GEN01` audio-file tables and `GENpadsynth`.
 - Export instruments as Orchestron bundle files and as `.csd`.
 
 <p align="center">

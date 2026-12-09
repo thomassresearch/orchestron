@@ -6,16 +6,19 @@ The **Opcode Catalog** lists the building blocks you can add to an instrument. W
 
 ## What is an opcode?
 
-A Csound opcode performs an operation such as generating a tone (`oscili`) or filtering a signal (`atone`). Orchestron also offers its own nodes in the same catalog. You can find, place and connect both kinds the same way.
+An opcode performs one operation in a graph. For example, a filter takes a signal and changes its tone. An **instrument** is the complete graph you save in Instrument Design and add to the rack in Perform. An **effect instrument** receives audio from another source and processes it.
 
-| What you find | Examples | Where to learn more |
+| What you add to the graph | Example | What it does |
 | --- | --- | --- |
-| Csound opcodes | `oscili`, `madsr`, `atone` | [Working with Csound Opcodes](csound_opcodes.md) |
-| Orchestron instruments and controls | `fm_dx7`, `midi_legato`, `perf_controller` | [Orchestron-Specific Building Blocks](orchestron_nodes.md) |
-| Orchestron graph tools | GEN, If, Switch | [Table editor](gen_table_editor.md) and [control flow](control_flow.md) |
-| Csound plugin opcodes | `STKPlucked`, `STKShakers` | [STK requirements](stk_instruments.md) |
+| [Native Csound opcode](csound_opcodes.md) | `pareq` | Adjusts one frequency band. |
+| [Csound opcode variant](csound_opcodes.md#catalog-names-and-csound-names) | `samphold_a` | Selects the audio form of `samphold`. |
+| [Csound plugin opcode](stk_instruments.md) | `STKPlucked` | Uses the STK plugin to model a plucked string. |
+| [Orchestron virtual opcode](orchestron_nodes.md) | `fm_dx7` | Plays a six-operator FM voice. |
+| [Editor construct](editor_constructs.md) | **Switch** | Chooses which part of the graph will play. |
 
-Categories describe what a node does. For example, **fm** includes both Csound's `fmbell` and Orchestron's `fm_dx7`. Check **Origin** in the [Opcode and Building Block Reference](supported_opcodes.md) to see which is which.
+For example, add **pareq** to design your own filter. To use a complete seven-band stereo effect, import [Parametric Equalizer](parametric_equalizer.md). Its graph contains fourteen `pareq` nodes, one per band on each channel.
+
+Categories group nodes by function. **fm** contains both Csound’s `fmbell` and Orchestron’s `fm_dx7`. The **Origin** column in the [Opcode and Building Block Reference](supported_opcodes.md) identifies the source of each building block. Browse [Supplied Instruments and Effects](../supplied/supplied.md) for complete graphs.
 
 ## Find a node
 

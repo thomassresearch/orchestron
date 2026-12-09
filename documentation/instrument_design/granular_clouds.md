@@ -2,6 +2,8 @@
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_capture.md) | [Next](stereo_moog_filter.md)
 
+This supplied stereo effect instrument uses the [granular_clouds virtual opcode](granular_processing.md#generate-a-cloud-with-granular_clouds). Its rack controls let you shape the grains while you play.
+
 Turn a guitar, voice or whole mix into a shifting stereo texture. Granular Clouds records incoming audio and plays overlapping fragments called grains. The original sound stays audible at the default **Wet mix** of 40%.
 
 1. Import and save [Granular Clouds](../../examples/instruments/Granular_Clouds.orch.instrument.json) in Instrument Design if it is missing from your library.
