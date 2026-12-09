@@ -19,6 +19,8 @@ export type HelpDocId =
   | "sequencer_track_editor"
   | "sequencer_multitrack_arranger"
   | "sequencer_clip_arranger"
+  | "sequencer_song_materials"
+  | "sequencer_scratchpad"
   | "sequencer_mixer"
   | "sequencer_drummer_sequencer"
   | "sequencer_controller_sequencer"

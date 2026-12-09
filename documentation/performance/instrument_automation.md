@@ -34,7 +34,7 @@ Shared curves follow the same [editing scope and saving rules](pattern_pads_and_
 
 ![The Synth Bass Tone knob following an unsaved automation curve during song playback](../../screenshots/arranger-live-curve-preview.png)
 
-The arranger **Cancel** restores the committed curve and other pending edits during playback. Use the shared **Apply** to keep them together. **Play edit** loops the selected draft independently of the song position. Performance save, autosave and native/CSD export retain committed definitions; unsaved curves remain session-only. Committed edits use arranger Undo/Redo. Undo can remove newly generated curves and keeps earlier musical edits available. A mapping change that splits or merges automation lanes starts a new clip history.
+The arranger’s **Cancel** discards all pending edits and restores the last applied curve during playback. Choose **Apply** to keep all pending changes together. **Play edit** loops the selected draft independently of the song position. Performance save, autosave and native/CSD export retain committed definitions; unsaved curves remain session-only. Committed edits use arranger Undo/Redo. Undo can remove newly generated curves and keeps earlier musical edits available. A mapping change that splits or merges automation lanes starts a new clip history.
 
 ![Editing an instrument's CC curve directly inside a song-length clip](../../screenshots/clip-arranger-instrument-automation.png)
 
@@ -42,7 +42,7 @@ The arranger **Cancel** restores the committed curve and other pending edits dur
 
 Set the shared MIDI channel in the instrument header. Its automation follows channel changes automatically. The curve editor shows the assigned CC. Changing one mapped CC retargets the lane and preserves its music. If controls sharing a lane move to different CCs, their complete automation is copied into independent lanes.
 
-When mappings merge, identical automation combines automatically. If candidates differ, choose which complete lane survives; **Cancel** preserves both the old mapping and all automation. Save or discard affected automation drafts before changing assignments. Live changes prepare first. If preparation fails, the previous playing configuration remains in place and the error is shown.
+When mappings merge, identical automation combines automatically. If candidates differ, choose which complete lane survives; **Cancel** preserves both the old mapping and all automation. Use the arranger’s **Apply** or **Cancel** to finish pending edits before changing assignments. If a change fails, the previous settings keep playing and you can open the error for details.
 
 Off mappings, removed controls and missing instruments retain their automation with a suspended warning. Suspended lanes send no MIDI. Reassignment uses the same split/merge rules. Removing the instrument groups its notes and curves under **Unassigned instrument**. Choose **Assign instrument** to reconnect them together. Curves resume when the destination has matching mapped controls.
 

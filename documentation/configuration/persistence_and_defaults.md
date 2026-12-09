@@ -62,6 +62,4 @@ Supported older files receive defaults for settings they did not contain. Review
 
 If a save or import reports a size limit, retain your current draft, reduce unnecessary material or assets, and try again. Server limits protect storage; a failed save is not confirmation that your library has been updated.
 
-For technical storage and migration details, see the [persistence reference](../../specifications/manual-reference/persistence_and_defaults.md).
-
 **Navigation:** [Up](configuration.md) | [Previous](browser_clock_latency.md) | [Next](../appendix/appendix.md)

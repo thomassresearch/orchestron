@@ -15,8 +15,7 @@ through warm and hollow spectra to bright upper harmonics. At high pitches the
 tables reduce upper harmonics; the octave layer fades away near its upper limit.
 The bass has stable pitch and no detuning. Neither instrument needs sample assets.
 
-The [authoring guide](../../examples/instruments/ambient_techno/README.md) includes
-rebuild, library-save and audition commands. Native instrument exports,
+Native instrument exports,
 saved instance settings, and MIDI/SCORE CSD exports retain the controls.
 
 ## Performance and MIDI controls

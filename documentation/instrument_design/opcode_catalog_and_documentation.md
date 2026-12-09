@@ -56,7 +56,7 @@ For a stepped control signal, connect an LFO to **samphold** and **metro** to it
 
 Each catalog entry shows:
 
-- Opcode icon (backend-served icon asset)
+- Opcode icon
 - Opcode name
 - Category label
 
@@ -188,7 +188,7 @@ Search for `stk` to find the 27 Synthesis Toolkit instruments in the `physical_m
 - Unset controller values omit the entire pair and retain STK's instrument defaults. You can enable a later pair without filling earlier pairs. For example, set only `kv7` to `3` on `STKBandedWG` to send instrument preset controller `16` with value `3`.
 - Most values range from 0 to 127, but preset selectors use model-specific ranges. `STKShakers` uses controller **1071**, not a MIDI CC in the 0–127 range, for its instrument selection. Check the node's `?` help for each controller's meaning.
 
-Runtime requires the [Csound STK plugin (`stkopd`)](https://github.com/csound/plugins) and its rawwave data on the machine running the Csound backend. Set `RAWWAVE_PATH` to the installed rawwaves directory before starting the backend; some Csound builds do not register any STK opcodes without it. For example, an Apple Silicon Homebrew installation of STK uses `RAWWAVE_PATH=/opt/homebrew/opt/stk/share/stk/rawwaves/`. Catalog availability and successful graph compilation do not install this runtime dependency.
+STK instruments need the [Csound STK plugin](https://github.com/csound/plugins) and its rawwave sounds. If a patch compiles but playback reports a missing STK instrument or sample, check that both are installed on the computer running Csound.
 
 ## Context Help (`?` in page sections)
 

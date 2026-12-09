@@ -59,14 +59,8 @@ The earlier graph summed three full-range EQ outputs in parallel. At neutral
 settings this produced amplitude gain 3, or **+9.54 dB**. The new cascade corrects
 that behavior, so existing mixes can sound quieter and their EQ curves change.
 
-The original three controller IDs are retained, with centers changing from
-100 → 63 Hz, 600 → 400 Hz and 1.2 → 1 kHz. Four new bands default to zero.
-When updating an older library manually, convert any stored amplitude override
-with `20 * log10(old value)`; for example, 2 becomes +6.0206 dB and 0.2 becomes
-−13.9794 dB. Range clamping alone does not convert units. Keep a backup of old
-performances and reload open browser sessions after migration.
+The original bands now center on 63 Hz, 400 Hz and 1 kHz, down from 100 Hz, 600 Hz and 1.2 kHz. The four extra bands start at 0 dB. Back up the performance before updating. Play a familiar passage and check the level with the EQ bypassed and enabled.
 
-See the [example and validation guide](../../examples/instruments/parametric_equalizer/README.md)
-for the preserved original graph, rebuild commands and audio checks.
+If you need to enter an old amplitude setting in decibels, use `20 × log10(amplitude)`. For example, 2 becomes +6.02 dB and 0.2 becomes −13.98 dB.
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](autopanner.md) | [Next](continuous_effects.md)

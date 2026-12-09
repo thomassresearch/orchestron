@@ -86,6 +86,8 @@ The skills are [Patch Creator](skills/orchestron-patch-creator/SKILL.md),
 
 ## Orchestron Performance Creator Skill
 
+See [Agent CLI](agent_cli.md) for patch and performance commands.
+
 The skill lives in [`skills/orchestron-performance-creator`](skills/orchestron-performance-creator). It exposes `orchestron_cli` with offline staged clip authoring and backend validation, persistence and runtime control. It does not edit SQLite directly.
 
 Run commands from the repository root with the skill project selected:

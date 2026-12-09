@@ -132,8 +132,7 @@ Collapsed Stereo Output blocks preserve the values and formulas on their underly
 
 - Inputs resolve in this order: saved formula → connected signals → stored value → catalog default → unset.
 - If multiple connections target one input and **no** formula is defined, Orchestron falls back to summing the inbound signals.
-- If a formula exists, the compiler resolves the token bindings and compiles the expression.
-- Formula validation also happens backend-side, so invalid formulas fail compile with diagnostics.
+- If compilation fails, check that the formula still refers to connected inputs and that the result has the rate the destination requires.
 
 ## Formula Examples
 

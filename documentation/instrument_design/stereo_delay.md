@@ -58,8 +58,7 @@ Open the saved instrument in Instrument Design to explore its delay paths and pe
 ![Stereo Delay graph with its four performance controllers](../../screenshots/stereo_delay_graph.png)
 
 The graph uses existing `delay`, `flanger`, `upsamp`, `mix2`, `inleta`, `outleta`
-and `perf_controller` nodes. See the [example and validation guide](../../examples/instruments/stereo_delay/README.md)
-for graph details. Long intervals with high Feedback need long
+and `perf_controller` nodes. Long intervals with high Feedback need long
 render tails; the instrument does not extend the export duration automatically.
 
 References: [Csound flanger](https://csound.com/docs/manual/flanger.html),

@@ -204,7 +204,7 @@ The same routing diagnostics appear in CSD exports. A serial insert feeds back i
 <p align="center"><em>Glass Keys has a valid route to Master. Selecting its mute warning brings the strip into view.</em></p>
 
 <p align="center">
-  <img src="../../screenshots/perform_routing_invalid_insert.jpg" alt="Routing diagnostics showing an invalid insert assignment and its failed backend check beside Check routing" width="900" style="max-width: 100%; height: auto;" />
+  <img src="../../screenshots/perform_routing_invalid_insert.jpg" alt="Routing diagnostics showing an invalid insert assignment and its failed routing check beside Check routing" width="900" style="max-width: 100%; height: auto;" />
 </p>
 <p align="center"><em>Selecting the missing insert in the report reveals its card and the option to remove the invalid assignment.</em></p>
 
@@ -217,7 +217,5 @@ Older performances are upgraded when opened. Older Level controls become audio g
 ## Upgrading existing Masters
 
 The current Master is a fixed output strip. Customized older Master instruments remain as processing instruments routed into it. If a legacy Master is missing, stop playback and use **Replace missing Master with internal output**. Select any flagged cable in the graph to check its channel mapping, then save the performance.
-
-Library migration and recovery procedures are in the [developer reference](../../specifications/manual-reference/audio_mixer_and_routing.md).
 
 **Navigation:** [Up](performance.md) | [Previous](sample_player.md) | [Next](performance_controllers.md)

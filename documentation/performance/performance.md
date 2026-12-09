@@ -94,7 +94,7 @@ Click the trash button to delete a checkpoint. For a version with descendants, *
 2. Open **Compact rack** and choose **＋** to add a saved instrument. Its entry shows its MIDI channel. Use **Mix → Rack** to change assignments or reorder instruments.
 3. Open **Mix → Routing**, click an output socket, then click the effect, Master or output destination. Guided instruments connect to Master automatically.
 4. Open **Mix → Mixer** to check gain and mute on the instrument and Master strips. Choose **Start Instruments** when ready to play.
-5. In **Arrange**, choose **Add track**, choose a track type and destination, confirm with **Add track** and open the first pattern. Choose the scope for shared content, then choose **Apply** to keep the arrangement edits together.
+5. In **Arrange**, choose **Add track**, choose a track type and destination, confirm with **Add track** and open the first pattern. Edit the pattern, then choose **Apply** to keep the arrangement edits together.
 6. Save the performance to retain the rack, routes and current mix.
 7. Choose [Project → Export…](performance_import_export.md) to save an editable performance, render an audio file or prepare a Csound package.
 
@@ -104,13 +104,11 @@ Tracks start compact. Expand a track to work with nested patterns, groups and su
 
 ## Arrange
 
-In **Arrange**, click a clip or one of its patterns to see its properties in the right-hand **Inspector**. Double-click a pattern or select it and choose **Editor** to open it below the timeline. The toolbar names the track, clip, pattern and loop pass. Once you choose an edit scope, the first note, drum cell or curve point is ready to edit. Open **Settings** for naming, routing and timing. Press Escape or select **Settings** again to return to the grid. Closing the editor keeps your work available. The arranger **Cancel** restores the committed arrangement at the current playhead.
+In **Arrange**, click a clip or one of its patterns to see its properties in the right-hand **Inspector**. Double-click a pattern or select it and choose **Editor** to open it below the timeline. The toolbar names the track, clip, pattern and loop pass. You can edit the notes, drum hits or curve immediately. Changes to a shared pattern reach every linked use by default. Open **Settings** for naming, routing and timing. Press Escape or select **Settings** again to return to the grid. Closing the editor keeps your work available. The arranger **Cancel** restores the committed arrangement at the current playhead.
 
-For a fill on just one chorus repeat, choose **Create variation here**, edit the notes, then choose the arranger **Apply**. To change the phrase everywhere it plays, choose the linked scope. Open the change summary to see affected clips across tracks. You can switch to Live to edit a physical pad and return to the same unfinished clip. **Save Performance** stores the song.
+For a fill on just one chorus repeat, open **Shared content** and choose **Create variation here**, edit the notes, then choose the arranger **Apply**. To change the phrase everywhere it plays, keep the pattern linked. Open the change summary to see affected clips across tracks. You can switch to Live to edit a physical pad and return to the same unfinished clip. **Save Performance** stores the song.
 
 ![The first melodic step and its note, chord, octave and velocity controls below the Arrange toolbar](../../screenshots/perform-arrange-pattern-editor.png)
-
-For a legacy performance, double-click a pad occurrence to edit that physical pad. Every occurrence that refers to the pad plays the change. Use **Edit pad in Live** when you want to move to the launcher. The performance stays in its original format until you explicitly convert it.
 
 <a id="launch-pads-in-the-live-preview"></a>
 
@@ -135,7 +133,7 @@ Each arranger track has a pad for every saved pattern, including variations and 
 1. Select a pattern and press **Play** in its device row. Tap a different pattern while the device is playing to queue it. You can change the queued pattern before it starts. To play alongside a song with a separate set of physical pads, choose **Add live device**.
 2. Open **Keyboard**. Click the MIDI channel and instrument name beside the piano roll name and choose the instrument you want to play. Open **Keyboard settings** to adjust velocity and Autochord. Hold a focused key with Space or Enter and click another pad. On a touch screen, keep one finger on the key and tap a pad with the other.
 3. Watch the queued pad turn into the playing pad at the device’s launch boundary. The compact launcher stays above the keys on a phone. Use the song transport to bring in the arrangement. An independently started Manual device keeps playing through a song seek or stop.
-4. To edit an Arrange pattern, open it in Arrange. To work on one of the device’s eight physical pads, select **Edit physical pads** in the pad mode menu, choose a pad, then open the row’s editor. Use **Settings** for MIDI routing, timing or the reusable pattern workspace. **Save Performance** stores physical pad edits with the project.
+4. To edit an Arrange pattern, open it in Arrange. To work on one of the device’s eight physical pads, select **Edit physical pads** in the pad mode menu, choose a pad, then open the row’s editor. Use **Settings** for MIDI routing and timing. **Save Performance** stores physical pad edits with the project.
 
 A hollow dot marks a pattern with no playable content in its current length. When viewing physical pads, a filled green dot also identifies pads with playable content. You can launch either. A controller pad sends values to its assigned destination, and an arpeggiator needs input notes to sound.
 
@@ -143,9 +141,7 @@ A hollow dot marks a pattern with no playable content in its current length. Whe
 
 **Listen before launching.** Hold the speaker beside a pad for a quarter of a second. On a narrow bank, choose **Preview pads**, then hold the pad’s speaker with a finger, Space or Enter. Release to hear the underlying part again. A Manual pad already in the queue keeps its launch time. Choose **Launch pads** to resume launching. [Phone view with a held key and pad preview](../../screenshots/perform-workspace-live-pad-preview.png)
 
-**Prepare a variation.** Choose **Pad actions** on the device. Select the source pad, choose a destination under **Copy pad to…**, and press the button showing both pad numbers. You can also drag a pad onto another slot in this mode. For a melodic pad, select the copy and use the arrows to move its notes in scale. Hold an arrow to move the key by one degree, or choose **Move key by degree** and press an arrow once. [Build a legacy phrase from pads](pattern_pads_and_pad_looper.md#build-a-legacy-phrase-from-pads)
-
-![Pad actions on a melodic track with its legacy phrase open below](../../screenshots/perform-workspace-live-pad-actions.png)
+**Prepare a variation.** Choose **Pad actions** on the device. Select the source pad, choose a destination under **Copy pad to…**, and press the button showing both pad numbers. You can also drag a pad onto another slot in this mode. For a melodic pad, select the copy and use the arrows to move its notes in scale. Hold an arrow to move the key by one degree, or choose **Move key by degree** and press an arrow once.
 
 **Set the playing order.** Drag the dotted grip by a melodic device’s name onto the upper or lower half of another melodic row. A cyan line shows where it will land. Hold near the top or bottom of the launcher to scroll through a longer set, or press Escape to cancel. **Move up** and **Move down** also work by touch or keyboard. During playback, the editing pad, MIDI channel and queued launch stay with their device. **Save Performance** keeps the order for the next session.
 
@@ -159,7 +155,7 @@ Keep holding the chord and switch to **Mix**. Open the instrument’s controls a
 
 ## Sequencer timing
 
-Use Meter, Pattern length and Subdivision for melodic, drum and controller sequencers. A one-bar 4/4 pad with three steps per beat displays twelve steps in four labeled beat groups. Playback speed is under Advanced timing. See [Sequencer timing](sequencer_timing.md) for the full guide.
+Use Meter, Pattern length and Subdivision for melodic, drum and controller sequencers. A one-bar 4/4 pattern with three steps per beat displays twelve steps in four labeled beat groups. Playback speed is under Advanced timing. See [Sequencer timing](sequencer_timing.md) for the full guide.
 
 ## Device Names
 
@@ -181,9 +177,9 @@ On a short landscape screen, **Back to overview** sits beside the song transport
 
 ![The Inspector drawer showing clip properties on a phone](../../screenshots/perform-workspace-shell-drawer.png)
 
-Draft names and controller values, validation feedback, arpeggiator preset drafts, clip selections, open containers, arranger selections, range clipboard and undo history, zoom and scroll positions survive collapse/expand and switching away from Perform. Nested Mixer sections remember their open state when a parent collapses. New, Load and Import clear these editor settings after successfully replacing the workspace, even when reloading the same performance. Whole clips copied with **Copy clips** stay available when you load the working copy or another version of that performance. Saving does not clear retained editor state. Removed devices and invalid selections are discarded; restored scroll positions are limited to the current content. This temporary editor state is not stored in performance files or browser storage and does not survive a page reload.
+When you reopen a panel or return to Perform, you can pick up your draft, selection, zoom and scroll position. Reloading the browser clears this temporary work. Opening a new, saved or imported performance also resets the editors. You can still [copy whole clips between versions](multitrack_arranger.md#copy-clips-between-versions) of the same performance.
 
-Collapsing a panel closes its temporary menus and pickers and cancels its active drag previews. Closing the keyboard releases manually held piano notes. Already-applied edits remain, and existing input save/commit rules still apply. Sequenced notes continue playing. Collapsing reduces visual work and can help on a busy display.
+Closing a panel cancels a drag and closes its menus. Closing the keyboard releases the notes you are holding. Sequencers continue playing.
 
 **Compact rack** shows the instances available in this performance. Select an instance to open its controls or samples. [Compact rack](instrument_rack_and_engine_transport.md#compact-rack)
 

@@ -6,7 +6,9 @@ import { melodicStrumHelp } from "./helpDocumentationMelodicStrum";
 import { sequencerTimingHelp } from "./helpDocumentationSequencerTiming";
 import { patternWorkspaceHelp } from "./helpDocumentationPatternWorkspace";
 import { independentPlaybackHelp } from "./helpDocumentationIndependentPlayback";
-import { clipArrangerHelp } from "./helpDocumentationClipArranger";
+import { materialCopy } from "../components/clipArranger/materialCopy";
+import { scratchCopy } from "../components/sequencer/scratchpadCopy";
+import { clipArrangerHelp, songMaterialsHelp } from "./helpDocumentationClipArranger";
 import { arrangementHelp } from "./arrangementHelp";
 import { arpeggiatorHelp } from "./helpDocumentationArpeggiator";
 import { scoreHelp } from "./helpDocumentationScore";
@@ -16,12 +18,31 @@ import { performanceControllerHelp } from "./helpDocumentationPerformanceControl
 import { audioRoutingHelp } from "./helpDocumentationAudio";
 import type { HelpDocumentAppendixSet, HelpDocumentSet, SequencerHelpDocId } from "./helpDocumentationTypes";
 
+const scratchpadHelp = {
+  english: "Open Scratchpad in Arrange beside Song Materials. Right-click a keyboard key and choose **Memorize** for the Autochord or root. **Last played** recalls a previous voicing if it changed.\n\nHold a badge or its speaker to hear the saved pitches and velocity through the selected keyboard, even when closed. Release to stop. Space and Enter also work. The engine starts if needed without starting the song.\n\nDrag badges to reorder them, onto a melodic step to replace its note and chord, or into Score to place all pitches at one snapped time for one grid step. **Score only** means a melodic step cannot reproduce the pitches. The list stays in this browser across performances. Use **Copy all** for plain text.",
+  german: "Der Notizblock befindet sich in der Arranger-Ansicht neben der Materialsammlung. Rechtsklick auf eine Klaviertaste und **Merken** für den Autoakkord oder Grundton wählen. **Zuletzt gespielt** bietet bei Änderungen die vorherigen Töne an.\n\nEintrag oder Lautsprecher gedrückt halten, um die gespeicherten Töne und Anschlagstärken über die gewählte Klaviatur zu hören, auch bei geschlossener Klaviatur. Loslassen beendet die Vorschau. Leertaste und Eingabetaste funktionieren ebenfalls. Bei Bedarf startet die Audio-Engine ohne Songwiedergabe.\n\nEinträge zum Sortieren ziehen, auf einen Melodieschritt ziehen, um Note und Akkord zu ersetzen, oder im Score-Raster alle Töne gleichzeitig für einen Rasterschritt einsetzen. **Nur Score** kennzeichnet Töne, die ein Melodieschritt nicht exakt wiedergeben kann. Die Liste bleibt in diesem Browser über Performances hinweg erhalten. **Alle kopieren** kopiert den Text.",
+  french: "Ouvrez le bloc-notes dans la vue Arrangement, à côté de la bibliothèque de matériaux. Faites un clic droit sur une touche et choisissez **Mémoriser** pour l’accord automatique ou la fondamentale. **Dernier jeu** rappelle les notes précédentes si elles ont changé.\n\nMaintenez une entrée ou son haut-parleur pour écouter les notes et la vélocité mémorisées sur le clavier sélectionné, même fermé. Relâchez pour arrêter. Espace et Entrée fonctionnent aussi. Le moteur démarre si nécessaire sans lancer le morceau.\n\nDéplacez les entrées pour les réordonner, remplacer la note et l’accord d’un pas mélodique ou insérer toutes les notes ensemble pour un pas de grille dans Score. **Score uniquement** indique que le pas mélodique ne peut pas reproduire ces notes. La liste reste dans ce navigateur entre les performances. **Tout copier** copie le texte.",
+  spanish: "Abre el bloc de notas en la vista de arreglo junto a la biblioteca de materiales. Haz clic derecho en una tecla y elige **Memorizar** para el acorde automático o la fundamental. **Última interpretación** recupera las notas anteriores si cambiaron.\n\nMantén pulsada una entrada o su altavoz para escuchar las notas y la velocidad guardadas en el teclado seleccionado, incluso cerrado. Suelta para detener. También puedes usar Espacio o Intro. El motor arranca si hace falta sin iniciar la canción.\n\nArrastra las entradas para ordenarlas, reemplazar la nota y el acorde de un paso melódico o insertar todas las notas juntas durante un paso de la cuadrícula Score. **Solo Score** indica que un paso melódico no puede reproducir esas notas. La lista se conserva en este navegador entre actuaciones. **Copiar todo** copia el texto."
+};
+
 export const sequencerHelpDocuments: HelpDocumentSet<SequencerHelpDocId> = {
   sequencer_mixer: {
     english: { title: "Mixer", markdown: audioRoutingHelp.english },
     german: { title: "Mischpult", markdown: audioRoutingHelp.german },
     french: { title: "Mixeur", markdown: audioRoutingHelp.french },
     spanish: { title: "Mezclador", markdown: audioRoutingHelp.spanish }
+  },
+  sequencer_song_materials: {
+    english: { title: materialCopy.english.title, markdown: songMaterialsHelp.english },
+    german: { title: materialCopy.german.title, markdown: songMaterialsHelp.german },
+    french: { title: materialCopy.french.title, markdown: songMaterialsHelp.french },
+    spanish: { title: materialCopy.spanish.title, markdown: songMaterialsHelp.spanish },
+  },
+  sequencer_scratchpad: {
+    english: { title: scratchCopy.english.title, markdown: scratchpadHelp.english },
+    german: { title: scratchCopy.german.title, markdown: scratchpadHelp.german },
+    french: { title: scratchCopy.french.title, markdown: scratchpadHelp.french },
+    spanish: { title: scratchCopy.spanish.title, markdown: scratchpadHelp.spanish },
   },
   sequencer_clip_arranger: {
     english: { title: "Multitrack Arranger", markdown: clipArrangerHelp.english },
@@ -1254,14 +1275,8 @@ for (const language of Object.keys(ENGINE_STATS_COPY) as GuiLanguage[]) {
   sequencerHelpDocuments.sequencer_instrument_rack[language].markdown += `\n\n### ${ENGINE_STATS_COPY[language].title}\n\n${ENGINE_STATS_COPY[language].help}`;
 }
 
-const scratchpadHelp = {
-  english: "### Scratchpad\n\nOpen Scratchpad in Arrange beside Song Materials. Right-click a keyboard key and choose **Memorize** for the Autochord or root. **Last played** recalls a previous voicing if it changed. Hold a badge or its speaker to hear the saved pitches and velocity through the selected keyboard, even when closed. Release to stop. Space and Enter also work. The engine starts if needed without starting the song. Drag badges to reorder them, onto a melodic step to replace its note and chord, or into Score to place all pitches at one snapped time for one grid step. **Score only** means a melodic step cannot reproduce the pitches. The list stays in this browser across performances. Use **Copy all** for plain text.",
-  german: "### Notizblock\n\nDer Notizblock befindet sich in der Arranger-Ansicht neben der Materialsammlung. Rechtsklick auf eine Klaviertaste und **Merken** für den Autoakkord oder Grundton wählen. **Zuletzt gespielt** bietet bei Änderungen die vorherigen Töne an. Eintrag oder Lautsprecher gedrückt halten, um die gespeicherten Töne und Anschlagstärken über die gewählte Klaviatur zu hören, auch bei geschlossener Klaviatur. Loslassen beendet die Vorschau. Leertaste und Eingabetaste funktionieren ebenfalls. Bei Bedarf startet die Audio-Engine ohne Songwiedergabe. Einträge zum Sortieren ziehen, auf einen Melodieschritt ziehen, um Note und Akkord zu ersetzen, oder im Score-Raster alle Töne gleichzeitig für einen Rasterschritt einsetzen. **Nur Score** kennzeichnet Töne, die ein Melodieschritt nicht exakt wiedergeben kann. Die Liste bleibt in diesem Browser über Performances hinweg erhalten. **Alle kopieren** kopiert den Text.",
-  french: "### Bloc-notes\n\nOuvrez le bloc-notes dans la vue Arrangement, à côté de la bibliothèque de matériaux. Faites un clic droit sur une touche et choisissez **Mémoriser** pour l’accord automatique ou la fondamentale. **Dernier jeu** rappelle les notes précédentes si elles ont changé. Maintenez une entrée ou son haut-parleur pour écouter les notes et la vélocité mémorisées sur le clavier sélectionné, même fermé. Relâchez pour arrêter. Espace et Entrée fonctionnent aussi. Le moteur démarre si nécessaire sans lancer le morceau. Déplacez les entrées pour les réordonner, remplacer la note et l’accord d’un pas mélodique ou insérer toutes les notes ensemble pour un pas de grille dans Score. **Score uniquement** indique que le pas mélodique ne peut pas reproduire ces notes. La liste reste dans ce navigateur entre les performances. **Tout copier** copie le texte.",
-  spanish: "### Bloc de notas\n\nAbre el bloc de notas en la vista de arreglo junto a la biblioteca de materiales. Haz clic derecho en una tecla y elige **Memorizar** para el acorde automático o la fundamental. **Última interpretación** recupera las notas anteriores si cambiaron. Mantén pulsada una entrada o su altavoz para escuchar las notas y la velocidad guardadas en el teclado seleccionado, incluso cerrado. Suelta para detener. También puedes usar Espacio o Intro. El motor arranca si hace falta sin iniciar la canción. Arrastra las entradas para ordenarlas, reemplazar la nota y el acorde de un paso melódico o insertar todas las notas juntas durante un paso de la cuadrícula Score. **Solo Score** indica que un paso melódico no puede reproducir esas notas. La lista se conserva en este navegador entre actuaciones. **Copiar todo** copia el texto."
-};
 for (const language of ["english", "german", "french", "spanish"] as const) {
   for (const topic of ["sequencer_piano_rolls", "sequencer_tracks", "sequencer_track_editor", "sequencer_score_sequencer"] as const) {
-    sequencerHelpDocuments[topic][language].markdown += "\n\n" + scratchpadHelp[language];
+    sequencerHelpDocuments[topic][language].markdown += "\n\n" + "### " + scratchCopy[language].title + "\n\n" + scratchpadHelp[language];
   }
 }

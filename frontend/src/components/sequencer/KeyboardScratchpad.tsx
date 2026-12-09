@@ -1,3 +1,5 @@
+import { HelpIconButton } from "../HelpIconButton";
+import type { HelpDocId } from "../../types";
 import { clipButton } from "../clipArranger/buttonStyles";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { confirmDelete } from "../../lib/confirmDelete";
@@ -114,7 +116,7 @@ function useBadgeAudition(open: boolean) {
   return { playing, press, release, blur, available: !!roll && !!preview };
 }
 
-export function KeyboardScratchpad({ language }: { language: GuiLanguage }) {
+export function KeyboardScratchpad({ language, onHelpRequest }: { language: GuiLanguage; onHelpRequest?: (id: HelpDocId) => void }) {
   const { open, entries, save, move, unsaved } = useScratchpad();
   const audition = useBadgeAudition(open);
   const [status, setStatus] = useState("");
@@ -135,6 +137,9 @@ export function KeyboardScratchpad({ language }: { language: GuiLanguage }) {
   if (!open) return null;
   return <aside id="keyboard-ideas" className="ws-ideas" aria-label={c.title}>
     <header className="flex items-center justify-between"><strong>{c.title} · {entries.length}</strong>
+      {onHelpRequest && <HelpIconButton guiLanguage={language} topic={c.title}
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-500 text-xs font-bold hover:border-accent"
+        onClick={() => onHelpRequest("sequencer_scratchpad")} />}
       <button aria-label={c.close + " " + c.title} onClick={() => useScratchpad.setState({ open: false })}><X size={16} /></button></header>
     <p className="text-slate-400">{c.hint}</p>
     {unsaved && <p role="alert" className="text-amber-200">{c.unsaved}</p>}

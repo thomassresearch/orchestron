@@ -18,25 +18,25 @@ In the pattern editor, **Settings → Markov Generator** creates a single melodi
 
 The vertical keyboard stays on the left while the score scrolls. All 128 MIDI
 pitches remain available. Coloured rows and keyboard markers show scale degrees;
-notes outside the selected mode remain editable. Each pad remembers its own
+notes outside the selected mode remain editable. Each pattern remembers its own
 scale and mode. Changing these controls updates guidance without moving notes.
 
 - **Insert a note or chord.** Drag a [Scratchpad](piano_rolls.md#keyboard-scratchpad) badge horizontally to preview the snapped start. All captured pitches keep their octaves and velocity, regardless of the row you point at. Each new note lasts one grid step. Notes already present at the same pitch, start and duration are skipped. The new notes are selected together.
 - **Play a key:** press and hold a vertical piano key to audition its pitch at velocity 100 through this device's MIDI channel. Release to stop; focused keys also respond to Enter and Space. The instrument engine starts automatically if needed, without starting the score or arranger, and remains running until stopped. Releasing during startup cancels that pending note. Collapsing, leaving the editor or losing focus releases held keys.
-- **Collect a melody:** double-click a key to append a quarter note at velocity 100 to the edited pad. Start at zero if empty, otherwise exactly after the latest note end, including hidden notes. Subdivision is ignored: a quarter occupies one local beat in /4 or two in /8. Pattern length stays fixed; increase it first if the whole note will not fit. Each insertion is one Undo action and selects and reveals the new note. Insertion works without audio. Collect pitches, then arrange their rhythm and duration.
+- **Collect a melody:** double-click a key to append a quarter note at velocity 100 to the edited pattern. Start at zero if empty, otherwise exactly after the latest note end, including hidden notes. Subdivision is ignored: a quarter occupies one local beat in /4 or two in /8. Pattern length stays fixed; increase it first if the whole note will not fit. Each insertion is one Undo action and selects and reveals the new note. Insertion works without audio. Collect pitches, then arrange their rhythm and duration.
 - **Draw:** drag empty space to set a note's start and duration. Drag a note to move it; drag either edge to resize it. Creation, movement and resizing snap to the selected subdivision. Changing subdivision leaves existing notes in place.
 - **Select:** drag a rectangle around notes. Cmd/Ctrl-click adds or removes a note from the selection; dragging selected notes moves them together.
-- **Copy / Paste:** copy selected notes and paste them at the last clicked score position. The clipboard is shared between this device's pads.
+- **Copy / Paste:** copy selected notes and paste them at the last clicked score position. In Live, you can also paste between physical pads on the same device.
 - **Note properties:** right-click a note, or select it and press **Shift+F10**. Set velocity or add a chord from **In scale** or **Out of scale**. Added tones inherit the root's start, duration and velocity, and remain independently editable. Identical pitch/start/duration combinations are not added again.
-- **Time zoom**, **Pitch zoom**, and **Fit score** control the view. Scroll to reach other pitches or later passages. The white playhead follows audible time on the sounding pad, independently of editing another pad.
-- **− ♪ / + ♪** transpose notes by a scale degree using the same calculation as melodic sequencers. Hold Shift for an octave. **Copy pad to** copies the whole score, length, scale and mode to another pad.
+- **Time zoom**, **Pitch zoom**, and **Fit score** control the view. Scroll to reach other pitches or later passages. The white playhead follows audible time on the sounding pattern, independently of editing another pattern.
+- **− ♪ / + ♪** transpose notes by a scale degree using the same calculation as melodic sequencers. Hold Shift for an octave. To copy the entire score in Live, open **Pad actions**, select the source pad, choose a destination under **Copy pad to…** and confirm the copy. This includes the length, scale and mode.
 
 Keyboard commands apply within the focused editor: Delete/Backspace removes
 selected notes; Cmd/Ctrl+A selects all; Cmd/Ctrl+C/V copies/pastes; Cmd/Ctrl+Z
 undoes and Cmd/Ctrl+Shift+Z redoes. Escape or a cancelled pointer gesture discards
 the note preview. A completed drag is one undo action.
 
-The score has a separate 25-action undo/redo history per pad. Selection,
+In Live, each physical pad has its own 25-action Undo/Redo history. In Arrange, use the arranger’s **Undo** and **Redo** for pending edits across tracks. Selection,
 clipboard, history, zoom and scroll survive collapse and view switches during
 the session. New, Load and Import reset this temporary editor state. These
 settings are not stored in a performance or its arranger history.
@@ -52,7 +52,7 @@ does not create notes.
 
 **Pattern length** accepts 1–8,192 whole local beats and displays bars, beats and
 elapsed time at the current tempo and playback speed. Meter, subdivision and
-speed apply to all pads in the device; length applies only to the selected pad.
+speed apply to all patterns in the device; length applies only to the selected pattern.
 Global tempo remains quarter-note based. See [Sequencer timing](sequencer_timing.md).
 
 **Set length to arrangement** uses the other arranged lanes and rounds up to a
@@ -64,7 +64,7 @@ end are silent, and releases crossing the end are clipped during playback. The
 **Trim hidden notes** removes later notes and cuts crossing notes to the current
 end; Undo restores the original material.
 
-Each pad supports 10,000 stored notes, including hidden notes. A performance
+Each pattern supports 10,000 stored notes, including hidden notes. A performance
 supports 16 Score Sequencers and 50,000 score notes in total. Operations exceeding
 these limits are rejected as a whole. General save and export size limits also
 apply.
@@ -77,15 +77,14 @@ Use clips, groups and supergroups to arrange Score patterns on the timeline. Edi
 
 Different pitches sustain independently. A repeated pitch retriggers it and replaces its previous release. Starting, seeking or returning from an audition inside a sustained note retriggers only its remaining duration.
 
-Live edits apply at a render boundary. Unchanged sounding notes remain held;
-changed durations update their releases; deleted or moved notes release. New
+When you edit during playback, unchanged notes keep sounding. Changing a note’s length moves its release. Deleting or moving a note releases it. New
 attacks behind the playhead wait for the next occurrence. A failed preparation
 keeps the playing version and the edited draft. Shortening a finite arrangement
 past its cursor stops it without rewinding.
 
 ## Save, export and authoring
 
-Save/Load, clone, autosave and native JSON/ZIP bundles preserve saved Score patterns, note identities, hidden material, timing and arrangement. Use the arranger **Apply** to include pending notes before saving or exporting the performance.
+Save/Load, clone, autosave and native JSON/ZIP bundles preserve saved Score patterns, hidden material, timing and arrangement. Use the arranger **Apply** to include pending notes before saving or exporting the performance.
 
 Both [MIDI and SCORE exports](performance_import_export.md) retain the musical timing, including the remaining duration of notes already sounding at the export range's start.
 Score notes can also feed arpeggiators through their input MIDI channel.
@@ -107,7 +106,7 @@ Score patterns are edited directly from their clips in the [multitrack arranger]
 3. For an empty clip, use its inline **+** / **Add content**, then **New pattern** to insert a Score pattern. Existing definitions can also be adopted as linked patterns.
 4. Double-click the nested pattern box, or focus its name and press **Enter**. The Score sequencer opens in context with the clip breadcrumb and draft controls.
 5. Hold piano keys to try pitches and double-click to collect quarter notes; then move and resize notes. The **?** opens the same multilingual help.
-6. Use **Play edit** to audition the pattern. Every placement opens the shared Score pattern. Choose **Create variation here** to edit only the selected placement. You can save the variation immediately, even with identical notes. The shared arranger **Apply** commits Score edits together with changes on other tracks.
+6. Use **Play edit** to audition the pattern. Every placement opens the shared Score pattern. Choose **Shared content → Create variation here** to edit only the selected placement. You can apply the variation immediately, even with identical notes. The shared arranger **Apply** commits Score edits together with changes on other tracks.
 
 Pattern length and the clip window are independent. Saving musical edits keeps
 the clip boundaries; use **Fit clip to content** when the clip should match its

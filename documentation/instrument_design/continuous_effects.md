@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](parametric_equalizer.md) | [Next](granular_capture.md)
 
-These three continuous instruments process incoming stereo audio without MIDI notes. Add an instrument to the rack and use its grouped Stereo Input and Stereo Output as a mixer insert. Each instance has its own performance settings; controls marked **Live** update during playback, while **Requires restart** identifies I-rate or mixed connections. The examples include editable graphs and native instrument files.
+Add Stereo Widener, Bit Crusher or Harmonizer to the rack as a mixer insert. For the Vocoder, route speech and a carrier sound to its separate inputs. Each instance has its own performance settings; controls marked **Live** update during playback, while **Requires restart** identifies I-rate or mixed connections. The examples include editable graphs and native instrument files.
 
 ## Stereo Widener
 
@@ -68,7 +68,7 @@ Quiet syllables drive the analysis at nearly the same level as loud ones. Each s
 
 **Output Gain (dB)** trims the result from −24 to 0 dB (default −6). Set the mix and compression ratio, then use Output Gain to place the result in the performance. All four controls update live for each rack instance.
 
-The graph uses `pvsanal`, `pvsvoc` and `pvsynth`, with a 1024-sample Hann window and 256-sample hop. Processing adds latency; the exact latency has not yet been measured for this instrument. See the [Csound pvsvoc reference](https://csound.com/docs/manual/pvsvoc.html).
+The graph uses `pvsanal`, `pvsvoc` and `pvsynth`, with a 1024-sample Hann window and 256-sample hop. Allow for a short delay when playing live. See the [Csound pvsvoc reference](https://csound.com/docs/manual/pvsvoc.html).
 
 ## Download the effects
 
@@ -76,7 +76,7 @@ The graph uses `pvsanal`, `pvsvoc` and `pvsynth`, with a 1024-sample Hann window
 - [Bit Crusher](../../examples/instruments/Bit_Crusher.orch.instrument.json)
 - [Harmonizer](../../examples/instruments/Harmonizer.orch.instrument.json)
 
-Import the desired file in Instrument Design. Graph formulas and measurement procedures are in the [technical reference](../../specifications/manual-reference/continuous_effects.md).
+Import the desired file in Instrument Design.
 
 See [Granular Capture](granular_capture.md) for live MIDI-controlled stutter, freeze and granular playback.
 

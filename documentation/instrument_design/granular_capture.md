@@ -73,6 +73,6 @@ Use normal sequencer step lengths for the MIDI switches. Extremely short on/off 
 ## Download and further details
 
 - [Download Granular Capture](../../examples/instruments/Granular_Capture.orch.instrument.json)
-- [Processor design and technical checks](../../specifications/manual-reference/granular_capture.md)
+- [Import an instrument](instrument_import_export.md#instrument-import-import-button)
 
 **Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](granular_clouds.md)

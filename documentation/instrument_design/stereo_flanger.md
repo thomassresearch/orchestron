@@ -58,14 +58,10 @@ wet-only settings emphasize pitch modulation and feedback coloration.
 ## Edit the sound
 
 The graph uses two audio-rate `poscil3` sine oscillators, two `flanger` delay
-lines, and ordinary stereo input/output blocks. Stable controller IDs are
-`sf_rate`, `sf_delay`, `sf_depth`, `sf_feedback`, `sf_phase`, and `sf_mix`.
+lines and stereo input and output blocks.
 Native bundles and both CSD modes preserve the graph and instance settings.
 
 ![Stereo Flanger loaded as a continuous instrument](../../screenshots/stereo_flanger_instrument.png)
-
-See the [example guide](../../examples/instruments/stereo_flanger/README.md)
-for the editable patch, reproducible previews, and regression checks.
 
 References: [Csound flanger](https://csound.com/docs/manual/flanger.html),
 [Csound poscil3](https://csound.com/docs/manual/poscil3.html).

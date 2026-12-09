@@ -9,7 +9,7 @@ The Runtime panel supports live testing of the current patch and exposes compile
 - `MIDI Input` selector
 - `Compile Output` (generated ORC)
 - `Browser Audio` status for browser-clock mode
-- `Session Events` log (recent backend/runtime events)
+- `Session Events` log (recent playback and connection messages)
 
 <p align="center">
   <img src="../../screenshots/instrument_runtime_panel_browser_clock_active.png" alt="Runtime panel with active browser-clock PCM status, queue diagnostics and session events" width="560" style="max-width: 100%; height: auto;" />

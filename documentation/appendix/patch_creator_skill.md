@@ -1,32 +1,21 @@
 # Orchestron Patch Creator Skill
 
-**Navigation:** [Up](appendix.md) | [Previous](agent_cli.md) | [Next](performance_creator_skill.md)
+**Navigation:** [Up](appendix.md) | [Previous](appendix.md) | [Next](performance_creator_skill.md)
 
-Use [Orchestron Patch Creator](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-patch-creator/SKILL.md) to turn a sound description into an Instrument Design patch, or to revise an existing instrument or effect. The skill combines synthesis guidance with the `orchestron_patch_cli` utility.
+Use **Patch Creator** to turn a sound description into a playable instrument or effect. You can also ask for changes to an existing sound.
 
 ## What It Does
 
-The agent chooses a suitable template family, writes a structured patch spec, validates it, and creates or updates the graph through the backend. Specs describe sources, envelopes, processing, output, input formulas and optional `perf_controller` settings for later adjustment in the rack. Generated instruments expose a named Stereo Output; route it through the performance mixer to Master when using the instrument in a performance.
-
-For an existing graph, preserve stable node IDs and its control-flow structure. The high-level layer syntax does not create If/Switch branches automatically. See [patch specs and graph compatibility](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-patch-creator/references/patch_spec.md) for these details.
+Describe how the sound starts, changes and fades. Name the controls you want in **Perform**, such as brightness or release time. For an effect, describe the source you will play through it and how much of the original sound you want to hear.
 
 ## Example Agent Prompt
 
-> Read `integrations/skills/orchestron-patch-creator/SKILL.md` and follow its references. Use the backend at `http://localhost:8000/api`. Create a new MIDI instrument named “Glass Pad” with a soft attack, a clear bell-like tone, gentle stereo movement and a long release. Expose attack and release as rack controls. Preserve existing instruments. Validate and compile the patch, render representative notes and release tails, and inspect both Mel and log-frequency STFT spectrograms. Report the saved name and which audio checks you performed. Do not start live playback.
+> Use Patch Creator to make a new MIDI instrument named “Glass Pad” with a soft attack, a clear bell-like tone, gentle stereo movement and a long release. Give me attack and release controls in the rack. Save the instrument and make a preview with soft and loud notes. Let the last chord fade completely.
 
-The agent should check finite samples, clipping, both channels, velocity response and relevant controller settings. Spectrogram inspection supports verification; it does not replace listening or justify claiming that listening occurred.
+## Try the sound
 
-## Local Validation and Library Creation
+Open the saved instrument in **Instrument Design** and [audition it](../instrument_design/runtime_panel_and_compilation.md#audition-a-draft). Try low and high notes, then play a chord. Release the keys and listen to the tail before playing again.
 
-After the agent has written `patch.yaml`, these commands illustrate the boundary between local validation and a backend write. Run them from the repository root:
+Add the instrument to your performance, route **Stereo Output** to **Master** and adjust the [rack controls](../performance/performance_controllers.md). If the tail masks the next chord, shorten the release and try the passage again.
 
-```bash
-uv run --project integrations/skills/orchestron-patch-creator \
-  orchestron_patch_cli --json spec validate patch.yaml
-uv run --project integrations/skills/orchestron-patch-creator \
-  orchestron_patch_cli --json patch create patch.yaml --compile
-```
-
-Use `patch update PATCH_ID patch.yaml --compile` for an explicitly selected existing patch. A failed validation or compile preflight must be corrected before updating it. See the [authoring workflow](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-patch-creator/references/workflow.md) and [audio validation procedure](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-patch-creator/references/audio_validation.md) for the full process.
-
-**Navigation:** [Up](appendix.md) | [Previous](agent_cli.md) | [Next](performance_creator_skill.md)
+**Navigation:** [Up](appendix.md) | [Previous](appendix.md) | [Next](performance_creator_skill.md)

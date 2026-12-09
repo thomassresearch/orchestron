@@ -1,3 +1,5 @@
+import { HelpIconButton } from "../HelpIconButton";
+import type { HelpDocId } from "../../types";
 import { useMaterialAudition } from "../../hooks/useMaterialAudition";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { Play, Square, LoaderCircle, Volume2 } from "lucide-react";
@@ -99,6 +101,7 @@ function related(c: Capture, dry: boolean) {
 }
 
 export function SongMaterials({
+  onHelpRequest,
   language,
   position,
   action,
@@ -106,6 +109,7 @@ export function SongMaterials({
   selected,
   drag,
 }: {
+  onHelpRequest?: (id: HelpDocId) => void;
   language: GuiLanguage;
   position: number;
   drag?: (item?: Summary) => void;
@@ -315,6 +319,9 @@ export function SongMaterials({
         <aside className="sm-library">
           <header>
             <strong>{t.title}</strong>
+            {onHelpRequest && <HelpIconButton guiLanguage={language} topic={t.title}
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-500 text-xs font-bold hover:border-accent"
+              onClick={() => onHelpRequest("sequencer_song_materials")} />}
             <input
               type="search"
               aria-label={t.search}

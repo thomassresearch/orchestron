@@ -58,7 +58,7 @@ You can choose from structured editors for common routines and a named routine o
 - `Start Time` (disabled for `ftgenonce` UI mode)
 - `Normalize table` (positive GEN number vs negative GEN number behavior)
 
-The backend validates GEN table settings before storage and again before Csound orchestra emission. `Table Size` can be `0` only for `GEN01`; other routines require a positive size. The maximum table size is `4194304` samples, and raw or structured GEN argument lists are capped at 512 entries. Raw argument text is limited to 8192 characters, with each token limited to 512 characters.
+`Table Size` can be `0` only for `GEN01`; other routines require a positive size. The maximum table size is `4194304` samples, and raw or structured GEN argument lists are capped at 512 entries. Raw argument text is limited to 8192 characters, with each token limited to 512 characters.
 
 ## Supported Routine Editors (Structured UI)
 
@@ -115,25 +115,18 @@ Examples:
 
 ## GEN01 Audio File Workflow (Important)
 
-The `GEN01` editor loads sound files through uploaded backend assets:
+Use **GEN01** to load a sound file into a table.
 
 ### Uploaded Asset
 
 - Click `Upload Audio File`
 - Select an audio file (UI accepts common formats such as WAV/AIFF/FLAC/MP3/OGG and `audio/*`)
-- Orchestron stores the uploaded asset on the backend and references it in the GEN node config
-
-Benefits:
-
-- Instrument/performance exports can include the audio file automatically
-- Imports can restore the asset automatically when using ZIP bundles
-- Runtime compilation resolves the asset inside the configured backend asset directory
-- Raw absolute paths and parent-traversal paths are rejected before Csound starts
+- Use the uploaded sound in the table. When you export the instrument, the ZIP includes the sound.
 
 <p align="center">
   <img src="../../screenshots/instrument_gen_editor_gen01_uploaded_asset.png" alt="GEN01 editor with uploaded audio asset" width="980" style="max-width: 100%; height: auto;" />
 </p>
-<p align="center"><em>GEN01 table setup using an uploaded backend audio asset.</em></p>
+<p align="center"><em>GEN01 table setup using an uploaded sound file.</em></p>
 
 ### Additional GEN01 Parameters
 
@@ -143,13 +136,7 @@ Benefits:
 
 ### Upload Limits and Notes
 
-- Default backend upload limit for GEN audio assets is 64 MiB per file (`VISUALCSOUND_GEN_AUDIO_ASSET_MAX_BYTES`)
-- Persistent generated-asset storage is also capped by total bytes (`VISUALCSOUND_GEN_AUDIO_ASSETS_MAX_TOTAL_BYTES`, 1 GiB by default) and asset count (`VISUALCSOUND_GEN_AUDIO_ASSETS_MAX_COUNT`, 1024 by default)
-- Automatic cleanup keeps uploaded sounds, SoundFonts and Sample Player originals and playback files, even after you remove an instrument. It can remove expired temporary files and rebuildable numeric aliases. If storage fills up, new uploads may fail. Back up the database and audio folder together before freeing space.
-- The backend streams GEN audio uploads and rejects requests once they exceed the configured cap
-- ZIP bundle imports also enforce request, member-count, JSON, and total-uncompressed-size caps before importing bundled assets
-- Deployments should set a matching maximum request size at the ASGI server, reverse proxy, or load balancer
-- The preview/note panel explains that uploaded assets are required for GEN01 sample loading
+The default limit is **64 MiB per file**. If a file is too large, trim unused audio and upload the shorter version. Your installation may also limit the total number and size of stored sounds. Removing an instrument keeps its uploaded sounds, so contact the person managing the installation if storage is full.
 
 ## Preview Panel
 
@@ -164,12 +151,11 @@ Use this to verify the exact Csound line before compile.
 ## Editor Notes Worth Knowing
 
 - `ftgenonce` behavior differs from `ftgen` and the editor shows notes about the differences.
-- `GEN01` asset-backed generation is resolved by the backend compiler to contained stored asset paths.
 - `GEN01` asset dependencies are automatically bundled in ZIP exports when referenced.
 
 ## Save Behavior
 
-- `Save GEN` writes the GEN node configuration into patch UI metadata (`graph.ui_layout`).
+- **Save GEN** applies the table settings to this node. Save the instrument to keep them in your library.
 - Closing without saving leaves the previous GEN node settings unchanged.
 
 **Navigation:** [Up](instrument_design.md) | [Previous](input_formula_assistant.md) | [Next](fm6_voice.md)

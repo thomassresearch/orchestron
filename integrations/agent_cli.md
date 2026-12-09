@@ -1,7 +1,5 @@
 # Agent CLI
 
-**Navigation:** [Up](appendix.md) | [Previous](appendix.md) | [Next](patch_creator_skill.md)
-
 Two utilities under `integrations/skills/` support repeatable authoring from YAML/JSON specs.
 
 | Utility | Purpose |
@@ -38,6 +36,4 @@ Use matching current versions of the app and authoring tools. The performance ut
 - **Routing and mixing:** `edit instruments list`, `edit routes` and `edit mixer` expose ports, main/send paths and strip controls. Quote shell identifiers such as `'$master'`. The optional standard-effects preset requires suitable effect patches. See [routing](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-performance-creator/references/effect_routing.md), [mixer controls](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-performance-creator/references/mixer.md) and [the preset](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-performance-creator/references/standard_effect_patching.md).
 - **Patterns and expression:** discover tracks with `edit sequencers list`; use `edit step-timing` for early/late notes and `edit ratchets` for drum rolls and velocity ramps. Pads are numbered 1–8; steps start at 0. See [timing](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-performance-creator/references/step_timing.md), [ratchets](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-performance-creator/references/step_ratchets.md) and [score specs](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-performance-creator/references/score_spec.md).
 
-Use `edit add-score-sequencer --spec PATH` for dedicated [Score Sequencers](../performance/score_sequencers.md). Use the [song workflow](../../integrations/skills/orchestron-performance-creator/references/song_workflow.md) to place reusable Score patterns in clips.
-
-**Navigation:** [Up](appendix.md) | [Previous](appendix.md) | [Next](patch_creator_skill.md)
+Use `edit add-score-sequencer --spec PATH` for dedicated [Score Sequencers](../documentation/performance/score_sequencers.md). Use the [song workflow](skills/orchestron-performance-creator/references/song_workflow.md) to place reusable Score patterns in clips.

@@ -22,6 +22,6 @@ Resonant gain can still exceed full scale. Leave mixer headroom, especially for 
 
 ## Edit the instrument
 
-The graph remains editable. If you change the filter structure or oversampling, review the stability protection as part of that change. The [filter stability technical reference](../../specifications/manual-reference/goa_trance_fm_lead.md) preserves the derivation, guard formulas and reproduction procedure.
+The graph remains editable. If you change the filter structure or oversampling, review the stability protection as part of that change.
 
 **Navigation:** [Up](../supplied/instruments.md) | [Previous](enough_and_logan.md) | [Next](../performance/standard_effects.md)

@@ -1,5 +1,20 @@
 import type { GuiLanguage } from "../types";
 
+export const songMaterialsHelp = {
+  english: `**Song Materials** keeps ideas across projects. Right-click selected clips or a ruler range and choose **Add to Song Materials**. Include related controls for gated sounds.
+
+Stop the engine and finish edits before dragging a card into another arrangement. Review the instrument and track choices. Undo reverses one insertion. Press Play on a card to listen independently. Choose the original or performance tempo, loop the passage or adjust its volume. Close the library to stop.`,
+  german: `**Songmaterial** bleibt beim Projektwechsel erhalten. Wähle per Rechtsklick auf Clips oder einen Zeitbereich **Zum Songmaterial hinzufügen**. Nimm für Gate-Effekte auch die Steuerspuren mit.
+
+Stoppe die Engine und schließe Änderungen ab, bevor du eine Karte ins Arrangement ziehst. Prüfe Instrumente und Spuren. Rückgängig nimmt die gesamte Einfügung zurück. Mit Abspielen auf der Karte hörst du das Material unabhängig an. Wähle Original- oder Performance-Tempo, Schleife und Lautstärke. Schließen beendet das Vorhören.`,
+  french: `**Matériaux musicaux** conserve vos idées entre projets. Faites un clic droit sur des clips ou une plage et choisissez **Ajouter aux matériaux musicaux**. Incluez les pistes de contrôle du gate.
+
+Arrêtez le moteur et terminez les modifications avant de faire glisser une carte. Vérifiez les instruments et les pistes. Annuler inverse toute l’insertion. Utilisez Écouter sur une carte pour une écoute indépendante. Choisissez le tempo original ou celui de la performance, la boucle et le volume. Fermez la bibliothèque pour arrêter.`,
+  spanish: `**Materiales musicales** conserva ideas entre proyectos. Haz clic derecho en clips o en un intervalo y elige **Añadir a materiales musicales**. Incluye las pistas de control del gate.
+
+Detén el motor y termina las ediciones antes de arrastrar una tarjeta. Revisa los instrumentos y las pistas. Deshacer revierte toda la inserción. Pulsa Reproducir en una tarjeta para escucharla de forma independiente. Elige el tempo original o el de la interpretación, el bucle y el volumen. Cierra la biblioteca para detener la escucha.`,
+};
+
 /** The clip workflow has its own entry point; legacy pad arrangements keep their help. */
 export const clipArrangerHelp: Record<GuiLanguage, string> = {
   english: `## Create a track and clip
@@ -66,7 +81,7 @@ Right-click two or more selected windows and choose **Group clips**. Drag the **
 
 ## Copy and paste sections
 
-**Song Materials** keeps ideas across projects. Right-click selected clips or a ruler range and choose **Add to Song Materials**. Include related controls for gated sounds. Stop the engine and finish edits before dragging a card into another arrangement. Review the instrument and track choices. Undo reverses one insertion. Press Play on a card to listen independently. Choose the original or performance tempo, loop the passage or adjust its volume. Close the library to stop.
+${songMaterialsHelp.english}
 
 Right-click selected clip headers and choose **Copy clips**, or choose **Browse clips** beside a checkpoint in Project history. Check a name under **Clip groups** to select all its members. To copy a time range, drag across the ruler and right-click the highlight. Choose **Copy section** or **Close time** for all tracks or one track.
 
@@ -173,7 +188,7 @@ Klicke mit der rechten Maustaste auf zwei oder mehr ausgewählte Clips und wähl
 
 ## Abschnitte kopieren und einfügen
 
-**Songmaterial** bleibt beim Projektwechsel erhalten. Wähle per Rechtsklick auf Clips oder einen Zeitbereich **Zum Songmaterial hinzufügen**. Nimm für Gate-Effekte auch die Steuerspuren mit. Stoppe die Engine und schließe Änderungen ab, bevor du eine Karte ins Arrangement ziehst. Prüfe Instrumente und Spuren. Rückgängig nimmt die gesamte Einfügung zurück. Mit Abspielen auf der Karte hörst du das Material unabhängig an. Wähle Original- oder Performance-Tempo, Schleife und Lautstärke. Schließen beendet das Vorhören.
+${songMaterialsHelp.german}
 
 Wähle per Rechtsklick auf die markierten Clip-Köpfe **Clips kopieren** oder im Versionsverlauf **Clips durchsuchen**. Markiere unter **Clip-Gruppen** einen Namen, um alle zugehörigen Clips auszuwählen. Ziehe einen Bereich auf dem Zeitlineal auf und klicke mit der rechten Maustaste in die Markierung. Wähle **Abschnitt kopieren** oder **Zeit schließen** für alle Spuren oder eine Spur.
 
@@ -280,7 +295,7 @@ Sélectionnez au moins deux clips, puis choisissez **Grouper les clips** dans le
 
 ## Copier et coller des sections
 
-**Matériaux musicaux** conserve vos idées entre projets. Faites un clic droit sur des clips ou une plage et choisissez **Ajouter aux matériaux musicaux**. Incluez les pistes de contrôle du gate. Arrêtez le moteur et terminez les modifications avant de faire glisser une carte. Vérifiez les instruments et les pistes. Annuler inverse toute l’insertion. Utilisez Écouter sur une carte pour une écoute indépendante. Choisissez le tempo original ou celui de la performance, la boucle et le volume. Fermez la bibliothèque pour arrêter.
+${songMaterialsHelp.french}
 
 Ouvrez le menu contextuel des en-têtes sélectionnés et choisissez **Copier les clips**, ou utilisez **Parcourir les clips** dans l’historique du projet. Cochez un nom sous **Groupes de clips** pour sélectionner tous ses clips. Faites glisser le pointeur sur la règle puis faites un clic droit sur la plage sélectionnée. Choisissez **Copier la section** ou **Fermer le temps** pour toutes les pistes ou une seule.
 
@@ -387,7 +402,7 @@ Selecciona al menos dos clips y elige **Agrupar clips** en su menú contextual. 
 
 ## Copiar y pegar secciones
 
-**Materiales musicales** conserva ideas entre proyectos. Haz clic derecho en clips o en un intervalo y elige **Añadir a materiales musicales**. Incluye las pistas de control del gate. Detén el motor y termina las ediciones antes de arrastrar una tarjeta. Revisa los instrumentos y las pistas. Deshacer revierte toda la inserción. Pulsa Reproducir en una tarjeta para escucharla de forma independiente. Elige el tempo original o el de la interpretación, el bucle y el volumen. Cierra la biblioteca para detener la escucha.
+${songMaterialsHelp.spanish}
 
 Haz clic derecho en las cabeceras seleccionadas y elige **Copiar clips**, o abre **Explorar clips** en el historial del proyecto. Marca un nombre en **Grupos de clips** para seleccionar todos sus clips. Arrastra sobre la regla y haz clic derecho en el intervalo resaltado. Elige **Copiar sección** o **Cerrar tiempo** para todas las pistas o una sola.
 

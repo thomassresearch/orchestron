@@ -42,12 +42,7 @@ uses one continuous STK reed model with velocity-sensitive breath, reed response
 filtering and loudness. Play concert A♭2–E5 (MIDI 44–76); there is no automatic
 tenor transposition. Route **Stereo Output → Master** in Perform.
 
-The balanced acoustic revision retunes the reed's blow position, aperture,
-stiffness and pressure together, then adds body at 850 Hz and presence at 2,400 Hz.
-Normal velocities have a richer upper-harmonic spectrum, with restrained breath
-noise and output gain compensated for the stronger excitation. The example guide
-provides level-matched before/after previews; the four controls keep their IDs,
-ranges and defaults so existing performance overrides remain valid.
+The reed sound has extra body around 850 Hz and presence around 2,400 Hz. Try playing the same phrase softly and then with stronger attacks to hear how the upper harmonics change.
 
 Velocities 1–95 cover normal playing, 96–114 progressively add growl, and 115–127
 blend in a sustained overblown octave squeal. Hard connected notes can provoke
@@ -62,9 +57,5 @@ readouts transpose the same reed signal for legato and overblowing. The readout
 can add up to two initial note periods of delay, and wide leaps can color the
 timbre. The graph stays editable using existing opcodes. Csound STK and its
 rawwave data are required and included in Orchestron's Docker image. The [example guide](../../examples/instruments/tenor_saxophone/README.md) includes import instructions, control translations and WAV previews.
-
-## Further reading
-
-For implementation and authoring references, see the [legato technical notes](../../specifications/manual-reference/midi_legato.md).
 
 **Navigation:** [Up](instrument_design.md) | [Previous](control_flow.md) | [Next](performance_controls.md)

@@ -56,7 +56,7 @@ To move a few editable clips between songs on this installation, use [Song Mater
 | Csound (MIDI) | Offline rendering with a separate MIDI score | A ZIP containing CSD, MIDI, assets and rendering instructions |
 | Csound (SCORE) | Offline rendering with notes and controllers in the Csound score | A ZIP containing CSD, assets, rendering instructions and any warnings |
 
-Save open musical and structural drafts before exporting. Temporary auditions are not authored content. Exporting does not replace **Save Performance** in your library.
+Choose **Apply** in Arrange to include pending edits in your export. Auditions are temporary. To update the library copy too, choose **Save Performance**.
 
 ## Native performance export
 
@@ -95,7 +95,7 @@ For patch-name conflicts, choose overwrite, rename or skip. For the performance 
 
 ## Render an audio file
 
-1. Save open arrangement edits, set a finite song end and disable looping.
+1. Choose **Apply** for any pending edits in Arrange, set a finite song end and disable looping.
 2. Choose **Project → Export… → Audio file**. Select a format and sample rate. Orchestron renders directly at **48 kHz** by default or **44.1 kHz** with a one-sample control interval (`ksmps=1`). Live engine settings stay unchanged.
 3. Choose the bit depth or MP3 bitrate. Leave normalization off to preserve the mix, or enable it to set the highest sample peak to −1 dBFS. If a conversion may clip, you can still choose normalization before encoding.
 4. Choose **Render audio**. The export captures the arrangement and mix at that moment. Choose **Minimize** to keep editing or open **Project → Export…** again to start another render.
@@ -166,7 +166,7 @@ Bypassed inserts pass their inputs onward without processing. Their exclusive as
 
 ## Assets and export limits
 
-Upload or import samples, SoundFonts and analysis files through Orchestron. Raw backend filesystem paths cannot be used as substitutes for bundled assets.
+Upload or import samples, SoundFonts and analysis files through Orchestron so you can include them when sharing a project.
 
 Offline exports must be finite. The range and its absolute end are limited to 65,536 transport steps, with at most 16 notes on one step and an event budget of 200,000. If an export exceeds a limit, shorten or simplify the exported arrangement.
 
@@ -178,8 +178,8 @@ Orchestron uploads your file once while you choose how to handle conflicts. Canc
 
 Use a current Orchestron version to open performances using newer features. Older supported performances retain their music when imported; missing newer settings receive defaults. Review routing and the internal Master when opening older files. Incompatible arranger history may be discarded with a notice while the performance remains usable.
 
-A raw sequencer snapshot is also accepted for legacy workflows, but it is not a self-contained instrument bundle. Prefer native exports for backups and transfer.
+If you receive a raw sequencer snapshot, you may also need the matching instruments. Choose a native performance export for a complete backup.
 
-See [saving and workspace recovery](../configuration/persistence_and_defaults.md), [instrument import/export](../instrument_design/instrument_import_export.md), or the [optional authoring tools](../appendix/performance_creator_skill.md). Developers can consult the [export technical reference](../../specifications/manual-reference/performance_import_export.md).
+See [saving and workspace recovery](../configuration/persistence_and_defaults.md), [instrument import/export](../instrument_design/instrument_import_export.md), or the [optional authoring tools](../appendix/performance_creator_skill.md).
 
 **Navigation:** [Up](performance.md) | [Previous](live_status_and_safety_controls.md) | [Next](../supplied/supplied.md)

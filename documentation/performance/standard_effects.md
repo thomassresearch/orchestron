@@ -41,6 +41,6 @@ For a parallel return, use **wet-only** output where supported, so the original 
 [Download Stereo Chorus](../../examples/instruments/Stereo_Chorus.orch.instrument.json)
 and add it as a mixer insert. **Amount** ranges from `0.001` to `0.1` seconds (default `0.02`); **LFO Frequency Multiplier** ranges from `0.1` to `10` (default `1`). Higher Amount increases modulation depth and wet delay. Check each control's **Live** or **Requires restart** label.
 
-Update older copies before using large Amount values, then restart the rack. The [technical notes](../../specifications/manual-reference/performance_controllers.md#stereo-chorus-depth) explain the corrected delay range.
+Update older copies before using large Amount values, then restart the rack.
 
 **Navigation:** [Up](../supplied/supplied.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](../instrument_design/tube_overdrive.md)

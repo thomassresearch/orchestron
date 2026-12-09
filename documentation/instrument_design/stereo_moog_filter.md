@@ -63,14 +63,10 @@ Control Channels when using the effects independently.
 Two native [moogvcf](https://csound.com/docs/manual/moogvcf.html) nodes process the
 audio channels. Two [ctrl7](https://csound.com/docs/manual/ctrl7.html) nodes supply
 normalized live factors, and two [initc7](https://csound.com/docs/manual/initc7.html)
-nodes initialize them once. The graph bounds the factors because Csound's
-initializer internally stores `127 × value + 0.5`, slightly above full scale
-when the normalized initial value is 1.
+nodes set their starting values. Each channel responds to the same two MIDI controls.
 
 Native instrument and performance exports preserve the graph and instance
-settings. CSD MIDI and SCORE exports preserve initialization and automation;
-SCORE uses the explicit-channel controller array. Their event timing can differ
-by one control block. Controller state itself is runtime state.
+settings. MIDI and SCORE exports include the starting controller values and automation. Their timing can differ by one control block.
 
 Open the imported instrument in Instrument Design to inspect its two filter paths.
 

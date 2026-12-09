@@ -40,17 +40,15 @@ The editable graph separates the pluck, string model, body resonance and output 
 
 <a id="string-interface"></a>
 
-The [string model technical reference](../../specifications/manual-reference/steel_string_waveguide.md) describes its inputs, physical model, stability and measurements.
-
 ## Graph and controls
 
 ![Editable physical guitar graph](../../screenshots/steel_string_waveguide_revision.png)
 
 ![Eight performance controls](../../screenshots/steel_string_waveguide_controls.jpg)
 
-## Verification and previews
+## Listen in context
 
-Judge the sound in your own arrangement: dry instrument previews do not include a recorded guitar's microphone, room or overlapping strings. The technical reference above describes the measurements and comparisons.
+Play the guitar dry first, then add a little room reverb and try overlapping notes. Compare the attack and decay against the other instruments in your arrangement.
 
 ## References
 

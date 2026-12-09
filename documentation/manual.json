@@ -190,9 +190,6 @@
         "path": "appendix/appendix.md",
         "children": [
           {
-            "path": "appendix/agent_cli.md"
-          },
-          {
             "path": "appendix/patch_creator_skill.md"
           },
           {

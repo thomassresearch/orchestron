@@ -44,8 +44,6 @@ Import its native bundle in Instrument Design, then add it to a performance to e
 
 [Minimoog Monophonic](../../examples/instruments/Minimoog_Monophonic.orch.instrument.json) also groups its 40 controls by oscillator, modulation, noise,
 filter, envelopes and performance settings. [Ambient Wavetable Cloud](../../examples/instruments/Ambient_Wavetable_Cloud.orch.instrument.json) groups its
-14 controls into Wavetable, Motion, Stereo, Envelope and Output & MIDI. These
-group names only organize the rack; sounds, controller IDs and saved settings
-remain unchanged.
+14 controls into Wavetable, Motion, Stereo, Envelope and Output & MIDI.
 
 **Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](../instrument_design/steel_string_waveguide.md)

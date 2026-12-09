@@ -16,19 +16,11 @@ the original pitch track and every editorial change remain available for review.
 
 ## Run and review
 
-Ask a coding agent to read the
-[skill source](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/sung-melody-transcription/SKILL.md).
-For example:
+Attach your recording and ask the agent to use **Sung Melody Transcription**.
 
 > Transcribe this sung melody as four bars in 4/4. Use the claps for tempo and
 > leave a short rest at the end. Return a piano preview, MIDI, notes and an edit
 > summary so I can check the repeated notes and phrasing.
-
-The skill requires Python 3.11–3.13, `uv`, the RVC RMVPE checkpoint, FluidSynth
-and a piano SoundFont. The checkpoint downloader verifies its hash. The
-[setup and command reference](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/sung-melody-transcription/references/workflow.md)
-explains asset configuration and optional inputs. Python dependencies are locked
-within the skill; transcription runs locally.
 
 Review `preview.wav` against the recording, particularly repeated attacks,
 short gestures, rests and the ending. `melody.mid` and `notes.json` contain the
@@ -44,13 +36,8 @@ reliable clap pulse, 120 BPM is explicitly marked as a review default. Dense or
 ambiguous material may need a finer grid or manual review. The output is a draft
 transcription, not an automatic confirmation of the intended melody.
 
-## Plugin packaging and independent previews
+## Use the preview
 
-The source lives under `integrations/skills/sung-melody-transcription/` and is
-included in the Orchestron plugin ZIP. Install the plugin or ask the agent to
-read the skill directly. Transcription and FluidSynth piano previews need no
-Orchestron backend and do not create instruments, performances or native bundles.
-Any later Orchestron import or instrument assignment is a separate workflow
-after reviewing the transcription.
+You can listen to the piano preview before opening Orchestron. Once the rhythm and pitches sound right, ask [Performance Creator](performance_creator_skill.md) to use the reviewed notes in a new performance and choose an instrument for the melody.
 
 **Navigation:** [Up](appendix.md) | [Previous](composition_creator_skill.md)

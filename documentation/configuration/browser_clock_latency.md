@@ -38,17 +38,9 @@ The indicator shows **Switching to Live** while the larger queue is draining. Th
 unexpected note after Listening may still have the previous latency. No samples are skipped to
 make the switch appear instantaneous.
 
-Open **Live buffering and recovery** to tune the existing advanced controls. Listening uses at least
-**750/1500 ms** steady low/high water and **1000/1800 ms** startup low/high water, with up to **512
-Csound blocks per request**. Larger custom queue targets are retained; other recovery and parallelism
-settings remain in effect. These queue targets are independent of Csound's synthesis block size.
-At 48 kHz, 32,768 frames represent about 683 ms and 65,536 frames about 1,365 ms. Queue settings
-already accept up to 2,000 ms, with a six-second ring buffer providing capacity for recovery headroom.
+Open **Live buffering and recovery** for advanced tuning. Listening uses at least 750/1500 ms for the steady low/high targets and 1000/1800 ms at startup. Larger custom targets still apply.
 
-Render requests remain capped at 512 blocks: that is about 341 ms at `ksmps=32`, but only 10.7 ms at
-`ksmps=1` and 48 kHz. Listening changes buffering, not synthesis/control rate. Larger queues absorb
-short stalls; they cannot compensate indefinitely if rendering is consistently slower than playback.
-Use Audio Queue, Underruns and Render Ratio in the Runtime panel to distinguish these cases.
+A larger queue helps with short interruptions. If the queue keeps shrinking even in Listening mode, check [Browser Audio Health](../performance/live_status_and_safety_controls.md#browser-audio-health) before increasing it again.
 
 <p align="center">
   <img src="../../screenshots/config_browser_playback_modes.png" alt="Config playback modes with Auto and a ten-second inactivity timeout" width="1100" style="max-width: 100%; height: auto;" />
@@ -114,6 +106,6 @@ They also work together with the project engine settings:
 
 - browser-clock settings tune queueing and request behavior
 - project engine `sr` and `ksmps` determine synthesis timing and the audio duration of a render request
-- Csound I/O buffers `-b` and `-B` do not control browser queue depth or the browser device buffer on this headless path
+- Csound I/O buffers `-b` and `-B` do not control browser queue depth or the browser device buffer
 
 **Navigation:** [Up](configuration.md) | [Previous](audio_engine_settings.md) | [Next](persistence_and_defaults.md)

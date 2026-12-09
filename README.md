@@ -45,6 +45,8 @@ Performance Creator can arrange and move named song sections across tracks, vary
 
 **[Song Materials](documentation/performance/multitrack_arranger.md#reuse-music-across-performances)** keeps favourite grooves, fills and chord sequences from different projects together. Collect clips or sections with their sounds. Press Play on a card to hear it at its original tempo or the open song’s tempo, then drag it into another performance. Reuse rack instruments, bring along private inserts or play just the patterns through a new sound. Review shared MIDI controls before inserting a part that could change an existing sound. **Edit → Delete** asks you to confirm the entry by name and leaves music already placed in songs intact.
 
+Open **?** in the **Song Materials** or **Scratchpad** header for help in English, German, French or Spanish.
+
 ![Song Materials beside the arranger](screenshots/song-materials-library.png)
 
 ### Perform · Mixer
