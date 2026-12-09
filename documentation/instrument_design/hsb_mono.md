@@ -1,6 +1,6 @@
 # HSB Mono
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](enough_and_logan.md)
+**Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](../supplied/enough.md)
 
 This supplied instrument combines the native [hsboscil oscillator](oscillators_and_resynthesis.md#create-a-rising-tone-with-hsboscil) with the [midi_legato virtual opcode](midi_legato.md) for connected notes.
 
@@ -34,4 +34,4 @@ spectral weighting across octaves. The amplitude envelope is 6 ms / 150 ms /
 
 [Authoring details and reproducible previews](../../examples/instruments/hsb_mono/README.md).
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](enough_and_logan.md)
+**Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](../supplied/enough.md)

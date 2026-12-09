@@ -79,14 +79,14 @@ test('the real manual owns each reported topic under the agreed chapter', () => 
  for (const name of ['gen_table_editor', 'control_flow']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/editor_constructs.md', name);
  }
- for (const name of ['almost_dx7', 'real_dx7', 'legato_instruments']) {
+ for (const name of ['almost_dx7', 'real_dx7', 'legato_instruments', 'enough', 'logan', 'analog_drumkit', 'granular_synthesis']) {
   assert.equal(parents.get(`supplied/${name}.md`), 'supplied/instruments.md', name);
  }
- for (const name of ['ducker', 'compressor_effect']) {
+ for (const name of ['stereo_chorus', 'ducker', 'compressor_effect', 'stereo_widener', 'bit_crusher', 'harmonizer', 'vocoder']) {
   assert.equal(parents.get(`supplied/${name}.md`), 'performance/standard_effects.md', name);
  }
 
- for (const name of ['steel_string_waveguide', 'ambient_techno', 'hsb_mono', 'enough_and_logan', 'goa_trance_fm_lead']) {
+ for (const name of ['steel_string_waveguide', 'ambient_techno', 'hsb_mono', 'goa_trance_fm_lead']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'supplied/instruments.md', name);
  }
  assert.equal(parents.get('performance/standard_effects.md'), 'supplied/supplied.md');

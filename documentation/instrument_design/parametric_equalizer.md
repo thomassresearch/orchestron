@@ -1,6 +1,6 @@
 # Parametric Equalizer
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](autopanner.md) | [Next](continuous_effects.md)
+**Navigation:** [Up](../performance/standard_effects.md) | [Previous](autopanner.md) | [Next](../supplied/stereo_widener.md)
 
 The supplied effect instrument uses fourteen [pareq opcodes](filters_and_equalization.md#adjust-a-band-with-pareq), one per band on each channel. Each rack gain control adjusts the matching pair.
 
@@ -65,4 +65,4 @@ The original bands now center on 63 Hz, 400 Hz and 1 kHz, down from 100 Hz, 600 
 
 If you need to enter an old amplitude setting in decibels, use `20 × log10(amplitude)`. For example, 2 becomes +6.02 dB and 0.2 becomes −13.98 dB.
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](autopanner.md) | [Next](continuous_effects.md)
+**Navigation:** [Up](../performance/standard_effects.md) | [Previous](autopanner.md) | [Next](../supplied/stereo_widener.md)

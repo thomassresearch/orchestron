@@ -1,6 +1,6 @@
 # Granular Capture: Stutter, Freeze and Grains
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](granular_clouds.md)
+**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../supplied/vocoder.md) | [Next](granular_clouds.md)
 
 The supplied effect uses the [stereo_capture virtual opcode](granular_processing.md#repeat-a-slice-with-stereo_capture). The instrument adds MIDI switches and rack controls around that node.
 
@@ -77,4 +77,4 @@ Use normal sequencer step lengths for the MIDI switches. Extremely short on/off 
 - [Download Granular Capture](../../examples/instruments/Granular_Capture.orch.instrument.json)
 - [Import an instrument](instrument_import_export.md#instrument-import-import-button)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](granular_clouds.md)
+**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../supplied/vocoder.md) | [Next](granular_clouds.md)

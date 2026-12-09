@@ -3,8 +3,7 @@
 Dry, editable ports from [altamax by joel / ebmtranceboy](https://ide.csound.com/editor/pXPRc5Y1vALtxqgszdhI).
 
 - Import [Enough](../Enough.orch.instrument.json) or [Logan](../Logan.orch.instrument.json).
-- Read the [instrument guide](../../../documentation/instrument_design/enough_and_logan.md)
-  for controls, routing, source attribution and the accepted Enough approximation.
+- See the [Enough](../../../documentation/supplied/enough.md) and [Logan](../../../documentation/supplied/logan.md) guides for controls, routing and source attribution.
 - Rebuild both graphs from the repository root with `.venv/bin/python tools/altamax/build.py`.
 - Render dry previews and source comparisons with `.venv/bin/python tools/altamax/audition.py`.
   WAVs and numerical measurements are written to `output/altamax/`.

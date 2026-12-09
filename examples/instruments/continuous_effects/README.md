@@ -4,7 +4,7 @@
 - [Bit Crusher](../Bit_Crusher.orch.instrument.json): stereo bit-depth and sample-rate reduction; five controllers.
 - [Harmonizer](../Harmonizer.orch.instrument.json): two fixed spectral harmony voices; six controllers.
 
-[Controls, routing, and DSP](../../../documentation/instrument_design/continuous_effects.md)
+See the control and routing guides for [Stereo Widener](../../../documentation/supplied/stereo_widener.md), [Bit Crusher](../../../documentation/supplied/bit_crusher.md), [Harmonizer](../../../documentation/supplied/harmonizer.md).
 
 All three instruments are continuous stereo inserts. Restart the rack after changing performance controllers. Harmonizer has a measured 32 ms processing delay at 48 kHz, including the dry path. Bit Crusher intentionally aliases; high Stereo Widener settings may raise channel peaks.
 

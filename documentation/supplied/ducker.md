@@ -1,6 +1,6 @@
 # Ducker
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../performance/standard_effects.md) | [Next](compressor_effect.md)
+**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_chorus.md) | [Next](compressor_effect.md)
 
 Ducker is a supplied Continuous stereo effect instrument. Use it to make a bass line dip each time a kick drum plays. The **Audio** input carries the bass. The **Control** input determines how much quieter the bass becomes. Only the processed bass reaches **Stereo Output**.
 
@@ -29,4 +29,4 @@ All three controls respond during playback. The graph uses the higher of the two
 
 To build a peak-sensitive sidechain inside a graph, see [Sidechain compression with compress2](../instrument_design/dynamics_and_compression.md#sidechain-compression-with-compress2).
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../performance/standard_effects.md) | [Next](compressor_effect.md)
+**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_chorus.md) | [Next](compressor_effect.md)

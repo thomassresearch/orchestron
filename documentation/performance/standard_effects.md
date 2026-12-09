@@ -1,14 +1,15 @@
 # Standard Effects
 
-**Navigation:** [Up](../supplied/supplied.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](../supplied/ducker.md)
+**Navigation:** [Up](../supplied/supplied.md) | [Previous](../supplied/granular_synthesis.md) | [Next](../supplied/stereo_chorus.md)
 
 Each supplied effect is a complete Continuous instrument with an editable graph. Import and save it in Instrument Design, then add it in Perform. For individual processing nodes, see [Native Csound Opcodes](../instrument_design/csound_opcodes.md) and [Orchestron Virtual Opcodes](../instrument_design/orchestron_nodes.md).
 
-Use an insert for a single stereo path or a shared return for parallel processing. Effects with separate signal inputs need explicit routing. For example, [Ducker](../supplied/ducker.md) uses a kick to control a bass line, while the [Vocoder](../instrument_design/continuous_effects.md#vocoder) uses speech to shape a carrier.
+Use an insert for a single stereo path or a shared return for parallel processing. Effects with separate signal inputs need explicit routing. For example, [Ducker](../supplied/ducker.md) uses a kick to control a bass line, while the [Vocoder](../supplied/vocoder.md) uses speech to shape a carrier.
 
 ## Effect Guides
 
 <!-- manual-contents:start -->
+- [Stereo Chorus](../supplied/stereo_chorus.md)
 - [Ducker](../supplied/ducker.md)
 - [Compressor Effect](../supplied/compressor_effect.md)
 - [Tube Overdrive](../instrument_design/tube_overdrive.md)
@@ -16,7 +17,10 @@ Use an insert for a single stereo path or a shared return for parallel processin
 - [Stereo Flanger](../instrument_design/stereo_flanger.md)
 - [Autopanner](../instrument_design/autopanner.md)
 - [Parametric Equalizer](../instrument_design/parametric_equalizer.md)
-- [Stereo Widener, Bit Crusher, and Harmonizer](../instrument_design/continuous_effects.md)
+- [Stereo Widener](../supplied/stereo_widener.md)
+- [Bit Crusher](../supplied/bit_crusher.md)
+- [Harmonizer](../supplied/harmonizer.md)
+- [Vocoder](../supplied/vocoder.md)
 - [Granular Capture: Stutter, Freeze and Grains](../instrument_design/granular_capture.md)
 - [Granular Clouds](../instrument_design/granular_clouds.md)
 - [Stereo Moog Filter](../instrument_design/stereo_moog_filter.md)
@@ -38,13 +42,6 @@ An **effect send** adds a parallel path to a separate effect instrument, called 
 4. On the source strip, adjust **Send → [effect name]** to control how much signal reaches the effect. New sends start at silence; try **−12 dB** initially. **Post-fader** follows the source's volume and balance; **Pre-fader** is independent of those controls. Repeat for other instruments that should share the effect.
 5. Start the instruments, balance the send levels and the return's fader while listening, then **Save Performance**. Existing send levels remain adjustable during playback.
 
-For a parallel return, use **wet-only** output where supported, so the original signal is not added twice. For example, set Stereo Flanger's **Mix to 1**. The supplied Stereo Delay includes dry audio, and Granular Capture passes dry audio while inactive; these are generally better used as inserts. Each guide below explains the effect's routing and mix behavior.
+For a parallel return, use **wet-only** output where supported, so the original signal is not added twice. For example, set Stereo Flanger's **Mix to 1**. The supplied Stereo Delay includes dry audio, and Granular Capture passes dry audio while inactive; these are generally better used as inserts. Check the individual effect guide for routing and mix settings.
 
-## Stereo Chorus Depth
-
-[Download Stereo Chorus](../../examples/instruments/Stereo_Chorus.orch.instrument.json)
-and add it as a mixer insert. **Amount** ranges from `0.001` to `0.1` seconds (default `0.02`); **LFO Frequency Multiplier** ranges from `0.1` to `10` (default `1`). Higher Amount increases modulation depth and wet delay. Check each control's **Live** or **Requires restart** label.
-
-Update older copies before using large Amount values, then restart the rack.
-
-**Navigation:** [Up](../supplied/supplied.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](../supplied/ducker.md)
+**Navigation:** [Up](../supplied/supplied.md) | [Previous](../supplied/granular_synthesis.md) | [Next](../supplied/stereo_chorus.md)
