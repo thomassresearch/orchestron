@@ -1,6 +1,6 @@
 # HSB Mono
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](../supplied/enough.md)
+**Navigation:** [Up](../supplied/categories/leads.md) | [Previous](goa_trance_fm_lead.md) | [Next](../supplied/jp_8000_supersaw.md) | [Instruments A–Z](../supplied/instrument_index.md)
 
 This supplied instrument combines the native [hsboscil oscillator](oscillators_and_resynthesis.md#create-a-rising-tone-with-hsboscil) with the [midi_legato virtual opcode](midi_legato.md) for connected notes.
 
@@ -44,4 +44,4 @@ Follow the pitch from the legato node to the oscillator. The brightness and tona
 
 ![HSB Mono pitch, oscillator and envelope paths](../../screenshots/supplied/hsb_mono_graph.png)
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](../supplied/enough.md)
+**Navigation:** [Up](../supplied/categories/leads.md) | [Previous](goa_trance_fm_lead.md) | [Next](../supplied/jp_8000_supersaw.md) | [Instruments A–Z](../supplied/instrument_index.md)

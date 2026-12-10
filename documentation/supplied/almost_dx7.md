@@ -1,6 +1,6 @@
 # Almost DX7
 
-**Navigation:** [Up](instruments.md) | [Previous](instruments.md) | [Next](real_dx7.md)
+**Navigation:** [Up](categories/keys.md) | [Previous](categories/keys.md) | [Next](fm_organ.md) | [Instruments A–Z](instrument_index.md)
 
 Almost DX7 is a playable Melody instrument built around the [FM6 Voice virtual opcode](../instrument_design/fm6_voice.md). Its six rack controls shape the selected preset. For Yamaha SysEx files, choose [Real DX7](real_dx7.md).
 
@@ -101,4 +101,4 @@ Follow the MIDI pitch and velocity into the [FM6 virtual opcode](../instrument_d
 
 ![Almost DX7 rack controls and MIDI inputs connected to the FM6 voice](../../screenshots/supplied/almost_dx7_graph.png)
 
-**Navigation:** [Up](instruments.md) | [Previous](instruments.md) | [Next](real_dx7.md)
+**Navigation:** [Up](categories/keys.md) | [Previous](categories/keys.md) | [Next](fm_organ.md) | [Instruments A–Z](instrument_index.md)

@@ -1,6 +1,6 @@
 # Bit Crusher
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_widener.md) | [Next](harmonizer.md)
+**Navigation:** [Up](categories/drive.md) | [Previous](../instrument_design/tube_overdrive.md) | [Next](categories/delay_reverb.md) | [Effects A–Z](effect_index.md)
 
 Use Bit Crusher for gritty drums or a rough, low-resolution synth tone.
 
@@ -32,4 +32,4 @@ Follow either channel from the input through the sample-rate reduction and stepp
 
 ![Bit Crusher with separate left and right processing and dry paths](../../screenshots/supplied/bit_crusher_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_widener.md) | [Next](harmonizer.md)
+**Navigation:** [Up](categories/drive.md) | [Previous](../instrument_design/tube_overdrive.md) | [Next](categories/delay_reverb.md) | [Effects A–Z](effect_index.md)

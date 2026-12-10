@@ -1,6 +1,6 @@
 # Stereo Chorus
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../performance/standard_effects.md) | [Next](ducker.md)
+**Navigation:** [Up](categories/movement.md) | [Previous](categories/movement.md) | [Next](../instrument_design/stereo_flanger.md) | [Effects A–Z](effect_index.md)
 
 [Download Stereo Chorus](../../examples/instruments/Stereo_Chorus.orch.instrument.json)
 and import it in **Instrument Design**. Save it, then stop the instruments and open **Perform → Mix → Routing**. Add **Stereo Chorus** as an insert on the source strip.
@@ -19,4 +19,4 @@ A slow oscillator varies the time of the short delays. Each channel mixes the mo
 
 ![Chorus modulation and parallel delay paths](../../screenshots/supplied/stereo_chorus_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../performance/standard_effects.md) | [Next](ducker.md)
+**Navigation:** [Up](categories/movement.md) | [Previous](categories/movement.md) | [Next](../instrument_design/stereo_flanger.md) | [Effects A–Z](effect_index.md)

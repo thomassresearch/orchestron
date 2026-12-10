@@ -1,6 +1,6 @@
 # Analog Drumkit
 
-**Navigation:** [Up](instruments.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](granular_synthesis.md)
+**Navigation:** [Up](categories/drums.md) | [Previous](categories/drums.md) | [Next](bass_drum.md) | [Instruments A–Z](instrument_index.md)
 
 Import and save the [Analog Drumkit](../../examples/instruments/Analog_Drumkit.orch.instrument.json) in **Instrument Design**. Add it to the rack in **Perform** and route **Stereo Output** to **Master**. On its MIDI channel, try a kick on 36, a snare on 38 and closed hi-hats on 42.
 
@@ -20,4 +20,4 @@ The MIDI key selects a voice in the [Switch block](../instrument_design/control_
 
 ![Analog Drumkit with the percussion cases collapsed into one Switch block](../../screenshots/supplied/analog_drumkit_graph.png)
 
-**Navigation:** [Up](instruments.md) | [Previous](../instrument_design/goa_trance_fm_lead.md) | [Next](granular_synthesis.md)
+**Navigation:** [Up](categories/drums.md) | [Previous](categories/drums.md) | [Next](bass_drum.md) | [Instruments A–Z](instrument_index.md)

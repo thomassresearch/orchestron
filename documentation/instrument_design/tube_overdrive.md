@@ -1,11 +1,11 @@
 # Tube Overdrive
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../supplied/compressor_effect.md) | [Next](stereo_delay.md)
+**Navigation:** [Up](../supplied/categories/drive.md) | [Previous](../supplied/overdrive.md) | [Next](../supplied/bit_crusher.md) | [Effects A–Z](../supplied/effect_index.md)
 
 [Download Tube Overdrive](../../examples/instruments/Tube_Overdrive.orch.instrument.json)
 and import it using **Instrument Design → Import**. This separate continuous
 instrument adds warm stereo saturation with standard Csound opcodes. The original
-**Overdrive** example remains available for comparison.
+[Overdrive](../supplied/overdrive.md) example remains available for comparison.
 
 ## Use as an insert
 
@@ -60,4 +60,4 @@ Try a bright lead at **Drive 6 dB**, then play the same phrase at **18 dB**. Low
 References: [Csound tanh](https://csound.com/docs/manual/tanh.html),
 [tube-distortion techniques](https://csoundjournal.com/ezine/winter1999/processing/index.html).
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../supplied/compressor_effect.md) | [Next](stereo_delay.md)
+**Navigation:** [Up](../supplied/categories/drive.md) | [Previous](../supplied/overdrive.md) | [Next](../supplied/bit_crusher.md) | [Effects A–Z](../supplied/effect_index.md)

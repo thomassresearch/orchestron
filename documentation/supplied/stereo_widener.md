@@ -1,6 +1,6 @@
 # Stereo Widener
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../instrument_design/parametric_equalizer.md) | [Next](bit_crusher.md)
+**Navigation:** [Up](categories/spatial.md) | [Previous](categories/spatial.md) | [Next](categories/pitch_voice.md) | [Effects A–Z](effect_index.md)
 
 Use Stereo Widener to spread a narrow pad across the stereo field or add width to a mono synth.
 
@@ -31,4 +31,4 @@ The patch separates the sound common to both channels from the differences betwe
 
 ![Stereo Widener center, side and delay paths](../../screenshots/supplied/stereo_widener_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](../instrument_design/parametric_equalizer.md) | [Next](bit_crusher.md)
+**Navigation:** [Up](categories/spatial.md) | [Previous](categories/spatial.md) | [Next](categories/pitch_voice.md) | [Effects A–Z](effect_index.md)

@@ -1,6 +1,6 @@
 # Granular Synthesis
 
-**Navigation:** [Up](instruments.md) | [Previous](analog_drumkit.md) | [Next](../performance/standard_effects.md)
+**Navigation:** [Up](categories/pads.md) | [Previous](fm_pad.md) | [Next](lillian_frances_evolving_fm_pad.md) | [Instruments A–Z](instrument_index.md)
 
 [Download Granular Synthesis](../../examples/instruments/Granular_Synthesis.orch.instrument.json). The instrument uses two instances of the native Csound opcode `grain3` to create overlapping streams of grains. Its 30 settings cover harmonic source shaping, grain
 windows, density and duration, pitch and phase scatter, random distributions,
@@ -18,4 +18,4 @@ Trace the two grain streams from the source tables to the filters. The envelope 
 
 ![Granular Synthesis graph showing two grain streams and their output paths](../../screenshots/supplied/granular_synthesis_graph.png)
 
-**Navigation:** [Up](instruments.md) | [Previous](analog_drumkit.md) | [Next](../performance/standard_effects.md)
+**Navigation:** [Up](categories/pads.md) | [Previous](fm_pad.md) | [Next](lillian_frances_evolving_fm_pad.md) | [Instruments A–Z](instrument_index.md)

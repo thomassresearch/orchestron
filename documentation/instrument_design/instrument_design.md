@@ -6,7 +6,7 @@ This chapter covers the complete **Instrument Design** workflow on the `Instrume
 
 You can start with a built-in instrument even when your library is empty. If you are new to the app, complete [Getting Started](../getting_started.md) first.
 
-To play a complete sound or process a mixer channel, start with [Supplied Instruments and Effects](../supplied/supplied.md). To build your own, choose nodes from the catalog.
+To play a complete sound or process a mixer channel, start with [Working with Supplied Instruments and Effects](../supplied_workflows.md). To build your own, choose nodes from the catalog.
 
 Create or load an instrument, connect its graph, compile and audition it, then save it. The following guides explain each step and the more advanced authoring tools.
 

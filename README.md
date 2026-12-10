@@ -9,6 +9,8 @@ Orchestron is a visual instrument workshop built on the power of Csound — not 
 
 Read the complete user documentation in [user_documentation.md](documentation/user_documentation.md).
 
+Download the [User Manual (PDF)](documentation/user_documentation.pdf) or browse the [Instrument and Effect Guide](documentation/supplied/supplied.md) ([PDF](documentation/instrument_effect_guide.pdf)).
+
 [Try it with Docker](#install-and-open-orchestron) · [Play *Evening at the Lake* in the Csound Web IDE](https://ide.csound.com/editor/cY2vOMFTGj823JGQSe3u)
 
 ## Inside Orchestron

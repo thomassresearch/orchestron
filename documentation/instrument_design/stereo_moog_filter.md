@@ -1,6 +1,6 @@
 # Stereo Moog Filter
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_clouds.md) | [Next](stereo_auto_wah_wah.md)
+**Navigation:** [Up](../supplied/categories/filters_eq.md) | [Previous](parametric_equalizer.md) | [Next](stereo_auto_wah_wah.md) | [Effects A–Z](../supplied/effect_index.md)
 
 **Stereo Moog Filter** is a Continuous stereo resonant low-pass effect. Import and
 save the [native instrument](../../examples/instruments/Stereo_Moog_Filter.orch.instrument.json),
@@ -74,4 +74,4 @@ settings. MIDI and SCORE exports include the starting controller values and auto
 
 Open the imported instrument in Instrument Design to inspect its two filter paths.
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_clouds.md) | [Next](stereo_auto_wah_wah.md)
+**Navigation:** [Up](../supplied/categories/filters_eq.md) | [Previous](parametric_equalizer.md) | [Next](stereo_auto_wah_wah.md) | [Effects A–Z](../supplied/effect_index.md)

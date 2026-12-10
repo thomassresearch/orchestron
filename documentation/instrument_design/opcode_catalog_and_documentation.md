@@ -18,7 +18,7 @@ An opcode performs one operation in a graph. For example, a filter takes a signa
 
 For example, add **pareq** to design your own filter. To use a complete seven-band stereo effect, import [Parametric Equalizer](parametric_equalizer.md). Its graph contains fourteen `pareq` nodes, one per band on each channel.
 
-Categories group nodes by function. **fm** contains both Csound’s `fmbell` and Orchestron’s `fm_dx7`. The **Origin** column in the [Opcode and Building Block Reference](supported_opcodes.md) identifies the source of each building block. Browse [Supplied Instruments and Effects](../supplied/supplied.md) for complete graphs.
+Categories group nodes by function. **fm** contains both Csound’s `fmbell` and Orchestron’s `fm_dx7`. The **Origin** column in the [Opcode and Building Block Reference](supported_opcodes.md) identifies the source of each building block. Browse [Instrument and Effect Guide](../supplied/supplied.md) for complete graphs.
 
 ## Find a node
 

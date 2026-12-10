@@ -1,6 +1,6 @@
 # Stereo Delay
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](tube_overdrive.md) | [Next](stereo_flanger.md)
+**Navigation:** [Up](../supplied/categories/delay_reverb.md) | [Previous](../supplied/categories/delay_reverb.md) | [Next](../supplied/reverse_echo.md) | [Effects A–Z](../supplied/effect_index.md)
 
 [Download Stereo Delay](../../examples/instruments/Stereo_Delay.orch.instrument.json)
 and import it using **Instrument Design → Import**. This continuous stereo effect
@@ -67,4 +67,4 @@ render tails; the instrument does not extend the export duration automatically.
 References: [Csound flanger](https://csound.com/docs/manual/flanger.html),
 [Csound delay](https://csound.com/docs/manual/delay.html).
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](tube_overdrive.md) | [Next](stereo_flanger.md)
+**Navigation:** [Up](../supplied/categories/delay_reverb.md) | [Previous](../supplied/categories/delay_reverb.md) | [Next](../supplied/reverse_echo.md) | [Effects A–Z](../supplied/effect_index.md)

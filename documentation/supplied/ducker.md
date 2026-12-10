@@ -1,6 +1,6 @@
 # Ducker
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_chorus.md) | [Next](compressor_effect.md)
+**Navigation:** [Up](categories/dynamics_level.md) | [Previous](compressor_effect.md) | [Next](categories/filters_eq.md) | [Effects A–Z](effect_index.md)
 
 Ducker is a supplied Continuous stereo effect instrument. Use it to make a bass line dip each time a kick drum plays. The **Audio** input carries the bass. The **Control** input determines how much quieter the bass becomes. Only the processed bass reaches **Stereo Output**.
 
@@ -41,4 +41,4 @@ Trace **Control** through the level detectors to the gain controls on the **Audi
 
 ![Control signal driving the gain of both Ducker audio channels](../../screenshots/supplied/ducker_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_chorus.md) | [Next](compressor_effect.md)
+**Navigation:** [Up](categories/dynamics_level.md) | [Previous](compressor_effect.md) | [Next](categories/filters_eq.md) | [Effects A–Z](effect_index.md)

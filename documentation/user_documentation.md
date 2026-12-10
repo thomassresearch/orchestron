@@ -1,4 +1,4 @@
-# Orchestron User Documentation
+# Orchestron User Manual
 
 **Navigation:** [Next](getting_started.md)
 
@@ -38,10 +38,12 @@ The header gives access to the two workspaces and their settings.
 - [Getting Started](getting_started.md)
 - [Instrument Design](instrument_design/instrument_design.md)
 - [Performance](performance/performance.md)
-- [Supplied Instruments and Effects](supplied/supplied.md)
+- [Working with Supplied Instruments and Effects](supplied_workflows.md)
 - [Configuration](configuration/configuration.md)
 - [Appendix: Optional Authoring Tools](appendix/appendix.md)
 <!-- manual-contents:end -->
+
+For individual sounds, control settings and editable graphs, open the companion [Instrument and Effect Guide](supplied/supplied.md).
 
 ## Musical terms
 

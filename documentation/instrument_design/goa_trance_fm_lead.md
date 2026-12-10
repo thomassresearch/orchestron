@@ -1,6 +1,6 @@
 # Goa Trance FM Lead
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](../supplied/logan.md) | [Next](../supplied/analog_drumkit.md)
+**Navigation:** [Up](../supplied/categories/leads.md) | [Previous](../supplied/goa_ray_lead.md) | [Next](hsb_mono.md) | [Instruments A–Z](../supplied/instrument_index.md)
 
 <a id="goa-trance-fm-lead-pitch-dependent-filter-guards"></a>
 
@@ -32,4 +32,4 @@ Follow the two modulation paths into the filters. Each channel has its own cutof
 
 ![Cross-modulation and separate filter paths in Goa Trance FM Lead](../../screenshots/supplied/goa_trance_fm_lead_graph.png)
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](../supplied/logan.md) | [Next](../supplied/analog_drumkit.md)
+**Navigation:** [Up](../supplied/categories/leads.md) | [Previous](../supplied/goa_ray_lead.md) | [Next](hsb_mono.md) | [Instruments A–Z](../supplied/instrument_index.md)

@@ -1,6 +1,6 @@
 # Vocoder
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](harmonizer.md) | [Next](../instrument_design/granular_capture.md)
+**Navigation:** [Up](categories/pitch_voice.md) | [Previous](harmonizer.md) | [Next](categories/granular_fx.md) | [Effects A–Z](effect_index.md)
 
 [Download Vocoder](../../examples/instruments/Vocoder.orch.instrument.json), import and save it in **Instrument Design**, and add it as a Continuous rack instrument. In custom routing, connect speech to `speech_left`/`speech_right`, a harmonically rich carrier to `sound_left`/`sound_right`, and the effect's `left`/`right` outputs to Master. Remove direct source-to-Master routes to hear only the effect.
 
@@ -32,4 +32,4 @@ Follow the speech signal through its filters to the analysis stage. Its changing
 
 ![Vocoder showing speech analysis and carrier processing on both channels](../../screenshots/supplied/vocoder_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](harmonizer.md) | [Next](../instrument_design/granular_capture.md)
+**Navigation:** [Up](categories/pitch_voice.md) | [Previous](harmonizer.md) | [Next](categories/granular_fx.md) | [Effects A–Z](effect_index.md)

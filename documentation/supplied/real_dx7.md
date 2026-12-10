@@ -1,6 +1,6 @@
 # Real DX7
 
-**Navigation:** [Up](instruments.md) | [Previous](almost_dx7.md) | [Next](legato_instruments.md)
+**Navigation:** [Up](categories/keys.md) | [Previous](piano_additive_synthesis.md) | [Next](categories/guitars_winds.md) | [Instruments A–Z](instrument_index.md)
 
 Real DX7 is a 16-voice Melody instrument built around the [DX7 Voice Editor](../instrument_design/dx7_voice.md) and its `fm_dx7` virtual opcode. The graph reads MIDI key and velocity and sends a centered signal to Stereo Output.
 
@@ -30,4 +30,4 @@ The MIDI key selects the pitch and velocity shapes the attack. The [DX7 virtual 
 
 ![Real DX7 graph with MIDI inputs, FM voice and stereo output](../../screenshots/supplied/real_dx7_graph.png)
 
-**Navigation:** [Up](instruments.md) | [Previous](almost_dx7.md) | [Next](legato_instruments.md)
+**Navigation:** [Up](categories/keys.md) | [Previous](piano_additive_synthesis.md) | [Next](categories/guitars_winds.md) | [Instruments A–Z](instrument_index.md)

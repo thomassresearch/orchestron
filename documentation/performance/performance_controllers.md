@@ -63,7 +63,7 @@ Both **CSD (MIDI)** and **CSD (SCORE)** exports keep continuous-instrument setti
 
 For an instrument using [`midi_legato`](../instrument_design/midi_legato.md), settings are sampled at the start of each **phrase**. Touching and overlapping notes keep the same voice and settings; the next note after a gap reads current values.
 
-For sound-specific settings and recipes, see [Supplied Instruments and Effects](../supplied/supplied.md). The same rack controls work across instruments, even when their parameter names differ.
+For sound-specific settings and recipes, see [Instrument and Effect Guide](../supplied/supplied.md). The same rack controls work across instruments, even when their parameter names differ.
 
 <a id="granular-synthesis"></a>
 <a id="stereo-chorus-depth"></a>

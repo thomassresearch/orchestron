@@ -1,0 +1,593 @@
+{
+  "version": 1,
+  "root": {
+    "path": "supplied/supplied.md",
+    "children": [
+      {
+        "path": "supplied/instruments.md",
+        "children": [
+          {
+            "path": "supplied/instrument_index.md",
+            "indexOf": "Instrument"
+          },
+          {
+            "path": "supplied/categories/bass.md",
+            "category": "bass",
+            "children": [
+              {
+                "path": "instrument_design/ambient_techno.md",
+                "summary": "A centred low sine with gentle warmth and optional pulsing."
+              },
+              {
+                "path": "supplied/ebm_dw_ebm_analog_bass.md",
+                "summary": "A fast filter snap with a quiet sub octave for hard electronic riffs."
+              },
+              {
+                "path": "supplied/fm_bass.md",
+                "summary": "A metallic attack that settles into a steady bass tone."
+              },
+              {
+                "path": "supplied/sequencer_bass.md",
+                "summary": "Short pulse and saw notes with velocity accents for sixteenth-note patterns."
+              },
+              {
+                "path": "supplied/psy_rotor_bass.md",
+                "summary": "A tight rolling saw that fits between kick drums."
+              },
+              {
+                "path": "supplied/rubber_core_fm_bass.md",
+                "summary": "A springy FM growl with a smooth low body."
+              },
+              {
+                "path": "supplied/synth_bass.md",
+                "summary": "A bright attack that returns on every step."
+              },
+              {
+                "path": "supplied/tb303.md",
+                "summary": "A classic resonant sweep for a simple acid line."
+              },
+              {
+                "path": "supplied/tb303_style_bass.md",
+                "summary": "Shape cutoff and resonance from the rack."
+              },
+              {
+                "path": "supplied/tb303_using_vco.md",
+                "summary": "Draw cutoff and resonance movements with MIDI CC10 and CC11."
+              },
+              {
+                "path": "supplied/the_real_tb303.md",
+                "summary": "Use velocity ranges to program slides and accents."
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/leads.md",
+            "category": "leads",
+            "children": [
+              {
+                "path": "supplied/ebm_dw_dark_saw_lead.md",
+                "summary": "A cool, detuned melody with vibrato and filtered echoes."
+              },
+              {
+                "path": "supplied/pwm_lead.md",
+                "summary": "A hollow lead whose pulse width keeps moving on held notes."
+              },
+              {
+                "path": "supplied/gleissendes_licht.md",
+                "summary": "A bright metallic ripple that responds to playing strength.",
+                "alsoIn": [
+                  "plucks"
+                ]
+              },
+              {
+                "path": "supplied/goa_ray_lead.md",
+                "summary": "A sharp mix of saw, pulse and FM with a flanging sweep."
+              },
+              {
+                "path": "instrument_design/goa_trance_fm_lead.md",
+                "summary": "An incisive FM lead for fast trance phrases."
+              },
+              {
+                "path": "instrument_design/hsb_mono.md",
+                "summary": "A connected solo line with a rising or falling octave illusion.",
+                "alsoIn": [
+                  "bass"
+                ]
+              },
+              {
+                "path": "supplied/jp_8000_supersaw.md",
+                "summary": "Seven detuned saws for wide melodies and chord hooks.",
+                "alsoIn": [
+                  "pads"
+                ]
+              },
+              {
+                "path": "supplied/mandala_acid_lead.md",
+                "summary": "A resonant acid sweep with dotted-eighth echoes."
+              },
+              {
+                "path": "supplied/minimoog_monophonic.md",
+                "summary": "A single-note synth with detailed oscillator, noise and filter controls.",
+                "alsoIn": [
+                  "bass"
+                ]
+              },
+              {
+                "path": "supplied/moog.md",
+                "summary": "A single oscillator with a moving ladder filter and modulation wheel control.",
+                "alsoIn": [
+                  "bass"
+                ]
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/pads.md",
+            "category": "pads",
+            "children": [
+              {
+                "path": "supplied/ambient_wavetable_cloud.md",
+                "summary": "A wide, drifting chord with an optional octave shimmer."
+              },
+              {
+                "path": "supplied/ebm_dw_dark_pwm_pad.md",
+                "summary": "A dark pulse and triangle blend with a slow filter sweep."
+              },
+              {
+                "path": "supplied/enough.md",
+                "summary": "A bright FM attack that fades to a pure sine tone.",
+                "alsoIn": [
+                  "plucks"
+                ]
+              },
+              {
+                "path": "supplied/fm_pad.md",
+                "summary": "An evolving FM sound with modulation wheel control."
+              },
+              {
+                "path": "supplied/granular_synthesis.md",
+                "summary": "Layer moving grains and spread them across the stereo field.",
+                "alsoIn": [
+                  "sound_fx"
+                ]
+              },
+              {
+                "path": "supplied/lillian_frances_evolving_fm_pad.md",
+                "summary": "A slowly opening FM chord with a spacious tail."
+              },
+              {
+                "path": "supplied/logan.md",
+                "summary": "A sustained tone that morphs between two wave shapes."
+              },
+              {
+                "path": "supplied/pad_with_vcos_and_lfos.md",
+                "summary": "Different filter movements on the left and right."
+              },
+              {
+                "path": "supplied/synth_pad.md",
+                "summary": "Soft, spacious chords built from a PADsynth waveform."
+              },
+              {
+                "path": "supplied/undertow_motion_pad.md",
+                "summary": "A dark, dry pulse with a slow sweep independent of tempo."
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/keys.md",
+            "category": "keys",
+            "children": [
+              {
+                "path": "supplied/almost_dx7.md",
+                "summary": "Switch among 32 presets, from tine piano to bass and bells.",
+                "alsoIn": [
+                  "bass",
+                  "leads",
+                  "pads",
+                  "plucks"
+                ]
+              },
+              {
+                "path": "supplied/fm_organ.md",
+                "summary": "Sustained organ chords with a slow stereo sweep."
+              },
+              {
+                "path": "supplied/jazz_trio_mellow_grand.md",
+                "summary": "A warm sampled grand for middle-register comping."
+              },
+              {
+                "path": "supplied/piano_prepiano.md",
+                "summary": "Shape the hammer and strings of a modelled piano."
+              },
+              {
+                "path": "supplied/piano_additive_synthesis.md",
+                "summary": "Modelled strings reinforced by changing harmonic profiles."
+              },
+              {
+                "path": "supplied/real_dx7.md",
+                "summary": "Choose a voice from a DX7 bank or import Yamaha SysEx sounds.",
+                "alsoIn": [
+                  "bass",
+                  "leads",
+                  "pads",
+                  "plucks"
+                ]
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/guitars_winds.md",
+            "category": "guitars_winds",
+            "children": [
+              {
+                "path": "supplied/e_guitar_warm_electric.md",
+                "summary": "A picked electric guitar that rings after key release."
+              },
+              {
+                "path": "supplied/steel_string_independent_plucks.md",
+                "summary": "Separate pick attacks for two guitar parts playing together."
+              },
+              {
+                "path": "supplied/legato_instruments.md",
+                "summary": "Slide between frets while one pluck continues to ring."
+              },
+              {
+                "path": "instrument_design/steel_string_waveguide.md",
+                "summary": "Shape a dry acoustic guitar with pick position and palm muting."
+              },
+              {
+                "path": "supplied/steel_string_polyphonic.md",
+                "summary": "Play chords or stagger the notes of a strum by hand."
+              },
+              {
+                "path": "supplied/lake_bamboo_flute.md",
+                "summary": "Breathy attacks and a higher register with firmer playing."
+              },
+              {
+                "path": "supplied/tenor_saxophone.md",
+                "summary": "Connected reed phrases with velocity-controlled growl and overblowing."
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/ensembles.md",
+            "category": "ensembles",
+            "children": [
+              {
+                "path": "supplied/analog_brass.md",
+                "summary": "A bright opening burst that settles into a sustained chord.",
+                "alsoIn": [
+                  "plucks"
+                ]
+              },
+              {
+                "path": "supplied/choir_drone.md",
+                "summary": "Slow vowel movement, breath and a dark choral tail.",
+                "alsoIn": [
+                  "pads"
+                ]
+              },
+              {
+                "path": "supplied/string_ensemble.md",
+                "summary": "Three string layers with independent stereo movement.",
+                "alsoIn": [
+                  "pads"
+                ]
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/plucks.md",
+            "category": "plucks",
+            "children": [
+              {
+                "path": "supplied/alloy_sequence_voice.md",
+                "summary": "Short metallic notes that leave space below for bass."
+              },
+              {
+                "path": "supplied/glass_bell.md",
+                "summary": "A cold, glassy strike with darker echoes."
+              },
+              {
+                "path": "supplied/industrial_stab.md",
+                "summary": "A pitched metal hit with a burst of noise and drive.",
+                "alsoIn": [
+                  "drums"
+                ]
+              },
+              {
+                "path": "supplied/resonant_pluck.md",
+                "summary": "A nasal pluck with a fast filter sweep and fading echoes."
+              },
+              {
+                "path": "supplied/fm_bell.md",
+                "summary": "A ringing chime with gentle delay movement."
+              },
+              {
+                "path": "supplied/fm_metal.md",
+                "summary": "Metallic pitched percussion for repeated figures.",
+                "alsoIn": [
+                  "drums"
+                ]
+              },
+              {
+                "path": "supplied/furnace_techno_stab.md",
+                "summary": "Play your own chord stabs through a driven resonant filter."
+              },
+              {
+                "path": "supplied/prism_fm_pluck.md",
+                "summary": "A glassy attack with separate held-note decay and release."
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/drums.md",
+            "category": "drums",
+            "children": [
+              {
+                "path": "supplied/analog_drumkit.md",
+                "summary": "Build a full groove from synthesised drum and cymbal voices."
+              },
+              {
+                "path": "supplied/bass_drum.md",
+                "summary": "A rounded kick made from filtered noise."
+              },
+              {
+                "path": "supplied/distorted_bd.md",
+                "summary": "A rougher kick with a pronounced pitch drop."
+              },
+              {
+                "path": "supplied/roland_tr808.md",
+                "summary": "A sampled electronic kit with General MIDI drum assignments."
+              },
+              {
+                "path": "supplied/world_drumkit.md",
+                "summary": "A custom map of 55 hand drum, metal, wood and shaker strokes."
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/sound_fx.md",
+            "category": "sound_fx",
+            "children": [
+              {
+                "path": "supplied/astral_laser_zaps.md",
+                "summary": "A falling pitch with a tight cluster of repeats."
+              },
+              {
+                "path": "supplied/bleep.md",
+                "summary": "A narrow electronic whistle moving across stereo."
+              },
+              {
+                "path": "supplied/chakra_vowel_talker.md",
+                "summary": "A talking pulse voice with changing vowels.",
+                "alsoIn": [
+                  "leads"
+                ]
+              },
+              {
+                "path": "supplied/noise_metal_fx.md",
+                "summary": "Mechanical noise and pitched metal for sustained sweeps.",
+                "alsoIn": [
+                  "pads"
+                ]
+              },
+              {
+                "path": "supplied/event_horizon_riser.md",
+                "summary": "Time a rising swell to arrive at the next downbeat."
+              },
+              {
+                "path": "supplied/mycelium_stepped_bubbles.md",
+                "summary": "Hold one key for a bubbling pattern of pitch and tone changes."
+              },
+              {
+                "path": "supplied/orbit_fm_bleeps.md",
+                "summary": "High chirps with six echoes moving around the stereo field."
+              },
+              {
+                "path": "supplied/psychdelic_bleep.md",
+                "summary": "Unpredictable jumps in filter colour and stereo position."
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/samplers_templates.md",
+            "category": "samplers_templates",
+            "children": [
+              {
+                "path": "supplied/sample_player_instrument.md",
+                "summary": "Assign your own sounds to MIDI keys in each rack instance.",
+                "alsoIn": [
+                  "drums"
+                ]
+              },
+              {
+                "path": "supplied/basic_adsr_midi_instrument.md",
+                "summary": "Start with MIDI pitch, velocity and an amplitude envelope."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "path": "performance/standard_effects.md",
+        "children": [
+          {
+            "path": "supplied/effect_index.md",
+            "indexOf": "Effect"
+          },
+          {
+            "path": "supplied/categories/dynamics_level.md",
+            "category": "dynamics_level",
+            "children": [
+              {
+                "path": "supplied/compressor_effect.md",
+                "summary": "Reduce loud peaks and even out a performance.",
+                "routing": "Insert"
+              },
+              {
+                "path": "supplied/ducker.md",
+                "summary": "Lower a bass line each time the kick plays.",
+                "routing": "Separate Audio and Control inputs"
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/filters_eq.md",
+            "category": "filters_eq",
+            "children": [
+              {
+                "path": "instrument_design/parametric_equalizer.md",
+                "summary": "Cut a troublesome frequency or bring out a particular band.",
+                "routing": "Insert"
+              },
+              {
+                "path": "instrument_design/stereo_moog_filter.md",
+                "summary": "Sweep away upper harmonics and emphasise the cutoff.",
+                "routing": "Insert"
+              },
+              {
+                "path": "instrument_design/stereo_auto_wah_wah.md",
+                "summary": "Make a guitar or synth part speak with a moving wah sound.",
+                "routing": "Insert",
+                "alsoIn": [
+                  "movement"
+                ]
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/drive.md",
+            "category": "drive",
+            "children": [
+              {
+                "path": "supplied/overdrive.md",
+                "summary": "Reshape the waveform with one Drive control.",
+                "routing": "Insert"
+              },
+              {
+                "path": "instrument_design/tube_overdrive.md",
+                "summary": "Add warm saturation and balance the output level.",
+                "routing": "Insert"
+              },
+              {
+                "path": "supplied/bit_crusher.md",
+                "summary": "Add digital grit and a stepped, low-resolution texture.",
+                "routing": "Insert"
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/delay_reverb.md",
+            "category": "delay_reverb",
+            "children": [
+              {
+                "path": "instrument_design/stereo_delay.md",
+                "summary": "Add rhythmic echoes while keeping the original signal.",
+                "routing": "Insert"
+              },
+              {
+                "path": "supplied/reverse_echo.md",
+                "summary": "Play a phrase and leave a gap for a backwards reply.",
+                "routing": "Insert or fully wet return"
+              },
+              {
+                "path": "supplied/reverb_effect.md",
+                "summary": "Put several instruments in the same acoustic space.",
+                "routing": "Shared return"
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/movement.md",
+            "category": "movement",
+            "children": [
+              {
+                "path": "supplied/stereo_chorus.md",
+                "summary": "Thicken a part with moving copies of the original.",
+                "routing": "Insert"
+              },
+              {
+                "path": "instrument_design/stereo_flanger.md",
+                "summary": "Add a sweeping, hollow colour with short delays.",
+                "routing": "Insert or fully wet return"
+              },
+              {
+                "path": "instrument_design/autopanner.md",
+                "summary": "Move a sound between the left and right speakers.",
+                "routing": "Insert",
+                "alsoIn": [
+                  "spatial"
+                ]
+              },
+              {
+                "path": "instrument_design/trance_gate.md",
+                "summary": "Break a sustained chord into rhythmic pulses.",
+                "routing": "Insert"
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/spatial.md",
+            "category": "spatial",
+            "children": [
+              {
+                "path": "supplied/stereo_widener.md",
+                "summary": "Change the spread of a stereo part around the centre.",
+                "routing": "Insert"
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/pitch_voice.md",
+            "category": "pitch_voice",
+            "children": [
+              {
+                "path": "supplied/harmonizer.md",
+                "summary": "Add two fixed harmony intervals to a line.",
+                "routing": "Insert"
+              },
+              {
+                "path": "supplied/vocoder.md",
+                "summary": "Shape a bright carrier with the rhythm and vowels of speech.",
+                "routing": "Separate speech and carrier inputs"
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/granular_fx.md",
+            "category": "granular_fx",
+            "children": [
+              {
+                "path": "instrument_design/granular_capture.md",
+                "summary": "Repeat, freeze or scatter a short slice of incoming audio.",
+                "routing": "Insert"
+              },
+              {
+                "path": "instrument_design/granular_clouds.md",
+                "summary": "Turn a live signal into an evolving cloud of grains.",
+                "routing": "Insert"
+              }
+            ]
+          },
+          {
+            "path": "supplied/categories/multi_fx.md",
+            "category": "multi_fx",
+            "children": [
+              {
+                "path": "supplied/cure_guitar_fx.md",
+                "summary": "Combine a flanger, chorus and clean echoes on picked guitar.",
+                "routing": "Insert",
+                "alsoIn": [
+                  "movement",
+                  "delay_reverb"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "excluded": []
+}

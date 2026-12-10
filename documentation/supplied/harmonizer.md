@@ -1,6 +1,6 @@
 # Harmonizer
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](bit_crusher.md) | [Next](vocoder.md)
+**Navigation:** [Up](categories/pitch_voice.md) | [Previous](categories/pitch_voice.md) | [Next](vocoder.md) | [Effects A–Z](effect_index.md)
 
 Use Harmonizer to add two fixed intervals to a melody or chord.
 
@@ -35,4 +35,4 @@ Each channel splits into two pitch-shifted voices and a delayed copy of the orig
 
 ![Harmonizer pitch shifting and dry signal alignment](../../screenshots/supplied/harmonizer_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](bit_crusher.md) | [Next](vocoder.md)
+**Navigation:** [Up](categories/pitch_voice.md) | [Previous](categories/pitch_voice.md) | [Next](vocoder.md) | [Effects A–Z](effect_index.md)

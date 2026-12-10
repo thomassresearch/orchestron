@@ -7,8 +7,8 @@ const marker = '<!-- Generated from documentation/ by sync_github_wiki.mjs -->';
 const inventory = '.orchestron-wiki.json';
 const assetDir = 'orchestron-screenshots';
 
-function pageName(entry) {
-  if (!entry.parent) return 'Home';
+function pageName(entry, rootName) {
+  if (!entry.parent) return rootName;
   return path.basename(entry.file, '.md').split('_')
     .map(word => word.charAt(0).toUpperCase() + word.slice(1)).join('-');
 }
@@ -33,25 +33,60 @@ function rewrite(markdown, resolve) {
 
 export function generateWiki(root, repository, ref) {
   const manual = loadManual(path.join(root, 'documentation'));
-  validateManual(manual);
+  if (!manual.guide) throw new Error('Missing Instrument and Effect Guide manifest');
+  const books = [
+    { book: manual, name: 'User-Manual', pdf: 'user_documentation.pdf',
+      description: 'Build an instrument, arrange a song and perform it in Orchestron.' },
+    { book: manual.guide, name: 'Instrument-and-Effect-Guide', pdf: 'instrument_effect_guide.pdf',
+      description: 'Choose a sound or processor, explore its controls and follow its signal through the graph.' }
+  ];
   const base = path.dirname(manual.root);
   const github = 'https://github.com/' + repository;
+  const wiki = github + '/wiki/';
   const pages = new Map();
-  const names = new Set();
+  const names = new Set(['home', 'supplied']);
   const files = new Map();
-  const sidebar = [];
-  for (const entry of manual.entries) {
-    const name = pageName(entry);
-    if (!/^[a-z0-9-]+$/i.test(name) || names.has(name.toLowerCase())) {
-      throw new Error('Invalid or duplicate Wiki name: ' + name);
+
+  // Resolve both trees before rewriting links in either direction.
+  for (const { book, name: rootName } of books) {
+    validateManual(book);
+    for (const entry of book.entries) {
+      const name = pageName(entry, rootName);
+      if (!/^[a-z0-9-]+$/i.test(name) || names.has(name.toLowerCase())) {
+        throw new Error('Invalid or duplicate Wiki name: ' + name);
+      }
+      names.add(name.toLowerCase());
+      pages.set(entry.file, { entry, name, url: wiki + name });
     }
-    names.add(name.toLowerCase());
-    const url = github + '/wiki/' + name;
-    pages.set(entry.file, { name, url });
-    sidebar.push('  '.repeat(entry.depth) + '- [' + entry.title + '](' + url + ')');
   }
-  files.set('_Sidebar.md', marker + '\n' + sidebar.join('\n') + '\n');
-  for (const entry of manual.entries) {
+  const title = entry => entry.parent ? entry.title : entry.title.replace(/^Orchestron /, '');
+  const link = (entry, label = title(entry)) => `[${label}](${pages.get(entry.file).url})`;
+  const home = [marker, '# Orchestron Documentation'];
+  const sidebar = [marker, `**[Documentation home](${wiki}Home)**`];
+  for (const { book, description, pdf } of books) {
+    const tree = book.tree;
+    const download = `[Download PDF](${github}/raw/${ref}/documentation/${pdf})`;
+    home.push('## ' + title(tree), description, link(tree, 'Open ' + title(tree)) + ' · ' + download);
+    const chapters = tree.children.map(child => {
+      const index = child.children.find(entry => entry.indexOf);
+      if (!index) return '- ' + link(child);
+      const browse = `[Browse by category](${pages.get(child.file).url}#browse-by-category)`;
+      home.push(link(child) + ' · ' + link(index));
+      return `- ${link(child)}\n  - ${browse}\n  - ${link(index)}`;
+    });
+    sidebar.push('**' + link(tree) + '**', chapters.join('\n'));
+  }
+  files.set('Home.md', home.join('\n\n') + '\n');
+  files.set('_Sidebar.md', sidebar.join('\n\n') + '\n');
+  // Keep the former combined manual's Supplied page reachable from bookmarks.
+  files.set('Supplied.md', [marker, `[Home](${wiki}Home)`, '# Supplied Instruments and Effects',
+    'Open the ' + link(manual.guide.tree) + ' to explore the supplied sounds and processors.',
+    ...manual.guide.tree.children.map(child => link(child))].join('\n\n') + '\n');
+
+  for (const { entry, name } of pages.values()) {
+    const trail = [title(entry)];
+    for (let parent = entry.parent; parent; parent = parent.parent) trail.unshift(link(parent));
+    trail.unshift(`[Home](${wiki}Home)`);
     const body = rewrite(entry.markdown, target => {
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(target)) return target;
       const raw = target.split(/[?#]/, 1)[0];
@@ -71,7 +106,7 @@ export function generateWiki(root, repository, ref) {
       const kind = fs.statSync(file).isDirectory() ? 'tree' : 'blob';
       return [github, kind, ref, ...relative.split('/').map(encodeURIComponent)].join('/') + tail;
     });
-    files.set(pages.get(entry.file).name + '.md', marker + '\n' + body);
+    files.set(name + '.md', marker + '\n\n' + trail.join(' › ') + '\n\n' + body);
   }
   return files;
 }

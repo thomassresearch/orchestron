@@ -1,6 +1,6 @@
 # Configuration
 
-**Navigation:** [Up](../user_documentation.md) | [Previous](../instrument_design/trance_gate.md) | [Next](gui_language_and_integrated_help.md)
+**Navigation:** [Up](../user_documentation.md) | [Previous](../supplied_workflows.md) | [Next](gui_language_and_integrated_help.md)
 
 <a id="what-is-covered"></a>
 
@@ -27,4 +27,4 @@ If you want to connect a keyboard or another MIDI application, follow [MIDI Setu
 
 ![The Audio settings page](../../screenshots/config.png)
 
-**Navigation:** [Up](../user_documentation.md) | [Previous](../instrument_design/trance_gate.md) | [Next](gui_language_and_integrated_help.md)
+**Navigation:** [Up](../user_documentation.md) | [Previous](../supplied_workflows.md) | [Next](gui_language_and_integrated_help.md)

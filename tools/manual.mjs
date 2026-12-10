@@ -45,9 +45,6 @@ function mdFiles(directory) {
 
 export function loadManual(root) {
   root = fs.realpathSync(root);
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manual.json'), 'utf8'));
-  if (manifest.version !== 1) throw new Error('Unsupported manual manifest version');
-  const entries = [];
   const owned = new Set();
   const realFiles = new Set();
   function resolve(relative) {
@@ -63,27 +60,68 @@ export function loadManual(root) {
     realFiles.add(realFile);
     return file;
   }
-  function visit(node, parent = null, depth = 0) {
-    if (!node || typeof node !== 'object') throw new Error('Manual entries must be objects with a page path');
-    const file = resolve(node.path);
-    const markdown = fs.readFileSync(file, 'utf8');
-    const titles = headings(markdown).filter(h => h.level === 1);
-    if (titles.length !== 1 || !markdown.startsWith('# ')) throw new Error(`${node.path}: expected one opening H1 title`);
-    const entry = { file, path: node.path, title: titles[0].text, markdown, parent, depth, children: [] };
-    entries.push(entry);
-    if (node.children !== undefined && !Array.isArray(node.children)) throw new Error(`${node.path}: children must be an array`);
-    entry.children = (node.children || []).map(child => visit(child, entry, depth + 1));
-    return entry;
+  function publication(file) {
+    const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (manifest.version !== 1) throw new Error('Unsupported manual manifest version');
+    const entries = [];
+    function visit(node, parent = null, depth = 0) {
+      if (!node || typeof node !== 'object') throw new Error('Manual entries must be objects with a page path');
+      const file = resolve(node.path);
+      const markdown = fs.readFileSync(file, 'utf8');
+      const titles = headings(markdown).filter(h => h.level === 1);
+      if (titles.length !== 1 || !markdown.startsWith('# ')) throw new Error(`${node.path}: expected one opening H1 title`);
+      const entry = { file, path: node.path, title: titles[0].text, markdown, parent, depth, children: [] };
+      entry.category = node.category;
+      entry.indexOf = node.indexOf;
+      entry.summary = node.summary;
+      entry.routing = node.routing;
+      entry.alsoIn = node.alsoIn ?? [];
+      entries.push(entry);
+      if (node.children !== undefined && !Array.isArray(node.children)) throw new Error(`${node.path}: children must be an array`);
+      entry.children = (node.children || []).map(child => visit(child, entry, depth + 1));
+      return entry;
+    }
+    const tree = visit(manifest.root);
+    for (const index of entries.filter(e => e.indexOf)) {
+      if (!index.parent || !['Instrument', 'Effect'].includes(index.indexOf))
+        throw new Error(`${index.path}: invalid alphabetical index`);
+      const categories = index.parent.children.filter(e => e !== index);
+      const ids = new Set(categories.map(e => e.category));
+      if (index.children.length || ids.size !== categories.length || categories.some(e => !e.category || !e.children.length))
+        throw new Error(`${index.path}: expected one alphabetical index and unique, populated categories`);
+      for (const category of categories) {
+        category.index = index;
+        category.related = [];
+      }
+      index.items = categories.flatMap(category => category.children).sort((a, b) => a.title.localeCompare(b.title, 'en'));
+      for (const item of index.items) {
+        if (item.children.length || !item.summary?.trim() || (index.indexOf === 'Effect' && !item.routing?.trim()))
+          throw new Error(`${item.path}: expected a patch summary and routing for effects`);
+        if (!Array.isArray(item.alsoIn)) throw new Error(`${item.path}: alsoIn must be an array`);
+        item.index = index;
+        for (const id of item.alsoIn) {
+          const target = categories.find(e => e.category === id);
+          if (!target || target === item.parent || target.related.includes(item))
+            throw new Error(`${item.path}: invalid secondary category ${id}`);
+          target.related.push(item);
+        }
+      }
+    }
+    for (const category of entries.filter(e => e.category && !e.index))
+      throw new Error(`${category.path}: category needs an alphabetical index`);
+    if (!Array.isArray(manifest.excluded)) throw new Error('Manual exclusions must be an explicit array');
+    const excluded = manifest.excluded.map(item => {
+      if (typeof item.reason !== 'string' || !item.reason.trim()) throw new Error(`Exclusion needs a reason: ${item.path}`);
+      return { ...item, file: resolve(item.path) };
+    });
+    return { root, tree, entries, excluded };
   }
-  const tree = visit(manifest.root);
-  if (!Array.isArray(manifest.excluded)) throw new Error('Manual exclusions must be an explicit array');
-  const excluded = manifest.excluded.map(item => {
-    if (typeof item.reason !== 'string' || !item.reason.trim()) throw new Error(`Exclusion needs a reason: ${item.path}`);
-    return { ...item, file: resolve(item.path) };
-  });
+  const manual = publication(path.join(root, 'manual.json'));
+  const guidePath = path.join(root, 'supplied/manual.json');
+  if (fs.existsSync(guidePath)) manual.guide = publication(guidePath);
   const unclassified = mdFiles(root).filter(file => !owned.has(file));
   if (unclassified.length) throw new Error(`Unclassified Markdown pages: ${unclassified.map(file => path.relative(root, file)).join(', ')}`);
-  return { root, tree, entries, excluded };
+  return manual;
 }
 
 export function selectEntries(manual, input) {
@@ -103,16 +141,30 @@ export function navigation(manual, entry) {
   if (entry.parent) links.push(`[Up](${relativeLink(entry, entry.parent)})`);
   if (index > 0) links.push(`[Previous](${relativeLink(entry, manual.entries[index - 1])})`);
   if (index + 1 < manual.entries.length) links.push(`[Next](${relativeLink(entry, manual.entries[index + 1])})`);
+  if (entry.index) links.push(`[${entry.index.title}](${relativeLink(entry, entry.index)})`);
   return `**Navigation:**${links.length ? ' ' + links.join(' | ') : ''}`;
 }
 
 export function contents(entry, recursive = false) {
   const lines = [];
+  const link = item => `[${item.title}](${relativeLink(entry, item)})`;
   function visit(child, indent) {
     lines.push(`${'  '.repeat(indent)}- [${child.title}](${relativeLink(entry, child)})`);
     if (recursive) child.children.forEach(item => visit(item, indent + 1));
   }
-  entry.children.forEach(child => visit(child, 0));
+  if (entry.indexOf) {
+    lines.push(`| ${entry.indexOf} | Category |`, '| --- | --- |');
+    for (const item of entry.items) lines.push(`| ${link(item)} | ${link(item.parent)} |`);
+  } else if (entry.category) {
+    const effect = entry.index.indexOf === 'Effect';
+    lines.push(effect ? '| Effect | Musical use | Routing |' : '| Instrument | Musical use |',
+      effect ? '| --- | --- | --- |' : '| --- | --- |');
+    for (const item of entry.children)
+      lines.push(`| ${link(item)} | ${item.summary} |${effect ? ' ' + item.routing + ' |' : ''}`);
+    if (entry.related.length) lines.push('', '**Also try** ' + entry.related.map(link).join(' · '));
+  } else {
+    entry.children.forEach(child => visit(child, 0));
+  }
   return `<!-- manual-contents:start -->\n${lines.join('\n')}\n<!-- manual-contents:end -->`;
 }
 
@@ -132,8 +184,9 @@ export function validateManual(manual) {
       errors.push(`${entry.path}: navigation must match the manifest and occur after the title and at the end`);
     }
     const blocks = [...entry.markdown.matchAll(/<!-- manual-contents:start -->[\s\S]*?<!-- manual-contents:end -->/g)];
-    if (entry.children.length && (blocks.length !== 1 || blocks[0][0] !== contents(entry))) errors.push(`${entry.path}: contents must match the manifest`);
-    if (!entry.children.length && blocks.length) errors.push(`${entry.path}: a leaf page cannot declare contents`);
+    if (entry.children.length || entry.indexOf) {
+      if (blocks.length !== 1 || blocks[0][0] !== contents(entry)) errors.push(`${entry.path}: contents must match the manifest`);
+    } else if (blocks.length) errors.push(`${entry.path}: a leaf page cannot declare contents`);
     for (const heading of headings(entry.markdown)) {
       const title = heading.text.replace(/[*_`]/g, '').normalize('NFKD').replace(/\p{M}/gu, '');
       if (/^(english|french|german|spanish|francais|deutsch|espanol)\b/i.test(title) || /^screenshots?$/i.test(title)) errors.push(`${entry.path}: prohibited heading ${heading.text}`);

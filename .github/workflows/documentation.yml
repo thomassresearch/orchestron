@@ -1,4 +1,4 @@
-name: User manual
+name: Orchestron manuals
 
 on:
   pull_request:
@@ -32,5 +32,5 @@ jobs:
           persist-credentials: false
       - name: Check hierarchy, navigation, links and heading guard
         run: make docs-check
-      - name: Generate preview
+      - name: Preview both manuals in one Wiki
         run: node tools/sync_github_wiki.mjs "$(mktemp -d)"

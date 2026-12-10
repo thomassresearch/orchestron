@@ -1,6 +1,6 @@
 # Stereo Auto Wah Wah
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_moog_filter.md) | [Next](trance_gate.md)
+**Navigation:** [Up](../supplied/categories/filters_eq.md) | [Previous](stereo_moog_filter.md) | [Next](../supplied/categories/drive.md) | [Effects A–Z](../supplied/effect_index.md)
 
 **Stereo Auto Wah Wah** is a Continuous stereo filter effect that opens with the
 input's loudness and closes as the sound fades. Import and save the
@@ -77,4 +77,4 @@ The filter uses the native Csound opcode [moogvcf](https://csound.com/docs/manua
 [rms](https://csound.com/docs/manual/rms.html) detection and
 [portk](https://csound.com/docs/manual/portk.html) transition smoothing.
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_moog_filter.md) | [Next](trance_gate.md)
+**Navigation:** [Up](../supplied/categories/filters_eq.md) | [Previous](stereo_moog_filter.md) | [Next](../supplied/categories/drive.md) | [Effects A–Z](../supplied/effect_index.md)

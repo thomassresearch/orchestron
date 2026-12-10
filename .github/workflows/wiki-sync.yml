@@ -6,6 +6,7 @@ on:
     paths:
       - 'documentation/**/*.md'
       - 'documentation/manual.json'
+      - 'documentation/supplied/manual.json'
       - 'screenshots/**'
       - 'tools/manual*'
       - 'tools/sync_github_wiki*'
@@ -23,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - run: make docs-check
-      - name: Generate preview
+      - name: Preview both manuals in one Wiki
         run: node tools/sync_github_wiki.mjs "$(mktemp -d)"
 
   publish:
@@ -40,7 +41,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - name: Update generated Wiki files
+      - name: Sync both manuals and their shared Wiki navigation
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -53,5 +54,5 @@ jobs:
           if git diff --cached --quiet; then
             exit 0
           fi
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Sync Orchestron manual"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Sync both Orchestron manuals"
           git push origin HEAD

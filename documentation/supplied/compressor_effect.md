@@ -1,6 +1,6 @@
 # Compressor Effect
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](ducker.md) | [Next](../instrument_design/tube_overdrive.md)
+**Navigation:** [Up](categories/dynamics_level.md) | [Previous](categories/dynamics_level.md) | [Next](ducker.md) | [Effects A–Z](effect_index.md)
 
 Compressor Effect is a supplied Continuous stereo effect instrument. It processes the left and right channels independently with two native [dam opcodes](../instrument_design/dynamics_and_compression.md#process-a-signal-with-dam). Both channels share the same five controls. For a separate signal that drives the gain reduction, use [Ducker](ducker.md).
 
@@ -33,4 +33,4 @@ Follow the two parallel paths from Stereo Input to Stereo Output. Each channel h
 
 ![Two independent compression paths sharing five controls](../../screenshots/supplied/compressor_effect_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](ducker.md) | [Next](../instrument_design/tube_overdrive.md)
+**Navigation:** [Up](categories/dynamics_level.md) | [Previous](categories/dynamics_level.md) | [Next](ducker.md) | [Effects A–Z](effect_index.md)

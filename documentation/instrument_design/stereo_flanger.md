@@ -1,6 +1,6 @@
 # Stereo Flanger
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_delay.md) | [Next](autopanner.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](../supplied/stereo_chorus.md) | [Next](autopanner.md) | [Effects A–Z](../supplied/effect_index.md)
 
 [Download Stereo Flanger](../../examples/instruments/Stereo_Flanger.orch.instrument.json)
 and import it with **Instrument Design → Import**. This continuous effect mixes
@@ -68,4 +68,4 @@ Native bundles and both CSD modes preserve the graph and instance settings.
 References: [Csound flanger](https://csound.com/docs/manual/flanger.html),
 [Csound poscil3](https://csound.com/docs/manual/poscil3.html).
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_delay.md) | [Next](autopanner.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](../supplied/stereo_chorus.md) | [Next](autopanner.md) | [Effects A–Z](../supplied/effect_index.md)

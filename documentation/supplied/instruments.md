@@ -1,52 +1,45 @@
 # Supplied Instruments
 
-**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](almost_dx7.md)
+**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](instrument_index.md)
 
-These instruments respond to MIDI notes. Import and save one, add it to a performance, then use a piano roll or sequencer on its assigned channel. Each guide gives the playing behavior and controls specific to that sound.
+Choose a sound below, import and save it, then add it to a performance. Play a piano roll or sequencer on the instrument’s assigned MIDI channel. The [Basic ADSR template](basic_adsr_midi_instrument.md) is a starting point for building your own voice.
 
 In **Perform**, select the patch in **Compact rack** and choose **Instrument controls**. To follow the signal paths shown in these guides, open the saved patch in **Instrument Design** and choose **Fit**. Zoom in to read individual ports.
 
-## Instrument guides
+## Choose a starting point
+
+- For a piano part, compare the sampled [Mellow Grand](jazz_trio_mellow_grand.md), the modelled [prepiano](piano_prepiano.md) and [Piano Additive Synthesis](piano_additive_synthesis.md).
+- For a bass line, try [Sequencer Bass](sequencer_bass.md) for short steps or [The Real TB303](the_real_tb303.md) for accents and slides.
+- For drums, choose [Roland TR808](roland_tr808.md) for a SoundFont kit or [World Drumkit](world_drumkit.md) for a custom percussion map. Use [Sample Player](sample_player_instrument.md) for your own recordings.
+- For a solo, try [Lake Bamboo Flute](lake_bamboo_flute.md) with connected notes or [Minimoog Monophonic](minimoog_monophonic.md) for a synth line.
+- For a transition, hold [Event Horizon Riser](event_horizon_riser.md) or play isolated [Astral Laser Zaps](astral_laser_zaps.md). Both respond to notes. For processors that receive audio, see [Standard Effects](../performance/standard_effects.md).
+
+<a id="instrument-guides"></a>
+
+## Browse by category
+
+Choose a musical role to compare sounds, or use the alphabetical index to find a name.
 
 <!-- manual-contents:start -->
-- [Almost DX7](almost_dx7.md)
-- [Real DX7](real_dx7.md)
-- [Legato Guitar and Tenor Saxophone](legato_instruments.md)
-- [Physical Steel-String Guitar](../instrument_design/steel_string_waveguide.md)
-- [Ambient Techno Instruments](../instrument_design/ambient_techno.md)
-- [HSB Mono](../instrument_design/hsb_mono.md)
-- [Enough](enough.md)
-- [Logan](logan.md)
-- [Goa Trance FM Lead](../instrument_design/goa_trance_fm_lead.md)
-- [Analog Drumkit](analog_drumkit.md)
-- [Granular Synthesis](granular_synthesis.md)
+- [Instruments A–Z](instrument_index.md)
+- [Bass](categories/bass.md)
+- [Leads and Solo Synths](categories/leads.md)
+- [Pads and Atmospheres](categories/pads.md)
+- [Keys and Pianos](categories/keys.md)
+- [Guitars and Wind Instruments](categories/guitars_winds.md)
+- [Strings, Brass and Choirs](categories/ensembles.md)
+- [Plucks, Bells and Stabs](categories/plucks.md)
+- [Drums and Percussion](categories/drums.md)
+- [Sound Effects and Transitions](categories/sound_fx.md)
+- [Samplers and Templates](categories/samplers_templates.md)
 <!-- manual-contents:end -->
 
-For processors that receive audio from another instrument, see [Standard Effects](../performance/standard_effects.md).
+<a id="more-instrument-examples"></a>
 
-## More instrument examples
+<a id="sample-player"></a>
 
-### Sample Player
+<a id="minimoog-monophonic"></a>
 
-For a sampler, import the [Sample Player instrument](../../examples/instruments/Sample_Player.orch.instrument.json) and [assign samples in Perform](../performance/sample_player.md). Each rack instance has its own note map.
+To compare a sampled sound with a synthesised one, try the same melody on [Sample Player](sample_player_instrument.md) and [Minimoog Monophonic](minimoog_monophonic.md).
 
-Open **Samples** and assign a recording to a key. Play that key, then try an unassigned one to hear the difference.
-
-![Sample Player note assignments and preview controls](../../screenshots/perform-workspace-mix-samples.png)
-
-The [Sample Player virtual opcode](../instrument_design/sample_player_node.md) sends both channels of the selected recording straight to Stereo Output.
-
-![Sample Player node wired to the left and right outputs](../../screenshots/supplied/sample_player_graph.png)
-
-### Minimoog Monophonic
-
-Import and save [Minimoog Monophonic](../../examples/instruments/Minimoog_Monophonic.orch.instrument.json) in **Instrument Design** and add it to the rack. The instrument groups its 40 controls by oscillator, modulation, noise,
-filter, envelopes and performance settings. Try a sustained bass note and change the filter cutoff between notes to hear how it softens the upper harmonics.
-
-![Minimoog Monophonic oscillator, noise, filter and envelope groups](../../screenshots/supplied/minimoog_monophonic_controls.png)
-
-The [legato node](../instrument_design/midi_legato.md) connects notes in a phrase. Follow the oscillators and noise source into the ladder filter, then the amplitude envelope and stereo output.
-
-![Minimoog Monophonic oscillator bank feeding the filter and output](../../screenshots/supplied/minimoog_monophonic_graph.png)
-
-**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](almost_dx7.md)
+**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](instrument_index.md)

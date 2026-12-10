@@ -1,6 +1,6 @@
 # Performance Import / Export
 
-**Navigation:** [Up](performance.md) | [Previous](live_status_and_safety_controls.md) | [Next](../supplied/supplied.md)
+**Navigation:** [Up](performance.md) | [Previous](live_status_and_safety_controls.md) | [Next](../supplied_workflows.md)
 
 <a id="performance-export-export"></a>
 
@@ -182,4 +182,4 @@ If you receive a raw sequencer snapshot, you may also need the matching instrume
 
 See [saving and workspace recovery](../configuration/persistence_and_defaults.md), [instrument import/export](../instrument_design/instrument_import_export.md), or the [optional authoring tools](../appendix/performance_creator_skill.md).
 
-**Navigation:** [Up](performance.md) | [Previous](live_status_and_safety_controls.md) | [Next](../supplied/supplied.md)
+**Navigation:** [Up](performance.md) | [Previous](live_status_and_safety_controls.md) | [Next](../supplied_workflows.md)

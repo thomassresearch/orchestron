@@ -1,6 +1,6 @@
 # Logan
 
-**Navigation:** [Up](instruments.md) | [Previous](enough.md) | [Next](../instrument_design/goa_trance_fm_lead.md)
+**Navigation:** [Up](categories/pads.md) | [Previous](lillian_frances_evolving_fm_pad.md) | [Next](pad_with_vcos_and_lfos.md) | [Instruments A–Z](instrument_index.md)
 
 [Download Logan](../../examples/instruments/Logan.orch.instrument.json), import and save it in **Instrument Design**, then add it to the rack in **Perform**. Route **Stereo Output** to **Master**. Logan is a polyphonic Melody instrument that changes the shape of a sustained tone.
 
@@ -32,4 +32,4 @@ To explore Logan’s waveform in **Instrument Design**, follow the native Csound
 
 Logan and [Enough](enough.md) are adaptations of [joel / ebmtranceboy’s altamax Csound project](https://ide.csound.com/editor/pXPRc5Y1vALtxqgszdhI).
 
-**Navigation:** [Up](instruments.md) | [Previous](enough.md) | [Next](../instrument_design/goa_trance_fm_lead.md)
+**Navigation:** [Up](categories/pads.md) | [Previous](lillian_frances_evolving_fm_pad.md) | [Next](pad_with_vcos_and_lfos.md) | [Instruments A–Z](instrument_index.md)

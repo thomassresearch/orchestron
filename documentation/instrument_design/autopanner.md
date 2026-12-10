@@ -1,6 +1,6 @@
 # Autopanner
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_flanger.md) | [Next](parametric_equalizer.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](stereo_flanger.md) | [Next](trance_gate.md) | [Effects A–Z](../supplied/effect_index.md)
 
 [Download Autopanner](../../examples/instruments/Autopanner.orch.instrument.json)
 and import it with **Instrument Design → Import**. This Continuous stereo effect
@@ -59,4 +59,4 @@ Native bundles and both CSD export modes retain each instance’s settings.
 
 ![Autopanner graph in Instrument Design](../../screenshots/autopanner_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_flanger.md) | [Next](parametric_equalizer.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](stereo_flanger.md) | [Next](trance_gate.md) | [Effects A–Z](../supplied/effect_index.md)

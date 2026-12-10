@@ -36,7 +36,7 @@ def page_number(reader, destination):
     return (page if isinstance(page, int) else reader.get_destination_page_number(destination)) + 1
 
 
-def verify(pdf_path, build_dir):
+def verify(pdf_path, build_dir, manifest):
     source = (build_dir / 'main.html').read_text()
     reader = PdfReader(pdf_path)
     rows = re.findall(
@@ -44,12 +44,35 @@ def verify(pdf_path, build_dir):
         r'<span class="toc-page-wrap"><a[^>]*>(\d+)</a></span>\s*'
         r'<span class="toc-title-wrap"><a[^>]*>([^<]+)</a>', source
     )
-    entries = list(declared_pages(json.loads((ROOT / 'documentation/manual.json').read_text())['root']))
+    tree = json.loads(manifest.read_text())['root']
+    entries = list(declared_pages(tree))
     assert len(rows) == len(entries), 'PDF must contain the complete declared manual'
     first_content_page = int(rows[0][1])
     toc_text = ' '.join(' '.join(page.extract_text().split()) for page in reader.pages[1:first_content_page - 1])
     assert '<strong>Navigation:</strong>' not in source, 'Inline navigation in PDF body'
     starts = [int(row[1]) for row in rows]
+    # Each A–Z row links the name, musical category and printed page number.
+    chapter_pages = dict(zip(re.findall(r'class="toc-title" href="#([^"]+)"', source), starts))
+    index_links = {}
+    for section_html in source.split('<section class="doc-section">')[1:]:
+        if 'class="index-page"' not in section_html:
+            continue
+        section_id = re.search(r'class="page-title" id="([^"]+)"', section_html)[1]
+        expected_links = []
+        for row in re.findall(r'<tr>(.*?)</tr>', section_html):
+            if '<td class="index-page">' not in row:
+                continue
+            name, category, number = re.findall(r'href="#([^"]+)"', row)
+            printed = int(re.search(r'class="index-page"><a[^>]*>(\d+)</a>', row)[1])
+            assert name == number and chapter_pages[name] == printed, f'Wrong A–Z page for {name}'
+            expected_links.extend([printed, chapter_pages[category], printed])
+        assert expected_links, 'Empty A–Z index'
+        index_links[chapter_pages[section_id]] = expected_links
+    index_sizes = [sum(len(child.get('children', [])) for child in section['children'])
+                   for section in tree.get('children', [])
+                   if any(child.get('indexOf') for child in section.get('children', []))]
+    assert [len(links) for links in index_links.values()] == [3 * size for size in index_sizes], 'Incomplete A–Z tables'
+    actual_indexes = {start: [] for start in index_links}
     ancestors_by_depth = {}
     parent_pages = []
     for start, (_, _, depth) in zip(starts, entries):
@@ -88,6 +111,8 @@ def verify(pdf_path, build_dir):
                 assert label not in footer, f'Duplicate {label} on page {index + 1}'
                 footer[label] = number
                 hit_boxes[label] = (x, right)
+            elif section >= 0 and starts[section] in actual_indexes:
+                actual_indexes[starts[section]].append(number)
             internal_count += 1
             if 1 <= index < first_content_page - 1:
                 toc_links.append(number)
@@ -109,6 +134,7 @@ def verify(pdf_path, build_dir):
 
         page.extract_text(visitor_text=check_label)
         assert labels == list(expected), f'Wrong navigation labels on page {index + 1}'
+    assert actual_indexes == index_links, 'A–Z links disagree with chapter and category destinations'
     assert len(toc_links) == len(rows) * 2, 'Each contents row must link both its title and page number'
     outline = list(bookmarks(reader.outline))
     for index, ((level, number, encoded_title), (title, parent, depth)) in enumerate(zip(rows, entries)):
@@ -116,7 +142,7 @@ def verify(pdf_path, build_dir):
         assert html.unescape(encoded_title) == title, f'Contents order mismatch: {title}'
         assert int(level) == max(1, depth), f'Wrong contents indentation: {title}'
         assert toc_links[index * 2:index * 2 + 2] == [number, number], f'Contents links miss page {number}: {title}'
-        assert f'{number} {title}' in toc_text, f'Printed contents number mismatch: {title}'
+        assert re.search(rf'(?<!\d){number}\s*{re.escape(title)}', toc_text), f'Printed contents number mismatch: {title}'
         assert title in ' '.join(reader.pages[number - 1].extract_text().split()), f'Title absent from page {number}: {title}'
         matches = [(item, ancestors) for item, ancestors in outline if item.title == title and page_number(reader, item) == number]
         assert len(matches) == 1, f'Missing or duplicate bookmark: {title}'
@@ -130,7 +156,11 @@ def verify(pdf_path, build_dir):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--pdf', type=Path, default=ROOT / 'documentation/user_documentation.pdf')
+    parser.add_argument('--pdf', type=Path)
+    parser.add_argument('--guide', action='store_true')
     parser.add_argument('--build-dir', type=Path, required=True, help='Temporary directory printed by --keep-temp')
     args = parser.parse_args()
-    verify(args.pdf, args.build_dir)
+    docs = ROOT / 'documentation'
+    manifest = docs / ('supplied/manual.json' if args.guide else 'manual.json')
+    pdf = docs / ('instrument_effect_guide.pdf' if args.guide else 'user_documentation.pdf')
+    verify(args.pdf or pdf, args.build_dir, manifest)

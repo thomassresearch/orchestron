@@ -1,6 +1,6 @@
 # Trance Gate
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_auto_wah_wah.md) | [Next](../configuration/configuration.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](autopanner.md) | [Next](../supplied/categories/spatial.md) | [Effects A–Z](../supplied/effect_index.md)
 
 The supplied effect instrument uses the [swept_gate virtual opcode](swept_gate.md) to generate gate and pan signals. The surrounding graph applies them to incoming stereo audio.
 
@@ -87,4 +87,4 @@ Follow the gate and pan outputs from the [Swept Gate virtual opcode](swept_gate.
 
 Native exports preserve the graph and thirteen performance controls. MIDI and SCORE CSD exports include the processor and the same explicit-channel automation. The finite export must include enough time for the return and release: send 0 early enough, leave trailing rests, or extend the final `f 0` duration as described in the export's rendering instructions.
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_auto_wah_wah.md) | [Next](../configuration/configuration.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](autopanner.md) | [Next](../supplied/categories/spatial.md) | [Effects A–Z](../supplied/effect_index.md)

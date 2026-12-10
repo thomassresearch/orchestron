@@ -1,6 +1,6 @@
 # Enough
 
-**Navigation:** [Up](instruments.md) | [Previous](../instrument_design/hsb_mono.md) | [Next](logan.md)
+**Navigation:** [Up](categories/pads.md) | [Previous](ebm_dw_dark_pwm_pad.md) | [Next](fm_pad.md) | [Instruments A–Z](instrument_index.md)
 
 [Download Enough](../../examples/instruments/Enough.orch.instrument.json), import and save it in **Instrument Design**, then add it to the rack in **Perform**. Route **Stereo Output** to **Master**. Enough is a polyphonic Melody instrument with a bright attack that softens as you hold a note.
 
@@ -32,4 +32,4 @@ In **Instrument Design**, follow the five native Csound `oscil3` oscillators. Fo
 
 ![Enough's editable FM graph](../../screenshots/instrument_enough.jpg)
 
-**Navigation:** [Up](instruments.md) | [Previous](../instrument_design/hsb_mono.md) | [Next](logan.md)
+**Navigation:** [Up](categories/pads.md) | [Previous](ebm_dw_dark_pwm_pad.md) | [Next](fm_pad.md) | [Instruments A–Z](instrument_index.md)

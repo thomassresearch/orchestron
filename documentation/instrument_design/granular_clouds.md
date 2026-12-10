@@ -1,6 +1,6 @@
 # Granular Clouds
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_capture.md) | [Next](stereo_moog_filter.md)
+**Navigation:** [Up](../supplied/categories/granular_fx.md) | [Previous](granular_capture.md) | [Next](../supplied/categories/multi_fx.md) | [Effects A–Z](../supplied/effect_index.md)
 
 This supplied stereo effect instrument uses the [granular_clouds virtual opcode](granular_processing.md#generate-a-cloud-with-granular_clouds). Its rack controls let you shape the grains while you play.
 
@@ -55,4 +55,4 @@ The left and right inputs feed the [Granular Clouds virtual opcode](granular_pro
 
 ![Granular Clouds stereo inputs and rack controls feeding the granular processor](../../screenshots/supplied/granular_clouds_graph.png)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_capture.md) | [Next](stereo_moog_filter.md)
+**Navigation:** [Up](../supplied/categories/granular_fx.md) | [Previous](granular_capture.md) | [Next](../supplied/categories/multi_fx.md) | [Effects A–Z](../supplied/effect_index.md)
