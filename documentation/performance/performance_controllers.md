@@ -43,11 +43,11 @@ In Arrange, click **Controllers** in the instrument header. For an arpeggiator, 
 - Enter an exact number below the knob; Enter or leaving the field applies it. Escape cancels.
 - Home and End choose the endpoints. Double-click, Delete, or Backspace on the focused knob resets to the patch default.
 
-**Integer** shows an upward triangle above the value and a downward triangle below it. Each click changes the value by exactly one; a button disables at its limit. Type a whole number or use Up/Down, Home and End. Enter or leaving the field applies an entry; Escape cancels it. Fractional entries are rejected, and whole numbers outside the configured range are clamped. Uncommitted drafts survive collapsing and expanding the rack.
+**Integer** has two arrows above the number. Click ▲ to add one or ▼ to subtract one. Each button disables at its limit. Type a whole number or use Up/Down, Home and End. Enter or leaving the field applies an entry; Escape cancels it. Fractional entries are rejected, and whole numbers outside the configured range are clamped. Uncommitted drafts survive collapsing and expanding the rack.
 
-**Bool** shows a toggle with visible On/Off text. Click it, or focus it and use Space or Enter. Off outputs `0`; On outputs `1`. Integer and Bool each provide a **Reset to patch default** button (↺), which removes the instance override.
+**Bool** shows **On** or **Off** in the same row as the numeric values. Click the switch or its displayed state, or focus the switch and press Space or Enter. Off outputs `0` and On outputs `1`. Integer and Bool each provide a **Reset to patch default** button (↺), which removes the instance override.
 
-![Float knobs, an Integer stepper and a Bool toggle in the Perform rack](../../screenshots/performance_controller_types_rack.png)
+![Mix → Rack with Level at 0.2, Frequency at 220 Hz and Enabled switched on](../../screenshots/performance_controller_types_rack.png)
 
 Read the timing label under each rack control.
 
@@ -105,7 +105,7 @@ The timing label applies equally to knob edits and MIDI delivery. Native bundles
 assignments. Both CSD export modes preserve authored CC-driven changes; external
 hardware gestures are not recorded into the arrangement.
 
-![Per-performance MIDI CC assignments on float, integer and bool controls](../../screenshots/performance_controller_midi_assignments.png)
+![Mix → Rack with MIDI CC 25 assigned to Amount, 22 to Count, 23 to Enabled and 24 to Time](../../screenshots/performance_controller_midi_assignments.png)
 
 ## Save, Reload, and Export
 

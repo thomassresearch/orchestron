@@ -86,6 +86,13 @@
 }
 [data-workspace-arranger] > [data-arranger-viewport] > div > div:first-child { position: sticky; top: 0; z-index: 25; background-color: #121d2d; }
 /* Size the tile as well as its contents so rack packing uses the smaller footprint. */
+/* Caption, knob or discrete controls, scale or reset, then the current value. */
+.rack-controller {
+  display: grid;
+  grid-template: 2rem 4rem 1rem auto / minmax(0, 1fr);
+  place-items: center;
+  gap: .25rem;
+}
 .ws-arrange-instrument-controls { --controller-scale: .9; }
 [data-rack-controller-tile] { width: calc(4.5rem * var(--controller-scale, 1)); }
 .ws-arrange-instrument-controls [data-performance-controller] > * { zoom: var(--controller-scale); }

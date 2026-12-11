@@ -22,7 +22,7 @@ export function PerformanceControllerRack({ binding, patch, language, running = 
   const layout = useMemo(() => width ? layoutControllerGroups(groups, width, metrics) : null, [groups, width, metrics]);
   const grid = useMemo(() => layout ? controllerGroupGrid(layout) : null, [layout]);
   const controllers = definitions.length || binding.performanceControllerNotice ? <div className="mt-3 min-w-0 flex-[1_1_6rem] border-t border-slate-600/50 pt-2">
-    <div ref={ref} className="grid min-w-0 max-w-full items-start" style={{ gridTemplateColumns: grid?.columns, rowGap: RACK_GAP }} aria-label={copy.title}>
+    <div ref={ref} className="grid min-w-0 max-w-full items-baseline" style={{ gridTemplateColumns: grid?.columns, rowGap: RACK_GAP }} aria-label={copy.title}>
       {groups.map((group, index) => {
         const Group = group.name ? "fieldset" : "div";
         return <Group key={group.name} data-controller-group={group.name} className={group.name ? "m-0 min-w-0 max-w-full shrink-0 rounded border border-slate-500/70 px-2 pb-2" : "min-w-0 max-w-full shrink-0"}
