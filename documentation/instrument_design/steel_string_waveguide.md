@@ -1,10 +1,10 @@
-# Physical Steel-String Guitar
+# Steel String Guitar — Physical Model
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](../supplied/instruments.md) | [Next](ambient_techno.md)
+**Navigation:** [Up](../supplied/categories/guitars_winds.md) | [Previous](../supplied/legato_instruments.md) | [Next](../supplied/steel_string_polyphonic.md) | [Instruments A–Z](../supplied/instrument_index.md)
 
 **Steel String Guitar — Physical Model** is a polyphonic Melody instrument.
 Each note has its own pluck and string state. Overlapping notes and manually timed
-strums ring independently. The two existing steel-string guitars remain available.
+strums ring independently. For a slide across frets, try [Steel String Guitar — Legato](../supplied/legato_instruments.md).
 
 Import `Steel_String_Guitar_Physical_Model.orch.instrument.json` from the
 [native instrument download](../../examples/instruments/Steel_String_Guitar_Physical_Model.orch.instrument.json),
@@ -12,9 +12,11 @@ add it to Perform, and route its Stereo Output to Master. The output is centered
 and dry. Play E2–E6 for the intended register; use note lengths to control damping.
 There is no legato, sample playback, convolution, reverb, or pitch-transposition stage.
 
+For the underlying virtual opcodes, see [Waveguide String and Instance Noise](waveguide_string.md). The Physical Model uses `waveguide_string`. Independent Plucks adds `instance_noise` for separate noise and seed sequences.
+
 ## Playing controls
 
-For a duet, import [Steel String Guitar — Independent Plucks](../../examples/instruments/Steel_String_Guitar_Independent_Plucks.orch.instrument.json) or the complete [Sunlit Strings performance](../../examples/performances/Sunlit_Strings_Independent_Plucks.orch.json). Each rack assignment generates its own pick noise and a new string seed on every note. The same notes played from an engine restart reproduce the same attacks. With **Parallel playback** enabled, the two guitars can use separate workers while sharing the reverb.
+For a duet, compare [Independent Plucks](../supplied/steel_string_independent_plucks.md).
 
 These are [per-instance performance settings](../performance/performance_controllers.md).
 Changes apply to new notes; held notes retain their settings.
@@ -40,7 +42,7 @@ The editable graph separates the pluck, string model, body resonance and output 
 
 <a id="string-interface"></a>
 
-The [string model technical reference](../../specifications/manual-reference/steel_string_waveguide.md) describes its inputs, physical model, stability and measurements.
+<!-- pagebreak -->
 
 ## Graph and controls
 
@@ -48,9 +50,13 @@ The [string model technical reference](../../specifications/manual-reference/ste
 
 ![Eight performance controls](../../screenshots/steel_string_waveguide_controls.jpg)
 
-## Verification and previews
+<a id="independent-plucks"></a>
 
-Judge the sound in your own arrangement: dry instrument previews do not include a recorded guitar's microphone, room or overlapping strings. The technical reference above describes the measurements and comparisons.
+For separately varied attacks on two guitars, see [Independent Plucks](../supplied/steel_string_independent_plucks.md).
+
+## Listen in context
+
+Play the guitar dry first, then add a little room reverb and try overlapping notes. Compare the attack and decay against the other instruments in your arrangement.
 
 ## References
 
@@ -58,4 +64,4 @@ Judge the sound in your own arrangement: dry instrument previews do not include 
 - [Csound deltap3](https://csound.com/docs/manual/deltap3.html): fractional delay taps.
 - [Csound setksmps](https://csound.com/docs/manual/setksmps.html): local sample processing.
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](../supplied/instruments.md) | [Next](ambient_techno.md)
+**Navigation:** [Up](../supplied/categories/guitars_winds.md) | [Previous](../supplied/legato_instruments.md) | [Next](../supplied/steel_string_polyphonic.md) | [Instruments A–Z](../supplied/instrument_index.md)

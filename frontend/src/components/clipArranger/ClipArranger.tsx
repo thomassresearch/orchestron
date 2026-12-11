@@ -1034,7 +1034,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     }} disabled={!editingTarget && !editorTarget}>{shellCopy[language].editor}</button></WorkspacePanel>}
     {onHelpRequest && <HelpIconButton guiLanguage={language} onClick={() => onHelpRequest("sequencer_clip_arranger")} />}
     <div className={`mb-3 flex flex-wrap items-center gap-2 ${onHelpRequest ? "pr-8" : ""}`}><h2 className="mr-auto text-sm font-semibold text-cyan-100">{c.title}</h2>{transport}
-      <SongMaterials drag={item=>{setDragMaterial(item);if(!item)setGhost(undefined)}} key={generation} language={language} position={position} action={materials} clear={()=>setMaterials(undefined)}
+      <SongMaterials onHelpRequest={onHelpRequest} drag={item=>{setDragMaterial(item);if(!item)setGhost(undefined)}} key={generation} language={language} position={position} action={materials} clear={()=>setMaterials(undefined)}
         selected={ids=>{const lane=useAppStore.getState().sequencer.clipArrangement?.lanes.find(l=>l.clips.some(w=>w.id===ids[0]));
           if(lane)select({laneId:lane.id,clipId:ids[0],windowIds:ids})}}/>
     {shell && <ScratchToggle language={language} />}

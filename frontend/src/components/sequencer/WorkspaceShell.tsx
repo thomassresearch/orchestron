@@ -344,7 +344,7 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
       </aside>}
     </div>
       {view === "arrange" && <PerformViewContext.Provider value={null}>
-        <KeyboardScratchpad language={language} />
+        <KeyboardScratchpad onHelpRequest={onHelpRequest} language={language} />
       </PerformViewContext.Provider>}
     </div>
     {keyboardOpen && <section id={keyboardId} className="ws-keyboard" aria-label={c.keyboard}>

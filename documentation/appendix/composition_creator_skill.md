@@ -2,16 +2,13 @@
 
 **Navigation:** [Up](appendix.md) | [Previous](performance_creator_skill.md) | [Next](sung_melody_transcription_skill.md)
 
-Use [Orchestron Composition Creator](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-composition-creator/SKILL.md)
-to explore melodies by listening, choosing and developing related ideas. It uses
-music21 and an arvo compatibility copy, runs independently of the Orchestron
-backend, and exports a machine-readable score for Performance Creator.
+Use **Composition Creator** to compare melodies by ear, keep the passages you like and develop an arrangement. You can preview ideas before choosing instruments in Orchestron.
 
 ![Three melodic candidates in the composition audition page, with playback, favourites, feedback and locked ranges](../../screenshots/composition_audition.png)
 
 ## Try It With an Agent
 
-> Read `integrations/skills/orchestron-composition-creator/SKILL.md`. Propose three
+> Use Composition Creator to propose three
 > two-bar melodies in D dorian at 108 BPM, with a calm but slightly syncopated
 > character. Include quiet harmony for comparison. Open the audition page and
 > wait for my choice. Develop the melody I select, preserving any passages I lock.
@@ -35,8 +32,7 @@ also leaves its existing harmony intact.
 Return to chat and say **“continue”**. The agent reads the saved selections and
 creates related ideas. It can transpose or invert a motif, develop cyclic or
 additive material, combine one accepted idea's pitches with another's rhythm,
-or append a continuation. Feedback guides the agent; the command-line generator
-does not interpret prose by itself. Saving in the page does not start generation.
+or append a continuation.
 
 Use **Refresh ideas** to see the next round. Earlier rounds, comments and choices
 remain available. The page works in English, German, French and Spanish. Unsaved
@@ -67,29 +63,13 @@ to hear the difference, and keep listening levels consistent.
 
 ![Two harmonic settings of the same selected melody](../../screenshots/composition_harmonies.png)
 
-For an original two-bar starting motif, run the study helper from the repository root:
+> Start with a two-bar motif in A minor. Keep the first bar and give me four different endings. Wait for my choice, then play that melody over Am and over C so I can compare them.
 
-```bash
-uv run --locked --project integrations/skills/orchestron-composition-creator \
-  python integrations/skills/orchestron-composition-creator/scripts/start_motif_study.py \
-  /absolute/path/to/my-study
-```
-
-It imports and renders one pending seed, then waits for your choice. The agent uses
-`compare-endings SESSION --from ACCEPTED_ID --start 4`, followed after selection by
-`compare-harmony SESSION --from ACCEPTED_ENDING_ID`. Read the
-[comparison reference](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-composition-creator/references/motif_comparisons.md)
-for custom harmonic settings, exact timing limits and preservation guarantees.
-Export only the chosen setting; the alternatives are comparisons, not song sections.
+Ask the agent to export just the version you choose.
 
 ## Follow a Melody's Creation
 
-Open **How this melody was created** beneath a candidate's player. The panel
-shows its original material, earlier versions and contributing candidates in
-creation order. Expand an ancestor or a step to inspect arvo function names,
-resolved arguments and input/output material. It also records pitch fitting,
-rhythm combinations, accompaniment and continuation, so the history explains the
-final melody rather than just the first transformation.
+Open **How this melody was created** beneath a candidate's player. The panel lists the original idea and earlier versions in order. Expand a step to see how the pitches, rhythm and accompaniment changed.
 
 ![Expanded creation history showing contributing candidates and recorded musical steps](../../screenshots/composition_creation_history.png)
 
@@ -100,50 +80,12 @@ quarter-note values. Retained notes, protected silence and discarded generated
 notes are available in the details. **Saved locks for future development** are
 the current candidate's review and can differ from those historical locks.
 
-The panel loads on demand without interrupting playback or unsaved reviews.
-**Download history JSON** saves the complete record. CLI users can read the same
-record with `orchestron_compose trace SESSION CANDIDATE_ID`.
-
-Built-in generation records its operations automatically. Custom authoring scripts
-use the [trace recorder](https://github.com/thomassresearch/orchestron/blob/main/integrations/skills/orchestron-composition-creator/references/creation_history.md)
-and import their records with `import-score --trace FILE`. Authored descriptions
-are distinguished from captured function calls. Earlier candidates and unrecorded
-imports show gaps explicitly; the tool does not reconstruct their missing history.
-
-## Local Commands
-
-From the repository root:
-
-```bash
-uv run --locked --project integrations/skills/orchestron-composition-creator \
-  orchestron_compose init output/composition/quiet-currents \
-  --title "Quiet currents" --key D --mode dorian --tempo 108 --bars 2
-uv run --locked --project integrations/skills/orchestron-composition-creator \
-  orchestron_compose generate output/composition/quiet-currents
-uv run --locked --project integrations/skills/orchestron-composition-creator \
-  orchestron_compose serve output/composition/quiet-currents
-```
-
-Open the printed loopback URL. Stop the server with Ctrl-C when finished; saved
-choices remain on disk. The tools require Python 3.13 and `uv` on macOS or Linux.
-Dependencies are downloaded on first use and locked for repeatability.
+Choose **Download history JSON** to keep a record of the melody’s development. Earlier ideas or imported music may have gaps in their history.
 
 ## Export and Realise the Song
 
-Ask the agent to arrange accepted phrases in a specified order. Export includes
-`composition.json`, `orchestron-score.json`, MIDI, MusicXML and playable WAV files.
-The canonical score retains exact rational timing, note dynamics, phrase sections
-and accepted-candidate provenance. The exporter finds exact supported grids and
-creates editable voice tracks and pads; it reports unsupported timing or capacity
-instead of silently changing the music. Initial scope is fixed tempo/meter and
-standard MIDI pitches, with straight/triplet grids and supported subdivisions.
-The canonical score also retains full recorded creation history and phrase
-placements, including repetitions, when imported into another composition session.
-Performance Creator's score format and native performance bundles are unchanged.
+Ask the agent to arrange the accepted phrases in order, including repeats. Request a WAV to listen to, MIDI or MusicXML to edit elsewhere, and the Orchestron score for [Performance Creator](performance_creator_skill.md).
 
-[Performance Creator](performance_creator_skill.md) then discovers instruments,
-maps the score's channels, sets routing and mixer levels, applies the score,
-validates and saves the performance. These score files are not native Orchestron
-bundles and should not be passed to the application's Import dialog.
+Give **Performance Creator** the file `orchestron-score.json` and specify the instruments you want for each part. Ask it to save the result in your library. Open the song with **Load Performance**. The app’s **Import** dialog accepts native performance bundles, so use Performance Creator for the score file.
 
 **Navigation:** [Up](appendix.md) | [Previous](performance_creator_skill.md) | [Next](sung_melody_transcription_skill.md)

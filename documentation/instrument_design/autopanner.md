@@ -1,6 +1,6 @@
 # Autopanner
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_flanger.md) | [Next](parametric_equalizer.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](stereo_flanger.md) | [Next](trance_gate.md) | [Effects A–Z](../supplied/effect_index.md)
 
 [Download Autopanner](../../examples/instruments/Autopanner.orch.instrument.json)
 and import it with **Instrument Design → Import**. This Continuous stereo effect
@@ -51,20 +51,12 @@ the sweep at a fixed Depth, although perceived loudness can vary.
 
 ## Editable graph and exports
 
-With `sine = sin(2π × time × Tempo / (60 × Beats))`, the graph computes:
+Try a sustained chord with the same sound on both channels. Set **Tempo** to 120 and **Beats per cycle** to 4. Start at **Depth 0**, then try **0.5** for a gentle sway and **1** for a full sweep. Listen for the chord to return to the center moving right every two seconds.
 
-- `outputLeft = inputLeft × [1 − Depth × (1 + sine) / 2]`
-- `outputRight = inputRight × [1 − Depth × (1 − sine) / 2]`
+Open the effect in **Instrument Design** to follow the two signal paths. The native Csound opcode `poscil3` generates the slow wave that turns one side down as the other rises. Another native Csound opcode, `upsamp`, brings the Depth control to audio rate.
 
-One audio-rate `poscil3` oscillator feeds separate audio multipliers. An `upsamp`
-node promotes the fixed Depth setting for audio formulas. The graph uses existing
-opcodes and ordinary grouped inlets/outlets. Stable controller IDs are `ap_tempo`,
-`ap_beats` and `ap_depth`. Native bundles and both CSD export modes preserve the
-graph and each instance's settings.
+Native bundles and both CSD export modes retain each instance’s settings.
 
 ![Autopanner graph in Instrument Design](../../screenshots/autopanner_graph.png)
 
-See the [example guide](../../examples/instruments/autopanner/README.md) for the
-builder, matched previews and regression checks.
-
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_flanger.md) | [Next](parametric_equalizer.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](stereo_flanger.md) | [Next](trance_gate.md) | [Effects A–Z](../supplied/effect_index.md)

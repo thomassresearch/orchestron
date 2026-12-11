@@ -1,6 +1,6 @@
 # Stereo Moog Filter
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_clouds.md) | [Next](stereo_auto_wah_wah.md)
+**Navigation:** [Up](../supplied/categories/filters_eq.md) | [Previous](parametric_equalizer.md) | [Next](stereo_auto_wah_wah.md) | [Effects A–Z](../supplied/effect_index.md)
 
 **Stereo Moog Filter** is a Continuous stereo resonant low-pass effect. Import and
 save the [native instrument](../../examples/instruments/Stereo_Moog_Filter.orch.instrument.json),
@@ -12,8 +12,6 @@ Each input passes through a smooth `tanh` limiter before filtering. Quiet signal
 change very little. Loud chords saturate gradually as the limited signal approaches
 ±1. For a cleaner sound, reduce the level at the source. The strip fader comes
 after the insert, so it cannot change how hard the filter is driven.
-
-![Stereo Moog Filter graph in Instrument Design](../../screenshots/stereo_moog_filter_graph.png)
 
 ## Performance settings
 
@@ -28,6 +26,8 @@ blend or smoothing. Use the mixer strip for output level. Resonance near 1 can
 self-oscillate, so leave headroom.
 
 <!-- pagebreak -->
+
+![Stereo Moog Filter cutoff, resonance and control channel](../../screenshots/supplied/stereo_moog_filter_controls.png)
 
 ## MIDI control
 
@@ -58,20 +58,20 @@ one resets these two CCs for other receivers. Channel 16/CC20–21 also overlap
 Granular Capture's default Stutter and Freeze switches. Assign different MIDI
 Control Channels when using the effects independently.
 
+<!-- pagebreak -->
+
 ## Graph and exports
 
 Two native [moogvcf](https://csound.com/docs/manual/moogvcf.html) nodes process the
 audio channels. Two [ctrl7](https://csound.com/docs/manual/ctrl7.html) nodes supply
 normalized live factors, and two [initc7](https://csound.com/docs/manual/initc7.html)
-nodes initialize them once. The graph bounds the factors because Csound's
-initializer internally stores `127 × value + 0.5`, slightly above full scale
-when the normalized initial value is 1.
+nodes set their starting values. Each channel responds to the same two MIDI controls.
+
+![Stereo Moog Filter graph in Instrument Design](../../screenshots/stereo_moog_filter_graph.png)
 
 Native instrument and performance exports preserve the graph and instance
-settings. CSD MIDI and SCORE exports preserve initialization and automation;
-SCORE uses the explicit-channel controller array. Their event timing can differ
-by one control block. Controller state itself is runtime state.
+settings. MIDI and SCORE exports include the starting controller values and automation. Their timing can differ by one control block.
 
 Open the imported instrument in Instrument Design to inspect its two filter paths.
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_clouds.md) | [Next](stereo_auto_wah_wah.md)
+**Navigation:** [Up](../supplied/categories/filters_eq.md) | [Previous](parametric_equalizer.md) | [Next](stereo_auto_wah_wah.md) | [Effects A–Z](../supplied/effect_index.md)

@@ -569,6 +569,8 @@ Each `PortSpec` includes `id`, `name`, `signal_type`, `accepted_signal_types`, `
 | Method | Path | Request body | Response | Notes |
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/assets/gen-audio` | raw binary body | `201` `GenAudioAssetUploadResponse` | Optional `X-File-Name` header sets the original filename. `Content-Type` is preserved in the response. Returns `400` for invalid input and `413` for size or storage limits. |
+| `GET` | `/api/assets/gen-audio/{stored_name}/waveform` | `channel` (0 for all, otherwise one-based) | `duration`, `channels`, `buckets` | Resolves an existing asset. Returns up to 2048 min/max pairs. Decoded preview must be under 64 MiB. |
+| `POST` | `/api/gen/verify` | `config` (numeric GEN settings), `resolution` (1–2048) | `length`, `minimum`, `maximum`, `buckets`, `diagnostics` | Silent five-second child process for GEN02/07/08/10/11/17/19/20. Both preview routes share two slots per process. Busy returns 429. |
 | `POST` | `/api/assets/samples` | raw WAV/MP3/M4A | `201` `SampleUpload` | Stores original and canonical WAV together; `400` for invalid media, `413` for size/storage limits. |
 
 `GenAudioAssetUploadResponse` returns:

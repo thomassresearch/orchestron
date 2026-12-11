@@ -78,11 +78,15 @@ Right-click a key in **Perform → Keyboard** and choose **Memorize**. With Auto
 
 ![Scratchpad beside Song Materials in Arrange, with two saved chords](../../screenshots/keyboard-scratchpad.png)
 
+Select **?** in the **Scratchpad** header to open help in your interface language. Press **Esc** to return to the panel.
+
+![Scratchpad help in Arrange](../../screenshots/scratchpad-help.png)
+
 **Hold the speaker** on a badge to hear the saved pitches and velocity through the selected keyboard’s MIDI channel. Release to stop. You can also hold the badge label briefly, or focus the badge and hold **Space** or **Enter**. Drag from the grip to move a badge silently.
 
 The keyboard can stay closed. If needed, audition starts the instrument engine and leaves it running. It does not start the song or change your pattern. To try another sound, open **Keyboard** and change its destination.
 
-In **Arrange**, click **Scratchpad** beside **Song Materials** to hide or reopen the list. In legacy arrangements, look beside **Add track**. You can still memorize notes in Live and Mix. Switch to Arrange to see them.
+In **Arrange**, click **Scratchpad** beside **Song Materials** to hide or reopen the list. You can still memorize notes in Live and Mix. Switch to Arrange to see them.
 
 You can collect the same chord several times, drag badges into a new order, hover to see their pitches, remove one with **×**, or use **Copy all** to copy one entry per line. **Clear** asks before removing everything.
 

@@ -1,6 +1,6 @@
 # Stereo Flanger
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_delay.md) | [Next](autopanner.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](../supplied/stereo_chorus.md) | [Next](autopanner.md) | [Effects A–Z](../supplied/effect_index.md)
 
 [Download Stereo Flanger](../../examples/instruments/Stereo_Flanger.orch.instrument.json)
 and import it with **Instrument Design → Import**. This continuous effect mixes
@@ -53,21 +53,19 @@ sweep in opposite directions. It does not cross-feed audio between channels.
 audio at one. Intermediate settings produce the familiar flanging interference;
 wet-only settings emphasize pitch modulation and feedback coloration.
 
+![Stereo Flanger modulation rate, delay, depth, feedback, stereo phase and mix](../../screenshots/supplied/stereo_flanger_controls.png)
+
 <a id="editable-graph-and-validation"></a>
 
 ## Edit the sound
 
-The graph uses two audio-rate `poscil3` sine oscillators, two `flanger` delay
-lines, and ordinary stereo input/output blocks. Stable controller IDs are
-`sf_rate`, `sf_delay`, `sf_depth`, `sf_feedback`, `sf_phase`, and `sf_mix`.
+The graph uses native Csound opcodes for two audio-rate `poscil3` sine oscillators, two `flanger` delay
+lines and stereo input and output blocks.
 Native bundles and both CSD modes preserve the graph and instance settings.
 
 ![Stereo Flanger loaded as a continuous instrument](../../screenshots/stereo_flanger_instrument.png)
 
-See the [example guide](../../examples/instruments/stereo_flanger/README.md)
-for the editable patch, reproducible previews, and regression checks.
-
 References: [Csound flanger](https://csound.com/docs/manual/flanger.html),
 [Csound poscil3](https://csound.com/docs/manual/poscil3.html).
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_delay.md) | [Next](autopanner.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](../supplied/stereo_chorus.md) | [Next](autopanner.md) | [Effects A–Z](../supplied/effect_index.md)

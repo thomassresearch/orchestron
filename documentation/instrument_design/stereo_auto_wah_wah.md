@@ -1,14 +1,12 @@
 # Stereo Auto Wah Wah
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_moog_filter.md) | [Next](trance_gate.md)
+**Navigation:** [Up](../supplied/categories/filters_eq.md) | [Previous](stereo_moog_filter.md) | [Next](../supplied/categories/drive.md) | [Effects A–Z](../supplied/effect_index.md)
 
 **Stereo Auto Wah Wah** is a Continuous stereo filter effect that opens with the
 input's loudness and closes as the sound fades. Import and save the
 [native instrument](../../examples/instruments/Stereo_Auto_Wah_Wah.orch.instrument.json),
 then add it as an instrument-strip or Master insert. It starts without MIDI notes.
 The output is fully processed; use the mixer for level and insert bypass.
-
-![Stereo Auto Wah Wah in Instrument Design](../../screenshots/stereo_auto_wah_wah_graph.png)
 
 ## Performance settings
 
@@ -25,6 +23,8 @@ The output is fully processed; use the mixer for level and insert bypass.
 
 Settings belong to each rack instance. Controls marked **Live** respond during playback; restart the rack for controls marked **Requires restart**.
 These are performance settings, not live MIDI CC controls.
+
+![Stereo Auto Wah Wah filter, envelope and cutoff step controls](../../screenshots/supplied/stereo_auto_wah_wah_controls.png)
 
 ## Continuous sweeps and musical steps
 
@@ -59,14 +59,22 @@ create different left/right movement from staggered notes or stereo percussion.
 The audio paths always stay separate: linking the detector does not mix sound
 between channels.
 
+<!-- pagebreak -->
+
+## Instrument graph
+
+Trace the envelope detector to the two filters. Compare the cutoff paths with **Stereo Link** on and off while playing a stereo drum loop.
+
+![Stereo Auto Wah Wah in Instrument Design](../../screenshots/stereo_auto_wah_wah_graph.png)
+
 ## Saving and exports
 
 Save Performance retains each instance's settings. Native bundles preserve the
 editable graph, Continuous type and grouped stereo ports. Both MIDI and SCORE
 CSD exports retain the envelope following and softened cutoff steps.
 
-The filter uses [moogvcf](https://csound.com/docs/manual/moogvcf.html), with
+The filter uses the native Csound opcode [moogvcf](https://csound.com/docs/manual/moogvcf.html), with
 [rms](https://csound.com/docs/manual/rms.html) detection and
 [portk](https://csound.com/docs/manual/portk.html) transition smoothing.
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_moog_filter.md) | [Next](trance_gate.md)
+**Navigation:** [Up](../supplied/categories/filters_eq.md) | [Previous](stereo_moog_filter.md) | [Next](../supplied/categories/drive.md) | [Effects A–Z](../supplied/effect_index.md)

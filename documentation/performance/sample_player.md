@@ -43,10 +43,7 @@ Choosing a different patch clears that instance’s map. If the existing patch w
 Instrument Design and no longer has its Sample Player node, the assignments remain. Restore
 the node or clear the map before playing or exporting.
 
-To build a sampler in **Instrument Design**, add the `sample_player` opcode from the catalog
-and connect both channels to your stereo outputs. You can also insert audio processing between
-the opcode and the outputs. Use one Sample Player node in the main graph of a MIDI instrument,
-outside If and Switch cases and separate from MIDI Legato. Assign samples in **Perform**.
+The supplied Sample Player instrument contains the [sample_player virtual opcode](../instrument_design/sample_player_node.md). Follow the node guide to build your own sampler or add processing to its graph.
 
 ## Play and export
 

@@ -54,23 +54,23 @@ Each controller sequencer provides:
 
 On a standalone track, check the channels that receive the sequencer’s CC messages. All 16 are checked by default (OMNI); at least one must remain checked. The row scrolls horizontally on narrow screens. This is a track setting shared by all its patterns.
 
-Channel edits use the same 80 ms live-edit synchronization as curve edits and take effect at the next engine block without restarting transport. In Curve Mode, the current curve value is sent to the new selection; removed channels retain their last received value. In Step Mode, departing CC/channel pairs receive Reset Value, newly targeted pairs receive Reset Value, and continuing pairs hold their state until the next populated step.
+Changing channels keeps playback running. In Curve Mode, newly selected channels receive the current value and removed channels keep their last value. In Step Mode, added and removed channels receive **Reset Value**. Channels that stay selected hold their value until the next populated step.
 
 Selections survive Save/Load Performance, browser reload, native JSON/ZIP export/import, and both CSD export modes. Older performances without the setting load with all 16 channels checked.
 
 ### Pattern Length (1–32 local beats)
 
-This defines the pattern repeat length relative to the controller sequencer's own timing. Step and Gate modes show `length × subdivision` cells, up to 128; shortening hides trailing cells without deleting them. Keypoints stay normalized across the full pad duration, so the same curve shape stretches automatically when you choose a longer beat length.
+This defines the pattern repeat length relative to the controller sequencer's own timing. Step and Gate modes show `length × subdivision` cells, up to 128; shortening hides trailing cells without deleting them. Keypoints stay normalized across the full pattern duration, so the same curve shape stretches automatically when you choose a longer beat length.
 
 `Advanced timing → Playback speed` changes how quickly the controller sequencer moves through that curve relative to the shared transport. Faster ratios create repeating automation polyrhythms without changing the stored keypoint positions.
 
 ## Instrument-bound automation
 
-In the clip arranger, **Generate automation** creates controller lanes from the instrument rack’s CC assignments. These lanes lock routing to the rack instance and support song-length curves with at most ten points. Curve duration uses master beats independently of the retained Step Mode grid. See [Instrument automation clips](instrument_automation.md) for inline editing, Save/Discard and mapping changes.
+Choose **Add controller lanes** in the instrument header. Select the controls you want to automate, then choose **Empty lanes** or **Four master beats from beat one**. To follow a musical clip’s duration, select that clip first and choose **Match selected clip**. Choose **Apply** in the dialog. Each lane follows its instrument. See [Instrument automation clips](instrument_automation.md) to draw curves and change mappings.
 
 ## Edit patterns in the arranger
 
-Double-click a pattern inside an expanded clip to open this editor. The breadcrumb identifies the occurrence being edited. **Play edit** auditions its draft; during song playback, other tracks continue. **Apply** lets you update **Only this occurrence** or **All linked occurrences**. Cancel keeps the draft.
+Editing a pattern’s controller values changes every linked use. For a filter sweep in just one repeat, choose **Shared content → Create variation here**. Use **Play edit** to hear the result alongside the other tracks during playback.
 
 Assemble patterns, groups, supergroups and rests directly inside clips. See [Patterns and Reusable Phrases](pattern_pads_and_pad_looper.md) for linked content, variations and structural editing.
 
@@ -125,11 +125,7 @@ Hold **Shift** to disable snapping; pressing or releasing Shift also works witho
 moving the pointer during a drag. Only the dragged endpoint changes. Numeric entry
 stays exact and never snaps. Interior points do not snap to the endpoints.
 
-To build continuous automation across pads, match each pad's end value to the next
-pad's start: for example, **20 → 50**, then **50 → 90**. Match a pad's own endpoints
-when it should repeat without a value jump. Repeating a pad with different endpoint
-values deliberately returns to its start value. Matching endpoint values does not
-guarantee matching curve slopes.
+For a smooth transition between patterns, match the end of one curve to the start of the next. Try **20 → 50** followed by **50 → 90**. For a repeating curve, match its start and end to avoid a jump. Adjust the nearby points if the speed of the movement changes abruptly.
 
 Save/load, native bundles and MIDI/SCORE exports retain independent endpoint values.
 Existing closed curves keep their shape; an omitted end point still defaults to the
@@ -150,8 +146,7 @@ In **Live**, find the controller’s target MIDI channels beside its name. Its p
 
 ![Filter automation, melody and drum tracks with their Live pattern pads aligned](../../screenshots/perform-live-controller-row.png)
 
-- Controller sequencers run alongside melodic sequencers on the same backend transport clock.
-- Curve, step and gate edits are combined after an 80 ms editing pause and prepared while the previous configuration keeps playing. They take effect at the next engine block without resetting transport. The editor modifies the displayed pad even when the arranger selected it automatically.
+- You can edit curves, steps and gates while the song plays. Changes take effect without restarting the song.
 - See [Editing During Playback](live_status_and_safety_controls.md#editing-during-playback) for failure handling and transport behavior.
 - Open the pattern you want to edit, then use **Play edit** to audition its draft.
 - You can combine automated controller sequencers with manual MIDI controller knob lanes on the same performance page.

@@ -1,6 +1,8 @@
 # Granular Clouds
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_capture.md) | [Next](stereo_moog_filter.md)
+**Navigation:** [Up](../supplied/categories/granular_fx.md) | [Previous](granular_capture.md) | [Next](../supplied/categories/multi_fx.md) | [Effects A–Z](../supplied/effect_index.md)
+
+This supplied stereo effect instrument uses the [granular_clouds virtual opcode](granular_processing.md#generate-a-cloud-with-granular_clouds). Its rack controls let you shape the grains while you play.
 
 Turn a guitar, voice or whole mix into a shifting stereo texture. Granular Clouds records incoming audio and plays overlapping fragments called grains. The original sound stays audible at the default **Wet mix** of 40%.
 
@@ -8,8 +10,6 @@ Turn a guitar, voice or whole mix into a shifting stereo texture. Granular Cloud
 2. With the engine stopped, add it as a stereo insert on a strip in [Mix](../performance/audio_mixer_and_routing.md). Open **Instrument controls** and start playback.
 3. Play a phrase, then pause. After 300 ms of silence the effect holds the phrase for four seconds, fading over the final two. New input brings back live playback.
 4. For a sustained pad, turn **Freeze** on while the sound is playing. Move **Position** to explore the recording. Release Freeze to record again.
-
-![Granular Clouds compiled as a Continuous instrument with grouped stereo ports](../../screenshots/granular_clouds.png)
 
 ## Shape the texture
 
@@ -20,6 +20,8 @@ Turn a guitar, voice or whole mix into a shifting stereo texture. Granular Cloud
 - **Reverse probability** sets the share played backward. Use 0% for forward only, 50% for a mix or 100% for reverse only.
 - **Transpose** shifts by up to two octaves in either direction. **Pitch randomness** adds a random interval before quantisation. The total shift stays within two octaves.
 - **Grain pan spread** scatters grains across the stereo field. **Dry pan** and **Wet pan** balance each path separately, from −100 left to +100 right. Zero preserves both channels. **Reverb** affects only grains. **Output** adjusts the combined level.
+
+![Granular Clouds controls grouped by recording, grains, pitch and playback](../../screenshots/supplied/granular_clouds_controls.png)
 
 ## Pitch and timing
 
@@ -45,4 +47,12 @@ Turn **Tempo sync** on to replace the free launch rate with **Grain interval** a
 
 Switch **Trigger** on to hold the latest audio manually. Switch it off before triggering again. If you trigger over sustained sound, the next onset after a brief gap returns to live recording. **Freeze** takes priority over a timed hold. A freeze before any sound has arrived holds silence. The dry signal always follows the input.
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](granular_capture.md) | [Next](stereo_moog_filter.md)
+<!-- pagebreak -->
+
+## Instrument graph
+
+The left and right inputs feed the [Granular Clouds virtual opcode](granular_processing.md#generate-a-cloud-with-granular_clouds). The bank of rack controls sets how the node records, scatters and blends the grains before sending them to Stereo Output.
+
+![Granular Clouds stereo inputs and rack controls feeding the granular processor](../../screenshots/supplied/granular_clouds_graph.png)
+
+**Navigation:** [Up](../supplied/categories/granular_fx.md) | [Previous](granular_capture.md) | [Next](../supplied/categories/multi_fx.md) | [Effects A–Z](../supplied/effect_index.md)

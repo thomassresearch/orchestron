@@ -1,6 +1,8 @@
 # HSB Mono
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](enough_and_logan.md)
+**Navigation:** [Up](../supplied/categories/leads.md) | [Previous](goa_trance_fm_lead.md) | [Next](../supplied/jp_8000_supersaw.md) | [Instruments A–Z](../supplied/instrument_index.md)
+
+This supplied instrument combines the native [hsboscil oscillator](oscillators_and_resynthesis.md#create-a-rising-tone-with-hsboscil) with the [midi_legato virtual opcode](midi_legato.md) for connected notes.
 
 Import [HSB Mono](../../examples/instruments/HSB_Mono.orch.instrument.json), add it
 to the performance rack, and route **Stereo Output → Master**. Play MIDI notes
@@ -12,6 +14,8 @@ to the performance rack, and route **Stereo Output → Master**. Play MIDI notes
 | Brightness (octaves) | −2 to +2 | 0 | 74 |
 | Legato half-time (s) | 0.001–0.5, logarithmic | 0.060 | 5 |
 | MIDI control channel | 1–16 | 16 | — |
+
+![HSB Mono octave cycle, brightness, slide time and MIDI control channel](../../screenshots/supplied/hsb_mono_controls.png)
 
 Send CCs on the selected control channel, independently of the note channel.
 For each mapped controller, **value 0 recalls the rack setting**; values 1–127
@@ -32,4 +36,12 @@ spectral weighting across octaves. The amplitude envelope is 6 ms / 150 ms /
 
 [Authoring details and reproducible previews](../../examples/instruments/hsb_mono/README.md).
 
-**Navigation:** [Up](../supplied/instruments.md) | [Previous](ambient_techno.md) | [Next](enough_and_logan.md)
+<!-- pagebreak -->
+
+## Instrument graph
+
+Follow the pitch from the legato node to the oscillator. The brightness and tonality controls change the blend of octaves, while a single envelope shapes the whole connected phrase.
+
+![HSB Mono pitch, oscillator and envelope paths](../../screenshots/supplied/hsb_mono_graph.png)
+
+**Navigation:** [Up](../supplied/categories/leads.md) | [Previous](goa_trance_fm_lead.md) | [Next](../supplied/jp_8000_supersaw.md) | [Instruments A–Z](../supplied/instrument_index.md)

@@ -1,51 +1,45 @@
 # Supplied Instruments
 
-**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](../instrument_design/steel_string_waveguide.md)
+**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](instrument_index.md)
 
-These instruments respond to MIDI notes. Import and save one, add it to a performance, then use a piano roll or sequencer on its assigned channel. Each guide gives the playing behavior and controls specific to that sound.
+Choose a sound below, import and save it, then add it to a performance. Play a piano roll or sequencer on the instrument’s assigned MIDI channel. The [Basic ADSR template](basic_adsr_midi_instrument.md) is a starting point for building your own voice.
 
-## Instrument guides
+In **Perform**, select the patch in **Compact rack** and choose **Instrument controls**. To follow the signal paths shown in these guides, open the saved patch in **Instrument Design** and choose **Fit**. Zoom in to read individual ports.
+
+## Choose a starting point
+
+- For a piano part, compare the sampled [Mellow Grand](jazz_trio_mellow_grand.md), the modelled [prepiano](piano_prepiano.md) and [Piano Additive Synthesis](piano_additive_synthesis.md).
+- For a bass line, try [Sequencer Bass](sequencer_bass.md) for short steps or [The Real TB303](the_real_tb303.md) for accents and slides.
+- For drums, choose [Roland TR808](roland_tr808.md) for a SoundFont kit or [World Drumkit](world_drumkit.md) for a custom percussion map. Use [Sample Player](sample_player_instrument.md) for your own recordings.
+- For a solo, try [Lake Bamboo Flute](lake_bamboo_flute.md) with connected notes or [Minimoog Monophonic](minimoog_monophonic.md) for a synth line.
+- For a transition, hold [Event Horizon Riser](event_horizon_riser.md) or play isolated [Astral Laser Zaps](astral_laser_zaps.md). Both respond to notes. For processors that receive audio, see [Standard Effects](../performance/standard_effects.md).
+
+<a id="instrument-guides"></a>
+
+## Browse by category
+
+Choose a musical role to compare sounds, or use the alphabetical index to find a name.
 
 <!-- manual-contents:start -->
-- [Physical Steel-String Guitar](../instrument_design/steel_string_waveguide.md)
-- [Ambient Techno Instruments](../instrument_design/ambient_techno.md)
-- [HSB Mono](../instrument_design/hsb_mono.md)
-- [Enough and Logan](../instrument_design/enough_and_logan.md)
-- [Goa Trance FM Lead](../instrument_design/goa_trance_fm_lead.md)
+- [Instruments A–Z](instrument_index.md)
+- [Bass](categories/bass.md)
+- [Leads and Solo Synths](categories/leads.md)
+- [Pads and Atmospheres](categories/pads.md)
+- [Keys and Pianos](categories/keys.md)
+- [Guitars and Wind Instruments](categories/guitars_winds.md)
+- [Strings, Brass and Choirs](categories/ensembles.md)
+- [Plucks, Bells and Stabs](categories/plucks.md)
+- [Drums and Percussion](categories/drums.md)
+- [Sound Effects and Transitions](categories/sound_fx.md)
+- [Samplers and Templates](categories/samplers_templates.md)
 <!-- manual-contents:end -->
 
-For processors that receive audio from another instrument, see [Standard Effects](../performance/standard_effects.md).
+<a id="more-instrument-examples"></a>
 
-## More instrument examples
+<a id="sample-player"></a>
 
-[Almost DX7](../instrument_design/fm6_voice.md) is a dry six-operator FM instrument with 32 starter sounds and an integer preset selector. Presets 13–20 add sub, rubber, fingered, picked, fretless, slap, hollow and growling basses. Presets 25–32 range from sustained wind to metallic strikes and sci-fi signals. Its FM6 editor provides eight algorithms, per-operator ADSRs and operator-6 feedback.
+<a id="minimoog-monophonic"></a>
 
-The [Analog Drumkit](../../examples/instruments/Analog_Drumkit.orch.instrument.json) has shared
-**BD snappiness** for notes 35/36, shared **Hi-hat tuning** for 42/46, and **Snare
-tuning** for 38. Each defaults to **1**, preserving the original sound. Side stick
-37, clap 39, electric snare 40, toms 41/43/45/47/48/50, crash 49, ride 51 and
-tambourine 54 each have one individual characteristic control. New notes adopt changes.
+To compare a sampled sound with a synthesised one, try the same melody on [Sample Player](sample_player_instrument.md) and [Minimoog Monophonic](minimoog_monophonic.md).
 
-![Analog Drumkit with its preserved controls and snappiness, tuning, decay and brightness controls](../../screenshots/analog_drumkit_breakbeat_controls.png)
-
-![Lower controls including individual tom tuning and tambourine decay](../../screenshots/analog_drumkit_breakbeat_controls_lower.png)
-
-### Granular Synthesis
-
-[Download Granular Synthesis](../../examples/instruments/Granular_Synthesis.orch.instrument.json). This instrument
-exposes 30 settings for its two `grain3` streams: harmonic source shaping, grain
-windows, density and duration, pitch and phase scatter, random distributions,
-internal motion, filters, ADSR and stereo width. Pan and level use the rack mixer.
-The controls are grouped into Source, Grains, Pitch, Grain Position, Motion,
-Stereo, Filter and Envelope. Settings apply to new notes; held notes continue their initialized internal modulation.
-Import its native bundle in Instrument Design, then add it to a performance to explore the grouped controls.
-
-![Granular Synthesis controller groups](../../screenshots/granular_controller_groups.png)
-
-[Minimoog Monophonic](../../examples/instruments/Minimoog_Monophonic.orch.instrument.json) also groups its 40 controls by oscillator, modulation, noise,
-filter, envelopes and performance settings. [Ambient Wavetable Cloud](../../examples/instruments/Ambient_Wavetable_Cloud.orch.instrument.json) groups its
-14 controls into Wavetable, Motion, Stereo, Envelope and Output & MIDI. These
-group names only organize the rack; sounds, controller IDs and saved settings
-remain unchanged.
-
-**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](../instrument_design/steel_string_waveguide.md)
+**Navigation:** [Up](supplied.md) | [Previous](supplied.md) | [Next](instrument_index.md)

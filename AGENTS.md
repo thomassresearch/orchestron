@@ -29,13 +29,21 @@ Legacy paths and environment variables retain the VisualCSound name. Keep this g
   When layout or interaction changes, take new screenshots, save to `screenshots/` (or update existing)
   and update the relevant documentation to reference the new screenshots.
   Keep labels and integrated help consistent across EN/DE/FR/ES.
-  Remember the target audience for the `documentation/` pages is the end user, don't put information
-  that is only relevant for developers.
+- Before editing files under `documentation/`, read `documentation/AGENTS.md`.
 - The user manual in `documentation/` and its generated PDF are English-only. Do not add
   translated sections or language-specific subchapters; multilingual UI/help remains separate.
-- `documentation/manual.json` owns manual order and parentage. Classify every documentation
-  Markdown page once; align contents and Up/Previous/Next links, then run `make docs-check`.
+- `documentation/manual.json` owns the User Manual. `documentation/supplied/manual.json`
+  owns the Instrument and Effect Guide. The [Wiki sync](tools/README.md#github-wiki) publishes
+  both together. Classify each Markdown page once and keep contents and Up/Previous/Next
+  links within its own manual. Run `make docs-check`.
   Ordinary cross-links never define PDF order. See [manual maintenance](tools/README.md#user-manual).
+- Keep catalog instructions focused on finding, adding and getting help for nodes. List new
+  entries with their origin in the [reference](documentation/instrument_design/supported_opcodes.md)
+  and cover ports in integrated help. Keep native Csound, plugin, Orchestron virtual opcode
+  and editor construct guides under [Instrument Design](documentation/instrument_design/instrument_design.md).
+  Keep [workflow examples](documentation/supplied_workflows.md) in the User Manual and complete
+  patch guides in the [Instrument and Effect Guide](documentation/supplied/supplied.md).
+  Cross-link each node and the instruments that use it.
 - README is for user capabilities, screenshots, and getting started. Preserve its title/opening
   through the user-documentation link and the full **Built With Codex** section unless the user
   requests changes. Keep implementation decisions here or in linked technical references.

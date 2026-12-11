@@ -61,20 +61,71 @@ test('heading anchors support formatting, repeated headings and aliases but excl
  assert.deepEqual(headings('# Reference\n\n## `control_flow`\n\n## _Title_').map(h=>h.slug),['reference','control_flow','title']);
 });
 
+test('each guide index lists every primary chapter once in alphabetical order', () => {
+ const guide = loadManual(path.resolve(import.meta.dirname, '../documentation')).guide;
+ const indexes = guide.entries.filter(e => e.indexOf);
+ assert.deepEqual(indexes.map(e => e.indexOf), ['Instrument', 'Effect']);
+ for (const index of indexes) {
+  const categories = index.parent.children.filter(e => e.category);
+  const titles = categories.flatMap(category => category.children.map(e => e.title));
+  assert.equal(new Set(titles).size, titles.length);
+  assert.deepEqual(index.items.map(item => item.title), titles.sort((a,b) => a.localeCompare(b, 'en')));
+  assert.equal(index.markdown.split('\n').filter(line => line.startsWith('| [')).length, titles.length);
+  for (const category of categories) {
+   assert.ok(category.related.every(item => item.parent !== category && item.index === index));
+   assert.ok(category.children.every(item => item.summary && (index.indexOf !== 'Effect' || item.routing)));
+  }
+ }
+});
+
+test('reject missing indexes, unknown secondary categories and stale category tables', t => {
+ const f = fixture(t);
+ const [category, index] = f.manifest.root.children;
+ const patch = category.children[0];
+ category.category = 'keys';
+ patch.summary = 'A mellow piano.';
+ f.writeManifest();
+ assert.throws(f.load, /needs an alphabetical index/);
+ index.indexOf = 'Instrument';
+ for (const id of ['keys', 'unknown']) {
+  patch.alsoIn = [id];
+  f.writeManifest();
+  assert.throws(f.load, /invalid secondary category/);
+ }
+ patch.alsoIn = [];
+ f.writeManifest();
+ assert.throws(() => validateManual(f.load()), /contents must match/);
+});
+
 test('the real manual owns each reported topic under the agreed chapter', () => {
  const manual = loadManual(path.resolve(import.meta.dirname, '../documentation'));
- const parents = new Map(manual.entries.map(entry => [entry.path, entry.parent?.path]));
+ assert.equal(manual.guide.tree.path, 'supplied/supplied.md');
+ assert.equal(manual.entries.find(entry => entry.path === 'supplied_workflows.md').parent, manual.tree);
+ assert.throws(() => selectEntries(manual, manual.guide.tree.file), /not a declared manual page/);
+ const parents = new Map([...manual.entries, ...manual.guide.entries].map(entry => [entry.path, entry.parent?.path]));
  for (const page of ['configuration/midi_setup_and_inputs.md', ...['live_status_and_safety_controls', 'multitrack_arranger', 'instrument_automation', 'score_sequencers', 'sequencer_timing'].map(name => `performance/${name}.md`)]) {
   assert.equal(parents.get(page), 'performance/performance.md', page);
  }
- for (const name of ['supported_opcodes', 'input_formula_assistant', 'control_flow', 'midi_legato', 'opcode_catalog_and_documentation', 'graph_editor', 'gen_table_editor', 'performance_controls']) {
+ for (const name of ['supported_opcodes', 'input_formula_assistant', 'orchestron_nodes', 'csound_opcodes', 'stk_instruments', 'editor_constructs', 'opcode_catalog_and_documentation', 'graph_editor']) {
   assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/instrument_design.md', name);
  }
- for (const name of ['steel_string_waveguide', 'ambient_techno', 'hsb_mono', 'enough_and_logan', 'goa_trance_fm_lead']) {
-  assert.equal(parents.get(`instrument_design/${name}.md`), 'supplied/instruments.md', name);
+ for (const name of ['fm6_voice', 'dx7_voice', 'midi_legato', 'performance_controls', 'granular_processing', 'swept_gate', 'waveguide_string', 'sample_player_node']) {
+  assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/orchestron_nodes.md', name);
  }
+ for (const name of ['timing_and_comparisons', 'filters_and_equalization', 'dynamics_and_compression', 'oscillators_and_resynthesis', 'physical_modeling']) {
+  assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/csound_opcodes.md', name);
+ }
+ for (const name of ['gen_table_editor', 'control_flow']) {
+  assert.equal(parents.get(`instrument_design/${name}.md`), 'instrument_design/editor_constructs.md', name);
+ }
+ for (const [chapter, category] of [
+  ['supplied/almost_dx7.md', 'keys'], ['supplied/legato_instruments.md', 'guitars_winds'],
+  ['instrument_design/steel_string_waveguide.md', 'guitars_winds'], ['instrument_design/ambient_techno.md', 'bass'],
+  ['supplied/ambient_wavetable_cloud.md', 'pads'], ['instrument_design/hsb_mono.md', 'leads'],
+  ['supplied/ducker.md', 'dynamics_level'], ['supplied/vocoder.md', 'pitch_voice']
+ ]) assert.equal(parents.get(chapter), 'supplied/categories/' + category + '.md', chapter);
  assert.equal(parents.get('performance/standard_effects.md'), 'supplied/supplied.md');
- assert.deepEqual(manual.excluded.map(entry => entry.path), ['docker_images.md']);
+ assert.deepEqual(manual.excluded.map(entry => entry.path), ['docker_images.md', 'AGENTS.md']);
  assert.ok(manual.entries.findIndex(entry => entry.path === 'instrument_design/instrument_design.md') < manual.entries.findIndex(entry => entry.path === 'performance/performance.md'));
 });
 

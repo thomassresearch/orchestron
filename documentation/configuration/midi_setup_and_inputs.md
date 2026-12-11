@@ -2,19 +2,15 @@
 
 **Navigation:** [Up](../performance/performance.md) | [Previous](../performance/performance_controllers.md) | [Next](../performance/piano_rolls.md)
 
-This page covers practical MIDI setup and how external MIDI binding works in Orchestron's unified browser-clock runtime.
+Connect a MIDI keyboard or route notes from a DAW to play your instruments.
 
 ## External MIDI Input Binding In Orchestron
-
-External MIDI input is bound in the **Instrument Design Runtime panel**.
-
-Workflow:
 
 1. Open Instrument Design.
 2. Use the Runtime panel `MIDI Input` dropdown.
 3. Select the desired input:
-   - `internal:loopback` for the built-in app-only loopback and default fallback binding
-   - a `host_bridge` input published by `host-midi-helper` for external hardware or DAW MIDI
+   - `internal:loopback` for the built-in keyboard and sequencers
+   - the input listed by the MIDI helper for your keyboard or DAW
 4. Start the instrument session and play from your hardware/DAW.
 
 The selected MIDI input is reflected in the Perform page footer status line.
@@ -34,22 +30,11 @@ These features generate MIDI/control events internally and do not require an ext
 - piano rolls (on-screen keyboard)
 - manual MIDI controller knob lanes
 
-External MIDI input is only needed when you want to play Orchestron from outside the app. Internal MIDI is always delivered directly into the session engine and ignores the external input binding.
-
-That means:
-
-- switching the session input does not disable sequencers, arpeggiators, piano rolls, or manual controller lanes
-- binding a helper-provided external input adds another source into the same engine scheduler
+You can play an external keyboard alongside all of these sources. Switching the external input keeps the internal controls active.
 
 ## External MIDI Bridge
 
-External MIDI arrives through the optional host helper in [`host-midi-helper/`](../../host-midi-helper/README.md).
-
-General setup pattern:
-
-1. Start the backend with `VISUALCSOUND_HOST_MIDI_TOKEN` set.
-2. Start `host-midi-helper` on the same host OS with the same token.
-3. Bind the helper-published input in the Runtime panel.
+Use the [MIDI helper setup guide](../../host-midi-helper/README.md) to connect a hardware keyboard or DAW. Start the helper on the computer that has the MIDI input. In the Runtime panel, select that input and play a note to check the connection.
 
 If no helper is running, `internal:loopback` remains available and internal performance tools still work.
 
@@ -70,7 +55,7 @@ For DAW/app -> Orchestron MIDI routing on macOS:
 ### No External MIDI Inputs Listed
 
 - Ensure your OS/device/virtual bus is enabled (for example IAC Driver on macOS, ALSA/JACK route on Linux, loopMIDI on Windows).
-- Confirm `host-midi-helper` is running and uses the same token as the backend.
+- Check that the MIDI helper is running and connected to your Orchestron session.
 - Restart the helper after changing system MIDI configuration.
 
 <a id="perform-page-footer-shows-midi-input-internalloopback"></a>

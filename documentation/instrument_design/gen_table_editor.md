@@ -1,38 +1,48 @@
-# GEN Table Editor (GEN Meta-Opcode)
+# GEN Table Editor
 
-**Navigation:** [Up](instrument_design.md) | [Previous](input_formula_assistant.md) | [Next](fm6_voice.md)
+**Navigation:** [Up](editor_constructs.md) | [Previous](editor_constructs.md) | [Next](control_flow.md)
 
-The `GEN` meta-opcode is a specialized table generator node that opens a dedicated editor for building `ftgen` / `ftgenonce` lines visually.
+<a id="gen-table-editor-gen-meta-opcode"></a>
 
-## Why The GEN Meta-Opcode Exists
+**GEN** is an Orchestron editor construct for creating Csound function tables. Connect its table-number output to an oscillator, envelope or lookup node that reads the table.
 
-Csound function-table generation is powerful but argument-heavy. The GEN editor provides a structured UI for common GEN routines and a preview of the generated `ftgen`/`ftgenonce` line.
+<a id="why-the-gen-meta-opcode-exists"></a>
+
+## Choose how to edit a table
+
+Drawing a curve and entering exact Csound arguments are two ways to edit the same table. Use the graph to shape the sound, then adjust individual values in **Routine Parameters**.
 
 ## Opening The GEN Editor
 
-- Add the `GEN` opcode to the graph.
-- Click the `GEN` button on the node card.
+- Add the **GEN** node from the **tables** category to the graph.
+- Click the thumbnail or **GEN** button. Give the node a name such as *Filter envelope* so you can identify it later.
 
 ## Editor Overview
 
-The editor has two main areas:
+The header keeps **GEN Routine**, **Table Number**, **ftgen** / **ftgenonce**, **Table Size** and **Normalize table** visible while you scroll. Choose **Expand** for a larger drawing area. The footer keeps **Undo**, **Redo**, **Cancel** and **Save GEN** available.
 
-- Left side: generation mode, routine selection, parameters
-- Right side: preview (`Effective GEN`, flattened args, rendered line) and notes
+![GEN07 filter envelope with the generated Csound table overlaid below](../../screenshots/instrument_gen_editor_structured_preview.png)
 
-<p align="center">
-  <img src="../../screenshots/instrument_gen_editor_structured_preview.png" alt="GEN editor structured routine mode" width="1000" style="max-width: 100%; height: auto;" />
-</p>
-<p align="center"><em>GEN editor in structured routine mode with live preview panel.</em></p>
+## Draw a curve
+
+Choose **GEN07** for straight lines, **GEN08** for smooth splines or **GEN17** for steps. Try a filter envelope with GEN07. Choose **Match end to start**, add a high point near the left edge, then add two lower points at the same height to create a sustained level.
+
+- **Point** adds a breakpoint when you click empty space. Drag a point to move it. Double-click an interior point or select it and press **Delete** to remove it.
+- **Draw** replaces the span you trace in either direction. Points outside it stay in place. The editor simplifies your stroke to fit the available arguments. One **Undo** restores the entire previous shape.
+- **Jump** in GEN07 creates two values at the same position. Click at the new level to create a vertical edge.
+- Select a point to enter its **Position** and **Value**. The corresponding numeric row is highlighted. With the plot focused, use Left and Right to select a point, Up and Down to adjust its value and Shift with Left or Right to move an interior point horizontally.
+- Choose **Index** or **%** for the horizontal axis. For the vertical axis, choose **Auto**, 0 to 1, −1 to 1 or **Custom**. Changing the view leaves the stored values intact.
+- Set **X divisions** to 16 for sixteenth-table spacing and **Y interval** to 0.05 for steps of five hundredths. Zero disables snapping on that axis. Hold **Shift** while dragging to bypass the grid.
+
+GEN07 and GEN08 store lengths between successive points. GEN08 accepts fractional lengths and requires them to be positive. Changing **Table Size** preserves the lengths. Compare **Segment total** with the size and choose **Fit to table** to stretch or compress the segments. For GEN07, short definitions leave a zero-filled tail and long ones are cut off.
+
+GEN17 starts at position zero. Each value holds until the next point and the final value holds to the end. Keep positions in ascending order. For a lookup such as note numbers, turn normalization off to preserve exact values.
 
 ## Table Generation Mode (Top Section)
 
 ### Opcode Mode
 
-Choose which Csound table opcode style to generate:
-
-- `ftgen`
-- `ftgenonce`
+Switch between **ftgen** and **ftgenonce** in the header. GEN01 always uses **ftgen**. The other choice stays visible and disabled for that routine.
 
 ### Routine Selection
 
@@ -52,13 +62,13 @@ You can choose from structured editors for common routines and a named routine o
 
 ### Core Table Fields
 
-- `Routine Number`
+- **Advanced → Routine Number** for a custom routine
 - `Table Number`
 - `Table Size`
-- `Start Time` (disabled for `ftgenonce` UI mode)
+- **Advanced → Start Time** (ignored by `ftgenonce`)
 - `Normalize table` (positive GEN number vs negative GEN number behavior)
 
-The backend validates GEN table settings before storage and again before Csound orchestra emission. `Table Size` can be `0` only for `GEN01`; other routines require a positive size. The maximum table size is `4194304` samples, and raw or structured GEN argument lists are capped at 512 entries. Raw argument text is limited to 8192 characters, with each token limited to 512 characters.
+`Table Size` can be `0` only for `GEN01`; other routines require a positive size. The maximum table size is `4194304` samples, and raw or structured GEN argument lists are capped at 512 entries. Raw argument text is limited to 8192 characters, with each token limited to 512 characters.
 
 ## Supported Routine Editors (Structured UI)
 
@@ -74,6 +84,12 @@ The backend validates GEN table settings before storage and again before Csound 
 | `GEN20` | Window / distribution | window type, max, optional parameter (for selected windows) |
 | `GEN01` | Load audio file into table | uploaded asset, skip time, format, channel |
 
+### Edit values and partials
+
+Drag a bar in GEN02 to set a value or in GEN10 and GEN19 to set a partial’s strength. Choose its index for precise entry. Add and remove rows in **Routine Parameters**. GEN11 derives its bars from the harmonic count, lowest harmonic and multiplier. Its preview shows up to 512 partials. In GEN20, change the window type and any optional parameter to see the window shape.
+
+The 512-argument limit allows 255 segments in GEN07 or GEN08, 256 pairs in GEN17 and 128 partials in GEN19.
+
 ## GEN19: Sinusoidal Partials with DC Offset
 
 Choose **GEN19** and add a row for each sinusoid. Each row emits four arguments in order: **Partial number**, **Strength**, **Phase (°)**, **DC offset**. Partial numbers are positive frequency ratios, including fractions; strengths may be negative. The offset is added after strength scaling. Phase uses degrees.
@@ -82,14 +98,14 @@ The initial row is `1, 1, 0, 0`. For an `hsboscil` octave window, use `1, 0.5, 2
 
 Existing GEN19 patches with raw arguments keep their raw editor and values on save/reload. Structured rows take precedence if a configuration also contains old raw arguments. See the [Csound GEN19 reference](https://csound.com/docs/manual/GEN19.html).
 
-![GEN19 partial rows and generated Csound line](../../screenshots/instrument_gen_editor_gen19.png)
+![GEN19 partial strengths, summed waveform and numeric rows](../../screenshots/instrument_gen_editor_gen19.png)
 
 ## `GENpadsynth` (Named Routine)
 
 Orchestron supports a named GEN routine for padsynth (`GENpadsynth`).
 
 - Select the `GENpadsynth` routine option.
-- Enter padsynth parameters and partial amplitude/frequency pairs in the raw arguments editor.
+- Enter the six profile parameters followed by the amplitudes of successive partials. Numeric arguments display an estimated spectral envelope and partial distribution. Expressions remain editable as text.
 - Argument order follows the Csound `GENpadsynth` documentation.
 
 <p align="center">
@@ -115,25 +131,20 @@ Examples:
 
 ## GEN01 Audio File Workflow (Important)
 
-The `GEN01` editor loads sound files through uploaded backend assets:
+Use **GEN01** to load a sound file into a table.
 
 ### Uploaded Asset
 
 - Click `Upload Audio File`
 - Select an audio file (UI accepts common formats such as WAV/AIFF/FLAC/MP3/OGG and `audio/*`)
-- Orchestron stores the uploaded asset on the backend and references it in the GEN node config
-
-Benefits:
-
-- Instrument/performance exports can include the audio file automatically
-- Imports can restore the asset automatically when using ZIP bundles
-- Runtime compilation resolves the asset inside the configured backend asset directory
-- Raw absolute paths and parent-traversal paths are rejected before Csound starts
+- Use the uploaded sound in the table. When you export the instrument, the ZIP includes the sound.
 
 <p align="center">
   <img src="../../screenshots/instrument_gen_editor_gen01_uploaded_asset.png" alt="GEN01 editor with uploaded audio asset" width="980" style="max-width: 100%; height: auto;" />
 </p>
-<p align="center"><em>GEN01 table setup using an uploaded backend audio asset.</em></p>
+<p align="center"><em>GEN01 table setup using an uploaded sound file.</em></p>
+
+Drag the marker over the waveform to set **Skip Time** in seconds. Choose a channel or **All**. If the sound cannot be previewed, you can still edit the numeric settings. The preview requires a decodable file and supports less than 64 MiB of decoded audio for the selected channels.
 
 ### Additional GEN01 Parameters
 
@@ -143,33 +154,21 @@ Benefits:
 
 ### Upload Limits and Notes
 
-- Default backend upload limit for GEN audio assets is 64 MiB per file (`VISUALCSOUND_GEN_AUDIO_ASSET_MAX_BYTES`)
-- Persistent generated-asset storage is also capped by total bytes (`VISUALCSOUND_GEN_AUDIO_ASSETS_MAX_TOTAL_BYTES`, 1 GiB by default) and asset count (`VISUALCSOUND_GEN_AUDIO_ASSETS_MAX_COUNT`, 1024 by default)
-- Automatic cleanup keeps uploaded sounds, SoundFonts and Sample Player originals and playback files, even after you remove an instrument. It can remove expired temporary files and rebuildable numeric aliases. If storage fills up, new uploads may fail. Back up the database and audio folder together before freeing space.
-- The backend streams GEN audio uploads and rejects requests once they exceed the configured cap
-- ZIP bundle imports also enforce request, member-count, JSON, and total-uncompressed-size caps before importing bundled assets
-- Deployments should set a matching maximum request size at the ASGI server, reverse proxy, or load balancer
-- The preview/note panel explains that uploaded assets are required for GEN01 sample loading
+The default limit is **64 MiB per file**. If a file is too large, trim unused audio and upload the shorter version. Your installation may also limit the total number and size of stored sounds. Removing an instrument keeps its uploaded sounds, so contact the person managing the installation if storage is full.
 
 ## Preview Panel
 
-The preview section shows:
+The drawing shows your input values. Normalization scales the output to a peak magnitude of one without rewriting those values. Local plots are estimates. Open **Preview** for the effective generator, flattened arguments and generated line. **Copy** copies the line.
 
-- `Effective GEN` (including normalization sign / named routine behavior)
-- Flattened argument list
-- Rendered `ftgen` / `ftgenonce` line preview
+### Verify with Csound
 
-Use this to verify the exact Csound line before compile.
+Choose **Verify with Csound** to generate a table without starting or interrupting playback. Compare the dashed amber result with the teal estimate. The numbers show the generated length, minimum and maximum. After a change, verify again to refresh the comparison.
 
-## Editor Notes Worth Knowing
-
-- `ftgenonce` behavior differs from `ftgen` and the editor shows notes about the differences.
-- `GEN01` asset-backed generation is resolved by the backend compiler to contained stored asset paths.
-- `GEN01` asset dependencies are automatically bundled in ZIP exports when referenced.
+Verification supports numeric GEN02, GEN07, GEN08, GEN10, GEN11, GEN17, GEN19 and GEN20. It checks the table data independently of the rest of the instrument. Uploaded sounds, named routines and raw expressions are excluded. A failed check leaves your draft intact.
 
 ## Save Behavior
 
-- `Save GEN` writes the GEN node configuration into patch UI metadata (`graph.ui_layout`).
+- **Save GEN** applies the table settings to this node. Save the instrument to keep them in your library.
 - Closing without saving leaves the previous GEN node settings unchanged.
 
-**Navigation:** [Up](instrument_design.md) | [Previous](input_formula_assistant.md) | [Next](fm6_voice.md)
+**Navigation:** [Up](editor_constructs.md) | [Previous](editor_constructs.md) | [Next](control_flow.md)

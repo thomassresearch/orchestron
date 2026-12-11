@@ -62,17 +62,17 @@ Click a track name to see the patterns and groups inside its clips. A faint cyan
 
 ![A faint cyan band across the expanded track header and timeline](../../screenshots/arranger-expanded-track.png)
 
-Click **Controllers** in the instrument header to adjust its rack controls and insert effects in the lower panel. You can open it even before adding a musical lane. Standalone tracks have their own Controllers button when their destination provides controls. Choose **Back to editor** to resume your open clip or pad, or **Close** if you opened controls from the timeline. On a very short screen the panel can occupy the working area.
+Click **Controllers** in the instrument header to adjust its rack controls and insert effects in the lower panel. You can open it even before adding a musical lane. Standalone tracks have their own Controllers button when their destination provides controls. Choose **Back to editor** to resume editing your pattern, or **Close** if you opened controls from the timeline. On a very short screen the panel can occupy the working area.
 
 ![The Studio Piano header opens its Tone and Pedal controls below the arrangement.](../../screenshots/perform-arrange-instrument-controls.png)
 
-Open **?** at the top right of the arranger for help in your selected language. Start with **Create a track and clip**, or choose a topic such as **Save and undo edits** or **Instrument automation clips**. On a wide screen, the topic list stays beside the instructions. With the list focused, use the Up and Down arrows to switch topics. On a narrow screen, pick a topic from the menu above the text. Older pad arrangements open their own guide. Close help with **Close**, Escape or a click outside the dialog.
+Open **?** at the top right of the arranger for help in your selected language. Start with **Create a track and clip**, or choose a topic such as **Apply and undo edits** or **Patterns and variations**. On a wide screen, the topic list stays beside the instructions. With the list focused, use the Up and Down arrows to switch topics. On a narrow screen, pick a topic from the menu above the text. Close help with **Close**, Escape or a click outside the dialog.
 
 ![The arranger help with Move and trim clips selected beside the instructions](../../screenshots/clip-arranger-integrated-help.png)
 
 ## Arrange fixed windows
 
-Right-click a clip header, pick an **Clip colour**, then choose **Apply colour**. The same colour lightly tints the background behind the clip contents. Select several clips first to colour them together. Patterns, groups and supergroups keep their own colours. Choose **Reset** to restore the default outline and background. The arranger’s **Apply** and **Undo** controls include outline changes.
+Right-click a clip header, pick **Clip colour**, then choose **Apply colour**. The same colour lightly tints the background behind the clip contents. Select several clips first to colour them together. Patterns, groups and supergroups keep their own colours. Choose **Reset** to restore the default outline and background. The arranger’s **Apply** and **Undo** controls include outline changes.
 
 ![Clip outline colour and controls in the arranger context menu](../../screenshots/arranger-clip-outline.png)
 
@@ -214,6 +214,10 @@ Use arranger **Play** to hear the result, **Undo** to reverse the paste or **App
 
 ![Song Materials confirmation with Cancel and Delete buttons](../../screenshots/song-materials-delete.png)
 
+Select **?** in the **Song Materials** header to open help in your interface language. Press **Esc** to return to the panel.
+
+![Song Materials help in Arrange](../../screenshots/song-materials-help.png)
+
 ![Saving an eight-beat bass clip with tags and notes](../../screenshots/song-materials-collect.png)
 
 ### Listen before inserting
@@ -298,7 +302,7 @@ With one item selected, the Inspector shows two pencils. **Clip name** changes t
 
 ![Renaming a drummer pattern to Backbeat on the second loop pass](../../screenshots/arranger-inspector-rename.png)
 
-You can also right-click a pattern name or its preview and choose **Rename pattern**. Type the new **Pattern name** in the editor and save. To rename just this occurrence, open **Shared content** in the editor toolbar, choose **Create variation here**, then edit **Variation name** in **Settings**. The saved pattern name appears inside each occurrence, including on compact tracks. Use **Loop details** for the beat ranges affected by a local edit.
+You can also right-click a pattern name or its preview and choose **Rename pattern**. Type the new **Pattern name** in the editor and choose **Apply**. To rename just this occurrence, open **Shared content** in the editor toolbar, choose **Create variation here**, then edit **Variation name** in **Settings**. The saved pattern name appears inside each occurrence, including on compact tracks. Use **Loop details** for the beat ranges affected by a local edit.
 
 ![The Shared content button showing two occurrences in one clip and both editing choices](../../screenshots/arranger-pattern-scope.png)
 
@@ -306,8 +310,7 @@ Double-click any pattern placement to edit its shared definition. The toolbar sh
 
 ![A bass repeat selected for a variation, with the arranger change count visible](../../screenshots/arranger-pending-variation.png)
 
-Double-clicking the clip header opens the top-level item at the clicked beat. The [pattern editing guide](pattern_pads_and_pad_looper.md#edit-and-save) owns the scope, save and draft rules. A variation within a loop can split its window into before, edited and after parts while preserving the song's timing.
-
+Double-clicking the clip header opens the top-level item at the clicked beat. See [Edit and save](pattern_pads_and_pad_looper.md#edit-and-save) to change one occurrence or all linked uses. A variation within a loop can split its window into before, edited and after parts while preserving the song's timing.
 
 ## Play and jam
 
@@ -393,9 +396,9 @@ Each melodic sequencer gets one vote for the scale and mode of a new pattern. It
 
 Use **Add content** or the **+** insertion markers before, between or after boxes to search the track's existing definitions. **Adopt linked** retains sharing; **Create variation** gives the inserted definition its own identity. The picker also offers **New pattern** and explicit rests. Unused saved definitions remain available. Double-click an empty area or rest inside a clip to open the same picker at the clicked position, snapped to a quarter master beat. Inside a group or supergroup, the insertion belongs to that container. Existing content stays in place; an insertion that overlaps it is rejected. Content headers still open their editors on double-click, and automation curves retain their point-editing gestures.
 
-Expanded tracks keep the cyan **+** insertion buttons fully visible with 21 × 15 px targets. Collapsed tracks use smaller 14 × 10 px transposition buttons. Content names, indigo **↕** transposition buttons and the final **+** each have their own space in the header. The content boxes retain their dimensions and timing positions.
+Expand the track to see the cyan **+** buttons for inserting content. Use the indigo **↕** beside a name to transpose that item.
 
-![Larger insertion and transposition buttons without changing content-box sizes](../../screenshots/clip-arranger-content-controls.png)
+![Insertion and transposition controls on an expanded track](../../screenshots/clip-arranger-content-controls.png)
 
 In **Add content**, patterns appear in green, groups in rose and supergroups in violet. The symbols match the expanded clip. Each container shows its immediate children and rests in playback order, with widths proportional to their duration.
 
@@ -421,17 +424,15 @@ Use arranger **Play** to hear a duplicate where it was added. Drag a pattern and
 
 Use **Cancel** to restore the committed arrangement at the current song position, or **Apply** to keep the whole batch as one Undo step.
 
+Double-click a duplicated pattern to open its note editor. The copy starts linked to the source. Choose **Shared content → Create variation here** to give it its own notes. Use arranger **Play** to hear the original phrase followed by the variation, or **Play edit** to audition the copy on its own. Closing the note editor keeps the edits pending. Use arranger **Apply** to keep the copy and its edits together.
 
-Double-click a duplicated pattern to open its note editor. The copy starts linked to the source. Choose **Create variation here** to give it its own notes. Use arranger **Play** to hear the original phrase followed by the variation, or **Play edit** to audition the copy on its own. Closing the note editor keeps the edits pending. Use arranger **Apply** to keep the copy and its edits together.
-
-
-Longer content grows the affected windows if space permits. Loop windows preserve their full and partial repetition span. Saving all linked occurrences evaluates every affected clip together. A collision rejects the complete save, retains the draft and names the blocking clips; later independent clips are never shifted. Shortening content does not automatically shrink clips. Valid growth extends Song end when necessary.
+Longer content grows the affected windows if space permits. Loop windows preserve their full and partial repetition span. When you choose **Apply**, Orchestron checks every linked use. If another clip blocks the change, the message names the clips involved. Adjust your draft and try again. Shortening content does not automatically shrink clips. Valid growth extends Song end when necessary.
 
 ![Direct selection and reordering of nested patterns](../../screenshots/clip-arranger-direct-content.png)
 
 ## Container inspector and musical draft conflicts
 
-Double-click a group or supergroup to open its child inspector. Adopt linked content, add a new pattern or rest, reorder, group, ungroup, rename or remove children there. These controls edit the **same structural draft** as the expanded timeline. The original loop pass opens the linked group or supergroup directly. On a repetition, choose whether to edit the linked container or create a variation. The editor shows the affected definitions and clip boundaries, including collision rejection and empty-container removal. Undo and Redo follow edits across the inspector and the timeline. Choose **Apply** to confirm the chosen scope.
+Double-click a group or supergroup to open its child inspector. Adopt linked content, add a new pattern or rest, reorder, group, ungroup, rename or remove children there. These controls edit the **same structural draft** as the expanded timeline. The original loop pass opens the linked group or supergroup directly. On a repetition, choose whether to edit the linked container or create a variation. The editor shows the affected definitions and clip boundaries, including collision rejection and empty-container removal. Undo and Redo follow edits across the inspector and the timeline. Choose the arranger’s **Apply** to keep these changes along with the other pending edits.
 
 ![Container inspector sharing the structural draft](../../screenshots/clip-arranger-container-structure.png)
 
@@ -439,8 +440,7 @@ Double-click a group or supergroup to open its child inspector. Adopt linked con
 
 Closing the child inspector retains pending edits. You can continue working on another track and hear both changes during Arrange playback.
 
-
-A local edit can fork shared parents or split a loop. The inspector follows the edited occurrence. If another clip blocks its growth, correct the conflict before saving.
+A local edit can fork shared parents or split a loop. The inspector follows the edited occurrence. If another clip blocks its growth, resolve the overlap before choosing **Apply**.
 
 Container **Play edit** loops the structure as it was when you started the audition. Stop and restart **Play edit** to refresh that loop. If the song is playing, **Stop edit** returns the lane to its current position in the arrangement, including pending structural edits.
 
@@ -496,13 +496,11 @@ Trimming a clip changes only its playback window and preserves hidden patterns, 
 
 ![Resized trailing rest inside nested content, with the clip window retained](../../screenshots/clip-arranger-rest-resize.jpg)
 
-Placement, copying and pattern resizing share the structural draft and arranger Apply/Cancel workflow. A first direct action that changes shared definitions is held for **Only this occurrence** or **All linked definitions**. Cancel or Escape leaves the existing draft and selection unchanged. After choosing, the action enters the draft once; subsequent actions reuse the scope. **Change scope** changes the whole draft without losing edits. If a later action requires local scope, choose to switch the entire draft or cancel that action. Root-only changes, cross-repetition grouping and loop duplication are local. All linked editing validates every affected use; collisions retain the draft.
+Placement, copying and pattern resizing share the structural draft and arranger Apply/Cancel workflow. A first direct action that changes shared definitions is held for **Only this occurrence** or **All linked definitions**. In this dialog, **Cancel** or Escape dismisses the proposed action and keeps your earlier edits and selection. After choosing, the action enters the draft once; subsequent actions reuse the scope. **Change scope** changes the whole draft without losing edits. If a later action requires local scope, choose to switch the entire draft or cancel that action. Root-only changes, cross-repetition grouping and loop duplication are local. All linked editing validates every affected use; collisions retain the draft.
 
 ![Scope choice for a proposed structural action](../../screenshots/clip-arranger-structure-scope.png)
 
 New empty clips join the current arrangement edit.
-
-A reserved strip below the last track keeps the horizontal scrollbar clear of collapsed clips.
 
 ![Empty four-beat clip with inline content button](../../screenshots/clip-arranger-empty.jpg)
 

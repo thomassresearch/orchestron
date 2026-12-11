@@ -13245,3 +13245,37 @@ def test_five_background_exports_share_client_but_cancel_independently(tmp_path)
         assert all(j.state["status"] == "awaiting_confirmation" for j in jobs[1:])
         assert submit(0).status_code == 202
     assert all(not j.directory.exists() and j.process.poll() is not None for j in jobs)
+
+
+def test_gen_preview_boundaries(tmp_path, monkeypatch):
+    from backend.app.services import gen_preview
+    with _client(tmp_path) as client:
+        def verify(**config):
+            return client.post("/api/gen/verify", json={"config": config})
+        for invalid in [dict(routineNumber=1), dict(routineNumber=19, rawArgsText="expr:1"),
+                        dict(routineNumber=10, harmonicAmplitudes=["expr:1"]),
+                        dict(samplePath="/tmp/bad"), dict(routineName="padsynth"),
+                        dict(routineNumber=7, segments=[{"length": 1, "value": 1}] * 256)]:
+            assert verify(**invalid).status_code == 422
+        assert client.get("/api/assets/gen-audio/invalid/waveform").status_code in (404, 422)
+        def timeout(*args):
+            raise TimeoutError
+        monkeypatch.setattr(gen_preview, "verify", timeout)
+        assert verify(routineNumber=10).status_code == 504
+
+
+def test_gen_verify_numeric_preview_is_bounded(tmp_path):
+    import shutil
+
+    if not shutil.which("csound"):
+        pytest.skip("Requires Csound")
+    with _client(tmp_path) as client:
+        config = {
+            "mode": "ftgenonce", "displayName": "Ramp", "routineNumber": 7,
+            "tableNumber": 14, "tableSize": 4096, "normalize": False,
+            "segments": [{"length": 4096, "value": 2}], "sampleAsset": None, "rawArgsText": "",
+        }
+        response = client.post("/api/gen/verify", json={"config": config, "resolution": 2})
+        assert response.status_code == 200
+        assert response.json()["buckets"] == [[0, 2047 / 2048], [1, 4095 / 2048]]
+        assert client.post("/api/gen/verify", json={"config": config, "resolution": 2049}).status_code == 422

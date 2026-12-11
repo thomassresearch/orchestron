@@ -1,10 +1,10 @@
 # Trance Gate
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_auto_wah_wah.md) | [Next](../configuration/configuration.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](autopanner.md) | [Next](../supplied/categories/spatial.md) | [Effects A–Z](../supplied/effect_index.md)
+
+The supplied effect instrument uses the [swept_gate virtual opcode](swept_gate.md) to generate gate and pan signals. The surrounding graph applies them to incoming stereo audio.
 
 **Trance Gate** is a continuous stereo insert with direct MIDI gating and a swept triangle LFO. Import the [native instrument](../../examples/instruments/Trance_Gate.orch.instrument.json), save it, and insert it on an instrument strip or Master. Both channels share the same gain envelope while keeping their audio separate. Use a serial insert: a parallel dry route continues passing ungated audio.
-
-![Trance Gate graph with swept LFO](../../screenshots/trance_gate_graph.png)
 
 ## MIDI controls
 
@@ -77,10 +77,14 @@ Starting an instance does not initialize or reset either shared controller. A fr
 
 Stereo movement does not add gain or crossfeed. Random manual pan positions belong to each instance and are not saved automation, so separate renders can choose different positions.
 
+<!-- pagebreak -->
+
 ## Graph and exports
+
+Follow the gate and pan outputs from the [Swept Gate virtual opcode](swept_gate.md) to the left and right audio paths. The gate shapes the rhythm and the pan signal moves it across the stereo field.
+
+![Trance Gate graph with swept LFO](../../screenshots/trance_gate_graph.png)
 
 Native exports preserve the graph and thirteen performance controls. MIDI and SCORE CSD exports include the processor and the same explicit-channel automation. The finite export must include enough time for the return and release: send 0 early enough, leave trailing rests, or extend the final `f 0` duration as described in the export's rendering instructions.
 
-See the [processor design and reproduction notes](../../specifications/manual-reference/trance_gate.md) for technical details.
-
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](stereo_auto_wah_wah.md) | [Next](../configuration/configuration.md)
+**Navigation:** [Up](../supplied/categories/movement.md) | [Previous](autopanner.md) | [Next](../supplied/categories/spatial.md) | [Effects A–Z](../supplied/effect_index.md)

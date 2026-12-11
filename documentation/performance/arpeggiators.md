@@ -55,7 +55,7 @@ Use linked patterns to repeat a phrase, or **Create variation** for an independe
 
 Use **Play edit** to audition the open pattern with incoming notes or a chord. During song playback it temporarily replaces its track while the other tracks continue. **Stop edit** restores the track at the current song position. Hold and Active/Bypass/Mute remain effective during audition.
 
-**Apply** offers **Only this occurrence** or **All linked occurrences**. It preserves the rhythm, expression, harmony and random seed. See [Patterns and Reusable Phrases](pattern_pads_and_pad_looper.md).
+To change the rhythm or harmony in one repeat, choose **Shared content → Create variation here**. Leave the pattern linked to change every use. The arranger’s **Apply** keeps all pending changes, including the random seed. **Cancel** discards pending changes across tracks. See [Edit and save](pattern_pads_and_pad_looper.md#edit-and-save).
 
 ## Edit the Rhythm Grid
 
@@ -73,25 +73,25 @@ Velocity bars scale incoming accents in percent. Each step also has probability,
 
 Keyboard editing: Left/Right selects adjacent steps; Space toggles a rest; Delete/Backspace inserts a rest; T inserts a tie; C plays the chord; N restores Next note. Double-click also toggles a rest. Controls have accessible text labels.
 
-Note previews use large 18 px labels. Narrow grids scroll horizontally; long chord labels stay on one line with an ellipsis. Hover over a step for the complete note list and scale degrees, also available to screen readers.
+Narrow grids scroll horizontally; long chord labels stay on one line with an ellipsis. Hover over a step for the complete note list and scale degrees, also available to screen readers.
 
-With **Follow source** or **Custom** scale handling, step borders use the piano keyboard’s degree colours: **1 red, 2 orange, 3 yellow, 4 green, 5 teal, 6 blue, 7 violet**. Degrees describe the generated pitches after transposition and quantization. Follow source uses each note’s incoming scale context, with the pad’s scale as fallback. Octave repetitions keep the same colour. Chords show equal, distinct border segments for their degrees, ordered 1–7. **Scale Off**, missing previews, rests and ties keep neutral borders. Previews and colours appear only when editing the playing pad. A cyan outer outline marks the selected step independently of its degree colour; the playback background and keyboard focus remain separate.
+With **Follow source** or **Custom** scale handling, step borders use the piano keyboard’s degree colours: **1 red, 2 orange, 3 yellow, 4 green, 5 teal, 6 blue, 7 violet**. Degrees describe the generated pitches after transposition and quantization. Follow source uses each note’s incoming scale context, with the pattern’s scale as fallback. Octave repetitions keep the same colour. Chords show equal, distinct border segments for their degrees, ordered 1–7. **Scale Off**, missing previews, rests and ties keep neutral borders. Previews and colours appear only when editing the playing pattern. A cyan outer outline marks the selected step independently of its degree colour; the playback background and keyboard focus remain separate.
 
 ## Expression and Harmony
 
 Input velocity preserves accents; Fixed and Random velocity remain available. Timing and velocity humanization change individual strikes. Timing variation stays inside each strike's scheduling window and never moves the next clock position.
 
-**Repeat variation** repeats seeded random choices; **Evolve** varies them by cycle. **New variation** changes the saved seed. Each pad has its own seed, independent of other devices; identical input and transport positions produce reproducible events in playback and exports.
+**Repeat variation** repeats seeded random choices; **Evolve** varies them by cycle. **New variation** changes the saved seed. Each pattern has its own seed, independent of other devices; identical input and transport positions produce reproducible events in playback and exports.
 
 Octaves expand the input pool before applying note order. Down descends through the complete range. Up/Down reverses without duplicating endpoints. **Octave by octave** retains an alternative traversal in Advanced timing.
 
-Scale handling defaults to **Off**. **Follow source** uses the source's root/mode and falls back to the pad's configured scale when absent. **Custom** always uses the pad's scale. The effective scale and resolved pitch preview help explain the output. Playback highlights follow audible PCM status.
+Scale handling defaults to **Off**. **Follow source** uses the source's root/mode and falls back to the pattern's configured scale when absent. **Custom** always uses the pattern's scale. The effective scale and resolved pitch preview help explain the output. The highlighted step follows what you hear.
 
 ## Presets, Live Edits and Collapse
 
 Presets apply only to the pattern being edited. **Modified** marks changes from its preset. **Update preset** overwrites a user preset; **Save as preset** creates a new one. Built-in presets remain available. Routing, playback settings and other patterns are preserved.
 
-Live edits coalesce for 80 ms and apply at audio render boundaries, preserving transport and pending launches. Invalid edits retain the working configuration. Status updates never resubmit musical settings. Collapse hides visual work while preserving playback, pattern selection, details and drafts.
+You can edit while the song plays. Queued launches keep their timing. If an edit fails, the previous pattern continues playing. Close the editor to keep the draft for later.
 
 ![Arpeggiator pattern playing with an input chord](../../screenshots/clip-arranger-arpeggiator-playback.png)
 

@@ -9,6 +9,8 @@ Orchestron is a visual instrument workshop built on the power of Csound — not 
 
 Read the complete user documentation in [user_documentation.md](documentation/user_documentation.md).
 
+Download the [User Manual (PDF)](documentation/user_documentation.pdf) or browse the [Instrument and Effect Guide](documentation/supplied/supplied.md) ([PDF](documentation/instrument_effect_guide.pdf)).
+
 [Try it with Docker](#install-and-open-orchestron) · [Play *Evening at the Lake* in the Csound Web IDE](https://ide.csound.com/editor/cY2vOMFTGj823JGQSe3u)
 
 ## Inside Orchestron
@@ -19,7 +21,9 @@ The plucked notes in *Evening at the Lake* come from this 18-node patch. Follow 
 
 ![Prism FM Pluck in Instrument Design, with C, E and G held above the wired oscillator, filters and stereo panner](screenshots/instrument-design-prism-fm-pluck.png)
 
-Open **Real DX7** to play a velocity-sensitive electric piano. Its **DX7** editor includes 32 presets for synth-pop, darkwave and new wave, alongside a Custom slot and SysEx import. Pick a sound, click an operator and audition its four-stage envelope on the next note. In Perform, each DX7 instance has **Bank** and **Preset** selectors and a single-line dot-matrix display with the sound name in larger type after the bank and preset numbers. Step through available banks and presets with the arrows beside each selector. Click the magnifying glass to search factory and loaded cartridge sounds by bank or preset name. Preset **00** plays the voice saved in the instrument editor. Open **Manage banks** beside the selectors to import up to 16 Yamaha SysEx cartridges, then click **Save**. Imported operator envelope rates and levels above 99 are preserved and play at 99. Each new note takes the selected preset. Both CSD modes include the cartridges and the same Csound voice code used for live playback. Set **Max release (s)** to **0** for the native tail or **1–120** to limit it. At the voice limit, a new note can take over a fading voice. [Sample instrument](examples/instruments/Real_DX7.orch.instrument.json) · [DX7 voice editor](documentation/instrument_design/opcode_catalog_and_documentation.md#load-a-dx7-voice) · [Perform bank and preset controls](documentation/performance/performance_controllers.md#dx7-banks)
+Open **Real DX7** to play a velocity-sensitive electric piano. Its **DX7** editor includes 32 presets for synth-pop, darkwave and new wave, alongside a Custom slot and SysEx import. Pick a sound, click an operator and audition its four-stage envelope on the next note. In Perform, each DX7 instance has **Bank** and **Preset** selectors and a single-line dot-matrix display with the sound name in larger type after the bank and preset numbers. Step through available banks and presets with the arrows beside each selector. Click the magnifying glass to search factory and loaded cartridge sounds by bank or preset name. Preset **00** plays the voice saved in the instrument editor. Open **Manage banks** beside the selectors to import up to 16 Yamaha SysEx cartridges, then click **Save**. Imported operator envelope rates and levels above 99 are preserved and play at 99. Each new note takes the selected preset. Both CSD modes include the cartridges and the same Csound voice code used for live playback. Set **Max release (s)** to **0** for the native tail or **1–120** to limit it. At the voice limit, a new note can take over a fading voice. [Sample instrument](examples/instruments/Real_DX7.orch.instrument.json) · [DX7 voice editor](documentation/instrument_design/dx7_voice.md) · [Perform bank and preset controls](documentation/performance/performance_controllers.md#dx7-banks)
+
+Open the [GEN Table Editor](documentation/instrument_design/gen_table_editor.md) from a GEN node to draw an envelope, shape a waveform or edit harmonic levels. Drag points for precise changes or sketch over part of a curve. **Verify with Csound** overlays the generated table on the preview.
 
 ### Perform · Arranger
 
@@ -44,6 +48,8 @@ Right-click a Perform keyboard key and choose **Memorize** to collect notes and 
 Performance Creator can arrange and move named song sections across tracks, vary one loop repetition, review pitches, save named takes, branch from earlier versions, and transfer a whole project between libraries. [Performance Creator guide](documentation/appendix/performance_creator_skill.md)
 
 **[Song Materials](documentation/performance/multitrack_arranger.md#reuse-music-across-performances)** keeps favourite grooves, fills and chord sequences from different projects together. Collect clips or sections with their sounds. Press Play on a card to hear it at its original tempo or the open song’s tempo, then drag it into another performance. Reuse rack instruments, bring along private inserts or play just the patterns through a new sound. Review shared MIDI controls before inserting a part that could change an existing sound. **Edit → Delete** asks you to confirm the entry by name and leaves music already placed in songs intact.
+
+Open **?** in the **Song Materials** or **Scratchpad** header for help in English, German, French or Spanish.
 
 ![Song Materials beside the arranger](screenshots/song-materials-library.png)
 
@@ -92,7 +98,7 @@ This application was built using the Codex App with `GPT-5.3-Codex`, `GPT-5.4`, 
 
 Each patch compiles to a Csound instrument. Wire audio- and control-rate signals, shape inputs with comparisons, conditional formulas and math functions, or use a **Switch** on MIDI note number to give each drum its own synthesis branch. Expose a parameter as a performance knob and two copies of the same instrument can have different settings. At rack level, named stereo ports carry those signals through inserts, pre- or post-fader sends, shared returns and Master. If a cable closes a feedback loop, the routing view highlights the connections involved. [Graph editor](documentation/instrument_design/graph_editor.md) · [Mixer and routing](documentation/performance/audio_mixer_and_routing.md)
 
-Use **metro**, **changed2** or **trigger** to drive **samphold** for control signals or **samphold_a** for audio. **timeinsts** tracks note age in seconds, **delay1** shifts audio by one sample, and **min** and **max** compare values directly in the graph. [Opcode rates and examples](documentation/instrument_design/opcode_catalog_and_documentation.md#timing-and-signal-comparisons)
+Use **metro**, **changed2** or **trigger** to drive **samphold** for control signals or **samphold_a** for audio. **timeinsts** tracks note age in seconds, **delay1** shifts audio by one sample, and **min** and **max** compare values directly in the graph. [Opcode rates and examples](documentation/instrument_design/timing_and_comparisons.md)
 
 ### Five ways to drive a rack
 

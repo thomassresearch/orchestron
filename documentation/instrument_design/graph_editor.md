@@ -115,7 +115,7 @@ The constant opcodes (`const_a`, `const_i`, `const_k`, `const_s`) provide inline
 
 ### Custom IIR Coefficients
 
-The `zfilter2` node has an inline comma-separated coefficient field. Its Coefficients socket also accepts ordered init-rate connections that replace the field. See [ZDF and custom IIR filters](opcode_catalog_and_documentation.md#zdf-and-custom-iir-filters) for coefficient order, counts, and Csound compatibility limits.
+The `zfilter2` node has an inline comma-separated coefficient field. Its Coefficients socket also accepts ordered init-rate connections that replace the field. See [Custom IIR filters with zfilter2](filters_and_equalization.md#custom-iir-filters-with-zfilter2) for coefficient order, counts, and Csound compatibility limits.
 
 ### Documentation Button (`?`)
 
@@ -123,13 +123,13 @@ Nodes with documentation expose a `?` button to open the opcode documentation mo
 
 ### GEN Button (for `GEN` node)
 
-The `GEN` meta-opcode node shows a `GEN` button that opens the specialized GEN table editor.
+Click **GEN** or the thumbnail to open the [GEN Table Editor](gen_table_editor.md). Use **Node name** to distinguish tables in a large patch. The card shows the saved routine, size and normalization setting. The thumbnail updates when you choose **Save GEN**.
+
+![A named GEN07 node with its envelope and table settings](../../screenshots/instrument_gen_node.png)
 
 ## Layout Persistence
 
-- Node positions are stored in the patch graph.
-- The graph structure (nodes + connections) is part of the patch data.
-- The visual layout and related UI metadata (for example input formulas, GEN node configuration) are stored in `graph.ui_layout`.
+Save the instrument to keep the positions and connections of its nodes, input formulas and GEN table settings. Reopen it from the library to continue editing the same layout.
 
 ## Compile Implications
 
@@ -139,11 +139,11 @@ The `GEN` meta-opcode node shows a `GEN` button that opens the specialized GEN t
 
 ## Integrated Help Focus
 
-The graph editor `?` help now concentrates on graph-specific behavior: persisted layout, deliberate deletion, constant-node inline editing, and the Input Formula Assistant workflow for combining multiple signals on one input.
+Choose **?** in the graph editor for help with selection, deletion, editing constants and combining signals with the Input Formula Assistant.
 
 ## If and Switch at note start
 
-Add **If** or **Switch** from **Control flow**. Drag catalog nodes directly into expanded cases, then patch each case into its managed **Case Result**. Frames measure the complete node bodies, automatically grow to the right and bottom and retain their dimensions, and keep the result in a separate bottom-right row. Drag the **Case Result title or unused body** to resize or shrink the frame; complete member bounds set its minimum. Other selected nodes stay still. This also works for Silence. Escape, cancellation or focus loss restores the previous dimensions and positions. Sizes persist through reload and export/import; bright purple outlines remain about two screen pixels thick at every zoom. The block remains above the first case; top and left movement limits keep members clear of the header.
+Add **If** or **Switch** from **Control flow**. Drag nodes from the catalog into an expanded case and connect them to **Case Result**. The frame grows to fit the nodes. Drag the title or empty area of **Case Result** to resize it. Press Escape to cancel a resize.
 
 Ordinary main-graph drags into a case transfer the selection. Ordinary case-member drags rearrange the current case; hold **Alt/Option at drag start** to transfer to another case or the main graph. The cyan/red border shows whether a drop is allowed. Every connection and formula binding must lead to another moved node or an endpoint already in the destination scope. Invalid drops list the connections and restore the whole group; Escape cancels. Existing shared main-graph inputs remain valid and can be wired after placement. A valid drop into Silence activates Synthesis. Dropping onto a collapsed block expands it without choosing a case.
 
@@ -157,7 +157,7 @@ Stereo Input and Stereo Output are collapsible views of ordinary paired inleta/o
 
 Route an instrument’s Stereo Output through the performance mixer to Master for playback.
 
-The interface panel describes musical role, stable group IDs, display names, exact member ports, purpose and designated main input/output. Stereo blocks and their mappings share the same creation and deletion operations. Advanced mono/custom groups remain metadata views; changing a stereo group to another layout exposes the ordinary nodes without deleting them.
+The interface panel describes musical role, display names, exact member ports, purpose and designated main input/output. Stereo blocks and their mappings share the same creation and deletion operations. Advanced mono/custom groups remain metadata views; changing a stereo group to another layout exposes the ordinary nodes without deleting them.
 
 ### Create, rename and remove a stereo interface
 
@@ -170,7 +170,7 @@ The interface panel describes musical role, stable group IDs, display names, exa
 
 ### Upgrade or repair an existing instrument
 
-- **Group existing channels:** choose Stereo Input or Stereo Output, select the existing Left/Right nodes and review the change. This preserves the channels’ exact names, IDs, positions, audio wiring and formulas. Channel names become part of the stereo block’s configuration: values from connected `const_s` nodes are stored directly on the underlying channels, and their naming connections are removed. Dedicated naming constants disappear from the canvas. Constants still used by other nodes or formulas remain available to those consumers; editing or deleting them no longer changes the grouped names. Edit the block’s **Left**/**Right** fields to rename its channels. Channels already used by another mapping, duplicate names and unresolved expressions must be repaired first.
+- **Group existing channels:** choose Stereo Input or Stereo Output, select the existing Left/Right nodes and review the change. This preserves the channels’ exact names, positions, audio wiring and formulas. Channel names become part of the stereo block’s configuration: values from connected `const_s` nodes are stored directly on the underlying channels, and their naming connections are removed. Dedicated naming constants disappear from the canvas. Constants still used by other nodes or formulas remain available to those consumers; editing or deleting them no longer changes the grouped names. Edit the block’s **Left**/**Right** fields to rename its channels. Channels already used by another mapping, duplicate names and unresolved expressions must be repaired first.
 - **Convert Direct Audio Output:** select one `outs` node and review its replacement with a named stereo outlet pair. Each side retains its incoming wires, literal value and input formula. Missing inputs remain unconnected. Other direct outputs are left intact. This changes the destination model: connect the named ports in the performance mixer to hear them.
 - Ungrouped old patches are not converted automatically. Previously saved valid stereo groups receive the same channel-name cleanup when opened, including groups that are currently expanded. Stale mappings show a reason and **Repair** / **Remove mapping**. Repair can bind a chosen existing pair or explicitly **Create missing channels**. Removing an unresolved mapping removes only metadata, preserving existing nodes.
 - Conversion and renaming preserve role and activation. Previews list affected current-performance routes for explicit repair in the mixer after saving; other saved performances remain unchanged.

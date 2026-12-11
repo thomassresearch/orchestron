@@ -25,8 +25,6 @@ The sequencer section contains a global clock with:
 - Running/stopped state badge
 - `BPM` field (range `30..300`)
 
-The backend runs the step timing (native runtime clock), which reduces browser timing jitter during playback.
-
 ## Adding / Removing Melodic Sequencers
 
 Choose **Add track → Melodic** in the arranger, choose the destination instrument under **Destination** and confirm with **Add track**, then double-click the first clip to edit its pattern. Select a clip on the track to access **Remove track**. A performance can contain up to 16 melodic sequencers.
@@ -52,11 +50,11 @@ The melodic pattern editor provides:
 The step editor width is derived from the sequencer's own timing and length:
 
 - steps per beat = the sequencer's selected `Subdivision`
-- pad steps = `beats * steps per beat`
-- default timing (`4/4`, grid `4`) gives `16` steps for a `4`-beat pad
-- odd meters can still use matching one-bar pad lengths such as `3` beats in `3/4` or `5` beats in `5/4`
+- pattern steps = `beats * steps per beat`
+- default timing (`4/4`, grid `4`) gives `16` steps for a `4`-beat pattern
+- odd meters can still use matching one-bar pattern lengths such as `3` beats in `3/4` or `5` beats in `5/4`
 
-`Advanced timing → Playback speed` changes how quickly the sequencer advances relative to the shared transport beat without changing its stored pad length, meter, or grid:
+`Advanced timing → Playback speed` changes how quickly the sequencer advances relative to the shared transport beat without changing its stored pattern length, meter, or grid:
 
 - `1:1` keeps normal speed
 - ratios above `1:1` make the melodic sequencer run faster
@@ -83,7 +81,7 @@ This supports guided note entry and better readability in the sequencer step edi
 
 ## Edit patterns in the arranger
 
-Double-click a pattern inside an expanded clip to open this editor. The breadcrumb identifies the occurrence being edited. **Play edit** auditions its draft; during song playback, other tracks continue. **Apply** lets you update **Only this occurrence** or **All linked occurrences**. Cancel keeps the draft.
+Editing a pattern’s notes changes every linked use. For a different ending in just one repeat, choose **Shared content → Create variation here**. Use **Play edit** to hear the result alongside the other tracks during playback.
 
 Assemble patterns, groups, supergroups and rests directly inside clips. See [Patterns and Reusable Phrases](pattern_pads_and_pad_looper.md) for linked content, variations and structural editing.
 
@@ -174,13 +172,13 @@ Choose **Save Performance** to keep the banks. Native performance and project ex
 
 ## Early and Late Notes
 
-Timing moves an individual attack by **−50% to +50% of one local step**, in 1% increments. Zero means **On grid**. The millisecond readout follows the current tempo, grid and beat ratio: at 120 BPM with 4/4, Subdivision 4 and speed 1×, −20% is 25 ms early. Timing belongs to each pad and does not change its length, meter or playback speed.
+Timing moves an individual attack by **−50% to +50% of one local step**, in 1% increments. Zero means **On grid**. The millisecond readout follows the current tempo, grid and beat ratio: at 120 BPM with 4/4, Subdivision 4 and speed 1×, −20% is 25 ms early. Timing belongs to each pattern and does not change its length, meter or playback speed.
 
 Moving a note also moves its release, preserving its length and any HOLD extension. A following attack can shorten an ordinary preceding note to avoid overlap. Timing moves the entire chord, including its strum. Strummed notes retain their individual durations and can overlap later steps. For coincident ordinary attacks, the later logical step wins; for strummed notes this applies only to identical pitches.
 
-An early first step plays before the boundary when the same pad repeats. On a fresh start or a different-pad launch it plays at the boundary instead. Queued stops, pauses and finite arrangement ends suppress repeat anticipation. A command received after an anticipated attack has already sounded cannot undo that attack.
+When a pattern repeats, an early first step can sound just before the next repeat. On a fresh start or a switch to a different pattern, it sounds on the boundary. A queued stop, pause or song ending prevents the early attack if it has yet to sound.
 
-Copying steps or pads preserves timing. Clear Steps resets it. Inactive drum cells retain their timing for reactivation. Old performances load on grid; Save/Load, browser restoration, native bundles and both CSD export modes preserve offsets. Timing edits during playback use the normal coalesced live-edit workflow.
+Copying a step or pattern preserves its timing. **Clear Steps** resets timing. Both MIDI and SCORE exports include timing offsets.
 
 Right-click a melodic note or chord, press **Shift+F10** while focusing a step, or click its **⋮** button to open **Step properties** above the grid. Use the **Timing** slider or signed percentage field; the reset arrow restores zero. Timing remains available for rests. Nonzero timing appears as a clickable badge in the step. The slider supports arrow keys; the note/chord copy handle also copies timing.
 
@@ -198,9 +196,9 @@ For a three-note chord at 120 BPM, 4/4, Subdivision 4 and speed 1×, a step last
 
 Timing shifts all these attacks together. At 100%, the last note lands at the next step relative to the shifted start. Each note keeps the original chord duration, including HOLD extensions, so later notes may overlap following steps. A repeated pitch retriggers: the newer note replaces that pitch's old release. Different pitches sounding together at a step boundary are retained. This is one strum per chord occurrence; melodic steps have no ratchet controls.
 
-Select a note and chord to enable Strum. Removing the chord or changing the note to a rest disables strumming but retains the settings for reuse. **Off** retains Spread; **0%** plays simultaneously. A compact **↑ 40%** or **↓ 40%** badge opens the same panel. Step/pad copies, hidden steps, saves, browser restoration and native bundles preserve the settings; **Clear Steps** resets them. MIDI and SCORE exports use the same attacks and durations.
+Select a note and chord to enable Strum. Removing the chord or changing the note to a rest disables strumming but retains the settings for reuse. **Off** retains Spread; **0%** plays simultaneously. A compact **↑ 40%** or **↓ 40%** badge opens the same panel. Copying steps or patterns preserves the settings, as do saving, reopening and exporting the performance. **Clear Steps** resets them. MIDI and SCORE exports use the same attacks and durations.
 
-The panel edits the displayed pad and closes on pad changes, collapse, removal, New/Load/Import, or Escape. Direction, spread and timing edits to a strum already in progress apply on its next occurrence; live HOLD edits still update its release. Same-pad repeats can carry delayed notes across their boundary. Stops, seeks, a different pad, arrangement rests and finite endings cancel unfinished strums and release their notes.
+Press Escape to close the strum controls. If a strum has already started, changes to direction, spread and timing take effect the next time it plays. **Hold** can still change when it ends. Delayed notes can carry into a repeat of the same pattern. Stopping, seeking, changing patterns, reaching a rest in the arrangement or ending the song releases unfinished strums.
 
 ## Clear Steps
 

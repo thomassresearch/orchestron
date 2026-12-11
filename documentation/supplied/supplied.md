@@ -1,8 +1,10 @@
-# Supplied Instruments and Effects
+# Orchestron Instrument and Effect Guide
 
-**Navigation:** [Up](../user_documentation.md) | [Previous](../performance/performance_import_export.md) | [Next](instruments.md)
+**Navigation:** [Next](instruments.md)
 
-Use these guides to explore ready-made sounds and processors. Each guide links to an instrument file and explains its controls. Import the file in **Instrument Design**, save it, then select it in Perform. The graph remains editable.
+Choose an instrument or effect below and follow its download link. On GitHub, use **Download raw file** to save the JSON or ZIP. Import the complete file in **Instrument Design → File → Import**. Keep ZIP bundles intact so Orchestron can load their audio assets.
+
+For a first walkthrough, try [playing a piano and adding effects](../supplied_workflows.md) in the [Orchestron User Manual](../user_documentation.md).
 
 ## Choose a sound or processor
 
@@ -10,6 +12,8 @@ Use these guides to explore ready-made sounds and processors. Each guide links t
 - [Supplied Instruments](instruments.md)
 - [Standard Effects](../performance/standard_effects.md)
 <!-- manual-contents:end -->
+
+Already know the name? Open [Instruments A–Z](instrument_index.md) or [Effects A–Z](effect_index.md).
 
 ## Add an instrument to a performance
 
@@ -21,6 +25,8 @@ Some continuous instruments generate their own sound without an input. Read the 
 
 ## Change and keep a sound
 
-The rack's performance controls belong to that instance. Save Performance to retain those settings. To change the underlying synthesis or create a new sound, edit and save the graph in Instrument Design. See [using performance controls](../performance/performance_controllers.md).
+Select the rack entry and open **Instrument controls**. For a note instrument, play a fresh note after changing a setting. For an effect, follow the **Live** or **Requires restart** label. Choose **Save Performance** to keep the settings for that instance. See [using performance controls](../performance/performance_controllers.md).
 
-**Navigation:** [Up](../user_documentation.md) | [Previous](../performance/performance_import_export.md) | [Next](instruments.md)
+For patches without rack controls, use **File → Clone** in Instrument Design to try changes without altering the original. Choose **Fit** for the full signal path, then zoom in on the nodes described in the guide. The screenshots show the supplied layout. For large graphs, follow one wire at a time in the app.
+
+**Navigation:** [Next](instruments.md)

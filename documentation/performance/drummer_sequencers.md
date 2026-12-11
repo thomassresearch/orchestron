@@ -102,13 +102,13 @@ After **Use pattern**, choose the arranger **Apply** to keep the generated groov
 
 ## Early and Late Notes
 
-Timing moves an individual attack by **−50% to +50% of one local step**, in 1% increments. Zero means **On grid**. The millisecond readout follows the current tempo, grid and beat ratio: at 120 BPM with 4/4, Subdivision 4 and speed 1×, −20% is 25 ms early. Timing belongs to each pad and does not change its length, meter or playback speed.
+Timing moves an individual attack by **−50% to +50% of one local step**, in 1% increments. Zero means **On grid**. The millisecond readout follows the current tempo, grid and beat ratio: at 120 BPM with 4/4, Subdivision 4 and speed 1×, −20% is 25 ms early. Timing belongs to each pattern and does not change its length, meter or playback speed.
 
 Moving a hit also moves its release. A following attack in the same drum row can shorten the preceding hit to avoid overlap. If neighboring attacks in that row land at exactly the same instant, the later logical step wins. For repeated hits within a step, see [Ratchets and Velocity Ramps](#ratchets-and-velocity-ramps).
 
-An early first step plays before the boundary when the same pad repeats. On a fresh start or a different-pad launch it plays at the boundary instead. Queued stops, pauses and finite arrangement ends suppress repeat anticipation. A command received after an anticipated attack has already sounded cannot undo that attack.
+When a pattern repeats, an early first step can sound just before the next repeat. On a fresh start or a switch to a different pattern, it sounds on the boundary. A queued stop, pause or song ending prevents the early attack if it has yet to sound.
 
-Copying steps or pads preserves timing. Clear Steps resets it. Inactive drum cells retain their timing for reactivation. Old performances load on grid; Save/Load, browser restoration, native bundles and both CSD export modes preserve offsets. Timing edits during playback use the normal coalesced live-edit workflow.
+Copying a step or pattern preserves its timing. **Clear Steps** resets timing. A disabled drum hit keeps its timing until you enable it again. Both MIDI and SCORE exports include timing offsets.
 
 Drag a hit **left/right** to adjust timing, or **up/down** to adjust velocity. The first drag direction locks the property until release; clicking without dragging still toggles the hit. Changed hits show a signed percentage and a displaced indicator.
 
@@ -116,7 +116,7 @@ Use **Left/Right** arrow keys for timing and **Up/Down** for velocity. Right-cli
 
 ## Edit patterns in the arranger
 
-Double-click a pattern inside an expanded clip to open this editor. The breadcrumb identifies the occurrence being edited. **Play edit** auditions its draft; during song playback, other tracks continue. **Apply** lets you update **Only this occurrence** or **All linked occurrences**. Cancel keeps the draft.
+Editing a pattern’s hits changes every linked use. For a fill in just one repeat, choose **Shared content → Create variation here**. Use **Play edit** to hear the result alongside the other tracks during playback.
 
 Assemble patterns, groups, supergroups and rests directly inside clips. See [Patterns and Reusable Phrases](pattern_pads_and_pad_looper.md) for linked content, variations and structural editing.
 

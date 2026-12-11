@@ -35,7 +35,9 @@ import { Fm6VoiceEditor } from "./Fm6VoiceEditor";
 import { fm6Copy } from "../lib/fm6Copy";
 import { FM6, fm6Voice } from "../lib/fm6";
 import { performanceControllerCopy } from "../lib/performanceControllerCopy";
-import { GenNodeEditorModal } from "./GenNodeEditorModal";
+import { GenThumbnail } from "./GenVisualizer";
+import { genText } from "../lib/genLabels";
+import { GenNodeEditorModal, GEN_EDITOR_COPY } from "./GenNodeEditorModal";
 import { SfloadNodeEditorModal, adsynEditorCopy } from "./SfloadNodeEditorModal";
 import type { Connection, GuiLanguage, NodePosition, OpcodeSpec, PatchGraph, PortSpec, SignalType } from "../types";
 
@@ -999,15 +1001,21 @@ export function ReteNodeEditor({
                       openFormula={() => openFormulaEditor(patchNode.id, port.id)} /> };
                   }
                 }
-                const title = presentationRef.current.nodeTitles?.[patchNodeId ?? ""] ?? props.data.label;
+                const genLayout = graphRef.current.ui_layout.gen_nodes;
+                const gen = useMemo(() => isGenNode && patchNodeId
+                  ? getGenNodeConfig({ gen_nodes: genLayout ?? {} }, patchNodeId) : null, [genLayout, patchNodeId]);
+                const title = gen?.displayName || (presentationRef.current.nodeTitles?.[patchNodeId ?? ""] ?? props.data.label);
                 return (
                   <div style={{ position: "relative" }} data-patch-node={patchNodeId} title={opcodeName.startsWith("__result_") ? flowCopy("resizeHelp") : undefined}>
                     <ReactPresets.classic.Node
                       {...props}
                       data={{ ...props.data, inputs: selectedInputs, label: <button type="button" className="graph-node-title" aria-pressed={Boolean(props.data.selected)}
-                        onClick={e => { if (e.detail === 0) void selectable.select(nodeId, e.ctrlKey).then(emitSelection); }}>{title}</button>, width: opcodeName.startsWith("__branch_") ? 320 : isPerformanceController || isFm6 ? 240 : props.data.width }}
-                      styles={(styleProps: any) => nodeCssForCategory(opcodeCategory, Boolean(styleProps.selected)) + (opcodeName.startsWith("__branch_") ? "width: 320px; .title { white-space: pre-line; }" : "") + (isPerformanceController || isFm6 ? "width: 240px;" : "") + (opcodeName.startsWith("__result_") ? "cursor: nwse-resize; .title { cursor: nwse-resize; }" : "")}
+                        onClick={e => { if (e.detail === 0) void selectable.select(nodeId, e.ctrlKey).then(emitSelection); }}>{title}</button>, width: opcodeName.startsWith("__branch_") ? 320 : isPerformanceController || isFm6 ? 240 : isGenNode ? 220 : props.data.width }}
+                      styles={(styleProps: any) => nodeCssForCategory(opcodeCategory, Boolean(styleProps.selected)) + (opcodeName.startsWith("__branch_") ? "width: 320px; .title { white-space: pre-line; }" : "") + (isGenNode ? "width: 220px; .title { padding-right: 68px; }" : "") + (isPerformanceController || isFm6 ? "width: 240px;" : "") + (opcodeName.startsWith("__result_") ? "cursor: nwse-resize; .title { cursor: nwse-resize; }" : "")}
                     />
+                    {gen && patchNodeId && <GenThumbnail config={gen} t={genText(guiLanguage)}
+                      label={gen.routineName || GEN_EDITOR_COPY[guiLanguage].routineLabels[gen.routineNumber] || `GEN${gen.routineNumber}`}
+                      edit={() => openGenEditor(patchNodeId)} />}
                     {fmVoice && <div className="w-[240px] rounded-b-lg border border-slate-600 bg-slate-900 p-2 text-xs text-slate-100" onPointerDown={e => e.stopPropagation()}>
                       <div>{FM6.presets.find(p => p.id === Number(patchNode?.params.ipreset))?.name ?? fmCopy.custom}</div>
                       <div className="text-slate-300">{fmVoice.algorithm} · {fmCopy.algorithms[fmVoice.algorithm - 1]}</div>
@@ -1019,10 +1027,10 @@ export function ReteNodeEditor({
                         type="button"
                         aria-label={
                           isDx7 ? dx7Copy(guiLanguage).edit : isFm6 ? fmCopy.edit : isPerformanceController ? performanceControllerCopy(guiLanguage).configure : isGenNode
-                            ? `Configure GEN node ${patchNodeId ?? ""}`.trim()
+                            ? GEN_EDITOR_COPY[guiLanguage].configureGenNodeAria(patchNodeId ?? "")
                             : opcodeName === "adsyn" ? adsynEditorCopy(guiLanguage).configureSfloadAria(patchNodeId ?? "") : `Configure sfload node ${patchNodeId ?? ""}`.trim()
                         }
-                        title={isDx7 ? dx7Copy(guiLanguage).edit : isFm6 ? fmCopy.edit : isPerformanceController ? performanceControllerCopy(guiLanguage).configure : isGenNode ? "Configure GEN routine" : opcodeName === "adsyn" ? adsynEditorCopy(guiLanguage).title : "Configure SoundFont file"}
+                        title={isDx7 ? dx7Copy(guiLanguage).edit : isFm6 ? fmCopy.edit : isPerformanceController ? performanceControllerCopy(guiLanguage).configure : isGenNode ? genText(guiLanguage)("edit") : opcodeName === "adsyn" ? adsynEditorCopy(guiLanguage).title : "Configure SoundFont file"}
                         onPointerDown={(event) => {
                           event.preventDefault();
                           event.stopPropagation();
@@ -1649,6 +1657,16 @@ export function ReteNodeEditor({
       if (previous.get(patchId) !== next.get(patchId)) void area.update("node", reteId);
     }
   }, [inputPresentationKey]);
+
+  const genKey = useMemo(() => JSON.stringify(graph.ui_layout.gen_nodes ?? {}), [graph.ui_layout.gen_nodes]);
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area || initializingRef.current) return;
+    const genIds = new Set(graphRef.current.nodes.filter(node => node.opcode === "GEN").map(node => node.id));
+    for (const [reteId, patchId] of reteToPatchRef.current) {
+      if (genIds.has(patchId)) void area.update("node", reteId);
+    }
+  }, [genKey]);
 
   const nodeTitlesKey = JSON.stringify(nodeTitles ?? {});
   useEffect(() => {

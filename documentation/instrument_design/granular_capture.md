@@ -1,12 +1,10 @@
 # Granular Capture: Stutter, Freeze and Grains
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](granular_clouds.md)
+**Navigation:** [Up](../supplied/categories/granular_fx.md) | [Previous](../supplied/categories/granular_fx.md) | [Next](granular_clouds.md) | [Effects A–Z](../supplied/effect_index.md)
 
-**Granular Capture** is one continuous stereo effect with Stutter and Granular playback and a shared Freeze control. Add it as a mixer insert, feed its grouped stereo input, and route its grouped output onward. It records incoming audio continuously, even while playing a frozen snapshot. The two channels keep separate samples and share capture timing and grain positions.
+The supplied effect uses the [stereo_capture virtual opcode](granular_processing.md#repeat-a-slice-with-stereo_capture). The instrument adds MIDI switches and rack controls around that node.
 
-<p align="center">
-  <img src="../../screenshots/granular_capture_library.png" alt="Granular Capture synthesis graph in Instrument Design" width="950" style="max-width: 100%; height: auto;" />
-</p>
+Import and save the [Granular Capture instrument](../../examples/instruments/Granular_Capture.orch.instrument.json) in **Instrument Design**. It is a continuous stereo effect with Stutter and Granular playback and a shared Freeze control. Add it as a mixer insert, feed its grouped stereo input, and route its grouped output onward. It records incoming audio continuously, even while playing a frozen snapshot. The two channels keep separate samples and share capture timing and grain positions.
 
 ## MIDI switches
 
@@ -60,6 +58,8 @@ Slice is the **stutter repeat period**, with an extra 5 ms of history captured f
 
 Mix zero preserves dry audio, with Output gain and no processing delay. Inactive playback also passes dry. Use an insert: a parallel send would duplicate dry audio while inactive. Freeze can intentionally sustain indefinitely, so send a release before the end of an offline render. Capture before enough history exists includes silence. Engine stop/restart clears both history and snapshot buffers.
 
+![Granular Capture MIDI switches, slice length and grain controls](../../screenshots/supplied/granular_capture_controls.png)
+
 <a id="implementation-and-limits"></a>
 
 ## Playback limits
@@ -68,11 +68,19 @@ Each instance has its own capture history. Loop seams and state changes use shor
 
 Use normal sequencer step lengths for the MIDI switches. Extremely short on/off pulses can pass between audio updates and fail to trigger a capture. Stop/restart clears captured audio.
 
+## Instrument graph
+
+Follow the two audio channels into the [Stereo Capture virtual opcode](granular_processing.md#repeat-a-slice-with-stereo_capture). The MIDI switches choose when to hold or repeat a slice. The rack controls set its length and grain texture.
+
+<p align="center">
+  <img src="../../screenshots/granular_capture_library.png" alt="Granular Capture synthesis graph in Instrument Design" width="950" style="max-width: 100%; height: auto;" />
+</p>
+
 <a id="files-and-validation"></a>
 
 ## Download and further details
 
 - [Download Granular Capture](../../examples/instruments/Granular_Capture.orch.instrument.json)
-- [Processor design and technical checks](../../specifications/manual-reference/granular_capture.md)
+- [Import an instrument](instrument_import_export.md#instrument-import-import-button)
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](continuous_effects.md) | [Next](granular_clouds.md)
+**Navigation:** [Up](../supplied/categories/granular_fx.md) | [Previous](../supplied/categories/granular_fx.md) | [Next](granular_clouds.md) | [Effects A–Z](../supplied/effect_index.md)

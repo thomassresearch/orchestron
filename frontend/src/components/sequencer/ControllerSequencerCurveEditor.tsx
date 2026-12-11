@@ -1,3 +1,4 @@
+import { BreakpointEditor, Breakpoint, useBreakpointSurface, svgPoint } from "../BreakpointEditor";
 import { sequencerBeatGroups } from "../../lib/sequencerTimingPresentation";
 import { memo, useId, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -59,9 +60,9 @@ export const ControllerSequencerCurveEditor = memo(function ControllerSequencerC
 }: ControllerSequencerCurveEditorProps) {
   const from = visibleRange?.[0] ?? 0, span = (visibleRange?.[1] ?? 1) - from;
   const gradientId = useId();
-  const [width, setWidth] = useState(960);
+  const { width, svgRef } = useBreakpointSurface();
   const [snapValue, setSnapValue] = useState<number | null>(null);
-  const svgRef = useRef<SVGSVGElement | null>(null);
+
   const dragRef = useRef<
     | {
         pointerId: number;
@@ -82,26 +83,6 @@ export const ControllerSequencerCurveEditor = memo(function ControllerSequencerC
     timestampMs: number;
   } | null>(null);
   const [playbackTransportSubunit, setPlaybackTransportSubunit] = useState<number>(() => playbackTransport?.transportSubunit ?? 0);
-
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) {
-      return;
-    }
-
-    const updateWidth = () => {
-      const nextWidth = Math.max(1, Math.round(svg.clientWidth || svg.getBoundingClientRect().width || 960));
-      setWidth((previous) => (previous === nextWidth ? previous : nextWidth));
-    };
-
-    updateWidth();
-
-    const observer = new ResizeObserver(() => updateWidth());
-    observer.observe(svg);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
 
   const path = useMemo(
     () => !visibleRange ? buildControllerCurvePath(controllerSequencer.keypoints, width, height) : Array.from({ length: 161 }, (_, i) => {
@@ -188,16 +169,7 @@ export const ControllerSequencerCurveEditor = memo(function ControllerSequencerC
     if (!svg) {
       return null;
     }
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
-      return null;
-    }
-    const x = ((event.clientX - rect.left) / rect.width) * width;
-    const y = ((event.clientY - rect.top) / rect.height) * height;
-    return {
-      x: Math.max(0, Math.min(width, x)),
-      y: Math.max(0, Math.min(height, y))
-    };
+    return svgPoint(svg, event, width, height);
   }, [width, height]);
 
   const handleBackgroundPointerDown = useCallback(
@@ -390,11 +362,7 @@ export const ControllerSequencerCurveEditor = memo(function ControllerSequencerC
         {beatGroups.map((group, index) =>
           <span key={group.start} className="min-w-0 flex-1 whitespace-nowrap">{index % labelEvery === 0 ? `${group.bar}.${group.beat}` : ""}</span>)}
       </div>
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="none"
-        role="img"
+      <BreakpointEditor ref={svgRef} plotWidth={width} plotHeight={height}
         aria-label={ui.curveEditorHint}
         style={{ height: height === 150 ? "var(--curve-height, 160px)" : height }}
         className="w-full cursor-crosshair overflow-visible rounded-lg border border-slate-700 bg-slate-950"
@@ -501,15 +469,7 @@ export const ControllerSequencerCurveEditor = memo(function ControllerSequencerC
           if (cx < -5 || cx > width + 5) return null;
           const cy = controllerCurveValueToY(point.value, height);
           return (
-            <circle
-              key={`${controllerSequencer.id}-${point.id}`}
-              cx={cx}
-              cy={cy}
-              r={point.removable ? 5 : 4}
-              fill={point.removable ? "#ccfbf1" : "#94a3b8"}
-              stroke={point.removable ? "#14b8a6" : "#475569"}
-              strokeWidth={2}
-              className={point.removable ? "cursor-move" : "cursor-ns-resize"}
+            <Breakpoint key={`${controllerSequencer.id}-${point.id}`} cx={cx} cy={cy} removable={point.removable}
               onPointerDown={(event) => handlePointPointerDown(event, point.id)}
               onPointerMove={handlePointPointerMove}
               onPointerUp={handlePointPointerUp}
@@ -522,7 +482,7 @@ export const ControllerSequencerCurveEditor = memo(function ControllerSequencerC
             />
           );
         })}
-      </svg>
+      </BreakpointEditor>
       <div className="mt-2 flex flex-wrap justify-between gap-2 text-[10px] text-slate-500">
         {showHint && <span>{ui.curveEditorHint}</span>}
         {snapValue !== null ? <span role="status" className="font-medium text-amber-300">

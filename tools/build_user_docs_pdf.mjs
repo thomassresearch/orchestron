@@ -13,11 +13,13 @@ const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, "..");
 
 function parseArgs(argv) {
+  const guide = argv.includes("--guide");
   const defaults = {
-    input: "documentation/user_documentation.md",
-    output: "documentation/user_documentation.pdf",
+    guide,
+    input: guide ? "documentation/supplied/supplied.md" : "documentation/user_documentation.md",
+    output: guide ? "documentation/instrument_effect_guide.pdf" : "documentation/user_documentation.pdf",
     logo: "frontend/src/assets/orchestron-icon.png",
-    title: "Orchestron User Documentation",
+    title: guide ? "Orchestron Instrument and Effect Guide" : "Orchestron User Manual",
     keepTemp: false,
     check: false
   };
@@ -45,6 +47,7 @@ function parseArgs(argv) {
       index += 1;
       continue;
     }
+    if (token === "--guide") continue;
     if (token === "--check") { args.check = true; continue; }
     if (token === "--keep-temp") {
       args.keepTemp = true;
@@ -67,10 +70,11 @@ Usage:
   node tools/build_user_docs_pdf.mjs [options]
 
 Options:
+  --guide           Build documentation/instrument_effect_guide.pdf instead
   --input <path>    Declared page and its descendants (default: documentation/user_documentation.md)
   --output <path>   Output PDF path (default: documentation/user_documentation.pdf)
   --logo <path>     Header logo path (default: frontend/src/assets/orchestron-icon.png)
-  --title <text>    Document title (default: Orchestron User Documentation)
+  --title <text>    Document title (default: Orchestron User Manual)
   --check           Validate the complete manual without rendering
   --keep-temp       Keep generated temporary HTML files
 `);
@@ -469,8 +473,9 @@ function renderBlocks(blocks, context) {
       continue;
     }
     if (block.type === "paragraph") {
-      const cssClass = block.text.startsWith('**Navigation:**') ? ' class="manual-navigation"' : '';
-      html.push(`<p${cssClass}>${renderInline(block.text, context)}</p>`);
+      // Markdown and Wiki keep both navigation rows. PDF links are placed after pagination.
+      if (block.text.startsWith('**Navigation:**')) continue;
+      html.push(`<p>${renderInline(block.text, context)}</p>`);
       continue;
     }
 
@@ -493,9 +498,18 @@ function renderBlocks(blocks, context) {
     }
 
     if (block.type === "table") {
-      const headers = block.headers.map((header) => `<th>${renderInline(header, context)}</th>`).join("");
+      const numbered = context.indexItems && context.indexItems.every(item => context.anchorsByFile.has(item.file));
+      const headers = block.headers.map((header) => `<th>${renderInline(header, context)}</th>`).join("")
+        + (numbered ? '<th class="index-page">Page</th>' : '');
       const rows = block.rows
-        .map((row) => `<tr>${row.map((cell) => `<td>${renderInline(cell, context)}</td>`).join("")}</tr>`)
+        .map((row, i) => {
+          const cells = row.map(cell => `<td>${renderInline(cell, context)}</td>`).join("");
+          if (!numbered) return `<tr>${cells}</tr>`;
+          const item = context.indexItems[i];
+          const anchor = context.anchorsByFile.get(item.file) + '-' + slugify(item.title);
+          const page = context.pageNumbers?.get(anchor) ?? '000';
+          return `<tr>${cells}<td class="index-page"><a href="#${anchor}">${page}</a></td></tr>`;
+        })
         .join("");
       html.push(`<div class="table-wrap"><table><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table></div>`);
       continue;
@@ -663,7 +677,6 @@ function buildMainHtml({ title, tocHtml, sectionsHtml }) {
       .page-title { font-size: 26px; margin: 0 0 16px; }
       .source-heading-2 { font-size: 22px; }
       .source-heading-3 { font-size: 18px; }
-      .manual-navigation { font-size: 9pt; color: var(--muted); }
       .toc-heading {
         margin: 0 0 18pt;
         text-align: center;
@@ -829,6 +842,7 @@ function buildMainHtml({ title, tocHtml, sectionsHtml }) {
       .table-wrap {
         overflow: visible;
       }
+      .index-page { width: 4em; text-align: right; }
       .image-block {
         margin: 0.9em auto 1.2em;
         text-align: center;
@@ -989,9 +1003,7 @@ function buildFooterHtml() {
       }
       .footer {
         height: 10mm;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+        text-align: center;
         border-top: 1px solid #ced5e3;
         padding: 1.8mm 2mm 0;
         box-sizing: border-box;
@@ -1001,9 +1013,9 @@ function buildFooterHtml() {
   </head>
   <body onload="subst()">
     <div class="footer">
-      <span>Orchestron</span>
+      <span style="float:left">Orchestron</span>
+      <span style="float:right" class="isodate"></span>
       <span>Page <span class="page"></span> / <span class="topage"></span></span>
-      <span class="isodate"></span>
     </div>
     <script>
       function subst() {
@@ -1036,7 +1048,7 @@ function runWkhtmltopdfPage({ inputPath, headerPath, footerPath, outputPath, tit
     "--margin-top",
     "26",
     "--margin-bottom",
-    "18",
+    "24",
     "--margin-left",
     "16",
     "--margin-right",
@@ -1048,7 +1060,7 @@ function runWkhtmltopdfPage({ inputPath, headerPath, footerPath, outputPath, tit
     "--footer-html",
     footerPath,
     "--footer-spacing",
-    "5",
+    "10",
     "--title",
     title,
     "--javascript-delay",
@@ -1079,7 +1091,7 @@ function runWkhtmltopdfDocument({ coverPath, mainPath, headerPath, footerPath, o
     "--margin-top",
     "26",
     "--margin-bottom",
-    "18",
+    "24",
     "--margin-left",
     "16",
     "--margin-right",
@@ -1091,7 +1103,7 @@ function runWkhtmltopdfDocument({ coverPath, mainPath, headerPath, footerPath, o
     "--footer-html",
     footerPath,
     "--footer-spacing",
-    "5",
+    "10",
     "--title",
     title,
     "--outline-depth",
@@ -1126,14 +1138,16 @@ function main() {
   const outputFile = resolvePath(args.output);
   const logoFile = resolvePath(args.logo);
   const docsRoot = path.join(repoRoot, 'documentation');
-  const manual = loadManual(docsRoot);
-  validateManual(manual);
+  const user = loadManual(docsRoot);
+  validateManual(user);
+  validateManual(user.guide);
+  const manual = args.guide ? user.guide : user;
   const headingCheck = spawnSync('python3', [path.join(repoRoot, '.codex/hooks/protect_documentation_headings.py'), '--check'], { encoding: 'utf8' });
   if (headingCheck.error) throw new Error(`Cannot run documentation heading guard: ${headingCheck.error.message}`);
   if (headingCheck.status !== 0) throw new Error(headingCheck.stderr || 'Documentation heading guard failed');
   const selected = selectEntries(manual, entryFile);
   if (args.check) {
-    console.log(`Manual validated: ${manual.entries.length} pages, ${manual.excluded.length} explicit exclusions.`);
+    console.log(`Validated ${user.entries.length} User Manual pages and ${user.guide.entries.length} Instrument and Effect Guide pages.`);
     return;
   }
 
@@ -1162,11 +1176,14 @@ function main() {
     const entry = selected.find(item => item.file === file);
     const tocLevel = entryFile === manual.tree.file ? Math.max(1, entry.depth) : entry.depth - selected[0].depth + 1;
     const context = { currentFile: file, anchorsByFile, headingsByFile, sectionAnchor,
-      headingList: headings(markdown), tocLevel };
+      headingList: headings(markdown), tocLevel, indexItems: entry.items };
     const rendered = renderBlocks(blocks, context);
     const title = getFirstHeadingText(blocks, path.basename(file, ".md"));
     const sectionHtml = `<section class="doc-section">\n${rendered}\n</section>`;
-    sections.push(sectionHtml);
+    // Only the A–Z tables need to be rendered again when pagination changes.
+    sections.push(entry.items
+      ? pageNumbers => `<section class="doc-section">\n${renderBlocks(blocks, { ...context, pageNumbers })}\n</section>`
+      : () => sectionHtml);
     fileInfos.push({
       file,
       title,
@@ -1259,22 +1276,24 @@ function main() {
   }));
   const contentPath = path.join(tempDir, "main.html");
   const outlinePath = path.join(tempDir, "outline.xml");
+  const renderedPath = path.join(tempDir, "rendered.pdf");
   fs.mkdirSync(path.dirname(outputFile), { recursive: true });
   // Separate section renders estimate pagination. In the assembled document,
   // margin collapsing and image placement can change a section's page count.
   // Reconcile against wkhtmltopdf's actual outline before publishing the TOC.
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    const pageNumbers = new Map(tocEntries.map(entry => [entry.anchor, entry.page]));
     fs.writeFileSync(contentPath, buildMainHtml({
       title: args.title,
       tocHtml: buildTocMarkup(tocEntries, true),
-      sectionsHtml: sections.join("\n")
+      sectionsHtml: sections.map(render => render(pageNumbers)).join("\n")
     }), "utf8");
     runWkhtmltopdfDocument({
       coverPath,
       mainPath: contentPath,
       headerPath,
       footerPath,
-      outputPath: outputFile,
+      outputPath: renderedPath,
       title: args.title,
       outlinePath
     });
@@ -1284,6 +1303,19 @@ function main() {
     if (measuredEntries.every((entry, index) => entry.page === tocEntries[index].page)) break;
     if (attempt === 2) throw new Error("PDF table-of-contents pagination did not stabilize.");
     tocEntries = measuredEntries;
+  }
+
+  // Qt offsets footer link annotations by the header margin. Place the visible
+  // labels and hit areas together, using the final TOC destinations.
+  const navigation = tocEntries.map(({ page }, i) => ({
+    page, parent: selected.indexOf(selected[i].parent)
+  }));
+  const result = spawnSync("uv", [
+    "run", "--no-project", "--with", "pypdf>=6,<8", "python",
+    path.join(__dirname, "add_pdf_navigation.py"), renderedPath, outputFile
+  ], { input: JSON.stringify(navigation), encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(`PDF navigation failed: ${result.error?.message || result.stderr}`);
   }
 
   if (!args.keepTemp) {

@@ -1,6 +1,6 @@
 # Stereo Delay
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](tube_overdrive.md) | [Next](stereo_flanger.md)
+**Navigation:** [Up](../supplied/categories/delay_reverb.md) | [Previous](../supplied/categories/delay_reverb.md) | [Next](../supplied/reverse_echo.md) | [Effects A–Z](../supplied/effect_index.md)
 
 [Download Stereo Delay](../../examples/instruments/Stereo_Delay.orch.instrument.json)
 and import it using **Instrument Design → Import**. This continuous stereo effect
@@ -30,6 +30,8 @@ or downstream mixer.
 | Feedback | 0 | 0.9 | 0.5 | Linear |
 | Stereo | 0 | 1 | 0.5 | Linear |
 
+![Stereo Delay tempo, beat interval, feedback and stereo spread](../../screenshots/supplied/stereo_delay_controls.png)
+
 **Tempo and Beats** set the interval to `60 × Beats / Tempo` seconds, rounded to
 the nearest audio sample. At 120 BPM, Beats 1 means 0.5 seconds and Beats 4 means
 2 seconds. Fractional Beats are supported. The full range is approximately
@@ -57,12 +59,12 @@ Open the saved instrument in Instrument Design to explore its delay paths and pe
 
 ![Stereo Delay graph with its four performance controllers](../../screenshots/stereo_delay_graph.png)
 
-The graph uses existing `delay`, `flanger`, `upsamp`, `mix2`, `inleta`, `outleta`
-and `perf_controller` nodes. See the [example and validation guide](../../examples/instruments/stereo_delay/README.md)
-for graph details. Long intervals with high Feedback need long
+The patch uses native Csound opcodes `delay` and `flanger` for the echoes, `upsamp` for signal conversion, and `inleta` and `outleta` for routing. Orchestron’s `mix2` combines signals, and its [perf_controller virtual opcode](performance_controls.md) exposes the rack controls.
+
+Long intervals with high Feedback need long
 render tails; the instrument does not extend the export duration automatically.
 
 References: [Csound flanger](https://csound.com/docs/manual/flanger.html),
 [Csound delay](https://csound.com/docs/manual/delay.html).
 
-**Navigation:** [Up](../performance/standard_effects.md) | [Previous](tube_overdrive.md) | [Next](stereo_flanger.md)
+**Navigation:** [Up](../supplied/categories/delay_reverb.md) | [Previous](../supplied/categories/delay_reverb.md) | [Next](../supplied/reverse_echo.md) | [Effects A–Z](../supplied/effect_index.md)

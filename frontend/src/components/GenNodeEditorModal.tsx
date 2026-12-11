@@ -1,11 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 
 import { api } from "../api/client";
-import { NodeEditorModalFrame } from "./NodeEditorModalFrame";
+import { ModalFrame } from "./ModalFrame";
+import { GenVisualizer } from "./GenVisualizer";
+import { genText } from "../lib/genLabels";
+import { breakpoints, invalidPoints } from "../lib/genDrawing";
+import "./genEditor.css";
 import { GenNodeRoutineFields } from "./GenNodeRoutineFields";
 import {
   GEN_ROUTINE_OPTIONS,
   MAX_GEN_TABLE_SIZE,
+  MAX_GEN_ARGUMENT_COUNT,
   buildGenNodePreview,
   genRoutineKindForNumber,
   normalizeGenNodeConfig,
@@ -86,7 +91,7 @@ type GenEditorCopy = {
 const PADSYNTH_ROUTINE_NAME = "padsynth";
 const PADSYNTH_SELECT_VALUE = `name:${PADSYNTH_ROUTINE_NAME}`;
 
-const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
+export const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
   english: {
     title: "GEN Editor",
     nodeLabel: "Node",
@@ -115,12 +120,14 @@ const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     nh: "nh (harmonics)",
     lh: "lh (lowest harmonic)",
     rMultiplier: "r (multiplier)",
-    gen17Hint: "Enter ascending x/y pairs. GEN17 commonly uses negative generator mode (disable normalization) for raw mappings.",
+    gen17Hint:
+      "Enter ascending x/y pairs. GEN17 commonly uses negative generator mode (disable normalization) for raw mappings.",
     partialNumber: "Partial number",
     partialStrength: "Strength",
     partialPhase: "Phase (°)",
     partialOffset: "DC offset",
-    gen19Hint: "Partial numbers must be positive; fractional values and negative strengths are allowed. Offsets are added after strength scaling. Use a power-of-two table size, optionally plus one.",
+    gen19Hint:
+      "Partial numbers must be positive; fractional values and negative strengths are allowed. Offsets are added after strength scaling. Use a power-of-two table size, optionally plus one.",
     xyPairs: "x/y Pairs",
     windowType: "Window Type",
     max: "max",
@@ -143,26 +150,25 @@ const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     renderedLine: "Rendered Line",
     none: "(none)",
     notes: "Notes",
-    gen01Note: "GEN01 requires an uploaded asset. The backend compiler resolves it to contained asset storage.",
-    ftgenonceNote: "`ftgenonce` ignores Start Time and uses the same table parameter as the `ftgenonce` first argument.",
+    gen01Note: "Upload a sound and drag the start marker.",
+    ftgenonceNote: "ftgenonce ignores Start Time.",
     cancel: "Cancel",
     saveGen: "Save GEN",
     customRoutineOption: (routineNumber) => `Custom GEN${routineNumber}`,
     configureGenNodeAria: (nodeId) => `GEN editor for ${nodeId}`,
     padsynthRoutineLabel: "GENpadsynth - padsynth algorithm",
-    padsynthRoutineDescription:
-      [
-        `Paul Octavian Nasca's "padsynth algorithm" adds bandwidth to each partial of a periodic weaveform. This bandwidth is heard as color, movement, and additional richness of sound.`,
-        "Initialization",
-        "- table_size -- Function table size. Should be large, e.g. 2^18 == 262144. Must be a power of 2 or power-of-2 plus 1 (see f statement).",
-        "- fundamental_frequency -- Fundamental frequency for the generated table.",
-        "- partial_bandwidth -- Bandwidth of each partial in cents.",
-        "- partial_scale -- Scaling factor for bandwidth of each partial (log of increase/decrease with partial frequency, 0 is no stretch or shrink).",
-        "- harmonic_stretch -- Harmonic stretch/shrink for all partials (1 is harmonic).",
-        "- profile_shape -- Number specifying the shape of the bandwidth profile: 1 = Gaussian, 2 = square, and 3 = exponential",
-        "- profile_shape_parameter -- Parameter passed to the function generating the profile shape, e.g. exponent.",
-        "- partial1_amplitude, partial2_amplitude, ... -- Amplitudes for each partial (may be zero)."
-      ].join("\n"),
+    padsynthRoutineDescription: [
+      `Paul Octavian Nasca's "padsynth algorithm" adds bandwidth to each partial of a periodic weaveform. This bandwidth is heard as color, movement, and additional richness of sound.`,
+      "Initialization",
+      "- table_size -- Function table size. Should be large, e.g. 2^18 == 262144. Must be a power of 2 or power-of-2 plus 1 (see f statement).",
+      "- fundamental_frequency -- Fundamental frequency for the generated table.",
+      "- partial_bandwidth -- Bandwidth of each partial in cents.",
+      "- partial_scale -- Scaling factor for bandwidth of each partial (log of increase/decrease with partial frequency, 0 is no stretch or shrink).",
+      "- harmonic_stretch -- Harmonic stretch/shrink for all partials (1 is harmonic).",
+      "- profile_shape -- Number specifying the shape of the bandwidth profile: 1 = Gaussian, 2 = square, and 3 = exponential",
+      "- profile_shape_parameter -- Parameter passed to the function generating the profile shape, e.g. exponent.",
+      "- partial1_amplitude, partial2_amplitude, ... -- Amplitudes for each partial (may be zero)."
+    ].join("\n"),
     routineLabels: {
       1: "GEN01 - Audio File",
       2: "GEN02 - Value List",
@@ -232,7 +238,8 @@ const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     partialStrength: "Stärke",
     partialPhase: "Phase (°)",
     partialOffset: "Gleichanteil",
-    gen19Hint: "Teiltonnummern müssen positiv sein; Bruchteile und negative Stärken sind erlaubt. Gleichanteile werden nach der Skalierung addiert. Tabellengröße: Zweierpotenz, optional plus eins.",
+    gen19Hint:
+      "Teiltonnummern müssen positiv sein; Bruchteile und negative Stärken sind erlaubt. Gleichanteile werden nach der Skalierung addiert. Tabellengröße: Zweierpotenz, optional plus eins.",
     xyPairs: "x/y-Paare",
     windowType: "Fenstertyp",
     max: "max",
@@ -255,28 +262,25 @@ const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     renderedLine: "Gerenderte Zeile",
     none: "(keine)",
     notes: "Hinweise",
-    gen01Note:
-      "GEN01 erfordert ein hochgeladenes Asset. Der Backend-Compiler loest es in den geschuetzten Asset-Speicher auf.",
-    ftgenonceNote:
-      "`ftgenonce` ignoriert Startzeit und verwendet denselben Tabellenparameter wie das erste `ftgenonce`-Argument.",
+    gen01Note: "Audiodatei hochladen und Startmarke verschieben.",
+    ftgenonceNote: "ftgenonce ignoriert die Startzeit.",
     cancel: "Abbrechen",
     saveGen: "GEN speichern",
     customRoutineOption: (routineNumber) => `Benutzerdef. GEN${routineNumber}`,
     configureGenNodeAria: (nodeId) => `GEN-Editor fuer ${nodeId}`,
     padsynthRoutineLabel: "GENpadsynth - padsynth algorithm",
-    padsynthRoutineDescription:
-      [
-        `Paul Octavian Nascas "padsynth algorithm" fügt jedem Partial einer periodischen Wellenform Bandbreite hinzu. Diese Bandbreite wird als Klangfarbe, Bewegung und zusätzliche Klangfülle wahrgenommen.`,
-        "Initialisierung",
-        "- table_size -- Größe der Funktionstabelle. Sollte groß sein, z. B. 2^18 == 262144. Muss eine Zweierpotenz oder Zweierpotenz plus 1 sein (siehe f-Statement).",
-        "- fundamental_frequency -- Grundfrequenz der erzeugten Tabelle.",
-        "- partial_bandwidth -- Bandbreite jedes Partials in Cent.",
-        "- partial_scale -- Skalierungsfaktor für die Bandbreite jedes Partials (Logarithmus der Zu-/Abnahme mit der Partialfrequenz, 0 bedeutet kein Strecken oder Stauchen).",
-        "- harmonic_stretch -- Harmonische Streckung/Stauchung fuer alle Partials (1 ist harmonisch).",
-        "- profile_shape -- Zahl fuer die Form des Bandbreitenprofils: 1 = Gaussian, 2 = square und 3 = exponential",
-        "- profile_shape_parameter -- Parameter für die Funktion, die die Profilform erzeugt, z. B. Exponent.",
-        "- partial1_amplitude, partial2_amplitude, ... -- Amplituden für jedes Partial (dürfen null sein)."
-      ].join("\n"),
+    padsynthRoutineDescription: [
+      `Paul Octavian Nascas "padsynth algorithm" fügt jedem Partial einer periodischen Wellenform Bandbreite hinzu. Diese Bandbreite wird als Klangfarbe, Bewegung und zusätzliche Klangfülle wahrgenommen.`,
+      "Initialisierung",
+      "- table_size -- Größe der Funktionstabelle. Sollte groß sein, z. B. 2^18 == 262144. Muss eine Zweierpotenz oder Zweierpotenz plus 1 sein (siehe f-Statement).",
+      "- fundamental_frequency -- Grundfrequenz der erzeugten Tabelle.",
+      "- partial_bandwidth -- Bandbreite jedes Partials in Cent.",
+      "- partial_scale -- Skalierungsfaktor für die Bandbreite jedes Partials (Logarithmus der Zu-/Abnahme mit der Partialfrequenz, 0 bedeutet kein Strecken oder Stauchen).",
+      "- harmonic_stretch -- Harmonische Streckung/Stauchung fuer alle Partials (1 ist harmonisch).",
+      "- profile_shape -- Zahl fuer die Form des Bandbreitenprofils: 1 = Gaussian, 2 = square und 3 = exponential",
+      "- profile_shape_parameter -- Parameter für die Funktion, die die Profilform erzeugt, z. B. Exponent.",
+      "- partial1_amplitude, partial2_amplitude, ... -- Amplituden für jedes Partial (dürfen null sein)."
+    ].join("\n"),
     routineLabels: {
       1: "GEN01 - Audiodatei",
       2: "GEN02 - Werteliste",
@@ -346,7 +350,8 @@ const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     partialStrength: "Amplitude",
     partialPhase: "Phase (°)",
     partialOffset: "Décalage continu",
-    gen19Hint: "Les numéros de partielles doivent être positifs ; les fractions et amplitudes négatives sont admises. Les décalages sont ajoutés après la mise à l’échelle. Taille : puissance de deux, éventuellement plus un.",
+    gen19Hint:
+      "Les numéros de partielles doivent être positifs ; les fractions et amplitudes négatives sont admises. Les décalages sont ajoutés après la mise à l’échelle. Taille : puissance de deux, éventuellement plus un.",
     xyPairs: "Paires x/y",
     windowType: "Type de fenetre",
     max: "max",
@@ -369,28 +374,25 @@ const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     renderedLine: "Ligne rendue",
     none: "(aucun)",
     notes: "Notes",
-    gen01Note:
-      "GEN01 requiert un asset televerse. Le compilateur backend le resout vers le stockage d'assets protege.",
-    ftgenonceNote:
-      "`ftgenonce` ignore le temps de depart et utilise le meme parametre de table que le premier argument `ftgenonce`.",
+    gen01Note: "Chargez un son et déplacez le repère de début.",
+    ftgenonceNote: "ftgenonce ignore le temps de début.",
     cancel: "Annuler",
     saveGen: "Enregistrer GEN",
     customRoutineOption: (routineNumber) => `GEN${routineNumber} perso`,
     configureGenNodeAria: (nodeId) => `Editeur GEN pour ${nodeId}`,
     padsynthRoutineLabel: "GENpadsynth - padsynth algorithm",
-    padsynthRoutineDescription:
-      [
-        `L'algorithme "padsynth" de Paul Octavian Nasca ajoute une bande passante à chaque partielle d'une forme d'onde périodique. Cette bande passante s'entend comme de la couleur, du mouvement et une richesse sonore supplémentaire.`,
-        "Initialisation",
-        "- table_size -- Taille de la table de fonction. Doit être grande, p. ex. 2^18 == 262144. Doit être une puissance de 2 ou une puissance de 2 plus 1 (voir instruction f).",
-        "- fundamental_frequency -- Fréquence fondamentale de la table générée.",
-        "- partial_bandwidth -- Bande passante de chaque partielle en cents.",
-        "- partial_scale -- Facteur d'échelle de la bande passante de chaque partielle (log de l'augmentation/diminution avec la fréquence de la partielle, 0 = pas d'étirement ni de compression).",
-        "- harmonic_stretch -- Étirement/compression harmonique pour toutes les partielles (1 = harmonique).",
-        "- profile_shape -- Nombre indiquant la forme du profil de bande passante : 1 = Gaussian, 2 = square et 3 = exponential",
-        "- profile_shape_parameter -- Paramètre passé à la fonction qui génère la forme du profil, p. ex. exposant.",
-        "- partial1_amplitude, partial2_amplitude, ... -- Amplitudes de chaque partielle (peuvent être nulles)."
-      ].join("\n"),
+    padsynthRoutineDescription: [
+      `L'algorithme "padsynth" de Paul Octavian Nasca ajoute une bande passante à chaque partielle d'une forme d'onde périodique. Cette bande passante s'entend comme de la couleur, du mouvement et une richesse sonore supplémentaire.`,
+      "Initialisation",
+      "- table_size -- Taille de la table de fonction. Doit être grande, p. ex. 2^18 == 262144. Doit être une puissance de 2 ou une puissance de 2 plus 1 (voir instruction f).",
+      "- fundamental_frequency -- Fréquence fondamentale de la table générée.",
+      "- partial_bandwidth -- Bande passante de chaque partielle en cents.",
+      "- partial_scale -- Facteur d'échelle de la bande passante de chaque partielle (log de l'augmentation/diminution avec la fréquence de la partielle, 0 = pas d'étirement ni de compression).",
+      "- harmonic_stretch -- Étirement/compression harmonique pour toutes les partielles (1 = harmonique).",
+      "- profile_shape -- Nombre indiquant la forme du profil de bande passante : 1 = Gaussian, 2 = square et 3 = exponential",
+      "- profile_shape_parameter -- Paramètre passé à la fonction qui génère la forme du profil, p. ex. exposant.",
+      "- partial1_amplitude, partial2_amplitude, ... -- Amplitudes de chaque partielle (peuvent être nulles)."
+    ].join("\n"),
     routineLabels: {
       1: "GEN01 - Fichier audio",
       2: "GEN02 - Liste de valeurs",
@@ -460,7 +462,8 @@ const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     partialStrength: "Amplitud",
     partialPhase: "Fase (°)",
     partialOffset: "Desplazamiento DC",
-    gen19Hint: "Los números de parcial deben ser positivos; se permiten fracciones y amplitudes negativas. Los desplazamientos se suman después de escalar la amplitud. Tamaño: potencia de dos, opcionalmente más uno.",
+    gen19Hint:
+      "Los números de parcial deben ser positivos; se permiten fracciones y amplitudes negativas. Los desplazamientos se suman después de escalar la amplitud. Tamaño: potencia de dos, opcionalmente más uno.",
     xyPairs: "Pares x/y",
     windowType: "Tipo de ventana",
     max: "max",
@@ -483,28 +486,25 @@ const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     renderedLine: "Linea renderizada",
     none: "(ninguno)",
     notes: "Notas",
-    gen01Note:
-      "GEN01 requiere un asset subido. El compilador backend lo resuelve al almacenamiento de assets protegido.",
-    ftgenonceNote:
-      "`ftgenonce` ignora Start Time y usa el mismo parametro de tabla que el primer argumento de `ftgenonce`.",
+    gen01Note: "Carga un sonido y arrastra el marcador de inicio.",
+    ftgenonceNote: "ftgenonce ignora el tiempo de inicio.",
     cancel: "Cancelar",
     saveGen: "Guardar GEN",
     customRoutineOption: (routineNumber) => `GEN${routineNumber} personalizado`,
     configureGenNodeAria: (nodeId) => `Editor GEN para ${nodeId}`,
     padsynthRoutineLabel: "GENpadsynth - padsynth algorithm",
-    padsynthRoutineDescription:
-      [
-        `El "padsynth algorithm" de Paul Octavian Nasca añade ancho de banda a cada parcial de una forma de onda periódica. Este ancho de banda se percibe como color, movimiento y riqueza adicional del sonido.`,
-        "Inicialización",
-        "- table_size -- Tamaño de la tabla de función. Debe ser grande, p. ej. 2^18 == 262144. Debe ser una potencia de 2 o una potencia de 2 más 1 (ver sentencia f).",
-        "- fundamental_frequency -- Frecuencia fundamental de la tabla generada.",
-        "- partial_bandwidth -- Ancho de banda de cada parcial en cents.",
-        "- partial_scale -- Factor de escala del ancho de banda de cada parcial (logaritmo del aumento/disminución con la frecuencia del parcial, 0 = sin estiramiento ni compresión).",
-        "- harmonic_stretch -- Estiramiento/compresión armónica para todos los parciales (1 = armónico).",
-        "- profile_shape -- Número que especifica la forma del perfil de ancho de banda: 1 = Gaussian, 2 = square y 3 = exponential",
-        "- profile_shape_parameter -- Parámetro que se pasa a la función que genera la forma del perfil, p. ej. exponente.",
-        "- partial1_amplitude, partial2_amplitude, ... -- Amplitudes de cada parcial (pueden ser cero)."
-      ].join("\n"),
+    padsynthRoutineDescription: [
+      `El "padsynth algorithm" de Paul Octavian Nasca añade ancho de banda a cada parcial de una forma de onda periódica. Este ancho de banda se percibe como color, movimiento y riqueza adicional del sonido.`,
+      "Inicialización",
+      "- table_size -- Tamaño de la tabla de función. Debe ser grande, p. ej. 2^18 == 262144. Debe ser una potencia de 2 o una potencia de 2 más 1 (ver sentencia f).",
+      "- fundamental_frequency -- Frecuencia fundamental de la tabla generada.",
+      "- partial_bandwidth -- Ancho de banda de cada parcial en cents.",
+      "- partial_scale -- Factor de escala del ancho de banda de cada parcial (logaritmo del aumento/disminución con la frecuencia del parcial, 0 = sin estiramiento ni compresión).",
+      "- harmonic_stretch -- Estiramiento/compresión armónica para todos los parciales (1 = armónico).",
+      "- profile_shape -- Número que especifica la forma del perfil de ancho de banda: 1 = Gaussian, 2 = square y 3 = exponential",
+      "- profile_shape_parameter -- Parámetro que se pasa a la función que genera la forma del perfil, p. ej. exponente.",
+      "- partial1_amplitude, partial2_amplitude, ... -- Amplitudes de cada parcial (pueden ser cero)."
+    ].join("\n"),
     routineLabels: {
       1: "GEN01 - Archivo de audio",
       2: "GEN02 - Lista de valores",
@@ -572,12 +572,41 @@ function parseIntegerInput(value: string, fallback: number): number {
 
 export function GenNodeEditorModal({ nodeId, guiLanguage, initialConfig, onClose, onSave }: GenNodeEditorModalProps) {
   const copy = GEN_EDITOR_COPY[guiLanguage];
-  const [draft, setDraft] = useState<GenNodeConfig>(() => normalizeGenNodeConfig(initialConfig));
+  const t = genText(guiLanguage);
+  const [selected, select] = useState(0);
+  const [expanded, expand] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const advanced = useRef<HTMLDetailsElement>(null);
+  const routineInput = useRef<HTMLInputElement>(null);
+  const [history, record] = useState(() => ({
+    past: [] as GenNodeConfig[],
+    draft: normalizeGenNodeConfig(initialConfig),
+    future: [] as GenNodeConfig[]
+  }));
+  const { draft, past, future } = history;
+  function setDraft(update: SetStateAction<GenNodeConfig>) {
+    record(({ draft, past }) => {
+      const next = typeof update === "function" ? update(draft) : update;
+      return { past: [...past.slice(-99), draft], draft: next, future: [] };
+    });
+  }
+  function undo() {
+    if (past.length) record({ past: past.slice(0, -1), draft: past[past.length - 1], future: [draft, ...future] });
+  }
+  function redo() {
+    if (future.length) record({ past: [...past, draft], draft: future[0], future: future.slice(1) });
+  }
+  useEffect(() => {
+    select(0);
+  }, [draft.routineNumber, draft.routineName]);
+  useEffect(() => {
+    setCopied(false);
+  }, [draft]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   useEffect(() => {
-    setDraft(normalizeGenNodeConfig(initialConfig));
+    record({ past: [], draft: normalizeGenNodeConfig(initialConfig), future: [] });
     setUploadError(null);
   }, [initialConfig]);
 
@@ -622,194 +651,207 @@ export function GenNodeEditorModal({ nodeId, guiLanguage, initialConfig, onClose
     }
   }
 
-  const footer = (
-    <>
-      <button
-        type="button"
-        onClick={onClose}
-        className="rounded-md border border-slate-600 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-slate-200 transition hover:border-slate-400"
-      >
-        {copy.cancel}
-      </button>
-      <button
-        type="button"
-        onClick={() => onSave(normalizeGenNodeConfig(draft))}
-        className="rounded-md border border-cyan-500/70 bg-cyan-500/15 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-cyan-200 transition hover:bg-cyan-500/25"
-      >
-        {copy.saveGen}
-      </button>
-    </>
+  useEffect(() => {
+    function key(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const k = event.key.toLowerCase();
+      if (k !== "z" && k !== "y") return;
+      event.stopPropagation();
+      event.preventDefault();
+      if (k === "y" || event.shiftKey) redo();
+      else undo();
+    }
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  });
+  const audio = routineKind === "gen1";
+  const size = draft.tableSize;
+  const unusualSize = !audio && (size < 1 || Boolean(size & (size - 1) && (size - 1) & (size - 2)));
+  const tooMany = preview.args.length > MAX_GEN_ARGUMENT_COUNT;
+  const mode = audio ? "ftgen" : draft.mode;
+  const invalidCurve =
+    (routineKind === "gen7" || routineKind === "gen17") && invalidPoints(draft.routineNumber, breakpoints(draft), size);
+  const locked = invalidCurve || tooMany || (!audio && size === 0) || (routineKind === "gen19" && unusualSize);
+  const header = (
+    <div className="gen-controls gen-header">
+      <label className="gen-routine">
+        {copy.genRoutine}
+        <select
+          value={selectedRoutineSelectValue}
+          onChange={(event) => {
+            if (event.target.value === "custom") {
+              if (selectedNamedRoutine) setDraft({ ...draft, routineName: "" });
+              if (advanced.current) advanced.current.open = true;
+              requestAnimationFrame(() => {
+                routineInput.current?.focus();
+                routineInput.current?.select();
+              });
+              return;
+            }
+            if (event.target.value === PADSYNTH_SELECT_VALUE) {
+              setDraft((current) => ({ ...current, routineName: PADSYNTH_ROUTINE_NAME }));
+              return;
+            }
+            const selectedValue = event.target.value.startsWith("num:")
+              ? event.target.value.slice(4)
+              : event.target.value;
+            setDraft((current) => ({
+              ...current,
+              routineName: "",
+              routineNumber: Math.max(1, parseIntegerInput(selectedValue, current.routineNumber))
+            }));
+          }}
+          className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
+        >
+          {GEN_ROUTINE_OPTIONS.map((option) => (
+            <option key={`gen-routine-${option.value}`} value={`num:${option.value}`}>
+              {localizedRoutineLabel(option.value, option.label)}
+            </option>
+          ))}
+          <option value={PADSYNTH_SELECT_VALUE}>{copy.padsynthRoutineLabel}</option>
+          <option value="custom">{copy.routineNumber}…</option>
+          {!selectedNamedRoutine && !selectedRoutine ? (
+            <option value={`num:${Math.abs(Math.round(draft.routineNumber))}`}>
+              {copy.customRoutineOption(Math.abs(Math.round(draft.routineNumber)))}
+            </option>
+          ) : null}
+        </select>
+      </label>
+      <label>
+        {copy.tableNumber}
+        <input
+          type="number"
+          value={draft.tableNumber}
+          onChange={(e) => setDraft({ ...draft, tableNumber: parseIntegerInput(e.target.value, 0) })}
+        />
+      </label>
+      <div role="group" aria-label={copy.opcode} title={audio ? t("only") : undefined} className="gen-mode">
+        {(["ftgen", "ftgenonce"] as const).map((m) => (
+          <button
+            type="button"
+            key={m}
+            aria-pressed={mode === m}
+            disabled={audio && m === "ftgenonce"}
+            onClick={() => setDraft({ ...draft, mode: m })}
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+      <label>
+        {copy.tableSize}
+        <input
+          type="number"
+          min={audio ? 0 : 1}
+          max={MAX_GEN_TABLE_SIZE}
+          value={size}
+          onChange={(e) =>
+            setDraft({
+              ...draft,
+              tableSize: Math.min(MAX_GEN_TABLE_SIZE, Math.max(0, parseIntegerInput(e.target.value, 0)))
+            })
+          }
+        />
+      </label>
+      <label className="gen-normal">
+        <input
+          type="checkbox"
+          disabled={!!selectedNamedRoutine}
+          checked={draft.normalize}
+          onChange={(e) => setDraft({ ...draft, normalize: e.target.checked })}
+        />
+        {copy.normalizeTable}
+      </label>
+    </div>
   );
-
   return (
-    <NodeEditorModalFrame
+    <ModalFrame
       ariaLabel={copy.configureGenNodeAria(nodeId)}
       title={copy.title}
-      nodeId={nodeId}
-      nodeLabel={copy.nodeLabel}
       closeLabel={copy.close}
       onClose={onClose}
-      bodyClassName="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1.15fr_0.85fr]"
-      maxHeightClassName="max-h-[92vh]"
-      maxWidthClassName="max-w-5xl"
-      footer={footer}
+      overlayClassName="fixed inset-0 z-[1260] flex items-center justify-center bg-slate-950/80 p-2"
+      maxWidthClassName={expanded ? "max-w-[98vw]" : "max-w-5xl"}
+      maxHeightClassName="max-h-[96dvh]"
+      headerClassName="gen-modal-header shrink-0 border-b border-slate-700 px-4 py-2"
+      subtitle={header}
+      bodyClassName="min-h-0 overflow-y-auto p-3 sm:p-4"
+      footerClassName="gen-controls gen-row shrink-0 border-t border-slate-700 px-4 py-2"
+      footer={
+        <>
+          <button onClick={undo} disabled={!past.length}>
+            {t("undo")}
+          </button>
+          <button onClick={redo} disabled={!future.length}>
+            {t("redo")}
+          </button>
+          <button className="ml-auto" onClick={onClose}>
+            {copy.cancel}
+          </button>
+          <button
+            className="gen-save"
+            disabled={locked || uploading}
+            onClick={() => onSave(normalizeGenNodeConfig(draft))}
+          >
+            {copy.saveGen}
+          </button>
+        </>
+      }
     >
-          <section className="space-y-4">
-            <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
-              <div className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">
-                {copy.tableGenerationMode}
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.opcode}</span>
-                  <select
-                    value={draft.mode}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        mode: event.target.value === "ftgenonce" ? "ftgenonce" : "ftgen"
-                      }))
-                    }
-                    className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
-                  >
-                    <option value="ftgen">ftgen</option>
-                    <option value="ftgenonce">ftgenonce</option>
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.genRoutine}</span>
-                  <select
-                    value={selectedRoutineSelectValue}
-                    onChange={(event) => {
-                      if (event.target.value === PADSYNTH_SELECT_VALUE) {
-                        setDraft((current) => ({ ...current, routineName: PADSYNTH_ROUTINE_NAME }));
-                        return;
-                      }
-                      const selectedValue = event.target.value.startsWith("num:")
-                        ? event.target.value.slice(4)
-                        : event.target.value;
-                      setDraft((current) => ({
-                        ...current,
-                        routineName: "",
-                        routineNumber: Math.max(1, parseIntegerInput(selectedValue, current.routineNumber))
-                      }));
-                    }}
-                    className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
-                  >
-                    {GEN_ROUTINE_OPTIONS.map((option) => (
-                      <option key={`gen-routine-${option.value}`} value={`num:${option.value}`}>
-                        {localizedRoutineLabel(option.value, option.label)}
-                      </option>
-                    ))}
-                    <option value={PADSYNTH_SELECT_VALUE}>{copy.padsynthRoutineLabel}</option>
-                    {!selectedNamedRoutine && !selectedRoutine ? (
-                      <option value={`num:${Math.abs(Math.round(draft.routineNumber))}`}>
-                        {copy.customRoutineOption(Math.abs(Math.round(draft.routineNumber)))}
-                      </option>
-                    ) : null}
-                  </select>
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.routineNumber}</span>
-                  <input
-                    type="text"
-                    value={String(Math.abs(Math.round(draft.routineNumber)))}
-                    disabled={selectedNamedRoutine.length > 0}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        routineName: "",
-                        routineNumber: Math.max(1, parseIntegerInput(event.target.value, current.routineNumber))
-                      }))
-                    }
-                    className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring disabled:cursor-not-allowed disabled:opacity-50"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.tableNumber}</span>
-                  <input
-                    type="text"
-                    value={String(draft.tableNumber)}
-                    onChange={(event) =>
-                      setDraft((current) => ({ ...current, tableNumber: parseIntegerInput(event.target.value, current.tableNumber) }))
-                    }
-                    className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.tableSize}</span>
-                  <input
-                    type="text"
-                    value={String(draft.tableSize)}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        tableSize: Math.max(
-                          1,
-                          Math.min(MAX_GEN_TABLE_SIZE, parseIntegerInput(event.target.value, current.tableSize))
-                        )
-                      }))
-                    }
-                    className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring"
-                  />
-                </label>
-
-                <label className="flex flex-col gap-1">
-                  <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400">{copy.startTime}</span>
-                  <input
-                    type="text"
-                    value={String(draft.startTime)}
-                    disabled={draft.mode === "ftgenonce"}
-                    onChange={(event) =>
-                      setDraft((current) => ({ ...current, startTime: parseNumericInput(event.target.value, current.startTime) }))
-                    }
-                    className="rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 font-mono text-xs text-slate-100 outline-none ring-cyan-400/30 transition focus:ring disabled:cursor-not-allowed disabled:opacity-50"
-                  />
-                </label>
-
-                <label className="flex items-center gap-3 rounded-md border border-slate-700 bg-slate-900 px-3 py-2">
-                  <input
-                    type="checkbox"
-                    checked={draft.normalize}
-                    disabled={selectedNamedRoutine.length > 0}
-                    onChange={(event) => setDraft((current) => ({ ...current, normalize: event.target.checked }))}
-                    className="h-4 w-4 accent-cyan-400"
-                  />
-                  <span className="text-xs text-slate-200">{copy.normalizeTable}</span>
-                </label>
-              </div>
-
-              {isPadsynthRoutine && (
-                <p className="mt-3 text-xs text-slate-300">
-                  <span className="font-semibold text-slate-200">{copy.padsynthRoutineLabel}</span>:{" "}
-                  <span className="whitespace-pre-line">{copy.padsynthRoutineDescription}</span>
-                </p>
-              )}
-              {selectedRoutine && (
-                <p className="mt-3 text-xs text-slate-300">
-                  <span className="font-semibold text-slate-200">
-                    {localizedRoutineLabel(selectedRoutine.value, selectedRoutine.label)}
-                  </span>
-                  :{" "}
-                  {copy.routineDescriptions[selectedRoutine.value] ?? selectedRoutine.description}
-                </p>
-              )}
-              {!isPadsynthRoutine && !selectedRoutine && (
-                <p className="mt-3 text-xs text-slate-400">
-                  {copy.customRoutineNoteBeforeExpr}{" "}
-                  <span className="mx-1 rounded bg-slate-800 px-1 py-0.5 font-mono text-[11px]">
-                    {copy.customRoutineNoteExprPrefix}
-                  </span>{" "}
-                  {copy.customRoutineNoteAfterExpr}
-                </p>
-              )}
+      <div className="gen-body space-y-3 text-xs text-slate-200">
+        <div className="gen-controls space-y-3">
+          <div className="gen-row">
+            <label className="grow">
+              {t("name")}
+              <input
+                maxLength={80}
+                placeholder={
+                  selectedRoutine
+                    ? localizedRoutineLabel(selectedRoutine.value, selectedRoutine.label)
+                    : selectedNamedRoutine || copy.title
+                }
+                value={draft.displayName ?? ""}
+                onChange={(e) => setDraft({ ...draft, displayName: e.target.value })}
+              />
+            </label>
+            <button onClick={() => expand(!expanded)}>{t(expanded ? "shrink" : "expand")}</button>
+          </div>
+          {audio && (
+            <div>
+              {t("only")} · {copy.gen01Note}
             </div>
-
+          )}
+          {mode === "ftgenonce" && <div>{copy.ftgenonceNote}</div>}
+          {unusualSize && <p className="text-amber-300">{t("size")}</p>}
+          {tooMany && (
+            <p role="alert" className="text-amber-300">
+              {t("limit")}
+            </p>
+          )}
+          <GenVisualizer
+            key={selectedRoutineSelectValue}
+            draft={draft}
+            change={setDraft}
+            selected={selected}
+            select={select}
+            t={t}
+            height={expanded ? 440 : 246}
+          />
+        </div>
+        <details open key={selectedRoutineSelectValue + "-rows"}>
+          <summary>
+            {copy.routineParameters} · {preview.args.length} / {MAX_GEN_ARGUMENT_COUNT}
+          </summary>
+          <div
+            className="gen-rows"
+            onFocus={(e) => {
+              const row = e.target.closest("[data-gen-row]");
+              if (row) select(Number(row.getAttribute("data-gen-row")) + (routineKind === "gen7" ? 1 : 0));
+              else if (routineKind === "gen7") select(0);
+            }}
+          >
             <GenNodeRoutineFields
+              selectedRow={selected - (routineKind === "gen7" ? 1 : 0)}
               copy={copy}
               routineKind={routineKind}
               draft={draft}
@@ -820,42 +862,87 @@ export function GenNodeEditorModal({ nodeId, guiLanguage, initialConfig, onClose
               onClearSampleAsset={() => setSampleAsset(null)}
               onUploadSampleFile={handleUploadFile}
             />
-          </section>
-
-          <aside className="space-y-4">
-            <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{copy.preview}</div>
-              <div className="space-y-2 text-xs text-slate-300">
-                <div className="rounded-md border border-slate-700 bg-slate-900 px-2 py-2">
-                  <div className="text-[10px] uppercase tracking-[0.14em] text-slate-400">{copy.effectiveGen}</div>
-                  <div className="mt-1 font-mono text-slate-100">{preview.igen}</div>
-                </div>
-                <div className="rounded-md border border-slate-700 bg-slate-900 px-2 py-2">
-                  <div className="text-[10px] uppercase tracking-[0.14em] text-slate-400">{copy.flattenedArgs}</div>
-                  <div className="mt-1 break-words font-mono text-[11px] text-slate-100">
-                    {preview.args.length > 0 ? preview.args.join(", ") : copy.none}
-                  </div>
-                </div>
-                <div className="rounded-md border border-slate-700 bg-slate-900 px-2 py-2">
-                  <div className="text-[10px] uppercase tracking-[0.14em] text-slate-400">{copy.renderedLine}</div>
-                  <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px] text-cyan-100">
-                    {preview.line}
-                  </pre>
-                </div>
-              </div>
+          </div>
+        </details>
+        <details
+          className="gen-controls"
+          ref={advanced}
+          open={!initialConfig.routineName && genRoutineKindForNumber(initialConfig.routineNumber) === "raw"}
+        >
+          <summary>{t("advanced")}</summary>
+          <div className="gen-row">
+            <label>
+              {copy.startTime}
+              <input
+                type="number"
+                disabled={mode === "ftgenonce"}
+                value={draft.startTime}
+                onChange={(e) => setDraft({ ...draft, startTime: parseNumericInput(e.target.value, 0) })}
+              />
+            </label>
+            {!selectedNamedRoutine && (
+              <label>
+                {copy.routineNumber}
+                <input
+                  ref={routineInput}
+                  type="number"
+                  min={1}
+                  value={draft.routineNumber}
+                  onChange={(e) =>
+                    setDraft({ ...draft, routineNumber: Math.max(1, parseIntegerInput(e.target.value, 1)) })
+                  }
+                />
+              </label>
+            )}
+          </div>
+        </details>
+        <details className="gen-controls">
+          <summary>
+            {copy.preview} · {preview.igen}
+          </summary>
+          <div className="space-y-2 break-words">
+            <div>
+              {copy.effectiveGen} · {preview.igen}
             </div>
-
-            <div className="rounded-xl border border-slate-700 bg-slate-950/60 p-3 text-xs text-slate-400">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{copy.notes}</div>
-              {draft.routineNumber === 19 && !selectedNamedRoutine && (
-                <a href="https://csound.com/docs/manual/GEN19.html" target="_blank" rel="noreferrer" className="mb-2 block text-cyan-300 underline">
-                  Csound GEN19
-                </a>
-              )}
-              <div>{copy.gen01Note}</div>
-              <div className="mt-2">{copy.ftgenonceNote}</div>
+            <div>
+              {copy.flattenedArgs} · {preview.args.join(", ")}
             </div>
-          </aside>
-    </NodeEditorModalFrame>
+            <div className="gen-row">
+              {copy.renderedLine}
+              <button
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(preview.line);
+                    setCopied(true);
+                  } catch {
+                    setCopied(false);
+                  }
+                }}
+              >
+                {t(copied ? "copied" : "copy")}
+              </button>
+            </div>
+            <pre className="whitespace-pre-wrap break-all font-mono text-cyan-200">{preview.line}</pre>
+          </div>
+        </details>
+        <div className="whitespace-pre-line text-slate-400">
+          {isPadsynthRoutine
+            ? copy.padsynthRoutineDescription
+            : selectedRoutine
+              ? (copy.routineDescriptions[selectedRoutine.value] ?? selectedRoutine.description)
+              : copy.customRoutineNoteBeforeExpr + " expr: " + copy.customRoutineNoteAfterExpr}
+          {routineKind === "gen19" && (
+            <a
+              href="https://csound.com/docs/manual/GEN19.html"
+              target="_blank"
+              rel="noreferrer"
+              className="block text-cyan-300 underline"
+            >
+              Csound GEN19
+            </a>
+          )}
+        </div>
+      </div>
+    </ModalFrame>
   );
 }
