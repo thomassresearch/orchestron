@@ -123,9 +123,9 @@ build and benchmark commands, including cold, cached and one-pad sequencer prepa
   occurrence latches. Preserve instrument-bound automation's rack/controller identities and independent
   curve duration. See [transposition](specifications/clip-transposition/implementation-record.md) and
   [automation](documentation/performance/instrument_automation.md).
-- Derive `perf_controller` update mode from every wired destination. New notes and phrases sample at
-  initialization. Only K-rate-compatible Continuous controls update live. Both CSD modes retain I-rate
-  reads. Preserve per-instance values and MIDI mappings. See [controller types](BACKEND.md#performance-controller-types).
+- Derive `perf_controller` update mode from every wired destination. Live destinations follow the rack or delivered CC during held notes and tails.
+  Mixed/I-rate controls latch at note, phrase or Continuous startup. Exports fold static values and share
+  changing CCs. Preserve per-instance values and MIDI mappings. See [controller types](BACKEND.md#performance-controller-types).
 - Collapsing panels suspends visual work and meter subscriptions, cancels gestures and releases held
   notes. Preserve drafts, zoom, selection, scroll and clipboard on expansion. Reset temporary editors
   on New/Load/Import, respecting [whole-clip clipboard scope](documentation/performance/multitrack_arranger.md#copy-clips-between-versions).

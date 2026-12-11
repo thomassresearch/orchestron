@@ -27,7 +27,7 @@ Open the [GEN Table Editor](documentation/instrument_design/gen_table_editor.md)
 
 ### Perform · Arranger
 
-That pluck has a part called *Lantern reflections*. Read down the timeline to see where it answers the bamboo flute. The expanded *Light on the water* lane shows how a handful of pad patterns become a 144-bar arrangement. The transport beside **BPM** shows the playhead time and total song length to the nearest hundredth of a second. Open **Controllers** on a track to adjust its instrument with compact knobs, steppers and toggles below the timeline.
+That pluck has a part called *Lantern reflections*. Read down the timeline to see where it answers the bamboo flute. The expanded *Light on the water* lane shows how a handful of pad patterns become a 144-bar arrangement. The transport beside **BPM** shows the playhead time and total song length to the nearest hundredth of a second. Hold a note and turn a control marked **Live** to hear it change. Audio file and CSD exports reproduce those movements when sequenced. Open **Controllers** on a track to adjust its instrument with compact knobs, steppers and toggles below the timeline.
 
 ![Evening at the Lake in Arrange, with the pad lane expanded to show its nested groups and repeated patterns alongside the flute and pluck parts](screenshots/perform-arrange-evening-at-the-lake.png)
 

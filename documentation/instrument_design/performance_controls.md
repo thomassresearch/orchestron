@@ -20,7 +20,7 @@ Enter a label and fixed values in the dialog. For Float and Integer, set the min
 
 Switching to Integer rounds the values. Check that the minimum and maximum still differ before saving. Switching to Bool turns defaults below `0.5` off and all others on.
 
-For a logarithmic attack-time control, choose Float, minimum `0.001`, maximum `5`, default `0.01`, and label `Attack (s)`. Connect `iout` to the envelope’s I-rate attack input, then save the patch. All three types use the same numeric `iout` socket and existing compatible connections. Continuous instruments automatically use live updates when every connected input accepts K-rate.
+For a logarithmic attack-time control, choose Float, minimum `0.001`, maximum `5`, default `0.01`, and label `Attack (s)`. Connect `iout` to the envelope’s I-rate attack input, then save the patch. All three types use the same numeric `iout` socket and existing compatible connections. Instruments automatically use live updates when every connected input accepts K-rate.
 
 ![Controller Group in the controller configuration dialog](../../screenshots/performance_controller_group_configuration.png)
 

@@ -60,6 +60,32 @@ refactor measurements below are historical context. They were diagnostic runs.
 See [compiled playback](BACKEND.md#compiled-sequencer-playback) for implementation
 selection, build modes and parity checks.
 
+### Performance controller render cost
+
+Pass a native instrument export and its live controller node IDs to the benchmark.
+The first ID selects the representative single-control run.
+
+```bash
+uv run python -m backend.tools.benchmark_performance_controls "Feral Wire.orch.instrument.json" memory wander ratio coupling grain speed
+```
+
+The benchmark exports an eight-note, four-second chord and renders it in Csound
+at 48 kHz with `ksmps=1`. It routes both outputs through Master and checks for
+a nonzero peak on each channel during warmup. Six unused assignments must
+produce a byte-identical CSD. The benchmark rotates the render order and reports
+the median of seven child-process CPU times, including Csound startup and the
+instrument release, with disk audio output disabled.
+
+Feral Wire on Apple Silicon with double-precision Csound 6.18 produced these
+medians. Small differences between identical static CSDs reflect run-to-run variation.
+
+| Eight-voice workload | Median CPU seconds | Change from baseline |
+| --- | ---: | ---: |
+| Unassigned baseline | 1.8801 | — |
+| Six static assignments | 1.8881 | +0.43% |
+| Memory curve | 1.8466 | −1.78% |
+| Six simultaneous curves | 1.9997 | +6.36% |
+
 ## Dependabot remediation
 
 [Remediate Dependabot alerts](.github/workflows/dependabot-remediation.yml) runs

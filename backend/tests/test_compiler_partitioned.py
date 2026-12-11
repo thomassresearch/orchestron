@@ -174,10 +174,16 @@ def test_native_instance_controls_and_cross_channel_midi_readers(compiler, nativ
     channel = compilation.canonical.manifest['performanceControllers']['source0']['setting']['channel']
     # Host maps CC -> instance channel once; each instance only consumes its writes.
     events = sorted(events_for(targets) + [(256, [0xb7, 74, 20]), (768, [0xb7, 74, 110])], key=lambda e: e[0])
-    result = compare_sequential(compilation, plan, frames=SCRIPT['frames'], events=events,
-                               controls=[(512, channel, .1)], module=native_module)
+    baseline = compare_sequential(compilation, plan, frames=2560, events=events, module=native_module)
+    # The last attack is at frame 512. The later write must change existing voices.
+    result = compare_sequential(compilation, plan, frames=2560, events=events,
+                               controls=[(1280, channel, .1)], module=native_module)
     np.testing.assert_array_equal(result.partitioned, result.canonical)
     np.testing.assert_array_equal(result.partitioned_meters, result.canonical_meters)
+    before = baseline.partitioned.reshape(-1, 2)
+    after = result.partitioned.reshape(-1, 2)
+    np.testing.assert_array_equal(after[:1280], before[:1280])
+    assert np.max(np.abs(after[1280:] - before[1280:])) > 1e-5
     assert sum(channel in p.controls for p in compilation.programs) == 1
 
 

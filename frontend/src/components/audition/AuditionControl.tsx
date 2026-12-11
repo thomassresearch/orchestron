@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { controllerPosition, controllerValue, normalizeControllerValue } from "../../lib/performanceControllers";
+import { controllerTimingKey, performanceControllerCopy } from "../../lib/performanceControllerCopy";
 import { auditionCopy } from "../../lib/auditionCopy";
 import type { GuiLanguage, PerformanceControllerDefinition } from "../../types";
 
@@ -10,7 +11,8 @@ export function AuditionControl({ definition: d, value, alwaysOn, language, onCh
   const [entry, setEntry] = useState<string | null>(null);
   const cancelled = useRef(false);
   const drag = useRef<{ pointer: number; y: number; position: number } | null>(null);
-  const timing = d.update_mode === "unused" ? copy.unused : !alwaysOn ? copy.nextNote : d.update_mode === "live" ? copy.live : copy.restart;
+  const timingKey = controllerTimingKey(d.update_mode, alwaysOn);
+  const timing = copy[timingKey];
   const position = d.error ? 0 : controllerPosition(value, d);
   const change = (next: number) => { if (!d.error && Number.isFinite(next)) onChange(normalizeControllerValue(next, d)); };
   const commit = () => {
@@ -19,7 +21,12 @@ export function AuditionControl({ definition: d, value, alwaysOn, language, onCh
   };
   const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-40";
   return <div data-audition-controller={d.node_id} className="flex min-w-0 max-w-full items-center gap-1.5 text-xs text-slate-200">
-    <span className="max-w-32 truncate" title={d.label}>{d.label}</span>
+    <span className="flex min-w-0 flex-col">
+      <span className="max-w-32 truncate" title={d.label}>{d.label}</span>
+      {!d.error && <span className={`text-[10px] ${timingKey === "live" ? "text-emerald-300" : "text-amber-200"}`}>
+        {performanceControllerCopy(language)[timingKey]}
+      </span>}
+    </span>
     {d.controller_type === "bool" ? <button type="button" role="switch" aria-label={d.label} aria-checked={value === 1} disabled={!!d.error}
       title={`${copy.bool} ${timing}`} onClick={() => change(value === 1 ? 0 : 1)}
       className={`flex h-5 w-8 shrink-0 items-center rounded-full border p-0.5 ${focus} ${value === 1 ? "justify-end border-cyan-400 bg-cyan-900" : "justify-start border-slate-500 bg-slate-800"}`}>

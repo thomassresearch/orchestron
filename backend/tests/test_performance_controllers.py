@@ -91,8 +91,11 @@ def test_controller_group_is_normalized_display_metadata(controller_type):
 
 @pytest.mark.parametrize("mixer", [False, True])
 @pytest.mark.parametrize("ksmps", [1, 32])
-def test_i_rate_held_notes_next_notes_and_independent_instances(mixer, ksmps):
+@pytest.mark.parametrize("mixed", [True, False])
+def test_held_notes_next_notes_and_independent_instances(mixer, ksmps, mixed):
     patch = controller_patch(ksmps=ksmps)
+    if mixed:
+        add_init_consumer(patch)
     targets = [PatchInstrumentTarget(patch, 1, assignment_id="one", performance_controller_values={"setting": 0.2}),
                PatchInstrumentTarget(patch, 2, assignment_id="two", performance_controller_values={"setting": 0.3})]
     artifact = compile_targets(targets, mixer=mixer)
@@ -103,9 +106,10 @@ def test_i_rate_held_notes_next_notes_and_independent_instances(mixer, ksmps):
     with engine(artifact, f'i {refs["one"]} 0 1\ni {refs["two"]} 0 1\nf 0 2') as cs:
         np.testing.assert_allclose(render(cs, 3), 0.2 * gain + 0.3, atol=1e-9)
         cs.setControlChannel(bindings["one"]["setting"]["channel"], 0.4)
-        np.testing.assert_allclose(render(cs, 3), 0.2 * gain + 0.3, atol=1e-9)
+        held = 0.2 if mixed else 0.4
+        np.testing.assert_allclose(render(cs, 3), held * gain + 0.3, atol=1e-9)
         cs.inputMessage(f'i {refs["one"]} 0 1')
-        np.testing.assert_allclose(render(cs, 3)[-1], 0.6 * gain + 0.3, atol=1e-9)
+        np.testing.assert_allclose(render(cs, 3)[-1], (held + 0.4) * gain + 0.3, atol=1e-9)
 
 
 @pytest.mark.parametrize("mixer", [False, True])
@@ -390,10 +394,10 @@ def test_discrete_audio_values_and_initialization(controller_type, initial, chan
     with engine(artifact, "" if always_on else f'i {ref} 0 1\nf 0 2') as cs:
         np.testing.assert_allclose(render(cs, 3), initial * gain, atol=1e-9)
         cs.setControlChannel(binding["channel"], changed)
-        np.testing.assert_allclose(render(cs, 3), (changed if always_on else initial) * gain, atol=1e-9)
+        np.testing.assert_allclose(render(cs, 3), changed * gain, atol=1e-9)
         if not always_on:
             cs.inputMessage(f'i {ref} 0 1')
-            np.testing.assert_allclose(render(cs, 3)[-1], (initial + changed) * gain, atol=1e-9)
+            np.testing.assert_allclose(render(cs, 3)[-1], 2 * changed * gain, atol=1e-9)
     if always_on:
         target.performance_controller_values = {"setting": changed}
         with engine(compile_targets([target], mixer=mixer)) as cs:

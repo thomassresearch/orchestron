@@ -86,6 +86,16 @@ it("toggles an inline isolated preview and exposes only minimal controls while r
   expect(api.deleteSession).toHaveBeenCalledExactlyOnceWith("preview-session");
 });
 
+it("shows the compiled timing for a running note instrument", async () => {
+  vi.mocked(api.compileSession).mockResolvedValue({ session_id: "preview-session", state: "compiled", orc: "", csd: "", diagnostics: [],
+    manifest: { instrumentReferences: { preview: "1" }, performanceControllers: { preview: { "control-0": { update_mode: "live" },
+      "control-1": { update_mode: "mixed" }, "control-2": { update_mode: "unused" } } } } });
+  mount();
+  await start();
+  for (const label of ["Live", "Next note / phrase", "Not connected"]) expect(screen.getByText(label)).toBeTruthy();
+  await stop();
+});
+
 it("keeps the original performance running when compilation fails", async () => {
   vi.mocked(api.compileSession).mockRejectedValue(new Error("Invalid graph"));
   mount(); fireEvent.click(screen.getByRole("button", { name: "Audition" }));

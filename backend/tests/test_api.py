@@ -9624,6 +9624,8 @@ def test_csd_export_prunes_only_unobserved_controller_values(tmp_path, monkeypat
     payload["eventSource"] = source
     exported = payload["performanceExport"]
     graph = load_patch_fixture("performance_controller_midi").graph.model_dump(mode="json", by_alias=True)
+    graph["nodes"].append(dict(id="latch", opcode="phasor"))
+    graph["connections"].append(dict(from_node_id="setting", from_port_id="iout", to_node_id="latch", to_port_id="iphs"))
     graph["nodes"].append({"id": "cutoff", "opcode": "midictrl", "params": {"inum": 10}})
     exported["patch_definitions"][0]["graph"] = graph
     exported["performance"]["config"] = {"version": 22, "instruments": [{
@@ -9673,6 +9675,10 @@ def test_csd_export_reuses_controller_fields_and_limits_branch_reads(tmp_path, m
     exported = payload["performanceExport"]
     graph = load_patch_fixture("branch_controller").graph.model_dump(mode="json", by_alias=True)
     graph["nodes"].append({"id": "cutoff", "opcode": "midictrl", "params": {"inum": 10}})
+    # Exercise initialization-only compaction in the selected drum case.
+    graph["nodes"].append(dict(id="latch", opcode="phasor"))
+    graph["connections"].append(dict(from_node_id="amount", from_port_id="iout", to_node_id="latch", to_port_id="iphs"))
+    graph["control_flow"]["branch"]["cases"][0]["node_ids"].append("latch")
     exported["patch_definitions"][0].update(graph=graph, schema_version=2)
     exported["performance"]["config"] = {"version": 22, "instruments": [{
         "id": "kit", "patchId": "patch-1", "midiChannel": 1,
@@ -9798,7 +9804,7 @@ def test_csd_curve_tolerance_reduces_file_size_and_records_selected_accuracy(tmp
     assert musical_lines(results[0]) == musical_lines(results[1]) == musical_lines(results[2])
 
 
-def test_csd_exports_original_curves_and_irate_parameters_by_default(tmp_path):
+def test_csd_exports_one_original_curve_for_held_notes_and_raw_midi_by_default(tmp_path):
     from backend.tests.test_performance_export_splines import spline_payload
 
     payload = spline_payload()
@@ -9811,10 +9817,10 @@ def test_csd_exports_original_curves_and_irate_parameters_by_default(tmp_path):
             with zipfile.ZipFile(BytesIO(response.content)) as archive:
                 csd = archive.read("Offline_Export/Offline_Export.csd").decode()
                 assert "Offline_Export/WARNINGS.txt" not in archive.namelist()
-            assert "opcode VcsSplineI" in csd and "opcode VcsSplineK" in csd
-            assert "i_vcs_cc VcsSplineI" in csd
+            assert "iraw, idue VcsSplineEvent" in csd
+            assert "i_vcs_cc VcsSplineI" not in csd
             assert " kvalue linseg " not in csd
-            assert sum(line.startswith("i 1 ") for line in csd.splitlines()) <= 1
+            assert sum(line.startswith("i 1 ") for line in csd.splitlines()) == 2  # Startup CC and one shared curve.
             results.append(csd)
         assert results[0] == results[1]  # Exact authored curves do not use tolerance.
         payload["useOriginalControllerCurves"] = False
@@ -9822,7 +9828,7 @@ def test_csd_exports_original_curves_and_irate_parameters_by_default(tmp_path):
         assert response.status_code == 200
         with zipfile.ZipFile(BytesIO(response.content)) as archive:
             legacy = archive.read("Offline_Export/Offline_Export.csd").decode()
-        assert "opcode VcsSplineI" not in legacy
+        assert "gi_vcs_spline_quantum" not in legacy
         assert " kvalue linseg " in legacy
         for invalid in ("yes", 1, None):
             payload["useOriginalControllerCurves"] = invalid
@@ -10170,7 +10176,7 @@ def test_goa_lead_session_compiles_limit_init_formula_as_audio(tmp_path: Path) -
         assert compiled.status_code == 200, compiled.text
         limit = next(line for line in orc_code_lines(compiled.json()["orc"]) if " limit " in line)
         assert " limit a((i_pitch_kfreq_" in limit
-        assert " * i_97626757_" in limit
+        assert " * k_97626757_" in limit
 
 
 def test_guarded_goa_lead_native_roundtrip_preserves_formulas_and_controller_overrides(tmp_path: Path) -> None:
@@ -10916,8 +10922,9 @@ def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_
             from backend.app.services.compiler_orchestra import OrchestraEmitter
             index = OrchestraEmitter.score_controller_index(1, 21)
             csd = archive.read("Offline_Export/Offline_Export.csd").decode()
-            events = [(float(parts[2]), int(parts[5])) for line in csd.splitlines() if line.startswith("i 9000 ")
-                      for parts in [line.split()] if int(parts[4]) == index]
+            setter = "i 9000 " if static_input else "i 1 "
+            events = [(float(parts[2]), int(parts[5])) for line in csd.splitlines() if line.startswith(setter)
+                      for parts in [line.split()] if len(parts) >= 6 and int(parts[4]) == index]
         movement = [(time, value) for time, value in events if value > 0]
         assert movement[0][1] in (63, 64)
         if event_source == "midiFile":

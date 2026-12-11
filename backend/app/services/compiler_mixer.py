@@ -549,6 +549,7 @@ def lower_mixer_bundle(
     packaged_asset_paths: frozenset[str] = frozenset(),
     performance_input_mode="midi",
     profile: CompilationProfile = CompilationProfile.LIVE,
+    external_controller_setter=False,
     private_table_limits=None,
     engine_config=None,
 ):
@@ -595,7 +596,7 @@ def lower_mixer_bundle(
         header.append(SampleTableSetup(tuple(sample_setup)))
     if sample_bindings:
         manifest["sampleBindings"] = sample_bindings
-    if setter_count:
+    if setter_count and not external_controller_setter:
         header += controller_setter_lines({t.assignment_id: controller_bindings(t, t.assignment_id) for t in targets if t.assignment_id not in omitted})
     header += waveguide_header([target for target in targets if target.assignment_id not in omitted])
     header += granular_header([target for target in targets if target.assignment_id not in omitted])
@@ -689,7 +690,8 @@ def lower_mixer_bundle(
                 score_midi_channel=target.midi_channel,
                 direct_output_ports=resolved.direct_ports[identity],
                 performance_controllers=controller_bindings(target, identity, service._opcode_service),
-                live_continuous_controllers=target.always_on and profile == CompilationProfile.LIVE,
+                live_controllers=profile == CompilationProfile.LIVE,
+                offline_live_controllers=target.offline_live_controllers,
                 legato_identity=identity if identity in legato_refs else None,
                 private_table_limit=(private_table_limits or {}).get(stage),
                 dx7_banks=target.dx7_banks,

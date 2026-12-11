@@ -156,14 +156,14 @@ def test_timbre_motion_and_stereo_have_audible_effect():
     assert rms(moving[48000:96000] - moving[240000:288000]) > .002
 
 
-def test_performance_controls_refresh_on_new_notes_only():
+def test_compatible_rack_control_updates_held_and_overlapping_notes():
     p = control_probe("sub", "body")
     artifact, targets = compile_guitars([p], mode="host", ksmps=32)
-    channel = re.search(r'i_ars_body_iout_\d+ chnget "([^"]+)"', artifact.orc)[1]
+    channel = re.search(r'k_ars_body_iout_\d+ chnget "([^"]+)"', artifact.orc)[1]
     audio, _ = render(artifact, targets, note_events([(.1, 48, 100, 1.2), (.8, 60, 100, .4)]),
                       2, mode="host", controller_updates=[(.5, channel, .4)])
-    assert audio[round(.7 * 48000), 0] == pytest.approx(.15)
-    assert audio[round(1 * 48000), 0] == pytest.approx(.55)
+    assert audio[round(.7 * 48000), 0] == pytest.approx(.4)
+    assert audio[round(1 * 48000), 0] == pytest.approx(.8)
 
 
 @pytest.mark.parametrize("kind,prefix,key,number", [

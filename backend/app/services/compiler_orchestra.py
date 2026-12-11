@@ -68,7 +68,8 @@ class OrchestraEmitter:
         score_midi_channel: int = 0,
         direct_output_ports: dict[str, tuple[str, str]] | None = None,
         performance_controllers: dict | None = None,
-        live_continuous_controllers: bool = False,
+        live_controllers: bool = False,
+        offline_live_controllers: frozenset[str] | set[str] = frozenset(),
         legato_identity: str | None = None,
         private_table_limit: int | None = None,
         sampler_mapped: bool = False,
@@ -121,7 +122,7 @@ class OrchestraEmitter:
 
         for node_id, compiled in compiled_nodes.items():
             for output in compiled.spec.outputs:
-                if (live_continuous_controllers and compiled.spec.name == "perf_controller"
+                if ((live_controllers or node_id in offline_live_controllers) and compiled.spec.name == "perf_controller"
                         and (performance_controllers or {}).get(node_id, {}).get("update_mode") == "live"):
                     # Keep the saved iout socket stable; only this compilation's
                     # variable and formula references become K-rate.
@@ -152,6 +153,11 @@ class OrchestraEmitter:
                 if controller is None:
                     raise CompilationError([f"Missing performance controller definition for {node_id}."])
                 channel = self._format_csound_string(controller["channel"])
+                if node_id in offline_live_controllers:
+                    variable = "gk" + controller["channel"]
+                    global_header_lines.append(f"{variable} init {controller['value']:.17g}")
+                    output_vars[(node_id, "iout")] = variable
+                    continue
                 global_header_lines.append(f"chnset {controller['value']:.17g}, {channel}")
                 instrument_lines.append(f"{env['iout']} chnget {channel}")
                 continue

@@ -57,8 +57,7 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
    Clip libraries are not limited to eight pads.
 6. For an instrument sweep read [automation](references/song_automation.md),
    discover controller nodes/mappings, generate owned lanes and edit one long
-   curve. MIDI channel and CC follow the rack instance. Fixed `perf_controller`
-   settings remain separate per-instance I-rate values.
+   curve. MIDI channel and CC follow the rack instance. A mapped `perf_controller` follows the same CC stream at the timing shown in the rack.
 7. Inspect summary, definitions, clips and occurrence trees. Use returned
    revision/fingerprint targets for scoped edits. Use the [editable song example](references/editable_song.md) to review sounding registers, reuse and section membership. Read
    [editing/history](references/song_editing.md) for cell edits, structural edits,
@@ -116,7 +115,7 @@ CLI and data formats:
 - For early/late notes, syncopated patterns, CLI timing inspection/editing, and score timing fields, read [per-note timing](references/step_timing.md).
 - For drummer rolls, velocity ramps, `edit ratchets` commands and score `step_ratchets`, read [drummer ratchets](references/step_ratchets.md).
 - For melodic chords played low-to-high or high-to-low, tempo-synced spread, `edit strum` commands and score fields, read [melodic strumming](references/step_strum.md).
-- For `perf_controller` discovery, per-instance overrides, reset, persistence, exports, and live updates, read `references/performance_controllers.md`. These I-rate instrument settings are separate from MIDI CC controllers and controller sequencers.
+- For `perf_controller` discovery, per-instance overrides, reset, persistence, exports, and live updates, read `references/performance_controllers.md`. An optional MIDI CC mapping lets the sequencer drive the instance setting.
 - For patch graph input formulas such as `0.1 * in1`, read `references/patch_formulas.md`.
 - For main/send routing, port discovery, Master, direct output, validation, and runtime replacement, read `references/effect_routing.md`.
 - For strip/return/Master gain, balance, mute/solo, stereo send updates, and the TB303 Demo walkthrough, read `references/mixer.md`.

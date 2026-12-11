@@ -140,7 +140,7 @@ The packages render at **48 kHz**, `ksmps=1`, with **32-bit float WAV** output a
 
 Live playback and both exports use the same Csound synthesis code for **fm_dx7**. For a sample-by-sample comparison, set the live performance to 48 kHz and `ksmps=1` and use the same preset, note and controller timings, and mix. A different live control interval changes when the DX7 envelopes update.
 
-Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
+Audio file and both CSD exports follow sequenced changes to **Live** controls while a note sounds. SCORE shares CC automation across consumers and stores constant rack controls at initialization. Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
 
 Each user-defined instrument opcode (UDO) has its own `.udo` file, including helper opcodes. Instruments that use the same opcode share one file. To edit its implementation, follow the `#include` path in the main CSD. Keep the extracted folder structure when moving or sharing a render package.
 

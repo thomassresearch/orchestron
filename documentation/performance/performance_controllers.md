@@ -49,19 +49,22 @@ In Arrange, click **Controllers** in the instrument header. For an arpeggiator, 
 
 ![Float knobs, an Integer stepper and a Bool toggle in the Perform rack](../../screenshots/performance_controller_types_rack.png)
 
-Changes affect newly started notes. Sounding notes keep their initialized value. For continuous instruments, Orchestron detects each controller’s behavior from its connections:
+Read the timing label under each rack control.
 
-- **Live**: every connected input accepts K-rate, so edits apply during realtime playback.
-- **Requires restart**: at least one input requires I-rate. If a controller feeds both kinds, all of its destinations keep the initial value until the rack restarts.
-- **Not connected**: the controller has no destinations.
+- **Live** follows knob edits and assigned CCs during a held note, a legato phrase and its release. Every connected input must accept K-rate.
+- **Next note / phrase** takes effect when a voice starts. One initialization-only input makes all destinations use that timing.
+- **Requires restart** applies to initialization-only controls on Continuous instruments.
+- **Not connected** means the control has no destination.
+
+![Live and next-note controls on the Feral Wire keyboard instrument](../../screenshots/performance_controller_held_notes.png)
 
 Input formulas follow the same connection rules. If/Switch selectors remain initialization settings. Save the instrument after rewiring; changing a controller’s type or detected timing while it runs requires restarting the rack. Existing instruments are analyzed automatically when loaded or compiled. The same behavior applies with **Parallel playback**, including fallback to single rendering.
 
-Both **CSD (MIDI)** and **CSD (SCORE)** exports keep continuous-instrument settings fixed at initialization, including controls marked Live. Note and legato-phrase behavior is unchanged.
+Audio file export and both CSD modes reproduce authored controller movement. A mapped knob starts at its saved rack value until its first delivered CC, including a value of zero.
 
 ![Stereo Flanger in the Instrument Rack with Live and Requires restart labels beneath its controls](../../screenshots/performance_controller_live_updates.png)
 
-For an instrument using [`midi_legato`](../instrument_design/midi_legato.md), settings are sampled at the start of each **phrase**. Touching and overlapping notes keep the same voice and settings; the next note after a gap reads current values.
+For an instrument using [`midi_legato`](../instrument_design/midi_legato.md), initialization-only settings are sampled at the start of each **phrase**. Touching and overlapping notes keep the same voice; the next note after a gap reads current values.
 
 For sound-specific settings and recipes, see [Instrument and Effect Guide](../supplied/supplied.md). The same rack controls work across instruments, even when their parameter names differ.
 
@@ -98,9 +101,7 @@ is unchanged. Assignments can change during playback without restarting the rack
 A new assignment waits for the next delivered CC. Off keeps the current value;
 Reset to patch default keeps the assignment.
 
-These remain I-rate settings: new notes and new legato phrases use the changed
-value, while held notes retain their initialized setting. Mapping CC does not add
-continuous modulation to an already sounding note. Native bundles preserve the
+The timing label applies equally to knob edits and MIDI delivery. Native bundles preserve the
 assignments. Both CSD export modes preserve authored CC-driven changes; external
 hardware gestures are not recorded into the arrangement.
 
@@ -116,6 +117,6 @@ Explore width with [Stereo Widener](../supplied/stereo_widener.md), distortion w
 
 ## Automation from instrument clips
 
-Choose **Add controller lanes** in the instrument header to select individual mapped controls and fixed `midictrl` CCs. Start with empty lanes or four-beat curves, or select a musical clip first to match its duration. **Automation** shows or hides the resulting lanes. Routing follows this rack instance and retains suspended automation when assignments are switched Off. Curves support song-length durations, ten points and editing directly inside clips. See [Instrument automation clips](instrument_automation.md) for generation and split/merge rules. I-rate behavior remains unchanged: new notes or phrases adopt the automated value.
+Choose **Add controller lanes** in the instrument header to select individual mapped controls and fixed `midictrl` CCs. Start with empty lanes or four-beat curves, or select a musical clip first to match its duration. **Automation** shows or hides the resulting lanes. Routing follows this rack instance and retains suspended automation when assignments are switched Off. Curves support song-length durations, ten points and editing directly inside clips. See [Instrument automation clips](instrument_automation.md) for generation and split/merge rules. A Live control follows the curve while the note sounds.
 
 **Navigation:** [Up](performance.md) | [Previous](audio_mixer_and_routing.md) | [Next](../configuration/midi_setup_and_inputs.md)

@@ -30,7 +30,7 @@ The counter allows **10 points including both endpoints**. Endpoint positions st
 
 **Curve duration · master beats** stretches the normalized curve without changing its points or the clip window. **Use clip length** copies the selected window's duration. Trimming crops the existing content. Extending Song end leaves existing curves at their saved durations. Curves can span up to the arrangement limit of 1,000,000 master beats.
 
-Shared curves follow the same [editing scope and saving rules](pattern_pads_and_pad_looper.md#edit-and-save) as musical patterns, including when editing their inline points. Press **Play** and drag a point to hear the curve as the song passes through its clip. Select the instrument track and open **Controllers** to watch its mapped knob follow the edited curve. The curve stays visible on its track. For note instruments, listen to the next note or phrase to hear its new setting.
+Shared curves follow the same [editing scope and saving rules](pattern_pads_and_pad_looper.md#edit-and-save) as musical patterns, including when editing their inline points. Press **Play** and drag a point to hear the curve as the song passes through its clip. Select the instrument track and open **Controllers** to watch its mapped knob follow the edited curve. The curve stays visible on its track. Hold a note to hear a **Live** control follow the curve. For **Next note / phrase**, play another note to hear the new setting.
 
 ![The Synth Bass Tone knob following an unsaved automation curve during song playback](../../screenshots/arranger-live-curve-preview.png)
 

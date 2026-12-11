@@ -1198,7 +1198,7 @@ Expand the lane and select a curve preview to edit inside the clip. Click adds, 
 
 ### Routing and limits
 
-Routing follows the rack and is read-only. CC splits copy complete automation. Merges combine identical lanes or ask which complete lane to keep; Cancel preserves everything. Apply or discard affected drafts before remapping. Off or missing targets retain visibly suspended lanes that send no MIDI. Bound lanes share the 72-lane total; generic controllers remain limited to 16. Requires performance v24. Performance controllers still affect new notes or phrases (I-rate).`,
+Routing follows the rack and is read-only. CC splits copy complete automation. Merges combine identical lanes or ask which complete lane to keep; Cancel preserves everything. Apply or discard affected drafts before remapping. Off or missing targets retain visibly suspended lanes that send no MIDI. Bound lanes share the 72-lane total; generic controllers remain limited to 16. Requires performance v24. A mapped control marked Live follows the curve during a held note. Check its timing label to see when other controls take effect.`,
   german: `### Instrumentgebundene Automationsclips
 
 Wähle **Controller-Spuren hinzufügen** im Instrumentenkopf oder im Inspektor einer Einzelspur. Wähle zugeordnete Regler oder feste midictrl-CCs. Beginne mit leeren Spuren, vier Schlägen oder einem gewählten Clip. Für reine midictrl-Spuren ist der MIDI-Startwert einstellbar (0–127). Automation zeigt oder verbirgt die Spuren. Erneutes Erzeugen erhält gleiche Fenster; andere Überlappungen verhindern die gesamte Aktion. Automation bleibt beim Verschieben oder Entfernen der Quelle unabhängig.
@@ -1209,7 +1209,7 @@ Spur erweitern und Kurvenvorschau auswählen. Klick fügt Punkte hinzu, Ziehen v
 
 ### Routing und Grenzen
 
-Routing folgt schreibgeschützt dem Rack. Getrennte CCs kopieren die vollständige Automation. Zusammenführungen kombinieren gleiche Spuren oder fragen, welche vollständige Spur erhalten bleibt; Abbrechen erhält alles. Betroffene Entwürfe vor der Zuordnung speichern/verwerfen. Ausgeschaltete oder fehlende Ziele behalten sichtbar ausgesetzte Spuren ohne MIDI-Ausgabe. Gebundene Spuren teilen die Grenze von 72; generische Controller bleiben auf 16 begrenzt. Benötigt Performance v24. I-Rate-Werte wirken weiterhin auf neue Noten oder Phrasen.`,
+Routing folgt schreibgeschützt dem Rack. Getrennte CCs kopieren die vollständige Automation. Zusammenführungen kombinieren gleiche Spuren oder fragen, welche vollständige Spur erhalten bleibt; Abbrechen erhält alles. Betroffene Entwürfe vor der Zuordnung speichern/verwerfen. Ausgeschaltete oder fehlende Ziele behalten sichtbar ausgesetzte Spuren ohne MIDI-Ausgabe. Gebundene Spuren teilen die Grenze von 72; generische Controller bleiben auf 16 begrenzt. Benötigt Performance v24. Ein zugewiesener Regler mit der Kennzeichnung Live folgt der Kurve auch bei gehaltenen Noten. Bei den anderen Reglern zeigt die Beschriftung, wann die Änderung hörbar wird.`,
   french: `### Clips d’automation d’instrument
 
 Choisissez **Ajouter des pistes de contrôleur** dans l’en-tête ou dans l’inspecteur d’une piste indépendante. Sélectionnez les commandes assignées ou les CC fixes de midictrl. Créez des pistes vides, des courbes de quatre temps ou adaptées au clip sélectionné. Pour midictrl seul, réglez la valeur MIDI initiale (0–127). Automation affiche ou masque les pistes. Une nouvelle génération conserve les fenêtres identiques ; tout autre chevauchement annule l’action entière. L’automation reste indépendante des déplacements et suppressions de la source.
@@ -1220,7 +1220,7 @@ Développez la piste et sélectionnez l’aperçu de courbe. Cliquez pour ajoute
 
 ### Routage et limites
 
-Le routage suit le rack en lecture seule. Séparer les CC copie toute l’automation. Fusionner combine les pistes identiques ou demande quelle piste complète conserver ; Annuler préserve tout. Enregistrez/abandonnez les brouillons concernés avant de réassigner. Les cibles absentes ou désactivées conservent des pistes suspendues sans MIDI. Les pistes liées partagent la limite de 72 ; les contrôleurs génériques restent limités à 16. Nécessite une performance v24. Les valeurs I-rate affectent toujours les nouvelles notes ou phrases.`,
+Le routage suit le rack en lecture seule. Séparer les CC copie toute l’automation. Fusionner combine les pistes identiques ou demande quelle piste complète conserver ; Annuler préserve tout. Enregistrez/abandonnez les brouillons concernés avant de réassigner. Les cibles absentes ou désactivées conservent des pistes suspendues sans MIDI. Les pistes liées partagent la limite de 72 ; les contrôleurs génériques restent limités à 16. Nécessite une performance v24. Un contrôle assigné marqué « En direct » suit la courbe pendant une note tenue. Pour les autres contrôles, le libellé indique quand le changement prend effet.`,
   spanish: `### Clips de automatización de instrumento
 
 Elige **Añadir pistas de controlador** en la cabecera o el inspector de una pista independiente. Selecciona controles asignados o CC fijos de midictrl. Crea pistas vacías, curvas de cuatro pulsos o ajustadas al clip seleccionado. Para midictrl solo, indica el valor MIDI inicial (0–127). Automatización muestra u oculta las pistas. Repetir la generación conserva ventanas idénticas; otros solapamientos rechazan toda la operación. La automatización permanece independiente al mover o borrar la fuente.
@@ -1231,7 +1231,7 @@ Expande la pista y selecciona la curva. Clic añade puntos, arrastrar mueve y do
 
 ### Rutas y límites
 
-El enrutamiento sigue al rack y es de solo lectura. Separar CC copia toda la automatización. Fusionar combina pistas idénticas o pide elegir una pista completa; Cancelar conserva todo. Guarda/descarta los borradores afectados antes de reasignar. Los destinos desactivados o ausentes conservan pistas suspendidas sin MIDI. Las pistas vinculadas comparten el máximo de 72; los controladores genéricos siguen limitados a 16. Requiere performance v24. Los valores I-rate siguen afectando a nuevas notas o frases.`
+El enrutamiento sigue al rack y es de solo lectura. Separar CC copia toda la automatización. Fusionar combina pistas idénticas o pide elegir una pista completa; Cancelar conserva todo. Guarda/descarta los borradores afectados antes de reasignar. Los destinos desactivados o ausentes conservan pistas suspendidas sin MIDI. Las pistas vinculadas comparten el máximo de 72; los controladores genéricos siguen limitados a 16. Requiere performance v24. Un control asignado con la indicación «En vivo» sigue la curva durante una nota sostenida. En los demás controles, la etiqueta indica cuándo se aplica el cambio.`
 };
 for (const language of ["english", "german", "french", "spanish"] as const) {
   for (const id of ["sequencer_controller_sequencer", "sequencer_instrument_rack"] as const) {

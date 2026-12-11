@@ -80,6 +80,7 @@ class CompilerService:
         packaged_asset_paths: frozenset[str] = frozenset(),
         performance_input_mode: str = "midi",
         profile: CompilationProfile = CompilationProfile.LIVE,
+        external_controller_setter: bool = False,
         audio_graph=None,
         mixer=None,
     ) -> CompileArtifact:
@@ -109,7 +110,8 @@ class CompilerService:
             artifact = compile_mixer_bundle(self, targets, audio_graph, mixer or MixerState(),
                 midi_input=midi_input, rtmidi_module=rtmidi_module,
                 packaged_asset_paths=packaged_asset_paths,
-                performance_input_mode=performance_input_mode, profile=profile, engine_config=engine_config)
+                performance_input_mode=performance_input_mode, profile=profile, engine_config=engine_config,
+                external_controller_setter=external_controller_setter)
             if controller_manifest:
                 artifact.manifest["performanceControllers"] = controller_manifest
             return artifact
@@ -138,7 +140,7 @@ class CompilerService:
             "",
         ]
         orc_lines.extend(sample_setup)
-        if setter_count:
+        if setter_count and not external_controller_setter:
             orc_lines.extend(controller_setter_lines(controller_manifest))
         orc_lines.extend(waveguide_header(targets))
         orc_lines.extend(granular_header(targets))
@@ -185,7 +187,8 @@ class CompilerService:
                 performance_input_mode=performance_input_mode,
                 score_midi_channel=target.midi_channel,
                 performance_controllers=controller_manifest.get(target.assignment_id or f"instrument-{instrument_number}", {}),
-                live_continuous_controllers=target.always_on and profile == CompilationProfile.LIVE,
+                live_controllers=profile == CompilationProfile.LIVE,
+                offline_live_controllers=target.offline_live_controllers,
                 dx7_banks=target.dx7_banks,
                 preallocate_dx7=profile == CompilationProfile.LIVE,
                 sampler_mapped=bool(target.samples),

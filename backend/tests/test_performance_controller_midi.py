@@ -2,7 +2,6 @@
 from io import BytesIO
 import json
 import shutil
-import struct
 import subprocess
 import zipfile
 
@@ -200,19 +199,41 @@ def test_native_delivery_is_due_gated_and_precedes_note_initialization(monkeypat
         assert np.frombuffer(pcm.pcm_f32le, dtype=np.float32)[-1] == pytest.approx(1)
         worker.enqueue_timestamped_midi([0xB0, 21, 0], source='host')
         pcm = worker.render_blocks(block_count=2, target_sample_rate=48000)
-        assert np.frombuffer(pcm.pcm_f32le, dtype=np.float32)[-1] == pytest.approx(1)  # held note
+        assert np.frombuffer(pcm.pcm_f32le, dtype=np.float32)[-1] == pytest.approx(0)  # held note
     finally:
         worker.stop()
 
 
-@pytest.mark.parametrize('mode', ['midiFile', 'score'])
+def render_export(tmp_path, service, request, mode, *, rate=48000, package=None):
+    from backend.app.services.audio_render import render
+    from backend.app.services.sample_asset_service import _wav_format
+
+    if mode == "audio":
+        (tmp_path / "request.json").write_text(request.model_dump_json(by_alias=True))
+        render({"sampleRate": rate, "maxDuration": 10, "quota": 16 * 1024 * 1024})
+        wav = tmp_path / "master.wav"
+    else:
+        with zipfile.ZipFile(BytesIO(package or service.build_performance_csd_archive(request))) as archive:
+            archive.extractall(tmp_path)
+        csd = next(tmp_path.rglob("*.csd"))
+        result = subprocess.run(["csound", "-m0", csd.name], cwd=csd.parent, capture_output=True, timeout=20)
+        assert result.returncode == 0, result.stderr.decode()
+        wav = csd.with_suffix(".wav")
+    *_, offset, size = _wav_format(wav)
+    return np.frombuffer(wav.read_bytes()[offset:offset + size], "<f4").reshape(-1, 2)
+
+
+@pytest.mark.parametrize('mode', ['audio', 'midiFile', 'score'])
 @pytest.mark.parametrize('with_mixer', [False, True])
 @pytest.mark.parametrize('automation', ['manual', 'step', 'curve', 'legato'])
-def test_export_mapped_cc_renders_without_client(tmp_path, mode, with_mixer, automation):
+def test_export_mapped_cc_renders_without_client(tmp_path, monkeypatch, mode, with_mixer, automation):
+    from backend.app.models.export import PerformanceCsdExportRequest
+    from backend.app.services.gen_asset_service import GenAssetService
+
     if not shutil.which('csound'):
         pytest.skip('Native Csound unavailable')
     payload = _performance_csd_export_payload()
-    payload['eventSource'] = mode
+    payload['eventSource'] = 'score' if mode == 'score' else 'midiFile'
     exported = payload['performanceExport']
     patch = fixture()
     if automation == 'legato':
@@ -232,31 +253,87 @@ def test_export_mapped_cc_renders_without_client(tmp_path, mode, with_mixer, aut
         if automation != 'curve':
             track['controller_mode'] = 'step'
             track['pads'][0]['steps'] = [127, None, 64, None]
-        # Each later note/phrase must adopt the automation value at its boundary.
-        payload['sequencerConfig']['tracks'][0]['pads'][0]['steps'][2] = {'note': 64, 'hold': False, 'velocity': 100}
-    with _client(tmp_path) as client:
-        response = client.post('/api/bundles/export/performance-csd', json=payload)
-        assert response.status_code == 200, response.text
-        native = client.post('/api/bundles/export/performance', json=exported)
-        assert native.status_code == 200
-        assert json.loads(native.content)['performance']['config']['instruments'][0]['performanceControllerMidiCCs'] == {'setting': 21}
-    with zipfile.ZipFile(BytesIO(response.content)) as archive:
-        archive.extractall(tmp_path/'render')
-    csd = next((tmp_path/'render').rglob('*.csd'))
-    result = subprocess.run(['csound', '-m0', csd.name], cwd=csd.parent, capture_output=True, timeout=20)
-    assert result.returncode == 0, result.stderr.decode()
-    wav = next(csd.parent.glob('*.wav')).read_bytes()
-    offset = 12
-    audio = None
-    while offset + 8 <= len(wav):
-        kind, size = struct.unpack_from('<4sI', wav, offset)
-        if kind == b'data':
-            audio = np.frombuffer(wav[offset + 8:offset + 8 + size], dtype='<f4')
-        offset += 8 + size + size % 2
-    assert audio is not None
+        notes = payload['sequencerConfig']['tracks'][0]
+        notes['pads'][0]['steps'][2] = {'note': 64, 'velocity': 100}
+        if automation == 'legato':
+            notes['gate_ratio'] = 1
+            notes['pads'][0]['steps'][1] = {'hold': True}
+            track['pads'][0]['steps'][1] = 32
+    request = PerformanceCsdExportRequest.model_validate(payload)
+    service = PerformanceExportService(CompilerService(OpcodeService('/static/icons')), GenAssetService(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    package = None
+    if mode != 'audio':
+        with _client(tmp_path) as client:
+            response = client.post('/api/bundles/export/performance-csd', json=payload)
+            assert response.status_code == 200, response.text
+            package = response.content
+            native = client.post('/api/bundles/export/performance', json=exported)
+            assert native.status_code == 200
+            assert json.loads(native.content)['performance']['config']['instruments'][0]['performanceControllerMidiCCs'] == {'setting': 21}
+    audio = render_export(tmp_path, service, request, mode, package=package)
     if automation == 'manual':
         assert np.max(audio) == pytest.approx(1, abs=1e-5)
     else:
-        audio = audio.reshape(-1, 2)
-        assert audio[round(.02 * 48000), 0] == pytest.approx(0 if automation == 'curve' else 1, abs=1e-5)
-        assert audio[round(.27 * 48000), 0] == pytest.approx(64 / 127, abs=1e-5)
+        if automation == 'legato':
+            assert audio[round(.19 * 48000), 0] == pytest.approx(32 / 127, abs=1e-5)
+        assert audio[round(.02 * 48000), 0] == pytest.approx(2 / 127 if automation == 'curve' else 1, abs=1e-5)
+        assert audio[round(.27 * 48000), 0] == pytest.approx((69 if automation == 'curve' else 64) / 127, abs=1e-5)
+
+
+@pytest.mark.parametrize(("mode", "rate"), [("audio", 44100), ("audio", 48000), ("midiFile", 48000), ("score", 48000)])
+@pytest.mark.parametrize("mixed", [False, True])
+def test_rendered_controller_ownership_across_voices_and_release(tmp_path, monkeypatch, mode, rate, mixed):
+    from backend.app.models.export import PerformanceCsdExportRequest
+    from backend.app.services.gen_asset_service import GenAssetService
+
+    payload = _performance_csd_export_payload()
+    payload.update(eventSource="score" if mode == "score" else "midiFile")
+    graph = fixture().graph.model_dump(mode="json")
+    # Left observes the knob. Right adds a separately mapped Bool to raw MIDI.
+    graph["connections"] = [c for c in graph["connections"] if c["to_port_id"] != "right"]
+    graph["nodes"].extend([dict(id="tail", opcode="xtratim", params={"iextradur": .2}),
+                           dict(id="cc", opcode="midictrl", params={"inum": 21, "imax": 1}),
+                           dict(id="cc_start", opcode="initc7", params={"ichan": 1, "ictlno": 21, "ivalue": 1}),
+                           dict(id="cc_audio", opcode="upsamp"), dict(id="bool_audio", opcode="upsamp"),
+                           dict(id="extra", opcode="outs")])
+    def connect(source, output, target, socket):
+        graph["connections"].append(dict(from_node_id=source, from_port_id=output, to_node_id=target, to_port_id=socket))
+    connect("cc", "kval", "cc_audio", "ksig")
+    connect("cc_audio", "aout", "output", "right")
+    connect("enabled", "iout", "bool_audio", "ksig")
+    connect("bool_audio", "aout", "extra", "right")
+    connect("bool_audio", "aout", "extra", "left")
+    if mixed:
+        graph["nodes"].append(dict(id="phase", opcode="phasor"))
+        connect("setting", "iout", "phase", "iphs")
+    exported = payload["performanceExport"]
+    exported["patch_definitions"][0]["graph"] = graph
+    exported["performance"]["config"] = {"version": 22, "instruments": [{
+        "id": "one", "patchId": "patch-1", "midiChannel": 1,
+        "performanceControllerValues": {"setting": .2, "enabled": 0},
+        "performanceControllerMidiCCs": {"setting": 21, "enabled": 21}}],
+        "audioGraph": {"routes": []}, "mixer": {"strips": {"one": {"gainDb": -6.020599913279624}}}}
+    # A delayed first zero takes ownership even though the raw CC could already
+    # be zero. A second note runs initc7 without resetting the knob or Bool.
+    timeline = [(0, 0x90, 60, 100), (.05, 0xB0, 21, 0), (.10, 0xB0, 21, 63),
+                (.15, 0x90, 64, 100), (.20, 0xB0, 21, 65), (.20, 0xB0, 21, 64),
+                (.25, 0x80, 60, 0), (.26, 0x80, 64, 0), (.30, 0xB0, 21, 0)]
+    events = [CapturedMidiEvent(t, bytes((status, key, value)), i)
+              for i, (t, status, key, value) in enumerate(timeline)]
+    monkeypatch.setattr(PerformanceExportService, "_capture_offline_midi_events", lambda *a, **kw: events)
+    monkeypatch.chdir(tmp_path)
+    service = PerformanceExportService(CompilerService(OpcodeService("/static/icons")), GenAssetService(tmp_path))
+    request = PerformanceCsdExportRequest.model_validate(payload)
+    pcm = render_export(tmp_path, service, request, mode, rate=rate)
+    # A repeated note's initc7 sets raw state to 127 independently of the two
+    # rack overrides. Every audible value includes the strip's -6.02 dB gain.
+    initial_raw = 127.5 / 127  # Csound initc7 stores the half-unit offset.
+    samples = [(0.025, .2, initial_raw), (.075, .2 if mixed else 0, 0),
+               (.125, .2 if mixed else 63/127, 63/127),
+               (.175, .2 + 63/127 if mixed else 2*63/127, 2*initial_raw),
+               (.225, 2 + (.2 + 63/127 if mixed else 2*64/127), 2*(1 + 64/127)),
+               (.325, .2 + 63/127 if mixed else 0, 0)]
+    for seconds, left, right in samples:
+        np.testing.assert_allclose(pcm[round(seconds * rate)], [.5*left, .5*right], atol=1e-5,
+                                   err_msg=f"{mode}, time {seconds}")

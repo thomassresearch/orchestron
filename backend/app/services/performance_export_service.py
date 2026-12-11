@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
@@ -32,6 +32,9 @@ from backend.app.services.performance_export_selection import resolve_export_lan
 from backend.app.services.performance_controller_service import controller_definitions, controller_midi_value
 from backend.app.services.master_migration import normalize_master_bundle
 from backend.app.services.performance_export_compaction import compact_score_macros, controller_note_filters
+from backend.app.services.offline_performance_controls import (
+    OfflineControlRoutes, OfflineMidiExportBudgetExceededError, OfflineMidiExportTimeoutError, capture_controls,
+)
 from backend.app.services.performance_export_splines import SplineCapture, SplineExport, SPLINE_INSTRUMENT
 from backend.app.services.performance_export_curves import (
     DEFAULT_CURVE_TOLERANCE, approximate_controller_events, curve_controller_indices, curve_orchestra_lines,
@@ -39,9 +42,9 @@ from backend.app.services.performance_export_curves import (
 )
 
 OFFLINE_RENDER_SR = 48_000
+MIDI_TICKS_PER_QUARTER = 480
 OFFLINE_RENDER_KSMPS = 1
 OFFLINE_RENDER_RELEASE_TAIL_SECONDS = 2.0
-MIDI_TICKS_PER_QUARTER = 480
 
 
 @dataclass(slots=True)
@@ -77,14 +80,6 @@ class ScoreControllerEvent:
     controller_number: int
     value: int
     sequence: int
-
-
-class OfflineMidiExportBudgetExceededError(ValueError):
-    pass
-
-
-class OfflineMidiExportTimeoutError(ValueError):
-    pass
 
 
 class OfflineMidiExportNoNoteEventsError(ValueError):
@@ -259,18 +254,6 @@ class PerformanceExportService:
         graph, mixer = normalize_audio_inputs(targets, config.audio_graph, config.mixer, [b.level for b in config.instruments])
         config = config.model_copy(update={"audio_graph": graph, "mixer": mixer})
 
-        compile_artifact = self._compiler_service.compile_patch_bundle(
-            targets=targets,
-            midi_input="0",
-            rtmidi_module="virtual",
-            packaged_asset_paths=frozenset(asset.archive_path for asset in bundle_index.assets),
-            performance_input_mode="score" if request.event_source == "score" else "midi",
-            profile=CompilationProfile.OFFLINE,
-            engine_config=self._offline_engine_config(config.engine_config, rate),
-            audio_graph=config.audio_graph,
-            mixer=config.mixer,
-        )
-
         playback_duration_seconds = self._playback_duration_seconds(request)
         controller_default_channels = tuple(
             sorted({target.midi_channel for target in targets if 1 <= target.midi_channel <= 16})
@@ -278,7 +261,6 @@ class PerformanceExportService:
         spline_capture = (SplineCapture(request, controller_default_channels, OFFLINE_RENDER_SR)
                           if request.event_source == "score" and request.use_original_controller_curves
                           and request.approximate_controller_curves else None)
-        sample_bindings = compile_artifact.manifest.get("sampleBindings", {})
         sample_cancels = []
         sampler_export = any(has_sample_player(target.patch) for target in targets)
         captured_events = self._capture_offline_midi_events(
@@ -288,6 +270,43 @@ class PerformanceExportService:
             **({"spline_capture": spline_capture} if spline_capture is not None else {}),
             **({"sample_cancels": sample_cancels} if sampler_export else {}),
         )
+        mapped_targets = [target for target in targets if target.performance_controller_midi_ccs
+                          and not (mixer and target.assignment_id in mixer.strips and mixer.strips[target.assignment_id].bypass)]
+        routes = {}
+        mapped_timeline = captured_events
+        if mapped_targets:
+            if audio_rate:
+                mapped_timeline = [replace(event, time_seconds=round(event.time_seconds * rate) / rate)
+                                   for event in captured_events]
+            elif request.event_source == "midiFile":
+                # Coalesced ticks must use MIDI-file sequence ordering before
+                # deduplication and before deciding which values are static.
+                tempo = request.sequencer_config.timing.tempo_bpm
+                tick_seconds = round(60_000_000 / tempo) / (1_000_000 * MIDI_TICKS_PER_QUARTER)
+                sample_channels = {t.midi_channel for t in targets if has_sample_player(t.patch)}
+                mapped_timeline = [event if (event.message[0] & 15) + 1 in sample_channels else
+                                   replace(event, time_seconds=round(event.time_seconds * tempo * MIDI_TICKS_PER_QUARTER / 60)
+                                           * tick_seconds) for event in captured_events]
+            notes = self._score_note_events(mapped_timeline, targets=targets, warnings=[])
+            independent_voices = any(node.opcode.startswith(("event", "sched", "subinstr", "turnon", "alwayson"))
+                                     for target in targets for node in target.patch.graph.nodes)
+            routes = capture_controls(mapped_targets, mapped_timeline, notes, independent_voices=independent_voices)
+        compile_artifact = self._compiler_service.compile_patch_bundle(
+            targets=targets,
+            midi_input="0",
+            rtmidi_module="virtual",
+            packaged_asset_paths=frozenset(asset.archive_path for asset in bundle_index.assets),
+            performance_input_mode="score" if request.event_source == "score" else "midi",
+            profile=CompilationProfile.OFFLINE,
+            external_controller_setter=True,
+            engine_config=self._offline_engine_config(config.engine_config, rate),
+            audio_graph=config.audio_graph,
+            mixer=config.mixer,
+        )
+
+        sample_bindings = compile_artifact.manifest.get("sampleBindings", {})
+        control_routes = OfflineControlRoutes(routes, compile_artifact.manifest.get("performanceControllers", {}),
+            max_events=OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS - len(captured_events))
         from backend.app.services.audio_port_names import audio_port_names
         from backend.app.services.compiler_mixer import ResolvedMixerGraph, _reachable, OUTPUT
         graph = config.audio_graph
@@ -309,19 +328,26 @@ class PerformanceExportService:
         if dropped:
             warnings.append(f"Sample Player skipped {dropped} attacks at the voice limit.")
         orchestra = compile_artifact.orc
+        if control_routes.by_index:
+            orchestra = control_routes.share_arithmetic(orchestra)
+            headers = control_routes.table_header()
+            if headers:
+                first = re.search(r"^instr\b", orchestra, re.MULTILINE).start()
+                orchestra = orchestra[:first] + "\n".join(headers) + "\n" + orchestra[first:]
+            orchestra += "\n" + control_routes.setter(request.event_source == "score")
         if request.event_source == "score":
             spline_export = None
             if spline_capture is not None and not any(
                 not target.always_on and any(node.opcode == "initc7" for node in target.patch.graph.nodes)
                 for target in targets
             ):
-                mapped_indices = {(target.midi_channel - 1) * 128 + cc
-                    for target in targets for cc in target.performance_controller_midi_ccs.values()
-                    if not target.always_on and (target.assignment_id not in compile_artifact.manifest.get("legatoInstanceIds", []))
-                    and self._known_mapped_note_starts(orchestra, targets)}
+                known_starts = self._known_mapped_note_starts(compile_artifact.orc, targets)
+                legato = compile_artifact.manifest.get("legatoInstanceIds", ())
+                excluded = {index for index, group in routes.items() for identity, _, _, dynamic in group
+                            if not dynamic and (not known_starts or identity in legato)}
                 spline_export = SplineExport(spline_capture, captured_events,
-                    self._score_controller_read_indices(orchestra), mapped_indices)
-                orchestra = spline_export.rewrite(orchestra, targets, compile_artifact.manifest)
+                    self._score_controller_read_indices(compile_artifact.orc), set(control_routes.by_index), excluded)
+                orchestra = spline_export.rewrite(orchestra, control_routes)
             score_lines, score_warnings = self._build_score_lines(
                 manifest=compile_artifact.manifest,
                 allow_continuous=continuous_source or sampler_export,
@@ -335,17 +361,18 @@ class PerformanceExportService:
                     if request.approximate_controller_curves else set(),
                 curve_tolerance=request.controller_curve_tolerance,
                 spline_export=spline_export,
+                control_routes=control_routes,
                 sample_lines=sample_lines,
             )
             warnings.extend(score_warnings)
             if any(is_curve_score_line(line) for line in score_lines):
-                orchestra += "\n" + "\n".join(curve_orchestra_lines(request.controller_curve_tolerance))
+                orchestra += "\n" + "\n".join(curve_orchestra_lines(request.controller_curve_tolerance, control_routes, score_lines))
 
         orchestra, udo_files = bundle_index.extract_instrument_udos(orchestra, compile_artifact.orc)
         orchestra = orchestra.replace('chnget:k("vcs_cloud_bpm")', str(request.sequencer_config.timing.tempo_bpm))
         orchestra = self._rewrite_orc_for_offline_render(orchestra, rate)
         if audio_rate:
-            controllers = self._mapped_controller_lines(captured_events, targets, compile_artifact.manifest, rate=rate)
+            controllers = control_routes.lines(self._score_controller_events(mapped_timeline), rate=rate)
             # Keep filenames, metadata and user-supplied options out of the executable wrapper.
             csd = "\n".join([
                 "<CsoundSynthesizer>", "<CsOptions>", "-n -d -m0", "</CsOptions>",
@@ -382,8 +409,8 @@ class PerformanceExportService:
                 midi_file_name=midi_file_name,
                 output_wave_name=output_wave_name,
                 duration_seconds=render_end,
-                controller_score_lines=[line for _, line in self._mapped_controller_lines(
-                    captured_events, targets, compile_artifact.manifest, midi_tempo=request.sequencer_config.timing.tempo_bpm)],
+                controller_score_lines=[line for _, line in control_routes.lines(
+                    self._score_controller_events(mapped_timeline), rate=rate)],
                 sample_lines=[line for _, line in sample_lines],
                 sample_directory=str(asset_directory) if sample_files else None,
             )
@@ -538,8 +565,8 @@ class PerformanceExportService:
                     ),
                     midi_channel=0 if definition.always_on else instrument.midi_channel,
                     assignment_id=instrument.id,
-                    performance_controller_values=instrument.performance_controller_values,
-                    performance_controller_midi_ccs=instrument.performance_controller_midi_ccs,
+                    performance_controller_values=dict(instrument.performance_controller_values),
+                    performance_controller_midi_ccs=dict(instrument.performance_controller_midi_ccs),
                     always_on=definition.always_on,
                     dx7_banks=instrument.dx7_banks,
                     samples={
@@ -1064,6 +1091,8 @@ class PerformanceExportService:
     @staticmethod
     def _known_mapped_note_starts(orchestra, targets):
         code = "\n".join(line.split(";", 1)[0] for line in (orchestra or "").splitlines())
+        # The built-in phrase gate reinitializes only on an attack after a gap.
+        code = re.sub(r"^\s*reinit VCS_LEGATO_PHRASE\s*$", "", code, flags=re.MULTILINE)
         return not re.search(r"\b(?:reinit|event\w*|schedule\w*|schedk?when)\b", code) and not any(
             node.opcode.startswith(("chnget", "chnset")) or node.opcode in {"alwayson", "turnon"}
             for target in targets for node in target.patch.graph.nodes)
@@ -1082,6 +1111,7 @@ class PerformanceExportService:
         curve_indices: set[int] | None = None,
         curve_tolerance: int = DEFAULT_CURVE_TOLERANCE,
         spline_export: SplineExport | None = None,
+        control_routes: OfflineControlRoutes | None = None,
         sample_lines: list[tuple[float, str]] | None = None,
     ) -> tuple[list[str], list[str]]:
         warnings: list[str] = []
@@ -1102,15 +1132,22 @@ class PerformanceExportService:
         )
         controller_events = self._score_controller_events(events, deduplicate=deduplicate_controllers)
         used_indices = self._score_controller_read_indices(orchestra) if orchestra is not None else None
+        mapped_indices = set(control_routes.by_index) if control_routes else set()
         if used_indices is not None:
+            needed = used_indices | mapped_indices
             controller_events = [event for event in controller_events if event.time_seconds == 0 or
                                  OrchestraEmitter.score_controller_index(event.midi_channel, event.controller_number)
-                                 in used_indices]
+                                 in needed]
         if spline_export is not None:
             controller_events = [event for event in controller_events if event.time_seconds == 0 or
-                (event.midi_channel - 1) * 128 + event.controller_number not in spline_export.raw_indices]
+                not spline_export.owns(event)]
         curve_lines = []
         if curve_indices and deduplicate_controllers:
+            if control_routes:
+                # Discrete thresholds and note initialization need exact MIDI steps.
+                exact = {i for i, group in control_routes.by_index.items()
+                         if any(not c.dynamic or c.definition.controller_type != "float" for c in group)}
+                curve_indices = curve_indices - exact
             controller_events, curve_lines = approximate_controller_events(
                 controller_events, curve_indices, OFFLINE_RENDER_SR, tolerance=curve_tolerance,
             )
@@ -1124,18 +1161,53 @@ class PerformanceExportService:
         # Independently scheduled/reinitialized notes can read between captured
         # attacks. Unknown scheduling keeps the original mapped stream too.
         known_note_starts = self._known_mapped_note_starts(orchestra, targets)
-        timed_lines: list[tuple[float, str]] = self._mapped_controller_lines(
-            events, targets, manifest or {}, note_events=note_events if known_note_starts and not sample_lines else None,
-        )
+        if control_routes is None:
+            timed_lines = self._mapped_controller_lines(events, targets, manifest or {},
+                note_events=note_events if known_note_starts and not sample_lines else None)
+        else:
+            reads = {}
+            if known_note_starts and not sample_lines and used_indices is not None:
+                notes_by_channel = defaultdict(list)
+                for note in note_events:
+                    notes_by_channel[note.midi_channel].append(note)
+                for target in targets:
+                    filters = controller_note_filters(target.patch.graph)
+                    channel_notes = notes_by_channel[target.midi_channel]
+                    phrase_starts = None
+                    if target.assignment_id in (manifest or {}).get("legatoInstanceIds", ()):
+                        # Strictly overlapping collectors keep the phrase gate
+                        # open. Guard touching notes against score/sample rounding.
+                        phrase_starts = {0.0}
+                        occupied_until = -1.0
+                        for note in channel_notes:
+                            if note.start_seconds >= occupied_until - 2 / OFFLINE_RENDER_SR:
+                                phrase_starts.add(note.start_seconds)
+                            occupied_until = max(occupied_until, note.start_seconds + note.duration_seconds)
+                    for node, cc in target.performance_controller_midi_ccs.items():
+                        index = (target.midi_channel - 1) * 128 + cc
+                        consumers = control_routes.by_index.get(index, ())
+                        if index in used_indices or not consumers or any(c.dynamic for c in consumers):
+                            continue
+                        pitches = filters.get(node)
+                        observed = reads.setdefault(index, set())
+                        if phrase_starts is not None:
+                            observed.update(phrase_starts)
+                        else:
+                            observed.update(n.start_seconds for n in channel_notes if pitches is None or n.note in pitches)
+            timed_lines = control_routes.lines(controller_events,
+                rate=OFFLINE_RENDER_SR, score=True, raw_indices=used_indices,
+                compact=self._compact_mapped_controller_events, note_times=reads)
         if spline_export is not None:
-            timed_lines = [(time, line) for time, line in timed_lines
-                           if time == 0 or int(line.split()[4]) not in spline_export.mapped_slots]
-            if spline_export.raw_indices:
+            if spline_export.raw_indices - spline_export.dynamic_indices:
                 timed_lines.append((0, f"i {SPLINE_INSTRUMENT} 0 {duration_seconds:.10f}"))
+            for index in sorted(spline_export.dynamic_indices):
+                timed_lines.append((0, f"i 1 0 {setter_duration:.10f} -1 {spline_export.routes[index]} 0 0 -1"))
         timed_lines.extend(curve_lines)
 
         for event in controller_events:
             index = OrchestraEmitter.score_controller_index(event.midi_channel, event.controller_number)
+            if index in mapped_indices:
+                continue
             timed_lines.append((
                 event.time_seconds,
                 "i "
