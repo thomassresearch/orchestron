@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -48,7 +48,13 @@ class AudioInterface(AudioModel):
         return self
 
 
+MidiCC = Annotated[int, Field(strict=True, ge=0, le=119)]
+MidiChannel = Annotated[int, Field(strict=True, ge=1, le=16)]
+
+
 class MixerStrip(AudioModel):
+    gain_cc: MidiCC | None = Field(default=None, alias="gainCC", exclude_if=lambda v: v is None)
+    balance_cc: MidiCC | None = Field(default=None, alias="balanceCC", exclude_if=lambda v: v is None)
     gain_db: float | None = Field(default=0.0, alias="gainDb", ge=-60, le=12)
     balance: float = Field(default=0.0, ge=-1, le=1)
     mute: bool = False
@@ -64,6 +70,7 @@ class MixerStrip(AudioModel):
 
 
 class MixerSend(AudioModel):
+    gain_cc: MidiCC | None = Field(default=None, alias="gainCC", exclude_if=lambda v: v is None)
     gain_db: float | None = Field(default=None, alias="gainDb", ge=-60, le=6)
     tap: Literal["pre", "post"] = "post"
 
@@ -76,8 +83,14 @@ class MixerSend(AudioModel):
 
 
 class MixerState(AudioModel):
+    midi_channel: MidiChannel = Field(default=16, alias="midiChannel", exclude_if=lambda v: v == 16)
     strips: dict[str, MixerStrip] = Field(default_factory=dict, max_length=65)
     sends: dict[str, MixerSend] = Field(default_factory=dict, max_length=1024)
+
+    @property
+    def has_cc_assignments(self):
+        return (any(s.gain_cc is not None or s.balance_cc is not None for s in self.strips.values())
+                or any(s.gain_cc is not None for s in self.sends.values()))
 
 
 class AudioRoute(AudioModel):
@@ -133,7 +146,14 @@ class AudioDiagnostic(AudioModel):
     routing_path: list[AudioFeedbackStep] = Field(default_factory=list, alias="routingPath")
 
 
+class MixerTouch(AudioModel):
+    id: str = Field(min_length=1, max_length=128)
+    parameter: Literal["gain", "balance", "send"]
+
+
 class MixerUpdate(AudioModel):
+    touched: list[MixerTouch] = Field(default_factory=list, max_length=1154)
+    midi_channel: MidiChannel = Field(default=16, alias="midiChannel")
     strips: dict[str, MixerStrip] = Field(default_factory=dict, max_length=65)
     sends: dict[str, MixerSend] = Field(default_factory=dict, max_length=1024)
     revision: int | None = Field(default=None, ge=0)

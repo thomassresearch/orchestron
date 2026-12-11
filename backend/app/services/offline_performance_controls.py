@@ -12,6 +12,7 @@ from time import perf_counter
 
 from backend.app.models.export import OFFLINE_CSD_EXPORT_MAX_WALL_SECONDS
 from backend.app.models.performance_controller import PerformanceControllerDefinition
+from backend.app.services.mixer_automation import OfflineMixerControl, coefficient_table
 from backend.app.services.performance_export_compaction import controller_note_filters
 from backend.app.services.performance_controller_service import (
     controller_definitions,
@@ -66,6 +67,10 @@ class MappedControl:
     dynamic: bool
     initial: float
     expressions: dict[str, str] = field(default_factory=dict, compare=False)
+
+    @property
+    def discrete(self):
+        return self.definition.controller_type != "float"
 
     def write(self, raw: str, *, init: bool) -> list[str]:
         value = mapped_expression(raw, self)
@@ -183,7 +188,7 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
 class OfflineControlRoutes:
     """Fan out one delivered CC, preserving each rack value until its first delivery."""
 
-    def __init__(self, routes, manifest, *, max_events):
+    def __init__(self, routes, manifest, *, max_events, mixer_routes=None):
         self.max_events = max_events
         self.by_index = {}
         for index, consumers in routes.items():
@@ -196,6 +201,8 @@ class OfflineControlRoutes:
             ]
             if active:
                 self.by_index[index] = active
+        for index, consumers in (mixer_routes or {}).items():
+            self.by_index.setdefault(index, []).extend(consumers)
 
     def share_arithmetic(self, orchestra: str) -> str:
         """Cache pure single-knob arithmetic that would otherwise run in every voice.
@@ -204,7 +211,7 @@ class OfflineControlRoutes:
         Leave the assignment in its original branch. Stateful opcodes, expressions
         with other inputs, and operations with domain restrictions stay in the voice.
         """
-        controls = {c.variable: c for group in self.by_index.values() for c in group if c.dynamic}
+        controls = {c.variable: c for group in self.by_index.values() for c in group if isinstance(c, MappedControl) and c.dynamic}
         if not controls:
             return orchestra
 
@@ -241,13 +248,18 @@ class OfflineControlRoutes:
         return orchestra
 
     def table_header(self):
-        return [
+        headers = [
             f"gi{c.channel}[] fillarray "
             + ", ".join(format(controller_midi_value(raw, c.definition), ".17g") for raw in range(128))
             for group in self.by_index.values()
             for c in group
-            if c.definition.controller_type == "integer"
+            if isinstance(c, MappedControl) and c.definition.controller_type == "integer"
         ]
+        kinds = {c.kind for group in self.by_index.values() for c in group if isinstance(c, OfflineMixerControl)}
+        for kind in sorted(kinds):
+            values = ", ".join(format(v, ".17g") for v in coefficient_table(kind))
+            headers.append(f"gi_vcs_mixer_{kind}[] fillarray {values}")
+        return headers
 
     def setter(self, score):
         lines = ["instr 1"]
@@ -292,7 +304,7 @@ class OfflineControlRoutes:
                 continue
             if raw_indices is not None and index not in raw_indices:
                 group = self.by_index[index]
-                if all(c.definition.controller_type != "float" for c in group):
+                if all(c.discrete for c in group):
                     values = tuple(controller_midi_value(raw, c.definition) for c in group)
                     initial = tuple(c.initial for c in group)
                     if values == discrete_values.get(index, initial):

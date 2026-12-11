@@ -16,6 +16,8 @@ class ControllerRevisionConflict(Exception):
 class PerformanceControllers:
     def __init__(self, queue_controls):
         self._lock = threading.RLock()
+        from backend.app.services.mixer_automation import LiveMixerAutomation
+        self.mixer = LiveMixerAutomation(queue_controls)
         self._queue_controls = queue_controls
         self._assignments = {}
         self._bindings = {}
@@ -113,6 +115,8 @@ class PerformanceControllers:
             return self.snapshot(identity)
 
     def deliver(self, events):
+        if events and self.mixer.routes:
+            self.mixer.deliver(events)
         if not self._routes:
             return
         with self._lock:

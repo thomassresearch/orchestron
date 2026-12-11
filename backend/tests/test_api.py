@@ -3167,6 +3167,45 @@ def _midi_messages_with_absolute_ticks(midi_bytes: bytes):
             yield absolute_tick, message
 
 
+def test_mixer_midi_native_bundle_preserves_channel_and_assignments(tmp_path):
+    payload = _performance_csd_export_payload()["performanceExport"]
+    config = payload["performance"]["config"]
+    config.update(version=38, audioGraph={"masterId": "$master", "routes": []},
+                  instruments=[{"id": "one", "patchId": "patch-1", "midiChannel": 2}],
+                  mixer={"midiChannel": 12, "strips": {"$master": {"gainCC": 0}, "one": {"balanceCC": 22}}, "sends": {}})
+    with _client(tmp_path) as client:
+        result = client.post("/api/bundles/export/performance", json=payload)
+        assert result.status_code == 200, result.text
+        restored = result.json()["performance"]["config"]
+        assert restored["mixer"] == config["mixer"]
+        assert restored["version"] == 38
+        config["version"] = 37
+        result = client.post("/api/performances", json=payload["performance"])
+        assert result.status_code == 422
+        assert "Mixer MIDI" in result.text
+
+
+def test_session_mixer_cc_updates_and_clearing(tmp_path):
+    from backend.tests.session_parallel_support import create_session
+
+    with _client(tmp_path) as client:
+        identity = create_session(client, start=False)
+        url = f"/api/sessions/{identity}/mixer"
+        initial = client.get(url).json()
+        result = client.put(url, json={"midiChannel": 8, "strips": {"$master": {"gainCC": 21}},
+                                       "revision": initial["revision"]})
+        assert result.status_code == 200, result.text
+        state = result.json()
+        assert state["mixer"]["midiChannel"] == 8
+        assert state["mixer"]["strips"]["$master"]["gainCC"] == 21
+        assert client.put(url, json={"midiChannel": 17}).status_code == 422
+        assert client.put(url, json={"strips": {"$master": {"gainCC": 120}}}).status_code == 422
+        result = client.put(url, json={"strips": {"$master": {"gainCC": None}}, "revision": state["revision"]})
+        assert result.status_code == 200, result.text
+        assert "gainCC" not in result.json()["mixer"]["strips"]["$master"]
+        assert result.json()["mixer"]["midiChannel"] == 8
+
+
 @pytest.mark.parametrize("event_source", ["midiFile", "score"])
 def test_performance_csd_export_uses_offline_mixer_profile(tmp_path: Path, event_source: str, monkeypatch) -> None:
     def unexpected(*_args, **_kwargs):

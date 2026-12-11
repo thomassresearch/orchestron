@@ -28,7 +28,7 @@ import { createMixerActions, initialMixerState } from "./appStoreMixer";
 import { hasSampleMaps, parseSampleAssets, readSampleBinding, sampleManifest } from "../lib/samplePlayer";
 import { sampleCopy } from "../lib/sampleCopy";
 import { sessionAudioSignature, sessionRendererRequest } from "./sessionSignature";
-import { emptyAudioGraph, emptyMixer, migrateAudio, cleanBindings } from "../lib/audioRouting";
+import { snapshotMixer, emptyAudioGraph, emptyMixer, migrateAudio, cleanBindings } from "../lib/audioRouting";
 import { create } from "zustand";
 
 import { api, isApiError } from "../api/client";
@@ -354,7 +354,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
           if (persistedState && typeof persistedState === "object" && !Array.isArray(persistedState)) {
             const payload = migrateSequencerTiming(persistedState, true) as Partial<PersistedAppState>;
-            if (payload.version === 19 || payload.version === 18 || payload.version === 17 || payload.version === 16 || payload.version === 15 || payload.version === 14 || payload.version === 13 || payload.version === 12 || payload.version === 11 || payload.version === 10 || payload.version === 9 || payload.version === 8 || payload.version === 7 || payload.version === 6 || payload.version === 5 || payload.version === APP_STATE_VERSION || payload.version === 3 || payload.version === 2 || payload.version === 1) {
+            if (payload.version === 20 || payload.version === 19 || payload.version === 18 || payload.version === 17 || payload.version === 16 || payload.version === 15 || payload.version === 14 || payload.version === 13 || payload.version === 12 || payload.version === 11 || payload.version === 10 || payload.version === 9 || payload.version === 8 || payload.version === 7 || payload.version === 6 || payload.version === 5 || payload.version === APP_STATE_VERSION || payload.version === 3 || payload.version === 2 || payload.version === 1) {
               const restoredTabs = normalizePersistedInstrumentTabs(payload.instrumentTabs);
               if (restoredTabs.length > 0) {
                 instrumentTabs = restoredTabs;
@@ -377,6 +377,7 @@ export const useAppStore = create<AppStore>((set, get) => {
                 browserClockLatencySettings
               );
               sequencer = normalizeSequencerState(payload.sequencer);
+              if (payload.version < 20 && authoredFormatVersions(sequencer, [], payload.mixer).recovery === 20) throw Error("Mixer MIDI requires recovery version 20.");
               if (payload.version < 19 && authoredFormatVersions(sequencer, []).recovery === 19) throw Error("Gate Mode requires recovery version 19.");
               if (payload.version < 18 && authoredFormatVersions(sequencer, []).recovery === 18) throw Error("Content mute requires recovery version 18.");
               if (payload.version < 17 && authoredFormatVersions(sequencer, []).recovery === 17) throw Error("ARP routing requires recovery version 17.");
@@ -432,7 +433,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
           const baselineSnapshot: PersistedAppState = {
             ...(hasSampleMaps(sequencerInstruments) ? { sampleAssets: sampleManifest(sequencerInstruments) } : {}),
-            version: authoredFormatVersions(sequencer, sequencerInstruments).recovery,
+            version: authoredFormatVersions(sequencer, sequencerInstruments, mixer).recovery,
             activePage: resolvedActivePage,
             guiLanguage: resolvedGuiLanguage,
             browserClockLatencySettings,
@@ -458,7 +459,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             sequencer: sequencerSnapshotForPersistence(sequencer),
             arrangerHistory: restoredHistory.arrangerHistory,
             sequencerInstruments: cleanBindings(sequencerInstruments),
-            audioGraph, mixer,
+            audioGraph, mixer: snapshotMixer(mixer),
             currentPerformanceId,
             currentVersionId,
             performanceName,

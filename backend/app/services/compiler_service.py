@@ -81,6 +81,7 @@ class CompilerService:
         performance_input_mode: str = "midi",
         profile: CompilationProfile = CompilationProfile.LIVE,
         external_controller_setter: bool = False,
+        offline_mixer=None,
         audio_graph=None,
         mixer=None,
     ) -> CompileArtifact:
@@ -111,7 +112,7 @@ class CompilerService:
                 midi_input=midi_input, rtmidi_module=rtmidi_module,
                 packaged_asset_paths=packaged_asset_paths,
                 performance_input_mode=performance_input_mode, profile=profile, engine_config=engine_config,
-                external_controller_setter=external_controller_setter)
+                external_controller_setter=external_controller_setter, offline_mixer=offline_mixer)
             if controller_manifest:
                 artifact.manifest["performanceControllers"] = controller_manifest
             return artifact

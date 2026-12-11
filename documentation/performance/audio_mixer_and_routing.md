@@ -58,6 +58,18 @@ Open **Routing** while listening to inspect destinations, exact channel mappings
 </p>
 <p align="center"><em>Live “Ratchet drums demo” mixer, stopped: the strips show their rack patch numbers and MIDI channels or Continuous above their names, with Master pinned at the right. World Drumkit and Flute have post-fader send controls for Reverb Effect; both sends are set to silence (−∞ dB). This performance has no insert processors.</em></p>
 
+## Automate a fader, pan or send
+
+In **Mix → Mixer**, expand **MIDI automation** on the strip and choose a CC for **Gain**, **Pan / Balance**, or an existing send. On a controller sequencer, select the same CC and MIDI channel, then draw a curve or enter steps. The displayed fader setting supplies the starting value until the first matching message arrives. **Off** removes the assignment. Saving retains your fader settings and the sequencer lane.
+
+Playable strips and their sends listen on the instrument’s MIDI channel. Master and independent effects, including shared returns, listen on the **Mixer MIDI channel**. Set it on Master. It defaults to **16** and works even when there is no instrument on that channel.
+
+![Mixer MIDI assignments for a playable instrument, a reverb return and Master](../../screenshots/mixer_midi_automation.png)
+
+In this example, channel 3 CC 21 controls how much Feral Wire enters the reverb. Assigning gain on the Reverb strip would change the wet level for all sources. Channel 16 CC 23 fades the mix reaching Master. Audio routed directly to Audio Output bypasses that fade.
+
+Gain and sends reach silence at value 0. A strip reaches unity (0 dB) at 106 and a send at 116. Pan centers exactly at 64. Multiple controls assigned to the same channel and CC move together. Audio file and both CSD exports follow the sequenced moves through release tails. An unused assignment adds no Csound processing.
+
 ## Signal flow
 
 | Path | Processing order |

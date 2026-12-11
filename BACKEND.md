@@ -352,7 +352,7 @@ app state and active sessions protect both files from collection.
 
 Session creation accepts project-wide `engine_config`. Every target, preview and parallel worker uses the same settings. Missing settings use the engine defaults. Saved performances, native bundles and workspace recovery use `engineConfig`. Legacy patch values are ignored.
 
-`compile_patch_bundle()` accepts an internal `CompilationProfile` (`LIVE` by default, or `OFFLINE`), independently of MIDI/score note delivery. Both performance CSD export modes select `OFFLINE`. Mixer compilation reuses `mixer_control_values()` and the same routing stages and instrument references, but emits fixed audio coefficients instead of mixer control-channel reads and ramps, and omits mixer metering. Offline manifests retain `initialControls` as parameter metadata and have an empty `meters` map. Legacy bundles without a mixer graph, standalone patch compilation, patch-authored channel operations, musical controllers and instance settings retain their existing paths. No request or persistence schema changes are needed.
+`compile_patch_bundle()` accepts an internal `CompilationProfile` (`LIVE` by default, or `OFFLINE`), independently of MIDI/score note delivery. Both performance CSD export modes select `OFFLINE`. Mixer compilation reuses `mixer_control_values()` and the same routing stages and instrument references, but emits fixed audio coefficients for stationary mixer controls, and omits mixer metering. Offline manifests retain `initialControls` as parameter metadata and have an empty `meters` map. Legacy bundles without a mixer graph, standalone patch compilation, patch-authored channel operations, musical controllers and instance settings retain their existing paths. Mixer MIDI assignments live on the mixer snapshot. Strip `gainCC` and `balanceCC` and send `gainCC` accept 0–119 or null. Playable owners use the rack channel. Other owners use `mixer.midiChannel` (1–16, default 16). The controller number selects a destination and the delivered byte spans 0–127. A live send retains its automated amount behind mute/solo gates. Live delivery overlays the authored snapshot, so an unrelated mixer edit preserves the automated value. Exports fold startup coefficients and reserve shared CC setters and 20 ms mixer ramps only for changing coefficients. See [mixer automation](documentation/performance/audio_mixer_and_routing.md#automate-a-fader-pan-or-send).
 
 In live mixer graphs with `ksmps > 1`, each gain, pan, tap or bypass coefficient runs
 the sample-rate smoother during its 20 ms transition and emits a constant block once
@@ -1177,13 +1177,14 @@ Optional top-level `markovPresets` is editor metadata like arranger history. Per
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–36 and recovery readers
-accept v1–18. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–38 and recovery readers
+accept v1–20. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Mixer MIDI assignments or a nondefault mixer MIDI channel | 38 | 20 |
 | Controller Gate Mode, retained gate cells or gate duration | 37 | 19 |
 | Muted placements or their reversible history | 36 | 18 |
 | ARP routing or its reversible history | 35 | 17 |

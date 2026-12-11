@@ -14,6 +14,22 @@ export const masterEndpoint: PatchListItem = {
 };
 export const emptyAudioGraph = (): AudioGraph => ({ routes: [], masterId: MASTER, insertOwners: {} });
 export const emptyMixer = (): MixerState => ({ strips: {}, sends: {} });
+export function hasMixerMidi(mixer?: MixerState) {
+  return !!mixer && ((mixer.midiChannel ?? 16) !== 16 ||
+    Object.values(mixer.strips ?? {}).some(s => s.gainCC != null || s.balanceCC != null) ||
+    Object.values(mixer.sends ?? {}).some(s => s.gainCC != null));
+}
+/** Drop disabled MIDI fields so legacy-format snapshots stay readable by older mixers. */
+export function snapshotMixer(mixer: MixerState): MixerState {
+  const snapshot = structuredClone(mixer);
+  if (snapshot.midiChannel === 16) delete snapshot.midiChannel;
+  for (const strip of Object.values(snapshot.strips)) {
+    if (strip.gainCC == null) delete strip.gainCC;
+    if (strip.balanceCC == null) delete strip.balanceCC;
+  }
+  for (const send of Object.values(snapshot.sends)) if (send.gainCC == null) delete send.gainCC;
+  return snapshot;
+}
 export const defaultStrip = (): MixerStrip => ({ gainDb: 0, balance: 0, mute: false, solo: false });
 export const legacyGainDb = (level?: number): number => 20 * Math.log10(Math.max(1, Math.min(10, level ?? 10)) / 10);
 export const newRoute = (route: Omit<AudioRoute, "id">): AudioRoute => ({ ...route, id: crypto.randomUUID() });
@@ -57,9 +73,11 @@ export function validateAudioState(graph: AudioGraph, mixer: MixerState): void {
     ids.add(route.id);
   }
   if (!object(mixer) || !object(mixer.strips) || !object(mixer.sends) || Object.keys(mixer.strips).filter(id => id !== MASTER).length > 64 || Object.keys(mixer.sends).length > 1024) throw new Error("Invalid mixer state");
+  const cc = (value?: number | null) => value == null || (Number.isInteger(value) && value >= 0 && value <= 119);
+  if (mixer.midiChannel !== undefined && (!Number.isInteger(mixer.midiChannel) || mixer.midiChannel < 1 || mixer.midiChannel > 16)) throw new Error("Invalid mixer MIDI channel");
   const gain = (value: unknown, max: number) => value === null || (typeof value === "number" && Number.isFinite(value) && value >= -60 && value <= max);
-  for (const strip of Object.values(mixer.strips)) if (!object(strip) || !gain(strip.gainDb, 12) || !Number.isFinite(strip.balance) || Math.abs(strip.balance) > 1 || typeof strip.mute !== "boolean" || typeof strip.solo !== "boolean" || (strip.bypass !== undefined && typeof strip.bypass !== "boolean")) throw new Error("Invalid mixer strip");
-  for (const send of Object.values(mixer.sends)) if (!object(send) || !gain(send.gainDb, 6) || !["pre", "post"].includes(send.tap)) throw new Error("Invalid mixer send");
+  for (const strip of Object.values(mixer.strips)) if (!object(strip) || !cc(strip.gainCC) || !cc(strip.balanceCC) || !gain(strip.gainDb, 12) || !Number.isFinite(strip.balance) || Math.abs(strip.balance) > 1 || typeof strip.mute !== "boolean" || typeof strip.solo !== "boolean" || (strip.bypass !== undefined && typeof strip.bypass !== "boolean")) throw new Error("Invalid mixer strip");
+  for (const send of Object.values(mixer.sends)) if (!object(send) || !cc(send.gainCC) || !gain(send.gainDb, 6) || !["pre", "post"].includes(send.tap)) throw new Error("Invalid mixer send");
 }
 export function migrateAudio(bindings: SequencerInstrumentBinding[], patches: PatchListItem[], graph?: AudioGraph, mixer?: MixerState) {
   if (graph) validateAudioState(graph, mixer ?? emptyMixer());

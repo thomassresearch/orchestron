@@ -274,7 +274,10 @@ class PerformanceExportService:
                           and not (mixer and target.assignment_id in mixer.strips and mixer.strips[target.assignment_id].bypass)]
         routes = {}
         mapped_timeline = captured_events
-        if mapped_targets:
+        from backend.app.services.mixer_automation import capture_mixer_controls, mixer_bindings
+        from backend.app.services.compiler_mixer import ResolvedMixerGraph, mixer_control_values, validate_mixer_assignments
+        mixer_initial, mixer_routes = {}, {}
+        if mapped_targets or mixer.has_cc_assignments:
             if audio_rate:
                 mapped_timeline = [replace(event, time_seconds=round(event.time_seconds * rate) / rate)
                                    for event in captured_events]
@@ -287,6 +290,12 @@ class PerformanceExportService:
                 mapped_timeline = [event if (event.message[0] & 15) + 1 in sample_channels else
                                    replace(event, time_seconds=round(event.time_seconds * tempo * MIDI_TICKS_PER_QUARTER / 60)
                                            * tick_seconds) for event in captured_events]
+        if mixer.has_cc_assignments:
+            manifest = ResolvedMixerGraph(targets, graph, live_bypass=False).manifest()
+            validate_mixer_assignments(manifest, mixer)
+            bindings = mixer_bindings(manifest, mixer)
+            mixer_initial, mixer_routes = capture_mixer_controls(bindings, mapped_timeline, mixer_control_values(manifest, mixer))
+        if mapped_targets:
             notes = self._score_note_events(mapped_timeline, targets=targets, warnings=[])
             independent_voices = any(node.opcode.startswith(("event", "sched", "subinstr", "turnon", "alwayson"))
                                      for target in targets for node in target.patch.graph.nodes)
@@ -298,7 +307,7 @@ class PerformanceExportService:
             packaged_asset_paths=frozenset(asset.archive_path for asset in bundle_index.assets),
             performance_input_mode="score" if request.event_source == "score" else "midi",
             profile=CompilationProfile.OFFLINE,
-            external_controller_setter=True,
+            external_controller_setter=True, offline_mixer=(mixer_initial, mixer_routes),
             engine_config=self._offline_engine_config(config.engine_config, rate),
             audio_graph=config.audio_graph,
             mixer=config.mixer,
@@ -306,9 +315,9 @@ class PerformanceExportService:
 
         sample_bindings = compile_artifact.manifest.get("sampleBindings", {})
         control_routes = OfflineControlRoutes(routes, compile_artifact.manifest.get("performanceControllers", {}),
-            max_events=OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS - len(captured_events))
+            max_events=OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS - len(captured_events), mixer_routes=mixer_routes)
         from backend.app.services.audio_port_names import audio_port_names
-        from backend.app.services.compiler_mixer import ResolvedMixerGraph, _reachable, OUTPUT
+        from backend.app.services.compiler_mixer import _reachable, OUTPUT
         graph = config.audio_graph
         continuous_source = False
         if graph is not None:
@@ -1146,7 +1155,7 @@ class PerformanceExportService:
             if control_routes:
                 # Discrete thresholds and note initialization need exact MIDI steps.
                 exact = {i for i, group in control_routes.by_index.items()
-                         if any(not c.dynamic or c.definition.controller_type != "float" for c in group)}
+                         if any(not c.dynamic or c.discrete for c in group)}
                 curve_indices = curve_indices - exact
             controller_events, curve_lines = approximate_controller_events(
                 controller_events, curve_indices, OFFLINE_RENDER_SR, tolerance=curve_tolerance,

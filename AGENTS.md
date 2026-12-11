@@ -114,7 +114,8 @@ build and benchmark commands, including cold, cached and one-pad sequencer prepa
 - Rack and topology changes require a stopped engine. Mixer controls remain live. Master is the fixed
   `$master` endpoint. Direct output bypasses Master and retains strip controls. Legacy Level migrates to
   audio gain in dB. Preserve routes, inserts, device names, instance overrides and display colours.
-  Colours alone never trigger preparation.
+  Mixer CCs follow the strip owner’s MIDI channel or the independent mixer channel (default 16). Fold static
+  coefficients in exports and share changing CC streams. Colours alone never trigger preparation.
 - Keep performance, recovery, clip model and native envelope versions independent. Use the
   [snapshot formats](BACKEND.md#snapshot-formats) for feature-dependent writes and supported reads.
   Sample maps belong to rack instances. One-shots survive ordinary note-off and use separate source

@@ -1,4 +1,4 @@
-import { validateAudioState } from "../lib/audioRouting";
+import { snapshotMixer, validateAudioState } from "../lib/audioRouting";
 import { replayArrangement } from "../lib/clipArranger/history";
 import { deletedDevices, type DeletedRack } from "../lib/clipArranger/instrumentDeletion";
 import { rackRemovalIds } from "../lib/insertRouting";
@@ -18,7 +18,7 @@ export function captureRack(state: AppStore, ownerId: string): DeletedRack {
   return structuredClone({
     bindings: state.sequencerInstruments.flatMap((binding, index) => ids.has(binding.id) ? [{ binding, index }] : []),
     routes, insertOwners: subset(state.audioGraph.insertOwners, ids),
-    mixer: { strips: subset(state.mixer.strips, ids), sends: subset(state.mixer.sends, new Set(routes.map(r => r.route.id))) },
+    mixer: snapshotMixer({ strips: subset(state.mixer.strips, ids), sends: subset(state.mixer.sends, new Set(routes.map(r => r.route.id))) }),
     layout: subset(state.routingLayout, ids), banks: subset(state.dx7BankEdits, ids)
   });
 }
@@ -42,6 +42,7 @@ export function restoreRack(state: AppStore, ownerId: string, rack: DeletedRack)
   }
   const audioGraph = { ...state.audioGraph, routes, insertOwners: { ...state.audioGraph.insertOwners, ...subset(rack.insertOwners, ids) } };
   const mixer = structuredClone({
+    ...state.mixer,
     strips: { ...state.mixer.strips, ...subset(rack.mixer.strips, ids) },
     sends: { ...state.mixer.sends, ...subset(rack.mixer.sends, new Set(rack.routes.map(r => r.route.id))) }
   });

@@ -1,4 +1,4 @@
-import { routingOverviewHelp } from "./helpDocumentationAudio";
+import { mixerMidiHelp, routingOverviewHelp } from "./helpDocumentationAudio";
 import type { HelpDocId } from "../types";
 import { performanceControllerHelp } from "./helpDocumentationPerformanceControllers";
 import type { HelpDocumentSet } from "./helpDocumentationTypes";
@@ -177,25 +177,33 @@ Selecciona un instrumento en **Rack compacto**. Abre sus controles para ajustar 
       title: "Mixer",
       markdown: `Set each strip’s level with its dB fader and place it in stereo with pan or balance. **Mute** silences a strip. **Solo** lets you hear it in isolation. You can adjust these controls, existing sends and insert **Bypass** during playback.
 
-Scroll the strips to reach more channels. **Master** stays on the right and controls everything routed through it. The stereo **Audio Output** meter also includes strips routed directly to the speakers. If sound remains when Master is muted, check strips marked **Direct Audio Output**.`
+Scroll the strips to reach more channels. **Master** stays on the right and controls everything routed through it. The stereo **Audio Output** meter also includes strips routed directly to the speakers. If sound remains when Master is muted, check strips marked **Direct Audio Output**.
+
+${mixerMidiHelp.english}`
     },
     german: {
       title: "Mischpult",
       markdown: `Stelle den Pegel jedes Kanalzugs mit dem dB-Fader ein und platziere ihn mit Panorama oder Balance im Stereobild. **Stumm** schaltet den Kanal stumm. Mit **Solo** hörst du ihn einzeln. Diese Regler, vorhandene Sends und den **Bypass** von Insert-Effekten kannst du während der Wiedergabe bedienen.
 
-Scrolle seitlich, um weitere Kanäle zu erreichen. Der **Master** bleibt rechts und regelt alle über ihn geführten Signale. Die Stereoanzeige **Audioausgang** erfasst auch Kanäle, die direkt zu den Lautsprechern führen. Hörst du bei stummgeschaltetem Master noch etwas, prüfe die Kanäle mit der Kennzeichnung **Direkter Audioausgang**.`
+Scrolle seitlich, um weitere Kanäle zu erreichen. Der **Master** bleibt rechts und regelt alle über ihn geführten Signale. Die Stereoanzeige **Audioausgang** erfasst auch Kanäle, die direkt zu den Lautsprechern führen. Hörst du bei stummgeschaltetem Master noch etwas, prüfe die Kanäle mit der Kennzeichnung **Direkter Audioausgang**.
+
+${mixerMidiHelp.german}`
     },
     french: {
       title: "Mixeur",
       markdown: `Réglez le niveau de chaque tranche avec son fader en dB et placez-la dans l’image stéréo avec le panoramique ou la balance. **Muet** coupe la tranche. **Solo** permet de l’écouter seule. Pendant la lecture, vous pouvez aussi régler les envois existants et utiliser le **Bypass** des inserts.
 
-Faites défiler les tranches pour accéder aux autres canaux. Le **Master** reste à droite et règle tous les signaux qui le traversent. Le vumètre stéréo **Sortie audio** inclut aussi les tranches reliées directement aux enceintes. Si vous entendez encore du son après avoir coupé le Master, vérifiez les tranches marquées **Sortie audio directe**.`
+Faites défiler les tranches pour accéder aux autres canaux. Le **Master** reste à droite et règle tous les signaux qui le traversent. Le vumètre stéréo **Sortie audio** inclut aussi les tranches reliées directement aux enceintes. Si vous entendez encore du son après avoir coupé le Master, vérifiez les tranches marquées **Sortie audio directe**.
+
+${mixerMidiHelp.french}`
     },
     spanish: {
       title: "Mezclador",
       markdown: `Ajusta el nivel de cada canal con su fader en dB y sitúalo en el campo estéreo con el panorama o el balance. **Silenciar** corta el sonido del canal. **Solo** permite escucharlo de forma aislada. Durante la reproducción también puedes ajustar los envíos existentes y usar **Bypass** en los efectos de inserción.
 
-Desplázate horizontalmente para ver más canales. El **Máster** permanece a la derecha y controla las señales que pasan por él. El medidor estéreo **Salida de audio** incluye también los canales conectados directamente a los altavoces. Si oyes sonido con el Máster silenciado, revisa los canales marcados como **Salida de audio directa**.`
+Desplázate horizontalmente para ver más canales. El **Máster** permanece a la derecha y controla las señales que pasan por él. El medidor estéreo **Salida de audio** incluye también los canales conectados directamente a los altavoces. Si oyes sonido con el Máster silenciado, revisa los canales marcados como **Salida de audio directa**.
+
+${mixerMidiHelp.spanish}`
     }
   },
   perform_rack: {

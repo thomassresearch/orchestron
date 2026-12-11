@@ -103,9 +103,9 @@ export interface AudioRoute {
 }
 export type RoutingLayout = Record<string, { x: number; y: number }>;
 export interface AudioGraph { routes: AudioRoute[]; masterId: string | null; insertOwners: Record<string, string>; }
-export interface MixerStrip { gainDb: number | null; balance: number; mute: boolean; solo: boolean; bypass?: boolean; }
-export interface MixerSend { gainDb: number | null; tap: "pre" | "post"; }
-export interface MixerState { strips: Record<string, MixerStrip>; sends: Record<string, MixerSend>; }
+export interface MixerStrip { gainCC?: number | null; balanceCC?: number | null; gainDb: number | null; balance: number; mute: boolean; solo: boolean; bypass?: boolean; }
+export interface MixerSend { gainCC?: number | null; gainDb: number | null; tap: "pre" | "post"; }
+export interface MixerState { midiChannel?: number; strips: Record<string, MixerStrip>; sends: Record<string, MixerSend>; }
 export interface MixerResponse { mixer: MixerState; revision: number; }
 export interface AudioRoutingEndpoint {
   id: string; name: string; midiChannel: number; stage: "raw" | "strip" | "input";
@@ -648,7 +648,7 @@ export interface SequencerConfigSnapshot {
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   instruments: Array<{
@@ -826,7 +826,7 @@ export interface PersistedAppState {
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   activePage: AppPage;

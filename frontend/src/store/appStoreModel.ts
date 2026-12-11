@@ -19,6 +19,7 @@ import { normalizeControllerValues, normalizeControllerMidiCCs, performanceContr
 import { controlFlowIssues, patchSchemaVersion } from "../lib/controlFlow";
 import { normalizeStereoChannelNames } from "../lib/audioBlocks";
 import { readRoutingLayout } from "../lib/routingLayout";
+import { hasMixerMidi, snapshotMixer } from "../lib/audioRouting";
 import type { AudioGraph, MixerState, RoutingLayout } from "../types";
 import { readDx7Banks } from "../lib/dx7Banks";
 import { hasSampleMaps, parseSampleAssets, readSampleBinding, sampleManifest, wireSampleMap, sampleMapSignature } from "../lib/samplePlayer";
@@ -131,7 +132,11 @@ export const MAX_ARPEGGIATORS = 8;
 export const DEFAULT_DRUMMER_ROW_KEYS = [36, 38, 42, 46] as const;
 export const APP_STATE_VERSION = 4 as const;
 
-export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[]) {
+export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[], mixer?: MixerState) {
+  if (hasMixerMidi(mixer) || sequencer.clipHistory?.entries.some(e =>
+    hasMixerMidi(e.instrumentDeletion?.rack?.mixer) || e.material?.racks.some(r => hasMixerMidi(r.mixer)))) {
+    return { performance: 38, recovery: 20 } as const;
+  }
   if (sequencer.clipHistory?.entries.some(e => e.material?.devices.some(d =>
       d.source === "controller" && (d.device.controllerMode === "gate" || d.device.gatePercent !== undefined))) ||
       sequencer.controllerSequencers.some(t => t.controllerMode === "gate" || t.gatePercent !== undefined ||
@@ -2525,7 +2530,7 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
   const sequencer = prepareInstrumentLaneGroups(state.sequencer, state.sequencerInstruments);
   return {
     ...(hasSampleMaps(state.sequencerInstruments) ? { sampleAssets: sampleManifest(state.sequencerInstruments) } : {}),
-    version: authoredFormatVersions(sequencer, state.sequencerInstruments).recovery,
+    version: authoredFormatVersions(sequencer, state.sequencerInstruments, state.mixer).recovery,
     ...(Object.keys(state.routingLayout).length ? { routingLayout: readRoutingLayout(state.routingLayout, state.sequencerInstruments, state.audioGraph) } : {}),
     arrangerHistory: structuredClone(state.arrangerHistory),
     activePage: normalizeAppPage(state.activePage),
@@ -2553,7 +2558,7 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
     sequencer: sequencerSnapshotForPersistence(sequencer),
     sequencerInstruments: cleanBindings(state.sequencerInstruments),
     audioGraph: state.audioGraph,
-    mixer: state.mixer,
+    mixer: snapshotMixer(state.mixer),
     currentPerformanceId: state.currentPerformanceId,
     currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
@@ -3079,13 +3084,13 @@ export function buildSequencerConfigSnapshot(
   );
   return {
     ...(hasSampleMaps(instruments) ? { sampleAssets: sampleManifest(instruments) } : {}),
-    version: authoredFormatVersions(sequencer, instruments).performance,
+    version: authoredFormatVersions(sequencer, instruments, mixer).performance,
     ...(markovPresets ? { markovPresets: structuredClone(markovPresets) } : {}),
     engineConfig: { ...engineConfig },
     ...(Object.keys(routingLayout).length ? { routingLayout: readRoutingLayout(routingLayout, instruments, audioGraph) } : {}),
     arrangerHistory: structuredClone(arrangerHistory),
     audioGraph: structuredClone(audioGraph),
-    mixer: structuredClone(mixer),
+    mixer: snapshotMixer(mixer),
     instruments: performanceInstruments(instruments),
     sequencer: {
       ...(sequencer.clipArrangement ? { clipArrangement: structuredClone(sequencer.clipArrangement), clipHistory: clipHistoryForPersistence(sequencer.clipHistory, sequencer.clipArrangement, arrangementTimings(sequencer)) } : {}),
@@ -3308,7 +3313,7 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38
   ) {
     throw new Error("Unsupported sequencer config version.");
   }
@@ -3316,6 +3321,7 @@ export function parseSequencerConfigSnapshot(
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
   if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30 || clipVersion === 7 && payload.version < 31 || clipVersion === 8 && payload.version < 32 || clipVersion === 9 && payload.version < 33 || clipVersion === 10 && payload.version < 34)) throw new Error("This clip arrangement requires a newer performance format.");
   const sequencer = normalizeSequencerState(payload.sequencer);
+  if (payload.version < 38 && authoredFormatVersions(sequencer, [], payload.mixer as MixerState).performance === 38) throw Error("Mixer MIDI requires performance version 38.");
   if (payload.version < 37 && authoredFormatVersions(sequencer, []).performance === 37) throw Error("Gate Mode requires performance version 37.");
   if (payload.version < 36 && authoredFormatVersions(sequencer, []).performance === 36) throw Error("Content mute requires performance version 36.");
   if (payload.version < 35 && authoredFormatVersions(sequencer, []).performance === 35) throw Error("ARP routing requires performance version 35.");

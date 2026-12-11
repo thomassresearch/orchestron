@@ -92,7 +92,7 @@ def normalize_audio_inputs(targets, graph, mixer, levels):
         strips = {
             t.assignment_id: MixerStrip(gainDb=legacy_gain(value)) for t, value in zip(targets, levels, strict=True)
         }
-    return legacy_audio_graph(targets), MixerState(strips=strips, sends=mixer.sends)
+    return legacy_audio_graph(targets), mixer.model_copy(update={"strips": strips})
 
 
 def _reachable(start: str, adjacency: dict[str, list[str]], *, blocked: set[str] | None = None) -> set[str]:
@@ -381,6 +381,7 @@ class ResolvedMixerGraph:
             "masterId": self.graph.master_id,
             "sides": self.sides,
             "routePans": self.route_pans,
+            "stripMidiChannels": {i: t.midi_channel for i, t in self.by_id.items() if not t.always_on},
             "sidechainRoutes": self.sidechain_routes,
             "bypassInstanceIds": list(self.bypass_ports),
             "instrumentReferences": {
@@ -394,8 +395,7 @@ class ResolvedMixerGraph:
         }
 
 
-def mixer_control_values(manifest: dict, mixer: MixerState) -> dict[str, float]:
-    values = {}
+def open_mixer_routes(manifest: dict, mixer: MixerState) -> set[str]:
     adjacency: dict[str, list[str]] = defaultdict(list)
     reverse: dict[str, list[str]] = defaultdict(list)
     for source, dest in manifest["edges"]:
@@ -412,6 +412,14 @@ def mixer_control_values(manifest: dict, mixer: MixerState) -> dict[str, float]:
         node = "route:" + route_id
         if solos and any(dest in active_routes for dest in adjacency.get(node, [])):
             active_routes.update(_reachable(node, reverse))
+    return {r["id"] for r in manifest["routes"]
+            if not mixer.strips.get(r["sourceId"], MixerStrip()).mute
+            and (not solos or "route:" + r["id"] in active_routes)}
+
+
+def mixer_control_values(manifest: dict, mixer: MixerState) -> dict[str, float]:
+    values = {}
+    open_routes = open_mixer_routes(manifest, mixer)
     for identity in manifest["instanceIds"]:
         strip = mixer.strips.get(identity, MixerStrip())
         if identity in manifest.get("bypassInstanceIds", []):
@@ -424,7 +432,7 @@ def mixer_control_values(manifest: dict, mixer: MixerState) -> dict[str, float]:
         route = AudioRoute.model_validate(row)
         state = mixer.sends.get(route.id, MixerSend() if route.kind == "send" else MixerSend(gainDb=0))
         strip = mixer.strips.get(route.source_id, MixerStrip())
-        gate = not strip.mute and (not solos or "route:" + route.id in active_routes)
+        gate = route.id in open_routes
         values[channel("route", route.id, "gain")] = linear_gain(state.gain_db) * float(gate)
         values[channel("route", route.id, "post")] = float(state.tap == "post")
         pan_side = manifest.get("routePans", {}).get(route.id)
@@ -435,7 +443,12 @@ def mixer_control_values(manifest: dict, mixer: MixerState) -> dict[str, float]:
     return values
 
 
-def validate_mixer_bypasses(manifest, mixer):
+def validate_mixer_assignments(manifest, mixer):
+    if set(mixer.strips) - set(manifest["instanceIds"]) or set(mixer.sends) - set(manifest["routeIds"]):
+        raise CompilationError(["Mixer controls reference an unknown instance or route."])
+    assigned_sends = {identity for identity, send in mixer.sends.items() if send.gain_cc is not None}
+    if assigned_sends - {route["id"] for route in manifest["routes"] if route["kind"] == "send"}:
+        raise CompilationError(["Send gain MIDI assignments require an existing send route."])
     invalid = {identity for identity, strip in mixer.strips.items() if strip.bypass} - set(manifest.get("bypassInstanceIds", []))
     if invalid:
         raise CompilationError(["Bypass requires a continuous insert with matching main input/output channels: " + ", ".join(sorted(invalid))])
@@ -550,20 +563,23 @@ def lower_mixer_bundle(
     performance_input_mode="midi",
     profile: CompilationProfile = CompilationProfile.LIVE,
     external_controller_setter=False,
+    offline_mixer=None,
     private_table_limits=None,
     engine_config=None,
 ):
     validate_target_channels(targets)
     live_mixer = profile == CompilationProfile.LIVE
     resolved = ResolvedMixerGraph(targets, graph, live_bypass=live_mixer)
-    validate_mixer_bypasses(resolved.manifest(), mixer)
+    validate_mixer_assignments(resolved.manifest(), mixer)
     omitted = {identity for identity, strip in mixer.strips.items() if strip.bypass} if not live_mixer else set()
     resolved.order = [stage for stage in resolved.order if stage not in {"patch:" + identity for identity in omitted}]
     manifest = resolved.manifest()
     if not live_mixer:
         manifest["meters"] = {}
     legato_ids = [identity for identity, target in resolved.by_id.items() if identity not in omitted and has_legato(target.patch)]
-    setter_count = int(not live_mixer and any(t.performance_controller_midi_ccs for t in targets if t.assignment_id not in omitted))
+    static, automation = offline_mixer or ({}, {})
+    moving = {c.channel: c for group in automation.values() for c in group}
+    setter_count = int(not live_mixer and (bool(moving) or any(t.performance_controller_midi_ccs for t in targets if t.assignment_id not in omitted)))
     listener_count = int(bool(legato_ids) and performance_input_mode != "score")
     legato_refs = {identity: str(index) for index, identity in enumerate(legato_ids, 1 + listener_count + setter_count)}
     if legato_refs or setter_count:
@@ -571,9 +587,8 @@ def lower_mixer_bundle(
                                             for identity, ref in manifest["instrumentReferences"].items()}
         manifest["noteInstrumentReferences"] = {**manifest["instrumentReferences"], **legato_refs}
         manifest["legatoInstanceIds"] = list(legato_refs)
-    if set(mixer.strips) - set(manifest["instanceIds"]) or set(mixer.sends) - set(manifest["routeIds"]):
-        raise CompilationError(["Mixer controls reference an unknown instance or route."])
     controls = mixer_control_values(manifest, mixer)
+    controls.update(static)
     manifest["initialControls"] = controls
     engine = engine_config or resolve_shared_engine(targets)
     emitter = service._orchestra_emitter
@@ -584,7 +599,8 @@ def lower_mixer_bundle(
         f"ksmps = {engine.ksmps}",
         f"nchnls = {engine.nchnls}",
         f"0dbfs = {engine.zero_dbfs}",
-        *([RAMP_OPCODE if engine.ksmps == 1 else SETTLED_RAMP_OPCODE] if live_mixer else []),
+        *([RAMP_OPCODE if engine.ksmps == 1 else SETTLED_RAMP_OPCODE] if live_mixer or moving else []),
+        *(f"gk{name} init {controls[name]:.17g}" for name in moving),
         "; Mixer routing: patch, strip and route instruments execute in signal-flow order.",
     ]
     sample_targets = [target for target in targets if target.assignment_id not in omitted]
@@ -657,6 +673,8 @@ def lower_mixer_bundle(
                 f"k_{variable} chnget {quote(name)}",
                 f"a_{variable} vcs_mixer_ramp k_{variable}, {controls[name]:.17g}",
             ]
+        elif name in moving:
+            lines.append(f"a_{variable} vcs_mixer_ramp gk{name}, {controls[name]:.17g}")
         else:
             lines.append(f"a_{variable} = {controls[name]:.17g}")
 

@@ -1809,11 +1809,21 @@ def normalize_samples(config, *, enforce_version=True):
         raise OrchestronCliError("invalid_sample_map", str(exc)) from exc
 
 
-def retain_gate_version(config: dict[str, Any]) -> None:
+def retain_automation_version(config: dict[str, Any]) -> None:
+    mixers = [config.get("mixer", {})]
+    history = config.get("sequencer", {}).get("clipHistory") or {}
+    for entry in history.get("entries", []):
+        rack = (entry.get("instrumentDeletion") or {}).get("rack") or {}
+        mixers.append(rack.get("mixer", {}))
+        mixers.extend(r.get("mixer", {}) for r in (entry.get("material") or {}).get("racks", []))
+    if any(m.get("midiChannel", 16) != 16 or any(s.get("gainCC") is not None or s.get("balanceCC") is not None
+           for section in ("strips", "sends") for s in m.get(section, {}).values()) for m in mixers):
+        config["version"] = 38
+        return
     for track in config.get("sequencer", {}).get("controllerSequencers", []):
         if isinstance(track, dict) and (track.get("controllerMode") == "gate" or "gatePercent" in track
                 or any(isinstance(pad, dict) and "gateSteps" in pad for pad in track.get("pads", []))):
-            config["version"] = 37
+            config["version"] = max(37, config.get("version", 1))
             return
 
 
@@ -1821,7 +1831,7 @@ def normalize_performance_config(
     config: dict[str, Any],
     patches: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 38):
+    if config.get("version", 1) not in range(1, 39):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
@@ -1832,7 +1842,7 @@ def normalize_performance_config(
     if not normalize_samples(config):
         clips = config.get("sequencer", {}).get("clipArrangement")
         config["version"] = CURRENT_CONFIG_VERSION if clips is None else PERFORMANCE_FORMATS.get(clips.get("version"), 23)
-    retain_gate_version(config)
+    retain_automation_version(config)
     if has_lane_history(config):
         config["version"] = max(config["version"], 31)
     history_version = clip_group_history_version(config)
@@ -4704,7 +4714,7 @@ def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
     result = mutator(config)
     if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
         normalize_samples(config, enforce_version=False)
-    retain_gate_version(config)
+    retain_automation_version(config)
     if has_lane_history(config):
         config["version"] = max(config["version"], 31)
     history_version = clip_group_history_version(config)

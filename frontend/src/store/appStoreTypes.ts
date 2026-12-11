@@ -105,6 +105,7 @@ export interface AppStore {
   activeSessionWorkspaceGeneration: number;
   mixerSyncError: string | null;
   setAudioGraph: (graph: AudioGraph, newSendIds?: string[]) => void;
+  setMixerMidiChannel: (channel: number) => void;
   setMixerStrip: (id: string, update: Partial<MixerStrip>) => void;
   setMixerSend: (ids: string[], update: Partial<MixerSend>) => void;
   flushMixer: () => Promise<void>;

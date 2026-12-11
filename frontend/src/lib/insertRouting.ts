@@ -137,6 +137,7 @@ export function removeRackInstrument(
         !removed.has(processor) && !removed.has(parent)))
     },
     mixer: {
+      ...mixer,
       strips: Object.fromEntries(Object.entries(mixer.strips).filter(([strip]) => !removed.has(strip))),
       sends: Object.fromEntries(Object.entries(mixer.sends).filter(([route]) => routeIds.has(route)))
     }
