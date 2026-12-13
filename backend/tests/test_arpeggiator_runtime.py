@@ -106,6 +106,17 @@ def test_disabled_arpeggiator_consumes_input_without_output() -> None:
     assert router.status()[0].held_notes == []
 
 
+def test_bypass_preserves_mapped_mixer_cc_on_original_channel() -> None:
+    capture = _CaptureMidi()
+    router = PerformanceMidiRouter(enqueue_timestamped_midi=capture.enqueue_timestamped_midi,
+        current_engine_sample=lambda: 0, mixer_receives_cc=lambda index: index == 128 + 21)
+    router.configure([_arp_config().model_copy(update={"processing_mode": "bypass"})], tempo_bpm=120)
+    for cc in (21, 22):
+        assert router.route_message([0xb1, cc, 100], source="test", target_engine_sample=16)
+    _advance_router(router)
+    assert capture.messages == [([0xb1, 21, 100], 16), ([0xb0, 21, 100], 16), ([0xb0, 22, 100], 16)]
+
+
 def test_arpeggiator_rejects_pending_input_above_cap() -> None:
     capture = _CaptureMidi()
     router = _router(capture, max_pending_inputs=1)

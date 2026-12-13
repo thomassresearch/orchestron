@@ -10,6 +10,8 @@ import { useAppStore } from "../../store/useAppStore";
 import type { AppStore } from "../../store/appStoreTypes";
 import { buildSequencerConfigSnapshot, parseEmbeddedPerformancePatchDefinition } from "../../store/appStoreModel";
 import { toPatchListItem } from "../../lib/patchCatalog";
+import { MASTER } from "../../lib/audioRouting";
+import { audioCopy } from "../../lib/audioCopy";
 import { arrangementForCopy, saveArrangementEdits } from "../../store/arrangementEdits";
 import { useArrangementEdits, sameArrangement } from "../../lib/clipArranger/editSession";
 import { captureClips } from "../../lib/clipArranger/clipboard";
@@ -19,6 +21,7 @@ import { QUARTER_TICKS as Q, type ClipArrangement } from "../../lib/clipArranger
 import {
   candidates,
   collect,
+  mixerInputs,
   receiverInputs,
   plan,
   type Choices,
@@ -79,6 +82,9 @@ function related(c: Capture, dry: boolean) {
   const { state, model, content, start } = c;
   const racks = collect(state, model, content, false, dry).racks.flatMap((r) => r.bindings.map((b) => b.binding));
   const inputs = racks.flatMap((binding) => controlInfo(state, binding));
+  for (const { owner, pair } of mixerInputs(state)) {
+    if (racks.some(b => b.id === owner)) inputs.push(pair);
+  }
   return state.sequencer.controllerSequencers
     .filter(
       (t) =>
@@ -665,15 +671,19 @@ export function ReviewPanel({
   }));
   const added =
     proposal?.update.sequencerInstruments.filter((b) => !s.sequencerInstruments.some((x) => x.id === b.id)) ?? [];
+  const addedIds = new Set(added.map(b => b.id));
+  const mix = mixerInputs(proposal?.update ?? s);
   const incoming = added.flatMap((b) => {
     const saved = m.patchDefinitions.find((d) => d.sourcePatchId === b.patchId && !review.matches[b.patchId]?.length);
     const definition = parseEmbeddedPerformancePatchDefinition(saved);
-    return receiverInputs(
+    const inputs = receiverInputs(
       b,
       definition
         ? toPatchListItem({ ...definition, id: b.patchId, created_at: "", updated_at: "" })
         : s.patches.find((p) => p.id === b.patchId),
     );
+    // Stereo sends can have two route IDs for one control on the same strip.
+    return [...new Set([...inputs, ...mix.filter(input => input.owner === b.id).map(input => input.pair)])];
   });
   const writeTargets =
     proposal?.update.sequencer.controllerSequencers.filter((d) =>
@@ -682,6 +692,7 @@ export function ReviewPanel({
   const writers = [...s.sequencer.controllerSequencers, ...s.sequencer.midiControllers.filter((d) => d.enabled)];
   const pairs = (d: (typeof writers)[number]) => d.targetChannels.map((n) => n + "/" + d.controllerNumber);
   const destination = new Set([...receivers.flatMap((r) => r.inputs), ...writers.flatMap(pairs)]);
+  for (const { owner, pair } of mix) if (!addedIds.has(owner)) destination.add(pair);
   const controls = new Set([...incoming, ...writeTargets.flatMap(pairs)]);
   const shared = [...controls].filter((p) => destination.has(p) || incoming.filter((i) => i === p).length > 1);
   const reusedAutomation = writeTargets.filter(
@@ -689,6 +700,13 @@ export function ReviewPanel({
   );
   const label = (b: (typeof added)[number]) =>
     (s.patches.find((p) => p.id === b.patchId)?.name ?? b.patchId) + " · " + (b.midiChannel || "FX");
+  const audio = audioCopy(language);
+  const mixerLabels = new Set(mix.filter(input => shared.includes(input.pair)).map(input => {
+    const binding = (proposal?.update ?? s).sequencerInstruments.find(b => b.id === input.owner);
+    const name = input.owner === MASTER ? audio("master") : s.patches.find(p => p.id === binding?.patchId)?.name
+      ?? m.patchDefinitions.find(p => p.sourcePatchId === binding?.patchId)?.name ?? input.owner;
+    return name + " · " + audio(input.parameter) + " · " + input.pair;
+  }));
   return (
     <>
       <h3>
@@ -815,6 +833,7 @@ export function ReviewPanel({
           <small>
             {[
               ...receivers.filter((r) => r.inputs.some((p) => shared.includes(p))).map((r) => label(r.binding)),
+              ...mixerLabels,
               ...writers.filter((w) => pairs(w).some((p) => shared.includes(p))).map((w) => w.name),
             ].join(" · ")}
           </small>

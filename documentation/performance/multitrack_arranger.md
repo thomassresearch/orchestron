@@ -244,7 +244,11 @@ Stop the engine and apply or cancel any pending destination edits. Drag a card t
 
 ![Reviewing a separate bass instance on MIDI channel 2](../../screenshots/song-materials-insert.png)
 
-If a controller track sends to a channel and CC already used by a rack control or a fixed `midictrl` input, the review lists the affected instrument. Check **Use shared MIDI controls** only if the new part should control that sound too.
+If a controller track shares a channel and CC with a rack control, a fixed `midictrl` input or [mixer automation](audio_mixer_and_routing.md#automate-a-fader-pan-or-send), review the affected instruments and mixer controls. Check **Use shared MIDI controls** only if you want them to respond together.
+
+For example, **Master · Gain · 16/23** means the new fade will change the level of everything routed through Master. To keep the mix level steady, close the dialog and change the CC assignment before inserting the part.
+
+![Song Materials asking for confirmation before a fade controls Master gain on channel 16, CC 23](../../screenshots/song-materials-mixer-cc.png)
 
 For a [Trance Gate](../instrument_design/trance_gate.md) part, check the active direct and LFO inputs. A second instance can still respond to the same channel and CC. Confirm shared control only if both parts should respond together. For independent rhythms, set different addresses and update the controlling lanes in the source before collecting. The sweep uses seconds and Hz, so its feel may change at a different tempo.
 

@@ -23,7 +23,7 @@ def spline_payload():
     payload = _performance_csd_export_payload()
     payload["eventSource"] = "score"
     graph = load_patch_fixture("performance_controller_midi").graph.model_dump(mode="json")
-    # Left channel samples an I-rate mapping, right channel follows the raw CC.
+    # Left channel follows the mapped control, right channel follows the raw CC.
     graph["nodes"].extend([
         {"id": "cc", "opcode": "midictrl", "params": {"inum": 21, "imax": 127}},
         {"id": "cc_audio", "opcode": "upsamp", "params": {}},
@@ -61,6 +61,34 @@ def render_csd(csd):
     orc = csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]
     score = csd.split("<CsScore>")[1].split("</CsScore>")[0]
     return render(orc, score.splitlines())
+
+
+@pytest.mark.parametrize("mode,legacy,final", [
+    ("score", False, 0), ("score", False, 1),
+    ("score", True, 0), ("midiFile", True, 0), ("audio", True, 0),
+])
+def test_live_cc_at_attacks_uses_the_current_step(tmp_path, monkeypatch, mode, legacy, final):
+    from backend.tests.test_performance_controller_midi import render_export
+
+    monkeypatch.chdir(tmp_path)
+    payload = spline_payload()
+    payload["eventSource"] = "score" if mode == "score" else "midiFile"
+    config = payload["sequencerConfig"]
+    config["playback_end_step"] = 8
+    config["timing"]["tempo_bpm"] = 137
+    steps = [127, 32, 64, final]
+    config["controller_tracks"][0].update(controller_mode="step", pad_loop_enabled=False,
+        pads=[dict(pad_index=0, length_beats=1, steps=steps)])
+    if legacy:
+        instruments = payload["performanceExport"]["performance"]["config"]["instruments"]
+        del instruments[0]["id"]
+        # The first target has no mapped controls but still owns instrument-1.
+        instruments.insert(0, dict(patchId="patch-1", midiChannel=2))
+        config["tracks"].append({**deepcopy(config["tracks"][0]), "track_id": "silent", "midi_channel": 2, "enabled": False})
+    service = PerformanceExportService(CompilerService(OpcodeService("/static/icons")), GenAssetService(tmp_path))
+    audio = render_export(tmp_path, service, PerformanceCsdExportRequest.model_validate(payload), mode)
+    samples = [round((i * 15 / 137 + .02) * 48000) for i in range(4)]
+    np.testing.assert_allclose(audio[samples, 0] * 127, steps, atol=1e-4)
 
 
 @pytest.mark.parametrize("mode", ["score", "midiFile"])

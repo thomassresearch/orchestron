@@ -99,7 +99,7 @@ class CompilerService:
                 raise CompilationError(["midi_legato cannot be assigned as a continuous instrument."])
 
         controller_manifest = {
-            target.assignment_id or f"instrument-{index}": controller_bindings(target, f"instrument-{index}", self._opcode_service)
+            target.instance_id(index): controller_bindings(target, f"instrument-{index}", self._opcode_service)
             for index, target in enumerate(targets, start=1)
             if target.assignment_id not in bypassed
         }
@@ -126,7 +126,7 @@ class CompilerService:
         listener_count = int(bool(legato_targets) and performance_input_mode != "score")
         collector_refs = {index: str(number) for number, index in enumerate(legato_targets, 1 + listener_count + setter_count)}
         offset = len(legato_targets) + listener_count + setter_count
-        note_refs = {target.assignment_id or f"instrument-{index}": collector_refs.get(index, str(index + offset))
+        note_refs = {target.instance_id(index): collector_refs.get(index, str(index + offset))
                      for index, target in enumerate(targets, 1)}
 
         sample_setup, sample_bindings = setup_sample_tables(
@@ -161,7 +161,7 @@ class CompilerService:
             orc_lines.append("massign 0, 0")
             for index, target in enumerate(targets, 1):
                 if not target.always_on and not has_sample_player(target.patch) and (target.midi_channel > 0 or len(targets) == 1):
-                    orc_lines.append(f"massign {target.midi_channel}, {note_refs[target.assignment_id or f'instrument-{index}']}")
+                    orc_lines.append(f"massign {target.midi_channel}, {note_refs[target.instance_id(index)]}")
         else:
             orc_lines.extend(
                 [
@@ -183,11 +183,11 @@ class CompilerService:
                 instrument_number=instrument_number + offset,
                 instrument_name=instrument_names[instrument_number - 1] if instrument_names is not None else None,
                 global_scope_key=f"{instrument_number}_{target.patch.id}",
-                instance_id=target.assignment_id or f"instrument-{instrument_number}",
+                instance_id=target.instance_id(instrument_number),
                 packaged_asset_paths=packaged_asset_paths,
                 performance_input_mode=performance_input_mode,
                 score_midi_channel=target.midi_channel,
-                performance_controllers=controller_manifest.get(target.assignment_id or f"instrument-{instrument_number}", {}),
+                performance_controllers=controller_manifest.get(target.instance_id(instrument_number), {}),
                 live_controllers=profile == CompilationProfile.LIVE,
                 offline_live_controllers=target.offline_live_controllers,
                 dx7_banks=target.dx7_banks,
@@ -242,10 +242,10 @@ class CompilerService:
         if sample_bindings:
             manifest["sampleBindings"] = sample_bindings
         if legato_targets or setter_count:
-            manifest["instrumentReferences"] = {target.assignment_id or f"instrument-{index}": str(index + offset)
+            manifest["instrumentReferences"] = {target.instance_id(index): str(index + offset)
                                                 for index, target in enumerate(targets, 1)}
             manifest["noteInstrumentReferences"] = note_refs
-            manifest["legatoInstanceIds"] = [targets[index - 1].assignment_id or f"instrument-{index}" for index in legato_targets]
+            manifest["legatoInstanceIds"] = [targets[index - 1].instance_id(index) for index in legato_targets]
         return CompileArtifact(orc=orc, csd=csd, diagnostics=diagnostics, manifest=manifest)
 
     def sample_filecode(self, stored_name: str) -> int:

@@ -46,6 +46,18 @@ def test_independent_master_fade_during_held_note(tmp_path, monkeypatch, mode, i
         np.testing.assert_allclose(audio[round(seconds * 48000)], expected, atol=.002)
 
 
+@pytest.mark.parametrize("mode", ["score", "midiFile", "audio"])
+@pytest.mark.parametrize("enabled", [False, True])
+def test_master_cc_on_arp_input_ramps_from_first_sample(tmp_path, monkeypatch, mode, enabled):
+    monkeypatch.chdir(tmp_path)
+    data = mixer_request(mode).model_dump(mode="json", by_alias=True)
+    config = data["sequencerConfig"]
+    config["arpeggiators"] = [dict(arpeggiator_id="arp", input_channel=16, target_channel=1, enabled=enabled)]
+    config["controller_tracks"][0]["pads"][0]["steps"] = [0, 106, None, None]
+    audio = render_export(tmp_path, service(tmp_path), PerformanceCsdExportRequest.model_validate(data), mode)
+    np.testing.assert_allclose(audio[[0, 480, 1200, 8640], 0], [.1, .05, 0, .1], atol=.002)
+
+
 @pytest.mark.parametrize("mode", ["score", "midiFile"])
 def test_unused_mixer_bindings_have_identical_csd(tmp_path, mode):
     request = mixer_request(mode)

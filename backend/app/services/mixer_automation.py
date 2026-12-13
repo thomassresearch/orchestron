@@ -89,16 +89,17 @@ class LiveMixerAutomation:
             previous = {} if reset else self.last_raw
             old_bindings = self.bindings
             self.bindings = {b.name: b for b in bindings}
-            self.routes = defaultdict(list)
+            routes = defaultdict(list)
             self.last_raw = {}
             for binding in bindings:
-                self.routes[binding.index].append(binding)
+                routes[binding.index].append(binding)
                 old = old_bindings.get(binding.name)
                 if (binding.name in previous and binding.target not in touched
                         and old.index == binding.index and old.authored == binding.authored):
                     raw = previous[binding.name]
                     self.last_raw[binding.name] = raw
                     values[binding.name] = binding.value(raw)
+            self.routes = routes
             writes = {name: v for name, v in values.items() if not active or self.values.get(name) != v}
             self.values = values
             if writes:
@@ -145,12 +146,9 @@ def capture_mixer_controls(bindings, events, initial):
     pending = {}
     last_time = None
 
-    def finish(time):
+    def finish():
         for index, raw in pending.items():
-            if time == 0:
-                startup[index] = raw
-            else:
-                observed[index].add(raw)
+            observed[index].add(raw)
         pending.clear()
 
     for e in sorted(events, key=lambda e: (e.time_seconds, e.sequence)):
@@ -158,11 +156,16 @@ def capture_mixer_controls(bindings, events, initial):
         index = (status & 15) * 128 + cc
         if status & 0xf0 != 0xb0 or index not in indices:
             continue
+        # Only manual seeds establish the initial fader. A sequencer write
+        # at sample zero starts the same ramp as a later delivered change.
+        if e.source == "manual" and e.time_seconds == 0:
+            startup[index] = raw
+            continue
         if last_time != e.time_seconds:
-            finish(last_time)
+            finish()
             last_time = e.time_seconds
         pending[index] = raw
-    finish(last_time)
+    finish()
     overrides, dynamic = {}, defaultdict(list)
     for binding in bindings:
         value = initial[binding.name]

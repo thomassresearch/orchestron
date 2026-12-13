@@ -263,19 +263,28 @@ class PerformanceExportService:
                           and request.approximate_controller_curves else None)
         sample_cancels = []
         sampler_export = any(has_sample_player(target.patch) for target in targets)
+        from backend.app.services.mixer_automation import capture_mixer_controls, mixer_bindings
+        from backend.app.services.compiler_mixer import ResolvedMixerGraph, mixer_control_values, validate_mixer_assignments
+        bindings = []
+        if mixer.has_cc_assignments:
+            manifest = ResolvedMixerGraph(targets, graph, live_bypass=False).manifest()
+            validate_mixer_assignments(manifest, mixer)
+            bindings = mixer_bindings(manifest, mixer)
         captured_events = self._capture_offline_midi_events(
             rate=rate,
             request=request,
             controller_default_channels=controller_default_channels,
+            mixer_indices=frozenset(b.index for b in bindings),
             **({"spline_capture": spline_capture} if spline_capture is not None else {}),
             **({"sample_cancels": sample_cancels} if sampler_export else {}),
         )
-        mapped_targets = [target for target in targets if target.performance_controller_midi_ccs
-                          and not (mixer and target.assignment_id in mixer.strips and mixer.strips[target.assignment_id].bypass)]
+        mapped_targets = [
+            (target.instance_id(index), target) for index, target in enumerate(targets, start=1)
+            if target.performance_controller_midi_ccs
+            and not (target.assignment_id in mixer.strips and mixer.strips[target.assignment_id].bypass)
+        ]
         routes = {}
         mapped_timeline = captured_events
-        from backend.app.services.mixer_automation import capture_mixer_controls, mixer_bindings
-        from backend.app.services.compiler_mixer import ResolvedMixerGraph, mixer_control_values, validate_mixer_assignments
         mixer_initial, mixer_routes = {}, {}
         if mapped_targets or mixer.has_cc_assignments:
             if audio_rate:
@@ -290,10 +299,7 @@ class PerformanceExportService:
                 mapped_timeline = [event if (event.message[0] & 15) + 1 in sample_channels else
                                    replace(event, time_seconds=round(event.time_seconds * tempo * MIDI_TICKS_PER_QUARTER / 60)
                                            * tick_seconds) for event in captured_events]
-        if mixer.has_cc_assignments:
-            manifest = ResolvedMixerGraph(targets, graph, live_bypass=False).manifest()
-            validate_mixer_assignments(manifest, mixer)
-            bindings = mixer_bindings(manifest, mixer)
+        if bindings:
             mixer_initial, mixer_routes = capture_mixer_controls(bindings, mapped_timeline, mixer_control_values(manifest, mixer))
         if mapped_targets:
             notes = self._score_note_events(mapped_timeline, targets=targets, warnings=[])
@@ -854,6 +860,7 @@ class PerformanceExportService:
         request: PerformanceCsdExportRequest,
         controller_default_channels: tuple[int, ...],
         spline_capture: SplineCapture | None = None,
+        mixer_indices: frozenset[int] = frozenset(),
         rate=OFFLINE_RENDER_SR,
         sample_cancels=None,
     ) -> list[CapturedMidiEvent]:
@@ -864,6 +871,7 @@ class PerformanceExportService:
         )
         router = PerformanceMidiRouter(
             enqueue_timestamped_midi=capture.enqueue_timestamped_midi,
+            mixer_receives_cc=mixer_indices.__contains__,
             current_engine_sample=lambda: capture.current_sample,
             output_name="offline-export",
             cancel_sample_sources=capture.cancel_sample_sources if sample_cancels is not None else None,
@@ -984,6 +992,7 @@ class PerformanceExportService:
         for (channel, controller_number), value in controller_values.items():
             capture._append_event(
                 time_seconds=0.0,
+                source="manual",
                 message=[0xB0 + (channel - 1), controller_number, value],
             )
 
@@ -1008,7 +1017,7 @@ class PerformanceExportService:
         channel_indices = {binding["channel"]: index for index, binding in enumerate(
             binding for controllers in bindings.values() for binding in controllers.values())}
         for index, target in enumerate(targets, 1):
-            identity = target.assignment_id or f"instrument-{index}"
+            identity = target.instance_id(index)
             definitions = {d.node_id: d for d in controller_definitions(target.patch.graph)}
             note_filters = controller_note_filters(target.patch.graph) if note_events is not None else {}
             for node, cc in target.performance_controller_midi_ccs.items():
@@ -1275,7 +1284,7 @@ class PerformanceExportService:
         channel_to_instrument_ref = self._score_instrument_ref_by_channel(targets)
         if manifest and manifest.get("instrumentReferences"):
             references = manifest.get("noteInstrumentReferences", manifest["instrumentReferences"])
-            channel_to_instrument_ref = {t.midi_channel: references[t.assignment_id or f"instrument-{index}"]
+            channel_to_instrument_ref = {t.midi_channel: references[t.instance_id(index)]
                                          for index, t in enumerate(targets, 1) if t.midi_channel > 0}
         open_notes: dict[tuple[int, int], list[tuple[float, int, int]]] = {}
         score_events: list[ScoreNoteEvent] = []

@@ -139,9 +139,7 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
         return spans
 
     routes = defaultdict(list)
-    for target in targets:
-        if not target.performance_controller_midi_ccs:
-            continue
+    for identity, target in targets:
         controls = controller_definitions(target.patch.graph)
         validate_controller_midi_ccs(controls, target.performance_controller_midi_ccs, target.midi_channel)
         validate_controller_values(controls, target.performance_controller_values)
@@ -170,7 +168,9 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
                 elif value != current:
                     changed = True
                     pos = bisect_right(spans, (time, float("inf"))) - 1
-                    sounding = pos >= 0 and spans[pos][0] < time <= spans[pos][1]
+                    # An attack must observe a simultaneous Live CC on the same
+                    # six-decimal SCORE clock, even if no later CC touches the voice.
+                    sounding = pos >= 0 and spans[pos][0] <= time <= spans[pos][1]
                     possible_tail = not simple and bool(spans) and time > spans[0][0]
                     dynamic = definition.update_mode == "live" and (independent_voices or sounding or possible_tail)
                 current = value
@@ -179,7 +179,7 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
             if changed and definition.update_mode != "unused":
                 if dynamic:
                     target.offline_live_controllers.add(node)
-                routes[index].append((target.assignment_id, node, definition, dynamic))
+                routes[index].append((identity, node, definition, dynamic))
             else:
                 del target.performance_controller_midi_ccs[node]
     return routes

@@ -3185,6 +3185,26 @@ def test_mixer_midi_native_bundle_preserves_channel_and_assignments(tmp_path):
         assert "Mixer MIDI" in result.text
 
 
+def test_session_mixer_cc_shares_disabled_arp_input(tmp_path):
+    from backend.tests.session_parallel_support import create_session
+    from backend.app.services.compiler_mixer import channel
+
+    with _client(tmp_path) as client:
+        identity = create_session(client)
+        base = f"/api/sessions/{identity}"
+        arp = {"arpeggiator_id": "arp", "input_channel": 16, "target_channel": 1, "enabled": False}
+        assert client.put(base + "/arpeggiators/config", json={"arpeggiators": [arp]}).status_code == 200
+        runtime = client.app.state.container.session_service._sessions[identity]
+        # Add and remove the mapping while the same router is running.
+        for cc in (21, None):
+            assert client.put(base + "/mixer", json={"strips": {"$master": {"gainCC": cc}}}).status_code == 200
+            assert runtime.midi_router.route_message([0xbf, 21, 0], source="manual")
+            runtime.worker.render_blocks(block_count=2, target_sample_rate=48000)
+            mixer = runtime.worker.performance_controllers.mixer
+            assert (15 * 128 + 21 in mixer.routes) == (cc is not None)
+            assert mixer.values[channel("strip", "$master", "gain")] == (0 if cc is not None else 1)
+
+
 def test_session_mixer_cc_updates_and_clearing(tmp_path):
     from backend.tests.session_parallel_support import create_session
 

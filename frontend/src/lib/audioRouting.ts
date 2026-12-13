@@ -14,6 +14,8 @@ export const masterEndpoint: PatchListItem = {
 };
 export const emptyAudioGraph = (): AudioGraph => ({ routes: [], masterId: MASTER, insertOwners: {} });
 export const emptyMixer = (): MixerState => ({ strips: {}, sends: {} });
+export const mixerMidiChannel = (mixer: MixerState, instrumentChannel?: number) =>
+  instrumentChannel || (mixer.midiChannel ?? 16);
 export function hasMixerMidi(mixer?: MixerState) {
   return !!mixer && ((mixer.midiChannel ?? 16) !== 16 ||
     Object.values(mixer.strips ?? {}).some(s => s.gainCC != null || s.balanceCC != null) ||

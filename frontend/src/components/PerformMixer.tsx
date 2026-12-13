@@ -11,7 +11,7 @@ import { hasSampleMaps, sampleManifest } from "../lib/samplePlayer";
 import { api, isApiError } from "../api/client";
 import { audioCopy } from "../lib/audioCopy";
 import { groupRackInstruments, type RackInstrumentBindingRow } from "../lib/rackOrdering";
-import { MASTER, masterEndpoint, audioGraphDiagnostics, previewAudioFeedback, defaultStrip, mainPorts, newRoute, outputPorts, stripDestinations, suggestedInterface } from "../lib/audioRouting";
+import { MASTER, masterEndpoint, audioGraphDiagnostics, previewAudioFeedback, defaultStrip, mainPorts, mixerMidiChannel, newRoute, outputPorts, stripDestinations, suggestedInterface } from "../lib/audioRouting";
 import { editableInsertChain, wireInsertChain } from "../lib/insertRouting";
 import { AudioOutputMeter, Gain, InsertBypass, Meter, StripControls, VisibleMeter } from "./MixerStripControls";
 import { buildSequencerConfigSnapshot, normalizeSessionInstrumentAssignments } from "../store/appStoreModel";
@@ -258,7 +258,7 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
       <button className="w-full truncate text-left text-sm font-semibold" {...picker(id, surface === "mixer")}>{name(id)}</button>
     </>;
     const destination = <div className="my-1 min-h-8 text-[10px] text-slate-400">{direct && <span className="mr-1 rounded border border-amber-600 px-1 text-amber-200">{t("direct")}</span>}{otherDestinations.join(", ") || (!direct && "—")}</div>;
-    const midiChannel = row && !patch?.always_on ? row.binding.midiChannel : mixer.midiChannel ?? 16;
+    const midiChannel = mixerMidiChannel(mixer, patch?.always_on ? undefined : row?.binding.midiChannel);
     const ccSelector = (label: string, cc: number | null | undefined, change: (cc: number | null) => void) =>
       <label className="flex items-center justify-between gap-1 text-xs">{label}
         <select className={field} aria-label={`${name(id)} · ${label} MIDI CC`} value={cc ?? ""}

@@ -141,6 +141,28 @@ it("tracks authored pad and mixer edits, leaving editor selection independent", 
   expect(dirty()).toBe(true);
 });
 
+it("clears unsaved changes when mixer MIDI edits are reverted, retaining explicit live clears", async () => {
+  state().setAudioGraph({ ...state().audioGraph, routes: [
+    { id: "wet", kind: "send", sourceId: "one", targetId: "fx", sourcePort: "left", targetPort: "left",
+      sourceStage: "strip", targetStage: "input" },
+  ] });
+  await state().saveCurrentPerformance();
+  state().setMixerMidiChannel(8);
+  expect(dirty()).toBe(true);
+  state().setMixerMidiChannel(16);
+  expect(dirty()).toBe(false);
+  state().setMixerStrip("$master", { gainCC: 0, balanceCC: 22 });
+  expect(dirty()).toBe(true);
+  state().setMixerStrip("$master", { gainCC: null, balanceCC: null });
+  expect(dirty()).toBe(false);
+  state().setMixerSend(["wet"], { gainCC: 21 });
+  expect(dirty()).toBe(true);
+  state().setMixerSend(["wet"], { gainCC: null });
+  expect(dirty()).toBe(false);
+  expect(state().mixer.sends.wet.gainCC).toBeNull();
+  expect(state().buildSequencerConfigSnapshot().mixer?.sends.wet).not.toHaveProperty("gainCC");
+});
+
 it("compares instance settings while ignoring runtime launch queues", async () => {
   state().addSequencerTrack();
   await state().saveCurrentPerformance();

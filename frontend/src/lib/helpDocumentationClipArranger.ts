@@ -3,16 +3,16 @@ import type { GuiLanguage } from "../types";
 export const songMaterialsHelp = {
   english: `**Song Materials** keeps ideas across projects. Right-click selected clips or a ruler range and choose **Add to Song Materials**. Include related controls for gated sounds.
 
-Stop the engine and finish edits before dragging a card into another arrangement. Review the instrument and track choices. Undo reverses one insertion. Press Play on a card to listen independently. Choose the original or performance tempo, loop the passage or adjust its volume. Close the library to stop.`,
+Stop the engine and finish edits before dragging a card into another arrangement. Review the instruments and tracks. Check shared MIDI controls before inserting a part that could change mixer gain, pan or sends, including Master. Undo reverses one insertion. Press Play on a card to listen independently. Choose the original or performance tempo, loop the passage or adjust its volume. Close the library to stop.`,
   german: `**Songmaterial** bleibt beim Projektwechsel erhalten. Wähle per Rechtsklick auf Clips oder einen Zeitbereich **Zum Songmaterial hinzufügen**. Nimm für Gate-Effekte auch die Steuerspuren mit.
 
-Stoppe die Engine und schließe Änderungen ab, bevor du eine Karte ins Arrangement ziehst. Prüfe Instrumente und Spuren. Rückgängig nimmt die gesamte Einfügung zurück. Mit Abspielen auf der Karte hörst du das Material unabhängig an. Wähle Original- oder Performance-Tempo, Schleife und Lautstärke. Schließen beendet das Vorhören.`,
+Stoppe die Engine und schließe Änderungen ab, bevor du eine Karte ins Arrangement ziehst. Prüfe Instrumente und Spuren. Achte vor dem Einfügen auf gemeinsame MIDI-Steuerungen für Pegel, Panorama und Sends, auch am Master. Rückgängig nimmt die gesamte Einfügung zurück. Mit Abspielen auf der Karte hörst du das Material unabhängig an. Wähle Original- oder Performance-Tempo, Schleife und Lautstärke. Schließen beendet das Vorhören.`,
   french: `**Matériaux musicaux** conserve vos idées entre projets. Faites un clic droit sur des clips ou une plage et choisissez **Ajouter aux matériaux musicaux**. Incluez les pistes de contrôle du gate.
 
-Arrêtez le moteur et terminez les modifications avant de faire glisser une carte. Vérifiez les instruments et les pistes. Annuler inverse toute l’insertion. Utilisez Écouter sur une carte pour une écoute indépendante. Choisissez le tempo original ou celui de la performance, la boucle et le volume. Fermez la bibliothèque pour arrêter.`,
+Arrêtez le moteur et terminez les modifications avant de faire glisser une carte. Vérifiez les instruments et les pistes. Avant l’insertion, vérifiez les commandes MIDI partagées qui peuvent modifier le gain, le panoramique ou les départs, y compris sur le Master. Annuler inverse toute l’insertion. Utilisez Écouter sur une carte pour une écoute indépendante. Choisissez le tempo original ou celui de la performance, la boucle et le volume. Fermez la bibliothèque pour arrêter.`,
   spanish: `**Materiales musicales** conserva ideas entre proyectos. Haz clic derecho en clips o en un intervalo y elige **Añadir a materiales musicales**. Incluye las pistas de control del gate.
 
-Detén el motor y termina las ediciones antes de arrastrar una tarjeta. Revisa los instrumentos y las pistas. Deshacer revierte toda la inserción. Pulsa Reproducir en una tarjeta para escucharla de forma independiente. Elige el tempo original o el de la interpretación, el bucle y el volumen. Cierra la biblioteca para detener la escucha.`,
+Detén el motor y termina las ediciones antes de arrastrar una tarjeta. Revisa los instrumentos y las pistas. Antes de insertar, comprueba si los controles MIDI compartidos afectan a la ganancia, el panorama o los envíos, incluido el Máster. Deshacer revierte toda la inserción. Pulsa Reproducir en una tarjeta para escucharla de forma independiente. Elige el tempo original o el de la interpretación, el bucle y el volumen. Cierra la biblioteca para detener la escucha.`,
 };
 
 /** The clip workflow has its own entry point; legacy pad arrangements keep their help. */

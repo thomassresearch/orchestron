@@ -169,8 +169,10 @@ class PerformanceMidiRouter:
                  max_pending_inputs: int = 16_384,
                  max_future_samples: int | Callable[[], int] | None = None,
                  collect_status_events: bool = False,
+                 mixer_receives_cc: Callable[[int], bool] | None = None,
                  cancel_sample_sources=None) -> None:
         self._enqueue_timestamped_midi = enqueue_timestamped_midi
+        self._mixer_receives_cc = mixer_receives_cc
         self._cancel_sample_sources = cancel_sample_sources
         self._current_engine_sample = current_engine_sample
         self._output_name = output_name
@@ -974,7 +976,12 @@ class PerformanceMidiRouter:
                     owner = f"lane:{source_context.source_id}" if source_context and source_context.source_id else source
                     context = replace(context, sample_owner=owner)
                 heapq.heappush(self._pending_inputs, PendingInputEvent(max(0, sample), self._sequence, key, normalized, context))
-                return True
+                # Bypass still forwards to the ARP target. A mixer listening on
+                # the input also needs the original CC, with its lane and time
+                # intact, even when the ARP is stopped or disabled.
+                if not (normalized[0] & 0xf0 == 0xb0 and self._mixer_receives_cc
+                        and self._mixer_receives_cc((normalized[0] & 15) * 128 + normalized[1])):
+                    return True
         return self._enqueue_timestamped_midi(list(normalized), source=f"lane:{source_context.source_id}" if source_context and source_context.source_id else source, target_engine_sample=target_engine_sample,
             delivery_delay_seconds=delivery_delay_seconds, source_timestamp_ns=source_timestamp_ns,
             mapped_backend_monotonic_ns=mapped_backend_monotonic_ns, sync_stale=sync_stale,

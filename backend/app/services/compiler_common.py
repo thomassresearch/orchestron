@@ -60,6 +60,10 @@ class PatchInstrumentTarget:
     fm6_preview: dict[str, dict[str, float]] = field(default_factory=dict)
     dx7_banks: Dx7Banks = field(default_factory=dict)
 
+    def instance_id(self, index: int) -> str:
+        """Legacy assignments use their one-based position in the compiled bundle."""
+        return self.assignment_id or f"instrument-{index}"
+
 
 @dataclass(slots=True)
 class SfloadGlobalRequest:
