@@ -170,7 +170,7 @@ export function useSetArrangementPosition() {
   };
 }
 
-export function useRetainedScroll(ref: RefObject<HTMLElement>, owner: EditorOwner, field: string) {
+export function useRetainedScroll(ref: RefObject<HTMLElement>, owner: EditorOwner, field: string, horizontalOffset?: RefObject<number>) {
   const store = useContext(EditorContext), view = useContext(PerformViewContext);
   const [position, setPosition] = usePerformanceEditorState(owner, field, { left: 0, top: 0 });
   const latest = useRef(position);
@@ -178,9 +178,9 @@ export function useRetainedScroll(ref: RefObject<HTMLElement>, owner: EditorOwne
   const save = useCallback((node: HTMLElement) => {
     // Hidden panes can dispatch a final scroll event with both axes at zero.
     if (!node.clientWidth && !node.clientHeight && !node.scrollLeft && !node.scrollTop) return;
-    const left = node.scrollLeft, top = node.scrollTop;
+    const left = node.scrollLeft + (horizontalOffset?.current ?? 0), top = node.scrollTop;
     setPosition(previous => previous.left === left && previous.top === top ? previous : { left, top });
-  }, [setPosition]);
+  }, [setPosition, horizontalOffset]);
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;

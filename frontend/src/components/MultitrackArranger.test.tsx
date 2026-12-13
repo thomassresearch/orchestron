@@ -117,7 +117,13 @@ it("follows the song across legacy lanes, loop ruler and scrollbar", () => {
     expect(scrollbar.scrollLeft).toBe(centered);
     const translation = `translateX(${-centered}px)`;
     expect((ruler.firstElementChild as HTMLElement).style.transform).toBe(translation);
-    expect((container.querySelector("[data-arrangement-occurrence]")!.parentElement as HTMLElement).style.transform).toBe(translation);
+    const lane = container.querySelector<HTMLElement>("[data-arrangement-lane]")!;
+    expect(lane.style.transform).toBe(translation);
+    expect(fireEvent.wheel(lane, { deltaY: 80 })).toBe(true);
+    expect(scrollbar.scrollLeft).toBe(centered);
+    expect(fireEvent.wheel(lane, { deltaX: -7, deltaY: 32 })).toBe(true);
+    expect(scrollbar.scrollLeft).toBe(centered);
+    expect(scrollbar.style.overflowX).toBe("hidden");
     tick(60, true);
     expect(scrollbar.scrollLeft).toBe(64 * 9 + 1 - 160);
     tick(2, true);
@@ -125,6 +131,9 @@ it("follows the song across legacy lanes, loop ruler and scrollbar", () => {
     fireEvent.click(follow);
     tick(24, true);
     expect(scrollbar.scrollLeft).toBe(0);
+    expect(scrollbar.style.overflowX).toBe("");
+    fireEvent.wheel(lane, { deltaY: 80 });
+    expect(scrollbar.scrollLeft).toBe(80);
   } finally {
     width.mockRestore();
   }

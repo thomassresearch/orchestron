@@ -356,11 +356,13 @@ Loading selects a clip even when looping is off: a matching saved loop takes pri
 
 Check **Follow playhead** beside **Zoom** to scroll the tracks during song playback. At first the vertical line moves across the tracks. When it reaches the middle, it stays there as the ruler and tracks scroll together. Once **Song end** is visible, scrolling stops and the line moves to the end. If the whole song fits on screen, the tracks stay still throughout playback.
 
-![Follow playhead enabled, with the vertical line centered in the visible tracks during playback](../../screenshots/arranger-follow-playhead.png)
+Use the mouse wheel or swipe up or down with two fingers to reach other tracks while the timeline follows the song. A slightly diagonal swipe still moves only between tracks. To zoom while following, pinch or hold **Ctrl** and turn the wheel.
+
+![Lower tracks after scrolling down during playback, with Follow playhead checked and the playhead centered](../../screenshots/arranger-follow-playhead.png)
 
 Uncheck **Follow playhead** to browse another passage while the song plays. Check it again to return to the current position. The arranger remembers your choice when you pause or switch views. It starts unchecked when you create, load or import a performance or reload the page.
 
-Zoom anywhere in the track window, including instrument headers. On a Mac trackpad, spread two fingers to zoom in or pinch them together to zoom out. On Windows or Linux, roll the mouse wheel up to zoom in or down to zoom out. The beat stays under the pointer until the view reaches either end. Over the fixed name and controls column, zoom keeps the leftmost visible beat in place. On Mac, sliding two fingers still scrolls the tracks.
+Zoom anywhere in the track window, including instrument headers. On a Mac trackpad, spread two fingers to zoom in or pinch them together to zoom out. On Windows or Linux, the wheel alone zooms whenever the timeline isn’t following playback. Roll up to zoom in or down to zoom out. The beat stays under the pointer until the view reaches either end. Over the fixed name and controls column, zoom keeps the leftmost visible beat in place.
 
 ![Two views of the arranger with the pointer on the same bar line before and after zooming in](../../screenshots/arranger-pointer-zoom.png)
 

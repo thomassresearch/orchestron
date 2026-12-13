@@ -84,7 +84,7 @@
   flex: 1 1 auto; min-height: 75px; overflow: auto; container-type: size;
 
 }
-[data-workspace-arranger] > [data-arranger-viewport] > div > div:first-child { position: sticky; top: 0; z-index: 25; background-color: #121d2d; }
+[data-workspace-arranger] [data-arranger-ruler] { position: sticky; top: 0; z-index: 25; background-color: #121d2d; }
 /* Size the tile as well as its contents so rack packing uses the smaller footprint. */
 /* Caption, knob or discrete controls, scale or reset, then the current value. */
 .rack-controller {

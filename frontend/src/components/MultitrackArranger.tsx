@@ -153,6 +153,9 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
       {rangeEditor.overlay()}
     </div></div>
     <div className="space-y-1">{lanes.map(lane => <ArrangerLane key={lane.id} lane={lane} props={props} selected={selectedLane === lane.id} select={() => selectLane(lane.id)} commit={(pattern, action, copyPad) => commit(lane, pattern, action, copyPad)}
+      onTimelineWheel={props.following ? undefined : event => {
+        if (scrollbar.current) scrollbar.current.scrollLeft += event.deltaX || event.deltaY;
+      }}
       rangeOverlay={rangeEditor.overlay(lane.id)} rangeActions={rangeEditor.menuActions}
       rangeSelection={rangeEditor.range?.laneIds.includes(lane.id) ? { start: rangeEditor.range.startSubunit / sequencerTransportSubunitsPerBeat() / lane.beatScale, end: rangeEditor.range.endSubunit / sequencerTransportSubunitsPerBeat() / lane.beatScale } : undefined}
       zoom={zoom * quantum * lane.beatScale} width={width} scroll={scroll} playhead={playhead} />)}</div>
@@ -171,7 +174,9 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
         </div>
       </div>
     </div>
-    <div ref={scrollbar} className="ml-[222px] mr-[10px] mt-2 h-4 overflow-x-auto overflow-y-hidden" onScroll={e => { if (e.currentTarget.clientWidth > 0) setScroll(e.currentTarget.scrollLeft); }}><div style={{ width, height: 1 }} /></div>
+    <div ref={scrollbar} className="ml-[222px] mr-[10px] mt-2 h-4 overflow-x-auto overflow-y-hidden"
+      style={{ overflowX: props.following ? "hidden" : undefined }}
+      onScroll={e => { if (e.currentTarget.clientWidth > 0) setScroll(e.currentTarget.scrollLeft); }}><div style={{ width, height: 1 }} /></div>
   </>;
 }
 

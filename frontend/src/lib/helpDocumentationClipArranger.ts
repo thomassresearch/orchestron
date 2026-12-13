@@ -57,7 +57,7 @@ Trimming hides content. Extending a clip reveals retained placements, then silen
 
 ### Zoom and grid
 
-Zoom anywhere in the track window, including instrument headers. Over the fixed name column, the leftmost visible beat stays in place. Pinch the trackpad on Mac or turn the mouse wheel on Windows or Linux to zoom around that beat. The **Zoom** slider keeps the middle of the visible timeline centered.
+Zoom anywhere in the track window, including instrument headers. Over the fixed name column, the leftmost visible beat stays in place. Pinch the trackpad or hold **Ctrl** and turn the wheel to zoom. On Windows or Linux, the wheel alone zooms unless the timeline is following playback. The **Zoom** slider keeps the middle of the visible timeline centered.
 
 The ruler and tracks share subdivisions, beats, bars and four-bar accents. Zoom out for longer intervals. Expand a track to see its own meter and speed when its timing differs.
 
@@ -164,7 +164,7 @@ Kürzen blendet Inhalte aus. Beim Verlängern werden vorhandene Platzierungen wi
 
 ### Zoom und Raster
 
-Du kannst im gesamten Spurfenster zoomen, auch über Instrumentenköpfen. Über der Namensspalte bleibt der erste sichtbare Schlag an seiner Position. Ziehe auf dem Mac zwei Finger auf dem Trackpad auseinander oder zusammen. Unter Windows oder Linux drehe das Mausrad. Der Schlag bleibt beim Zoomen unter dem Mauszeiger. Der Zoomregler zoomt um die Mitte des sichtbaren Zeitbereichs.
+Du kannst im gesamten Spurfenster zoomen, auch über Instrumentenköpfen. Über der Namensspalte bleibt der erste sichtbare Schlag an seiner Position. Ziehe zwei Finger auf dem Trackpad auseinander oder zusammen oder drehe bei gedrückter **Strg**-Taste das Mausrad. Unter Windows und Linux genügt das Mausrad allein, solange die Zeitleiste der Wiedergabe nicht folgt. Der Schlag bleibt beim Zoomen unter dem Mauszeiger. Der Zoomregler zoomt um die Mitte des sichtbaren Zeitbereichs.
 
 Lineal und Spuren teilen Unterteilungen, Schläge, Takte und Viertaktmarken. Beim Herauszoomen werden größere Abstände sichtbar. Eine aufgeklappte Spur mit anderem Takt oder Tempoverhältnis zeigt zusätzlich ihr eigenes Raster.
 
@@ -271,7 +271,7 @@ Raccourcir un clip masque son contenu. Le prolonger révèle les placements cons
 
 ### Zoom et grille
 
-Zoomez partout dans la zone des pistes, y compris sur les en-têtes des instruments. Dans la colonne des noms, le premier temps visible reste en place. Sur Mac, écartez ou rapprochez deux doigts sur le pavé tactile. Sous Windows ou Linux, tournez la molette. Le temps reste sous le pointeur pendant le zoom. Le curseur de zoom garde le milieu de la zone visible au centre.
+Zoomez partout dans la zone des pistes, y compris sur les en-têtes des instruments. Dans la colonne des noms, le premier temps visible reste en place. Écartez ou rapprochez deux doigts sur le pavé tactile ou tournez la molette en maintenant **Ctrl**. Sous Windows ou Linux, la molette seule permet de zoomer sauf quand la ligne de temps suit la lecture. Le temps reste sous le pointeur pendant le zoom. Le curseur de zoom garde le milieu de la zone visible au centre.
 
 La règle et les pistes partagent subdivisions, temps, mesures et accents toutes les quatre mesures. Un zoom arrière espace les repères. Dépliez une piste dont la mesure ou la vitesse diffère pour voir sa grille locale.
 
@@ -378,7 +378,7 @@ Acortar el clip oculta su contenido. Ampliarlo revela las colocaciones conservad
 
 ### Zoom y cuadrícula
 
-Puedes cambiar el zoom en toda el área de pistas, incluso sobre las cabeceras de instrumentos. En la columna de nombres, el primer pulso visible permanece en su sitio. En Mac, separa o junta dos dedos sobre el panel táctil. En Windows o Linux, gira la rueda del ratón. El pulso permanece bajo el puntero al cambiar el zoom. El control de zoom mantiene centrado el punto medio de la zona visible.
+Puedes cambiar el zoom en toda el área de pistas, incluso sobre las cabeceras de instrumentos. En la columna de nombres, el primer pulso visible permanece en su sitio. Separa o junta dos dedos sobre el panel táctil o mantén pulsada la tecla **Ctrl** y gira la rueda del ratón. En Windows y Linux basta con girar la rueda salvo cuando la línea de tiempo sigue la reproducción. El pulso permanece bajo el puntero al cambiar el zoom. El control de zoom mantiene centrado el punto medio de la zona visible.
 
 La regla y las pistas comparten subdivisiones, pulsos, compases y acentos cada cuatro compases. Al alejar la vista, aumenta la distancia musical entre las marcas. Expande una pista con otro compás o velocidad para ver su cuadrícula local.
 
