@@ -1,5 +1,7 @@
 # Instrument-bound automation
 
+For strip gain, pan, sends and Master fades, use [mixer MIDI assignments](mixer.md#automate-a-fader-pan-or-send) and a generic controller lane.
+
 Run `edit automation list --instrument INSTANCE_ID` after adding the instrument.
 Discovery returns eligible controller node IDs, ranges, effective values, CC
 mappings and owned lanes. Continuous instruments do not have these MIDI mappings.

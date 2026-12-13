@@ -1,0 +1,19 @@
+{
+  "schema": "orchestron-song",
+  "version": 1,
+  "id": "ending",
+  "lanes": [
+    {
+      "id": "fade",
+      "source": "controller",
+      "channel": 16,
+      "settings": {"controllerNumber": 24},
+      "definitions": [
+        {"id": "fade-out", "music": {"lengthBeats": 16, "curve": "0:106,1:0"}}
+      ],
+      "clips": [
+        {"id": "ending-fade", "start": "112b", "repeat": 1, "children": ["fade-out"]}
+      ]
+    }
+  ]
+}

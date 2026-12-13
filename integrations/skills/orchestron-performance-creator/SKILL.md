@@ -1,6 +1,6 @@
 ---
 name: orchestron-performance-creator
-description: Create, inspect, edit, validate, save and audition Orchestron performances with reusable clip definitions, repetitions, scoped transposition, instrument-bound automation, structural editing and undo. Manage project folders, named versions, branches and full-project archives. Use orchestron_cli for instrument assignments, routing, mixer and exact Composition Creator score handoffs.
+description: Create, inspect, edit, validate, save and audition Orchestron performances with reusable clip definitions, repetitions, scoped transposition, instrument-bound automation, MIDI CC mixer automation for gain, pan and effect sends, structural editing and undo. Manage project folders, named versions, branches and full-project archives. Use orchestron_cli for instrument assignments, routing, mixer and exact Composition Creator score handoffs.
 ---
 
 # Orchestron Performance Creator
@@ -42,6 +42,11 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
 3. Add instrument bindings, inspect their IDs/ports, then route outputs and set
    mixer levels. The fixed `$master` needs no patch or rack slot. Read the
    routing/mixer references; optional effects are a musical choice.
+   For fades, panning or effect send moves, follow [mixer automation](references/mixer.md#automate-a-fader-pan-or-send).
+   Check `edit mixer list` for effective channels and shared CCs. Assign the strip
+   or send, then write a generic controller lane on the matching channel and CC.
+   Check both sides of stereo sends. Keep unrelated controls on separate CCs.
+   Use the [Master fade](assets/master-fade.json) as a timing example.
 4. Read [song workflow](references/song_workflow.md) and
    [schema/time](references/song_schema.md). Define each musical motif once,
    then use clip references and scalar repeats. Use `edit apply-song --file PATH`

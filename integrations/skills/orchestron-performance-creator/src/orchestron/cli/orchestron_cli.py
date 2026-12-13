@@ -21,7 +21,7 @@ from urllib import error, parse, request
 from orchestron.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, offline_binding_rates, parse_formula
 from contextlib import nullcontext
 
-from orchestron import sample_player
+from orchestron import mixer_midi, sample_player
 from orchestron.clip_arrangement import PERFORMANCE_FORMATS, clip_group_history_version, has_lane_history
 
 if __name__ == "__main__":
@@ -1381,7 +1381,7 @@ def summarize_device(device: dict[str, Any]) -> dict[str, Any]:
         "id": device.get("id"),
         "name": device.get("name"),
     }
-    for key in ("midiChannel", "controllerNumber", "inputChannel", "targetChannel", "lengthBeats", "stepCount", "enabled"):
+    for key in ("midiChannel", "controllerNumber", "targetChannels", "inputChannel", "targetChannel", "lengthBeats", "stepCount", "enabled"):
         if key in device:
             summary[key] = device[key]
     return summary
@@ -1810,15 +1810,8 @@ def normalize_samples(config, *, enforce_version=True):
 
 
 def retain_automation_version(config: dict[str, Any]) -> None:
-    mixers = [config.get("mixer", {})]
-    history = config.get("sequencer", {}).get("clipHistory") or {}
-    for entry in history.get("entries", []):
-        rack = (entry.get("instrumentDeletion") or {}).get("rack") or {}
-        mixers.append(rack.get("mixer", {}))
-        mixers.extend(r.get("mixer", {}) for r in (entry.get("material") or {}).get("racks", []))
-    if any(m.get("midiChannel", 16) != 16 or any(s.get("gainCC") is not None or s.get("balanceCC") is not None
-           for section in ("strips", "sends") for s in m.get(section, {}).values()) for m in mixers):
-        config["version"] = 38
+    if mixer_midi.requires_v38(config):
+        config["version"] = mixer_midi.VERSION
         return
     for track in config.get("sequencer", {}).get("controllerSequencers", []):
         if isinstance(track, dict) and (track.get("controllerMode") == "gate" or "gatePercent" in track
@@ -3083,6 +3076,7 @@ def add_controller_sequencer_to_config(
     length_beats: int,
     curve: str,
     enabled: bool,
+    target_channels: list[int] | None = None,
     active_pad: int = 0,
     pad_definitions: list[dict[str, Any]] | None = None,
     pad_loop_pattern: dict[str, Any] | None = None,
@@ -3120,7 +3114,7 @@ def add_controller_sequencer_to_config(
         "controllerNumber": controller_number,
         "controllerMode": "curve",
         "resetValue": 0,
-        "targetChannels": list(range(1, 17)),
+        "targetChannels": target_channels or list(range(1, 17)),
         "timing": timing,
         "lengthBeats": active_pad_state["lengthBeats"],
         "stepCount": active_pad_state["stepCount"],
@@ -3146,6 +3140,7 @@ def add_midi_controller_to_config(
     name: str | None,
     value: int,
     enabled: bool,
+    target_channels: list[int] | None = None,
 ) -> dict[str, Any]:
     sequencer = ensure_sequencer(config)
     controllers = sequencer.setdefault("midiControllers", [])
@@ -3153,7 +3148,7 @@ def add_midi_controller_to_config(
         "id": next_track_id(controllers, "cc"),
         "name": name or f"Controller {len(controllers) + 1}",
         "controllerNumber": controller_number,
-        "targetChannels": list(range(1, 17)),
+        "targetChannels": target_channels or list(range(1, 17)),
         "value": value,
         "enabled": enabled,
     }
@@ -3712,6 +3707,8 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
             created.append(
                 add_controller_sequencer_to_config(
                     config,
+                    target_channels=[midi_integer(str(track_spec["channel"]), f"{field}.channel", 1, 16)]
+                                    if "channel" in track_spec else None,
                     controller_number=clamp_int(track_spec.get("cc", track_spec.get("controller_number", 74)), 0, 127, field=f"{field}.cc"),
                     name=track_spec.get("name") if isinstance(track_spec.get("name"), str) else None,
                     length_beats=clamp_int(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats"),
@@ -4312,6 +4309,10 @@ def runtime_assignments_match(config: dict[str, Any], session_info: dict[str, An
     ) and ("audioGraph" not in config or config["audioGraph"] == session_info.get("audio_graph"))
 
 
+def push_mixer(client: ApiClient, session_id: str, config: dict[str, Any]) -> None:
+    client.put(f"/sessions/{parse.quote(session_id)}/mixer", mixer_midi.runtime_update(config))
+
+
 def configure_runtime_if_present(
     client: ApiClient,
     session_id: str,
@@ -4319,7 +4320,7 @@ def configure_runtime_if_present(
     *, seed_mixer: bool = True,
 ) -> dict[str, Any] | None:
     if seed_mixer and "audioGraph" in config:
-        client.put(f"/sessions/{parse.quote(session_id)}/mixer", config.get("mixer", {"strips": {}, "sends": {}}))
+        push_mixer(client, session_id, config)
     try:
         runtime_config = build_runtime_config(copy.deepcopy(config))
     except OrchestronCliError as exc:
@@ -4712,6 +4713,10 @@ def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
         raise OrchestronCliError("invalid_edit_session", "Edit session has no valid config.")
     before = copy.deepcopy(config)
     result = mutator(config)
+    if before.get("version") == mixer_midi.VERSION:
+        # Recompute the minimum after removing the last mapping or resetting the channel.
+        clips = config.get("sequencer", {}).get("clipArrangement")
+        config["version"] = CURRENT_CONFIG_VERSION if clips is None else PERFORMANCE_FORMATS[clips["version"]]
     if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
         normalize_samples(config, enforce_version=False)
     retain_automation_version(config)
@@ -4980,19 +4985,42 @@ def push_performance_controllers(client: ApiClient, session_id: str, config: dic
             client.put(f"/sessions/{parse.quote(session_id, safe='')}/instruments/{parse.quote(instrument['id'], safe='')}/performance-controllers", {"values": values})
 
 
-def command_edit_mixer(args: argparse.Namespace, ctx: CliContext) -> None:
-    patches = ApiClient(ctx.api_url, timeout=ctx.timeout).get("/patches")
+def midi_integer(raw: str, field: str, minimum: int, maximum: int) -> int:
+    if not re.fullmatch(r"[0-9]{1,3}", raw) or not minimum <= int(raw) <= maximum:
+        raise OrchestronCliError("invalid_midi_value", f"{field} must be an integer from {minimum} to {maximum}.", path=field)
+    return int(raw)
 
+
+def command_edit_mixer(args: argparse.Namespace, ctx: CliContext) -> None:
     def apply(config: dict[str, Any]) -> dict[str, Any]:
-        normalize_performance_config(config, patches)
-        mixer = config["mixer"]
+        # Clip drafts already have stable rack IDs. Leave their shadow pads untouched.
+        if config.get("sequencer", {}).get("clipArrangement") is None:
+            normalize_performance_config(config, ApiClient(ctx.api_url, timeout=ctx.timeout).get("/patches"))
+        mixer = config.setdefault("mixer", {})
+        mixer.setdefault("strips", {})
+        mixer.setdefault("sends", {})
+        if args.mixer_command == "channel":
+            channel = midi_integer(args.channel, "midiChannel", 1, 16)
+            if channel == mixer_midi.DEFAULT_CHANNEL:
+                mixer.pop("midiChannel", None)
+            else:
+                mixer["midiChannel"] = channel
+            return mixer_midi.describe(config)
         send_routes = {r["id"] for r in config["audioGraph"]["routes"] if r["kind"] == "send"}
         if args.mixer_command == "list":
-            return {"strips": {identity: {**default_mixer_strip(), **values} for identity, values in mixer["strips"].items()}, "sends": {
-                route_id: {"gainDb": None, "tap": "post", **mixer["sends"].get(route_id, {})}
-                for route_id in sorted(send_routes)
-            }}
+            info = mixer_midi.describe(config)
+            return {
+                **info,
+                "strips": {identity: {**default_mixer_strip(), **mixer["strips"].get(identity, {})}
+                           for identity in info["effectiveChannels"]["strips"]},
+                "sends": {rid: {"gainDb": None, "tap": "post", **mixer["sends"].get(rid, {})}
+                          for rid in sorted(send_routes)},
+            }
         changes = {}
+        for option, key in (("gain_cc", "gainCC"), ("balance_cc", "balanceCC")):
+            raw = getattr(args, option, None)
+            if raw is not None:
+                changes[key] = None if raw.lower() == "off" else midi_integer(raw, key, 0, 119)
         maximum = 12 if args.mixer_command == "strip" else 6
         if hasattr(args, "gain_db"):
             changes["gainDb"] = mixer_gain(args.gain_db, maximum=maximum)
@@ -5027,8 +5055,12 @@ def command_edit_mixer(args: argparse.Namespace, ctx: CliContext) -> None:
         if not changes:
             raise OrchestronCliError("missing_mixer_changes", "Supply at least one mixer control to change.")
         for identity in selected:
-            mixer[section][identity] = {**defaults, **mixer[section].get(identity, {}), **changes}
-        return {section: {identity: mixer[section][identity] for identity in selected}}
+            state = {**defaults, **mixer[section].get(identity, {}), **changes}
+            for key in mixer_midi.CC_FIELDS[section]:
+                if state.get(key) is None:
+                    state.pop(key, None)
+            mixer[section][identity] = state
+        return {section: {identity: mixer[section][identity] for identity in selected}, **mixer_midi.describe(config)}
 
     result = apply(load_edit_session(ctx.session_file)["config"]) if args.mixer_command == "list" else update_session_config(ctx, apply)
     print_payload(result, ctx)
@@ -5365,6 +5397,10 @@ def command_edit_add_score_sequencer(args: argparse.Namespace, ctx: CliContext) 
     print_payload(summarize_device(update_session_config(ctx, mutate)), ctx)
 
 
+def controller_channels(args: argparse.Namespace) -> list[int] | None:
+    return sorted({midi_integer(raw, "channel", 1, 16) for raw in args.channel}) if args.channel else None
+
+
 def command_edit_add_controller_sequencer(args: argparse.Namespace, ctx: CliContext) -> None:
     pad_loop_pattern, pad_loop_enabled, pad_loop_repeat = pad_loop_args(args)
 
@@ -5373,6 +5409,7 @@ def command_edit_add_controller_sequencer(args: argparse.Namespace, ctx: CliCont
             config,
             controller_number=clamp_int(args.cc, 0, 127, field="cc"),
             name=args.name,
+            target_channels=controller_channels(args),
             length_beats=clamp_int(args.length_beats, 1, 32, field="length_beats"),
             curve=args.curve,
             enabled=args.enabled,
@@ -5392,6 +5429,7 @@ def command_edit_add_midi_controller(args: argparse.Namespace, ctx: CliContext) 
             config,
             controller_number=clamp_int(args.cc, 0, 127, field="cc"),
             name=args.name,
+            target_channels=controller_channels(args),
             value=clamp_int(args.value, 0, 127, field="value"),
             enabled=args.enabled,
         )
@@ -5638,6 +5676,7 @@ def command_edit_push_runtime(args: argparse.Namespace, ctx: CliContext) -> None
         from orchestron.song_runtime import coordinated_push
         coordinated = coordinated_push(client, str(session_id), config)
     if coordinated:
+        push_mixer(client, str(session_id), config)
         status = coordinated["status"]
     else:
         push_performance_controllers(client, str(session_id), config, session_info)
@@ -5888,13 +5927,19 @@ def build_parser() -> argparse.ArgumentParser:
     mixer_sub = mixer.add_subparsers(dest="mixer_command", required=True)
     mixer_list = mixer_sub.add_parser("list", help="List effective strip and send values, including Master.")
     mixer_list.set_defaults(func=command_edit_mixer)
+    channel = mixer_sub.add_parser("channel", help="Set the MIDI channel for Master and independent effects.")
+    channel_set = channel.add_subparsers(dest="mixer_operation", required=True).add_parser("set")
+    channel_set.add_argument("--channel", required=True, help="Mixer MIDI channel 1..16 (default 16).")
+    channel_set.set_defaults(func=command_edit_mixer)
     for section in ("strip", "send"):
         section_parser = mixer_sub.add_parser(section)
         section_sub = section_parser.add_subparsers(dest="mixer_operation", required=True)
         setter = section_sub.add_parser("set", help=f"Change selected {section} controls without resetting other values.")
+        setter.add_argument("--gain-cc", metavar="CC|off", help="Assign gain to MIDI CC 0..119 or turn it off.")
         setter.add_argument("--gain-db", default=argparse.SUPPRESS, help="Gain in dB, or 'silence' for exact silence.")
         if section == "strip":
             setter.add_argument("--binding", required=True, help="Rack binding ID or literal '$master'.")
+            setter.add_argument("--balance-cc", "--pan-cc", metavar="CC|off", help="Assign pan/balance to MIDI CC 0..119 or turn it off.")
             setter.add_argument("--balance", type=float, help="Pan/balance from -1 to +1.")
             setter.add_argument("--mute", action=argparse.BooleanOptionalAction, default=None)
             setter.add_argument("--solo", action=argparse.BooleanOptionalAction, default=None)
@@ -5974,6 +6019,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_score.add_argument("--spec", required=True, help="Score track object with pads and tick-based notes (20160 ticks/quarter).")
     add_score.set_defaults(func=command_edit_add_score_sequencer)
     add_cc_seq = edit_sub.add_parser("add-controller-sequencer", help="Add a controller sequencer curve.")
+    add_cc_seq.add_argument("--channel", action="append", help="Target MIDI channel 1..16. Repeat for several, omit for all.")
     add_cc_seq.add_argument("--cc", required=True, type=int, help="Controller number 0..127.")
     add_cc_seq.add_argument("--name", help="Track name.")
     add_cc_seq.add_argument("--length-beats", type=int, default=8, help="Curve length, 1..32 meter beats.")
@@ -5984,6 +6030,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_pad_loop_arguments(add_cc_seq)
     add_cc_seq.set_defaults(func=command_edit_add_controller_sequencer)
     add_cc = edit_sub.add_parser("add-midi-controller", help="Add a manual MIDI controller lane.")
+    add_cc.add_argument("--channel", action="append", help="Target MIDI channel 1..16. Repeat for several, omit for all.")
     add_cc.add_argument("--cc", required=True, type=int, help="Controller number 0..127.")
     add_cc.add_argument("--name", help="Controller name.")
     add_cc.add_argument("--value", type=int, default=0, help="Initial value 0..127.")

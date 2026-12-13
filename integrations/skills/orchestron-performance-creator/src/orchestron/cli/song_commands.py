@@ -46,7 +46,8 @@ def capabilities(args, ctx):
             "responseSchemaVersion": 1,
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
-                "version": "0.5.1",
+                "version": "0.6.0",
+                "mixerAutomation": {"author": True, "performanceVersion": 38, "ccRange": [0, 119], "defaultChannel": 16},
                 "performanceVersions": list(range(1, 39)),
                 "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
                 "namedClipGroups": {"read": True, "author": True, "overlap": True},
@@ -71,6 +72,7 @@ def capabilities(args, ctx):
                     "adapt-score",
                     "schema",
                     "automation",
+                    "mixer",
                     "structure",
                     "sections",
                     "audition",

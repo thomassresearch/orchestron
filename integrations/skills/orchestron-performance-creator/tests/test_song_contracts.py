@@ -49,6 +49,9 @@ def test_csd_export_omits_history_without_changing_staged_or_native_config(tmp_p
     from orchestron.song_export import command as export_command
 
     config = all_sources()
+    config["version"] = 38
+    config["mixer"]["midiChannel"] = 2
+    config["mixer"]["strips"]["$master"] = {"gainCC": 1}
     config["sequencer"]["clipHistory"] = {
         "version": 2, "cursor": 0, "basis": copy.deepcopy(config["sequencer"]["clipArrangement"]), "entries": []
     }

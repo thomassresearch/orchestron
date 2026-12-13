@@ -14,6 +14,12 @@ Ask for a Drummer track for grooves and fills, a Melodic track for repeating bas
 
 Ask the agent to save a named version in a project folder, branch from an earlier take, or move the working copy and its history to another folder. To transfer the complete song, ask for a full-tree ZIP. Importing it creates a separate project with its working copy, branches, instruments and referenced audio.
 
+## Automate the Mix
+
+> Pan the lead from left to right over eight bars. Raise its reverb send during the breakdown, then fade Master over the last four bars. Keep the other instruments’ reverb sends unchanged.
+
+Performance Creator can assign MIDI controllers and write the matching curves. It checks which controls already share a channel and controller number. To review the result, open **Mix → Mixer → MIDI automation** on each strip and compare the assignment with its controller lane in **Arrange**. A Master fade affects sounds routed through Master. See [Automate a fader, pan or send](../performance/audio_mixer_and_routing.md#automate-a-fader-pan-or-send).
+
 ## Example Agent Prompt
 
 > Use Performance Creator. First list available instruments and choose a drum kit, bass and pad from the library. Create a new 32-bar performance named “Night Drive” at 120 BPM in 4/4 and C minor: four bars of drums, an evolving bass section, a pad-led middle, and a short ending. Keep the bass and pad harmonically compatible, route the instruments to Master, and set balanced levels. Validate and save it without changing existing performances or starting playback. Report the instrument choices and arrangement.

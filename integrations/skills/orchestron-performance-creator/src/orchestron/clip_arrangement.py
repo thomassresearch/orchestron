@@ -200,7 +200,7 @@ def project_clips(config):
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
     version = model.get("version")
-    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 38):
+    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 39):
         raise ValueError("Unsupported clip arrangement version.")
     minimum = PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]
     if config["version"] < minimum:
