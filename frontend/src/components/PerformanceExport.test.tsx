@@ -44,12 +44,24 @@ function setup() {
 it("keeps the native action and both CSD modes in one dialog", async () => {
   const props = setup();
   fireEvent.click(screen.getByText("Csound"));
-  fireEvent.change(screen.getByLabelText("Event source"), { target: { value: "score" } });
+  const source = screen.getByLabelText<HTMLSelectElement>("Event source");
+  expect(Array.from(source.options, option => option.text)).toEqual(["SCORE (.csd)", "MIDI (.mid)"]);
+  expect(source.value).toBe("score");
   fireEvent.change(screen.getByRole("slider"), { target: { value: "4" } });
   fireEvent.click(screen.getByText("Export CSD"));
   await waitFor(() =>
     expect(props.csd).toHaveBeenCalledWith("score", { controllerCurveTolerance: 4, samplesInSubfolder: true })
   );
+});
+it("starts on SCORE even with a previous MIDI preference and still exports MIDI on request", async () => {
+  localStorage.setItem("orchestron.export", JSON.stringify({ tab: "csd", source: "midiFile", audio: {} }));
+  const props = setup();
+  const source = screen.getByLabelText<HTMLSelectElement>("Event source");
+  expect(source.value).toBe("score");
+  fireEvent.change(source, { target: { value: "midiFile" } });
+  expect(screen.queryByRole("slider")).toBeNull();
+  fireEvent.click(screen.getByText("Export CSD"));
+  await waitFor(() => expect(props.csd).toHaveBeenCalledWith("midiFile", { samplesInSubfolder: true }));
 });
 it("submits MP3 options, shows progress and explicitly cancels", async () => {
   const props = setup();

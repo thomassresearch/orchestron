@@ -50,9 +50,9 @@ export function PerformanceExport({
 }: Props) {
   const t = exportCopy(language);
   const [prefs, setPrefs] = useState(() =>
-    read(localStorage, prefsKey, { tab: "native", source: "midiFile", audio: defaults })
+    read(localStorage, prefsKey, { tab: "native", audio: defaults })
   );
-  const { tab, audio, source } = prefs;
+  const { tab, audio } = prefs;
   const active = useTasks(
     (s) => s.tasks.filter((task) => task.provider.type === "audio" && !finished(task)).length
   );
@@ -66,8 +66,8 @@ export function PerformanceExport({
     setError("");
   };
   useEffect(() => {
-    localStorage.setItem(prefsKey, JSON.stringify(prefs));
-  }, [prefs]);
+    localStorage.setItem(prefsKey, JSON.stringify({ tab, audio }));
+  }, [tab, audio]);
   useEffect(() => {
     if (open && tab === "audio")
       void renderCapabilities()
@@ -78,7 +78,7 @@ export function PerformanceExport({
         .catch(() => setFormats([]));
   }, [open, tab]);
 
-  async function submit(options?: CsdExportOptions) {
+  async function submit(source: "score" | "midiFile" = "score", options?: CsdExportOptions) {
     setBusy(true);
     setError("");
     try {
@@ -89,7 +89,7 @@ export function PerformanceExport({
         setOpen(false);
       } else {
         if (tab === "native") await native();
-        else await csd(source === "score" ? "score" : "midiFile", options ?? {});
+        else await csd(source, options ?? {});
         setOpen(false);
       }
     } catch (e) {
@@ -152,26 +152,7 @@ export function PerformanceExport({
           </div>
         )}
         {tab === "csd" && (
-          <>
-            <label className={grid}>
-              {t.source}
-              <select
-                className={selector}
-                value={source}
-                onChange={(e) => setPrefs({ ...prefs, source: e.target.value })}
-              >
-                <option value="midiFile">MIDI (.mid)</option>
-                <option value="score">SCORE (.csd)</option>
-              </select>
-            </label>
-            <CsdExportOptionsDialog
-              embedded
-              guiLanguage={language}
-              showCurveAccuracy={source === "score" && controllers}
-              showCompanionLocation
-              onClose={(options) => (options ? void submit(options) : close())}
-            />
-          </>
+          <CsoundOptions language={language} controllers={controllers} submit={submit} close={close} />
         )}
         {tab === "audio" && (
           <div className="space-y-3">
@@ -254,5 +235,34 @@ export function PerformanceExport({
       </fieldset>
       {warning}
     </ModalFrame>
+  );
+}
+
+function CsoundOptions({ language, controllers, submit, close }: Pick<Props, "language" | "controllers"> & {
+  submit: Props["csd"];
+  close: () => void;
+}) {
+  const [source, setSource] = useState<"score" | "midiFile">("score");
+  return (
+    <>
+      <label className={grid}>
+        {exportCopy(language).source}
+        <select
+          className={selector}
+          value={source}
+          onChange={(e) => setSource(e.target.value === "midiFile" ? "midiFile" : "score")}
+        >
+          <option value="score">SCORE (.csd)</option>
+          <option value="midiFile">MIDI (.mid)</option>
+        </select>
+      </label>
+      <CsdExportOptionsDialog
+        embedded
+        guiLanguage={language}
+        showCurveAccuracy={source === "score" && controllers}
+        showCompanionLocation
+        onClose={(options) => (options ? void submit(source, options) : close())}
+      />
+    </>
   );
 }
