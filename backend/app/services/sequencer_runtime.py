@@ -84,6 +84,18 @@ _MIDI_SCHEDULE_LEAD_S = 0.100
 _RENDER_SUBUNIT_EPSILON = 1e-9
 
 
+def _status_timing(timing: SequencerTimingRuntime) -> SessionSequencerTimingConfig:
+    return SessionSequencerTimingConfig(
+        tempo_bpm=timing.tempo_bpm,
+        meter_numerator=timing.meter_numerator,
+        meter_denominator=timing.meter_denominator,
+        steps_per_beat=timing.steps_per_beat,
+        beat_rate_numerator=timing.beat_rate_numerator,
+        beat_rate_denominator=timing.beat_rate_denominator,
+        beat_unit=timing.beat_unit,
+    )
+
+
 class SessionSequencerRuntime:
     def __init__(
         self,
@@ -2061,22 +2073,13 @@ class SessionSequencerRuntime:
                 controller_tracks=[],
             )
 
-        current_step, cycle = self._transport_position_locked(config)
         visible_absolute_subunit = self._visible_absolute_subunit_locked()
         current_step, cycle = self._transport_position_locked(config, visible_absolute_subunit)
         tracks = [
             (SessionScoreSequencerTrackStatus if track.is_score else SessionSequencerTrackStatus)(
                 track_id=track.track_id,
                 midi_channel=track.midi_channel,
-                timing=SessionSequencerTimingConfig(
-                    tempo_bpm=track.timing.tempo_bpm,
-                    meter_numerator=track.timing.meter_numerator,
-                    meter_denominator=track.timing.meter_denominator,
-                    steps_per_beat=track.timing.steps_per_beat,
-                    beat_rate_numerator=track.timing.beat_rate_numerator,
-                    beat_rate_denominator=track.timing.beat_rate_denominator,
-                    beat_unit=track.timing.beat_unit,
-                ),
+                timing=_status_timing(track.timing),
                 length_beats=self._length_beats_for_pad(track, track.active_pad),
                 step_count=self._active_pad_step_count(track),
                 local_step=self._local_step_for(track, visible_absolute_subunit),
@@ -2096,15 +2099,7 @@ class SessionSequencerRuntime:
                 curve_duration_ticks=getattr(self._active_pad_runtime(track), "curve_duration_ticks", None),
                 track_id=track.track_id,
                 controller_number=track.controller_number,
-                timing=SessionSequencerTimingConfig(
-                    tempo_bpm=track.timing.tempo_bpm,
-                    meter_numerator=track.timing.meter_numerator,
-                    meter_denominator=track.timing.meter_denominator,
-                    steps_per_beat=track.timing.steps_per_beat,
-                    beat_rate_numerator=track.timing.beat_rate_numerator,
-                    beat_rate_denominator=track.timing.beat_rate_denominator,
-                    beat_unit=track.timing.beat_unit,
-                ),
+                timing=_status_timing(track.timing),
                 length_beats=self._length_beats_for_pad(track, track.active_pad),
                 step_count=self._active_pad_step_count(track),
                 active_pad=track.active_pad,
@@ -2124,15 +2119,7 @@ class SessionSequencerRuntime:
             arranger_active=self._arranger_active(),
             **self.sources.status(visible_absolute_subunit),
             running=self._running,
-            timing=SessionSequencerTimingConfig(
-                tempo_bpm=config.timing.tempo_bpm,
-                meter_numerator=config.timing.meter_numerator,
-                meter_denominator=config.timing.meter_denominator,
-                steps_per_beat=config.timing.steps_per_beat,
-                beat_rate_numerator=config.timing.beat_rate_numerator,
-                beat_rate_denominator=config.timing.beat_rate_denominator,
-                beat_unit=config.timing.beat_unit,
-            ),
+            timing=_status_timing(config.timing),
             step_count=max(1, config.step_count),
             current_step=current_step,
             cycle=cycle,

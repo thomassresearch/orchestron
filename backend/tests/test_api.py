@@ -8425,6 +8425,8 @@ def test_meter_triplets_export_at_the_same_times_in_both_csd_modes(tmp_path, den
 
 
 def test_session_meter_discriminator_and_capacity_are_validated(tmp_path):
+    from backend.app.models.sequencer_constants import TRANSPORT_STEPS_PER_BEAT
+
     with _client(tmp_path) as client:
         session = _create_running_session(client, patch_name='Meter API')
         base = f'/api/sessions/{session}/sequencer/config'
@@ -8433,7 +8435,17 @@ def test_session_meter_discriminator_and_capacity_are_validated(tmp_path):
         assert legacy.status_code == 200, legacy.text
         assert legacy.json()['tracks'][0]['timing']['beat_unit'] == 'quarter'
         payload['tracks'][0]['timing']['beat_unit'] = 'meter'
-        assert client.put(base, json=payload).json()['tracks'][0]['step_count'] == 12
+        payload["timing"] = {"tempo_bpm": 137, "steps_per_beat": 2}
+        controller_timing = {"meter_denominator": 8, "meter_numerator": 5, "steps_per_beat": 6,
+                             "beat_unit": "meter", "beat_rate_numerator": 3, "beat_rate_denominator": 2}
+        payload["controller_tracks"] = [{"track_id": "filter", "controller_number": 74, "timing": controller_timing}]
+        status = client.put(base, json=payload).json()
+        assert status["tracks"][0]["step_count"] == 12
+        assert status["tracks"][0]["timing"]["beat_unit"] == "meter"
+        assert status["timing"]["tempo_bpm"] == 137
+        assert status["timing"]["steps_per_beat"] == TRANSPORT_STEPS_PER_BEAT
+        assert status["tracks"][0]["timing"]["steps_per_beat"] == 3
+        assert status["controller_tracks"][0]["timing"] == {**controller_timing, "tempo_bpm": 137}
         invalid = {'controller_tracks': [{'track_id': 'cc', 'controller_number': 74, 'length_beats': 4,
             'timing': {'steps_per_beat': 6, 'beat_unit': 'meter'}, 'pads': [{'pad_index': 1, 'length_beats': 32}]}]}
         response = client.put(base, json=invalid)

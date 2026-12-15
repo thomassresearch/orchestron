@@ -2,6 +2,7 @@
 from fractions import Fraction
 
 from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
+from backend.app.models.clip_groups import validate_clip_groups
 from backend.app.models.markov_presets import validate_markov_presets
 from backend.app.models.authored_formats import PERFORMANCE_FORMATS, RECOVERY_FORMATS, requirements, uses_gate
 
@@ -10,36 +11,6 @@ SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drumme
 
 def latest_document_version(recovery: bool) -> int:
     return 20 if recovery else 38
-
-
-def validate_clip_groups(model, identity):
-    if "clipGroups" not in model:
-        return
-    groups = model["clipGroups"]
-    if model["version"] < 8 or not isinstance(groups, list):
-        raise ValueError("Invalid clip groups.")
-    available = set()
-    for lane in model["lanes"]:
-        end, join = None, None
-        for clip in sorted(lane["clips"], key=lambda c: c["start"]):
-            if not join or join != clip.get("windowGroupId") or end != clip["start"]:
-                available.add(clip["id"])
-            end, join = clip["start"] + clip["length"], clip.get("windowGroupId")
-    for group in groups:
-        if not isinstance(group, dict):
-            raise ValueError("Invalid clip group.")
-        identity(group.get("id"))
-        label, members = group.get("label"), group.get("memberIds")
-        if (not isinstance(label, str) or not label.strip() or len(label) > 128
-                or not isinstance(members, list) or len(members) < 2):
-            raise ValueError("A clip group needs a label and at least two windows.")
-        within_group = set()
-        for member in members:
-            if not isinstance(member, str) or member not in available or member in within_group:
-                raise ValueError("Clip group members must identify distinct visible windows valid for this format.")
-            within_group.add(member)
-        if model["version"] < 9:
-            available.difference_update(within_group)
 
 
 def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):

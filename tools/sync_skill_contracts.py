@@ -25,6 +25,7 @@ COPIES = (
     (APP / "models/clip_transposition_validation.py", PERFORMANCE / "clip_transposition.py"),
     (APP / "models/authored_formats.py", PERFORMANCE / "authored_formats.py"),
     (APP / "models/markov_presets.py", PERFORMANCE / "markov_presets.py"),
+    (APP / "models/clip_groups.py", PERFORMANCE / "clip_groups.py"),
     (APP / "models/rack_bindings.py", PERFORMANCE / "rack_bindings.py"),
     (APP / "models/instrument_type.py", PERFORMANCE / "instrument_type.py"),
 )

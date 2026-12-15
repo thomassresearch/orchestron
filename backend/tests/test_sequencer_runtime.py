@@ -1093,3 +1093,30 @@ def test_physical_pattern_generator_restores_original_pad():
     assert runtime._config.tracks["lead"].active_pad == 8
     runtime.audition(_workspace_command("workspace_end", 2))
     assert runtime._config.tracks["lead"].active_pad == original
+
+
+def test_status_projects_the_audible_position_once_for_all_lanes(monkeypatch):
+    runtime = SessionSequencerRuntime(session_id="audible-clock", midi_service=_FakeMidiService(),
+        midi_input_selector="test", controller_default_channels=(1,),
+        clock_mode="render_driven", publish_event=lambda *_: None)
+    runtime.configure(SessionSequencerConfigRequest.model_validate({
+        "step_count": 16,
+        "tracks": [{"track_id": "notes", "timing": {"steps_per_beat": 6}}],
+        "controller_tracks": [{"track_id": "cc", "controller_number": 74, "timing": {"steps_per_beat": 3}}],
+    }))
+    position = runtime._transport_position_locked
+    calls = []
+
+    def measure(config, absolute_subunit=None):
+        calls.append(absolute_subunit)
+        return position(config, absolute_subunit)
+
+    audible = 19 * TRANSPORT_SUBUNITS_PER_STEP
+    monkeypatch.setattr(runtime, "_transport_position_locked", measure)
+    monkeypatch.setattr(runtime, "_visible_absolute_subunit_locked", lambda: audible)
+    status = runtime.status()
+    assert calls == [audible]
+    assert status.transport_subunit == audible
+    assert (status.cycle, status.current_step) == divmod(19, status.step_count)
+    assert status.tracks[0].timing.steps_per_beat == 6
+    assert status.controller_tracks[0].timing.steps_per_beat == 3

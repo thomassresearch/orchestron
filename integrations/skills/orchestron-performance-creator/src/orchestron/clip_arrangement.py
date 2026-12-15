@@ -8,6 +8,7 @@ from fractions import Fraction
 
 from .authored_formats import PERFORMANCE_FORMATS, requirements
 from .mixer_midi import check_mixer
+from .clip_groups import validate_clip_groups, window_parts
 from .clip_transposition import occurrence_loop_path
 
 KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
@@ -33,17 +34,6 @@ def instrument_lane_channel(lane, version, instruments):
             or not isinstance(owner, str) or not 1 <= len(owner) <= 128):
         raise ValueError("Invalid instrument lane binding.")
     return next((b["midiChannel"] for b in instruments if b.get("id") == owner), 0)
-
-
-def window_parts(model):
-    """Yield (visible window ID, source part ID) pairs for every lane."""
-    for lane in model["lanes"]:
-        end, join = None, None
-        for clip in sorted(lane["clips"], key=lambda c: c["start"]):
-            if not join or join != clip.get("windowGroupId") or end != clip["start"]:
-                window = clip["id"]
-            yield window, clip["id"]
-            end, join = clip["start"] + clip["length"], clip.get("windowGroupId")
 
 
 def _version_without_groups(sequencer):
@@ -135,30 +125,6 @@ def track_clip_groups(config):
         update_group_version(sequencer)
 
     return finish
-
-
-def validate_clip_groups(model, identity):
-    if "clipGroups" not in model:
-        return
-    groups = model["clipGroups"]
-    if model["version"] < 8 or not isinstance(groups, list):
-        raise ValueError("Invalid clip groups.")
-    available = {window for window, _ in window_parts(model)}
-    for group in groups:
-        if not isinstance(group, dict):
-            raise ValueError("Invalid clip group.")
-        identity(group.get("id"))
-        label, members = group.get("label"), group.get("memberIds")
-        if (not isinstance(label, str) or not label.strip() or len(label) > 128
-                or not isinstance(members, list) or len(members) < 2):
-            raise ValueError("A clip group needs a label and at least two windows.")
-        within_group = set()
-        for member in members:
-            if not isinstance(member, str) or member not in available or member in within_group:
-                raise ValueError("Clip group members must identify distinct visible windows valid for this format.")
-            within_group.add(member)
-        if model["version"] < 9:
-            available.difference_update(within_group)
 
 
 def project_clips(config):
