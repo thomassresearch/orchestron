@@ -56,7 +56,7 @@ def test_material_lifecycle(tmp_path):
 
 
 def test_material_pins_assets_after_source_change_and_restores_once(tmp_path):
-    from backend.app.api.assets import _run_asset_gc
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
     from backend.tests.api_test_support import _minimal_patch_payload
 
     with _client(tmp_path, gen_audio_asset_gc_min_age_seconds=0) as client:
@@ -78,7 +78,7 @@ def test_material_pins_assets_after_source_change_and_restores_once(tmp_path):
         path = "/api/song-materials/" + response.json()["id"] + "/resolve"
         assert client.post(path, json={"revision": 1}).json() == {original: [original]}
         client.put(f"/api/patches/{original}", json={"graph": _minimal_patch_payload()["graph"]})
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert asset.is_file()
         assert client.post(path, json={"revision": 1}).json() == {original: []}
         register = {"revision": 1, "register": [original]}

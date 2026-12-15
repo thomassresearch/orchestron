@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from typing import Mapping, Sequence
+from typing import Mapping
 
 from sqlalchemy import desc, select, text, update
 
@@ -40,11 +40,6 @@ class PatchRepository:
             if not record:
                 return None
             return self._to_document(record)
-
-    def list(self) -> Sequence[PatchDocument]:
-        with self._db_session_factory() as db:
-            stmt = select(PatchRecord).order_by(desc(PatchRecord.updated_at))
-            return [self._to_document(record) for record in db.scalars(stmt).all()]
 
     def catalog_changes(self, known: Mapping[str, datetime]) -> tuple[list[str], list[PatchDocument]]:
         """Read the ordered revision index and changed graphs in the same snapshot."""

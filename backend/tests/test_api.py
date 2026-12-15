@@ -4818,6 +4818,46 @@ def test_gen_asset_gc_only_removes_expired_staging_files_and_derived_aliases(tmp
     assert not temp.exists()
 
 
+def test_startup_and_quota_retry_scan_references_without_rebuilding_the_library(tmp_path, monkeypatch):
+    from backend.app.storage.repositories.patch_repository import PatchRepository
+    from backend.app.storage.repositories.performance_repository import PerformanceRepository
+
+    with _client(tmp_path) as client:
+        names = set()
+
+        def definition(label):
+            asset = client.post("/api/assets/gen-audio", content=label.encode()).json()
+            names.add(asset["stored_name"])
+            row = _minimal_patch_payload(name=label)
+            row["graph"]["ui_layout"]["sfload_nodes"] = {"sample": {"sampleAsset": asset}}
+            return row
+
+        client.post("/api/patches", json=definition("patch")).raise_for_status()
+        client.post("/api/performances", json={"name": "Song", "config": {
+            "patchDefinitions": [definition("song")]}}).raise_for_status()
+        client.put("/api/app-state", json={"state": {"instrumentTabs": [
+            {"patch": definition("draft")}]}}).raise_for_status()
+
+    def unexpected(*args):
+        pytest.fail("Asset collection must not rebuild complete library documents.")
+
+    scans = []
+    collect = GenAssetService.garbage_collect_unreferenced_assets
+
+    def capture(self, **kwargs):
+        scans.append(set(kwargs["referenced_stored_names"]))
+        return collect(self, **kwargs)
+
+    monkeypatch.setattr(PatchRepository, "_to_document", unexpected)
+    monkeypatch.setattr(PerformanceRepository, "_to_document", unexpected)
+    monkeypatch.setattr(GenAssetService, "garbage_collect_unreferenced_assets", capture)
+    with _client(tmp_path, gen_audio_assets_max_count=3) as client:
+        assert scans == [names]
+        response = client.post("/api/assets/gen-audio", content=b"more")
+        assert response.status_code == 413
+        assert scans == [names, names]
+
+
 def test_primary_assets_survive_empty_database_startup_and_quota_retry(tmp_path):
     directory = tmp_path / "gen_audio_assets"
     directory.mkdir()
@@ -10169,7 +10209,7 @@ def test_adsyn_opcode_upload_save_compile_and_native_bundle(tmp_path):
         compiled = client.post(f"/api/sessions/{session['session_id']}/compile")
         assert compiled.status_code == 200, compiled.text
         assert f'adsyn 1, 1, 1, "{asset["stored_name"]}"' in compiled.json()["orc"]
-        assert collect_persisted_gen_audio_stored_names(patch_documents=[patch], performance_documents=[]) == {asset["stored_name"]}
+        assert collect_persisted_gen_audio_stored_names(client.app.state.container.database) == {asset["stored_name"]}
         payload = {"sourcePatchId": created.json()["id"], **patch.model_dump(mode="json", exclude={"id"})}
         exported = client.post("/api/bundles/export/patch", json=payload)
         assert exported.status_code == 200, exported.text
@@ -11720,7 +11760,7 @@ def test_sample_opcode_and_audio_upload_validation(tmp_path):
 
 @pytest.mark.parametrize("filename", ["stereo.mp3", "stereo.m4a", "mono-alac.m4a"])
 def test_sample_map_persistence_native_commit_and_active_reachability(tmp_path, filename):
-    from backend.app.api.assets import _run_asset_gc
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
     from backend.tests.test_sample_player import SAMPLES
 
     source_store = tmp_path / "source"
@@ -11790,10 +11830,10 @@ def test_sample_map_persistence_native_commit_and_active_reachability(tmp_path, 
         session_id = session.json()["session_id"]
         assert client.delete(f"/api/performances/{commit.json()['performance']['id']}").status_code == 204
         container = client.app.state.container
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert len(list(container.gen_asset_service.audio_dir.iterdir())) == 2
         assert client.delete(f"/api/sessions/{session_id}").status_code == 204
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert len(list(container.gen_asset_service.audio_dir.iterdir())) == 2
 
 
@@ -12245,8 +12285,8 @@ def test_dx7_cartridges_save_recover_and_validate(tmp_path):
         assert client.get(url).json()["config"]["instruments"] == [row]
         state = {"version": 11, "sequencerInstruments": [row]}
         assert client.put("/api/app-state", json={"state": state}).status_code == 200
-        from backend.app.api.assets import _run_asset_gc
-        _run_asset_gc(container=client.app.state.container)
+        from backend.app.services.gen_asset_references import garbage_collect_audio_assets
+        garbage_collect_audio_assets(container=client.app.state.container)
         assert client.get(url).json()["config"]["instruments"] == [row]
         assert client.get("/api/app-state").json()["state"]["sequencerInstruments"] == [row]
         native = client.post("/api/bundles/export/performance", json=exported)
@@ -12549,7 +12589,7 @@ def test_occurrence_loop_modes_round_trip_without_changing_a_joined_neighbor(tmp
 def test_asset_gc_and_reference_commit_are_serialized(tmp_path, monkeypatch, destination):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
-    from backend.app.api.assets import _run_asset_gc
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 
     with _client(tmp_path) as client, ThreadPoolExecutor(2) as pool:
         container = client.app.state.container
@@ -12574,7 +12614,7 @@ def test_asset_gc_and_reference_commit_are_serialized(tmp_path, monkeypatch, des
             return original(**kwargs)
 
         monkeypatch.setattr(store, "garbage_collect_unreferenced_assets", paused)
-        gc = pool.submit(_run_asset_gc, container=container)
+        gc = pool.submit(garbage_collect_audio_assets, container=container)
         assert collected.wait(5)
         write_started = Event()
         protect = store.protect_references
@@ -12590,7 +12630,7 @@ def test_asset_gc_and_reference_commit_are_serialized(tmp_path, monkeypatch, des
         gc.result(timeout=5)
         assert saving.result(timeout=5).is_success
         assert path.read_bytes() == b"sample"
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert path.exists()
 
 
@@ -13060,7 +13100,7 @@ def test_clouds_session_publishes_tempo_once_per_change(tmp_path, monkeypatch):
 
 def test_workspace_retains_only_preexisting_missing_soundfont_bindings(tmp_path):
     from copy import deepcopy
-    from backend.app.api.assets import _run_asset_gc
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 
     with _client(tmp_path) as client:
         asset = client.post("/api/assets/gen-audio", headers={"X-File-Name": "bank.sf2"}, content=b"sfbk").json()
@@ -13071,7 +13111,7 @@ def test_workspace_retains_only_preexisting_missing_soundfont_bindings(tmp_path)
         url = "/api/app-state?return_state=false"
         assert client.put(url, json={"state": state}).status_code == 204
         os.utime(path, (0, 0))
-        _run_asset_gc(container=client.app.state.container)
+        garbage_collect_audio_assets(container=client.app.state.container)
         assert path.read_bytes() == b"sfbk"
         path.rename(tmp_path / "offline.sf2")
         state["performanceName"] = "After"
@@ -13126,7 +13166,7 @@ def test_song_material_invalid_capture_is_atomic(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("edit", ["material", "instrumentDeletion"])
 def test_song_material_preserves_history_only_samples_across_native_transfer(tmp_path, edit):
-    from backend.app.api.assets import _run_asset_gc
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
     from backend.tests.test_song_materials import fragment
 
     with _client(tmp_path / "source", gen_audio_asset_gc_min_age_seconds=0) as client:
@@ -13140,7 +13180,7 @@ def test_song_material_preserves_history_only_samples_across_native_transfer(tmp
         capture = {**fragment(), "patterns": False, "racks": [rack], "sampleAssets": binding["sampleAssets"]}
         saved = client.post("/api/song-materials", json=capture)
         assert saved.status_code == 201, saved.text
-        _run_asset_gc(container=client.app.state.container)
+        garbage_collect_audio_assets(container=client.app.state.container)
         config["version"] = 31
         operation = ({"racks": [rack], "devices": [], "presets": []} if edit == "material"
                      else {"ownerId": binding["id"], "rack": rack, "devices": []})
@@ -13166,7 +13206,7 @@ def test_song_material_preserves_history_only_samples_across_native_transfer(tmp
         from backend.app.models.rack_bindings import history_bindings
         [restored] = history_bindings(saved)
         assert restored == {**binding, "patchId": "restored-kit"}
-        _run_asset_gc(container=client.app.state.container)
+        garbage_collect_audio_assets(container=client.app.state.container)
         store = client.app.state.container.gen_asset_service
         for key in ("source", "playback"):
             assert store.resolve_audio_path(sample["asset"][key]["stored_name"]).is_file()

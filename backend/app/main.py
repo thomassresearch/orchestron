@@ -23,8 +23,7 @@ from backend.app.services.app_state_service import AppStateService
 from backend.app.services.event_bus import SessionEventBus
 from backend.app.api import song_materials, render_jobs
 from backend.app.services.render_jobs import RenderJobs
-from backend.app.services.song_materials import pins as material_asset_names
-from backend.app.services.gen_asset_references import collect_persisted_gen_audio_stored_names, collect_referenced_gen_audio_stored_names_from_payload
+from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 from backend.app.services.gen_asset_service import GenAssetService
 from backend.app.services.midi_service import MidiService
 from backend.app.services.opcode_service import OpcodeService
@@ -118,16 +117,7 @@ def _build_container(settings: Settings, *, renderer_options=None) -> AppContain
         event_bus=event_bus,
         session_service=session_service,
     )
-    referenced_assets = collect_persisted_gen_audio_stored_names(
-        patch_documents=patch_repository.list(),
-        performance_documents=performance_repository.list(),
-    )
-    referenced_assets.update(performance_repository.version_asset_names())
-    referenced_assets.update(material_asset_names(container.database))
-    recovery = app_state_repository.get("last")
-    if recovery:
-        referenced_assets.update(collect_referenced_gen_audio_stored_names_from_payload(recovery.state))
-    gen_asset_service.garbage_collect_unreferenced_assets(referenced_stored_names=referenced_assets)
+    garbage_collect_audio_assets(container=container)
     return container
 
 

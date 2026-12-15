@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import json
 from pathlib import PurePosixPath
+from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
+from sqlalchemy import select
 
 from backend.app.models.rack_bindings import history_bindings
+from backend.app.storage.db import Database, PatchRecord, PerformanceRecord
+
+if TYPE_CHECKING:
+    from backend.app.core.container import AppContainer
 
 
 @contextmanager
@@ -121,30 +128,32 @@ def collect_referenced_gen_audio_stored_names_from_graph(graph: object) -> set[s
     return names
 
 
-def collect_persisted_gen_audio_stored_names(
-    *,
-    patch_documents: object,
-    performance_documents: object,
-) -> set[str]:
+def collect_persisted_gen_audio_stored_names(database: Database) -> set[str]:
+    """Stream the two JSON columns. Only the set of referenced filenames spans rows."""
     names: set[str] = set()
-    if isinstance(patch_documents, (list, tuple)):
-        iterable_patch_documents = patch_documents
-    else:
-        iterable_patch_documents = list(patch_documents)
-    for document in iterable_patch_documents:
-        graph = getattr(document, "graph", None)
-        if graph is not None:
-            names.update(collect_referenced_gen_audio_stored_names_from_graph(graph))
-
-    if isinstance(performance_documents, (list, tuple)):
-        iterable_performance_documents = performance_documents
-    else:
-        iterable_performance_documents = list(performance_documents)
-    for document in iterable_performance_documents:
-        config = getattr(document, "config", None)
-        if config is not None:
-            names.update(collect_referenced_gen_audio_stored_names_from_payload(config))
+    with database.session() as db:
+        for column, references in (
+            (PatchRecord.graph_json, collect_referenced_gen_audio_stored_names_from_graph),
+            (PerformanceRecord.config_json, collect_referenced_gen_audio_stored_names_from_payload),
+        ):
+            for encoded in db.scalars(select(column).execution_options(yield_per=1)):
+                names.update(references(json.loads(encoded)))
     return names
+
+
+def garbage_collect_audio_assets(*, container: AppContainer) -> None:
+    """Use the same reference protection at startup and during quota retries."""
+    from backend.app.services.song_materials import pins
+
+    with container.gen_asset_service.protect_references():
+        referenced = collect_persisted_gen_audio_stored_names(container.database)
+        referenced.update(pins(container.database))
+        referenced.update(container.performance_repository.version_asset_names())
+        recovery = container.app_state_repository.get("last")
+        if recovery:
+            referenced.update(collect_referenced_gen_audio_stored_names_from_payload(recovery.state))
+        referenced.update(container.session_service.sample_stored_names())
+        container.gen_asset_service.garbage_collect_unreferenced_assets(referenced_stored_names=referenced)
 
 
 def normalize_zip_member_name(member_name: str) -> str:

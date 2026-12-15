@@ -30,12 +30,12 @@ from backend.app.models.performance import PerformanceCreateRequest
 from backend.app.models.rack_bindings import history_bindings, remap_bindings
 from backend.app.services.compiler_service import CompilationError
 from backend.app.services.gen_asset_references import (
+    garbage_collect_audio_assets,
     sample_manifest_from_payload,
     collect_referenced_gen_audio_stored_names_from_payload,
     is_root_json_entry,
     normalize_zip_member_name,
 )
-from backend.app.api.assets import _run_asset_gc
 from backend.app.models.sample_player import sample_asset_id, validate_authored_samples
 from backend.app.services.sample_asset_service import verify_sample_asset, verify_sample_assets
 from backend.app.services.gen_asset_service import GenAudioAssetQuotaExceededError
@@ -795,7 +795,7 @@ def _import_zip_audio_member(
             original_name=stored_name,
         )
     except GenAudioAssetQuotaExceededError:
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         container.gen_asset_service.import_audio_chunks_with_stored_name(
             stored_name=stored_name,
             chunks=_iter_zip_member_chunks(
@@ -834,7 +834,7 @@ def _assert_zip_audio_members_fit_quota(
             action="Audio import",
         )
     except GenAudioAssetQuotaExceededError:
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         container.gen_asset_service.assert_new_audio_assets_can_fit(
             asset_count=new_asset_count,
             total_bytes=new_total_bytes,

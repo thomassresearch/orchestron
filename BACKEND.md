@@ -312,6 +312,10 @@ Important consequence: sessions are **not persisted**. Restarting the backend dr
 
 ### GenAssetService
 
+Startup and quota retries use the same reference lock as saves. The scan reads
+one patch graph or performance configuration at a time and keeps the filenames
+needed by the library, versions, materials, recovery and live sessions.
+
 Startup and quota cleanup retain all primary files, including GEN01 sources,
 SoundFonts, Sample Player originals and decoded playback WAVs, even with an
 empty reference list. Only expired upload/import staging files and disposable

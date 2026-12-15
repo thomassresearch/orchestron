@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from typing import Sequence
 
 from sqlalchemy import delete, desc, select, text, update
 
@@ -47,11 +46,6 @@ class PerformanceRepository:
             rows = db.execute(stmt.order_by(desc(PerformanceRecord.updated_at)))
             return [PerformanceListItem(id=row.id, name=row.name, folder=row.folder, description=row.description,
                 updated_at=ensure_utc(row.updated_at)) for row in rows]
-
-    def list(self) -> Sequence[PerformanceDocument]:
-        with self._db_session_factory() as db:
-            stmt = select(PerformanceRecord).order_by(desc(PerformanceRecord.updated_at))
-            return [self._to_document(record) for record in db.scalars(stmt).all()]
 
     def update(self, performance_id: str, document: PerformanceDocument, *, folder: str | None = None) -> PerformanceDocument | None:
         with self._db_session_factory() as db:

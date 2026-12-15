@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from backend.app.api.assets import _run_asset_gc
+from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 from backend.app.models.performance import VersionCreateRequest
 from backend.app.services import performance_versions as versions
 from backend.tests.api_test_support import _client, _minimal_patch_payload
@@ -24,7 +24,7 @@ def test_restoring_changed_patches_reuses_exact_copies_and_retains_version_asset
         client.put(f"/api/patches/{patch_id}", json={"graph": _minimal_patch_payload()["graph"]})
         client.put(f"/api/performances/{version.performance_id}", json={"config": {"instruments": []}})
         assert container.performance_repository.version_asset_names() == {asset.name}
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert asset.read_bytes() == b"stored test asset"
 
         catalog = client.get("/api/patches").json()

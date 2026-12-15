@@ -14,7 +14,7 @@ from backend.app.api.deps import get_container
 from backend.app.core.container import AppContainer
 from backend.app.models.sample_player import SampleUpload
 from backend.app.models.assets import GenAudioAssetUploadResponse
-from backend.app.services.gen_asset_references import collect_persisted_gen_audio_stored_names, collect_referenced_gen_audio_stored_names_from_payload
+from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 from backend.app.services.sample_asset_service import decode_sample
 from backend.app.services.gen_asset_service import GenAudioAssetQuotaExceededError, GenAudioAssetTooLargeError
 
@@ -83,7 +83,7 @@ async def upload_sample(
             watcher = asyncio.create_task(disconnect())
             try:
                 return await run_in_threadpool(decode_sample, path, unquote(x_file_name or ""), store, canceled=canceled,
-                                               quota_retry=lambda: _run_asset_gc(container=container))
+                                               quota_retry=lambda: garbage_collect_audio_assets(container=container))
             finally:
                 canceled.set()
                 watcher.cancel()
@@ -109,7 +109,7 @@ def _reject_declared_oversized_upload(*, content_length: str | None, container: 
             detail=str(err),
         ) from err
     except GenAudioAssetQuotaExceededError:
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         try:
             container.gen_asset_service.assert_upload_can_fit_declared_size(declared_size)
         except GenAudioAssetQuotaExceededError as err:
@@ -127,21 +127,5 @@ async def _store_audio_stream_with_gc_retry(
         filename=filename,
         content_type=content_type,
         chunks=chunks,
-        quota_retry=lambda: _run_asset_gc(container=container),
+        quota_retry=lambda: garbage_collect_audio_assets(container=container),
     )
-
-
-def _run_asset_gc(*, container: AppContainer) -> None:
-    with container.gen_asset_service.protect_references():
-        referenced = collect_persisted_gen_audio_stored_names(
-            patch_documents=container.patch_repository.list(),
-            performance_documents=container.performance_repository.list(),
-        )
-        from backend.app.services.song_materials import pins
-        referenced.update(pins(container.database))
-        referenced.update(container.performance_repository.version_asset_names())
-        recovery = container.app_state_repository.get("last")
-        if recovery:
-            referenced.update(collect_referenced_gen_audio_stored_names_from_payload(recovery.state))
-        referenced.update(container.session_service.sample_stored_names())
-        container.gen_asset_service.garbage_collect_unreferenced_assets(referenced_stored_names=referenced)
