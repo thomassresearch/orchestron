@@ -302,7 +302,7 @@ it("keeps engine settings with the project across instrument edits, recovery and
   expect(useAppStore.getState().engineConfig).toEqual(defaults);
 });
 
-it("accepts a new patch before refreshing and retries the same ID on list failure", async () => {
+it("uses the saved patch immediately and retains the ID after an independent refresh fails", async () => {
   const patch = savedPatch();
   vi.mocked(api.listPatches).mockRejectedValueOnce(new Error("offline"));
   const create = vi.spyOn(api, "createPatch").mockResolvedValue(patch);
@@ -310,7 +310,9 @@ it("accepts a new patch before refreshing and retries the same ID on list failur
   await useAppStore.getState().saveCurrentPatch();
   expect(useAppStore.getState().currentPatch.id).toBe(patch.id);
   expect(useAppStore.getState().patches[0].id).toBe(patch.id);
-  expect(useAppStore.getState().error).toMatch(/refresh/);
+  expect(api.listPatches).not.toHaveBeenCalled();
+  expect(useAppStore.getState().error).toBeNull();
+  await expect(useAppStore.getState().refreshPatches()).rejects.toThrow("offline");
   await useAppStore.getState().saveCurrentPatch();
   expect(create).toHaveBeenCalledTimes(1);
   expect(update).toHaveBeenCalledWith(patch.id, expect.objectContaining({ name: patch.name }));

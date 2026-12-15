@@ -788,15 +788,10 @@ export const useAppStore = create<AppStore>((set, get) => {
           patches,
           sequencerInstruments
         });
-        const [recovered, refreshed] = await Promise.all([
-          persistExplicitSave(), api.listPatches().catch(() => null)
-        ]);
-        const copy = librarySaveCopy(state.guiLanguage);
-        set({
-          ...(refreshed && get().patches === patches ? { patches: refreshed } : {}),
-          loading: false,
-          error: !recovered ? copy.recovery : !refreshed ? copy.refresh : null
-        });
+        // The returned document carries the canonical controller and MIDI
+        // metadata. Refreshing the full library is unnecessary for this write.
+        const recovered = await persistExplicitSave();
+        set({ loading: false, error: recovered ? null : librarySaveCopy(state.guiLanguage).recovery });
         if (!hasKnownBindings && normalizedPatch.graph.audio_interface?.guided && normalizedPatch.graph.audio_interface.role === "instrument") await get().ensureMaster();
       } catch (error) {
         set({

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import json
-from typing import Sequence
+from datetime import datetime
+from typing import Mapping, Sequence
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, text
 
 from backend.app.models.instrument_type import infer_instrument_type
 from backend.app.models.patch import PatchDocument
@@ -44,6 +45,26 @@ class PatchRepository:
         with self._db_session_factory() as db:
             stmt = select(PatchRecord).order_by(desc(PatchRecord.updated_at))
             return [self._to_document(record) for record in db.scalars(stmt).all()]
+
+    def catalog_changes(self, known: Mapping[str, datetime]) -> tuple[list[str], list[PatchDocument]]:
+        """Read the ordered revision index and changed graphs in the same snapshot."""
+        with self._db_session_factory() as db:
+            if not db.in_transaction() and db.get_bind().dialect.name == "sqlite":
+                db.execute(text("BEGIN"))
+            query = select(PatchRecord.id, PatchRecord.updated_at).order_by(
+                desc(PatchRecord.updated_at), PatchRecord.id
+            )
+            ids, changed = [], []
+            for patch_id, revision in db.execute(query):
+                ids.append(patch_id)
+                if known.get(patch_id) != ensure_utc(revision):
+                    changed.append(patch_id)
+            documents = []
+            # Leave headroom for the parameter limit in older SQLite builds.
+            for start in range(0, len(changed), 500):
+                rows = select(PatchRecord).where(PatchRecord.id.in_(changed[start:start + 500]))
+                documents.extend(self._to_document(row) for row in db.scalars(rows))
+            return ids, documents
 
     def update(self, patch_id: str, document: PatchDocument) -> PatchDocument | None:
         with self._db_session_factory() as db:

@@ -13518,3 +13518,45 @@ def test_one_patch_read_per_distinct_id_per_rack_operation(tmp_path, explicit):
                         client.delete(path)
         finally:
             event.remove(engine, "before_cursor_execute", collect)
+
+
+def test_catalog_decodes_only_changed_graphs_across_transactions(tmp_path, monkeypatch):
+    from backend.app.models.patch import PatchUpdateRequest
+    from backend.app.services.patch_service import PatchService
+    from backend.app.storage.repositories.patch_repository import PatchRepository
+
+    with _client(tmp_path) as client:
+        container = client.app.state.container
+        payloads = [_audio_source_patch_payload(name=f"Voice {i}") for i in range(4)]
+        ids = [client.post("/api/patches", json=body).json()["id"] for body in payloads]
+        original = PatchRepository._to_document
+        decoded = []
+
+        def count(row):
+            decoded.append(row.id)
+            return original(row)
+
+        monkeypatch.setattr(PatchRepository, "_to_document", staticmethod(count))
+        first = client.get("/api/patches").json()
+        assert sorted(decoded) == sorted(ids)
+        decoded.clear()
+        assert client.get("/api/patches").json() == first
+        assert decoded == []
+        other_writer = PatchService(PatchRepository(container.database.session), gen_asset_service=container.gen_asset_service)
+        graph = payloads[0]["graph"]
+        graph["nodes"].append({"id": "tone", "opcode": "perf_controller", "params": {"min": 0, "max": 2},
+                               "position": {"x": 5, "y": 0}})
+        saved = other_writer.update_patch(ids[0], PatchUpdateRequest(name="Revised", graph=graph, is_template=True))
+        assert client.delete("/api/patches/" + ids[-1]).status_code == 204
+        new_id = client.post("/api/patches", json=_audio_source_patch_payload(name="New")).json()["id"]
+        decoded.clear()
+        result = client.get("/api/patches").json()
+        assert sorted(decoded) == sorted([ids[0], new_id])
+        assert [item["id"] for item in result][:2] == [new_id, ids[0]]
+        assert ids[-1] not in {item["id"] for item in result}
+        assert result[1]["performance_controllers"] == saved.model_dump(mode="json")["performance_controllers"]
+        assert result[1]["is_template"] and result[1]["name"] == "Revised"
+        assert result[1]["audio_outlet_names"] == first[-1]["audio_outlet_names"]
+        decoded.clear()
+        assert client.get("/api/patches").json() == result
+        assert decoded == []
