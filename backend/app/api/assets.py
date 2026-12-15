@@ -74,17 +74,19 @@ async def upload_sample(
             canceled = Event()
 
             async def disconnect():
-                while not await request.is_disconnected():
-                    await asyncio.sleep(0.1)
-                canceled.set()
+                # The full body has been consumed. Wait for the ASGI disconnect directly.
+                # A polling cancellation scope can swallow Task.cancel() and poll forever.
+                while not canceled.is_set():
+                    if (await request.receive()).get("type") == "http.disconnect":
+                        canceled.set()
 
             watcher = asyncio.create_task(disconnect())
             try:
                 return await run_in_threadpool(decode_sample, path, unquote(x_file_name or ""), store, canceled=canceled,
                                                quota_retry=lambda: _run_asset_gc(container=container))
             finally:
-                watcher.cancel()
                 canceled.set()
+                watcher.cancel()
                 await asyncio.gather(watcher, return_exceptions=True)
         except (GenAudioAssetTooLargeError, GenAudioAssetQuotaExceededError) as err:
             raise HTTPException(status_code=413, detail=str(err)) from err

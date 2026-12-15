@@ -11613,6 +11613,56 @@ def test_parallel_sampler_preview_panic_and_replicated_table_fallback(tmp_path, 
         assert not settings.admission.leases
 
 
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_sample_upload_waiter_finishes_on_decode_or_disconnect(monkeypatch, disconnect):
+    from threading import Event
+    from types import SimpleNamespace
+    from backend.app.api import assets
+
+    listening = Event()
+    attempts = []
+    paths = []
+
+    class Upload:
+        async def stream(self):
+            yield b"sample"
+
+        async def receive(self):
+            attempts.append(True)
+            listening.set()
+            if not disconnect and len(attempts) == 1:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    # A receive inside a cancellation scope can resolve without a disconnect.
+                    return {}
+            return {"type": "http.disconnect"}
+
+        async def is_disconnected(self):
+            return (await self.receive()).get("type") == "http.disconnect"
+
+    def decode(path, name, store, *, canceled, **kwargs):
+        assert listening.wait(timeout=2)
+        assert path.read_bytes() == b"sample"
+        paths.append(path)
+        if disconnect:
+            assert canceled.wait(timeout=2)
+            raise ValueError("Upload canceled")
+        return "decoded"
+
+    monkeypatch.setattr(assets, "decode_sample", decode)
+    container = SimpleNamespace(gen_asset_service=SimpleNamespace(max_audio_asset_bytes=64))
+    upload = assets.upload_sample(Upload(), "test.wav", container)
+    if disconnect:
+        with pytest.raises(assets.HTTPException) as error:
+            asyncio.run(asyncio.wait_for(upload, timeout=5))
+        assert error.value.status_code == 400
+    else:
+        assert asyncio.run(asyncio.wait_for(upload, timeout=5)) == "decoded"
+    assert len(attempts) == 1
+    assert len(paths) == 1 and not paths[0].exists()
+
+
 def test_sample_opcode_and_audio_upload_validation(tmp_path):
     from backend.tests.test_sample_player import SAMPLES
 
