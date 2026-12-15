@@ -140,7 +140,7 @@ export function RuntimePanel({
   onToggleCollapse
 }: RuntimePanelProps) {
   const copy = RUNTIME_PANEL_COPY[guiLanguage];
-  const recentEvents = [...events].slice(-10).reverse();
+  const recentEvents = events.slice(-10).reverse();
   const showBrowserAudio = browserAudioStatus !== "off";
   const browserAudioStatusText = (() => {
     if (browserAudioTransport === "browser_clock") {

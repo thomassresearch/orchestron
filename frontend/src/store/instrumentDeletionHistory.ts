@@ -4,7 +4,7 @@ import { deletedDevices, type DeletedRack } from "../lib/clipArranger/instrument
 import { rackRemovalIds } from "../lib/insertRouting";
 import { tracksUsingRackInstrument } from "../lib/rackTrackUsage";
 import { readRoutingLayout } from "../lib/routingLayout";
-import { rackRemovalUpdate } from "./appStoreSequencerTracksSlice";
+import { rackRemovalUpdate } from "./rackRemoval";
 import type { AppStore } from "./appStoreTypes";
 
 function subset<T>(record: Record<string, T>, ids: Set<string>) {

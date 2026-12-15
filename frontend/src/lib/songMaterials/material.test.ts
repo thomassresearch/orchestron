@@ -1,3 +1,4 @@
+import { bass, song } from "../../../tests/songMaterialFixture";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ReviewPanel } from "../../components/clipArranger/SongMaterials";
@@ -5,7 +6,6 @@ import { auditionSetup } from "./audition";
 import subPatch from "../../../../backend/tests/fixtures/patches/ambient_rounded_sub.patch.json";
 import { expect, it } from "vitest";
 import {
-  defaultSequencerState,
   buildSequencerConfigSnapshot,
   parseSequencerConfigSnapshot,
 } from "../../store/appStoreModel";
@@ -16,7 +16,7 @@ import { migrateClipArrangement } from "../clipArranger/migration";
 import { captureClips, selectedClipSection } from "../clipArranger/clipboard";
 import { QUARTER_TICKS as Q } from "../clipArranger/model";
 import { collect, plan, gateInputs, type Material, type Choices } from "./material";
-import type { PatchListItem, SequencerInstrumentBinding } from "../../types";
+import type { PatchListItem } from "../../types";
 import suppliedGate from "../../../../backend/tests/fixtures/patches/trance_gate.patch.json";
 import { performanceControllersForGraph } from "../performanceControllers";
 import gate from "../../../../backend/tests/fixtures/song_materials/gate.json";
@@ -35,46 +35,6 @@ import automation from "../../../../backend/tests/fixtures/sequencers/instrument
 import { generateAutomation } from "../../store/automationActions";
 
 const choices: Choices = { sound: "original", mode: "place", owners: {}, tracks: {} };
-const bass: SequencerInstrumentBinding = {
-  id: "bass",
-  patchId: "sub",
-  midiChannel: 1,
-  level: 1,
-  effectRoutes: [],
-  effectSourceIds: [],
-};
-function song() {
-  const sequencer = defaultSequencerState();
-  const t = sequencer.tracks[0];
-  t.midiChannel = 1;
-  t.padLoopEnabled = true;
-  t.padLoopRepeat = false;
-  t.padLoopPattern = {
-    groups: [],
-    superGroups: [],
-    rootSequence: [
-      { type: "pad", padIndex: 0 },
-      { type: "pad", padIndex: 0 },
-    ],
-  };
-  const model = migrateClipArrangement(sequencer).model!;
-  model.version = 7;
-  model.lanes[0].instrumentId = "bass";
-  sequencer.clipArrangement = model;
-  const state = {
-    ...useAppStore.getInitialState(),
-    sequencer,
-    sequencerInstruments: [bass],
-    patches: [{ id: "sub", name: "Sub", always_on: false } as PatchListItem],
-  };
-  const content = captureClips(
-    model,
-    sequencer,
-    selectedClipSection(model, new Set(model.lanes[0].clips.map((c) => c.id))),
-  );
-  const material = { ...collect(state, model, content), name: "Groove", length: content.length } as Material;
-  return { state, material };
-}
 it("uses configured gate inputs, including separate switches and defaults", () => {
   const patch = {
     performance_controllers: performanceControllersForGraph(

@@ -1,5 +1,5 @@
 import { songPatternScale } from "../lib/clipArranger/patternScale";
-import { rackRemovalUpdate } from "./appStoreSequencerTracksSlice";
+import { rackRemovalUpdate } from "./rackRemoval";
 import { tracksUsingRackInstrument } from "../lib/rackTrackUsage";
 import { bindArpRoutes, bindInstrumentLanes } from "../lib/clipArranger/rackLaneRouting";
 import { instrumentRows, arpTarget, alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type InstrumentSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";

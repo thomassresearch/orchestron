@@ -34,6 +34,14 @@ export function resolveClipDrafts(model: ClipArrangement | undefined, drafts: Re
   return new Promise(resolve => useClipResolution.setState({ pending: { resolve: accepted => { useClipResolution.setState({ pending: null }); resolve(accepted); } } }));
 }
 
+export function canImportPerformance(
+  state: Pick<AppStore, "performanceWorkspaceGeneration" | "activeSessionState" | "loading" | "sampleUploads">,
+  generation: number
+) {
+  return state.performanceWorkspaceGeneration === generation && state.activeSessionState !== "running" &&
+    !state.loading && !state.sampleUploads;
+}
+
 type ReplacementState = Pick<AppStore, "performanceWorkspaceGeneration" | "clipDrafts" | "sequencer">;
 export type ConfirmedReplacement = {
   session: ReturnType<typeof useArrangementEdits.getState>["session"];

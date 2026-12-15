@@ -16,8 +16,9 @@ def exercise(dist):
         with fixture_server(Path(temp), frontend_dist=dist) as address:
             source = _audio_source_patch_payload(name="Quiet Stereo")
             source["graph"]["nodes"][0]["params"]["value"] = 0
+            (worker,) = (Path(dist) / "assets").glob("markov.worker-*.js")
             subprocess.run(
-                ["node", "tests/browser/acceptance.mjs", address],
+                ["node", "tests/browser/acceptance.mjs", address, "/client/assets/" + worker.name],
                 input=json.dumps(source),
                 text=True,
                 cwd=FRONTEND,

@@ -1,26 +1,19 @@
 import { withTrackSetup } from "./arrangementEdits";
-import { noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
+import { trackControls } from "./sequencerTrackControls";
 import { reconcileRackLanes } from "../lib/clipArranger/rackLaneRouting";
-import { readRoutingLayout } from "../lib/routingLayout";
+import { rackRemovalUpdate } from "./rackRemoval";
 import { sampleCopy } from "../lib/sampleCopy";
 import { audioCopy } from "../lib/audioCopy";
-import { validateArrangementEdit } from "../lib/arrangementEditing";
 import { reorderRackInstruments } from "../lib/rackOrdering";
-import { removeRackInstrument } from "../lib/insertRouting";
 import { normalizeStrumDirection, normalizeStrumSpread } from "../lib/sequencerStrum";
 import { normalizeTimingOffset } from "../lib/sequencer";
 import { nextPerformanceDeviceName } from "../lib/performanceDeviceNames";
 import { legacyGainDb, newRoute } from "../lib/audioRouting";
 import type { StoreApi } from "zustand";
 
-import { insertPadLoopItem, removePadLoopItemsFromContainer } from "../lib/padLoopPattern";
 import {
   MAX_SEQUENCERS_PER_TYPE,
   STEP_CAPACITY,
-  normalizeSequencerBeatRate,
-  clampSequencerMeterDenominator,
-  clampSequencerMeterNumerator,
-  clampSequencerStepsPerBeat,
   linkedModeForScaleType,
   linkedScaleTypeForMode,
   normalizeSequencerChord,
@@ -66,7 +59,6 @@ import {
   normalizeDrummerSequencerStepCount,
   normalizeEffectRoutesForBindings,
   normalizePadIndex,
-  normalizePadLoopPatternForState,
   normalizeSequencerPadLengthBeats,
   normalizeSequencerTrackStepCount,
   normalizeStepNote,
@@ -210,6 +202,8 @@ export function createSequencerTrackStoreActions(
     set({ sequencer: { ...sequencer, drummerTracks } });
   }
 
+  const notes = trackControls(set, get, s => s.tracks, (s, tracks) => ({ ...s, tracks }), updateSequencerTrackTimingState);
+  const drums = trackControls(set, get, s => s.drummerTracks, (s, drummerTracks) => ({ ...s, drummerTracks }), updateDrummerTrackTimingState);
   return {
     addSequencerInstrument: (requestedPatchId) => {
       if (get().activeSessionState === "running") return;
@@ -495,52 +489,8 @@ export function createSequencerTrackStoreActions(
       });
     },
 
-    setSequencerTrackEnabled: (trackId, enabled, queueOnCycle) => {
-      const sequencer = get().sequencer;
-      const isPlaying = get().sequencerRuntime.isPlaying;
-      const shouldQueue = queueOnCycle ?? isPlaying;
-      const nextTracks = sequencer.tracks.map((track) => {
-        if (track.id !== trackId) {
-          return track;
-        }
-        if (shouldQueue && isPlaying) {
-          if (track.enabled === enabled) {
-            return { ...track, queuedEnabled: null };
-          }
-          return {
-            ...track,
-            queuedEnabled: enabled
-          };
-        }
-        return {
-          ...track,
-          enabled,
-          queuedEnabled: null
-        };
-      });
-
-      set({
-        sequencer: {
-          ...sequencer,
-          stepCount: transportStepCountForPerformanceTracks(nextTracks, sequencer.drummerTracks, sequencer.timing),
-          tracks: nextTracks
-        }
-      });
-    },
-
-    setSequencerTrackMidiChannel: (trackId, channel) => {
-      const { sequencer, sequencerInstruments } = get();
-      if (noteLaneOwnerId(trackId, sequencer, sequencerInstruments)) return;
-      const normalizedChannel = clampInt(channel, 1, 16);
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId ? { ...track, midiChannel: normalizedChannel } : track
-          )
-        }
-      });
-    },
+    setSequencerTrackEnabled: notes.enabled,
+    setSequencerTrackMidiChannel: notes.channel,
 
     setSequencerTrackSyncTarget: (trackId, syncToTrackId) => {
       const sequencer = get().sequencer;
@@ -659,71 +609,10 @@ export function createSequencerTrackStoreActions(
       });
     },
 
-    setSequencerTrackMeterNumerator: (trackId, numerator) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId
-              ? updateSequencerTrackTimingState(track, {
-                  meterNumerator: clampSequencerMeterNumerator(numerator)
-                })
-              : track
-          )
-        }
-      });
-    },
-
-    setSequencerTrackMeterDenominator: (trackId, denominator) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId
-              ? updateSequencerTrackTimingState(track, {
-                  meterDenominator: clampSequencerMeterDenominator(denominator)
-                })
-              : track
-          )
-        }
-      });
-    },
-
-    setSequencerTrackStepsPerBeat: (trackId, stepsPerBeat) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId
-              ? updateSequencerTrackTimingState(track, {
-                  stepsPerBeat: clampSequencerStepsPerBeat(stepsPerBeat)
-                })
-              : track
-          )
-        }
-      });
-    },
-
-    setSequencerTrackBeatRate: (trackId, numerator, denominator) => {
-      const sequencer = get().sequencer;
-      const beatRate = normalizeSequencerBeatRate(numerator, denominator);
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId
-              ? updateSequencerTrackTimingState(track, {
-                  beatRateNumerator: beatRate.numerator,
-                  beatRateDenominator: beatRate.denominator
-                })
-              : track
-          )
-        }
-      });
-    },
+    setSequencerTrackMeterNumerator: notes.numerator,
+    setSequencerTrackMeterDenominator: notes.denominator,
+    setSequencerTrackStepsPerBeat: notes.grid,
+    setSequencerTrackBeatRate: notes.beatRate,
 
     setSequencerTrackStepCount: (trackId, stepCount) => {
       const sequencer = get().sequencer;
@@ -1032,143 +921,12 @@ export function createSequencerTrackStoreActions(
       });
     },
 
-    setSequencerTrackQueuedPad: (trackId, padIndex) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId
-              ? {
-                  ...track,
-                  queuedPad: padIndex === null ? null : normalizePadIndex(padIndex)
-                }
-              : track
-          )
-        }
-      });
-    },
-
-    setSequencerTrackPadLoopEnabled: (trackId, enabled) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId
-              ? {
-                  ...track,
-                  padLoopEnabled: enabled === true && track.padLoopPattern.rootSequence.length > 0
-                }
-              : track
-          )
-        }
-      });
-    },
-
-    setSequencerTrackPadLoopRepeat: (trackId, repeat) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId
-              ? {
-                  ...track,
-                  padLoopRepeat: repeat !== false
-                }
-              : track
-          )
-        }
-      });
-    },
-
-    setSequencerTrackPadLoopPattern: (trackId, pattern) => {
-      const sequencer = get().sequencer;
-      const previousPattern = sequencer.tracks.find(item => item.id === trackId)?.padLoopPattern;
-      if (previousPattern) validateArrangementEdit(previousPattern, pattern);
-      const normalizedPattern = normalizePadLoopPatternForState(pattern);
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) =>
-            track.id === trackId
-              ? {
-                  ...track,
-                  padLoopPattern: normalizedPattern.padLoopPattern,
-                  padLoopEnabled: normalizedPattern.padLoopPattern.rootSequence.length > 0 && (track.padLoopEnabled || track.padLoopPattern.rootSequence.length === 0),
-                  padLoopSequence: normalizedPattern.padLoopSequence
-                }
-              : track
-          )
-        }
-      });
-    },
-
-    addSequencerTrackPadLoopStep: (trackId, padIndex) => {
-      const normalizedPad = normalizePadIndex(padIndex);
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-            if (track.padLoopSequence.length >= 256) {
-              return track;
-            }
-            const nextPattern = insertPadLoopItem(
-              track.padLoopPattern,
-              { kind: "root" },
-              track.padLoopPattern.rootSequence.length,
-              { type: "pad", padIndex: normalizedPad }
-            );
-            const normalizedPattern = normalizePadLoopPatternForState(nextPattern);
-            return {
-              ...track,
-              padLoopPattern: normalizedPattern.padLoopPattern,
-              padLoopEnabled: normalizedPattern.padLoopPattern.rootSequence.length > 0 && (track.padLoopEnabled || track.padLoopPattern.rootSequence.length === 0),
-              padLoopSequence: normalizedPattern.padLoopSequence
-            };
-          })
-        }
-      });
-    },
-
-    removeSequencerTrackPadLoopStep: (trackId, sequenceIndex) => {
-      if (!Number.isFinite(sequenceIndex)) {
-        return;
-      }
-      const normalizedSequenceIndex = Math.max(0, Math.round(sequenceIndex));
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-            if (
-              normalizedSequenceIndex < 0 ||
-              normalizedSequenceIndex >= track.padLoopPattern.rootSequence.length
-            ) {
-              return track;
-            }
-            const nextPattern = removePadLoopItemsFromContainer(track.padLoopPattern, { kind: "root" }, [
-              normalizedSequenceIndex
-            ]);
-            const normalizedPattern = normalizePadLoopPatternForState(nextPattern);
-            return {
-              ...track,
-              padLoopPattern: normalizedPattern.padLoopPattern,
-              padLoopEnabled: normalizedPattern.padLoopPattern.rootSequence.length > 0 && (track.padLoopEnabled || track.padLoopPattern.rootSequence.length === 0),
-              padLoopSequence: normalizedPattern.padLoopSequence
-            };
-          })
-        }
-      });
-    },
+    setSequencerTrackQueuedPad: notes.queue,
+    setSequencerTrackPadLoopEnabled: notes.loop,
+    setSequencerTrackPadLoopRepeat: notes.repeat,
+    setSequencerTrackPadLoopPattern: notes.pattern,
+    addSequencerTrackPadLoopStep: notes.append,
+    removeSequencerTrackPadLoopStep: notes.remove,
 
     addDrummerSequencerTrack: () => {
       const sequencer = get().sequencer;
@@ -1213,118 +971,13 @@ export function createSequencerTrackStoreActions(
       });
     },
 
-    setDrummerSequencerTrackEnabled: (trackId, enabled, queueOnCycle) => {
-      const sequencer = get().sequencer;
-      const isPlaying = get().sequencerRuntime.isPlaying;
-      const shouldQueue = queueOnCycle ?? isPlaying;
-      const nextDrummerTracks = sequencer.drummerTracks.map((track) => {
-        if (track.id !== trackId) {
-          return track;
-        }
-        if (shouldQueue && isPlaying) {
-          if (track.enabled === enabled) {
-            return { ...track, queuedEnabled: null };
-          }
-          return {
-            ...track,
-            queuedEnabled: enabled
-          };
-        }
-        return {
-          ...track,
-          enabled,
-          queuedEnabled: null
-        };
-      });
+    setDrummerSequencerTrackEnabled: drums.enabled,
+    setDrummerSequencerTrackMidiChannel: drums.channel,
 
-      set({
-        sequencer: {
-          ...sequencer,
-          stepCount: transportStepCountForPerformanceTracks(sequencer.tracks, nextDrummerTracks, sequencer.timing),
-          drummerTracks: nextDrummerTracks
-        }
-      });
-    },
-
-    setDrummerSequencerTrackMidiChannel: (trackId, channel) => {
-      const { sequencer, sequencerInstruments } = get();
-      if (noteLaneOwnerId(trackId, sequencer, sequencerInstruments)) return;
-      const normalizedChannel = clampInt(channel, 1, 16);
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId ? { ...track, midiChannel: normalizedChannel } : track
-          )
-        }
-      });
-    },
-
-    setDrummerSequencerTrackMeterNumerator: (trackId, numerator) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId
-              ? updateDrummerTrackTimingState(track, {
-                  meterNumerator: clampSequencerMeterNumerator(numerator)
-                })
-              : track
-          )
-        }
-      });
-    },
-
-    setDrummerSequencerTrackMeterDenominator: (trackId, denominator) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId
-              ? updateDrummerTrackTimingState(track, {
-                  meterDenominator: clampSequencerMeterDenominator(denominator)
-                })
-              : track
-          )
-        }
-      });
-    },
-
-    setDrummerSequencerTrackStepsPerBeat: (trackId, stepsPerBeat) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId
-              ? updateDrummerTrackTimingState(track, {
-                  stepsPerBeat: clampSequencerStepsPerBeat(stepsPerBeat)
-                })
-              : track
-          )
-        }
-      });
-    },
-
-    setDrummerSequencerTrackBeatRate: (trackId, numerator, denominator) => {
-      const sequencer = get().sequencer;
-      const beatRate = normalizeSequencerBeatRate(numerator, denominator);
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId
-              ? updateDrummerTrackTimingState(track, {
-                  beatRateNumerator: beatRate.numerator,
-                  beatRateDenominator: beatRate.denominator
-                })
-              : track
-          )
-        }
-      });
-    },
+    setDrummerSequencerTrackMeterNumerator: drums.numerator,
+    setDrummerSequencerTrackMeterDenominator: drums.denominator,
+    setDrummerSequencerTrackStepsPerBeat: drums.grid,
+    setDrummerSequencerTrackBeatRate: drums.beatRate,
 
     setDrummerSequencerTrackStepCount: (trackId, stepCount) => {
       const sequencer = get().sequencer;
@@ -1553,158 +1206,12 @@ export function createSequencerTrackStoreActions(
       });
     },
 
-    setDrummerSequencerTrackQueuedPad: (trackId, padIndex) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId
-              ? {
-                  ...track,
-                  queuedPad: padIndex === null ? null : normalizePadIndex(padIndex)
-                }
-              : track
-          )
-        }
-      });
-    },
+    setDrummerSequencerTrackQueuedPad: drums.queue,
+    setDrummerSequencerTrackPadLoopEnabled: drums.loop,
+    setDrummerSequencerTrackPadLoopRepeat: drums.repeat,
+    setDrummerSequencerTrackPadLoopPattern: drums.pattern,
+    addDrummerSequencerTrackPadLoopStep: drums.append,
+    removeDrummerSequencerTrackPadLoopStep: drums.remove,
 
-    setDrummerSequencerTrackPadLoopEnabled: (trackId, enabled) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId
-              ? {
-                  ...track,
-                  padLoopEnabled: enabled === true && track.padLoopPattern.rootSequence.length > 0
-                }
-              : track
-          )
-        }
-      });
-    },
-
-    setDrummerSequencerTrackPadLoopRepeat: (trackId, repeat) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId
-              ? {
-                  ...track,
-                  padLoopRepeat: repeat !== false
-                }
-              : track
-          )
-        }
-      });
-    },
-
-    setDrummerSequencerTrackPadLoopPattern: (trackId, pattern) => {
-      const sequencer = get().sequencer;
-      const previousPattern = sequencer.drummerTracks.find(item => item.id === trackId)?.padLoopPattern;
-      if (previousPattern) validateArrangementEdit(previousPattern, pattern);
-      const normalizedPattern = normalizePadLoopPatternForState(pattern);
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) =>
-            track.id === trackId
-              ? {
-                  ...track,
-                  padLoopPattern: normalizedPattern.padLoopPattern,
-                  padLoopEnabled: normalizedPattern.padLoopPattern.rootSequence.length > 0 && (track.padLoopEnabled || track.padLoopPattern.rootSequence.length === 0),
-                  padLoopSequence: normalizedPattern.padLoopSequence
-                }
-              : track
-          )
-        }
-      });
-    },
-
-    addDrummerSequencerTrackPadLoopStep: (trackId, padIndex) => {
-      const normalizedPad = normalizePadIndex(padIndex);
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-            if (track.padLoopSequence.length >= 256) {
-              return track;
-            }
-            const nextPattern = insertPadLoopItem(
-              track.padLoopPattern,
-              { kind: "root" },
-              track.padLoopPattern.rootSequence.length,
-              { type: "pad", padIndex: normalizedPad }
-            );
-            const normalizedPattern = normalizePadLoopPatternForState(nextPattern);
-            return {
-              ...track,
-              padLoopPattern: normalizedPattern.padLoopPattern,
-              padLoopEnabled: normalizedPattern.padLoopPattern.rootSequence.length > 0 && (track.padLoopEnabled || track.padLoopPattern.rootSequence.length === 0),
-              padLoopSequence: normalizedPattern.padLoopSequence
-            };
-          })
-        }
-      });
-    },
-
-    removeDrummerSequencerTrackPadLoopStep: (trackId, sequenceIndex) => {
-      if (!Number.isFinite(sequenceIndex)) {
-        return;
-      }
-      const normalizedSequenceIndex = Math.max(0, Math.round(sequenceIndex));
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-            if (
-              normalizedSequenceIndex < 0 ||
-              normalizedSequenceIndex >= track.padLoopPattern.rootSequence.length
-            ) {
-              return track;
-            }
-            const nextPattern = removePadLoopItemsFromContainer(track.padLoopPattern, { kind: "root" }, [
-              normalizedSequenceIndex
-            ]);
-            const normalizedPattern = normalizePadLoopPatternForState(nextPattern);
-            return {
-              ...track,
-              padLoopPattern: normalizedPattern.padLoopPattern,
-              padLoopEnabled: normalizedPattern.padLoopPattern.rootSequence.length > 0 && (track.padLoopEnabled || track.padLoopPattern.rootSequence.length === 0),
-              padLoopSequence: normalizedPattern.padLoopSequence
-            };
-          })
-        }
-      });
-    },
-
-  };
-}
-
-export function rackRemovalUpdate(state: AppStore, bindingId: string) {
-  const next = removeRackInstrument(state.audioGraph, state.mixer, state.sequencerInstruments, state.patches, bindingId);
-  return {
-    sequencer: reconcileRackLanes(state.sequencer, state.sequencerInstruments, next.bindings),
-    dx7BankEdits: Object.fromEntries(Object.entries(state.dx7BankEdits).filter(([id]) => id !== bindingId)),
-    routingLayout: readRoutingLayout(state.routingLayout, next.bindings, next.audioGraph),
-    audioGraph: next.audioGraph,
-    mixer: next.mixer,
-    sequencerInstruments: normalizeEffectRoutesForBindings(
-      next.bindings,
-      performablePatches(state.patches)
-    )
   };
 }

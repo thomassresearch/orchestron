@@ -35,7 +35,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [x] **D3 · Shared logic** — Consolidate repeated editing and timing behavior. Extract common transformations behind parity tests. Keep clock ownership and device-specific behavior separate.
 - [x] **D2 · Test coverage** — Move tests to active production paths. Transfer unique assertions to live entry points before moving fixtures or retiring adapters.
 - [ ] **T3 · Test coverage** — Run the relevant suites on pull requests. Add path-aware checks and the same isolated Csound runner locally and in CI.
-- [ ] **T2 · Test coverage** — Cover editor and recovery failure branches. Exercise history-only asset recovery, canceled imports, scoped edits, disconnects and render failures.
+- [x] **T2 · Test coverage** — Cover editor and recovery failure branches. Exercise history-only asset recovery, canceled imports, scoped edits, disconnects and render failures.
 
 ## Priority 3
 
@@ -106,3 +106,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **T1, I1–I5** — `make browser-test` builds the full frontend with the fixture substitution, opens Chromium against a fresh API and checks stored IDs, revision conflicts, Clone with a failed refresh, delayed responses, recovery failure and retry, playback reload, named import cancellation and compiled instrument updates. The shared Save path now guards clones as well. It keeps edited IDs in the correct tab and preserves new drafts during delayed responses. `make host-midi-test` drives Rust through the Python sockets. Deterministic worklet, worker, CLI and service regressions run alongside these integration checks.
 
 - **T2, service boundaries** — Simultaneous observer and audio disconnects used to stop the same engine twice. The lifecycle lock now protects a second running check. Tests cover reconnect, heartbeat ownership and expiry, all transport commands, replaced host clocks, catalog deletion, cancellation and client loss after a peak decision, encoder timeout, disk errors and rejection of invalid audio metadata.
+
+- **T2, D3, editors** — Chromium exercises startup, recovery, imports and the actual Markov worker. Vitest covers all other executable modules, including stereo rename preview, drag cancellation, sample restoration after transfer, linked/local playback, library conflicts and Song Materials. Shared pad controls retain device-specific timing and payloads. An invalid removal index leaves the first pad intact. Tested the same loops and local clock changes before and after extraction. The frontend run passed 2,044 tests with 79.97% line and 73.12% branch coverage. Song Materials went from 19.03% to 61.56% branch coverage.

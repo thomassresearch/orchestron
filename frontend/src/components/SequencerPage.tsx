@@ -1321,7 +1321,7 @@ function ProjectControls({ context, hideSave = false }: { context: ReturnType<ty
       <button
         type="button"
         onClick={triggerConfigLoad}
-        disabled={loading || instrumentsRunning}
+        disabled={loading || instrumentsRunning || sampleUploads > 0}
         className="rounded-md border border-slate-500 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-200 transition hover:border-slate-300 hover:text-white"
       >
         {ui.import}

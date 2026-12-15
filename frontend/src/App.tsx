@@ -6,7 +6,8 @@ import { arrangementPlayback } from "./store/arrangementEdits";
 import { useStructureDraft } from "./lib/clipArranger/structureStore";
 import { DraftResolutionDialog } from "./components/clipArranger/DraftResolutionDialog";
 import { registerAutomationRuntime } from "./lib/clipArranger/automationRuntime";
-import { confirmReplacement, hasPendingClipEdits } from "./lib/clipArranger/draftResolution";
+import { librarySaveCopy } from "./lib/librarySaveCopy";
+import { canImportPerformance, matchesReplacement, confirmReplacement, hasPendingClipEdits } from "./lib/clipArranger/draftResolution";
 import { ScoreTransportContext } from "./components/sequencer/ScoreTransportContext";
 import { EngineStatusLine } from "./components/EngineStatusLine";
 import { PerformanceAuditionContext } from "./components/sequencer/PerformanceAudition";
@@ -1052,14 +1053,20 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     prepareRender
   ]);
 
+  const performanceImportRequest = useRef(0);
   const onImportSequencerConfig = useCallback(
     (file: File) => {
+      const request = ++performanceImportRequest.current;
+      const current = () => request === performanceImportRequest.current &&
+        canImportPerformance(useAppStore.getState(), workspaceGeneration);
       void (async () => {
         const { token, preview: parsed } = await api.stageImport(file);
         let handedOff = false;
         try {
+          if (!current()) return;
           if (isProjectArchivePreview(parsed)) {
             const folders = await api.listProjectFolders();
+            if (!current()) return;
             handedOff = true;
             setProjectImport({ file, token, preview: parsed, folders, initialFolder: folders.includes(saveFolder) ? saveFolder : "" });
             return;
@@ -1068,14 +1075,16 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
           if (!exported) {
             const expanded = await api.expandStaged(token);
-            if (!await confirmReplacement(useAppStore.getState())) return;
+            if (!current()) return;
+            const confirmed = await confirmReplacement(useAppStore.getState());
+            if (!confirmed || !current() || !matchesReplacement(useAppStore.getState(), confirmed)) return;
             applySequencerConfigSnapshot(expanded);
             setSequencerError(null);
             return;
           }
 
           const selection = await requestImportSelectionDialog(exported.patch_definitions.length > 0);
-          if (!selection.confirmed || (!selection.importPerformance && !selection.importPatchDefinitions)) {
+          if (!current() || !selection.confirmed || (!selection.importPerformance && !selection.importPatchDefinitions)) {
             return;
           }
 
@@ -1132,23 +1141,29 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
             plan.performance = operation;
           }
 
+          if (!current()) return;
           const confirmed = selection.importPerformance ? await confirmReplacement(useAppStore.getState()) : undefined;
-          if (confirmed === null) return;
+          if (!current() || confirmed === null || (confirmed && !matchesReplacement(useAppStore.getState(), confirmed))) return;
           const committed = await api.commitStaged(token, plan);
-          await refreshPatches();
-          await refreshPerformances();
-          if (committed.performance) await loadPerformance(committed.performance.id, confirmed);
-
+          try {
+            await Promise.all([refreshPatches(), refreshPerformances()]);
+          } catch {
+            if (current()) setSequencerError(librarySaveCopy(useAppStore.getState().guiLanguage).refresh);
+            return;
+          }
+          if (!current()) return;
           setSequencerError(null);
+          if (committed.performance) await loadPerformance(committed.performance.id, confirmed);
         } finally {
           if (!handedOff) void api.discardImport(token);
         }
       })().catch((error) => {
-        setSequencerError(error instanceof Error ? error.message : appCopy.errors.failedToLoadSequencerConfig);
+        if (current()) setSequencerError(error instanceof Error ? error.message : appCopy.errors.failedToLoadSequencerConfig);
       });
     },
     [
       appCopy.errors.failedToLoadSequencerConfig,
+      workspaceGeneration,
       applySequencerConfigSnapshot,
       importDialogCopy,
       loadPerformance,

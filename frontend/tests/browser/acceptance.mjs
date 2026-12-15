@@ -83,8 +83,33 @@ async function screenshot(page, name) {
   }
 }
 
+async function checkMarkovWorker(page) {
+  const [success, failure] = await page.evaluate(async path => {
+    const worker = new Worker(path, { type: "module" });
+    const recipe = {
+      seed: 123, pitchLength: 4, rhythmLength: 4, restState: -1,
+      pitch: [[0, 100], [100, 0], [100, 0]], rhythm: [[100], [100]],
+    };
+    const send = length => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Error("Markov worker did not reply")), 5000);
+      worker.onmessage = event => { clearTimeout(timer); resolve(event.data); };
+      worker.onerror = event => { clearTimeout(timer); reject(Error(event.message)); };
+      worker.postMessage([4, [length], recipe]);
+    });
+    try {
+      return [await send(1), await send(3)];
+    } finally {
+      worker.terminate();
+    }
+  }, process.argv[3]);
+  assert.deepEqual(success.events.map(e => [e.start, e.state]), [[0, 0], [1, 1], [2, 0], [3, 1]]);
+  assert.equal(failure.error, "rhythmPath");
+  console.log("Markov module worker delivered both a take and an infeasible-rhythm error.");
+}
+
 async function concurrentSaves() {
   const first = await perform();
+  await checkMarkovWorker(first);
   const record = await json(write(first, "POST", "performances", () => save(first).click()));
   await assertSaved(first, record);
   const second = await perform();
