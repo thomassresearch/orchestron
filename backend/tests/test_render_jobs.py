@@ -239,6 +239,38 @@ def test_group_exit_retries_transient_permission_error(monkeypatch):
     assert calls == [(123, 0), (123, 0)]
 
 
+def test_reap_group_leader_during_permission_retry(monkeypatch):
+    from unittest.mock import Mock
+
+    proc = Mock(pid=123)
+    # First poll races the worker's exit. The group still contains a child
+    # after the leader is reaped. Only the final ESRCH confirms cleanup.
+    proc.poll.side_effect = [None, -signal.SIGINT, -signal.SIGINT]
+    probes = []
+
+    def probe(pid, sig):
+        probes.append(sig)
+        if sig == 0 and proc.poll.call_count < 2:
+            raise PermissionError()
+        if proc.poll.call_count >= 3:
+            raise ProcessLookupError()
+
+    monkeypatch.setattr(render_supervisor.os, "killpg", probe)
+    monkeypatch.setattr(render_supervisor.time, "sleep", lambda delay: None)
+    render_supervisor.stop(proc)
+    assert probes[:4] == [signal.SIGINT, 0, 0, 0]
+    proc.wait.assert_called_once_with()
+
+
+def test_group_permission_failure_is_not_success(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(render_supervisor.os, "killpg", Mock(side_effect=PermissionError))
+    monkeypatch.setattr(render_supervisor.time, "sleep", lambda delay: None)
+    with pytest.raises(PermissionError):
+        render_supervisor.signal_group(123, 0, process=Mock())
+
+
 def test_staging_reserves_client_slot_and_disk_until_failure(monkeypatch):
     from types import SimpleNamespace
 
