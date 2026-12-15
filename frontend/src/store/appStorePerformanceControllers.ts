@@ -10,7 +10,8 @@ import { onMixerConnected } from "../lib/mixerRuntime";
 import { normalizeControllerValue } from "../lib/performanceControllers";
 import type { PerformanceControllerSnapshot } from "../types";
 import type { AppStore } from "./appStoreTypes";
-import { sessionAudioSignature } from "./sessionSignature";
+import { sessionIsCurrent } from "./sessionSignature";
+import { audioCopy } from "../lib/audioCopy";
 
 type Actions = Pick<AppStore, "setPerformanceControllerValue" | "setPerformanceControllerMidiCC" | "flushPerformanceControllers" | "receivePerformanceControllers" | "refreshPerformanceControllers">;
 type Edit = { value?: number | null; cc?: number | null; revision?: number; midiRevision?: number; sequence: number };
@@ -26,16 +27,18 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
   const known = new Map<string, PerformanceControllerSnapshot>();
   const pending = new Map<string, Map<string, Edit>>();
 
-  const sessionIsCurrent = (state: AppStore) =>
-    state.activeSessionWorkspaceGeneration === state.performanceWorkspaceGeneration &&
-    state.activeSessionAudioSignature === sessionAudioSignature(state);
-
   function context() {
     const state = get();
     if (generation !== state.performanceWorkspaceGeneration) {
       pending.clear(); known.clear(); generation = state.performanceWorkspaceGeneration;
     }
-    if (session !== state.activeSessionId) { known.clear(); session = state.activeSessionId; }
+    // Creation already seeded the new engine from the current authored values.
+    // Retrying edits against revisions from the previous runtime can undo a newer CC.
+    if (session !== state.activeSessionId) {
+      pending.clear();
+      known.clear();
+      session = state.activeSessionId;
+    }
     return state;
   }
 
@@ -80,12 +83,17 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
       while (true) {
         const state = context();
         const id = state.activeSessionId, epoch = state.performanceWorkspaceGeneration;
-        if (!id || !sessionIsCurrent(state)) return;
+        if (!id || state.activeSessionWorkspaceGeneration !== epoch) return;
+        if (!sessionIsCurrent(state)) {
+          if (pending.size) set({ performanceControllerSyncError: audioCopy(state.guiLanguage)("rebuildSession") });
+          return;
+        }
         const next = [...pending].find(([bindingId, edits]) => edits.size && state.activeSessionInstruments.some(item => item.id === bindingId && state.sequencerInstruments.some(b => b.id === bindingId && b.patchId === item.patch_id && b.midiChannel === item.midi_channel)));
         if (!next) return;
         const [bindingId, edits] = next;
         try {
           if (!known.has(bindingId)) { await refresh(id); if (id !== get().activeSessionId || epoch !== get().performanceWorkspaceGeneration) continue; }
+          if (!sessionIsCurrent(get())) continue;
           const snapshot = known.get(bindingId);
           if (!snapshot) return;
           const sent = new Map(edits);
@@ -107,6 +115,7 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
             result = parsed.detail.snapshot; conflict = true;
           }
           if (id !== get().activeSessionId || epoch !== get().performanceWorkspaceGeneration) continue;
+          if (!sessionIsCurrent(get())) continue;
           for (const [node, edit] of sent) {
             const latest = edits.get(node);
             if (latest?.sequence === edit.sequence) {
@@ -115,6 +124,7 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
             }
             else if (latest && !conflict && latest.revision === edit.revision) latest.revision = result.revisions[node];
           }
+          if (!edits.size) pending.delete(bindingId);
           receive(id, { [bindingId]: result });
           set({ performanceControllerSyncError: null });
         } catch (error) {
@@ -175,7 +185,7 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
           await flush();
           await refresh(initial.activeSessionId);
           if (get().performanceWorkspaceGeneration !== epoch || get().activeSessionId !== initial.activeSessionId) return;
-          if (get().sequencer !== initial.sequencer) continue;
+          if (get().sequencer !== initial.sequencer || !sessionIsCurrent(get())) continue;
           const snapshot = known.get(bindingId);
           if (!snapshot) throw new Error("Instrument controller state is unavailable.");
           remapping.add(bindingId);
@@ -210,7 +220,9 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
             activeConfigurationGeneration: Math.max(current.activeConfigurationGeneration, appliedGeneration),
             coordinatedEditRevision: current.sequencerEditRevision + 1
           } : {}),
-          sequencerEditRevision: current.sequencerEditRevision + 1, performanceControllerSyncError: null });
+          sequencerEditRevision: current.sequencerEditRevision + 1,
+          performanceControllerSyncError: current.activeSessionId && !sessionIsCurrent(current)
+            ? audioCopy(current.guiLanguage)("rebuildSession") : null });
         if (current.activeSessionId) await refresh(current.activeSessionId);
         return;
       } catch (error) {

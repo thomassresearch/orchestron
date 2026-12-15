@@ -114,6 +114,8 @@ In Arrange, **Apply** keeps pending edits together and **Cancel** discards them.
 
 If another tab saved the performance first, your edits stay open. Choose **Clone** to save them separately or reload the newer performance. See [saving and workspace recovery](documentation/configuration/persistence_and_defaults.md).
 
+Refreshing the library keeps live controls connected. If you revise an instrument in the current rack, [restart the engine](documentation/performance/live_status_and_safety_controls.md#editing-during-playback) to hear the changes.
+
 Right-click a pattern, group or supergroup in Arrange and choose **Mute** to hear the song without it. Grey diagonal stripes keep the notes visible. Choose **Unmute** to bring it back at the same beat.
 
 The **Add content** picker uses the timeline colours and symbols for patterns, groups and supergroups. Group and supergroup previews show their children in playback order.

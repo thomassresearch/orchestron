@@ -29,7 +29,8 @@ import { readRoutingLayout } from "../lib/routingLayout";
 import { createMixerActions, initialMixerState } from "./appStoreMixer";
 import { hasSampleMaps, parseSampleAssets, readSampleBinding, sampleManifest } from "../lib/samplePlayer";
 import { sampleCopy } from "../lib/sampleCopy";
-import { sessionAudioSignature, sessionRendererRequest } from "./sessionSignature";
+import { audioCopy } from "../lib/audioCopy";
+import { sessionAudioSignature, sessionIsCurrent, sessionRendererRequest } from "./sessionSignature";
 import { emptyAudioGraph, emptyMixer, migrateAudio } from "../lib/audioRouting";
 import { create } from "zustand";
 
@@ -524,10 +525,16 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     refreshPatches: async () => {
       const patches = await api.listPatches();
-      set((state) => ({
-        patches,
-        sequencerInstruments: sequencerInstrumentsForPerformablePatches(state.sequencerInstruments, patches)
-      }));
+      set(state => {
+        if (sessionAudioSignature(state) === sessionAudioSignature({ ...state, patches })) return { patches };
+        const message = audioCopy(state.guiLanguage)("rebuildSession");
+        return {
+          patches,
+          sequencerInstruments: sequencerInstrumentsForPerformablePatches(state.sequencerInstruments, patches),
+          ...(state.activeSessionId && state.activeSessionState === "running" && sessionIsCurrent(state)
+            ? { mixerSyncError: message, performanceControllerSyncError: message } : {})
+        };
+      });
       return patches;
     },
 
@@ -985,6 +992,9 @@ export const useAppStore = create<AppStore>((set, get) => {
             await api.getSession(sessionId);
             await get().flushMixer();
             await get().flushPerformanceControllers();
+            if (get().activeSessionId !== sessionId || !sessionIsCurrent(get())) {
+              throw new Error(audioCopy(get().guiLanguage)("rebuildSession"));
+            }
             return sessionId;
           } catch (error) {
             if (!isApiError(error) || error.status !== 404) {
@@ -1003,6 +1013,9 @@ export const useAppStore = create<AppStore>((set, get) => {
         }
 
         if (sessionId && (!sameWorkspace || !sameAudio || !sameAssignments(requestedAssignments, get().activeSessionInstruments))) {
+          if (get().activeSessionState === "running") {
+            throw new Error(audioCopy(get().guiLanguage)("rebuildSession"));
+          }
           try {
             await api.stopSession(sessionId);
           } catch {
@@ -1029,8 +1042,9 @@ export const useAppStore = create<AppStore>((set, get) => {
         }
 
         const assets = hasSampleMaps(requestedBindings) ? sampleManifest(requestedBindings) : undefined;
+        const requestedMixer = get().mixer;
         const session = await api.createSession({
-          instruments: requestedAssignments, audio_graph: get().audioGraph, mixer: get().mixer,
+          instruments: requestedAssignments, audio_graph: get().audioGraph, mixer: requestedMixer,
           ...rendererRequest, sample_assets: assets, engine_config: get().engineConfig
         });
         if (!setupIsCurrent()) {
@@ -1060,11 +1074,13 @@ export const useAppStore = create<AppStore>((set, get) => {
           activeConfigurationGeneration: 0,
           coordinatedEditRevision: null,
           activeSessionAudioSignature: audioSignature,
+          mixerSyncError: null,
+          performanceControllerSyncError: null,
           activeSessionState: session.state,
           activeMidiInput: boundMidiInput,
           activeSessionInstruments: session.instruments.length > 0 ? session.instruments : requestedAssignments
         });
-
+        if (get().mixer !== requestedMixer) await get().flushMixer();
         return sessionId;
       })();
       sessionCreationInFlight = task;
@@ -1166,7 +1182,8 @@ export const useAppStore = create<AppStore>((set, get) => {
           }
           set({ compileOutput, activeSessionState: response.state, loading: false });
         } catch (error) {
-          if (generation === sessionRequestGeneration) set({ loading: false, activeSessionState: "error",
+          if (generation === sessionRequestGeneration) set({ loading: false,
+            activeSessionState: get().activeSessionState === "running" ? "running" : "error",
             error: error instanceof Error ? error.message : "Failed to start session" });
         }
       })();

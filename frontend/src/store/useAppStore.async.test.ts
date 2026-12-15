@@ -171,7 +171,7 @@ it("creates a fresh session for a loaded performance even when its rack IDs matc
   const state = useAppStore.getState();
   useAppStore.setState({ sequencerInstruments: instruments, activeSessionId: "previous", activeSessionState: "compiled",
     activeSessionInstruments: assignments, performanceWorkspaceGeneration: 1,
-    activeSessionAudioSignature: sessionAudioSignature(state) });
+    activeSessionAudioSignature: sessionAudioSignature({ ...state, sequencerInstruments: instruments }) });
   vi.spyOn(api, "stopSession").mockResolvedValue({ session_id: "previous", state: "compiled", detail: "stopped" });
   const remove = vi.spyOn(api, "deleteSession").mockResolvedValue(undefined);
   const create = vi.spyOn(api, "createSession").mockResolvedValue({ session_id: "fresh", instruments: assignments, state: "idle", patch_id: "patch" });

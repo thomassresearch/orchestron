@@ -14,7 +14,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [ ] **S4 · Both skills** — Compile the proposed graph before committing. Compile without library writes, keep templates separate and preserve the original on failure.
 - [x] **I3 · Browser saves** — Accept a successful write before refreshing the list. Install the returned ID and revision immediately. Retrying must preserve one record.
 - [x] **I4 · Live editing** — Enforce generation checks on coordinated updates. Reject stale generations before preparation and at application. Leave winning music and CCs intact.
-- [ ] **I5 · Live editing** — Limit session identity to actual dependencies. Ignore unrelated changes and reconcile pending edits when an in-use patch changes.
+- [x] **I5 · Live editing** — Limit session identity to actual dependencies. Ignore unrelated changes and reconcile pending edits when an in-use patch changes.
 - [ ] **I8 · Host MIDI** — Repair the helper handshake and message formats. Test a real Rust inventory and note batch through the Python socket, then bound the queue and unify clocks.
 - [ ] **T1 · Test coverage** — Gate the fixes on cross-component regression tests. Run real browser saves, Rust-to-Python messages, CLI writes and PCM continuity checks against fixtures.
 
@@ -58,3 +58,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **I4** — The public revision advances on applied music. Both clients retain their own acknowledged generation. Coordinated changes compare it before preparation and at application, including arpeggiator races and compensating updates. API and store tests preserve both sides of the 120/137 BPM conflict.
 
 - **S3, S9** — Locked begin, explicit replacement with recovery, server checks and runtime ownership cover corrupt drafts, parallel commands, failed writes and quota cleanup. The CLI and real API tests check empty note, controller and arpeggiator pushes before mixer changes. Arpeggiator inputs avoid targets and duplicates. All 454 Performance Creator tests passed.
+
+- **I5** — The running engine tracks rack dependencies in stable order. Catalog changes elsewhere keep sends, incoming CCs and session reuse live. A changed dependency requests an explicit restart, with edits seeded into the new engine and no replay of stale revisions. Checked both renderer choices, delayed responses and workspace replacement in 372 focused tests with a clean TypeScript check.

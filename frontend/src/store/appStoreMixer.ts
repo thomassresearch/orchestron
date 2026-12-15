@@ -6,7 +6,7 @@ import { audioCopy } from "../lib/audioCopy";
 import { canBypassInsert } from "../lib/insertRouting";
 import type { MixerState } from "../types";
 import type { AppStore } from "./appStoreTypes";
-import { sessionAudioSignature } from "./sessionSignature";
+import { sessionIsCurrent } from "./sessionSignature";
 
 type Actions = Pick<AppStore, "setAudioGraph" | "setMixerMidiChannel" | "setMixerStrip" | "setMixerSend" | "flushMixer" | "ensureMaster">;
 export function createMixerActions(set: StoreApi<AppStore>["setState"], get: StoreApi<AppStore>["getState"]): Actions {
@@ -29,8 +29,14 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
     if (running) { await running; if (dirty) return flush(immediate); return; }
     if (!immediate && Date.now() - lastSentAt < 34) { schedule(); return; }
     const state = get();
-    if (!state.activeSessionId || state.activeSessionAudioSignature !== sessionAudioSignature(state)) { dirty = false; return; }
+    if (!state.activeSessionId || state.activeSessionWorkspaceGeneration !== state.performanceWorkspaceGeneration) return;
+    if (!sessionIsCurrent(state)) {
+      if (dirty) set({ mixerSyncError: audioCopy(state.guiLanguage)("rebuildSession") });
+      return;
+    }
     const id = state.activeSessionId;
+    const current = () => get().activeSessionId === id &&
+      get().performanceWorkspaceGeneration === state.performanceWorkspaceGeneration && sessionIsCurrent(get());
     const pendingTouches = touchSession === id ? touches : new Map<string, Touch>();
     touches = new Map();
     const mixer: MixerState & { touched?: Touch[] } = structuredClone(state.mixer);
@@ -42,11 +48,14 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
           const current = await api.getMixer(id);
           sessionRevision = { id, revision: current.revision };
         }
+        if (!current()) return;
         lastSentAt = Date.now();
         const response = await (sendMixerUpdate(id, mixer, sessionRevision.revision) ?? api.updateMixer(id, mixer, sessionRevision.revision));
+        if (!current()) return;
         sessionRevision = { id, revision: response.revision };
         set({ mixerSyncError: null });
       } catch (e) {
+        if (!current()) return;
         sessionRevision = undefined;
         if (touchSession === id) for (const [key, value] of pendingTouches) touches.set(key, value);
         dirty = true;

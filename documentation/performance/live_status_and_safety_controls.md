@@ -74,6 +74,8 @@ The footer's MIDI input display reflects the session's bound external MIDI input
 
 See [Runtime Panel and Compilation Workflow](../instrument_design/runtime_panel_and_compilation.md) and [MIDI Setup and Inputs](../configuration/midi_setup_and_inputs.md).
 
+You can refresh the instrument library while playing. Changes to other instruments leave live controls connected. If an instrument in this rack has changed, the mixer and controller panel ask you to stop and restart the engine. Your edits stay in the performance. Check the rack for settings that the revised instrument no longer supports, then restart to hear it.
+
 ## Live Performance Safety Checklist
 
 1. Confirm instrument session is running.

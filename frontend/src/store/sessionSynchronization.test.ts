@@ -129,3 +129,80 @@ it.each(staleSetups)("rejects controller and mixer synchronization after a chang
   expect(updateController).not.toHaveBeenCalled();
   expect(updateMixer).not.toHaveBeenCalled();
 });
+
+it.each([false, true])("ignores unrelated catalog writes, additions, deletions and reordering (parallel %s)", async parallel => {
+  const { id, updateMixer, updateController } = await setup(parallel);
+  const get = useAppStore.getState;
+  const active = get().patches[0];
+  const other = { ...active, id: "unused", name: "Other" };
+  const original = get().sequencerInstruments;
+  const list = vi.spyOn(api, "listPatches");
+  vi.spyOn(api, "getSession").mockResolvedValue({ session_id: id, patch_id: active.id, instruments: get().activeSessionInstruments,
+    midi_input: null, created_at: "2026-12-15", started_at: null, state: "running" });
+  const remove = vi.spyOn(api, "deleteSession");
+  for (const patches of [[active, other], [other, active], [{ ...other, updated_at: "new" }, active], [active]]) {
+    list.mockResolvedValueOnce(structuredClone(patches));
+    await get().refreshPatches();
+    expect(get().sequencerInstruments).toBe(original);
+  }
+  get().setMixerStrip("one", { gainDb: -9 });
+  get().setPerformanceControllerValue("one", "setting", .8);
+  expect(await get().ensureSession()).toBe(id);
+  expect(remove).not.toHaveBeenCalled();
+  expect(updateMixer).toHaveBeenCalledTimes(1);
+  expect(updateController).toHaveBeenCalledTimes(1);
+  get().receivePerformanceControllers(id, { one: { revisions: { setting: 4 }, values: { setting: .25 }, midi_ccs: {} } });
+  expect(get().sequencerInstruments[0].performanceControllerValues).toEqual({ setting: .25 });
+});
+
+it("keeps local edits across a required restart, then accepts CCs from the new engine", async () => {
+  const { id, updateController, updateMixer } = await setup(true);
+  const get = useAppStore.getState;
+  const active = get().patches[0];
+  get().receivePerformanceControllers(id, { one: { revisions: { setting: 33 }, values: { setting: .25 }, midi_ccs: {} } });
+  get().setMixerStrip("one", { gainDb: -9 });
+  get().setPerformanceControllerValue("one", "setting", .8);
+  vi.spyOn(api, "listPatches").mockResolvedValue([{ ...active, updated_at: "updated" }]);
+  await get().refreshPatches();
+  await vi.advanceTimersByTimeAsync(50);
+  expect(get().mixerSyncError).toContain("restart");
+  expect(get().performanceControllerSyncError).toContain("restart");
+  expect(updateMixer).not.toHaveBeenCalled();
+  expect(updateController).not.toHaveBeenCalled();
+  const remove = vi.spyOn(api, "deleteSession").mockResolvedValue(undefined);
+  vi.spyOn(api, "stopSession").mockResolvedValue({ session_id: id, state: "compiled", detail: "stopped" });
+  await expect(get().ensureSession()).rejects.toThrow("restart");
+  expect(remove).not.toHaveBeenCalled();
+  useAppStore.setState({ activeSessionState: "compiled" });
+  vi.mocked(api.createSession).mockResolvedValue({ session_id: "fresh", state: "idle", patch_id: active.id, instruments: [] });
+  expect(await get().ensureSession()).toBe("fresh");
+  expect(api.createSession).toHaveBeenLastCalledWith(expect.objectContaining({
+    mixer: expect.objectContaining({ strips: expect.objectContaining({ one: expect.objectContaining({ gainDb: -9 }) }) }),
+    instruments: [expect.objectContaining({ performance_controller_values: { setting: .8 } })]
+  }));
+  expect(get().mixerSyncError).toBeNull();
+  expect(get().performanceControllerSyncError).toBeNull();
+  get().receivePerformanceControllers("fresh", { one: { revisions: { setting: 1 }, values: { setting: .1 }, midi_ccs: {} } });
+  await get().flushPerformanceControllers();
+  expect(get().sequencerInstruments[0].performanceControllerValues).toEqual({ setting: .1 });
+  expect(updateController).not.toHaveBeenCalled();
+});
+
+it("drops late mixer reads and controller edits after replacing the workspace", async () => {
+  const { updateMixer, updateController } = await setup(true);
+  const get = useAppStore.getState;
+  let resolve!: () => void;
+  vi.mocked(api.getMixer).mockImplementationOnce(() => new Promise(done => {
+    resolve = () => done({ mixer: get().mixer, revision: 1 });
+  }));
+  get().setMixerStrip("one", { gainDb: -9 });
+  const pending = get().flushMixer();
+  get().setPerformanceControllerValue("one", "setting", .8);
+  useAppStore.setState({ performanceWorkspaceGeneration: ++workspaceGeneration });
+  resolve();
+  await pending;
+  await get().flushMixer();
+  await get().flushPerformanceControllers();
+  expect(updateMixer).not.toHaveBeenCalled();
+  expect(updateController).not.toHaveBeenCalled();
+});

@@ -14,9 +14,10 @@ function setup() {
   vi.useFakeTimers();
   const graph = emptyAudioGraph();
   const patch = { ...toPatchListItem(audioTemplate("empty")), performance_controllers: [{ node_id: "setting", min: 0, max: 1, default: 0.5, label: "Setting", scale: "linear" as const }] };
+  const sequencerInstruments = [{ id: "one", patchId: patch.id, midiChannel: 1, level: 10, effectRoutes: [], effectSourceIds: [] }];
   const store = createStore<AppStore>(() => ({ ...useAppStore.getInitialState(), audioGraph: graph, patches: [patch], activeSessionId: "session", activeSessionState: "running",
-    activeSessionAudioSignature: sessionAudioSignature({ ...useAppStore.getInitialState(), audioGraph: graph, patches: [patch] }),
-    sequencerInstruments: [{ id: "one", patchId: patch.id, midiChannel: 1, level: 10, effectRoutes: [], effectSourceIds: [] }],
+    activeSessionAudioSignature: sessionAudioSignature({ ...useAppStore.getInitialState(), audioGraph: graph, patches: [patch], sequencerInstruments }),
+    sequencerInstruments,
     activeSessionInstruments: [{ id: "one", patch_id: patch.id, midi_channel: 1 }] }));
   const actions = createPerformanceControllerActions(store.setState, store.getState);
   const remote: PerformanceControllerSnapshot = { values: {}, midi_ccs: {}, revisions: { setting: 0 } };
