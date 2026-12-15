@@ -4,7 +4,7 @@ from copy import deepcopy
 from urllib.parse import quote
 
 from .song_model import KEYS, fail, lane_for
-from .song_runtime import contains_wire
+from .song_runtime import checked_generation, contains_wire
 
 LAUNCH = "live-launcher"
 
@@ -30,15 +30,6 @@ def definition_slot(config, lane_id, key):
         if item["id"] == key:
             return index
     fail("Choose a saved pattern ID from this lane.", code="pattern_missing")
-
-
-def generation(session, session_id, status):
-    revision = status["configuration_generation"]
-    prior = session.get("runtimeGeneration") if session.get("attachedSessionId") == session_id else None
-    if prior is not None and prior != revision:
-        fail("Runtime music has changed since attachment.", code="runtime_changed",
-             expectedGeneration=prior, currentGeneration=revision)
-    return revision
 
 
 def _output(client, base, args, status, expected):
@@ -108,7 +99,7 @@ def command(args, ctx):
     base = prefix + "/sequencer"
     client = cli.ApiClient(ctx.api_url, timeout=ctx.timeout)
     status = client.get(base + "/status")
-    expected = generation(session, runtime, status)
+    expected = checked_generation(session, runtime, status["configuration_generation"])
     if args.action == "output":
         result = _output(client, base, args, status, expected)
     elif args.action in ("play", "stop", "launch", "release"):

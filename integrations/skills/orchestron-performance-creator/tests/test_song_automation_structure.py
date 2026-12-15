@@ -132,7 +132,10 @@ def test_repeat_grouping_preserves_fixed_index_schedule_and_audition():
     target = {"laneId": lane["id"], "clipId": after["id"], "path": [after["children"][0]["id"]], "pass": 0}
     wire, request = audition_wire(c, target)
     assert request["clip_context"]
-    audition = wire["score_tracks"][0]["audition_schedule"]
+    track = wire["score_tracks"][0]
+    for key in ("scale_root", "scale_type", "mode"):
+        assert track[key] == track["pads"][0][key]
+    audition = track["audition_schedule"]
     assert all(not p["repetitions"] for p in audition["transpose_plans"])
     assert model(c)["lanes"][0]["clips"][0]["mode"] == "once"
 

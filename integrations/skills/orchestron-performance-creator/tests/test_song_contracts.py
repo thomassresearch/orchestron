@@ -146,9 +146,13 @@ def test_audition_command_revisions_and_arranger_transport_are_separate(tmp_path
     calls = []
 
     class Client:
+        generation = 1
+
         def get(self, path):
             if path.endswith("/config"):
-                return {"generation": 1, "config": cli.build_runtime_config(config)}
+                return {"generation": self.generation, "config": cli.build_runtime_config(config)}
+            if path.endswith("/status"):
+                return {"configuration_generation": self.generation}
             return {"state": "running", "instruments": []}
 
         def post(self, path, value=None):
@@ -156,10 +160,12 @@ def test_audition_command_revisions_and_arranger_transport_are_separate(tmp_path
             return {}
 
         def put(self, path, value):
-            assert value["expected_generation"] == 1
-            return {"configuration_generation": 2}
+            assert value["expected_generation"] == self.generation
+            self.generation += 1
+            return {"configuration_generation": self.generation}
 
-    monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
+    client = Client()
+    monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: client)
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
     monkeypatch.setattr(cli, "runtime_assignments_match", lambda *a: True)
     ctx = cli.CliContext(api_url="test", timeout=1, json_output=True, debug=False, session_file=path)
@@ -173,7 +179,7 @@ def test_audition_command_revisions_and_arranger_transport_are_separate(tmp_path
     args.action = "stop"
     runtime_command(args, ctx)
     assert calls[-2:] == [
-        ("/sessions/runtime/sequencer/device-transport", {"action": "play", "arranger": True}),
+        ("/sessions/runtime/sequencer/device-transport", {"action": "play", "arranger": True, "expected_generation": 3}),
         ("/sessions/runtime/sequencer/device-transport", {"action": "stop", "arranger": True}),
     ]
 

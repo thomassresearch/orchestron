@@ -1,4 +1,5 @@
 from copy import deepcopy
+import json
 
 import pytest
 
@@ -99,3 +100,99 @@ def test_push_checks_same_field_conflicts_and_preserves_unrelated_live_changes(l
     assert library.get(controllers).json()["midi_ccs"] == {"setting": 20}
     generation = library.get(path + "/sequencer/config").json()["generation"]
     assert generation == prior["generation"] + 1 == cli.load_edit_session(draft)["runtimeGeneration"]
+
+
+def test_session_controls_deliver_notes_and_panic_to_the_selected_runtime(library, draft, run_cli):
+    path = start(library, draft, run_cli, start_engine=False)
+    session = path.split("/")[-1]
+    records = run_cli("sessions", "list")
+    assert [(r["session_id"], r["state"]) for r in records] == [(session, "compiled")]
+    assert run_cli("sessions", "start", session)["state"] == "running"
+    args = ("sessions", "midi-event", session, "--channel", 1, "--type")
+    assert run_cli(*args, "note_on", "--note", "C#4", "--velocity", 78)["state"] == "running"
+    assert run_cli(*args, "control_change", "--controller", 10, "--value", 100)["session_id"] == session
+    assert run_cli(*args, "note_off", "--note", 61)["state"] == "running"
+    assert run_cli("sessions", "panic", session)["session_id"] == session
+    assert run_cli("sessions", "stop", session)["state"] == "compiled"
+    run_cli("edit", "abort", "--delete-runtime")
+    assert run_cli("sessions", "list") == []
+
+
+@pytest.mark.parametrize("prestarted", [True, False])
+def test_transport_and_cropped_audition_leave_authored_music_intact(library, draft, run_cli, prestarted):
+    path = start(library, draft, run_cli, start_engine=prestarted)
+    before = cli.load_edit_session(draft)
+    config = before["config"]
+    target = run_cli("edit", "inspect", "--view", "tree", "--lane", "manual",
+                     "--clip", "manual-first")["items"][0]["target"]
+    selector = draft.with_name("target.json")
+    preview = ("edit", "audition")
+    song = ("edit", "transport")
+    assert not run_cli(*song, "status")["status"]["arrangement_running"]
+    assert run_cli(*song, "play")["status"]["arrangement_running"]
+    assert run_cli(*song, "seek", "--step", 2)["authoredStateChanged"] is False
+    assert not run_cli(*song, "stop")["status"]["arrangement_running"]
+    assert library.get(path).json()["state"] == ("running" if prestarted else "compiled")
+    assert config == cli.load_edit_session(draft)["config"]
+    selector.write_text(json.dumps({**target, "fingerprint": "changed"}))
+    run_cli(*preview, "start", "--target", selector, error="conflict")
+    selector.write_text(json.dumps(target))
+    started = run_cli(*preview, "start", "--target", selector, "--scope", "cropped")
+    assert started["status"]["auditions"] and not started["authoredStateChanged"]
+    assert run_cli(*preview, "status")["status"]["auditions"]
+    run_cli(*preview, "start", "--target", selector, error="audition_active")
+    run_cli(*preview, "stop")
+    assert not run_cli(*preview, "status")["status"]["auditions"]
+    assert library.get(path).json()["state"] == ("running" if prestarted else "compiled")
+    state = cli.load_edit_session(draft)
+    assert state["runtimeGeneration"] == library.get(path + "/sequencer/config").json()["generation"]
+    assert state["config"] == config and state["editRevision"] == before["editRevision"]
+    run_cli("edit", "abort", "--delete-runtime")
+
+
+@pytest.mark.parametrize("action", ["seek", "audition", "play", "push"])
+def test_temporary_controls_cannot_adopt_an_external_generation(library, draft, run_cli, action):
+    path = start(library, draft, run_cli, start_engine=False)
+    inspected = run_cli("edit", "inspect", "--view", "tree", "--lane", "manual", "--clip", "manual-first")
+    selector = draft.with_name("target.json")
+    selector.write_text(json.dumps(inspected["items"][0]["target"]))
+    config = path + "/sequencer/config"
+    installed = library.get(config).json()
+    library.put(config, json=installed["config"]).raise_for_status()
+    winner = library.get(config).json()
+    assert winner["generation"] != installed["generation"]
+    before = draft.read_bytes()
+    args = {
+        "seek": ("transport", "seek", "--step", 2),
+        "audition": ("audition", "start", "--target", selector),
+        "play": ("transport", "play"),
+        "push": ("push-runtime",),
+    }
+    error = run_cli("edit", *args[action], error="runtime_changed")
+    assert error["stateChanged"] is False
+    assert draft.read_bytes() == before
+    assert library.get(config).json() == winner
+    assert library.get(path).json()["state"] == "compiled"
+
+
+@pytest.mark.parametrize("prestarted", [True, False])
+def test_play_rechecks_generation_after_reading_status(library, draft, run_cli, monkeypatch, prestarted):
+    path = start(library, draft, run_cli, start_engine=prestarted)
+    original = cli.ApiClient.post
+    config = path + "/sequencer/config"
+    before = library.get(config).json()
+    content = draft.read_bytes()
+
+    def race(self, url, payload=None):
+        if url.endswith("/device-transport"):
+            assert payload["expected_generation"] == before["generation"]
+            library.put(config, json=before["config"]).raise_for_status()
+        return original(self, url, payload)
+
+    monkeypatch.setattr(cli.ApiClient, "post", race)
+    problem = run_cli("edit", "transport", "play", error="backend_http_error")
+    assert "409" in problem["message"]
+    assert problem["stateChanged"] == (not prestarted)
+    assert draft.read_bytes() == content
+    assert not library.get(path + "/sequencer/status").json()["arrangement_running"]
+    assert library.get(path).json()["state"] == ("running" if prestarted else "compiled")

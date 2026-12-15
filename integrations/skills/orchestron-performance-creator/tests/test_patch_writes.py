@@ -359,3 +359,20 @@ def test_managed_media_previews_and_portable_archive(patch_cli, library, tmp_pat
         for key, node, path in (("sfload_nodes", "font", font), ("gen_nodes", "table", sample)):
             name = layout[key][node]["sampleAsset"]["stored_name"]
             assert store.resolve_audio_path(name).read_bytes() == path.read_bytes()
+
+
+def test_both_clients_discover_the_same_library_and_formula_contract(library, patch_cli, run_cli, synth):
+    health = patch_cli("health")
+    assert health["status"] == "ok" and run_cli("health") == health
+    osc = patch_cli("opcodes", "get", "vco2")
+    assert osc["name"] == "vco2" and osc["inputs"] and osc["outputs"]
+    catalog = patch_cli("patch", "list")
+    assert catalog == run_cli("patches", "list")
+    assert [item["id"] for item in catalog] == [synth["id"]]
+    assert run_cli("patches", "get", synth["name"]) == library.get("/api/patches/" + synth["id"]).json()
+    operands = run_cli("patches", "formulas", "operands")
+    assert operands["arguments"]["limit"] == 3 and "sr" in operands["literals"]
+    expression = "limit(in1, 0.01, 0.9)"
+    run_cli("patches", "formulas", "set", synth["id"], "--target", "amp_madsr.iatt", "--expression", expression)
+    rows = run_cli("patches", "formulas", "list", synth["id"])
+    assert [(row["target"], row["expression"]) for row in rows] == [("amp_madsr.iatt", expression)]

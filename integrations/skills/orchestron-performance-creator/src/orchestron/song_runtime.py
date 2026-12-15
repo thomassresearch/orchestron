@@ -11,10 +11,12 @@ from .song_transpose import offset_at
 
 def audition_wire(config, target, scope="full"):
     """Freeze every contribution at its own repetition index; exact rest/crop timing."""
-    from .cli.orchestron_cli import build_runtime_config, normalize_performance_config
+    from .cli.orchestron_cli import build_runtime_config
 
-    config = normalize_performance_config(deepcopy(config), [])
-    lane, clip, ancestry = target_at(config, target)
+    # Match inspect, create-runtime and push-runtime. Filling in inferred rack IDs
+    # here would change both the occurrence fingerprint and the schedule version.
+    config = deepcopy(config)
+    lane, clip, _ = target_at(config, target)
     spans = leaves(config, lane, clip["children"])
     # Keep this source part addressable even when playback coalesces adjacent cuts.
     continuity = clip.pop("continuityId", None)
@@ -82,6 +84,15 @@ def audition_wire(config, target, scope="full"):
     }
 
 
+def checked_generation(session, session_id, current):
+    """A read of the live configuration never acknowledges another writer's edits."""
+    prior = session.get("runtimeGeneration") if session.get("attachedSessionId") == session_id else None
+    if prior is not None and prior != current:
+        fail("Runtime music has changed since attachment. Review it before attaching again.", code="runtime_changed",
+             expectedGeneration=prior, currentGeneration=current)
+    return current
+
+
 def command(args, ctx):
     from .cli import orchestron_cli as cli
 
@@ -99,10 +110,18 @@ def command(args, ctx):
     if args.edit_command == "transport":
         if args.action == "play":
             info = client.get(prefix)
+            status = client.get(prefix + "/sequencer/status")
+            expected = checked_generation(session, session_id, status["configuration_generation"])
             started = info.get("state") != "running"
             if started:
                 client.post(prefix + "/start")
-            result = client.post(prefix + "/sequencer/device-transport", {"action": "play", "arranger": True})
+            try:
+                result = client.post(prefix + "/sequencer/device-transport",
+                                     {"action": "play", "arranger": True, "expected_generation": expected})
+            except Exception:
+                if started:
+                    client.post(prefix + "/stop")
+                raise
             session["transportStartedEngine"] = started or (
                 session.get("transportSessionId") == session_id and session.get("transportStartedEngine", False)
             )
@@ -119,6 +138,7 @@ def command(args, ctx):
             session["transportStartedEngine"] = False
         else:
             snapshot = client.get(prefix + "/sequencer/config")
+            checked_generation(session, session_id, snapshot["generation"])
             if snapshot["config"] is None:
                 fail("Push a runtime configuration before seeking.")
             result = client.post(
@@ -140,7 +160,8 @@ def command(args, ctx):
         if session.get("audition"):
             fail("Stop the existing CLI audition before starting another.", code="audition_active")
         snapshot = client.get(prefix + "/sequencer/config")
-        base = cli.build_runtime_config(cli.normalize_performance_config(deepcopy(session["config"]), []))
+        checked_generation(session, session_id, snapshot["generation"])
+        base = cli.build_runtime_config(deepcopy(session["config"]))
         if snapshot["config"] is None or not contains_wire(snapshot["config"], base):
             fail(
                 "The runtime music differs from this draft. Push the intended configuration explicitly before auditioning.",

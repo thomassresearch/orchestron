@@ -99,8 +99,11 @@ stopped by its matching stop command; an already-running engine remains running.
 
 Creating a rack without music is supported. Removing the final lane requires
 `edit rebuild-runtime`. An empty push to a populated session fails before mixer
-or controller writes. A generation conflict means another client has edited the
-music. Inspect it before attaching again. Rebuild or detach an owned runtime
+or controller writes. The CLI checks the last acknowledged generation before a
+push, Play, Seek, audition start or device change. If another client has changed
+the music, these operations report `runtime_changed`. Status and the matching
+transport or audition Stop remain available. Inspect the live music before
+attaching again. Rebuild or detach an owned runtime
 before creating another. `edit detach-runtime` keeps the draft. `edit abort`
 removes the local draft. Both retain the runtime and report its ID by default.
 Add `--delete-runtime` to either command to release a CLI-owned runtime.

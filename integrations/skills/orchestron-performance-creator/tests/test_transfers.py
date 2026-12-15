@@ -249,3 +249,18 @@ def test_confirmed_library_save_then_draft_failure_reports_applied_write(library
     assert error["stateChanged"] is True
     assert error["appliedSteps"] == ["POST /performances"]
     assert len(library.get("/api/performances").json()) == 1
+
+
+def test_copy_preserves_the_selected_song_and_refuses_an_ambiguous_source(library, run_cli):
+    song = {"name": "Midnight", "description": "First take", "config": empty_clip_config()}
+    created = library.post("/api/performances", json=song).json()
+    assert run_cli("performances", "get", "midnight") == created
+    other = library.post("/api/performances", json={**song, "description": "Second take"}).json()
+    args = ("performances", "copy")
+    run_cli(*args, "Midnight", "--name", "Copy", error="performance_ambiguous")
+    assert len(library.get("/api/performances").json()) == 2
+    copy = run_cli(*args, other["id"], "--name", "Copy")
+    assert copy["sourcePerformanceId"] == other["id"]
+    saved = run_cli("performances", "get", copy["performanceId"])
+    assert saved["config"] == other["config"] and saved["description"] == "Second take"
+    assert run_cli("performances", "get", created["id"]) == created

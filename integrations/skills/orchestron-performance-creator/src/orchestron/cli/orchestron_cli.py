@@ -1532,12 +1532,16 @@ def normalize_score_tracks(tracks: Any, timing: dict[str, Any]) -> list[dict[str
 
 
 def score_track_runtime(track: dict[str, Any]) -> dict[str, Any]:
+    # Compact clip projects can keep the theory only on the pattern. Projected
+    # tracks can exceed eight pads, so don't run the legacy pad normalizer here.
+    active = track["pads"][track["activePad"]]
     return {
         "track_id": track["id"], "midi_channel": track["midiChannel"],
         "timing": timing_to_runtime(track["timing"]), "length_beats": track["lengthBeats"],
         "active_pad": track["activePad"], "enabled": track["enabled"],
         "launch_quantization": track["launchQuantization"],
-        "scale_root": track["scaleRoot"], "scale_type": track["scaleType"], "mode": track["mode"],
+        "scale_root": track.get("scaleRoot", active["scaleRoot"]),
+        "scale_type": track.get("scaleType", active["scaleType"]), "mode": track.get("mode", active["mode"]),
         "pad_loop_enabled": track["padLoopEnabled"], "pad_loop_repeat": track["padLoopRepeat"],
         "pad_loop_sequence": compile_pad_loop_sequence(track),
         "pads": [{"pad_index": index, "length_beats": pad["lengthBeats"],
@@ -5403,10 +5407,8 @@ def command_edit_push_runtime(args: argparse.Namespace, ctx: CliContext) -> None
         )
     prefix = f"/sessions/{parse.quote(str(session_id), safe='')}"
     current = client.get(prefix + "/sequencer/config")
-    expected = session.get("runtimeGeneration") if session_id == session.get("attachedSessionId") else None
-    if expected is not None and expected != current["generation"]:
-        raise OrchestronCliError("runtime_changed", "The runtime changed after attachment. Reconcile the draft before pushing.",
-                                 data={"expectedGeneration": expected, "currentGeneration": current["generation"]})
+    from orchestron.song_runtime import checked_generation
+    checked_generation(session, session_id, current["generation"])
     try:
         wire = build_runtime_config(copy.deepcopy(config))
     except OrchestronCliError as exc:
