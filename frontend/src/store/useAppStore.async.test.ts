@@ -316,7 +316,8 @@ it("accepts a new patch before refreshing and retries the same ID on list failur
   expect(update).toHaveBeenCalledWith(patch.id, expect.objectContaining({ name: patch.name }));
 });
 
-it("does not hydrate embedded patches from a superseded library response", async () => {
+it.each(["another load", "engine start", "workspace replacement"])(
+  "skips embedded patch recovery after %s", async reason => {
   const state = useAppStore.getState;
   await state().newPerformanceWorkspace();
   const config = state().buildSequencerConfigSnapshot();
@@ -325,15 +326,40 @@ it("does not hydrate embedded patches from a superseded library response", async
   const pending = deferred<Awaited<ReturnType<typeof api.getPerformance>>>();
   const fetch = vi.spyOn(api, "getPerformance").mockReturnValueOnce(pending.promise).mockResolvedValue(current);
   const create = vi.spyOn(api, "createPatch").mockResolvedValue(patch);
+  const restore = vi.spyOn(api, "restoreInstruments").mockResolvedValue({});
   const first = state().loadPerformance("older");
   await vi.advanceTimersByTimeAsync(0);
   expect(fetch).toHaveBeenCalledWith("older");
-  await state().loadPerformance("latest");
+  if (reason === "another load") await state().loadPerformance("latest");
+  else if (reason === "engine start") useAppStore.setState({ activeSessionState: "running" });
+  else await state().newPerformanceWorkspace();
   pending.resolve({ ...current, id: "older", config: {
     ...config, instruments: [{ id: "one", patchId: "missing", midiChannel: 1, level: 10, effectRoutes: [], effectSourceIds: [] }],
     patchDefinitions: [{ ...patch, sourcePatchId: "missing", isTemplate: false, alwaysOn: false }]
   } });
   await first;
-  expect(state().currentPerformanceId).toBe("latest");
+  expect(state().currentPerformanceId).toBe(reason === "another load" ? "latest" : null);
   expect(create).not.toHaveBeenCalled();
+  expect(restore).not.toHaveBeenCalled();
+});
+
+it("restores missing instruments in one request and uses its IDs instead of names", async () => {
+  const state = useAppStore.getState;
+  await state().newPerformanceWorkspace();
+  const patch = savedPatch("201");
+  const ids = ["old", "other"];
+  const config = {
+    ...state().buildSequencerConfigSnapshot(),
+    instruments: ids.map(id => ({ id, patchId: id, patchName: patch.name, midiChannel: 1, level: 10, effectRoutes: [], effectSourceIds: [] })),
+    patchDefinitions: ids.map(sourcePatchId => ({ ...patch, sourcePatchId }))
+  };
+  vi.spyOn(api, "getPerformance").mockResolvedValue({ ...patch, id: "song", folder: "", config });
+  const restore = vi.spyOn(api, "restoreInstruments").mockResolvedValue({ old: "201", other: "202" });
+  const { toPatchListItem } = await import("../lib/patchCatalog");
+  const unrelated = toPatchListItem(savedPatch("unrelated"));
+  useAppStore.setState({ patches: [unrelated] });
+  vi.mocked(api.listPatches).mockResolvedValue([unrelated, toPatchListItem(patch), toPatchListItem(savedPatch("202"))]);
+  await state().loadPerformance("song");
+  expect(restore).toHaveBeenCalledExactlyOnceWith("song", patch.updated_at);
+  expect(state().sequencerInstruments.map(row => row.patchId)).toEqual(["201", "202"]);
 });

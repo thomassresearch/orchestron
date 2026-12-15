@@ -22,7 +22,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 
 - [ ] **S9 · Performance Creator** — Handle last-lane removal and runtime ownership. Explicitly clear or reject the update. Offer safe cleanup for CLI-owned sessions.
 - [ ] **I6 · Validation** — Validate controller values during performance preflight. Reuse the compiler’s definition and range checks. Identify the exact owner and node.
-- [ ] **I9 · Browser loads** — Check whether a load is still current before writes. Make stale loads side-effect-free. Plan hydration and recheck identity before commit.
+- [x] **I9 · Browser loads** — Check whether a load is still current before writes. Make stale loads side-effect-free. Plan hydration and recheck identity before commit.
 - [ ] **I7 · Audio** — Handle 32-bit PCM counter rollover. Use wrap-safe ring indexing. Verify every sample and event across the boundary at multiple rates.
 - [ ] **R1 · Audio** — Send controller deltas on the render response path. Publish touched nodes with revisions and gap recovery. Keep full snapshots for resynchronization.
 - [x] **R2 · Recovery** — Debounce the expensive snapshot build. Build once per burst. Preserve explicit flushes and the newest edit after failures.
@@ -50,3 +50,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **D1** — Removed 20 backend, 29 frontend and one CLI definition after checking references, including bindings and entry points. Retired the test-only virtual MIDI sink and exercised the real fallback and scheduled batch paths. Kept the app store independently cacheable. The focused backend suite covers MIDI, sequencing and formula contracts.
 
 - **I1, I2, I3, R2** — The editor retains its own revision across recovery and checkpoints. A stale or unversioned draft can be cloned. Both Save paths adopt returned IDs immediately. Explicit recovery includes deferred edits and warns on failure. The store tests cover stale recovery, controller bursts, concurrent edits, list failures, pending writes, playback and retry.
+
+- **I9** — Loading checks the request, workspace and engine before restoration. The API resolves missing active and historical IDs in one transaction against the expected revision. Regression tests cover out-of-order loads, workspace and engine changes, mismatched names, invalid second definitions, stale revisions and idempotence.

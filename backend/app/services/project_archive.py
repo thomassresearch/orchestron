@@ -200,7 +200,7 @@ def _snapshot(container, info, raw):
     validated = {}
     for entry in definitions:
         patch = ExportedPatchDefinition.model_validate(entry)
-        container.patch_service._validate_graph(patch.graph)
+        container.patch_service.validate_graph(patch.graph)
         if patch.source_patch_id in validated:
             raise ValueError("Duplicate archive instrument definition.")
         validated[patch.source_patch_id] = patch.model_dump(mode="json", by_alias=True)

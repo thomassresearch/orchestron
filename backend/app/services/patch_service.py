@@ -49,7 +49,7 @@ class PatchService:
 
     def create_patch(self, request: PatchCreateRequest, *, patch_id: str | None = None) -> PatchResponse:
         now = datetime.now(timezone.utc)
-        self._validate_graph(request.graph)
+        self.validate_graph(request.graph)
         document = PatchDocument(
             id=patch_id or str(uuid4()),
             name=request.name,
@@ -129,7 +129,7 @@ class PatchService:
             updated_at=datetime.now(timezone.utc),
         )
 
-        self._validate_graph(updated.graph)
+        self.validate_graph(updated.graph)
         with persist_asset_references(self._gen_asset_service, {"graph": {"ui_layout": updated.graph.ui_layout}}):
             persisted = self._repository.update(patch_id, updated)
         if not persisted:
@@ -147,7 +147,7 @@ class PatchService:
         if not deleted:
             raise HTTPException(status_code=404, detail=f"Patch '{patch_id}' not found")
 
-    def _validate_graph(self, graph: PatchGraph) -> None:
+    def validate_graph(self, graph: PatchGraph) -> None:
         try:
             assert_persisted_json_limits(
                 value=graph.ui_layout,

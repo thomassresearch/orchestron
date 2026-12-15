@@ -193,6 +193,8 @@ export const api = {
   }),
   listPerformances: () => request<PerformanceListItem[]>("/performances"),
   getPatch: (patchId: string) => request<Patch>(`/patches/${patchId}`),
+  restoreInstruments: (id: string, updatedAt: string) =>
+    request<Record<string, string>>(`/performances/${encodeURIComponent(id)}/restore-instruments?expected_updated_at=${encodeURIComponent(updatedAt)}`, { method: "POST" }),
   getPerformance: (performanceId: string) => request<Performance>(`/performances/${performanceId}`),
   listVersions: (id: string) => request<PerformanceVersion[]>(`/performances/${id}/versions`),
   deleteVersion: (projectId: string, versionId: string, mode: "reroot" | "subtree", descendants: string[]) =>

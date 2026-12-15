@@ -352,7 +352,7 @@ def _validate_export_definitions(payload, container):
     if len(definitions) > 512:
         raise HTTPException(413, "Too many instrument definitions for one import.")
     for definition in definitions:
-        container.patch_service._validate_graph(definition.graph)
+        container.patch_service.validate_graph(definition.graph)
 
 
 def _export_performance(payload, container):

@@ -1,6 +1,7 @@
 """Immutable performance checkpoints and non-destructive patch restoration."""
 
 import json
+from datetime import datetime
 from hashlib import sha256
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
@@ -9,6 +10,7 @@ from sqlalchemy import bindparam, select, text
 from sqlalchemy.orm import load_only
 
 from backend.app.core.container import AppContainer
+from backend.app.models.export import ExportedPatchDefinition
 from backend.app.models.performance import PerformanceResponse, VersionCreateRequest, VersionRenameRequest, VersionSummary
 from backend.app.models.version_label import version_label_key
 from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload, material_bindings
@@ -215,7 +217,7 @@ def create_version(container: AppContainer, request: VersionCreateRequest) -> Ve
         return _summary(version)
 
 
-def restore_version_patch(db, definition, *, import_missing=False):
+def restore_version_patch(db, definition, *, import_missing=False, occupied_names=None):
     source = definition["sourcePatchId"]
     current = db.get(PatchRecord, source)
     if current is not None and patch_definition(current) == definition:
@@ -230,7 +232,13 @@ def restore_version_patch(db, definition, *, import_missing=False):
             candidate = str(UUID(source))
         except ValueError:
             candidate = str(uuid5(NAMESPACE_URL, f"orchestron:import-patch:{digest}"))
-        name = definition["name"]
+        if occupied_names is None or definition["name"].strip().casefold() not in occupied_names:
+            name = definition["name"]
+        else:
+            # On a second request the existing name may be our own stable copy.
+            prior = db.get(PatchRecord, candidate)
+            if prior is not None and patch_definition(prior) == {**definition, "sourcePatchId": candidate}:
+                return candidate
     while (existing := db.get(PatchRecord, candidate)) is not None:
         if patch_definition(existing) == {**definition, "sourcePatchId": candidate, "name": name}:
             return candidate
@@ -251,6 +259,53 @@ def restore_version_patch(db, definition, *, import_missing=False):
         )
     )
     return candidate
+
+
+def restore_working_instruments(container: AppContainer, project_id: str, expected_updated_at: datetime) -> dict[str, str]:
+    """Restore missing references from one saved revision. Never substitute an unrelated name match."""
+    with container.gen_asset_service.protect_references(), container.database.session() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        project = db.get(PerformanceRecord, project_id)
+        if project is None:
+            raise HTTPException(404, "Performance not found")
+        if ensure_utc(project.updated_at) != ensure_utc(expected_updated_at):
+            raise HTTPException(409, "Performance changed. Reload before restoring instruments.")
+        config = json.loads(project.config_json)
+        try:
+            rack = config.get("instruments", [])
+            if not isinstance(rack, list) or any(not isinstance(row, dict) for row in rack):
+                raise ValueError("Invalid instrument rack.")
+            referenced = {row["patchId"] for row in [*rack, *material_bindings(config)] if isinstance(row.get("patchId"), str)}
+            definitions = config.get("patchDefinitions", config.get("patch_definitions", []))
+            if not isinstance(definitions, list):
+                raise ValueError("Invalid embedded instruments.")
+            existing = set(db.scalars(select(PatchRecord.id).where(PatchRecord.id.in_(referenced))))
+            plan = {}
+            for entry in definitions:
+                if not isinstance(entry, dict) or not isinstance(entry.get("sourcePatchId"), str):
+                    raise ValueError("Invalid embedded instrument.")
+                source = entry["sourcePatchId"]
+                if source not in referenced or source in existing:
+                    continue
+                if source in plan:
+                    raise ValueError("Duplicate embedded instrument.")
+                patch = ExportedPatchDefinition.model_validate(entry)
+                container.patch_service.validate_graph(patch.graph)
+                plan[source] = patch.model_dump(mode="json", by_alias=True)
+            for asset in collect_referenced_gen_audio_stored_names_from_payload({"patchDefinitions": list(plan.values())}):
+                if not container.gen_asset_service.resolve_audio_path(asset).is_file():
+                    raise ValueError(f"Missing instrument asset '{asset}'")
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        # A matching display name alone is insufficient. Give conflicting restored
+        # copies the same deterministic suffix used by historical instruments.
+        names = {name.strip().casefold() for name in db.scalars(select(PatchRecord.name))}
+        mapping = {source: source for source in existing}
+        for source, definition in plan.items():
+            key = definition["name"].strip().casefold()
+            mapping[source] = restore_version_patch(db, definition, import_missing=True, occupied_names=names)
+            names.add(key)
+        return mapping
 
 
 def version_clip_source(container: AppContainer, project_id: str, version_id: str, *, material=False) -> dict:

@@ -561,7 +561,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         const state = get();
         const hydrated = versionId
           ? { snapshot: performance.config, patches: await api.listPatches() }
-          : await hydrateEmbeddedPerformancePatches(performance.config, state.patches, isCurrent);
+          : await hydrateEmbeddedPerformancePatches(performance.config, state.patches, performance, isCurrent);
         const workingCopy = versionId ? await libraryBaseline(performanceId, hydrated.patches) : null;
         if (request !== performanceLoadRequest) return;
         if (get().performanceWorkspaceGeneration !== generation || get().activeSessionState === "running") {

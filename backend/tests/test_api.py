@@ -13345,3 +13345,36 @@ def test_gen_verify_numeric_preview_is_bounded(tmp_path):
         assert response.status_code == 200
         assert response.json()["buckets"] == [[0, 2047 / 2048], [1, 4095 / 2048]]
         assert client.post("/api/gen/verify", json={"config": config, "resolution": 2049}).status_code == 422
+
+
+def test_embedded_instrument_recovery_is_atomic_revision_bound_and_idempotent(tmp_path):
+    with _client(tmp_path) as client:
+        unrelated = client.post("/api/patches", json={"name": "Kit", "graph": {}}).json()
+        existing = client.get("/api/patches").json()
+        definitions = [
+            {"sourcePatchId": "kit", "name": "Kit", "instrumentType": "percussion", "graph": {}},
+            {"sourcePatchId": "lead", "name": "Lead", "instrumentType": "invalid", "graph": {}},
+        ]
+        config = {"version": 22, "patchDefinitions": definitions,
+                  "instruments": [{"patchId": d["sourcePatchId"]} for d in definitions]}
+        saved = client.post("/api/performances", json={"name": "Restore", "config": config}).json()
+        path = "/api/performances/" + saved["id"]
+        restore = path + "/restore-instruments"
+        params = {"expected_updated_at": saved["updated_at"]}
+        assert client.post(restore, params=params).status_code == 422
+        assert client.get("/api/patches").json() == existing
+
+        definitions[1]["instrumentType"] = "melody"
+        updated = client.put(path, json={"config": config, **params}).json()
+        assert client.post(restore, params=params).status_code == 409
+        assert client.get("/api/patches").json() == existing
+        params["expected_updated_at"] = updated["updated_at"]
+        result = client.post(restore, params=params)
+        assert result.status_code == 200, result.text
+        mapping = result.json()
+        assert mapping["kit"] != unrelated["id"]
+        assert client.get("/api/patches/" + mapping["kit"]).json()["instrument_type"] == "percussion"
+        assert client.get("/api/patches/" + mapping["lead"]).json()["name"] == "Lead"
+        assert client.post(restore, params=params).json() == mapping
+        assert len(client.get("/api/patches").json()) == len(existing) + 2
+        assert client.get(path).json()["updated_at"] == updated["updated_at"]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from fastapi.responses import JSONResponse
@@ -106,6 +107,12 @@ def get_performance(performance_id: str, container: AppContainer = Depends(get_c
     return Response(
         container.performance_service.get_performance(performance_id).model_dump_json(by_alias=True), media_type="application/json"
     )
+
+
+@router.post("/{performance_id}/restore-instruments")
+def restore_instruments(performance_id: str, expected_updated_at: datetime,
+                        container: AppContainer = Depends(get_container)) -> dict[str, str]:
+    return performance_versions.restore_working_instruments(container, performance_id, expected_updated_at)
 
 
 @router.put("/{performance_id}", response_model=PerformanceResponse)

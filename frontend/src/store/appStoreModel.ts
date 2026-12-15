@@ -37,10 +37,8 @@ import { createUntitledPatch, withoutPatchEngine } from "../lib/defaultPatch";
 import { effectRouteKey, effectRouteWouldCreateLoop } from "../lib/effectRouting";
 import { normalizeGuiLanguage } from "../lib/guiLanguage";
 import {
-  findPatchByName,
   materialBindings,
-  remapSnapshotPatchIds,
-  toPatchListItem
+  remapSnapshotPatchIds
 } from "../lib/patchCatalog";
 import {
   createEmptyPadLoopPattern,
@@ -2716,102 +2714,30 @@ export function parseEmbeddedPerformancePatchDefinition(raw: unknown): EmbeddedP
   };
 }
 
-export function embeddedPatchDefinitionsFromSnapshot(snapshot: unknown): EmbeddedPerformancePatchDefinition[] {
-  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
-    return [];
-  }
-
-  const payload = snapshot as Record<string, unknown>;
-  const rawDefinitions =
-    Array.isArray(payload.patchDefinitions)
-      ? payload.patchDefinitions
-      : Array.isArray(payload.patch_definitions)
-        ? payload.patch_definitions
-        : [];
-
-  const definitions = rawDefinitions
-    .map((entry) => parseEmbeddedPerformancePatchDefinition(entry))
-    .filter((entry): entry is EmbeddedPerformancePatchDefinition => entry !== null);
-
-  const deduped = new Map<string, EmbeddedPerformancePatchDefinition>();
-  for (const definition of definitions) {
-    if (!deduped.has(definition.sourcePatchId)) {
-      deduped.set(definition.sourcePatchId, definition);
-    }
-  }
-  return [...deduped.values()];
-}
-
 export async function hydrateEmbeddedPerformancePatches(
   snapshot: SequencerConfigSnapshot,
   patches: PatchListItem[],
-  isCurrent: () => boolean = () => true
+  project: { id: string; updated_at: string },
+  isCurrent: () => boolean
 ): Promise<{ snapshot: SequencerConfigSnapshot; patches: PatchListItem[] }> {
-  const definitions = embeddedPatchDefinitionsFromSnapshot(snapshot);
-  if (definitions.length === 0) {
-    return { snapshot, patches };
+  // Plan from IDs only. The server validates the original graphs and commits the
+  // entire missing set under the same project revision in one transaction.
+  const definitions = snapshot.patchDefinitions ??
+    (snapshot as { patch_definitions?: SequencerConfigSnapshot["patchDefinitions"] }).patch_definitions;
+  if (!Array.isArray(definitions) || !definitions.length) return { snapshot, patches };
+  const available = new Set(patches.map(p => p.id));
+  const missing = new Set([...snapshot.instruments, ...materialBindings(snapshot)]
+    .map(binding => binding.patchId).filter(id => id && !available.has(id)));
+  if (!definitions.some(d => missing.has(d?.sourcePatchId)) || !isCurrent()) return { snapshot, patches };
+  const restored = await api.restoreInstruments(project.id, project.updated_at);
+  if (!isCurrent()) return { snapshot, patches };
+  const nextPatches = await api.listPatches();
+  // Keep unresolved IDs for repair instead of choosing unrelated name matches.
+  const mapping = new Map(Object.entries(restored));
+  for (const binding of snapshot.instruments) {
+    if (!mapping.has(binding.patchId)) mapping.set(binding.patchId, binding.patchId);
   }
-
-  const referencedPatchIds = new Set(
-    [...snapshot.instruments, ...materialBindings(snapshot)].map((instrument) => instrument.patchId.trim()).filter((patchId) => patchId.length > 0)
-  );
-  const currentPatchIds = new Set(patches.map((patch) => patch.id));
-  const patchIdMap = new Map<string, string>();
-  let nextPatches = patches;
-  let createdAnyPatch = false;
-
-  for (const definition of definitions) {
-    if (!referencedPatchIds.has(definition.sourcePatchId)) {
-      continue;
-    }
-    if (currentPatchIds.has(definition.sourcePatchId)) {
-      patchIdMap.set(definition.sourcePatchId, definition.sourcePatchId);
-      continue;
-    }
-
-    const existingByName = findPatchByName(nextPatches, definition.name);
-    if (existingByName) {
-      patchIdMap.set(definition.sourcePatchId, existingByName.id);
-      continue;
-    }
-
-    // Recheck after every await before making another library change.
-    if (!isCurrent()) return { snapshot, patches };
-    const importedPatch = await api.createPatch({
-      name: definition.name,
-      description: definition.description,
-      is_template: definition.is_template,
-      always_on: definition.always_on,
-      instrument_type: definition.instrument_type,
-      schema_version: definition.schema_version,
-      graph: definition.graph
-    });
-
-    createdAnyPatch = true;
-    patchIdMap.set(definition.sourcePatchId, importedPatch.id);
-    currentPatchIds.add(importedPatch.id);
-    nextPatches = [toPatchListItem(importedPatch), ...nextPatches];
-  }
-
-  if (createdAnyPatch && isCurrent()) {
-    nextPatches = await api.listPatches();
-  }
-
-  const patchNameById = new Map(definitions.map((definition) => [definition.sourcePatchId, definition.name]));
-  const snapshotWithPatchNames: SequencerConfigSnapshot = {
-    ...snapshot,
-    instruments: snapshot.instruments.map((instrument) => ({
-      ...instrument,
-      patchName: patchNameById.get(instrument.patchId) ?? instrument.patchName
-    }))
-  };
-
-  const remapped = remapSnapshotPatchIds(snapshotWithPatchNames, patchIdMap, nextPatches);
-
-  return {
-    snapshot: remapped,
-    patches: nextPatches
-  };
+  return { snapshot: remapSnapshotPatchIds(snapshot, mapping, nextPatches), patches: nextPatches };
 }
 
 export function performablePatches(patches: PatchListItem[]): PatchListItem[] {

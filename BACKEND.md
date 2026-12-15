@@ -704,7 +704,8 @@ Session `engine_config` fields:
 | `POST` | `/api/performances` | `PerformanceCreateRequest` | `201` `PerformanceResponse` | Creates a new saved performance. |
 | `GET` | `/api/performances` | none | `list[PerformanceListItem]` | Ordered by `updated_at` descending. |
 | `GET` | `/api/performances/{performance_id}` | none | `PerformanceResponse` | `404` if the performance does not exist. |
-| `PUT` | `/api/performances/{performance_id}` | `PerformanceUpdateRequest` | `PerformanceResponse` | Partial update. |
+| `PUT` | `/api/performances/{performance_id}` | `PerformanceUpdateRequest` | `PerformanceResponse` | With `expected_updated_at`, a changed working copy returns 409 and retains the earlier writer's changes. |
+| `POST` | `/api/performances/{performance_id}/restore-instruments?expected_updated_at=…` | none | Source ID to library ID map | Restores missing embedded instruments from one revision atomically. Existing IDs remain live and a matching name alone never selects a different instrument. |
 | `DELETE` | `/api/performances/{performance_id}` | none | `204` | Removes the working copy and its versions together. |
 | `POST` | `/api/performances/versions` | `VersionCreateRequest` | `201` `VersionSummary` | Captures the supplied config and current rack patch definitions. Omitting `performance_id` also creates the working copy in the same transaction. |
 | `GET` | `/api/performances/{performance_id}/versions` | none | `list[VersionSummary]` | Lists labels, timestamps and parent IDs in creation order. |
