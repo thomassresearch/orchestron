@@ -95,3 +95,10 @@ class VersionSummary(BaseModel):
     parent_id: str | None
     label: str
     created_at: datetime
+
+
+class VersionDeleteResult(BaseModel):
+    removed: list[str]
+    parent: str | None
+    previous_updated_at: datetime
+    updated_at: datetime

@@ -38,8 +38,15 @@ export function VersionDelete({ version, language, disabled, byParent, refresh }
     try {
       const result = await api.deleteVersion(version.performance_id, version.id, mode, confirm);
       const state = useAppStore.getState();
-      if (state.currentPerformanceId === version.performance_id && state.currentVersionId && result.removed.includes(state.currentVersionId)) {
-        useAppStore.setState({ currentVersionId: result.parent });
+      if (state.currentPerformanceId === version.performance_id) {
+        // Only follow the revision transition we actually witnessed. A stale
+        // working copy still needs an explicit reload or a separate clone.
+        const advance = state.currentPerformanceUpdatedAt && state.currentPerformanceUpdatedAt === result.previous_updated_at;
+        const removed = state.currentVersionId && result.removed.includes(state.currentVersionId);
+        if (advance || removed) useAppStore.setState({
+          ...(advance ? { currentPerformanceUpdatedAt: result.updated_at } : {}),
+          ...(removed ? { currentVersionId: result.parent } : {})
+        });
       }
       setConfirm(null);
       refresh();

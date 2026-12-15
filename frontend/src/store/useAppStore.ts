@@ -438,7 +438,9 @@ export const useAppStore = create<AppStore>((set, get) => {
             }
           }
 
-          const savedPerformanceBaseline = currentPerformanceId ? (await libraryBaseline(currentPerformanceId, patches))?.baseline ?? null : null;
+          const savedPerformanceBaseline = currentPerformanceId
+            ? await api.getPerformance(currentPerformanceId).then(saved => libraryBaseline(saved, patches)).catch(() => null)
+            : null;
           const latestState = get();
           const activePageChangedDuringBootstrap =
             !latestState.hasLoadedBootstrap && latestState.activePage !== initialActivePage;
@@ -561,23 +563,24 @@ export const useAppStore = create<AppStore>((set, get) => {
         get().performanceWorkspaceGeneration === generation && get().activeSessionState !== "running";
       set({ loading: true, error: null });
       try {
-        const performance = versionId
-          ? await api.loadVersion(performanceId, versionId)
-          : await api.getPerformance(performanceId);
-        if (!isCurrent()) {
+        // Loading a checkpoint can create historical patches. Read the target
+        // revision first and guard every transition into the restoration step.
+        const cancelled = () => {
+          if (isCurrent()) return false;
           if (request === performanceLoadRequest) set({ loading: false });
-          return;
-        }
+          return true;
+        };
+        const workingCopy = await api.getPerformance(performanceId);
+        if (cancelled()) return;
+        const performance = versionId
+          ? await api.loadVersion(performanceId, versionId, workingCopy.updated_at)
+          : workingCopy;
+        if (versionId && cancelled()) return;
         const state = get();
         const hydrated = versionId
           ? { snapshot: performance.config, patches: await api.listPatches() }
           : await hydrateEmbeddedPerformancePatches(performance.config, state.patches, performance, isCurrent);
-        const workingCopy = versionId ? await libraryBaseline(performanceId, hydrated.patches) : null;
-        if (request !== performanceLoadRequest) return;
-        if (get().performanceWorkspaceGeneration !== generation || get().activeSessionState === "running") {
-          set({ loading: false });
-          return;
-        }
+        if (cancelled()) return;
         const availableInstrumentPatches = performablePatches(hydrated.patches);
         const fallbackPatchId =
           availableInstrumentPatches[0]?.id ?? (state.currentPatch.is_template === true ? null : state.currentPatch.id ?? null);
@@ -597,8 +600,8 @@ export const useAppStore = create<AppStore>((set, get) => {
           dx7BankEdits: {},
           sequencerEditingPads: {},
           performanceAuditions: {},
-          savedPerformanceBaseline: versionId ? workingCopy?.baseline ?? null : loadedBaseline(performance, parsed),
-          currentPerformanceUpdatedAt: versionId ? workingCopy?.updatedAt ?? null : performance.updated_at,
+          savedPerformanceBaseline: versionId ? libraryBaseline(workingCopy, hydrated.patches) : loadedBaseline(performance, parsed),
+          currentPerformanceUpdatedAt: workingCopy.updated_at,
           currentPerformanceId: performance.id,
           pendingPerformanceFolder: null,
           currentVersionId: versionId ?? (performance.config.versionBase?.performanceId === performance.id ? performance.config.versionBase.id : null),

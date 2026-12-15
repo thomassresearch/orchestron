@@ -26,7 +26,7 @@ Opening a checkpoint starts a fresh edit session with that take's instruments an
 
 Run `edit commit` to save staged music and the selected branch as the working copy. Use `edit commit --folder PATH` to move the project and its checkpoints together. A stale working-copy save returns a conflict.
 
-For deletion, review `edit versions list` and its parent IDs. Run `edit versions delete VERSION --mode reroot` to keep the children, or use `--mode subtree` to remove the entire branch. Supply every known descendant ID with `--expected-descendants ID ...`. Omit the list for a leaf. A changed descendant set returns a conflict.
+For deletion, review `edit versions list` and its parent IDs. Run `edit versions delete VERSION --mode reroot` to keep the children, or use `--mode subtree` to remove the entire branch. Supply every known descendant ID with `--expected-descendants ID ...`. Omit the list for a leaf. A changed descendant set returns a conflict. Removing the current base also updates the working copy. The client follows this revision change only when it started with the exact earlier revision. An intervening writer still causes a commit conflict.
 
 ## Import one performance or instrument
 

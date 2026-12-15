@@ -200,7 +200,7 @@ export const api = {
   getPerformance: (performanceId: string) => request<Performance>(`/performances/${performanceId}`),
   listVersions: (id: string) => request<PerformanceVersion[]>(`/performances/${id}/versions`),
   deleteVersion: (projectId: string, versionId: string, mode: "reroot" | "subtree", descendants: string[]) =>
-    request<{ removed: string[]; parent: string | null }>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}?mode=${mode}`, {
+    request<{ removed: string[]; parent: string | null; previous_updated_at: string; updated_at: string }>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}?mode=${mode}`, {
       method: "DELETE", body: JSON.stringify(descendants)
     }),
   renameVersion: (projectId: string, versionId: string, label: string) =>
@@ -212,8 +212,8 @@ export const api = {
     request<PerformanceVersion>("/performances/versions", { method: "POST", body: JSON.stringify(payload) }),
   versionClips: (projectId: string, versionId: string) =>
     request<Pick<SequencerConfigSnapshot, "version" | "sequencer">>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/clips`),
-  loadVersion: (projectId: string, versionId: string) =>
-    request<Performance>(`/performances/${projectId}/versions/${versionId}/load`, { method: "POST" }),
+  loadVersion: (projectId: string, versionId: string, updatedAt: string) =>
+    request<Performance>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/load?expected_updated_at=${encodeURIComponent(updatedAt)}`, { method: "POST" }),
   compileDraft: (patch: PatchWrite, engine_config: EngineConfig) =>
     request<CompileArtifact>("/patches/compile", { method: "POST", body: JSON.stringify({ patch, engine_config }) }),
   createPatch: (payload: PatchWrite) => request<Patch>("/patches", { method: "POST", body: JSON.stringify(payload) }),

@@ -108,6 +108,7 @@ def delete_version(container: AppContainer, project_id: str, version_id: str, mo
         removed = descendants | {version_id} if mode == "subtree" else {version_id}
         parent = parents[version_id]
         project = db.get(PerformanceRecord, project_id)
+        previous_updated_at = ensure_utc(project.updated_at)
         tables = ["main"]
         if project.folder:
             tables.append(attach_folder(db, project.folder))
@@ -131,7 +132,8 @@ def delete_version(container: AppContainer, project_id: str, version_id: str, mo
             project.config_json = dump_compact_json(config)
             project.updated_at = utcnow()
             store_project(db, project_id, project.folder, previous=project.folder)
-        return {"removed": ids, "parent": parent}
+        return {"removed": ids, "parent": parent, "previous_updated_at": previous_updated_at,
+                "updated_at": ensure_utc(project.updated_at)}
 
 
 def create_version(container: AppContainer, request: VersionCreateRequest) -> VersionSummary:
@@ -324,19 +326,26 @@ def version_clip_source(container: AppContainer, project_id: str, version_id: st
     return {"version": config.get("version", 1), "sequencer": sequencer}
 
 
-def load_version(container: AppContainer, project_id: str, version_id: str) -> PerformanceResponse:
+def load_version(container: AppContainer, project_id: str, version_id: str,
+                 expected_updated_at: datetime | None = None) -> PerformanceResponse:
     with container.database.session() as db:
         db.execute(text("BEGIN IMMEDIATE"))
         row = db.get(PerformanceVersionRecord, version_id)
         if row is None or row.performance_id != project_id:
             raise HTTPException(404, "Version not found")
+        working = db.execute(select(PerformanceRecord.folder, PerformanceRecord.updated_at)
+                             .where(PerformanceRecord.id == project_id)).one_or_none()
+        if working is None:
+            raise HTTPException(404, "Performance not found")
+        if expected_updated_at is not None and ensure_utc(working.updated_at) != ensure_utc(expected_updated_at):
+            raise HTTPException(409, "Performance changed. Reload before restoring instruments.")
         config = json.loads(row.config_json)
         # The catalog now supplies the exact restored definitions to the normal project loader.
         mapping = {d["sourcePatchId"]: restore_version_patch(db, d) for d in config.pop("patchDefinitions")}
         remap_bindings(rack_bindings(config), mapping)
         return PerformanceResponse(
             id=project_id,
-            folder=db.scalar(select(PerformanceRecord.folder).where(PerformanceRecord.id == project_id)),
+            folder=working.folder,
             name=row.name,
             description=row.description,
             config=config,

@@ -12483,7 +12483,13 @@ def test_delete_version_preserves_branches_or_removes_subtree(tmp_path):
         assert remove(root["id"], "subtree", [left, right]).status_code == 409
         project_url = f"/api/performances/{owner}"
         previous = client.get(project_url).json()
-        assert remove(root["id"], "reroot", [left, right, leaf]).status_code == 200
+        result = remove(root["id"], "reroot", [left, right, leaf])
+        assert result.status_code == 200
+        assert result.json()["previous_updated_at"] == previous["updated_at"]
+        assert result.json()["updated_at"] == client.get(project_url).json()["updated_at"]
+        load = f"{history}/{left}/load"
+        assert client.post(load, params={"expected_updated_at": previous["updated_at"]}).status_code == 409
+        assert client.post(load, params={"expected_updated_at": result.json()["updated_at"]}).status_code == 200
         assert client.put(project_url, json={"config": previous["config"], "expected_updated_at": previous["updated_at"]}).status_code == 409
         tree = {v["id"]: v["parent_id"] for v in client.get(history).json()}
         assert tree == {left: None, right: None, leaf: left}

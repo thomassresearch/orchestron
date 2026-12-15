@@ -18,6 +18,7 @@ from backend.app.models.performance import (
     PerformanceUpdateRequest,
     MasterRepairRequest,
     VersionCreateRequest,
+    VersionDeleteResult,
     VersionRenameRequest,
     VersionSummary,
 )
@@ -156,12 +157,13 @@ def version_clips(performance_id: str, version_id: str, material: bool = False, 
 
 
 @router.post("/{performance_id}/versions/{version_id}/load", response_model=PerformanceResponse)
-def load_version(performance_id: str, version_id: str, container: AppContainer = Depends(get_container)):
-    return Response(performance_versions.load_version(container, performance_id, version_id).model_dump_json(by_alias=True),
-                    media_type="application/json")
+def load_version(performance_id: str, version_id: str, expected_updated_at: datetime | None = None,
+                 container: AppContainer = Depends(get_container)):
+    version = performance_versions.load_version(container, performance_id, version_id, expected_updated_at)
+    return Response(version.model_dump_json(by_alias=True), media_type="application/json")
 
 
-@router.delete("/{performance_id}/versions/{version_id}")
+@router.delete("/{performance_id}/versions/{version_id}", response_model=VersionDeleteResult)
 def delete_version(performance_id: str, version_id: str, mode: Literal["reroot", "subtree"],
                    expected_descendants: list[str], container: AppContainer = Depends(get_container)):
     return performance_versions.delete_version(container, performance_id, version_id, mode, expected_descendants)

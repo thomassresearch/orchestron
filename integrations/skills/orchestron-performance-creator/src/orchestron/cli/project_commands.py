@@ -93,6 +93,10 @@ def version(args, ctx):
             result = config["versionBase"]
         else:
             result = client.delete(path + "?" + urlencode({"mode": args.mode}), args.expected_descendants)
+            # Deleting the working copy's base changes only its parent reference.
+            # An intervening edit by another writer must still fail at commit.
+            if result.get("previous_updated_at") and session.get("baseUpdatedAt") == result["previous_updated_at"]:
+                session["baseUpdatedAt"] = result["updated_at"]
             if selected in result["removed"]:
                 if result["parent"]:
                     config["versionBase"]["id"] = result["parent"]

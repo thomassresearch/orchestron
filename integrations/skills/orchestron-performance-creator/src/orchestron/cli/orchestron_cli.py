@@ -4381,7 +4381,8 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
         if checkpoint:
             project_id = full["id"]
             selected = project_commands.version_id(client, project_id, checkpoint)
-            full = client.post(project_commands.versions_path(project_id) + "/" + parse.quote(selected, safe="") + "/load")
+            path = project_commands.versions_path(project_id) + "/" + parse.quote(selected, safe="") + "/load"
+            full = client.post(path + "?" + parse.urlencode({"expected_updated_at": working_updated_at}))
             full["config"]["versionBase"] = {"performanceId": project_id, "id": selected}
         patches = client.get("/patches")
         session = {

@@ -48,6 +48,7 @@ it("keeps a checkpoint parent through working-copy saves and recovery, and clear
   const save = vi.spyOn(api, "updatePerformance").mockResolvedValue(project);
   const state = useAppStore.getState();
   await state.loadPerformance("song", undefined, "original");
+  expect(api.loadVersion).toHaveBeenCalledWith("song", "original", "2026-12-01");
   useAppStore.setState({ pendingPerformanceFolder: "Live/November" });
   expect(await state.savePerformanceVersion("Variation")).toBe(true);
   expect(checkpoint).toHaveBeenCalledWith(expect.objectContaining({ performance_id: "song", parent_id: "original" }));

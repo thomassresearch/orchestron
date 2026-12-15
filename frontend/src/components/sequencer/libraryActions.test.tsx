@@ -10,6 +10,7 @@ import { useAppStore } from "../../store/useAppStore";
 import { RuntimePanel } from "../RuntimePanel";
 import { InstrumentControls } from "./InstrumentControls";
 import { RackAddDialog } from "./RackAddDialog";
+import { VersionDelete } from "./VersionDelete";
 import { VersionLabelEditor } from "./VersionLabelEditor";
 
 const state = useAppStore.getState;
@@ -137,4 +138,19 @@ it("shows the newest ten events without changing the source and clears stale dia
   view.rerender(<RuntimePanel {...props} compileOutput={null} events={[]} />);
   expect(screen.queryByText("Lost controller")).toBeNull();
   expect(screen.getByText("No events yet.")).toBeTruthy();
+});
+
+it.each(["current", "stale", "legacy"])("follows the exact revision changed by checkpoint deletion (%s)", async mode => {
+  const version = { id: "v", parent_id: "parent", performance_id: "p", label: "Take", created_at: "2026-12-14" };
+  const before = mode === "legacy" ? null : mode;
+  useAppStore.setState({ currentPerformanceId: "p", currentVersionId: "v", currentPerformanceUpdatedAt: before });
+  const refresh = vi.fn();
+  const result = { removed: ["v"], parent: "parent", previous_updated_at: "current", updated_at: "after" };
+  vi.spyOn(api, "deleteVersion").mockResolvedValue(result);
+  render(<VersionDelete version={version} language="english" disabled={false} byParent={new Map()} refresh={refresh} />);
+  fireEvent.click(button("Delete version · Take"));
+  fireEvent.click(button("Delete version"));
+  await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  expect(state().currentVersionId).toBe("parent");
+  expect(state().currentPerformanceUpdatedAt).toBe(mode === "current" ? "after" : before);
 });

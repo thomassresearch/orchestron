@@ -318,8 +318,9 @@ it("uses the saved patch immediately and retains the ID after an independent ref
   expect(update).toHaveBeenCalledWith(patch.id, expect.objectContaining({ name: patch.name }));
 });
 
-it.each(["another load", "engine start", "workspace replacement"])(
-  "skips embedded patch recovery after %s", async reason => {
+it.each(["another load", "engine start", "workspace replacement"].flatMap(reason =>
+  [undefined, "historic"].map(version => ({ reason, version }))))(
+  "skips embedded patch recovery after $reason (checkpoint $version)", async ({ reason, version }) => {
   const state = useAppStore.getState;
   await state().newPerformanceWorkspace();
   const config = state().buildSequencerConfigSnapshot();
@@ -329,7 +330,8 @@ it.each(["another load", "engine start", "workspace replacement"])(
   const fetch = vi.spyOn(api, "getPerformance").mockReturnValueOnce(pending.promise).mockResolvedValue(current);
   const create = vi.spyOn(api, "createPatch").mockResolvedValue(patch);
   const restore = vi.spyOn(api, "restoreInstruments").mockResolvedValue({});
-  const first = state().loadPerformance("older");
+  const checkpoint = vi.spyOn(api, "loadVersion").mockResolvedValue(current);
+  const first = state().loadPerformance("older", undefined, version);
   await vi.advanceTimersByTimeAsync(0);
   expect(fetch).toHaveBeenCalledWith("older");
   if (reason === "another load") await state().loadPerformance("latest");
@@ -343,6 +345,7 @@ it.each(["another load", "engine start", "workspace replacement"])(
   expect(state().currentPerformanceId).toBe(reason === "another load" ? "latest" : null);
   expect(create).not.toHaveBeenCalled();
   expect(restore).not.toHaveBeenCalled();
+  expect(checkpoint).not.toHaveBeenCalled();
 });
 
 it("restores missing instruments in one request and uses its IDs instead of names", async () => {
