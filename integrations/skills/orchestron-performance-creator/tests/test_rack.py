@@ -206,3 +206,56 @@ def test_only_sampler_can_be_deleted_exported_reimported_and_undone(tmp_path, mo
         run_cli("edit", "commit")
         saved = client.get("/api/performances/" + result["performance"]["performanceId"]).json()["config"]
         assert saved["sampleAssets"] == restored["sampleAssets"]
+
+
+def test_performance_controller_edits_are_local_to_one_binding(staged, draft, run_cli):
+    instruments = run_cli("edit", "instruments", "list")
+    assert [row["bindingId"] for row in instruments] == ["bass", "lead"]
+    assert [item["node_id"] for item in instruments[0]["performanceControllers"]] == ["setting", "count", "enabled", "log"]
+    control = ("edit", "performance-controllers")
+    binding = ("--binding", "bass")
+    node = (*binding, "--node", "setting")
+    status = run_cli("edit", "status")
+    original = draft.read_bytes()
+    first = run_cli(*control, "list", *binding)
+    assert not first["controllers"][0]["overridden"]
+    run_cli(*control, "set", *binding, "--node", "missing", "--value", .6, error="unknown_performance_controller")
+    assert draft.read_bytes() == original
+    changed = run_cli(*control, "set", *node, "--value", .6)
+    assert changed["controllers"][0]["overridden"] and changed["controllers"][0]["value"] == .6
+    assert changed == run_cli(*control, "list", *binding)
+    assert [row.get("performanceControllerValues", {}) for row in staged()["instruments"]] == [{"setting": .6}, {}]
+    assert run_cli(*control, "reset", *node) == first
+    assert run_cli("edit", "status")["editRevision"] == status["editRevision"] + 2
+
+
+def test_standard_effect_matrix_preserves_existing_sends_and_named_ports(staged, library, run_cli, draft, monkeypatch):
+    reverb, compressor = effect(library), effect(library)
+    fetches = []
+    original = cli.ApiClient.get
+
+    def read_patch(self, path):
+        if path.startswith("/patches/"):
+            fetches.append(path)
+        return original(self, path)
+
+    monkeypatch.setattr(cli.ApiClient, "get", read_patch)
+    args = ("edit", "add-standard-effects", "--reverb-patch", reverb, "--compressor-patch")
+    before = draft.read_bytes()
+    run_cli(*args, reverb, error="duplicate_standard_effect")
+    assert draft.read_bytes() == before
+    fetches.clear()
+    result = run_cli(*args, compressor, "--send-gain-db", -10)
+    assert len(fetches) == len(set(fetches)) == 3
+    assert result["sourceInstruments"] == 2 and result["masterId"] == "$master"
+    wet, bus = result["standardEffects"]
+    assert wet["patchId"] == reverb and bus["patchId"] == compressor
+    config = staged()
+    routes = config["audioGraph"]["routes"]
+    sends = [r for r in routes if r["kind"] == "send"]
+    assert len(sends) == 4 and {r["targetId"] for r in sends} == {wet["bindingId"]}
+    assert all(config["mixer"]["sends"][r["id"]] == {"gainDb": -10, "tap": "post"} for r in sends)
+    assert [(r["sourceId"], r["sourcePort"], r["targetPort"]) for r in routes if r["targetId"] == "$master"] == [
+        (bus["bindingId"], "a-out", "left"), (bus["bindingId"], "z-out", "right")]
+    run_cli(*args, compressor, "--send-gain-db", -1)
+    assert staged() == config

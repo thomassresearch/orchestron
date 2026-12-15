@@ -136,3 +136,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **I4, T2, S8** — CLI Play, Seek and audition start reject music changed since attachment. Play rechecks on the server, with a compensating stop only for its own engine start. The CLI can audition a freshly inspected implicit rack and legacy score scale data survives normalization. All 32 focused tests passed including real catalog reads, ambiguity, copy, note/CC delivery, panic, session cleanup, stale writes and transport races.
 
 - **S9, T2** — Starting and stopping a CLI audition alongside song playback now transfers responsibility for stopping the engine. Previously one order cut off playback and the other left a running engine. All four ownership/order cases and separate explicit sessions passed, including an older draft.
+
+- **R3, T2, S8** — Verified actual CLI commands against the API for per-instance controller edits, sample assignment and pruning, stereo sends, repeated effect setup and Master. Two assignments of a source now fetch its graph once. All 12 focused tests passed.

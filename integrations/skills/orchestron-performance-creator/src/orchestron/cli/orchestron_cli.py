@@ -2193,9 +2193,11 @@ def ensure_standard_effect_matrix(
             raise OrchestronCliError("unknown_patch", f"Unknown patch for binding '{binding['id']}'.")
         if binding["midiChannel"] == 0 and patch_audio_port_names(patch, opcode="inleta"):
             continue
-        # Full graphs support older backends without list-item audio metadata.
-        patch = {**patch, **client.get(f"/patches/{parse.quote(binding['patchId'])}")}
-        details[binding["patchId"]] = patch
+        # Older backends omit port metadata from the catalog. Reuse the graph
+        # across bindings while keeping routing specific to each rack instance.
+        if "graph" not in patch:
+            patch = {**patch, **client.get(f"/patches/{parse.quote(binding['patchId'])}")}
+            details[binding["patchId"]] = patch
         outputs = main_stereo_ports(patch, direction="output")
         source_bindings.append(binding)
         connect(binding["id"], outputs, compressor["id"], compressor_inputs, "main")
