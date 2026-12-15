@@ -179,12 +179,13 @@ function parseSequencerPadDragPayload(event: ReactDragEvent): SequencerPadDragPa
 
   try {
     const parsed = JSON.parse(raw) as Partial<SequencerPadDragPayload>;
-    if (typeof parsed.trackId !== "string" || typeof parsed.padIndex !== "number" || !Number.isFinite(parsed.padIndex)) {
+    if (typeof parsed.trackId !== "string" || typeof parsed.padIndex !== "number" ||
+      !Number.isInteger(parsed.padIndex) || parsed.padIndex < 0 || parsed.padIndex >= 8) {
       return null;
     }
     return {
       trackId: parsed.trackId,
-      padIndex: Math.round(parsed.padIndex)
+      padIndex: parsed.padIndex
     };
   } catch {
     return null;
@@ -278,18 +279,16 @@ function localStepFromTransportPosition(
 }
 
 function displayedLocalStepFromPlayback(
-  track:
-    | Pick<
-      SequencerTrackState,
-      "timing" | "lengthBeats" | "stepCount" | "runtimeLocalStep" | "runtimePadStartSubunit"
-    >
-    | Pick<
-      DrummerSequencerTrackState,
-      "timing" | "lengthBeats" | "stepCount" | "runtimeLocalStep" | "runtimePadStartSubunit"
-    >,
-  absoluteTransportSubunit: number,
-  isPlaying: boolean
+  track: SequencerTrackState | DrummerSequencerTrackState,
+  playingPad: number,
+  sequencer: SequencerState,
+  sequencerTransportSubunit: number
 ): number {
+  const { isPlaying } = sequencer;
+  if (isPlaying && playingPad !== track.activePad) return -1;
+  const absoluteTransportSubunit = isPlaying
+    ? sequencerTransportSubunit
+    : sequencerAbsoluteTransportStepValue(sequencer) * sequencerTransportSubunitsPerStep();
   if (isPlaying && typeof track.runtimePadStartSubunit === "number" && Number.isFinite(track.runtimePadStartSubunit)) {
     return localStepFromTransportPosition(track, absoluteTransportSubunit, track.runtimePadStartSubunit);
   }
@@ -1514,9 +1513,45 @@ function RackBody({ context, showProject, selectable = false }: { context: Retur
   </>;
 }
 
-function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
+function useEditingPads(playbackSequencer: SequencerState) {
   const clipEditing = useContext(ClipEditingContext);
   const singlePattern = useSinglePatternEditor();
+  const editingPads = useAppStore(state => state.sequencerEditingPads);
+  const selectEditingPad = useAppStore(state => state.selectSequencerEditingPad);
+  const authored = useAppStore(state => state.sequencer);
+  const sequencer = clipEditing ? playbackSequencer : sequencerEditingView(playbackSequencer, editingPads);
+  useEffect(() => {
+    if (singlePattern) return;
+    for (const track of [...authored.tracks, ...authored.drummerTracks, ...authored.controllerSequencers]) {
+      if (editingPads[track.id] === undefined) selectEditingPad(track.id, track.activePad);
+    }
+  }, [authored, editingPads, selectEditingPad, singlePattern]);
+  return { sequencer, selectEditingPad, authored, singlePattern };
+}
+
+function padDragHandlers(trackId: string, padIndex: number, copy: (id: string, source: number, target: number) => void) {
+  return {
+    onDragStart(event: ReactDragEvent) {
+      const payload = JSON.stringify({ trackId, padIndex });
+      event.dataTransfer.effectAllowed = "copy";
+      event.dataTransfer.setData(SEQUENCER_PAD_DRAG_MIME, payload);
+      event.dataTransfer.setData("text/plain", payload);
+    },
+    onDragOver(event: ReactDragEvent) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    },
+    onDrop(event: ReactDragEvent) {
+      event.preventDefault();
+      const payload = parseSequencerPadDragPayload(event);
+      if (payload && payload.trackId === trackId && payload.padIndex !== padIndex) {
+        copy(trackId, payload.padIndex, padIndex);
+      }
+    }
+  };
+}
+
+function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
   const {
     sequencer: playbackSequencer,
     scaleTypeLabels,
@@ -1560,16 +1595,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
     onSequencerTrackStepStrumChange,
     onSequencerPadTransposeLong,
   } = context;
-  const editingPads = useAppStore(state => state.sequencerEditingPads);
-  const selectEditingPad = useAppStore(state => state.selectSequencerEditingPad);
-  const authored = useAppStore(state => state.sequencer);
-  const sequencer = clipEditing ? playbackSequencer : sequencerEditingView(playbackSequencer, editingPads);
-  useEffect(() => {
-    if (singlePattern) return;
-    for (const track of [...authored.tracks, ...authored.drummerTracks, ...authored.controllerSequencers]) {
-      if (editingPads[track.id] === undefined) selectEditingPad(track.id, track.activePad);
-    }
-  }, [authored, editingPads, selectEditingPad, singlePattern]);
+  const { sequencer, selectEditingPad, authored, singlePattern } = useEditingPads(playbackSequencer);
 
   const [propertiesTarget, setPropertiesTarget] = useStepProperties<{ trackId: string; padIndex: number; step: number }>(singlePattern && sequencer.tracks[0] ? `device:${sequencer.tracks[0].id}` : "page", "melodicProperties");
   const propertiesTrigger = useRef<HTMLElement | null>(null);
@@ -1657,6 +1683,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
   return <>
     <div className="space-y-3">
       {sequencer.tracks.map((track, trackIndex) => {
+        const playingPad = playbackSequencer.tracks[trackIndex].activePad;
         const instrumentId = noteLaneOwnerId(track.id, authored, context.instrumentBindings);
         const noteOptions = buildSequencerNoteOptions(track.scaleRoot, track.mode);
         const noteOptionsByNote = new Map(noteOptions.map((option) => [option.note, option]));
@@ -1677,15 +1704,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
         const trackDisplayLabel = performanceDeviceDisplayName(track.name, ui.sequencerWithIndex(trackIndex + 1));
         const trackIsRunning = sequencer.isPlaying && track.enabled;
         const manualPlayback = trackIsRunning && !track.padLoopEnabled;
-        const playingPad = playbackSequencer.tracks.find(t => t.id === track.id)?.activePad;
-        const absoluteTransportSubunit = sequencer.isPlaying
-          ? sequencerTransportSubunit
-          : sequencerAbsoluteTransportStepValue(sequencer) * sequencerTransportSubunitsPerStep();
-        const localPlayhead = sequencer.isPlaying && playbackSequencer.tracks.find(t => t.id === track.id)?.activePad !== track.activePad ? -1 : displayedLocalStepFromPlayback(
-          track,
-          absoluteTransportSubunit,
-          sequencer.isPlaying && playbackSequencer.tracks.find(t => t.id === track.id)?.activePad === track.activePad
-        );
+        const localPlayhead = displayedLocalStepFromPlayback(track, playingPad, sequencer, sequencerTransportSubunit);
 
         const compatible = dragging && stepChord(dragging, track.scaleRoot, track.mode);
         const clearSteps = () => confirmDelete(ui.clearSteps, track.name, () => onSequencerTrackClearSteps(track.id));
@@ -1823,7 +1842,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                 </label>
               </SequencerTimingControls>
               <div className="min-w-0 space-y-2">
-              <PerformanceAuditionControls hidden={singlePattern} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playbackSequencer.tracks.find(t => t.id === track.id)?.activePad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onSequencerTrackEnabledChange(track.id, true); }} />
+              <PerformanceAuditionControls hidden={singlePattern} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playingPad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onSequencerTrackEnabledChange(track.id, true); }} />
               <PatternWorkspace track={track} padHasContent={index => melodicPadHasSound(track.pads[index])} language={guiLanguage}
                 onSourceChange={enabled => onSequencerTrackPadLoopEnabledChange(track.id, enabled)}
                 onPatternChange={pattern => onSequencerTrackPadLoopPatternChange(track.id, pattern)} />
@@ -1852,24 +1871,7 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                           selectEditingPad(track.id, padIndex);
                           if (manualPlayback) onSequencerPadPress(track.id, padIndex);
                         }}
-                        onDragStart={(event) => {
-                          const payload = JSON.stringify({ trackId: track.id, padIndex });
-                          event.dataTransfer.effectAllowed = "copy";
-                          event.dataTransfer.setData(SEQUENCER_PAD_DRAG_MIME, payload);
-                          event.dataTransfer.setData("text/plain", payload);
-                        }}
-                        onDragOver={(event) => {
-                          event.preventDefault();
-                          event.dataTransfer.dropEffect = "copy";
-                        }}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          const payload = parseSequencerPadDragPayload(event);
-                          if (!payload || payload.trackId !== track.id || payload.padIndex === padIndex) {
-                            return;
-                          }
-                          onSequencerPadCopy(track.id, payload.padIndex, padIndex);
-                        }}
+                        {...padDragHandlers(track.id, padIndex, onSequencerPadCopy)}
                         className={`w-full rounded-md border py-1.5 pl-5 pr-10 text-[10px] font-semibold uppercase tracking-[0.12em] transition ${patternPadClass(manualPlayback ? playingPad === padIndex : isActivePad, isQueuedPad, padHasContent)}`}
                       >
                         #{padIndex + 1}
@@ -1877,52 +1879,29 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
                       <div className="absolute right-4 top-0.5 z-20">
                         <ArrangerSpeaker id={track.id} item={{ type: "pad", padIndex }} label={`#${padIndex + 1}`} language={guiLanguage} />
                       </div>
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                        }}
-                        onPointerDown={(event) => handlePadTransposePointerDown(event, track.id, padIndex, -1)}
-                        onPointerUp={(event) => handlePadTransposePointerUp(event, track.id, padIndex, -1)}
-                        onPointerCancel={() => cancelPadTransposePress(track.id, padIndex, -1)}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Enter" && event.key !== " ") {
-                            return;
-                          }
-                          event.preventDefault();
-                          event.stopPropagation();
-                          onSequencerPadTransposeShort(track.id, padIndex, -1);
-                        }}
-                        className={`absolute inset-y-0 left-0 z-10 flex w-4 items-center justify-center rounded-l-md border text-[10px] font-bold transition ${padAccentClass}`}
-                        aria-label={`Transpose pattern pad #${padIndex + 1} down (click: in-scale, hold: key-step)`}
-                        title="Short: transpose notes in scale | Long: move key down by degree"
-                      >
-                        -
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                        }}
-                        onPointerDown={(event) => handlePadTransposePointerDown(event, track.id, padIndex, 1)}
-                        onPointerUp={(event) => handlePadTransposePointerUp(event, track.id, padIndex, 1)}
-                        onPointerCancel={() => cancelPadTransposePress(track.id, padIndex, 1)}
-                        onKeyDown={(event) => {
-                          if (event.key !== "Enter" && event.key !== " ") {
-                            return;
-                          }
-                          event.preventDefault();
-                          event.stopPropagation();
-                          onSequencerPadTransposeShort(track.id, padIndex, 1);
-                        }}
-                        className={`absolute inset-y-0 right-0 z-10 flex w-4 items-center justify-center rounded-r-md border text-[10px] font-bold transition ${padAccentClass}`}
-                        aria-label={`Transpose pattern pad #${padIndex + 1} up (click: in-scale, hold: key-step)`}
-                        title="Short: transpose notes in scale | Long: move key up by degree"
-                      >
-                        +
-                      </button>
+                      {([-1, 1] as const).map(direction => {
+                        const label = direction < 0 ? "down" : "up";
+                        const side = direction < 0 ? "left-0 rounded-l-md" : "right-0 rounded-r-md";
+                        return <button key={direction}
+                          type="button"
+                          onClick={event => { event.preventDefault(); event.stopPropagation(); }}
+                          onPointerDown={event => handlePadTransposePointerDown(event, track.id, padIndex, direction)}
+                          onPointerUp={event => handlePadTransposePointerUp(event, track.id, padIndex, direction)}
+                          onPointerCancel={() => cancelPadTransposePress(track.id, padIndex, direction)}
+                          onLostPointerCapture={() => cancelPadTransposePress(track.id, padIndex, direction)}
+                          onKeyDown={event => {
+                            if (event.key !== "Enter" && event.key !== " ") return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onSequencerPadTransposeShort(track.id, padIndex, direction);
+                          }}
+                          className={`absolute inset-y-0 ${side} z-10 flex w-4 items-center justify-center border text-[10px] font-bold transition ${padAccentClass}`}
+                          aria-label={`Transpose pattern pad #${padIndex + 1} ${label} (click: in-scale, hold: key-step)`}
+                          title={`Short: transpose notes in scale | Long: move key ${label} by degree`}
+                        >
+                          {direction < 0 ? "-" : "+"}
+                        </button>;
+                      })}
                     </div>
                   );
                 })}
@@ -2348,8 +2327,6 @@ function MelodicSequencersBody({ context }: { context: ReturnType<typeof useSequ
 }
 
 function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
-  const clipEditing = useContext(ClipEditingContext);
-  const singlePattern = useSinglePatternEditor();
   const {
     sequencer: playbackSequencer,
     sequencerTransportSubunit,
@@ -2386,16 +2363,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
     onDrummerSequencerCellTimingOffsetChange,
     onDrummerSequencerCellRatchetsChange,
   } = context;
-  const editingPads = useAppStore(state => state.sequencerEditingPads);
-  const selectEditingPad = useAppStore(state => state.selectSequencerEditingPad);
-  const authored = useAppStore(state => state.sequencer);
-  const sequencer = clipEditing ? playbackSequencer : sequencerEditingView(playbackSequencer, editingPads);
-  useEffect(() => {
-    if (singlePattern) return;
-    for (const track of [...authored.tracks, ...authored.drummerTracks, ...authored.controllerSequencers]) {
-      if (editingPads[track.id] === undefined) selectEditingPad(track.id, track.activePad);
-    }
-  }, [authored, editingPads, selectEditingPad, singlePattern]);
+  const { sequencer, selectEditingPad, authored, singlePattern } = useEditingPads(playbackSequencer);
 
   const [timingTarget, setTimingTarget] = useStepProperties<{ trackId: string; rowId: string; step: number; padIndex: number }>(singlePattern && sequencer.drummerTracks[0] ? `device:${sequencer.drummerTracks[0].id}` : "page", "drumProperties");
   useEffect(() => {
@@ -2507,19 +2475,12 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
   return <>
     <div className="space-y-3">
       {sequencer.drummerTracks.map((track, trackIndex) => {
+        const playingPad = playbackSequencer.drummerTracks[trackIndex].activePad;
         const instrumentId = noteLaneOwnerId(track.id, authored, context.instrumentBindings);
         const stepIndices = Array.from({ length: track.stepCount }, (_, index) => index);
-        const absoluteTransportSubunit = sequencer.isPlaying
-          ? sequencerTransportSubunit
-          : sequencerAbsoluteTransportStepValue(sequencer) * sequencerTransportSubunitsPerStep();
-        const localPlayhead = sequencer.isPlaying && playbackSequencer.drummerTracks.find(t => t.id === track.id)?.activePad !== track.activePad ? -1 : displayedLocalStepFromPlayback(
-          track,
-          absoluteTransportSubunit,
-          sequencer.isPlaying && playbackSequencer.drummerTracks.find(t => t.id === track.id)?.activePad === track.activePad
-        );
+        const localPlayhead = displayedLocalStepFromPlayback(track, playingPad, sequencer, sequencerTransportSubunit);
         const trackIsRunning = sequencer.isPlaying && track.enabled;
         const manualPlayback = trackIsRunning && !track.padLoopEnabled;
-        const playingPad = playbackSequencer.drummerTracks.find(t => t.id === track.id)?.activePad;
         const stepMinWidth = Math.max(20, Math.ceil(96 / track.timing.stepsPerBeat));
 
         return (
@@ -2597,7 +2558,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
 
               </div>
               <div className="min-w-0 space-y-2">
-              <PerformanceAuditionControls hidden={singlePattern} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playbackSequencer.drummerTracks.find(t => t.id === track.id)?.activePad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onDrummerSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onDrummerSequencerTrackEnabledChange(track.id, true); }} />
+              <PerformanceAuditionControls hidden={singlePattern} compact id={track.id} language={guiLanguage} editingPad={track.activePad} playingPad={playingPad} queuedPad={track.queuedPad} playing={sequencer.isPlaying && track.enabled} item={{ type: "pad", padIndex: track.activePad }} manualLaunch={track.padLoopEnabled ? undefined : () => { onDrummerSequencerPadPress(track.id, track.activePad); if (!sequencer.isPlaying || !track.enabled) onDrummerSequencerTrackEnabledChange(track.id, true); }} />
               <PatternWorkspace track={track} padHasContent={index => drummerPadHasSound(track.pads[index])} language={guiLanguage}
                 onSourceChange={enabled => onDrummerSequencerTrackPadLoopEnabledChange(track.id, enabled)}
                 onPatternChange={pattern => onDrummerSequencerTrackPadLoopPatternChange(track.id, pattern)} />
@@ -2621,24 +2582,7 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
                           selectEditingPad(track.id, padIndex);
                           if (manualPlayback) onDrummerSequencerPadPress(track.id, padIndex);
                         }}
-                        onDragStart={(event) => {
-                          const payload = JSON.stringify({ trackId: track.id, padIndex });
-                          event.dataTransfer.effectAllowed = "copy";
-                          event.dataTransfer.setData(SEQUENCER_PAD_DRAG_MIME, payload);
-                          event.dataTransfer.setData("text/plain", payload);
-                        }}
-                        onDragOver={(event) => {
-                          event.preventDefault();
-                          event.dataTransfer.dropEffect = "copy";
-                        }}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          const payload = parseSequencerPadDragPayload(event);
-                          if (!payload || payload.trackId !== track.id || payload.padIndex === padIndex) {
-                            return;
-                          }
-                          onDrummerSequencerPadCopy(track.id, payload.padIndex, padIndex);
-                        }}
+                        {...padDragHandlers(track.id, padIndex, onDrummerSequencerPadCopy)}
                         className={`w-full rounded-md border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] transition ${patternPadClass(manualPlayback ? playingPad === padIndex : isActivePad, isQueuedPad, padHasContent)}`}
                       >
                         #{padIndex + 1}
@@ -2862,8 +2806,6 @@ function DrummerSequencersBody({ context }: { context: ReturnType<typeof useSequ
 }
 
 function ControllerSequencersBody({ context }: { context: ReturnType<typeof useSequencerPageContext> }) {
-  const clipEditing = useContext(ClipEditingContext);
-  const singlePattern = useSinglePatternEditor();
   const {
     sequencer: playbackSequencer,
     onHelpRequest,
@@ -2900,24 +2842,15 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
     onControllerSequencerKeypointChange,
     onControllerSequencerKeypointRemove,
   } = context;
-  const editingPads = useAppStore(state => state.sequencerEditingPads);
-  const selectEditingPad = useAppStore(state => state.selectSequencerEditingPad);
-  const authored = useAppStore(state => state.sequencer);
-  const sequencer = clipEditing ? playbackSequencer : sequencerEditingView(playbackSequencer, editingPads);
-  useEffect(() => {
-    if (singlePattern) return;
-    for (const track of [...authored.tracks, ...authored.drummerTracks, ...authored.controllerSequencers]) {
-      if (editingPads[track.id] === undefined) selectEditingPad(track.id, track.activePad);
-    }
-  }, [authored, editingPads, selectEditingPad, singlePattern]);
+  const { sequencer, selectEditingPad, singlePattern } = useEditingPads(playbackSequencer);
 
 
   return <>
     <div className="space-y-3">
       {sequencer.controllerSequencers.map((controllerSequencer, controllerSequencerIndex) => {
+        const playingPad = playbackSequencer.controllerSequencers[controllerSequencerIndex].activePad;
         const controllerSequencerIsRunning = sequencer.isPlaying && controllerSequencer.enabled;
         const manualPlayback = controllerSequencerIsRunning && !controllerSequencer.padLoopEnabled;
-        const playingPad = playbackSequencer.controllerSequencers.find(t => t.id === controllerSequencer.id)?.activePad;
 
         return (
           <article
@@ -3024,7 +2957,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
 
             </div>
             <div className="min-w-0 space-y-2">
-              <PerformanceAuditionControls hidden={singlePattern} compact id={controllerSequencer.id} language={guiLanguage} editingPad={controllerSequencer.activePad} playingPad={playbackSequencer.controllerSequencers.find(t => t.id === controllerSequencer.id)?.activePad} queuedPad={controllerSequencer.queuedPad} playing={sequencer.isPlaying && controllerSequencer.enabled} item={{ type: "pad", padIndex: controllerSequencer.activePad }} manualLaunch={controllerSequencer.padLoopEnabled ? undefined : () => { onControllerSequencerPadPress(controllerSequencer.id, controllerSequencer.activePad); if (!sequencer.isPlaying || !controllerSequencer.enabled) onControllerSequencerEnabledChange(controllerSequencer.id, true); }} />
+              <PerformanceAuditionControls hidden={singlePattern} compact id={controllerSequencer.id} language={guiLanguage} editingPad={controllerSequencer.activePad} playingPad={playingPad} queuedPad={controllerSequencer.queuedPad} playing={sequencer.isPlaying && controllerSequencer.enabled} item={{ type: "pad", padIndex: controllerSequencer.activePad }} manualLaunch={controllerSequencer.padLoopEnabled ? undefined : () => { onControllerSequencerPadPress(controllerSequencer.id, controllerSequencer.activePad); if (!sequencer.isPlaying || !controllerSequencer.enabled) onControllerSequencerEnabledChange(controllerSequencer.id, true); }} />
               <PatternWorkspace track={controllerSequencer} language={guiLanguage}
                 padHasContent={index => controllerPadHasContent(controllerSequencer.pads[index], controllerSequencer.controllerMode)}
                 onSourceChange={enabled => onControllerSequencerPadLoopEnabledChange(controllerSequencer.id, enabled)}
@@ -3049,28 +2982,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
                         selectEditingPad(controllerSequencer.id, padIndex);
                         if (manualPlayback) onControllerSequencerPadPress(controllerSequencer.id, padIndex);
                       }}
-                      onDragStart={(event) => {
-                        const payload = JSON.stringify({ trackId: controllerSequencer.id, padIndex });
-                        event.dataTransfer.effectAllowed = "copy";
-                        event.dataTransfer.setData(SEQUENCER_PAD_DRAG_MIME, payload);
-                        event.dataTransfer.setData("text/plain", payload);
-                      }}
-                      onDragOver={(event) => {
-                        event.preventDefault();
-                        event.dataTransfer.dropEffect = "copy";
-                      }}
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        const payload = parseSequencerPadDragPayload(event);
-                        if (
-                          !payload ||
-                          payload.trackId !== controllerSequencer.id ||
-                          payload.padIndex === padIndex
-                        ) {
-                          return;
-                        }
-                        onControllerSequencerPadCopy(controllerSequencer.id, payload.padIndex, padIndex);
-                      }}
+                      {...padDragHandlers(controllerSequencer.id, padIndex, onControllerSequencerPadCopy)}
                       className={`relative w-full rounded-md border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] transition ${patternPadClass(manualPlayback ? playingPad === padIndex : isActive, isQueued, padHasContent)}`}
                       aria-pressed={isActive}
                       aria-label={`Controller pattern pad #${padIndex + 1}${isQueued ? " queued" : isActive ? " active" : ""}`}
@@ -3092,7 +3004,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
               ui={ui}
               controllerSequencer={controllerSequencer}
               playbackTransport={
-                sequencer.isPlaying && controllerSequencer.enabled && playbackSequencer.controllerSequencers.find(t => t.id === controllerSequencer.id)?.activePad === controllerSequencer.activePad
+                sequencer.isPlaying && controllerSequencer.enabled && playingPad === controllerSequencer.activePad
                   ? {
                     transportSubunit: sequencerTransportSubunit,
                     transportSubunitDurationMs:

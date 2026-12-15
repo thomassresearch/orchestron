@@ -33,6 +33,8 @@ import {
 } from "../lib/sequencer";
 import type {
   DrummerSequencerRowState,
+  DrummerSequencerCellState,
+  SequencerStepState,
   SequencerInstrumentBinding,
   SequencerPadState,
   SequencerTrackState
@@ -152,10 +154,62 @@ export type SequencerTrackStoreActions = Pick<
   | "removeDrummerSequencerTrackPadLoopStep"
 >;
 
+// Keep hidden steps addressable. A gesture only copies the edited cell and its ancestors.
+function validStep(index: number): boolean {
+  return Number.isInteger(index) && index >= 0 && index < STEP_CAPACITY;
+}
+
+function changeCell<T extends object>(steps: T[], index: number, empty: () => T, edit: (cell: T) => Partial<T>) {
+  const current = steps[index] ?? empty();
+  const change = edit(current);
+  if ((Object.keys(change) as (keyof T)[]).every(key => current[key] === change[key])) return;
+  const next = steps.slice();
+  next[index] = { ...current, ...change };
+  return next;
+}
+
 export function createSequencerTrackStoreActions(
   set: AppStoreSet,
   get: AppStoreGet,
 ): SequencerTrackStoreActions {
+  function editStep(id: string, index: number, edit: (step: SequencerStepState) => Partial<SequencerStepState>) {
+    if (!validStep(index)) return;
+    const { sequencer } = get();
+    const position = sequencer.tracks.findIndex(track => track.id === id);
+    if (position === -1) return;
+    const track = sequencer.tracks[position];
+    const active = normalizePadIndex(track.activePad);
+    const pad = track.pads[active] ?? fallbackSequencerPadStateForTrack(track);
+    const steps = changeCell(pad.steps, index, createEmptySequencerStep, edit);
+    if (!steps) return;
+    const pads = track.pads.slice(), tracks = sequencer.tracks.slice();
+    pads[active] = { ...pad, steps };
+    tracks[position] = { ...track, pads, steps };
+    set({ sequencer: { ...sequencer, tracks } });
+  }
+
+  function editDrum(id: string, rowId: string, index: number,
+    edit: (cell: DrummerSequencerCellState) => Partial<DrummerSequencerCellState>) {
+    if (!validStep(index)) return;
+    const { sequencer } = get();
+    const position = sequencer.drummerTracks.findIndex(track => track.id === id);
+    if (position === -1) return;
+    const track = sequencer.drummerTracks[position];
+    const rowIndex = track.rows.findIndex(row => row.id === rowId);
+    if (rowIndex === -1) return;
+    const active = normalizePadIndex(track.activePad);
+    const original = track.pads[active] ?? fallbackDrummerSequencerPadStateForTrack(track);
+    const pad = original.rows[rowIndex]?.rowId === rowId ? original : alignDrummerPadRowsToTrackRows(original, track.rows);
+    const row = pad.rows[rowIndex];
+    const steps = changeCell(row.steps, index, createEmptyDrummerSequencerCell, edit);
+    if (!steps) return;
+    const rows = pad.rows.slice(), pads = track.pads.slice(), drummerTracks = sequencer.drummerTracks.slice();
+    rows[rowIndex] = { ...row, steps };
+    pads[active] = { ...pad, rows };
+    drummerTracks[position] = { ...track, pads };
+    set({ sequencer: { ...sequencer, drummerTracks } });
+  }
+
   return {
     addSequencerInstrument: (requestedPatchId) => {
       if (get().activeSessionState === "running") return;
@@ -702,318 +756,36 @@ export function createSequencerTrackStoreActions(
       });
     },
 
-    setSequencerTrackStepNote: (trackId, index, note, chord) => {
-      if (index < 0 || index >= STEP_CAPACITY) {
-        return;
-      }
-
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-
-            const pads = [...track.pads];
-            const activePad = normalizePadIndex(track.activePad);
-            const activePadState = pads[activePad] ?? fallbackSequencerPadStateForTrack(track);
-            const stepState = activePadState.steps[index] ?? createEmptySequencerStep();
-            const nextNote = normalizeStepNote(note);
-            const nextChord = chord === undefined ? stepState.chord : normalizeSequencerChord(chord);
-            if (stepState.note === nextNote && stepState.chord === nextChord) return track;
-            const steps = [...activePadState.steps];
-            steps[index] = {
-              ...stepState,
-              note: nextNote,
-              chord: nextChord
-            };
-            pads[activePad] = {
-              ...activePadState,
-              steps
-            };
-
-            return {
-              ...track,
-              pads,
-              steps
-            };
-          })
-        }
-      });
-    },
-
-    setSequencerTrackStepChord: (trackId, index, chord) => {
-      if (index < 0 || index >= STEP_CAPACITY) {
-        return;
-      }
-
-      const sequencer = get().sequencer;
-      const normalizedChord = normalizeSequencerChord(chord);
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-
-            const pads = track.pads.map((pad) => ({
-              ...pad,
-              steps: cloneSequencerSteps(pad.steps)
-            }));
-            const activePad = normalizePadIndex(track.activePad);
-            const activePadState = pads[activePad] ?? fallbackSequencerPadStateForTrack(track);
-            const steps = cloneSequencerSteps(activePadState.steps);
-            const stepState = steps[index] ?? createEmptySequencerStep();
-            steps[index] = {
-              ...stepState,
-              chord: normalizedChord
-            };
-            pads[activePad] = {
-              ...activePadState,
-              steps
-            };
-
-            return {
-              ...track,
-              pads,
-              steps
-            };
-          })
-        }
-      });
-    },
-
-    setSequencerTrackStepHold: (trackId, index, hold) => {
-      if (index < 0 || index >= STEP_CAPACITY) {
-        return;
-      }
-
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-
-            const pads = track.pads.map((pad) => ({
-              ...pad,
-              steps: cloneSequencerSteps(pad.steps)
-            }));
-            const activePad = normalizePadIndex(track.activePad);
-            const activePadState = pads[activePad] ?? fallbackSequencerPadStateForTrack(track);
-            const steps = cloneSequencerSteps(activePadState.steps);
-            const stepState = steps[index] ?? createEmptySequencerStep();
-            steps[index] = {
-              ...stepState,
-              hold: hold === true
-            };
-            pads[activePad] = {
-              ...activePadState,
-              steps
-            };
-
-            return {
-              ...track,
-              pads,
-              steps
-            };
-          })
-        }
-      });
-    },
-
-    setSequencerTrackStepVelocity: (trackId, index, velocity) => {
-      if (index < 0 || index >= STEP_CAPACITY) {
-        return;
-      }
-
-      const sequencer = get().sequencer;
-      const normalizedVelocity = normalizeStepVelocity(velocity);
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-
-            const pads = track.pads.map((pad) => ({
-              ...pad,
-              steps: cloneSequencerSteps(pad.steps)
-            }));
-            const activePad = normalizePadIndex(track.activePad);
-            const activePadState = pads[activePad] ?? fallbackSequencerPadStateForTrack(track);
-            const steps = cloneSequencerSteps(activePadState.steps);
-            const stepState = steps[index] ?? createEmptySequencerStep();
-            steps[index] = {
-              ...stepState,
-              velocity: normalizedVelocity
-            };
-            pads[activePad] = {
-              ...activePadState,
-              steps
-            };
-
-            return {
-              ...track,
-              pads,
-              steps
-            };
-          })
-        }
-      });
-    },
-
-    setSequencerTrackStepStrum: (trackId, index, direction, spread) => {
-      if (index < 0 || index >= STEP_CAPACITY) {
-        return;
-      }
-
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-
-            const pads = track.pads.map((pad) => ({
-              ...pad,
-              steps: cloneSequencerSteps(pad.steps)
-            }));
-            const activePad = normalizePadIndex(track.activePad);
-            const activePadState = pads[activePad] ?? fallbackSequencerPadStateForTrack(track);
-            const steps = cloneSequencerSteps(activePadState.steps);
-            const stepState = steps[index] ?? createEmptySequencerStep();
-            steps[index] = {
-              ...stepState,
-              strumDirection: normalizeStrumDirection(direction),
-              strumSpreadPercent: normalizeStrumSpread(spread)
-            };
-            pads[activePad] = {
-              ...activePadState,
-              steps
-            };
-
-            return {
-              ...track,
-              pads,
-              steps
-            };
-          })
-        }
-      });
-    },
-    setSequencerTrackStepTimingOffset: (trackId, index, timingOffsetPercent) => {
-      if (index < 0 || index >= STEP_CAPACITY) {
-        return;
-      }
-
-      const sequencer = get().sequencer;
-      const normalizedOffset = normalizeTimingOffset(timingOffsetPercent);
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-
-            const pads = track.pads.map((pad) => ({
-              ...pad,
-              steps: cloneSequencerSteps(pad.steps)
-            }));
-            const activePad = normalizePadIndex(track.activePad);
-            const activePadState = pads[activePad] ?? fallbackSequencerPadStateForTrack(track);
-            const steps = cloneSequencerSteps(activePadState.steps);
-            const stepState = steps[index] ?? createEmptySequencerStep();
-            steps[index] = {
-              ...stepState,
-              timingOffsetPercent: normalizedOffset
-            };
-            pads[activePad] = {
-              ...activePadState,
-              steps
-            };
-
-            return {
-              ...track,
-              pads,
-              steps
-            };
-          })
-        }
-      });
-    },
+    setSequencerTrackStepNote: (id, index, note, chord) =>
+      editStep(id, index, step => ({ note: normalizeStepNote(note),
+        chord: chord === undefined ? step.chord : normalizeSequencerChord(chord) })),
+    setSequencerTrackStepChord: (id, index, chord) =>
+      editStep(id, index, () => ({ chord: normalizeSequencerChord(chord) })),
+    setSequencerTrackStepHold: (id, index, hold) =>
+      editStep(id, index, () => ({ hold: hold === true })),
+    setSequencerTrackStepVelocity: (id, index, velocity) =>
+      editStep(id, index, () => ({ velocity: normalizeStepVelocity(velocity) })),
+    setSequencerTrackStepStrum: (id, index, direction, spread) =>
+      editStep(id, index, () => ({
+        strumDirection: normalizeStrumDirection(direction), strumSpreadPercent: normalizeStrumSpread(spread)
+      })),
+    setSequencerTrackStepTimingOffset: (id, index, offset) =>
+      editStep(id, index, () => ({ timingOffsetPercent: normalizeTimingOffset(offset) })),
 
     copySequencerTrackStepSettings: (sourceTrackId, sourceIndex, targetTrackId, targetIndex) => {
-      if (
-        !Number.isFinite(sourceIndex) ||
-        !Number.isFinite(targetIndex) ||
-        sourceIndex < 0 ||
-        sourceIndex >= STEP_CAPACITY ||
-        targetIndex < 0 ||
-        targetIndex >= STEP_CAPACITY
-      ) {
-        return;
-      }
-
-      const sequencer = get().sequencer;
-      const sourceTrack = sequencer.tracks.find((track) => track.id === sourceTrackId);
-      if (!sourceTrack) {
-        return;
-      }
-      const sourcePadIndex = normalizePadIndex(sourceTrack.activePad);
-      const sourcePad =
-        sourceTrack.pads[sourcePadIndex] ??
-        sourceTrack.pads[0] ??
-        fallbackSequencerPadStateForTrack(sourceTrack);
-      const sourceStep = sourcePad.steps[sourceIndex] ?? createEmptySequencerStep();
-
-      set({
-        sequencer: {
-          ...sequencer,
-          tracks: sequencer.tracks.map((track) => {
-            if (track.id !== targetTrackId) {
-              return track;
-            }
-
-            const pads = track.pads.map((pad) => ({
-              ...pad,
-              steps: cloneSequencerSteps(pad.steps)
-            }));
-            const activePad = normalizePadIndex(track.activePad);
-            const activePadState = pads[activePad] ?? fallbackSequencerPadStateForTrack(track);
-            const steps = cloneSequencerSteps(activePadState.steps);
-            const targetStep = steps[targetIndex] ?? createEmptySequencerStep();
-            steps[targetIndex] = {
-              ...targetStep,
-              note: normalizeStepNote(sourceStep.note),
-              chord: normalizeSequencerChord(sourceStep.chord),
-              timingOffsetPercent: normalizeTimingOffset(sourceStep.timingOffsetPercent),
-              strumDirection: normalizeStrumDirection(sourceStep.strumDirection),
-              strumSpreadPercent: normalizeStrumSpread(sourceStep.strumSpreadPercent),
-              velocity: normalizeStepVelocity(sourceStep.velocity)
-            };
-            pads[activePad] = {
-              ...activePadState,
-              steps
-            };
-
-            return {
-              ...track,
-              pads,
-              steps
-            };
-          })
-        }
-      });
+      if (!validStep(sourceIndex)) return;
+      const source = get().sequencer.tracks.find(track => track.id === sourceTrackId);
+      if (!source) return;
+      const pad = source.pads[normalizePadIndex(source.activePad)] ?? source.pads[0] ?? fallbackSequencerPadStateForTrack(source);
+      const step = pad.steps[sourceIndex] ?? createEmptySequencerStep();
+      editStep(targetTrackId, targetIndex, () => ({
+        note: normalizeStepNote(step.note),
+        chord: normalizeSequencerChord(step.chord),
+        timingOffsetPercent: normalizeTimingOffset(step.timingOffsetPercent),
+        strumDirection: normalizeStrumDirection(step.strumDirection),
+        strumSpreadPercent: normalizeStrumSpread(step.strumSpreadPercent),
+        velocity: normalizeStepVelocity(step.velocity)
+      }));
     },
 
     clearSequencerTrackSteps: (trackId) => {
@@ -1676,158 +1448,16 @@ export function createSequencerTrackStoreActions(
       });
     },
 
-    toggleDrummerSequencerCell: (trackId, rowId, stepIndex, active) => {
-      if (stepIndex < 0 || stepIndex >= STEP_CAPACITY) {
-        return;
-      }
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-            const activePad = normalizePadIndex(track.activePad);
-            const nextPads = cloneDrummerSequencerPads(track.pads).map((pad) => alignDrummerPadRowsToTrackRows(pad, track.rows));
-            const pad = nextPads[activePad] ?? fallbackDrummerSequencerPadStateForTrack(track);
-            const nextRows = pad.rows.map((row) => {
-              if (row.rowId !== rowId) {
-                return row;
-              }
-              const nextSteps = cloneDrummerSequencerCells(row.steps);
-              const current = nextSteps[stepIndex] ?? createEmptyDrummerSequencerCell();
-              nextSteps[stepIndex] = {
-                ...current,
-                active: active === undefined ? current.active !== true : active === true
-              };
-              return { ...row, steps: nextSteps };
-            });
-            nextPads[activePad] = { ...pad, rows: nextRows };
-            return {
-              ...track,
-              pads: nextPads
-            };
-          })
-        }
-      });
-    },
-
-    setDrummerSequencerCellVelocity: (trackId, rowId, stepIndex, velocity) => {
-      if (stepIndex < 0 || stepIndex >= STEP_CAPACITY) {
-        return;
-      }
-      const normalizedVelocity = normalizeStepVelocity(velocity);
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-            const activePad = normalizePadIndex(track.activePad);
-            const nextPads = cloneDrummerSequencerPads(track.pads).map((pad) => alignDrummerPadRowsToTrackRows(pad, track.rows));
-            const pad = nextPads[activePad] ?? fallbackDrummerSequencerPadStateForTrack(track);
-            const nextRows = pad.rows.map((row) => {
-              if (row.rowId !== rowId) {
-                return row;
-              }
-              const nextSteps = cloneDrummerSequencerCells(row.steps);
-              const current = nextSteps[stepIndex] ?? createEmptyDrummerSequencerCell();
-              nextSteps[stepIndex] = {
-                ...current,
-                velocity: normalizedVelocity
-              };
-              return { ...row, steps: nextSteps };
-            });
-            nextPads[activePad] = { ...pad, rows: nextRows };
-            return {
-              ...track,
-              pads: nextPads
-            };
-          })
-        }
-      });
-    },
-
-    setDrummerSequencerCellTimingOffset: (trackId, rowId, stepIndex, timingOffsetPercent) => {
-      if (stepIndex < 0 || stepIndex >= STEP_CAPACITY) {
-        return;
-      }
-      const normalizedOffset = normalizeTimingOffset(timingOffsetPercent);
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-            const activePad = normalizePadIndex(track.activePad);
-            const nextPads = cloneDrummerSequencerPads(track.pads).map((pad) => alignDrummerPadRowsToTrackRows(pad, track.rows));
-            const pad = nextPads[activePad] ?? fallbackDrummerSequencerPadStateForTrack(track);
-            const nextRows = pad.rows.map((row) => {
-              if (row.rowId !== rowId) {
-                return row;
-              }
-              const nextSteps = cloneDrummerSequencerCells(row.steps);
-              const current = nextSteps[stepIndex] ?? createEmptyDrummerSequencerCell();
-              nextSteps[stepIndex] = {
-                ...current,
-                timingOffsetPercent: normalizedOffset
-              };
-              return { ...row, steps: nextSteps };
-            });
-            nextPads[activePad] = { ...pad, rows: nextRows };
-            return {
-              ...track,
-              pads: nextPads
-            };
-          })
-        }
-      });
-    },
-
-    setDrummerSequencerCellRatchets: (trackId, rowId, stepIndex, ratchets, endVelocity) => {
-      if (stepIndex < 0 || stepIndex >= STEP_CAPACITY) {
-        return;
-      }
-      const count = normalizeDrummerRatchets(ratchets);
-      const finalVelocity = normalizeRatchetEndVelocity(endVelocity);
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          drummerTracks: sequencer.drummerTracks.map((track) => {
-            if (track.id !== trackId) {
-              return track;
-            }
-            const activePad = normalizePadIndex(track.activePad);
-            const nextPads = cloneDrummerSequencerPads(track.pads).map((pad) => alignDrummerPadRowsToTrackRows(pad, track.rows));
-            const pad = nextPads[activePad] ?? fallbackDrummerSequencerPadStateForTrack(track);
-            const nextRows = pad.rows.map((row) => {
-              if (row.rowId !== rowId) {
-                return row;
-              }
-              const nextSteps = cloneDrummerSequencerCells(row.steps);
-              const current = nextSteps[stepIndex] ?? createEmptyDrummerSequencerCell();
-              nextSteps[stepIndex] = {
-                ...current,
-                ratchets: count,
-                ratchetEndVelocity: finalVelocity
-              };
-              return { ...row, steps: nextSteps };
-            });
-            nextPads[activePad] = { ...pad, rows: nextRows };
-            return {
-              ...track,
-              pads: nextPads
-            };
-          })
-        }
-      });
-    },
+    toggleDrummerSequencerCell: (id, row, index, active) =>
+      editDrum(id, row, index, cell => ({ active: active === undefined ? !cell.active : active === true })),
+    setDrummerSequencerCellVelocity: (id, row, index, velocity) =>
+      editDrum(id, row, index, () => ({ velocity: normalizeStepVelocity(velocity) })),
+    setDrummerSequencerCellTimingOffset: (id, row, index, offset) =>
+      editDrum(id, row, index, () => ({ timingOffsetPercent: normalizeTimingOffset(offset) })),
+    setDrummerSequencerCellRatchets: (id, row, index, ratchets, endVelocity) =>
+      editDrum(id, row, index, () => ({
+        ratchets: normalizeDrummerRatchets(ratchets), ratchetEndVelocity: normalizeRatchetEndVelocity(endVelocity)
+      })),
 
     clearDrummerSequencerTrackSteps: (trackId) => {
       const sequencer = get().sequencer;

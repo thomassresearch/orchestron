@@ -15,7 +15,7 @@ def ons(capture):
     return [(at, msg[1]) for at, msg in notes(capture) if msg[0] == 0x90]
 
 
-@pytest.mark.parametrize("mode", ["render_driven", "wall_clock"])
+@pytest.mark.parametrize("mode", ["render_driven", "offline"])
 @pytest.mark.parametrize("direction,pitches", [("up", [60, 64, 67]), ("down", [67, 64, 60])])
 @pytest.mark.parametrize("spread", [0, 40, 100])
 def test_strum_positions_and_equal_note_lengths(mode, direction, pitches, spread):

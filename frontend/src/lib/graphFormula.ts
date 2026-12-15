@@ -1,3 +1,4 @@
+import { isRecord } from "./isRecord";
 import type { GuiLanguage, JsonObject, JsonValue } from "../types";
 import { formulaMessages } from "./formulaMessages";
 
@@ -44,10 +45,6 @@ export const formulaArity = new Map<string, number>([
   ...unaryFunctions.map((name): [string, number] => [name, 1]),
   ["min", 2], ["max", 2], ["pow", 2], ["limit", 3]
 ]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isIdentifierToken(value: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(value);

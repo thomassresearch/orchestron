@@ -1,5 +1,6 @@
-import type { JsonObject, JsonValue } from "../types";
-import type { GenAudioAssetRef } from "./genNodeConfig";
+import { isRecord } from "./isRecord";
+import { parseSampleAsset } from "./audioAsset";
+import type { GenAudioAssetRef, JsonObject, JsonValue } from "../types";
 
 export const SFLOAD_NODES_LAYOUT_KEY = "sfload_nodes";
 
@@ -9,44 +10,6 @@ export interface SfloadNodeConfig {
 }
 
 type SfloadNodeConfigMap = Record<string, SfloadNodeConfig>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function toPositiveInt(value: unknown, fallback: number): number {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return Math.max(1, Math.round(value));
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (/^[-+]?\d+$/.test(trimmed)) {
-      return Math.max(1, Number.parseInt(trimmed, 10));
-    }
-  }
-  return fallback;
-}
-
-function parseSampleAsset(value: unknown): GenAudioAssetRef | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  const assetId = typeof value.asset_id === "string" ? value.asset_id.trim() : "";
-  const originalName = typeof value.original_name === "string" ? value.original_name.trim() : "";
-  const storedName = typeof value.stored_name === "string" ? value.stored_name.trim() : "";
-  if (!assetId || !originalName || !storedName) {
-    return null;
-  }
-
-  return {
-    asset_id: assetId,
-    original_name: originalName,
-    stored_name: storedName,
-    content_type: typeof value.content_type === "string" ? value.content_type : "application/octet-stream",
-    size_bytes: toPositiveInt(value.size_bytes, 1)
-  };
-}
 
 export function defaultSfloadNodeConfig(): SfloadNodeConfig {
   return {
@@ -61,7 +24,7 @@ export function normalizeSfloadNodeConfig(raw: unknown): SfloadNodeConfig {
   }
 
   return {
-    sampleAsset: parseSampleAsset(raw.sampleAsset),
+    sampleAsset: parseSampleAsset(raw.sampleAsset, "sfload"),
     samplePath: typeof raw.samplePath === "string" ? raw.samplePath : ""
   };
 }
@@ -116,15 +79,7 @@ export function setSfloadNodeConfig(uiLayout: JsonObject, nodeId: string, config
 
 function sfloadNodeConfigToJson(config: SfloadNodeConfig): JsonValue {
   return {
-    sampleAsset: config.sampleAsset
-      ? {
-          asset_id: config.sampleAsset.asset_id,
-          original_name: config.sampleAsset.original_name,
-          stored_name: config.sampleAsset.stored_name,
-          content_type: config.sampleAsset.content_type,
-          size_bytes: config.sampleAsset.size_bytes
-        }
-      : null,
+    sampleAsset: config.sampleAsset ? { ...config.sampleAsset } : null,
     samplePath: config.samplePath
   } satisfies JsonObject;
 }

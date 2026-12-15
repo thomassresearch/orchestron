@@ -17,14 +17,20 @@ type Device = typeof devices[number];
 function actions<T>(overrides: object = {}): T {
   return new Proxy(overrides, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) }) as T;
 }
-function Page({ launch }: { launch: (id: string, pad: number) => void }) {
+function Page({ launch, copy, short, long }: {
+  launch: (id: string, pad: number) => void;
+  copy: (id: string, source: number, target: number) => void;
+  short: (id: string, index: number, direction: number) => void;
+  long: (id: string, index: number, direction: number) => void;
+}) {
   const store = useAppStore();
   const sequencer = mergedSequencerState(store.sequencer, store.sequencerRuntime);
   return <SequencerPage collapsedPanels={INITIAL_PANEL_COLLAPSE_STATE} onPanelCollapsedChange={() => {}}
     instrumentActions={actions()} transportActions={actions()}
-    melodicTrackActions={actions({ onSequencerPadPress: launch })}
-    drummerTrackActions={actions({ onDrummerSequencerPadPress: launch })}
-    controllerSequencerActions={actions({ onControllerSequencerPadPress: launch })}
+    melodicTrackActions={actions({ onSequencerPadPress: launch, onSequencerPadCopy: copy,
+      onSequencerPadTransposeShort: short, onSequencerPadTransposeLong: long })}
+    drummerTrackActions={actions({ onDrummerSequencerPadPress: launch, onDrummerSequencerPadCopy: copy })}
+    controllerSequencerActions={actions({ onControllerSequencerPadPress: launch, onControllerSequencerPadCopy: copy })}
     pianoRollActions={actions()} arpeggiatorActions={actions()} performanceActions={actions()} midiControllerActions={actions()}
     data={{ guiLanguage: "english", patches: [], performances: [], instrumentBindings: [], sequencer,
       sequencerTransportSubunit: 0, currentPerformanceId: null, performanceName: "Manual pads", performanceDescription: "",
@@ -45,12 +51,13 @@ function setup(device: Device, arrangement = false, enabled = true) {
     const playing = useAppStore.getState().sequencerRuntime[device.runtimeKey][trackId]?.activePad ?? 0;
     playback(device, trackId, playing, pad === playing ? null : pad);
   });
-  const { container } = render(<Page launch={launch} />);
+  const copy = vi.fn(), short = vi.fn(), long = vi.fn();
+  const { container } = render(<Page launch={launch} copy={copy} short={short} long={long} />);
   const article = within(container.querySelector<HTMLElement>(`#sequencer-${id}`)!);
   const pad = (index: number) => article.getByRole("button", {
     name: device.collection === "controllerSequencers" ? new RegExp(`^Controller pattern pad #${index + 1}( |$)`) : `#${index + 1}`
   });
-  return { id, launch, pad, article };
+  return { id, launch, pad, article, copy, short, long };
 }
 
 beforeEach(() => {
@@ -58,7 +65,7 @@ beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
   useAppStore.getState().applySequencerConfigSnapshot(fixture.config);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it.each(devices)("queues $collection pad clicks and follows the sounding pad through the boundary", device => {
   const { id, launch, pad, article } = setup(device);
@@ -94,4 +101,39 @@ it.each(devices)("does not launch a stopped $collection device while another dev
   fireEvent.click(pad(1));
   expect(useAppStore.getState().sequencerEditingPads[id]).toBe(1);
   expect(launch).not.toHaveBeenCalled();
+});
+
+it.each(devices)("copies within one $collection device and ignores unrelated or invalid drops", device => {
+  const { copy, pad, id } = setup(device);
+  const items = new Map<string, string>();
+  const dataTransfer = { setData: items.set.bind(items), getData: items.get.bind(items), dropEffect: "" };
+  fireEvent.dragStart(pad(1), { dataTransfer });
+  fireEvent.dragOver(pad(2), { dataTransfer });
+  expect(dataTransfer.dropEffect).toBe("copy");
+  fireEvent.drop(pad(1), { dataTransfer });
+  fireEvent.drop(pad(2), { dataTransfer });
+  expect(copy).toHaveBeenCalledWith(id, 1, 2);
+  items.clear();
+  for (const [trackId, index] of [[id, -1], [id, 8], [id, 1.5], ["other", 3]]) {
+    items.set("text/plain", JSON.stringify({ trackId, padIndex: index }));
+    fireEvent.drop(pad(2), { dataTransfer });
+  }
+  expect(copy).toHaveBeenCalledTimes(1);
+});
+
+it("supports keyboard transposition and cancels displaced pointer holds", () => {
+  vi.useFakeTimers();
+  const { id, article, short, long } = setup(devices[0]);
+  const down = article.getByRole("button", { name: /^Transpose pattern pad #1 down / });
+  const up = article.getByRole("button", { name: /^Transpose pattern pad #1 up / });
+  fireEvent.keyDown(down, { key: "Enter" });
+  fireEvent.keyDown(up, { key: " " });
+  expect(short.mock.calls).toEqual([[id, 0, -1], [id, 0, 1]]);
+  fireEvent.pointerDown(down);
+  fireEvent.lostPointerCapture(down);
+  fireEvent.pointerDown(up);
+  act(() => vi.advanceTimersByTime(500));
+  fireEvent.pointerUp(up);
+  expect(long.mock.calls).toEqual([[id, 0, 1]]);
+  expect(short).toHaveBeenCalledTimes(2);
 });

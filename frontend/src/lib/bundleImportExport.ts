@@ -1,3 +1,4 @@
+import { isRecord } from "./isRecord";
 import { withoutPatchEngine } from "./defaultPatch";
 import { instrumentMetadata } from "./instrumentTypes";
 import { patchSchemaVersion, controlFlowIssues } from "./controlFlow";
@@ -110,10 +111,6 @@ export type PerformanceImportOperation =
       expected_updated_at: string;
       payload: PerformanceWritePayload;
     };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export type CsdExportOptions = Pick<PerformanceCsdExportRequestPayload, "controllerCurveTolerance" | "samplesInSubfolder">;
 

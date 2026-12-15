@@ -1735,17 +1735,8 @@ export function performanceDeviceCount(sequencer: SequencerState): number {
   );
 }
 
-export function normalizeSequencerTrackWithTiming(
-  raw: unknown,
-  index: number,
-  timing: SequencerTimingConfig
-): SequencerTrackState {
-  const fallback = defaultSequencerTrack(index, index, timing);
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return fallback;
-  }
-
-  const track = raw as Record<string, unknown>;
+function commonTrackFields(track: Record<string, unknown>, fallback: SequencerTrackState | DrummerSequencerTrackState,
+  timing: SequencerTimingConfig) {
   const trackTiming = normalizeSequencerInstanceTiming(track, timing);
   const id =
     typeof track.id === "string" && track.id.length > 0
@@ -1756,16 +1747,9 @@ export function normalizeSequencerTrackWithTiming(
   const name = typeof track.name === "string" && track.name.trim().length > 0 ? track.name : fallback.name;
   const midiChannel =
     typeof track.midiChannel === "number" ? clampInt(track.midiChannel, 1, 16) : fallback.midiChannel;
-  const scaleRoot = normalizeSequencerScaleRoot(track.scaleRoot);
-  const scaleType = normalizeSequencerScaleType(track.scaleType);
-  const fallbackMode = defaultModeForScaleType(scaleType);
-  const mode = track.mode !== undefined ? normalizeSequencerMode(track.mode) : fallbackMode;
   const lengthBeats = normalizeSequencerPadLengthBeats(
     track.lengthBeats ?? track.length_beats ?? track.stepCount ?? track.step_count ?? fallback.lengthBeats
   );
-  const rawSyncToTrackId = track.syncToTrackId ?? track.sync_to_track_id;
-  const syncToTrackId =
-    typeof rawSyncToTrackId === "string" && rawSyncToTrackId.trim().length > 0 ? rawSyncToTrackId : null;
   const activePad = typeof track.activePad === "number" ? normalizePadIndex(track.activePad) : fallback.activePad;
   const queuedPad = typeof track.queuedPad === "number" ? normalizePadIndex(track.queuedPad) : null;
   const rawPadLoopPosition = track.padLoopPosition ?? track.pad_loop_position;
@@ -1789,6 +1773,40 @@ export function normalizeSequencerTrackWithTiming(
   const enabled = typeof track.enabled === "boolean" ? track.enabled : fallback.enabled;
   const queuedEnabled = typeof track.queuedEnabled === "boolean" ? track.queuedEnabled : null;
   const rawRuntimePadStartSubunit = track.runtimePadStartSubunit ?? track.runtime_pad_start_subunit;
+
+  return {
+    id, name, midiChannel, timing: trackTiming, lengthBeats,
+    activePad, queuedPad, padLoopPosition, padLoopEnabled, padLoopRepeat, padLoopSequence, padLoopPattern,
+    runtimeLocalStep: null,
+    runtimePadStartSubunit:
+      typeof rawRuntimePadStartSubunit === "number" && Number.isFinite(rawRuntimePadStartSubunit)
+        ? Math.max(0, Math.floor(rawRuntimePadStartSubunit))
+        : null,
+    enabled,
+    queuedEnabled
+  };
+}
+
+export function normalizeSequencerTrackWithTiming(
+  raw: unknown,
+  index: number,
+  timing: SequencerTimingConfig
+): SequencerTrackState {
+  const fallback = defaultSequencerTrack(index, index, timing);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return fallback;
+  }
+
+  const track = raw as Record<string, unknown>;
+  const common = commonTrackFields(track, fallback, timing);
+  const { activePad, lengthBeats, timing: trackTiming } = common;
+  const scaleRoot = normalizeSequencerScaleRoot(track.scaleRoot);
+  const scaleType = normalizeSequencerScaleType(track.scaleType);
+  const fallbackMode = defaultModeForScaleType(scaleType);
+  const mode = track.mode !== undefined ? normalizeSequencerMode(track.mode) : fallbackMode;
+  const rawSyncToTrackId = track.syncToTrackId ?? track.sync_to_track_id;
+  const syncToTrackId =
+    typeof rawSyncToTrackId === "string" && rawSyncToTrackId.trim().length > 0 ? rawSyncToTrackId : null;
 
   const pads = defaultSequencerPads(scaleRoot, scaleType, mode, lengthBeats, trackTiming);
   if (Array.isArray(track.pads)) {
@@ -1820,32 +1838,15 @@ export function normalizeSequencerTrackWithTiming(
     };
 
   return {
-    id,
-    name,
-    midiChannel,
-    timing: trackTiming,
+    ...common,
     lengthBeats: activePadTheory.lengthBeats,
     stepCount: normalizeTransportStepCount(activePadTheory.stepCount),
     syncToTrackId,
     scaleRoot: activePadTheory.scaleRoot,
     scaleType: activePadTheory.scaleType,
     mode: activePadTheory.mode,
-    activePad,
-    queuedPad,
-    padLoopPosition,
-    padLoopEnabled,
-    padLoopRepeat,
-    padLoopSequence,
-    padLoopPattern,
     pads,
-    steps: cloneSequencerSteps(activePadTheory.steps),
-    runtimeLocalStep: null,
-    runtimePadStartSubunit:
-      typeof rawRuntimePadStartSubunit === "number" && Number.isFinite(rawRuntimePadStartSubunit)
-        ? Math.max(0, Math.floor(rawRuntimePadStartSubunit))
-        : null,
-    enabled,
-    queuedEnabled
+    steps: cloneSequencerSteps(activePadTheory.steps)
   };
 }
 
@@ -1860,42 +1861,8 @@ export function normalizeDrummerSequencerTrack(
   }
 
   const track = raw as Record<string, unknown>;
-  const trackTiming = normalizeSequencerInstanceTiming(track, timing);
-  const id =
-    typeof track.id === "string" && track.id.length > 0
-      ? track.id
-      : typeof track.trackId === "string" && track.trackId.length > 0
-        ? track.trackId
-        : fallback.id;
-  const name = typeof track.name === "string" && track.name.trim().length > 0 ? track.name : fallback.name;
-  const midiChannel =
-    typeof track.midiChannel === "number" ? clampInt(track.midiChannel, 1, 16) : fallback.midiChannel;
-  const lengthBeats = normalizeSequencerPadLengthBeats(
-    track.lengthBeats ?? track.length_beats ?? track.stepCount ?? track.step_count ?? fallback.lengthBeats
-  );
-  const activePad = typeof track.activePad === "number" ? normalizePadIndex(track.activePad) : fallback.activePad;
-  const queuedPad = typeof track.queuedPad === "number" ? normalizePadIndex(track.queuedPad) : null;
-  const rawPadLoopPosition = track.padLoopPosition ?? track.pad_loop_position;
-  const padLoopPosition =
-    typeof rawPadLoopPosition === "number" && Number.isFinite(rawPadLoopPosition)
-      ? Math.max(0, Math.round(rawPadLoopPosition))
-      : null;
-  const padLoopEnabled =
-    track.padLoopEnabled === undefined && track.pad_loop_enabled === undefined
-      ? fallback.padLoopEnabled
-      : (track.padLoopEnabled ?? track.pad_loop_enabled) === true;
-  const padLoopRepeat =
-    track.padLoopRepeat === undefined && track.pad_loop_repeat === undefined
-      ? true
-      : (track.padLoopRepeat ?? track.pad_loop_repeat) !== false;
-  const { padLoopPattern, padLoopSequence } = normalizePadLoopPatternBundle(
-    track.padLoopPattern ?? track.pad_loop_pattern,
-    track.padLoopSequence ?? track.pad_loop_sequence,
-    padLoopEnabled ? activePad : undefined
-  );
-  const enabled = typeof track.enabled === "boolean" ? track.enabled : fallback.enabled;
-  const queuedEnabled = typeof track.queuedEnabled === "boolean" ? track.queuedEnabled : null;
-  const rawRuntimePadStartSubunit = track.runtimePadStartSubunit ?? track.runtime_pad_start_subunit;
+  const common = commonTrackFields(track, fallback, timing);
+  const { activePad, lengthBeats, timing: trackTiming } = common;
 
   const rowsFallback = cloneDrummerSequencerRows(fallback.rows);
   const parsedRows: DrummerSequencerRowState[] = [];
@@ -1976,28 +1943,11 @@ export function normalizeDrummerSequencerTrack(
     fallbackDrummerSequencerPadStateForTrack({ lengthBeats, stepCount: 0, rows }, trackTiming);
 
   return {
-    id,
-    name,
-    midiChannel,
-    timing: trackTiming,
+    ...common,
     lengthBeats: activePadState.lengthBeats,
     stepCount: normalizeTransportStepCount(activePadState.stepCount),
-    activePad,
-    queuedPad,
-    padLoopPosition,
-    padLoopEnabled,
-    padLoopRepeat,
-    padLoopSequence,
-    padLoopPattern,
     rows,
-    pads: pads.map((pad) => alignDrummerPadRowsToTrackRows(pad, rows)),
-    runtimeLocalStep: null,
-    runtimePadStartSubunit:
-      typeof rawRuntimePadStartSubunit === "number" && Number.isFinite(rawRuntimePadStartSubunit)
-        ? Math.max(0, Math.floor(rawRuntimePadStartSubunit))
-        : null,
-    enabled,
-    queuedEnabled
+    pads: pads.map((pad) => alignDrummerPadRowsToTrackRows(pad, rows))
   };
 }
 

@@ -6,7 +6,7 @@ import { GenVisualizer } from "./GenVisualizer";
 import { genText } from "../lib/genLabels";
 import { breakpoints, invalidPoints } from "../lib/genDrawing";
 import "./genEditor.css";
-import { GenNodeRoutineFields } from "./GenNodeRoutineFields";
+import { GenNodeRoutineFields, type GenRoutineFieldsCopy } from "./GenNodeRoutineFields";
 import {
   GEN_ROUTINE_OPTIONS,
   MAX_GEN_TABLE_SIZE,
@@ -14,12 +14,11 @@ import {
   buildGenNodePreview,
   genRoutineKindForNumber,
   normalizeGenNodeConfig,
-  type GenAudioAssetRef,
   type GenNodeConfig
 } from "../lib/genNodeConfig";
-import type { GuiLanguage } from "../types";
+import type { GenAudioAssetRef, GuiLanguage } from "../types";
 
-type GenEditorCopy = {
+type GenEditorCopy = GenRoutineFieldsCopy & {
   title: string;
   nodeLabel: string;
   close: string;
@@ -34,40 +33,6 @@ type GenEditorCopy = {
   customRoutineNoteBeforeExpr: string;
   customRoutineNoteExprPrefix: string;
   customRoutineNoteAfterExpr: string;
-  routineParameters: string;
-  add: string;
-  deleteShort: string;
-  keepAtLeastOneEntry: string;
-  removeRow: string;
-  harmonicAmplitudes: string;
-  valueList: string;
-  startValue: string;
-  segmentsLengthValue: string;
-  nh: string;
-  lh: string;
-  rMultiplier: string;
-  gen17Hint: string;
-  partialNumber: string;
-  partialStrength: string;
-  partialPhase: string;
-  partialOffset: string;
-  gen19Hint: string;
-  xyPairs: string;
-  windowType: string;
-  max: string;
-  opt: string;
-  gen20NoOpt: string;
-  uploadAudioFile: string;
-  uploading: string;
-  clearAsset: string;
-  persistedAsset: string;
-  skipTime: string;
-  format: string;
-  channel: string;
-  rawArguments: string;
-  rawArgsHelpBeforeExpr: string;
-  rawArgsHelpExprPrefix: string;
-  rawArgsHelpAfterExpr: string;
   preview: string;
   effectiveGen: string;
   flattenedArgs: string;
@@ -85,7 +50,6 @@ type GenEditorCopy = {
   routineLabels: Partial<Record<number, string>>;
   routineDescriptions: Partial<Record<number, string>>;
   gen20WindowLabels: Record<number, string>;
-  customWindowOption: (value: number) => string;
 };
 
 const PADSYNTH_ROUTINE_NAME = "padsynth";

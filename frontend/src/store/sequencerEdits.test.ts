@@ -1,3 +1,4 @@
+import { addScoreTrack } from "./scoreActions";
 import { beforeEach, describe, expect, it } from "vitest";
 import { mergedSequencerState } from "../lib/mergedSequencerState";
 import { useAppStore } from "./useAppStore";
@@ -36,6 +37,57 @@ describe("authored configuration and sounding pads", () => {
     expect(useAppStore.getState().sequencer).toBe(after.sequencer);
     expect(useAppStore.getState().sequencerRuntime).toBe(after.sequencerRuntime);
     expect(useAppStore.getState().sequencerEditRevision).toBe(after.sequencerEditRevision);
+  });
+
+  it("retains hidden cells, shares untouched rows and skips invalid or unchanged edits", () => {
+    const actions = useAppStore.getState();
+    actions.addDrummerSequencerTrack();
+    const before = useAppStore.getState().sequencer;
+    const notes = before.tracks[0], drums = before.drummerTracks[0], row = drums.rows[0];
+    for (const index of [-1, 0.5, NaN, 128]) {
+      actions.setSequencerTrackStepVelocity(notes.id, index, 52);
+      actions.setDrummerSequencerCellRatchets(drums.id, row.id, index, 3, 70);
+    }
+    actions.setDrummerSequencerCellRatchets(drums.id, "missing", 0, 3, 70);
+    actions.setSequencerTrackStepNote("missing", 0, 67);
+    expect(useAppStore.getState().sequencer).toBe(before);
+    actions.setSequencerTrackStepVelocity(notes.id, 127, 52);
+    actions.setDrummerSequencerCellRatchets(drums.id, row.id, 127, 3, 70);
+    const updated = useAppStore.getState().sequencer;
+    const pad = updated.drummerTracks[0].pads[drums.activePad];
+    expect(pad.rows[0].steps[127]).toMatchObject({ ratchets: 3, ratchetEndVelocity: 70 });
+    expect(pad.rows[0].steps[0]).toBe(drums.pads[drums.activePad].rows[0].steps[0]);
+    expect(pad.rows[1]).toBe(drums.pads[drums.activePad].rows[1]);
+    expect(updated.drummerTracks[0].pads[1]).toBe(drums.pads[1]);
+    expect(updated.tracks[0].pads[notes.activePad].steps[127].velocity).toBe(52);
+    actions.setSequencerTrackStepVelocity(notes.id, 127, 52);
+    actions.setDrummerSequencerCellRatchets(drums.id, row.id, 127, 3, 70);
+    expect(useAppStore.getState().sequencer).toBe(updated);
+  });
+
+  it("keeps partial transport acknowledgments across ticks and clears queues on stop", () => {
+    const actions = useAppStore.getState();
+    addScoreTrack("Score");
+    actions.addDrummerSequencerTrack();
+    const authored = useAppStore.getState().sequencer;
+    const note = authored.tracks[0], score = authored.scoreTracks[0], drum = authored.drummerTracks[0];
+    const update = ({ id }: { id: string }) => ({ trackId: id, activePad: 2, queuedPad: 5, queuedEnabled: true,
+      localStep: 18, stepCount: 16, padLoopPosition: 1 });
+    actions.syncSequencerRuntime({ isPlaying: true, tracks: [update(note), update(score)], drummerTracks: [update(drum)] });
+    actions.syncSequencerRuntime({ isPlaying: true, tracks: [{ trackId: score.id, enabled: true }] });
+    const runtime = useAppStore.getState().sequencerRuntime;
+    expect(runtime.trackLocalStepById).toMatchObject({ [note.id]: 2, [score.id]: 2 });
+    expect(runtime.drummerTrackLocalStepById[drum.id]).toBe(2);
+    for (const entry of [runtime.trackStateById[note.id], runtime.trackStateById[score.id], runtime.drummerStateById[drum.id]]) {
+      expect(entry).toMatchObject({ activePad: 2, queuedPad: 5, queuedEnabled: true, padLoopPosition: 1 });
+      expect(entry).not.toHaveProperty("steps");
+    }
+    actions.syncSequencerRuntime({ isPlaying: false });
+    const stopped = useAppStore.getState().sequencerRuntime;
+    for (const entry of [stopped.trackStateById[note.id], stopped.trackStateById[score.id], stopped.drummerStateById[drum.id]]) {
+      expect(entry).toMatchObject({ activePad: 2, queuedPad: null, queuedEnabled: null, padLoopPosition: null });
+    }
+    expect(useAppStore.getState().sequencer).toBe(authored);
   });
 
   it("keeps playback, queue acknowledgments, enablement and controller status out of authorship", () => {

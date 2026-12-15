@@ -27,6 +27,7 @@ import type {
   SequencerScaleRoot,
   SequencerScaleType,
   SequencerState,
+  SequencerTrackPlaybackState,
   SessionEvent,
   SessionInstrumentAssignment,
   SessionState
@@ -50,6 +51,12 @@ export interface InstrumentTabState {
   viewGeneration?: number;
   id: string;
   patch: EditablePatch;
+}
+
+export interface TrackPlaybackUpdate extends SequencerTrackPlaybackState {
+  trackId: string;
+  stepCount?: number;
+  localStep?: number;
 }
 
 export interface AppStore {
@@ -403,28 +410,8 @@ export interface AppStore {
     playhead?: number;
     cycle?: number;
     transportSubunit?: number;
-    tracks?: Array<{
-      trackId: string;
-      stepCount?: number;
-      localStep?: number;
-      runtimePadStartSubunit?: number | null;
-      activePad?: number;
-      queuedPad?: number | null;
-      padLoopPosition?: number | null;
-      enabled?: boolean;
-      queuedEnabled?: boolean | null;
-    }>;
-    drummerTracks?: Array<{
-      trackId: string;
-      stepCount?: number;
-      localStep?: number;
-      runtimePadStartSubunit?: number | null;
-      activePad?: number;
-      queuedPad?: number | null;
-      padLoopPosition?: number | null;
-      enabled?: boolean;
-      queuedEnabled?: boolean | null;
-    }>;
+    tracks?: TrackPlaybackUpdate[];
+    drummerTracks?: TrackPlaybackUpdate[];
   }) => void;
   syncSequencerTransportRuntime: (payload: SequencerTransportRuntimeSync) => void;
   setSequencerPlaying: (isPlaying: boolean) => void;

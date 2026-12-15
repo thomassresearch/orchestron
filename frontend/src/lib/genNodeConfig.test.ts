@@ -1,3 +1,4 @@
+import { normalizeSfloadNodeConfig } from "./sfloadNodeConfig";
 import { describe, expect, it } from "vitest";
 import { buildGenNodePreview, defaultGenNodeConfig, getGenNodeConfig, normalizeGenNodeConfig, setGenNodeConfig } from "./genNodeConfig";
 
@@ -29,5 +30,21 @@ describe("GEN19", () => {
   it("uses structured rows over stale raw arguments", () => {
     const config = normalizeGenNodeConfig({ routineNumber: 19, gen19Partials: rows, rawArgsText: "1, 1, 0, 0" });
     expect(buildGenNodePreview(config).args).toEqual(["0.5", "-2", "270", "2", "3", "0.25", "-90", "-0.5"]);
+  });
+});
+
+describe("managed asset references", () => {
+  const asset = { asset_id: " id ", original_name: " original ", stored_name: " stored " };
+  it.each([
+    [2.7, 3, 3], [" 2.7 ", 3, 1], ["+23", 23, 23], [-1, 1, 1], ["12e3", 1, 1], ["9".repeat(330), 1, 1]
+  ])("normalizes size %s with the source's legacy rules", (size_bytes, gen, sfload) => {
+    const raw = { sampleAsset: { ...asset, size_bytes } };
+    const expected = { asset_id: "id", original_name: "original", stored_name: "stored", content_type: "application/octet-stream" };
+    expect(normalizeGenNodeConfig(raw).sampleAsset).toEqual({ ...expected, size_bytes: gen });
+    expect(normalizeSfloadNodeConfig(raw).sampleAsset).toEqual({ ...expected, size_bytes: sfload });
+  });
+  it.each([null, [], {}, { ...asset, stored_name: " " }])("rejects incomplete reference %j", sampleAsset => {
+    expect(normalizeGenNodeConfig({ sampleAsset }).sampleAsset).toBeNull();
+    expect(normalizeSfloadNodeConfig({ sampleAsset }).sampleAsset).toBeNull();
   });
 });

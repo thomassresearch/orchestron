@@ -7,7 +7,7 @@ import type {
   AppStateResponse,
   CompileArtifact,
   CompileResponse,
-  GenAudioAssetUploadResponse,
+  GenAudioAssetRef,
   MidiInputRef,
   OpcodeSpec,
   Patch,
@@ -179,7 +179,7 @@ export const api = {
       throw new ApiError(response.status, response.statusText, text);
     }
 
-    return (await response.json()) as GenAudioAssetUploadResponse;
+    return (await response.json()) as GenAudioAssetRef;
   },
   getRuntimeConfig: () => request<RuntimeConfigResponse>("/runtime-config"),
   getAppState: () => request<AppStateResponse>("/app-state"),

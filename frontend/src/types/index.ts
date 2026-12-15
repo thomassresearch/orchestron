@@ -856,13 +856,13 @@ export interface RuntimeConfigResponse {
   browser_clock_enabled: boolean;
 }
 
-export interface GenAudioAssetUploadResponse {
+export type GenAudioAssetRef = {
   asset_id: string;
   original_name: string;
   stored_name: string;
   content_type: string;
   size_bytes: number;
-}
+};
 
 export interface Performance {
   folder?: string;

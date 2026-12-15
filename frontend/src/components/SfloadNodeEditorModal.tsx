@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { AssetUploadCard } from "./AssetUploadCard";
 import { NodeEditorModalFrame } from "./NodeEditorModalFrame";
-import type { GenAudioAssetRef } from "../lib/genNodeConfig";
+import type { GenAudioAssetRef } from "../types";
 import { normalizeSfloadNodeConfig, type SfloadNodeConfig } from "../lib/sfloadNodeConfig";
 import type { GuiLanguage } from "../types";
 

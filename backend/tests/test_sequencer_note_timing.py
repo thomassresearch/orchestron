@@ -205,7 +205,12 @@ def test_render_and_offline_share_pad_queues_loop_switches_and_release_order():
     assert [(at, msg[2]) for at, msg in results[0] if msg[:2] == (0xb0, 21)] == [(0, 20), (3360, 21), (6720, 20)]
 
 
-def test_wall_clock_adapter_starts_and_finishes_on_its_own_thread():
+@pytest.mark.parametrize("step,pitches", [
+    (61, [61]),
+    ({"note": 36, "ratchets": 4}, [36] * 4),
+    ({"note": [60, 64, 67], "strum_direction": "down", "strum_spread_percent": 40}, [67, 64, 60]),
+])
+def test_wall_clock_adapter_starts_and_finishes_on_its_own_thread(step, pitches):
     from threading import Event
     completed = Event()
 
@@ -219,13 +224,13 @@ def test_wall_clock_adapter_starts_and_finishes_on_its_own_thread():
     output = Output()
     runtime = SessionSequencerRuntime("wall", output, "internal:loopback", (1,), lambda *_: None, clock_mode="wall_clock")
     runtime.configure(SessionSequencerConfigRequest.model_validate({
-        "playback_end_step": 1,
-        "tracks": [{"track_id": "lead", "length_beats": 1, "pads": [{"pad_index": 0, "steps": [61]}]}],
+        "playback_end_step": 4,
+        "tracks": [{"track_id": "lead", "length_beats": 1, "pads": [{"pad_index": 0, "steps": [step]}]}],
     }))
     try:
         runtime.start()
         assert completed.wait(3)
         assert not runtime.status().running
-        assert [msg for _, msg in notes(output) if msg[0] == 0x90] == [(0x90, 61, 100)]
+        assert [msg for _, msg in notes(output) if msg[0] == 0x90] == [(0x90, pitch, 100) for pitch in pitches]
     finally:
         runtime.shutdown()

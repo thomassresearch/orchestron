@@ -1,4 +1,4 @@
-import { mergedSequencerState, playbackValues } from "../lib/mergedSequencerState";
+import { playbackValues } from "../lib/mergedSequencerState";
 import type { StoreApi } from "zustand";
 
 import { arrangerStepQuantum, normalizeArrangerLoopSelection } from "../lib/arrangerTransport";
@@ -15,14 +15,10 @@ import {
   arrangerTransportRuntime,
   syncSequencerTransportRuntimeState
 } from "../lib/sequencerRuntimeState";
-import type { DrummerSequencerStepCount } from "../types";
-import type { AppStore } from "./appStoreTypes";
+import type { SequencerTrackPlaybackState, SequencerTrackState, ScoreTrackState, DrummerSequencerTrackState } from "../types";
+import type { AppStore, TrackPlaybackUpdate } from "./appStoreTypes";
 import {
-  cloneSequencerSteps,
-  normalizeDrummerSequencerStepCount,
   normalizePadIndex,
-  normalizeSequencerPadLengthBeats,
-  normalizeSequencerTrackStepCount,
   normalizeTransportStepCount,
   sequencerRuntimeStateFromSequencer,
   syncSequencerTimingState
@@ -45,6 +41,44 @@ export type TransportStoreActions = Pick<
   | "syncSequencerTransportRuntime"
   | "syncSequencerRuntime"
 >;
+
+// Transport owns the overlay. The editor and playbackTrack project content
+// from authored pads, so an acknowledgement never needs a copy of the steps.
+function playbackOverlay(
+  tracks: (SequencerTrackState | ScoreTrackState | DrummerSequencerTrackState)[],
+  updates: TrackPlaybackUpdate[] | undefined,
+  previous: Record<string, SequencerTrackPlaybackState>,
+  localSteps: Record<string, number | null>,
+  playing: boolean
+) {
+  const byId = new Map(updates?.map(update => [update.trackId, update]));
+  const positions: Record<string, number | null> = {};
+  const states: Record<string, SequencerTrackPlaybackState> = {};
+  for (const track of tracks) {
+    const { id } = track;
+    const update = byId.get(id);
+    const next = { ...playbackValues(track), ...previous[id] };
+    if (update) {
+      if (update.activePad !== undefined) next.activePad = normalizePadIndex(update.activePad);
+      if (update.queuedPad !== undefined) next.queuedPad = update.queuedPad === null ? null : normalizePadIndex(update.queuedPad);
+      if (update.padLoopPosition !== undefined) next.padLoopPosition = update.padLoopPosition === null
+        ? null : Math.max(0, Math.round(update.padLoopPosition));
+      if (update.enabled !== undefined) next.enabled = update.enabled;
+      if (update.queuedEnabled !== undefined) next.queuedEnabled = update.queuedEnabled;
+      if (update.runtimePadStartSubunit !== undefined) next.runtimePadStartSubunit = update.runtimePadStartSubunit === null
+        ? null : Math.floor(update.runtimePadStartSubunit);
+    } else if (!playing) {
+      next.queuedPad = next.padLoopPosition = next.queuedEnabled = null;
+    }
+    states[id] = next;
+    if (playing && update?.localStep !== undefined) {
+      const pad = track.pads[next.activePad ?? track.activePad] ?? track.pads[0];
+      const count = normalizeTransportStepCount(update.stepCount ?? pad?.stepCount ?? track.stepCount);
+      positions[id] = Math.max(0, Math.round(update.localStep)) % count;
+    } else positions[id] = playing ? localSteps[id] ?? null : null;
+  }
+  return { states, positions };
+}
 
 export function createTransportStoreActions(
   set: AppStoreSet,
@@ -121,32 +155,18 @@ export function createTransportStoreActions(
     },
 
     setSequencerPlaying: (isPlaying) => {
-      const sequencer = get().sequencer;
-      const sequencerRuntime = get().sequencerRuntime;
-      const nextTrackLocalStepById: Record<string, number | null> = {};
-      for (const track of [...sequencer.tracks, ...sequencer.scoreTracks]) {
-        nextTrackLocalStepById[track.id] = isPlaying ? (sequencerRuntime.trackLocalStepById[track.id] ?? null) : null;
-      }
-      const nextDrummerTrackLocalStepById: Record<string, number | null> = {};
-      for (const track of sequencer.drummerTracks) {
-        nextDrummerTrackLocalStepById[track.id] = isPlaying
-          ? (sequencerRuntime.drummerTrackLocalStepById[track.id] ?? null)
-          : null;
-      }
-      const nextControllerRuntimePadStartStepById: Record<string, number | null> = {};
-      for (const controllerSequencer of sequencer.controllerSequencers) {
-        nextControllerRuntimePadStartStepById[controllerSequencer.id] = isPlaying
-          ? (sequencerRuntime.controllerRuntimePadStartSubunitById[controllerSequencer.id] ?? null)
-          : null;
+      const { sequencer, sequencerRuntime } = get();
+      function positions(devices: { id: string }[], previous: Record<string, number | null>) {
+        return Object.fromEntries(devices.map(({ id }) => [id, isPlaying ? previous[id] ?? null : null]));
       }
       set({
         sequencerRuntime: {
           ...sequencerRuntime,
           isPlaying: isPlaying === true,
           ...(isPlaying ? {} : { arrangerActive: false }),
-          trackLocalStepById: nextTrackLocalStepById,
-          drummerTrackLocalStepById: nextDrummerTrackLocalStepById,
-          controllerRuntimePadStartSubunitById: nextControllerRuntimePadStartStepById
+          trackLocalStepById: positions([...sequencer.tracks, ...sequencer.scoreTracks], sequencerRuntime.trackLocalStepById),
+          drummerTrackLocalStepById: positions(sequencer.drummerTracks, sequencerRuntime.drummerTrackLocalStepById),
+          controllerRuntimePadStartSubunitById: positions(sequencer.controllerSequencers, sequencerRuntime.controllerRuntimePadStartSubunitById)
         }
       });
     },
@@ -170,8 +190,7 @@ export function createTransportStoreActions(
     },
 
     syncSequencerRuntime: ({ isPlaying, arrangerActive, independentSources, arrangementRunning, arrangementPlaybackSubunit, transportStepCount, playhead, cycle, transportSubunit, tracks, drummerTracks }) => {
-      const sequencer = mergedSequencerState(get().sequencer, get().sequencerRuntime);
-      const sequencerRuntime = get().sequencerRuntime;
+      const { sequencer, sequencerRuntime } = get();
       const nextIsPlaying = isPlaying === true;
       const boundedStepCount = normalizeTransportStepCount(transportStepCount ?? sequencerRuntime.stepCount);
       const normalizedPlayhead =
@@ -184,227 +203,19 @@ export function createTransportStoreActions(
           ? normalizedCycle * boundedStepCount * sequencerTransportSubunitsPerStep() +
             normalizedPlayhead * sequencerTransportSubunitsPerStep()
           : Math.max(0, Math.floor(transportSubunit));
-      const trackPayload = new Map((tracks ?? []).map((track) => [track.trackId, track]));
-      const drummerTrackPayload = new Map((drummerTracks ?? []).map((track) => [track.trackId, track]));
-      const nextTracks = [...sequencer.tracks, ...sequencer.scoreTracks].map((track) => {
-        const payload = trackPayload.get(track.id);
-        if (!payload) {
-          if (!nextIsPlaying) {
-            if (track.queuedPad === null && track.padLoopPosition === null && track.queuedEnabled === null) {
-              return track;
-            }
-            return {
-              ...track,
-              queuedPad: null,
-              padLoopPosition: null,
-              queuedEnabled: null
-            };
-          }
-          return track;
-        }
-
-        const nextActivePad =
-          payload.activePad === undefined ? track.activePad : normalizePadIndex(payload.activePad);
-        const currentSelectedPad = track.pads[nextActivePad] ?? track.pads[0];
-        const nextStepCount = normalizeTransportStepCount(payload.stepCount ?? currentSelectedPad?.stepCount ?? track.stepCount);
-        const nextLengthBeats = "launchQuantization" in track ? (currentSelectedPad?.lengthBeats ?? track.lengthBeats) : normalizeSequencerPadLengthBeats(currentSelectedPad?.lengthBeats ?? track.lengthBeats);
-        const nextQueuedPad =
-          payload.queuedPad === undefined
-            ? track.queuedPad
-            : payload.queuedPad === null
-              ? null
-              : normalizePadIndex(payload.queuedPad);
-        const nextPadLoopPosition =
-          payload.padLoopPosition === undefined
-            ? track.padLoopPosition
-            : payload.padLoopPosition === null
-              ? null
-              : Math.max(0, Math.round(payload.padLoopPosition));
-        const nextEnabled = payload.enabled === undefined ? track.enabled : payload.enabled;
-        const nextQueuedEnabled =
-          payload.queuedEnabled === undefined
-            ? track.queuedEnabled
-            : payload.queuedEnabled === null
-              ? null
-              : payload.queuedEnabled;
-        const nextRuntimePadStartSubunit =
-          payload.runtimePadStartSubunit === undefined
-            ? track.runtimePadStartSubunit
-            : payload.runtimePadStartSubunit === null
-              ? null
-              : Math.floor(payload.runtimePadStartSubunit);
-        const selectedPad = track.pads[nextActivePad] ?? track.pads[0];
-        const nextScaleRoot = selectedPad?.scaleRoot ?? track.scaleRoot;
-        const nextScaleType = selectedPad?.scaleType ?? track.scaleType;
-        const nextMode = selectedPad?.mode ?? track.mode;
-
-        if (
-          nextActivePad === track.activePad &&
-          nextQueuedPad === track.queuedPad &&
-          nextPadLoopPosition === track.padLoopPosition &&
-          nextLengthBeats === track.lengthBeats &&
-          nextStepCount === track.stepCount &&
-          nextEnabled === track.enabled &&
-          nextQueuedEnabled === track.queuedEnabled &&
-          nextRuntimePadStartSubunit === track.runtimePadStartSubunit &&
-          nextScaleRoot === track.scaleRoot &&
-          nextScaleType === track.scaleType &&
-          nextMode === track.mode
-        ) {
-          return track;
-        }
-
-        return {
-          ...track,
-          activePad: nextActivePad,
-          queuedPad: nextQueuedPad,
-          padLoopPosition: nextPadLoopPosition,
-          lengthBeats: nextLengthBeats,
-          stepCount: nextStepCount,
-          enabled: nextEnabled,
-          queuedEnabled: nextQueuedEnabled,
-          runtimePadStartSubunit: nextRuntimePadStartSubunit,
-          scaleRoot: nextScaleRoot,
-          scaleType: nextScaleType,
-          mode: nextMode,
-          steps:
-            nextActivePad === track.activePad
-              ? track.steps
-              : cloneSequencerSteps(selectedPad?.steps ?? track.steps)
-        };
-      });
-      const nextDrummerTracks = sequencer.drummerTracks.map((track) => {
-        const payload = drummerTrackPayload.get(track.id) as
-          | {
-              stepCount?: DrummerSequencerStepCount;
-              localStep?: number;
-              runtimePadStartSubunit?: number | null;
-              activePad?: number;
-              queuedPad?: number | null;
-              padLoopPosition?: number | null;
-              enabled?: boolean;
-              queuedEnabled?: boolean | null;
-            }
-          | undefined;
-        if (!payload) {
-          if (!nextIsPlaying) {
-            if (track.queuedPad === null && track.padLoopPosition === null && track.queuedEnabled === null) {
-              return track;
-            }
-            return {
-              ...track,
-              queuedPad: null,
-              padLoopPosition: null,
-              queuedEnabled: null
-            };
-          }
-          return track;
-        }
-
-        const nextActivePad =
-          payload.activePad === undefined ? track.activePad : normalizePadIndex(payload.activePad);
-        const selectedPad = track.pads[nextActivePad] ?? track.pads[0];
-        const nextStepCount = normalizeTransportStepCount(payload.stepCount ?? selectedPad?.stepCount ?? track.stepCount);
-        const nextLengthBeats = normalizeSequencerPadLengthBeats(selectedPad?.lengthBeats ?? track.lengthBeats);
-        const nextQueuedPad =
-          payload.queuedPad === undefined
-            ? track.queuedPad
-            : payload.queuedPad === null
-              ? null
-              : normalizePadIndex(payload.queuedPad);
-        const nextPadLoopPosition =
-          payload.padLoopPosition === undefined
-            ? track.padLoopPosition
-            : payload.padLoopPosition === null
-              ? null
-              : Math.max(0, Math.round(payload.padLoopPosition));
-        const nextEnabled = payload.enabled === undefined ? track.enabled : payload.enabled;
-        const nextQueuedEnabled =
-          payload.queuedEnabled === undefined
-            ? track.queuedEnabled
-            : payload.queuedEnabled === null
-              ? null
-              : payload.queuedEnabled;
-        const nextRuntimePadStartSubunit =
-          payload.runtimePadStartSubunit === undefined
-            ? track.runtimePadStartSubunit
-            : payload.runtimePadStartSubunit === null
-              ? null
-              : Math.floor(payload.runtimePadStartSubunit);
-
-        if (
-          nextActivePad === track.activePad &&
-          nextQueuedPad === track.queuedPad &&
-          nextPadLoopPosition === track.padLoopPosition &&
-          nextLengthBeats === track.lengthBeats &&
-          nextStepCount === track.stepCount &&
-          nextEnabled === track.enabled &&
-          nextQueuedEnabled === track.queuedEnabled &&
-          nextRuntimePadStartSubunit === track.runtimePadStartSubunit
-        ) {
-          return track;
-        }
-
-        return {
-          ...track,
-          activePad: nextActivePad,
-          queuedPad: nextQueuedPad,
-          padLoopPosition: nextPadLoopPosition,
-          lengthBeats: nextLengthBeats,
-          stepCount: nextStepCount,
-          enabled: nextEnabled,
-          queuedEnabled: nextQueuedEnabled,
-          runtimePadStartSubunit: nextRuntimePadStartSubunit
-        };
-      });
-      const nextControllerSequencers = sequencer.controllerSequencers.map((controllerSequencer) =>
-        nextIsPlaying
-          ? controllerSequencer
-          : {
-              ...controllerSequencer,
-              queuedPad: null,
-              padLoopPosition: null
-            }
-      );
-      const nextTrackLocalStepById: Record<string, number | null> = {};
-      for (const track of nextTracks) {
-        const payload = trackPayload.get(track.id);
-        const normalizedLocalStep =
-          !nextIsPlaying || !payload || payload.localStep === undefined
-            ? null
-            : Math.max(0, Math.round(payload.localStep)) % Math.max(1, "launchQuantization" in track ? track.stepCount : normalizeSequencerTrackStepCount(track.stepCount));
-        nextTrackLocalStepById[track.id] =
-          normalizedLocalStep === null ? sequencerRuntime.trackLocalStepById[track.id] ?? null : normalizedLocalStep;
-      }
-      if (!nextIsPlaying) {
-        for (const trackId of Object.keys(nextTrackLocalStepById)) {
-          nextTrackLocalStepById[trackId] = null;
-        }
-      }
-
-      const nextDrummerTrackLocalStepById: Record<string, number | null> = {};
-      for (const track of nextDrummerTracks) {
-        const payload = drummerTrackPayload.get(track.id);
-        const normalizedLocalStep =
-          !nextIsPlaying || !payload || payload.localStep === undefined
-            ? null
-            : Math.max(0, Math.round(payload.localStep)) % Math.max(1, normalizeDrummerSequencerStepCount(track.stepCount));
-        nextDrummerTrackLocalStepById[track.id] =
-          normalizedLocalStep === null
-            ? sequencerRuntime.drummerTrackLocalStepById[track.id] ?? null
-            : normalizedLocalStep;
-      }
-      if (!nextIsPlaying) {
-        for (const trackId of Object.keys(nextDrummerTrackLocalStepById)) {
-          nextDrummerTrackLocalStepById[trackId] = null;
-        }
-      }
-
-      const nextControllerRuntimePadStartStepById: Record<string, number | null> = {};
-      for (const controllerSequencer of nextControllerSequencers) {
-        nextControllerRuntimePadStartStepById[controllerSequencer.id] = nextIsPlaying
-          ? (sequencerRuntime.controllerRuntimePadStartSubunitById[controllerSequencer.id] ?? null)
-          : null;
+      const notes = playbackOverlay([...sequencer.tracks, ...sequencer.scoreTracks], tracks,
+        sequencerRuntime.trackStateById, sequencerRuntime.trackLocalStepById, nextIsPlaying);
+      const drums = playbackOverlay(sequencer.drummerTracks, drummerTracks,
+        sequencerRuntime.drummerStateById, sequencerRuntime.drummerTrackLocalStepById, nextIsPlaying);
+      const controllerStateById: Record<string, SequencerTrackPlaybackState> = {};
+      const controllerRuntimePadStartSubunitById: Record<string, number | null> = {};
+      for (const controller of sequencer.controllerSequencers) {
+        const { id } = controller;
+        const next = { ...playbackValues(controller), ...sequencerRuntime.controllerStateById[id] };
+        if (!nextIsPlaying) next.queuedPad = next.padLoopPosition = null;
+        const start = nextIsPlaying ? sequencerRuntime.controllerRuntimePadStartSubunitById[id] ?? null : null;
+        controllerRuntimePadStartSubunitById[id] = start;
+        controllerStateById[id] = { ...next, runtimePadStartSubunit: start };
       }
 
       set({
@@ -417,12 +228,12 @@ export function createTransportStoreActions(
           cycle: normalizedCycle,
           playhead: normalizedPlayhead,
           transportSubunit: nextTransportSubunit,
-          trackLocalStepById: nextTrackLocalStepById,
-          drummerTrackLocalStepById: nextDrummerTrackLocalStepById,
-          controllerRuntimePadStartSubunitById: nextControllerRuntimePadStartStepById,
-          trackStateById: Object.fromEntries(nextTracks.map(t => [t.id, playbackValues(t)])),
-          drummerStateById: Object.fromEntries(nextDrummerTracks.map(t => [t.id, playbackValues(t)])),
-          controllerStateById: Object.fromEntries(nextControllerSequencers.map(t => [t.id, playbackValues(t)]))
+          trackLocalStepById: notes.positions,
+          drummerTrackLocalStepById: drums.positions,
+          controllerRuntimePadStartSubunitById,
+          trackStateById: notes.states,
+          drummerStateById: drums.states,
+          controllerStateById
         }
       });
     },
