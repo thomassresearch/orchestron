@@ -134,7 +134,7 @@ def test_arranger_stop_resets_only_song_cursor_and_pause_holds_position():
     command(engine, track="manual", pad_index=1)
     command(engine, track=None)
     advance(engine, 9)
-    assert command(engine, "stop", track=None).arrangement_transport_subunit == 9 * TRANSPORT_SUBUNITS_PER_STEP
+    assert command(engine, "pause", track=None).arrangement_transport_subunit == 9 * TRANSPORT_SUBUNITS_PER_STEP
     origin = engine.sources.manual_origins["manual"]
     target = 3 * TRANSPORT_SUBUNITS_PER_STEP + 1
     command(engine, "stop", track=None, reset_position_subunit=target)

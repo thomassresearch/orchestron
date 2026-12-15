@@ -90,6 +90,7 @@ export type PerformanceControlStoreActions = Pick<
   | "setControllerSequencerEnabled"
   | "setControllerSequencerNumber"
   | "setControllerSequencerMode"
+  | "setControllerSequencerNoStartupReset"
   | "setControllerSequencerResetValue"
   | "setControllerSequencerGatePercent"
   | "setControllerSequencerStep"
@@ -498,6 +499,11 @@ export function createPerformanceControlStoreActions(
       if (!Number.isInteger(gatePercent) || gatePercent < 1 || gatePercent > 99) return;
       set({ sequencer: { ...get().sequencer, controllerSequencers: get().sequencer.controllerSequencers.map(track =>
         track.id === id ? { ...track, gatePercent } : track) } });
+    },
+    setControllerSequencerNoStartupReset: (id, skip) => {
+      const { sequencer } = get();
+      set({ sequencer: { ...sequencer, controllerSequencers: sequencer.controllerSequencers.map(track =>
+        track.id === id ? { ...track, noStartupReset: skip || undefined } : track) } });
     },
     setControllerSequencerResetValue: (id, resetValue) => {
       if (!Number.isInteger(resetValue) || resetValue < 0 || resetValue > 127) return;

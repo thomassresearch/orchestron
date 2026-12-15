@@ -222,6 +222,7 @@ class CsoundWorker:
         mapped_backend_monotonic_ns: int | None = None,
         sync_stale: bool = False,
         sample_source: str | None = None,
+        controller_origin: str = "live",
     ) -> bool:
         if len(message) != 3:
             return False
@@ -236,7 +237,7 @@ class CsoundWorker:
                 mapped_backend_monotonic_ns=mapped_backend_monotonic_ns,
                 late=target_engine_sample < current_engine_sample,
                 sync_stale=sync_stale,
-                sample_source=sample_source,
+                sample_source=sample_source, controller_origin=controller_origin,
             )
             return success
         success, _ = self._midi_scheduler.enqueue_after_delay(
@@ -246,7 +247,7 @@ class CsoundWorker:
             current_engine_sample=current_engine_sample,
             source_timestamp_ns=source_timestamp_ns,
             mapped_backend_monotonic_ns=mapped_backend_monotonic_ns,
-            sample_source=sample_source,
+            sample_source=sample_source, controller_origin=controller_origin,
         )
         return success
 

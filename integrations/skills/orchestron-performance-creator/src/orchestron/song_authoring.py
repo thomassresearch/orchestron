@@ -205,7 +205,7 @@ def put_lane(config, spec):
         "sequencer": {"syncToTrackId"},
         "score": {"launchQuantization"},
         "drummer": {"rows"},
-        "controller": {"controllerNumber", "controllerMode", "gatePercent", "resetValue", "targetChannels"},
+        "controller": {"controllerNumber", "controllerMode", "gatePercent", "noStartupReset", "resetValue", "targetChannels"},
         "arpeggiator": {"inputChannel", "playbackMode", "holdMode", "processingMode", "restartMode", "launchQuantize"},
     }[source]
     fields(settings, common | allowed, path="lane.settings")

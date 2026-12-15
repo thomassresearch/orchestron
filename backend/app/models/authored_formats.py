@@ -15,10 +15,13 @@ class Requirements(NamedTuple):
     lane_history: bool
     gate: bool
     mixer_midi: bool
+    no_startup_reset: bool
 
     def minimum(self, clip_version, *, recovery=False):
         formats = RECOVERY_FORMATS if recovery else PERFORMANCE_FORMATS
         model = max(clip_version, self.history_version, 7 if self.lane_history else 0)
+        if self.no_startup_reset:
+            return 21 if recovery else 39
         if self.mixer_midi:
             return 20 if recovery else 38
         if self.gate:
@@ -44,10 +47,19 @@ def requirements(document, check_mixer, check_gate=uses_gate):
     history = sequencer.get("clipHistory")
     history = history if isinstance(history, dict) else {}
     version = 0
-    lanes = gate = False
+    lanes = gate = no_startup_reset = False
+
+    def controller(track):
+        nonlocal no_startup_reset, gate
+        skip = track.get("noStartupReset", False)
+        if not isinstance(skip, bool):
+            raise ValueError("noStartupReset must be a boolean.")
+        no_startup_reset |= skip
+        gate |= check_gate(track)
+
     mixer_midi = check_mixer(document.get("mixer"))
     for track in _objects(sequencer.get("controllerSequencers")):
-        gate |= check_gate(track)
+        controller(track)
     for entry in _objects(history.get("entries")):
         lanes |= "deviceChange" in entry or "material" in entry
         if history.get("version") == 1:
@@ -65,7 +77,7 @@ def requirements(document, check_mixer, check_gate=uses_gate):
                 version = max(version, 8)
         change = entry.get("deviceChange")
         if isinstance(change, dict) and change.get("source") == "controller" and isinstance(change.get("device"), dict):
-            gate |= check_gate(change["device"])
+            controller(change["device"])
         for key in ("instrumentDeletion", "material"):
             edit = entry.get(key)
             if not isinstance(edit, dict):
@@ -74,5 +86,5 @@ def requirements(document, check_mixer, check_gate=uses_gate):
                 mixer_midi |= check_mixer(rack.get("mixer"))
             for device in _objects(edit.get("devices")):
                 if device.get("source") == "controller" and isinstance(device.get("device"), dict):
-                    gate |= check_gate(device["device"])
-    return Requirements(version, lanes, gate, mixer_midi)
+                    controller(device["device"])
+    return Requirements(version, lanes, gate, mixer_midi, no_startup_reset)

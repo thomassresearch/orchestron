@@ -865,6 +865,7 @@ function gateSettings(track: Record<string, unknown>) {
   const mode = track.controllerMode ?? track.controller_mode;
   const percent = track.gatePercent ?? track.gate_percent;
   return {
+    ...((track.noStartupReset ?? track.no_startup_reset) === true ? { noStartupReset: true } : {}),
     controllerMode: mode === "gate" || mode === "step" ? mode : "curve",
     ...(mode === "gate" || percent !== undefined ? { gatePercent:
       typeof percent === "number" && Number.isInteger(percent) && percent >= 1 && percent <= 99 ? percent : 50 } : {})
@@ -3069,6 +3070,7 @@ export function buildSequencerConfigSnapshot(
         automationTarget: controllerSequencer.automationTarget,
         controllerMode: controllerSequencer.controllerMode,
         gatePercent: controllerSequencer.gatePercent,
+        ...(controllerSequencer.noStartupReset ? { noStartupReset: true } : {}),
         resetValue: normalizeControllerValue(controllerSequencer.resetValue),
         targetChannels: normalizeControllerTargetChannels(controllerSequencer.targetChannels),
         timing: normalizeSequencerTiming(controllerSequencer.timing),
@@ -3170,7 +3172,7 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39
   ) {
     throw new Error("Unsupported sequencer config version.");
   }

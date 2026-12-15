@@ -10,7 +10,7 @@ SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drumme
 
 
 def latest_document_version(recovery: bool) -> int:
-    return 20 if recovery else 38
+    return 21 if recovery else 39
 
 
 def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
@@ -52,6 +52,8 @@ def validate_authored_clips(document, *, recovery=False):
             raise ValueError("Controller sequencers must be a list.")
         needs = requirements(document, _check_mixer, _check_gate)
         version = document.get("version")
+        if needs.no_startup_reset and (type(version) is not int or version != latest_document_version(recovery)):
+            raise ValueError("No startup reset requires performance v39 or recovery v21.")
         if needs.mixer_midi and (type(version) is not int or version < (20 if recovery else 38)):
             raise ValueError("Mixer MIDI requires performance v38 or recovery v20.")
         if needs.gate and (type(version) is not int or not (19 if recovery else 37) <= version <= latest_document_version(recovery)):

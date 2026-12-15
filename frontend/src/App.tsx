@@ -261,6 +261,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const removeControllerSequencer = useAppStore((state) => state.removeControllerSequencer);
   const setControllerSequencerMode = useAppStore((state) => state.setControllerSequencerMode);
   const setControllerSequencerResetValue = useAppStore((state) => state.setControllerSequencerResetValue);
+  const setControllerSequencerNoStartupReset = useAppStore((state) => state.setControllerSequencerNoStartupReset);
   const setControllerSequencerGatePercent = useAppStore((state) => state.setControllerSequencerGatePercent);
   const setControllerSequencerStep = useAppStore((state) => state.setControllerSequencerStep);
   const setControllerSequencerNumber = useAppStore((state) => state.setControllerSequencerNumber);
@@ -1488,6 +1489,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     onControllerSequencerEnabledChange,
     onControllerSequencerModeChange: setControllerSequencerMode,
     onControllerSequencerResetValueChange: setControllerSequencerResetValue,
+    onControllerSequencerNoStartupResetChange: setControllerSequencerNoStartupReset,
     onControllerSequencerGatePercentChange: setControllerSequencerGatePercent,
     onControllerSequencerStepChange: setControllerSequencerStep,
     onControllerSequencerNumberChange: setControllerSequencerNumber,

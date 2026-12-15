@@ -734,6 +734,8 @@ it("resynchronizes on an observer gap, retries a failed baseline and resets on r
   }
   vi.stubGlobal("WebSocket", Observer);
   const refresh = vi.fn().mockResolvedValue(undefined).mockRejectedValueOnce(new Error("offline"));
+  vi.spyOn(api, "getMixer").mockResolvedValue({ mixer: useAppStore.getState().mixer, revision: 1,
+    automation: { revision: 1, controls: [] } });
   useAppStore.setState({ refreshPerformanceControllers: refresh });
   setup(false);
   const first = sockets[0];
@@ -747,4 +749,19 @@ it("resynchronizes on an observer gap, retries a failed baseline and resets on r
   await act(() => vi.advanceTimersByTimeAsync(500));
   await act(async () => { sockets[1].onopen(); sockets[1].event(1); first.event(8); });
   expect(refresh).toHaveBeenCalledTimes(4);
+  expect(api.getMixer).toHaveBeenCalledTimes(4);
+});
+
+it("sends Pause separately and keeps a composer-started engine until Stop", async () => {
+  useAppStore.setState({ activeSessionId: null, activeSessionState: "idle" });
+  const { start, stop } = mockInstrumentLifecycle();
+  const { result } = setup(false);
+  await act(() => result.current.transportDevice(null, true));
+  await act(() => result.current.transportDevice(null, false, false));
+  expect(deviceTransport.mock.lastCall?.[1]).toMatchObject({ action: "pause", arranger: true });
+  expect(stop).not.toHaveBeenCalled();
+  await act(() => result.current.transportDevice(null, true));
+  expect(start).toHaveBeenCalledTimes(1);
+  await act(() => result.current.transportDevice(null, false, true));
+  expect(stop).toHaveBeenCalledTimes(1);
 });

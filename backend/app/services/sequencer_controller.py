@@ -7,39 +7,52 @@ from backend.app.services.arpeggiator_runtime import MidiSourceContext
 from backend.app.services.sequencer_runtime_models import OpenGate
 
 
-def send_value(runtime, track, value, *, channels=None, delay=None):
+def context(runtime, track, *, cleanup=False):
+    song = not runtime.sources.active or runtime.sources.is_arrangement(track)
+    return MidiSourceContext(source_id=track.track_id,
+                             controller_origin="cleanup" if cleanup else "song" if song else "live")
+
+
+def send_value(runtime, track, value, *, channels=None, delay=None, cleanup=False):
     runtime._send_messages_locked(
         [runtime._control_change_message(channel, track.controller_number, value)
          for channel in (track.target_channels if channels is None else channels)],
-        delivery_delay_seconds=delay, source_context=MidiSourceContext(source_id=track.track_id),
+        delivery_delay_seconds=delay, source_context=context(runtime, track, cleanup=cleanup),
     )
 
 
-def stop_step_controller(runtime, track, *, delay=None):
+def stop_step_controller(runtime, track, *, delay=None, cleanup=False):
     if track.controller_mode == "curve" or not track.step_active or runtime._audition_simulating:
         return
-    send_value(runtime, track, track.reset_value, delay=delay)
+    send_value(runtime, track, track.reset_value, delay=delay, cleanup=cleanup)
     track.last_value = track.reset_value
     track.step_active = False
     track.open_gate = None
     track.step_last_subunit = None
 
 
-def stop_step_controllers(runtime, *, delay=None):
+def stop_step_controllers(runtime, *, delay=None, cleanup=False):
     if runtime._config:
         for track in runtime._config.controller_tracks.values():
-            stop_step_controller(runtime, track, delay=delay)
+            stop_step_controller(runtime, track, delay=delay, cleanup=cleanup)
 
 
-def restart_step_controller(runtime, track):
+def initialize(runtime, track, delay=None, *, startup=True):
+    if startup and track.no_startup_reset:
+        track.last_value = None
+    else:
+        send_value(runtime, track, track.reset_value, delay=delay)
+        track.last_value = track.reset_value
+    track.step_active = True
+
+
+def restart_step_controller(runtime, track, *, startup=False):
     if track.controller_mode == "curve" or runtime._audition_simulating:
         return
     track.open_gate = None
     track.step_last_subunit = None
     if runtime._running and track.enabled:
-        send_value(runtime, track, track.reset_value)
-        track.last_value = track.reset_value
-        track.step_active = True
+        initialize(runtime, track, startup=startup)
     else:
         stop_step_controller(runtime, track)
 
@@ -105,7 +118,7 @@ def reconcile_step_controllers(runtime, previous, config):
     if runtime._running:
         for track in config.controller_tracks.values():
             if track.controller_mode != "curve" and track.enabled and not track.step_active:
-                restart_step_controller(runtime, track)
+                restart_step_controller(runtime, track, startup=True)
                 track.step_last_subunit = runtime._absolute_subunit
 
 
@@ -118,9 +131,7 @@ def perform_step_controllers(runtime, config, at, *, track_ids=None, delay=None)
             stop_step_controller(runtime, track, delay=delay)
             continue
         if not track.step_active:
-            send_value(runtime, track, track.reset_value, delay=delay)
-            track.last_value = track.reset_value
-            track.step_active = True
+            initialize(runtime, track, delay)
     for track in tracks:
         if not track.enabled:
             continue

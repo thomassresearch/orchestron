@@ -793,13 +793,15 @@ bindings. Missing maps mean Off. The mapping belongs to each rack instance.
 
 `GET /api/sessions/{id}/performance-controllers` returns per-assignment snapshots;
 `GET /api/sessions/{id}/instruments/{assignment}/performance-controllers` returns one snapshot.
-Snapshots contain `values`, `midi_ccs`, per-node `revisions` and `midi_revisions`.
-PATCH accepts partial values/bindings and their expected revisions; binding revisions
-remain stable during MIDI input so ongoing automation cannot prevent reassignment; null resets a value or
+Snapshots contain effective `values`, authored `initial_values`, active override IDs in
+`live_nodes`, `midi_ccs` and per-node `revisions`, `initial_revisions` and `midi_revisions`.
+PATCH accepts partial values and bindings. Use `initial_revisions` for manual edits and
+`midi_revisions` for assignments so incoming CCs cannot invalidate either edit.
+Legacy `revisions` still check the effective value. A null entry resets a value or
 removes a mapping. A stale revision returns 409 with `detail.snapshot`. Legacy PUT
 still replaces the numeric value map, preserving bindings. Session events named
 `performance_controllers` carry coalesced per-instance changes. Within an instance,
-only nodes listed in `revisions` change. For each such node, replace the value
+only nodes listed in `revisions` change. For each such node, replace both values, live status
 and MIDI mapping from the event. An absent value or mapping clears that field.
 Deltas also list cleared keys in `removed_values` and `removed_midi_ccs`. Ignore
 older revisions. Compilation publishes a full snapshot outside the PCM refill path.
@@ -810,8 +812,8 @@ session. Notifications from an older workspace or compiled patch are ignored.
 
 The worker maps delivered CCs after lane gating, immediately before Csound's next
 control period. Definitions and routing are cached; only bounded state/channel writes
-occur in rendering. Incoming events update instance overrides and invalidate stale
-GUI revisions, including repeated identical CCs. Render completion publishes changes
+occur in rendering. Delivered CCs temporarily override the initial settings
+and advance effective revisions, including repeated identical CCs. Render completion publishes changes
 outside the render thread. Float uses its declared scale, Integer rounds with ties
 toward positive infinity, and Bool thresholds at 64. Compatible inputs follow changes
 on sustained voices. Mixed and initialization-only inputs latch at note or phrase start.
@@ -819,6 +821,15 @@ Offline preparation folds constant streams into initialization. A changing contr
 across voices has one instance-scoped value. Its first delivered CC supersedes the saved
 value independently of raw MIDI initialization. MIDI setter timestamps follow encoded
 ticks and tempo. SCORE shares a source timeline per MIDI channel and CC.
+
+#### Mixer automation
+
+GET and PUT responses for `/api/sessions/{id}/mixer` include an `automation` snapshot with its own monotonic
+`revision` and a complete list of live `controls`. Each entry uses a strip or send `id`,
+`parameter` (gain, balance or send) and effective `value` (null for silence).
+The `mixer_automation` event also carries `mixer_revision`. Refresh both mixer and
+performance controller snapshots on connection and after event gaps. Only manual
+edits and explicit capture update authored values. Changing a mapping clears its override.
 
 #### Session lifecycle endpoints
 
@@ -1148,6 +1159,7 @@ If the last frontend disconnects normally, the backend waits `FRONTEND_DISCONNEC
 | `sequencer_cycle_rewound` | After transport rewind | `cycle`, `step`, `running` |
 | `sequencer_cycle_forwarded` | After transport forward | `cycle`, `step`, `running` |
 | `performance_controllers` | After controller values or mappings change | Changed nodes and per-node revisions |
+| `mixer_automation` | After mixer automation changes | Revisioned live controls and mixer revision |
 | `renderer_failed` | After a fatal parallel render failure | Failure detail |
 
 In render-driven sessions the normal step and pad-switch updates travel as frame-timed
@@ -1209,13 +1221,14 @@ Optional top-level `markovPresets` is editor metadata like arranger history. Per
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–38 and recovery readers
-accept v1–20. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–39 and recovery readers
+accept v1–21. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Controller startup reset suppressed, including reversible history | 39 | 21 |
 | Mixer MIDI assignments or a nondefault mixer MIDI channel | 38 | 20 |
 | Controller Gate Mode, retained gate cells or gate duration | 37 | 19 |
 | Muted placements or their reversible history | 36 | 18 |
@@ -1278,9 +1291,9 @@ The persisted melodic `sync_to_track_id` applies only when both devices are play
 
 Optional performance/app-state `sequencer.arrangerSongLoopEnabled` defaults to false in the frontend. The frontend maps whole-song looping to the existing finite `playback_start_step`, `playback_end_step` and `playback_loop` configuration; a marked range takes precedence and loops regardless of this flag. Live toggles preserve the current song position. Storage and native bundles retain the field without a version change, and CSD exports remain finite.
 
-`device_transport` on the browser-clock WebSocket and the matching HTTP route accept `action: play|stop`, exactly one of `arranger: true`, `track_ids` (one device, all drummer rows), or `arpeggiator_id`, plus optional `config`, `pad_index` and `position_step`. Configuration preparation and the command apply atomically at a render boundary. Stop invalidates pending commands for its target; arranger commands invalidate all older device starts. Failed preparation retains the previous runtime. Clients serialize starts for different devices and ignore superseded responses.
+`device_transport` on the browser-clock WebSocket and the matching HTTP route accept `action: play|pause|stop` (pause is arranger-only), exactly one of `arranger: true`, `track_ids` (one device, all drummer rows), or `arpeggiator_id`, plus optional `config`, `pad_index` and `position_step`. Configuration preparation and the command apply atomically at a render boundary. Stop invalidates pending commands for its target; arranger commands invalidate all older device starts. Failed preparation retains the previous runtime. Clients serialize starts for different devices and ignore superseded responses.
 
-Arranger Stop accepts an optional `reset_position_subunit` on either transport. The renderer sets the stopped song cursor at the same boundary as source cancellation, so subsequent PCM markers report the reset position. Pause omits the field to hold the current cursor. Independent Manual devices keep their phase.
+Arranger Stop accepts an optional `reset_position_subunit` on either transport. The renderer sets the stopped song cursor at the same boundary as source cancellation, so subsequent PCM markers report the reset position. Pause holds the current cursor and keeps the engine and effective controller values for Resume. Open gate pulses release. Explicit Stop and fresh Play restore the controls last written by the song, including when the engine remains running. Natural endings allow release tails until fresh Play. Independent Manual devices keep their phase and their latest CCs, as do live MIDI sources.
 
 This command opts the session into a monotonic shared sequencer clock with a separate arrangement-position mapping. First independent Arrangement Play starts at the marked loop start or supplied stopped song cursor; subsequent devices join its position. Manual Play uses the explicitly selected pad. Arranger Play starts Arrangement sources and retains independent Manual pads. Arranger Stop ends song playback. Legacy arranger commands clear temporary auditions. In clip mode an editor workspace audition can span song start, stop and seek. Song seeks, loops and finite endings affect Arrangement sources only. Live arpeggiators retain their independent clock and input behavior.
 
@@ -1394,7 +1407,9 @@ Playback and export budgets share the pulse compiler. Releases require a matchin
 
 Curve and Step tracks accept `controller_mode: "curve" | "step"` (default `curve`) and `reset_value` (strict integer 0–127, default 0). Pads accept `steps`, at most 128 strict integers 0–127 or null. Missing cells are empty; only the active length is compiled. Frontend `controllerMode`/`resetValue` and 128-cell pad `steps` survive native bundles, recovery, performance saves and CLI runtime conversion. Legacy performances load as curves. Curve and step datasets coexist; clear targets only the active mode, and shorter lengths retain hidden cells.
 
-Step events use exact rational local-step offsets without interpolation, implicit zero events, or value deduplication. A runtime occurrence guard survives configuration edits and prevents replay at the current timestamp. Reset initialization precedes step and note events. Start, stop, finite endings, removals, running seeks and preview transitions reset only the chosen CC/channel pairs; stopped seeks do not send. Ordinary loops, pad changes and rests hold the last value. Independent Manual pads retain phase and state through arranger controls. Mute/solo applies through normal MIDI source tagging. Routing edits clean up departing pairs and initialize arriving pairs; unchanged pairs retain their value. Reset-value edits apply at the next reset. Both CSD modes share this scheduler and estimates include repeated values plus lifecycle resets. The compiler caches up to 512 immutable step pads in addition to its existing curve cache.
+Step events use exact rational local-step offsets without interpolation, implicit zero events, or value deduplication. A runtime occurrence guard survives configuration edits and prevents replay at the current timestamp. By default reset initialization precedes step and note events. Start, stop, finite endings, removals, running seeks and preview transitions reset only the chosen CC/channel pairs; stopped seeks do not send. Ordinary loops, pad changes and rests hold the last value. Independent Manual pads retain phase and state through arranger controls. Mute/solo applies through normal MIDI source tagging. Routing edits clean up departing pairs and initialize arriving pairs; unchanged pairs retain their value. Reset-value edits apply at the next reset. Both CSD modes share this scheduler and estimates include repeated values plus lifecycle resets. The compiler caches up to 512 immutable step pads in addition to its existing curve cache.
+
+With optional `noStartupReset: true` on a controller track (runtime `no_startup_reset`, default false), Step and Gate skip startup initialization in live playback, audio rendering and both CSD modes. Running seeks and gate releases still reset. Curve mode ignores this flag.
 
 See [controller workflow](documentation/performance/controller_sequencers.md) for editing and reset examples.
 

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { audioCopy } from "../lib/audioCopy";
-import { MASTER, previewAudioFeedback } from "../lib/audioRouting";
+import { MASTER, mixerMidiChannel, previewAudioFeedback } from "../lib/audioRouting";
 import {
   acceptsSocket, connectSockets, oppositeEdge, railHeight, OUTPUT, routingCanvas, socketPoint, withRoutingEdit,
   type Cable, type CableGesture, type Point, type Socket
@@ -269,6 +269,8 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
   }
   const routeKind = selectedCable?.routes[0].kind;
   const detailTitle = selectedCable && name(selectedCable.source.node) + " → " + name(selectedCable.target.node);
+  const sendOwner = bindings.find(b => b.id === inspectedRoutes[0]?.sourceId);
+  const sendChannel = mixerMidiChannel(mixer, patches.find(p => p.id === sendOwner?.patchId)?.always_on ? undefined : sendOwner?.midiChannel);
   const control = inspectedRoutes[0] && sends[inspectedRoutes[0].id];
   const previewMapping = candidate.length ? name(candidate[0].sourceId) + " " + candidate.map(r => r.sourcePort).join(" / ") +
     " → " + name(candidate[0].targetId) + " " + candidate.map(r => r.targetPort).join(" / ") : "";
@@ -391,7 +393,7 @@ export function RoutingCanvas({ bindings, patches, graph, mixer, language, exact
         <button disabled={running} onClick={() => { onRemove(inspectedRoutes); cancel(); }}>{t("remove")}</button>
         {destinationGroup && destinationGroup.some(r => !selectedCable.routes.includes(r)) &&
           <button disabled={running} onClick={() => { onRemove(destinationGroup); cancel(); }}>{t("removeGroup")} ({destinationGroup.length})</button>}</>}
-      {routeKind === "send" && <div className="rc-send-settings"><Gain value={control?.gainDb ?? null} max={6} label={t("gain")} language={language} onChange={gainDb => updateSend({ gainDb })} onFinal={flush} />
+      {routeKind === "send" && <div className="rc-send-settings"><Gain id={inspectedRoutes[0].id} channel={sendChannel} cc={control?.gainCC} value={control?.gainDb ?? null} max={6} label={t("gain")} language={language} onChange={gainDb => updateSend({ gainDb })} onFinal={flush} />
         <select aria-label={t("send")} value={control?.tap ?? "post"} onChange={e => { updateSend({ tap: e.target.value as "pre" | "post" }); flush(); }}>
           <option value="pre">{t("pre")}</option><option value="post">{t("post")}</option></select></div>}
     </div> : inspected && <div className="rc-inspect"><strong>{name(inspected.id)}</strong>{nodeActions(inspected.id)}

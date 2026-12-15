@@ -459,6 +459,56 @@ async function recoveryPending(page, record) {
   console.log("Recovery warning cleared after a successful background retry.");
 }
 
+async function liveMidiControls() {
+  const data = JSON.parse(readFileSync("../backend/tests/fixtures/patches/performance_controller_midi.patch.json", "utf8"));
+  const patch = await json(api.post("/api/patches", { data: { ...data, name: "Automation keys" } }));
+  const state = {
+    version: 21, guiLanguage: "english", performanceName: "Live values",
+    sequencerInstruments: [{ id: "keys", patchId: patch.id, midiChannel: 1,
+      performanceControllerValues: { setting: 0.25 }, performanceControllerMidiCCs: { setting: 21 } }],
+    audioGraph: { masterId: "$master", insertOwners: {}, routes: ["left", "right"].map(side => ({
+      id: side, sourceId: "keys", sourcePort: "$direct." + side, targetId: "$master", targetPort: side,
+      sourceStage: "strip", targetStage: "input", kind: "main",
+    })) },
+    mixer: { strips: { keys: { gainDb: -18, gainCC: 21, balance: 0, mute: false, solo: false } }, sends: {} },
+    sequencer: { tracks: [], controllerSequencers: [{ id: "fade", controllerMode: "step",
+      noStartupReset: true, controllerNumber: 21, targetChannels: [1], pads: [{ lengthBeats: 4, steps: [null, 106] }] }] },
+  };
+  await json(api.put("/api/app-state", { data: { state } }));
+  const page = await perform();
+  await page.locator('[data-perform-view="mix"]').click();
+  const strip = page.locator('[data-mixer-strip="keys"]');
+  const gain = strip.getByRole("slider", { name: "Gain", exact: true }).first();
+  await expect(gain).toHaveValue("-18");
+  const session = await json(write(page, "POST", "sessions", () => button(page, "Start Instruments").click()));
+  await expect(button(page, "Stop Instruments")).toBeVisible();
+  await json(api.post("/api/sessions/" + session.session_id + "/midi-event",
+    { data: { type: "control_change", channel: 1, controller: 21, value: 106 } }));
+  await expect(gain).toHaveValue("0");
+  await gain.press("Shift+F10");
+  await expect(page.getByRole("menuitem")).toContainText("Use current value as initial value");
+  await page.getByRole("menuitem").press("Escape");
+  const saved = await json(write(page, "POST", "performances", () => save(page).click()));
+  assert.equal(saved.config.version, 39);
+  assert.equal(saved.config.mixer.strips.keys.gainDb, -18);
+  assert.equal(saved.config.instruments[0].performanceControllerValues.setting, 0.25);
+  assert.equal(saved.config.sequencer.controllerSequencers[0].noStartupReset, true);
+  await page.locator('[data-mix-page="rack"]').click();
+  const amount = page.getByRole("slider", { name: "Amount", exact: true });
+  await expect(amount).toHaveAttribute("aria-valuenow", String(106 / 127));
+  await amount.click({ button: "right" });
+  await page.getByRole("menuitem").click();
+  await expect.poll(async () => (await recovery()).sequencerInstruments[0].performanceControllerValues.setting)
+    .toBe(106 / 127);
+  await button(page, "Stop Instruments").click();
+  await page.reload();
+  await page.locator('[data-perform-view="mix"]').click();
+  await page.locator('[data-mix-page="mixer"]').click();
+  await expect(gain).toHaveValue("-18");
+  await page.close();
+  console.log("Shared live CC, initial values, capture and reload passed.");
+}
+
 try {
   const page = await concurrentSaves();
   const record = await failedRefresh(page);
@@ -468,6 +518,7 @@ try {
   await instrumentSave(live);
   await analysisFile();
   await ambiguousInstrument();
+  await liveMidiControls();
   assert.deepEqual(pageErrors, []);
 } finally {
   await context.close();

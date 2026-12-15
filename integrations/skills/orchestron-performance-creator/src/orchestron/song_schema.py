@@ -121,6 +121,7 @@ LANE = object_schema(
         "settings": {"type": "object", "properties": {
             "controllerMode": {"enum": ["curve", "step", "gate"]},
             "controllerNumber": {"type": "integer", "minimum": 0, "maximum": 127},
+            "noStartupReset": {"type": "boolean"},
             "resetValue": {"type": "integer", "minimum": 0, "maximum": 127},
             "gatePercent": {"type": "integer", "minimum": 1, "maximum": 99},
             "targetChannels": {"type": "array", "uniqueItems": True,

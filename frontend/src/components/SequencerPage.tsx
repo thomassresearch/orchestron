@@ -461,6 +461,7 @@ function useSequencerPageContext({
     onControllerSequencerNumberChange,
     onControllerSequencerModeChange,
     onControllerSequencerResetValueChange,
+    onControllerSequencerNoStartupResetChange,
     onControllerSequencerGatePercentChange,
     onControllerSequencerStepChange,
     onControllerSequencerTargetChannelsChange,
@@ -749,6 +750,7 @@ function useSequencerPageContext({
     onControllerSequencerNumberChange,
     onControllerSequencerModeChange,
     onControllerSequencerResetValueChange,
+    onControllerSequencerNoStartupResetChange,
     onControllerSequencerGatePercentChange,
     onControllerSequencerStepChange,
     onControllerSequencerTargetChannelsChange,
@@ -2824,6 +2826,7 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
     onControllerSequencerNumberChange,
     onControllerSequencerModeChange,
     onControllerSequencerResetValueChange,
+    onControllerSequencerNoStartupResetChange,
     onControllerSequencerGatePercentChange,
     onControllerSequencerStepChange,
     onControllerSequencerTargetChannelsChange,
@@ -2921,6 +2924,11 @@ function ControllerSequencersBody({ context }: { context: ReturnType<typeof useS
                   aria-label={controllerModeCopy[guiLanguage].duration}
                   onChange={event => onControllerSequencerGatePercentChange?.(controllerSequencer.id, Number(event.target.value))}
                   className="h-8 w-36 accent-cyan-400" />
+              </label>}
+              {controllerSequencer.controllerMode !== "curve" && <label className="flex items-center gap-1 text-xs text-slate-300">
+                <input type="checkbox" checked={controllerSequencer.noStartupReset ?? false}
+                  onChange={event => onControllerSequencerNoStartupResetChange?.(controllerSequencer.id, event.target.checked)} />
+                {controllerModeCopy[guiLanguage].noStartupReset}
               </label>}
               {controllerSequencer.controllerMode !== "curve" && <label className="flex flex-col gap-1" title={controllerModeCopy[guiLanguage].resetHint}>
                 <span className={controlLabelClass}>{controllerModeCopy[guiLanguage].reset}</span>

@@ -631,6 +631,7 @@ class SessionControllerSequencerTrackConfig(BaseModel):
     controller_number: int = Field(ge=0, le=127)
     controller_mode: Literal["curve", "step", "gate"] = "curve"
     gate_percent: int = Field(default=50, strict=True, ge=1, le=99)
+    no_startup_reset: bool = Field(default=False, strict=True)
     reset_value: int = Field(default=0, strict=True, ge=0, le=127)
     timing: SessionSequencerTimingConfig = Field(default_factory=SessionSequencerTimingConfig)
     length_beats: ControllerSequencerPadLengthBeats = 4
@@ -920,7 +921,7 @@ class SessionSequencerStartRequest(BaseModel):
 class SessionDeviceTransportRequest(BaseModel):
     """Explicit, session-only transport intent for one device or the arranger."""
     expected_generation: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
-    action: Literal["play", "stop"]
+    action: Literal["play", "stop", "pause"]
     live_launch: bool = False
     arranger: bool = False
     track_ids: list[str] = Field(default_factory=list, max_length=128)
@@ -936,6 +937,8 @@ class SessionDeviceTransportRequest(BaseModel):
             if self.config.expected_generation not in (None, self.expected_generation):
                 raise ValueError("Conflicting device and configuration generations.")
             self.config = self.config.model_copy(update={"expected_generation": self.expected_generation})
+        if self.action == "pause" and not self.arranger:
+            raise ValueError("Pause requires the arranger.")
         if self.live_launch and (self.action != "play" or not self.track_ids):
             raise ValueError("Live launches require a track Play command.")
         if self.reset_position_subunit is not None and not (self.arranger and self.action == "stop"):

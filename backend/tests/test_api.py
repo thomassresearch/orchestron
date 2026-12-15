@@ -13008,6 +13008,27 @@ def test_controller_gate_csd_exports_pulses_and_holds(tmp_path: Path, source) ->
             assert [float(row[2]) for row in rows] == pytest.approx([0, 0, .1875, .25, .3125, .375, .4375])
 
 
+def test_no_startup_reset_formats_and_native_bundle(tmp_path):
+    payload = _performance_csd_export_payload()["performanceExport"]
+    config = payload["performance"]["config"]
+    track = {"controllerMode": "step", "noStartupReset": True, "pads": [{"steps": [None, 116]}]}
+    seq = {"controllerSequencers": [track]}
+    config.update(version=39, sequencer=seq)
+    with _client(tmp_path) as client:
+        result = client.post("/api/bundles/export/performance", json=payload)
+        assert result.status_code == 200, result.text
+        restored = result.json()["performance"]["config"]
+        assert restored["version"] == 39 and restored["sequencer"] == seq
+        for version, status in ((20, 422), (21, 200)):
+            response = client.put("/api/app-state", json={"state": {"version": version, "sequencer": seq}})
+            assert response.status_code == status, response.text
+        config["version"] = 38
+        assert client.post("/api/performances", json=payload["performance"]).status_code == 422
+        config["version"] = 39
+        track["noStartupReset"] = 1
+        assert client.post("/api/performances", json=payload["performance"]).status_code == 422
+
+
 def test_controller_gate_saved_performance_and_recovery_versions(tmp_path):
     track = {"controllerMode": "gate", "gatePercent": 40, "resetValue": 8,
              "pads": [{"gateSteps": [127, "hold", None, 0]}]}
@@ -13888,3 +13909,57 @@ def test_native_connection_identity_survives_patch_round_trip(tmp_path):
         assert client.get(route).json()["graph"]["connections"] == body["graph"]["connections"]
         body["graph"]["connections"][0]["id"] = "invalid\nid"
         assert client.put(route, json={"graph": body["graph"]}).status_code == 422
+
+
+def test_mixer_song_pause_stop_and_delayed_send(tmp_path, monkeypatch):
+    from backend.app.models.audio import AudioGraph, MixerSend, MixerState
+    from backend.tests.session_parallel_support import create_session
+    from backend.tests.test_mixer_audio import effect, route, source
+
+    with _client(tmp_path) as client:
+        monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+        targets = [source(direct=False, ksmps=256), effect(ksmps=256)]
+        graph = AudioGraph(routes=[route("dry", "source"), route("wet", "source", "effect", kind="send"),
+                                   route("return", "effect", target_port="right")])
+        mixer = MixerState(sends={"wet": MixerSend(gainDb=-18, gainCC=21)})
+        identity = create_session(client, ksmps=256, inputs=(targets, graph, mixer))
+        base = f"/api/sessions/{identity}"
+        runtime = client.app.state.container.session_service._sessions[identity]
+        transport = base + "/sequencer/device-transport"
+        # Two eight-bar pads. The first is empty, then the send rises to unity at bar 16.
+        config = {"timing": {"tempo_bpm": 120}, "playback_end_step": 512, "controller_tracks": [{
+            "track_id": "fade", "controller_number": 21, "controller_mode": "step", "reset_value": 0,
+            "target_channels": [16], "length_beats": 32, "no_startup_reset": True,
+            "timing": {"steps_per_beat": 1, "beat_unit": "meter"},
+            "pad_loop_enabled": True, "pad_loop_sequence": [0, 1], "pad_loop_repeat": True,
+            "pads": [{"pad_index": 0, "length_beats": 32, "steps": []},
+                     {"pad_index": 1, "length_beats": 32, "steps": list(range(88, 117))}]}]}
+
+        def command(action, **extra):
+            result = client.post(transport, json={"action": action, "arranger": True, **extra})
+            assert result.is_success, result.text
+
+        def tick(index, sample):
+            runtime.sequencer.advance_render_block(sample_rate=48000, ksmps=256, block_start_sample=sample)
+
+        def positions(blocks=2):
+            runtime.worker.render_blocks(block_count=blocks, target_sample_rate=48000, before_block=tick)
+            result = client.get(base + "/mixer").json()
+            assert result["mixer"]["sends"]["wet"]["gainDb"] == -18
+            return result["automation"]["controls"]
+
+        blocks_per_bar = 375  # 48 kHz, two seconds per bar
+        command("play", config=config)
+        for _ in range(8):
+            assert positions(blocks_per_bar) == []
+        moved = positions()
+        assert -18 < moved[0]["value"] < 0
+        command("pause")
+        assert positions() == moved
+        command("play", position_step=256, config=config)
+        assert positions() == moved
+        assert positions(7 * blocks_per_bar) == [{"id": "wet", "parameter": "send", "value": 0}]
+        command("stop", reset_position_subunit=0)
+        assert positions() == []
+        command("play", position_step=0, config=config)
+        assert positions() == []

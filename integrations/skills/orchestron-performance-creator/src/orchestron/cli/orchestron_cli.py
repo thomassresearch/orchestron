@@ -1751,7 +1751,7 @@ def normalize_performance_config(
     patches: list[dict[str, Any]],
     *, reconcile_mappings: bool = True,
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 39):
+    if config.get("version", 1) not in range(1, 40):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
@@ -3972,6 +3972,7 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
                 "controller_number": int(ctrl.get("controllerNumber", 0)),
                 **({"automation_target": {"instrument_id": ctrl["automationTarget"]["instrumentId"], "controller_node_ids": ctrl["automationTarget"]["controllerNodeIds"]}} if ctrl.get("automationTarget") else {}),
                 "controller_mode": ctrl.get("controllerMode", "curve"),
+                **({"no_startup_reset": True} if ctrl.get("noStartupReset") else {}),
                 "reset_value": ctrl.get("resetValue", 0),
                 "gate_percent": ctrl.get("gatePercent", 50),
                 "target_channels": normalize_controller_target_channels(ctrl.get("targetChannels")),

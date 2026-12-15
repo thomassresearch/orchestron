@@ -1,3 +1,4 @@
+import { rackKey, setLiveValue } from "../lib/liveAutomation";
 import { markValueChange } from "./controllerValues";
 import { AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
 import { chooseAutomationMerge } from "../lib/clipArranger/automationMerge";
@@ -15,7 +16,7 @@ import { sessionIsCurrent } from "./sessionSignature";
 import { audioCopy } from "../lib/audioCopy";
 
 type Actions = Pick<AppStore, "setPerformanceControllerValue" | "setPerformanceControllerMidiCC" | "flushPerformanceControllers" | "receivePerformanceControllers" | "refreshPerformanceControllers">;
-type Edit = { value?: number | null; cc?: number | null; revision?: number; midiRevision?: number; sequence: number };
+type Edit = { value?: number | null; cc?: number | null; initialRevision?: number; revision?: number; midiRevision?: number; sequence: number };
 
 export function createPerformanceControllerActions(set: StoreApi<AppStore>["setState"], get: StoreApi<AppStore>["getState"]): Actions {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,9 +81,20 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
       const edits = pending.get(bindingId);
       let values: Record<string, number> | undefined;
       let ccs: Record<string, number> | undefined;
+      const live = new Set(merged.live_nodes);
+      const incomingLive = new Set(incoming.live_nodes);
       for (const [node, revision] of Object.entries(incoming.revisions)) {
         if (revision >= (merged.revisions[node] ?? -1)) {
           merged.revisions[node] = revision;
+          if (incoming.initial_revisions?.[node] !== undefined) {
+            (merged.initial_revisions ??= {})[node] = incoming.initial_revisions[node];
+          }
+          const initial = incoming.initial_values ?? incoming.values;
+          merged.initial_values ??= {};
+          if (Object.prototype.hasOwnProperty.call(initial, node)) merged.initial_values[node] = initial[node];
+          else delete merged.initial_values[node];
+          if (incomingLive.has(node)) live.add(node);
+          else live.delete(node);
           if (incoming.midi_revisions?.[node] !== undefined) merged.midi_revisions![node] = incoming.midi_revisions[node];
           for (const key of ["values", "midi_ccs"] as const) {
             if (Object.prototype.hasOwnProperty.call(incoming[key], node)) merged[key][node] = incoming[key][node];
@@ -90,7 +102,10 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
           }
         }
         const edit = edits?.get(node);
-        const value = merged.values[node], cc = merged.midi_ccs[node];
+        const value = merged.initial_values?.[node], cc = merged.midi_ccs[node];
+        if (!edit && !remapping.has(bindingId)) {
+          setLiveValue(rackKey(bindingId, node), state.activeSessionState === "running" && live.has(node) ? merged.values[node] : undefined);
+        }
         if (edit?.value === undefined && binding.performanceControllerValues?.[node] !== value) {
           values ??= { ...binding.performanceControllerValues };
           if (value === undefined) delete values[node]; else values[node] = value;
@@ -100,6 +115,7 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
           if (cc === undefined) delete ccs[node]; else ccs[node] = cc;
         }
       }
+      merged.live_nodes = [...live];
       known.set(bindingId, merged);
       if (!values && !ccs) continue;
       if (bindings === state.sequencerInstruments) bindings = bindings.slice();
@@ -146,16 +162,20 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
           if (!snapshot) return;
           const sent = new Map(edits);
           const values: Record<string, number | null> = {}, midi_ccs: Record<string, number | null> = {}, revisions: Record<string, number> = {};
-          const midi_revisions: Record<string, number> = {};
+          const midi_revisions: Record<string, number> = {}, initial_revisions: Record<string, number> = {};
           for (const [node, edit] of sent) {
             if (edit.cc !== undefined && snapshot.midi_revisions?.[node] !== undefined) midi_revisions[node] = edit.midiRevision ?? snapshot.midi_revisions[node];
-            if (edit.value !== undefined) values[node] = edit.value;
+            if (edit.value !== undefined) {
+              values[node] = edit.value;
+              const revision = edit.initialRevision ?? snapshot.initial_revisions?.[node];
+              if (revision !== undefined) initial_revisions[node] = revision;
+            }
             if (edit.cc !== undefined) midi_ccs[node] = edit.cc;
             revisions[node] = edit.revision ?? snapshot.revisions[node];
           }
           let result: PerformanceControllerSnapshot;
           let conflict = false;
-          try { result = await api.patchPerformanceControllers(id, bindingId, { values, midi_ccs, revisions, ...(Object.keys(midi_revisions).length ? { midi_revisions } : {}) }); }
+          try { result = await api.patchPerformanceControllers(id, bindingId, { values, midi_ccs, revisions, ...(Object.keys(initial_revisions).length ? { initial_revisions } : {}), ...(Object.keys(midi_revisions).length ? { midi_revisions } : {}) }); }
           catch (error) {
             if (!isApiError(error) || error.status !== 409) throw error;
             const parsed = JSON.parse(error.body) as { detail?: { snapshot?: PerformanceControllerSnapshot } };
@@ -170,7 +190,10 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
               if (conflict && edit.cc !== undefined) edits.set(node, { cc: edit.cc, revision: result.revisions[node], midiRevision: result.midi_revisions?.[node], sequence: ++sequence });
               else edits.delete(node);
             }
-            else if (latest && !conflict && latest.revision === edit.revision) latest.revision = result.revisions[node];
+            else if (latest && !conflict) {
+              if (latest.revision === edit.revision) latest.revision = result.revisions[node];
+              if (latest.initialRevision === edit.initialRevision) latest.initialRevision = result.initial_revisions?.[node];
+            }
           }
           if (!edits.size) pending.delete(bindingId);
           receive(id, { [bindingId]: result });
@@ -201,7 +224,8 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
       else if (change[field] !== undefined) target[nodeId] = change[field];
     }
     const edits = pending.get(bindingId) ?? new Map<string, Edit>();
-    edits.set(nodeId, { ...edits.get(nodeId), ...change, revision: known.get(bindingId)?.revisions[nodeId], midiRevision: known.get(bindingId)?.midi_revisions?.[nodeId], sequence: ++sequence });
+    setLiveValue(rackKey(bindingId, nodeId));
+    edits.set(nodeId, { ...edits.get(nodeId), ...change, initialRevision: known.get(bindingId)?.initial_revisions?.[nodeId], revision: known.get(bindingId)?.revisions[nodeId], midiRevision: known.get(bindingId)?.midi_revisions?.[nodeId], sequence: ++sequence });
     pending.set(bindingId, edits);
     const bindings = state.sequencerInstruments.map(item => item.id === bindingId
       ? { ...item, performanceControllerValues: values, performanceControllerMidiCCs: ccs, performanceControllerNotice: false } : item);

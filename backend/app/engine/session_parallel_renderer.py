@@ -344,11 +344,11 @@ class ParallelCsoundRenderer(CsoundWorker):
         return super().run_at_render_boundary(guarded)
 
     def enqueue_timestamped_midi(self, message, *, source, target_engine_sample=None, delivery_delay_seconds=None,
-                                 source_timestamp_ns=None, mapped_backend_monotonic_ns=None, sync_stale=False, sample_source=None):
+                                 source_timestamp_ns=None, mapped_backend_monotonic_ns=None, sync_stale=False, sample_source=None, controller_origin="live"):
         if not self._parallel:
             return super().enqueue_timestamped_midi(message, source=source, target_engine_sample=target_engine_sample,
                 delivery_delay_seconds=delivery_delay_seconds, source_timestamp_ns=source_timestamp_ns,
-                mapped_backend_monotonic_ns=mapped_backend_monotonic_ns, sync_stale=sync_stale, sample_source=sample_source)
+                mapped_backend_monotonic_ns=mapped_backend_monotonic_ns, sync_stale=sync_stale, sample_source=sample_source, controller_origin=controller_origin)
         if len(message) != 3:
             return False
         sample = self.render_sample_cursor
@@ -356,10 +356,10 @@ class ParallelCsoundRenderer(CsoundWorker):
                         mapped_backend_monotonic_ns=mapped_backend_monotonic_ns, sync_stale=sync_stale)
         if target_engine_sample is not None:
             return self._midi_scheduler.enqueue(message, target_engine_sample=max(sample, int(target_engine_sample)),
-                late=target_engine_sample < sample, sample_source=sample_source, **metadata)[0]
+                late=target_engine_sample < sample, sample_source=sample_source, controller_origin=controller_origin, **metadata)[0]
         return self._midi_scheduler.enqueue_after_delay(message, current_engine_sample=sample,
             delivery_delay_seconds=delivery_delay_seconds, source=source, source_timestamp_ns=source_timestamp_ns,
-            mapped_backend_monotonic_ns=mapped_backend_monotonic_ns, sample_source=sample_source)[0]
+            mapped_backend_monotonic_ns=mapped_backend_monotonic_ns, sample_source=sample_source, controller_origin=controller_origin)[0]
 
     def panic(self):
         if not self._parallel:

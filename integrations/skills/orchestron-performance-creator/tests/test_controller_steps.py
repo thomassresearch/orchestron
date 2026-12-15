@@ -85,3 +85,14 @@ def test_controller_conversion_matches_wire_contract():
             cli.build_runtime_config(config)
         assert exc.value.path.endswith(key)
         assert track[key] == bad
+
+
+def test_no_startup_reset_survives_runtime_conversion():
+    config = cli.empty_performance_config()
+    track = cli.add_controller_sequencer_to_config(config, controller_number=21, name="Fade",
+        length_beats=2, curve="flat", enabled=True)
+    track.update(controllerMode="step", noStartupReset=True)
+    cli.set_authored_version(config)
+    restored = cli.normalize_performance_config(config, [])
+    assert restored["version"] == 39
+    assert cli.build_runtime_config(restored)["controller_tracks"][0]["no_startup_reset"] is True

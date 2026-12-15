@@ -138,7 +138,9 @@ Use `edit strum list|set|reset`, score `step_strum`, or inline event/progression
 
 Controller devices retain `controllerMode` (`curve` by default, `step` or `gate`) and `resetValue` (integer 0–127, default 0). Every pad retains both `keypoints` and `steps`; steps normalize to 128 integer-or-null cells. Only the active pattern length plays, and zero is a populated value. Runtime conversion sends `controller_mode`, `reset_value` and pad `steps`. Imported/staged performances preserve these fields through normalization, save/load, native bundles and both CSD exports. Existing curve authoring commands continue to create Curve Mode devices.
 
-Each populated step sends once per occurrence, including repeated equal values. Empty cells hold the previous received value. Step Mode resets the selected CC/channel pairs on start, stop, finite endings and running seeks, with no chase of previous steps. Normal loops, pad changes and rests do not reset. Live step edits affect upcoming occurrences; editing Reset Value applies at the next reset.
+Each populated step sends once per occurrence, including repeated equal values. Empty cells hold the previous received value. By default, Step Mode resets the selected CC/channel pairs on start, stop, finite endings and running seeks, with no chase of previous steps. Normal loops, pad changes and rests do not reset. Live step edits affect upcoming occurrences; editing Reset Value applies at the next reset.
+
+In Step or Gate mode set `noStartupReset: true` in the controller track settings to keep the receiver’s initial value through empty opening steps. The runtime field is `no_startup_reset`. This option requires performance v39 and defaults to false. Running seeks and gate releases still reset. Audio and both CSD exports follow the same rule.
 
 ## Controller Gate Mode
 

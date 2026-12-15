@@ -307,6 +307,7 @@ export interface AppStore {
   removeControllerSequencer: (controllerSequencerId: string) => void;
   setControllerSequencerEnabled: (controllerSequencerId: string, enabled: boolean) => void;
   setControllerSequencerMode: (id: string, mode: ControllerSequencerMode) => void;
+  setControllerSequencerNoStartupReset: (id: string, skip: boolean) => void;
   setControllerSequencerResetValue: (id: string, value: number) => void;
   setControllerSequencerGatePercent: (id: string, value: number) => void;
   setControllerSequencerStep: (id: string, step: number, value: GateCell) => void;

@@ -121,6 +121,8 @@ uv run --locked orchestron_cli --json edit push-runtime
 
 Mixer-only updates use the existing `/sessions/{id}/mixer` endpoint without recompilation or transport reset. Route/rack/patch-definition changes require runtime rebuild. Effect parameter overrides are separate from mixer settings; continuous effects need a rack restart to adopt new I-rate values. See [performance controllers](performance_controllers.md).
 
+The saved mixer holds initial settings. During playback the session mixer’s `automation.controls` list shows temporary MIDI positions. Never copy those into staged settings unless explicitly asked to capture a live value. Pause holds song automation and Stop clears song-owned overrides.
+
 MIDI assignments or a nondefault mixer channel require performance v38. The mixer stores `gainCC` on strips and sends, `balanceCC` on strips and `midiChannel` on the mixer. In the saved configuration, strip controls are `mixer.strips[bindingId]`, Master is `mixer.strips['$master']`, and send controls are `mixer.sends[routeId]`. Stereo routes keep separate IDs and values. Save/load, native bundles, and runtime rebuilds retain them, including insert-owned routes and instance overrides.
 
 ## TB303 Demo walkthrough

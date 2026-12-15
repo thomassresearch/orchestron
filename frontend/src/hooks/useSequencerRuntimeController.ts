@@ -1,3 +1,5 @@
+import { receiveMixerAutomation } from "../lib/liveAutomation";
+import type { MixerAutomation } from "../types";
 import { arrangementPlayback } from "../store/arrangementEdits";
 import { useStructureDraft } from "../lib/clipArranger/structureStore";
 import { syncTransposeStatus } from "../lib/clipArranger/transposeStatus";
@@ -737,6 +739,14 @@ export function useSequencerRuntimeController({
     }
 
     const sessionId = activeSessionId;
+    const generation = useAppStore.getState().performanceWorkspaceGeneration;
+    function receiveMixer(snapshot?: MixerAutomation) {
+      const state = useAppStore.getState();
+      if (state.activeSessionId === sessionId && state.performanceWorkspaceGeneration === generation &&
+          state.activeSessionWorkspaceGeneration === generation && state.activeSessionState === "running") {
+        receiveMixerAutomation(snapshot);
+      }
+    }
     const url = `${wsBaseUrl()}/ws/sessions/${sessionId}`;
     let socket: WebSocket | null = null;
     let heartbeatTimer: number | null = null;
@@ -815,7 +825,12 @@ export function useSequencerRuntimeController({
         try {
           while (needsSnapshot && !disposed && socket === nextSocket) {
             needsSnapshot = false;
-            await useAppStore.getState().refreshPerformanceControllers(sessionId);
+            await Promise.all([
+              useAppStore.getState().refreshPerformanceControllers(sessionId),
+              api.getMixer(sessionId).then(response => {
+                if (!disposed && socket === nextSocket) receiveMixer(response.automation);
+              })
+            ]);
           }
         } catch {
           // Keep the observer connected and retry with its next heartbeat.
@@ -853,6 +868,10 @@ export function useSequencerRuntimeController({
           if (parsed.sequence !== undefined) {
             if (parsed.sequence !== lastSequence + 1) void refreshControllers();
             lastSequence = parsed.sequence;
+          }
+          if (parsed.type === "mixer_automation") {
+            receiveMixer(parsed.payload as unknown as MixerAutomation);
+            return;
           }
           if (parsed.type === "performance_controllers") {
             useAppStore.getState().receivePerformanceControllers(sessionId, parsed.payload as unknown as Record<string, import("../types").PerformanceControllerSnapshot>);
@@ -926,6 +945,8 @@ export function useSequencerRuntimeController({
   );
 
   const transportDevice = useCallback((deviceId: string | null, playing: boolean, resetToStart?: boolean, liveLaunch?: boolean): Promise<void> => {
+    // Only the arranger's explicit hold-position command is Pause.
+    const pause = !deviceId && !playing && resetToStart === false;
     const key = deviceId ?? "$arranger";
     if (!deviceId) {
       for (const [id, version] of deviceCommandVersions.current) deviceCommandVersions.current.set(id, version + 1);
@@ -983,7 +1004,7 @@ export function useSequencerRuntimeController({
         if (deviceId && !device) return;
         const config = playing ? buildBackendSequencerConfig(store.sequencer, "runtime", true) : undefined;
         const request: SessionDeviceTransportRequest = {
-          action: playing ? "play" : "stop", config,
+          action: playing ? "play" : pause ? "pause" : "stop", config,
           ...(playing && liveLaunch ? { live_launch: true } : {}),
           ...(resetToStep !== undefined ? { reset_position_subunit: Math.round(resetToStep * sequencerTransportSubunitsPerStep()) } : {}),
           ...(device ? "playbackMode" in device ? { arpeggiator_id: device.id } :
@@ -1002,7 +1023,7 @@ export function useSequencerRuntimeController({
         applySequencerStatus(result, { preserveLocalEnablement: false });
         const inputs = useAppStore.getState();
         const retainedClipSource = inputs.sequencer.clipArrangement && (inputs.clipAuditionDraft || inputs.sequencer.pianoRolls.some(p => p.enabled) || inputs.sequencer.midiControllers.some(c => c.enabled));
-        if (!deviceId && !playing && arrangerStartedSession.current === session && !retainedClipSource) {
+        if (!deviceId && !playing && !pause && arrangerStartedSession.current === session && !retainedClipSource) {
           await useAppStore.getState().stopSession();
           arrangerStartedSession.current = null;
         }

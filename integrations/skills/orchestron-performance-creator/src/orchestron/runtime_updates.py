@@ -41,12 +41,15 @@ def _controllers(previous, desired, live):
         prior = previous.get(owner, {})
         snapshot = live.get(owner, {})
         payload = {}
+        snapshot = {**snapshot, "values": snapshot.get("initial_values", snapshot.get("values", {}))}
         for field, revisions in (("values", "revisions"), ("midi_ccs", "midi_revisions")):
             delta = _delta(prior.get(field), values[field], snapshot.get(field, {}), f"{owner}.{field}")
             if delta:
                 versions = snapshot.get(revisions, {})
                 if delta.keys() - versions.keys():
                     fail("Refresh the controller definitions before pushing.", owner, "controller_revision_missing")
+                if field == "values" and "initial_revisions" in snapshot:
+                    payload["initial_revisions"] = {key: snapshot["initial_revisions"][key] for key in delta}
                 payload[field] = delta
                 payload[revisions] = {key: versions[key] for key in delta}
         if payload:

@@ -94,12 +94,13 @@ CC response. Muted controller lanes do not change mapped settings.
 | Bool | 0–63 is Off; 64–127 is On |
 
 Values 0 and 127 reach the exact endpoints. MIDI has 128 positions, so large integer
-ranges skip some values. Widgets follow incoming MIDI, and Save Performance stores
-the resulting values. Mouse and keyboard edits remain available; the next matching
-CC can change the value again. Repeated CC messages apply even if their raw value
-is unchanged. Assignments can change during playback without restarting the rack.
-A new assignment waits for the next delivered CC. Off keeps the current value;
-Reset to patch default keeps the assignment.
+ranges skip some values. In **Rack** and **Instrument controls**, the amber readout follows the latest delivered CC. A fixed mark shows a knob’s initial position. Hover to compare the initial and live values and see the channel and CC.
+
+![Live MIDI values on a linear knob, integer stepper, switch and logarithmic knob](../../screenshots/performance_controller_live_values.png)
+
+Manual edits set both values. The next CC takes over, even if it repeats the previous message. To keep the live position, open **⋯** (or right-click or press **Shift+F10**) and choose **Use current value as initial value**. Pausing holds song automation. Stopping restores the initial values for controls last changed by the song, as in the [mixer](audio_mixer_and_routing.md#automate-a-fader-pan-or-send). Saving during playback keeps the initial values.
+
+Changing the assignment restores the initial value and waits for the next matching CC. **Off** restores the initial value and removes the mapping. **Reset to patch default** keeps the assignment.
 
 The timing label applies equally to knob edits and MIDI delivery. Native bundles preserve the
 assignments. Both CSD export modes preserve authored CC-driven changes; external
@@ -109,7 +110,7 @@ hardware gestures are not recorded into the arrangement.
 
 ## Save, Reload, and Export
 
-Untouched controls follow the patch default. After a value changes, an explicit instance override remains until reset, including when it is subsequently set to the current default. App state retains edits immediately through the existing persistence workflow; Save Performance is required to update a saved performance. Native JSON/ZIP bundles and both CSD (MIDI) and CSD (SCORE) exports preserve instance values. The CSD contains its initial settings and runs without a controller client. Mouse edits do not send MIDI CC. Optional assignments receive CC input as described above.
+Untouched controls follow the patch default. After a manual edit, an explicit instance override remains until reset, including when it is subsequently set to the current default. App state retains edits immediately through the existing persistence workflow; Save Performance is required to update a saved performance. Native JSON/ZIP bundles and both CSD (MIDI) and CSD (SCORE) exports preserve instance values. The CSD contains its initial settings and runs without a controller client. Mouse edits do not send MIDI CC. Optional assignments receive CC input as described above.
 
 Controls are identified independently of their labels, so duplicate labels can appear. Changing the selected patch clears its overrides. Editing a patch range clamps saved values. Changing to Integer rounds overrides to the nearest integer (ties toward positive infinity) and clamps to the range. Changing to Bool maps values below `0.5` to `0` and values at least `0.5` to `1`. Deleting a controller removes its override. These adjustments show a notice in the rack; untouched defaults remain implicit. Standalone patch export uses defaults. Isolated [draft audition](../instrument_design/runtime_panel_and_compilation.md#audition-a-draft) starts from defaults and offers temporary compact controls; its values survive an audition restart for the same draft but never change a saved performance.
 

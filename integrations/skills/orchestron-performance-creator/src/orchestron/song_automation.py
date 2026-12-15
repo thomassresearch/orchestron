@@ -105,6 +105,7 @@ def musical_identity(track, lane):
         {
             "mode": track["controllerMode"],
             "gatePercent": track.get("gatePercent"),
+            "noStartupReset": track.get("noStartupReset", False),
             "reset": track["resetValue"],
             "timing": track["timing"],
             "definitions": lane["definitions"],

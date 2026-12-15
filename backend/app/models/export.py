@@ -97,7 +97,7 @@ class ExportPerformanceConfig(BaseModel):
     sample_assets: SampleAssets = Field(default_factory=dict, alias="sampleAssets", exclude_if=lambda value: not value)
     audio_graph: AudioGraph | None = Field(default=None, alias="audioGraph")
     mixer: MixerState = Field(default_factory=MixerState)
-    version: int = Field(default=1, ge=1, le=38)
+    version: int = Field(default=1, ge=1, le=39)
     instruments: list[ExportPerformanceInstrumentAssignment] = Field(default_factory=list, max_length=64)
 
     @model_validator(mode="after")
@@ -669,7 +669,7 @@ def _estimate_clip_gates(track, pads, channels, start, end):
 
     schedule = PreparedClipSchedule(track.clip_schedule)
     offsets = {}
-    count = 2 * channels
+    count = (2 - track.no_startup_reset) * channels
     cursor = start
     # Extremely short repeating rests must not cause unbounded preflight work.
     # The capture service independently enforces the exact output limit.
@@ -716,8 +716,8 @@ def _estimate_controller_track_events(
     pads = _pad_by_index(track.pads)
     if track.controller_mode == "gate" and track.clip_schedule is not None:
         return _estimate_clip_gates(track, pads, len(target_channels), playback_start_subunit, playback_end_subunit)
-    # Start and stop each seed one value, including entirely empty step pads.
-    event_count = 2 * len(target_channels) if track.controller_mode != "curve" else 0
+    # Stop still sends cleanup when startup initialization is disabled.
+    event_count = (2 - track.no_startup_reset) * len(target_channels) if track.controller_mode != "curve" else 0
     last_value: int | None = None
     segments, _sequence_end_subunit = _iter_track_token_segments(
         track,

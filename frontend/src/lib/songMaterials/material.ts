@@ -427,7 +427,7 @@ export function plan(state: AppStore, m: Material, matches: Matches, at: number,
           !dest.automationTarget &&
           l.instrumentId === owner &&
           dest.controllerNumber === device.controllerNumber &&
-          dest.resetValue === device.resetValue &&
+          dest.resetValue === device.resetValue && !!dest.noStartupReset === !!device.noStartupReset &&
           (!!owner || equalContent([...dest.targetChannels].sort(), [...device.targetChannels].sort()))
         );
       }

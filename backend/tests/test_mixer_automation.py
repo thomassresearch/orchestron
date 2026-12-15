@@ -201,3 +201,48 @@ def test_score_mixer_reuses_instrument_and_raw_cc_curve(tmp_path, monkeypatch):
     payload["approximateControllerCurves"] = False
     exact = export_csd(payload, tmp_path)
     np.testing.assert_array_equal(render_csd(shared), render_csd(exact))
+
+
+@pytest.mark.parametrize("mode", ["score", "midiFile", "audio"])
+def test_skip_startup_uses_authored_level_until_first_event(tmp_path, monkeypatch, mode):
+    monkeypatch.chdir(tmp_path)
+    data = mixer_request(mode).model_dump(mode="json", by_alias=True)
+    data["performanceExport"]["performance"]["config"]["version"] = 39
+    lane = data["sequencerConfig"]["controller_tracks"][0]
+    lane.update(no_startup_reset=True, reset_value=0)
+    lane["pads"][0]["steps"] = [None, 0, 106, None]
+    audio = render_export(tmp_path, service(tmp_path), PerformanceCsdExportRequest.model_validate(data), mode)
+    np.testing.assert_allclose(audio[[3840, 8640, 14400], 0], [.1, 0, .1], atol=.002)
+
+
+def test_send_initial_position_and_mixed_live_ownership():
+    from backend.app.models.audio import MixerState
+
+    route = dict(id="wet", sourceId="voice", targetId="fx", sourcePort="L", targetPort="L", kind="send")
+    manifest = dict(instanceIds=["voice", "fx", "$master"], routes=[route], edges=[], routePans={}, stripMidiChannels={"voice": 3})
+    mixer = MixerState.model_validate({"sends": {"wet": {"gainDb": -18, "gainCC": 21}},
+                                       "strips": {"voice": {"balanceCC": 22}, "$master": {"gainCC": 21}}})
+    writes = []
+    live = LiveMixerAutomation(writes.append)
+    live.configure(manifest, mixer)
+    send = channel("route", "wet", "gain")
+    initial = 10 ** (-18 / 20)
+    assert live.values[send] == pytest.approx(initial)
+    assert not live.snapshot()["controls"]
+    event = cc(116, 3, 21)
+    event.controller_origin = "song"
+    live.deliver([event, cc(64, 3, 22), cc(0, 16, 21)])
+    assert live.values[send] == 1
+    snapshot = live.snapshot(drain=True)
+    assert {row["parameter"]: row["value"] for row in snapshot["controls"]} == {"send": 0, "balance": 0, "gain": None}
+    assert not live.snapshot(drain=True)
+    live.restore()
+    assert live.values[send] == pytest.approx(initial)
+    assert len(live.snapshot()["controls"]) == 2
+    assert live.snapshot()["revision"] > snapshot["revision"]
+    live.deliver([event, cc(116, 3, 21)])  # identical byte, new owner
+    live.restore()
+    assert live.values[send] == 1
+    live.restore(all_sources=True)
+    assert live.values[send] == pytest.approx(initial)
+    assert mixer.sends["wet"].gain_db == -18

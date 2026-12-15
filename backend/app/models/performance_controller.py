@@ -64,4 +64,5 @@ class PerformanceControllerDelta(BaseModel):
     values: dict[str, ControllerNumber | None] = Field(default_factory=dict)
     midi_ccs: dict[str, PerformanceMidiCC | None] = Field(default_factory=dict)
     revisions: dict[str, Annotated[int, Field(strict=True, ge=0)]] = Field(default_factory=dict)
+    initial_revisions: dict[str, Annotated[int, Field(strict=True, ge=0)]] = Field(default_factory=dict)
     midi_revisions: dict[str, Annotated[int, Field(strict=True, ge=0)]] = Field(default_factory=dict)

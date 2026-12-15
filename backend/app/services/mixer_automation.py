@@ -11,17 +11,22 @@ from backend.app.models.audio import linear_gain
 from backend.app.services.compiler_mixer import channel, mixer_control_values, open_mixer_routes
 
 
+def mixer_position(kind, raw):
+    """Return the pre-mute fader position in dB (None = silence) or bipolar balance."""
+    if kind in ("gain", "send"):
+        if raw == 0:
+            return None
+        unity, maximum = (106, 12) if kind == "gain" else (116, 6)
+        return (raw - unity) * (60 / (unity - 1) if raw <= unity else maximum / (127 - unity))
+    return (raw - 64) / (64 if raw <= 64 else 63)
+
+
 @cache
 def coefficient_table(kind: str) -> tuple[float, ...]:
     def coefficient(raw):
+        pan = mixer_position(kind, raw)
         if kind in ("gain", "send"):
-            # Exact silence, -60 dB, unity, and the slider's upper endpoint.
-            unity, maximum = (106, 12) if kind == "gain" else (116, 6)
-            if raw == 0:
-                return 0.0
-            db = (raw - unity) * (60 / (unity - 1) if raw <= unity else maximum / (127 - unity))
-            return linear_gain(db)
-        pan = (raw - 64) / (64 if raw <= 64 else 63)
+            return linear_gain(pan)
         if kind == "left":
             return 1 - max(0, pan)
         if kind == "right":
@@ -77,33 +82,65 @@ class LiveMixerAutomation:
         self.queue = queue
         self.lock = Lock()
         self.routes = {}
-        self.last_raw = {}
         self.bindings = {}
         self.values = {}
+        self.initial = {}
+        self.live = {}  # logical (id, parameter) -> (raw byte, song-owned)
+        self.revision = 0
+        self.dirty = False
+
+    def _changed(self):
+        self.revision += 1
+        self.dirty = True
+
+    def snapshot(self, *, drain=False):
+        # A bounded full set lets observers recover even when events are coalesced.
+        with self.lock:
+            if drain and not self.dirty:
+                return None
+            if drain:
+                self.dirty = False
+            return {"revision": self.revision, "controls": [
+                {"id": identity, "parameter": kind, "value": mixer_position(kind, raw)}
+                for (identity, kind), (raw, _) in self.live.items()]}
 
     def configure(self, manifest, mixer, *, reset=False, touched=()):
         bindings = mixer_bindings(manifest, mixer)
         values = mixer_control_values(manifest, mixer)
         with self.lock:
+            self.initial = values.copy()
             active = bool(self.routes) and not reset
-            previous = {} if reset else self.last_raw
-            old_bindings = self.bindings
-            self.bindings = {b.name: b for b in bindings}
+            previous = self.live
+            self.live = {}
             routes = defaultdict(list)
-            self.last_raw = {}
             for binding in bindings:
                 routes[binding.index].append(binding)
-                old = old_bindings.get(binding.name)
-                if (binding.name in previous and binding.target not in touched
+                old = self.bindings.get(binding.name)
+                target = binding.target
+                if (active and target in previous and target not in touched and old
                         and old.index == binding.index and old.authored == binding.authored):
-                    raw = previous[binding.name]
-                    self.last_raw[binding.name] = raw
-                    values[binding.name] = binding.value(raw)
+                    self.live[target] = previous[target]
+                    values[binding.name] = binding.value(previous[target][0])
+            self.bindings = {b.name: b for b in bindings}
+            if reset or previous != self.live or touched:
+                self._changed()
             self.routes = routes
             writes = {name: v for name, v in values.items() if not active or self.values.get(name) != v}
             self.values = values
             if writes:
                 self.queue(writes)
+
+    def restore(self, *, all_sources=False):
+        with self.lock:
+            expired = {key for key, (_, song) in self.live.items() if song or all_sources}
+            if not expired:
+                return
+            for key in expired:
+                del self.live[key]
+            writes = {b.name: self.initial[b.name] for b in self.bindings.values() if b.target in expired}
+            self.values.update(writes)
+            self.queue(writes)
+            self._changed()
 
     def deliver(self, events):
         if not self.routes:
@@ -112,12 +149,14 @@ class LiveMixerAutomation:
         with self.lock:
             for event in events:
                 status, cc, raw = event.message
-                if status & 0xf0 != 0xb0:
+                if status & 0xf0 != 0xb0 or event.controller_origin == "cleanup":
                     continue
                 for binding in self.routes.get((status & 15) * 128 + cc, ()):
-                    if self.last_raw.get(binding.name) == raw:
-                        continue
-                    self.last_raw[binding.name] = raw
+                    # Both pan channels and any derived route pans share one position.
+                    value = (raw, event.controller_origin == "song")
+                    if self.live.get(binding.target) != value:
+                        self.live[binding.target] = value
+                        self._changed()
                     changes[binding.name] = binding.value(raw)
             writes = {name: v for name, v in changes.items() if self.values[name] != v}
             if writes:

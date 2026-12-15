@@ -1,3 +1,5 @@
+import { AutomationControl } from "./AutomationControl";
+import { mixKey } from "../lib/liveAutomation";
 import { confirmDelete } from "../lib/confirmDelete";
 import { useRackSelection } from "./sequencer/useRackSelection";
 import { EditorDetails, EditorScope, RetainedScroll, usePerformanceEditorState } from "./sequencer/PerformanceEditorState";
@@ -13,7 +15,7 @@ import { audioCopy } from "../lib/audioCopy";
 import { groupRackInstruments, type RackInstrumentBindingRow } from "../lib/rackOrdering";
 import { MASTER, masterEndpoint, audioGraphDiagnostics, previewAudioFeedback, defaultStrip, mainPorts, mixerMidiChannel, newRoute, outputPorts, stripDestinations, suggestedInterface } from "../lib/audioRouting";
 import { editableInsertChain, wireInsertChain } from "../lib/insertRouting";
-import { AudioOutputMeter, Gain, InsertBypass, Meter, StripControls, VisibleMeter } from "./MixerStripControls";
+import { AudioOutputMeter, Gain, InsertBypass, Meter, MixerNumberInput, StripControls, VisibleMeter } from "./MixerStripControls";
 import { buildSequencerConfigSnapshot, normalizeSessionInstrumentAssignments } from "../store/appStoreModel";
 import { useAppStore } from "../store/useAppStore";
 import type { AudioDiagnostic, AudioGraph, AudioRoute, HelpDocId, MixerState, PatchListItem, SequencerInstrumentBinding } from "../types";
@@ -268,10 +270,15 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
         </select>
       </label>;
     const settings = <>
-      <label className="flex flex-col text-[10px] text-slate-400">{t("balance")}<span className="self-center"><MixerKnob label={`${name(id)} ${t("balance")}`} min={-1} max={1} step={0.01} value={state.balance} onChange={(balance) => setStrip(id, { balance })} onFinal={flush} /></span>
-        <input aria-label={`${name(id)} ${t("balance")} value`} className={`${field} my-1 w-20 self-center text-center`} type="number" min={-1} max={1} step={0.01} value={state.balance} onChange={(e) => setStrip(id, { balance: Math.max(-1, Math.min(1, Number(e.target.value))) })} onBlur={flush} /></label>
+      <AutomationControl control={mixKey(id, "balance")} initial={state.balance} channel={midiChannel}
+        cc={state.balanceCC} language={language} format={v => String(Number(v.toFixed(3)))}
+        capture={balance => { setStrip(id, { balance }); flush(); }}>
+        {({ value, active, menu }) =>
+      <div className="flex flex-col text-[10px] text-slate-400"><span className="flex h-5 items-center gap-1">{t("balance")} {menu}</span><span className="self-center"><MixerKnob initial={state.balanceCC != null ? state.balance : undefined} label={`${name(id)} ${t("balance")}`} min={-1} max={1} step={0.01} value={value} onChange={(balance) => setStrip(id, { balance })} onFinal={flush} /></span>
+        <MixerNumberInput aria-label={`${name(id)} ${t("balance")} value`} className={`${field} my-1 w-20 self-center text-center`} min={-1} max={1} step={0.01} value={active ? Number(value.toFixed(3)) : value} onChange={(e) => setStrip(id, { balance: Math.max(-1, Math.min(1, Number(e.target.value))) })} onBlur={flush} /></div>}
+      </AutomationControl>
       {!surface && <>
-        <Gain value={state.gainDb} label={t("gain")} vertical language={language} onChange={(gainDb) => setStrip(id, { gainDb })} onFinal={flush} />
+        <Gain id={id} channel={midiChannel} cc={state.gainCC} value={state.gainDb} label={t("gain")} vertical language={language} onChange={(gainDb) => setStrip(id, { gainDb })} onFinal={flush} />
         <div className="my-3 flex justify-center gap-2"><button className={`${button} ${state.mute ? "bg-rose-800" : ""}`} aria-pressed={state.mute} onClick={() => { setStrip(id, { mute: !state.mute }); flush(); }}>{t("mute")}</button>{!master && <button className={`${button} ${state.solo ? "bg-amber-700" : ""}`} aria-pressed={state.solo} onClick={() => { setStrip(id, { solo: !state.solo }); flush(); }}>{t("solo")}</button>}</div>
       </>}
       <EditorDetails owner={owner} field="midiAutomation" className="my-2 text-xs" summary={t("midiAutomation")}>{() =>
@@ -287,7 +294,7 @@ export function MixerBody({ onStop, surface, onShowRouting }: {
               gainCC => setSend(rs.map(r => r.id), { gainCC }))}</div>)}
         </div>}</EditorDetails>
       <EditorDetails owner={owner} field="inserts" className="text-xs" summary={<>{t("inserts")} · {chain?.length ?? t("custom")}</>}>{() => <>{insertRows(id)}</>}</EditorDetails>
-      {groups.filter((rs) => rs[0].sourceId === id && rs[0].kind === "send").map((routes) => <div key={routes[0].id} data-feedback-routes={affected(routes) ? routes.filter(r => feedbackRoutes.has(r.id)).map(r => r.id).join(" ") : undefined} className={`mt-2 border-t pt-2 ${affected(routes) ? "border-rose-500 bg-rose-950/30" : "border-slate-700"}`}>{affected(routes) && feedbackBadge}<span className="text-xs">{t("send")} → {name(routes[0].targetId)}</span><Gain language={language} value={mixer.sends[routes[0].id]?.gainDb ?? null} max={6} label={t("gain")} onChange={(gainDb) => setSend(routes.map((r) => r.id), { gainDb })} onFinal={flush} /><select className={`${field} mt-1 w-full`} value={mixer.sends[routes[0].id]?.tap ?? "post"} onChange={(e) => { setSend(routes.map((r) => r.id), { tap: e.target.value as "pre" | "post" }); flush(); }}><option value="pre">{t("pre")}</option><option value="post">{t("post")}</option></select></div>)}
+      {groups.filter((rs) => rs[0].sourceId === id && rs[0].kind === "send").map((routes) => <div key={routes[0].id} data-feedback-routes={affected(routes) ? routes.filter(r => feedbackRoutes.has(r.id)).map(r => r.id).join(" ") : undefined} className={`mt-2 border-t pt-2 ${affected(routes) ? "border-rose-500 bg-rose-950/30" : "border-slate-700"}`}>{affected(routes) && feedbackBadge}<span className="text-xs">{t("send")} → {name(routes[0].targetId)}</span><Gain id={routes[0].id} channel={midiChannel} cc={mixer.sends[routes[0].id]?.gainCC} language={language} value={mixer.sends[routes[0].id]?.gainDb ?? null} max={6} label={t("gain")} onChange={(gainDb) => setSend(routes.map((r) => r.id), { gainDb })} onFinal={flush} /><select className={`${field} mt-1 w-full`} value={mixer.sends[routes[0].id]?.tap ?? "post"} onChange={(e) => { setSend(routes.map((r) => r.id), { tap: e.target.value as "pre" | "post" }); flush(); }}><option value="pre">{t("pre")}</option><option value="post">{t("post")}</option></select></div>)}
       <EditorDetails owner={owner} field="additional" className="mt-2 text-[10px]" summary={<>{t("additional")}</>}>{() => <>{patch?.audio_interface?.groups.filter((g) => g.direction === "output").map((g) => <div key={g.id}>{g.name}: {g.ports.join(" / ")}</div>)}<div>{outputPorts(patch).join(" / ")}</div></>}</EditorDetails>
       {!master && <button className={`${button} mt-2`} onClick={() => { select(id); open(id); }}>{t("edit")}</button>}
       {!master && <button disabled={running} className={`${button} mt-1`} onClick={() => throughMaster(id)}>{t("routeMaster")}</button>}

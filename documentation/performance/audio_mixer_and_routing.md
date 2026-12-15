@@ -60,7 +60,17 @@ Open **Routing** while listening to inspect destinations, exact channel mappings
 
 ## Automate a fader, pan or send
 
-In **Mix → Mixer**, expand **MIDI automation** on the strip and choose a CC for **Gain**, **Pan / Balance**, or an existing send. On a controller sequencer, select the same CC and MIDI channel, then draw a curve or enter steps. The displayed fader setting supplies the starting value until the first matching message arrives. **Off** removes the assignment. Saving retains your fader settings and the sequencer lane.
+In **Mix → Mixer**, expand **MIDI automation** on the strip and choose a CC for **Gain**, **Pan / Balance**, or an existing send. On a controller sequencer, select the same CC and MIDI channel, then draw a curve or enter steps. The strip keeps its initial setting until the first matching message arrives. Choosing a different CC or **Off** restores that setting.
+
+The moving fader or knob and the amber readout show the live MIDI value. A stationary mark shows your initial position. Hover to compare both values and check the channel and CC. Adjust the control by hand to change both values. The next matching CC can move it again.
+
+To keep a position you like, tap **⋯**, right-click the control or press **Shift+F10** with the control focused. Choose **Use current value as initial value**. **Save Performance** stores the initial values, MIDI assignments and sequencer edits. You can save while the mix is moving.
+
+![Glass Keys gain, balance and send following MIDI, with the menu for keeping the live gain](../../screenshots/mixer_midi_live.png)
+
+**Pause** holds the song’s values for **Resume**. **Stop** restores the initial positions of the controls last moved by the song, even if the engine stays on. Independent Manual pads and live MIDI can still drive the mix while the engine runs. A loop continues from the current mix. A natural ending lets tails ring out before the next fresh Play restores the starting mix.
+
+For example, set a reverb send to **−18 dB** and assign its CC. On a [Step Mode controller track](controller_sequencers.md#step-editor-and-reset-value), enable **No startup reset**. Leave bars 1–8 empty, start increasing the send at bar 9 and reach **116** (0 dB) at bar 16. Save there, then stop and play again. The first eight bars still use −18 dB.
 
 Playable strips and their sends listen on the instrument’s MIDI channel. Master and independent effects, including shared returns, listen on the **Mixer MIDI channel**. Set it on Master. It defaults to **16** and works even when there is no instrument on that channel. If an arpeggiator uses the same input channel, assigned mixer controls still receive their CCs, even when the arpeggiator is off. In Bypass, the arpeggiator also forwards the CC to its output channel.
 

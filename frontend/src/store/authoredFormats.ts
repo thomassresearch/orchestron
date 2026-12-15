@@ -12,20 +12,23 @@ function gateTrack(track: SequencerState["controllerSequencers"][number]) {
     track.pads?.some(pad => pad.gateSteps !== undefined);
 }
 
-function gateEdit(change?: LaneDeviceChange) {
-  return change?.source === "controller" && gateTrack(change.device);
-}
-
 export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[], mixer?: MixerState) {
   const mixerMidi = { performance: 38, recovery: 20 } as const;
-  if (hasMixerMidi(mixer)) return mixerMidi;
+  let mapped = hasMixerMidi(mixer);
+  let skipReset = sequencer.controllerSequencers.some(track => track.noStartupReset);
   let gate = sequencer.controllerSequencers.some(gateTrack);
   let clip: number = sequencer.clipArrangement?.version ?? 0;
   for (const entry of sequencer.clipHistory?.entries ?? []) {
-    if (hasMixerMidi(entry.instrumentDeletion?.rack?.mixer) ||
-        entry.material?.racks.some(rack => hasMixerMidi(rack.mixer))) return mixerMidi;
-    gate ||= !!(gateEdit(entry.deviceChange) || entry.instrumentDeletion?.devices.some(gateEdit) ||
-      entry.material?.devices.some(gateEdit));
+    mapped ||= hasMixerMidi(entry.instrumentDeletion?.rack?.mixer) ||
+      !!entry.material?.racks.some(rack => hasMixerMidi(rack.mixer));
+    const inspect = (change?: LaneDeviceChange) => {
+      if (change?.source !== "controller") return;
+      gate ||= gateTrack(change.device);
+      skipReset ||= !!change.device.noStartupReset;
+    };
+    inspect(entry.deviceChange);
+    entry.instrumentDeletion?.devices.forEach(inspect);
+    entry.material?.devices.forEach(inspect);
     if (entry.deviceChange || entry.material) clip = Math.max(clip, 7);
     // Older in-memory v1 histories contain whole snapshots until first save.
     const changes = entry.changes;
@@ -43,6 +46,8 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: S
       }
     }
   }
+  if (skipReset) return { performance: 39, recovery: 21 } as const;
+  if (mapped) return mixerMidi;
   if (gate) return { performance: 37, recovery: 19 } as const;
   if (clip < 6 && instruments.some(b => b.dx7Banks)) return { performance: 29, recovery: 11 } as const;
   if (clip < 5 && hasSampleMaps(instruments)) return { performance: 27, recovery: 9 } as const;
@@ -51,7 +56,7 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: S
 
 const features: Record<number, string> = {
   31: "Instrument lanes", 32: "Clip groups", 33: "Overlapping clip groups", 34: "Finite placements",
-  35: "ARP routing", 36: "Content mute", 37: "Gate Mode", 38: "Mixer MIDI"
+  35: "ARP routing", 36: "Content mute", 37: "Gate Mode", 38: "Mixer MIDI", 39: "No startup reset"
 };
 
 export function checkAuthoredVersion(kind: "performance" | "recovery", version: number,

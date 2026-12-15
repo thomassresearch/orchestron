@@ -104,6 +104,7 @@ class RealtimeRenderer(Protocol):
         source_timestamp_ns: int | None = None,
         mapped_backend_monotonic_ns: int | None = None,
         sync_stale: bool = False,
+        controller_origin: str = "live",
     ) -> bool: ...
 
     def release_midi_source(self, source: str) -> None: ...

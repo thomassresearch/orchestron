@@ -50,6 +50,7 @@ class MidiSourceContext:
     mode: SequencerMode | None = None
     sample_owner: str | None = None
     external_source: str | None = None
+    controller_origin: str = "live"
 
     @property
     def physical_source(self) -> str:
@@ -985,7 +986,14 @@ class PerformanceMidiRouter:
         return self._enqueue_timestamped_midi(list(normalized), source=f"lane:{source_context.source_id}" if source_context and source_context.source_id else source, target_engine_sample=target_engine_sample,
             delivery_delay_seconds=delivery_delay_seconds, source_timestamp_ns=source_timestamp_ns,
             mapped_backend_monotonic_ns=mapped_backend_monotonic_ns, sync_stale=sync_stale,
+            **self._controller_metadata(source_context),
             **({"sample_source": source_context.sample_owner} if source_context and source_context.sample_owner else {}))
+
+    def _controller_metadata(self, context):
+        # Only the real-time lane gate needs ownership. Offline captures use raw MIDI.
+        if self.lane_output is not None and context and context.controller_origin != "live":
+            return {"controller_origin": context.controller_origin}
+        return {}
 
     def _max_future_sample_horizon(self) -> int | None:
         value = self._max_future_samples
@@ -1095,7 +1103,7 @@ class PerformanceMidiRouter:
                         self._off(state, note, sample)
                     elif status == 0xb0:
                         self._emit([0xb0 + state.config.target_channel - 1, note, velocity], sample, state,
-                                   controller_owner=context.external_source if context else None)
+                                   controller_owner=context.external_source if context else None, controller_context=context)
             if state.config.hold_mode == "off":
                 state.held_notes = {entry.note: entry for entry in state.physical_notes.values()}
             if not state.held_notes and state.config.processing_mode != "bypass":
@@ -1412,7 +1420,7 @@ class PerformanceMidiRouter:
             elif state.active_notes.get(note) == voice and state.voice_ends.get(voice) == at:
                 self._off(state, note, max(at, sample))
 
-    def _emit(self, message: list[int], sample: int, state: ArpeggiatorRuntimeState, *, voice=None, controller_owner=None) -> None:
+    def _emit(self, message: list[int], sample: int, state: ArpeggiatorRuntimeState, *, voice=None, controller_owner=None, controller_context=None) -> None:
         source = f"lane:{state.config.arpeggiator_id}"
         owner = state.sample_audition_owner
         feeder = state.sample_feeders.get(voice)
@@ -1421,6 +1429,7 @@ class PerformanceMidiRouter:
         if feeder:
             owner = (owner or source) + "\x01" + feeder
         self._enqueue_timestamped_midi(message, source=source, target_engine_sample=max(0, sample),
+                                      **self._controller_metadata(controller_context),
                                       **({"sample_source": controller_owner or owner} if controller_owner or owner and self._cancel_sample_sources else {}))
 
     def _release(self, state: ArpeggiatorRuntimeState, sample: int) -> None:

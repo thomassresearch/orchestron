@@ -313,7 +313,7 @@ class BrowserClockWorkerRuntime {
         this.sendDiagnostics();
         return;
       case "mixer_ack":
-        this.post({ type: "mixer_ack", requestId: message.request_id, result: { mixer: message.mixer, revision: message.revision } });
+        this.post({ type: "mixer_ack", requestId: message.request_id, result: { mixer: message.mixer, revision: message.revision, automation: message.automation } });
         return;
       case "mixer_error":
         this.post({ type: "mixer_error", requestId: message.request_id, detail: message.detail });

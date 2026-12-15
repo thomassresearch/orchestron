@@ -1,7 +1,9 @@
+import { AutomationControl } from "./AutomationControl";
+import { mixKey } from "../lib/liveAutomation";
 import { type CSSProperties, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { audioCopy } from "../lib/audioCopy";
-import { MASTER, defaultStrip } from "../lib/audioRouting";
+import { MASTER, defaultStrip, mixerMidiChannel } from "../lib/audioRouting";
 import { canBypassInsert, instrumentsWithInserts } from "../lib/insertRouting";
 import { meterSnapshot, subscribeMeters } from "../lib/mixerRuntime";
 import type { GuiLanguage, PatchListItem } from "../types";
@@ -39,19 +41,36 @@ export function VisibleMeter({ id, name }: { id: string; name: string }) {
   </div>;
 }
 
-export function Gain({ value, max = 12, label, onChange, onFinal, vertical = false, language }: { value: number | null; max?: number; label: string; onChange: (value: number | null) => void; onFinal: () => void; vertical?: boolean; language: GuiLanguage }) {
+// A new MIDI sample must not replace a number while the musician is typing it.
+export function MixerNumberInput({ value, onChange, onBlur, ...props }: React.ComponentPropsWithoutRef<"input">) {
+  const [draft, setDraft] = useState<string>();
+  return <input {...props} type="number" value={draft ?? value}
+    onChange={event => { setDraft(event.target.value); onChange?.(event); }}
+    onBlur={event => { setDraft(undefined); onBlur?.(event); }} />;
+}
+
+const formatGain = (value: number | null) => value === null ? "−∞ dB" : Number(value.toFixed(2)) + " dB";
+
+export function Gain({ id, channel, cc, value: initial, max = 12, label, onChange, onFinal, vertical = false, language }: { id: string; channel: number; cc?: number | null; value: number | null; max?: number; label: string; onChange: (value: number | null) => void; onFinal: () => void; vertical?: boolean; language: GuiLanguage }) {
   const t = audioCopy(language);
   const min = -61; // The position below −60 dB represents silence.
-  const position = value ?? min;
-  return <label className={`ws-gain flex gap-2 ${vertical ? "flex-col items-center" : "items-center"}`}>
-    <span className="text-xs text-slate-400">{label}</span>
-    {!vertical ? <MixerKnob value={position} min={min} max={max} step={0.1} label={label} valueText={value === null ? "−∞ dB" : `${value} dB`} onChange={(v) => onChange(v <= min ? null : Math.max(-60, v))} onFinal={onFinal} /> : <input type="range" min={min} max={max} step={0.1} value={position} aria-label={label} title={t("reset")}
-      style={{ "--gain-fill": `${(position - min) / (max - min) * 100}%` } as CSSProperties}
-      onChange={(e) => onChange(Number(e.target.value) <= min ? null : Math.max(-60, Number(e.target.value)))} onPointerUp={onFinal} onKeyUp={onFinal} onDoubleClick={() => { onChange(0); onFinal(); }}
-      className="h-36 accent-cyan-400 [direction:rtl] [writing-mode:vertical-lr]" />}
-    <span className="ws-gain-value flex items-center gap-1"><input className={`${field} w-16 text-center`} aria-label={`${label} dB`} type="number" min={-60} max={max} step={0.1} placeholder="−∞" value={value ?? ""}
-      onChange={(e) => { const n = e.target.value === "" ? null : Number(e.target.value); if (n === null || Number.isFinite(n)) onChange(n === null ? null : Math.max(-60, Math.min(max, n))); }} onBlur={onFinal} /><span className="text-[10px] text-slate-400">dB</span></span>
-  </label>;
+  return <AutomationControl control={mixKey(id, vertical ? "gain" : "send")} cc={cc} channel={channel}
+    language={language} initial={initial} format={formatGain} capture={v => { onChange(v); onFinal(); }}>
+    {({ value, title, active, menu }) => {
+      const position = value ?? min;
+      return <div className={`ws-gain flex gap-2 ${vertical ? "flex-col items-center" : "items-center"}`}>
+        <span className="text-xs text-slate-400">{label}</span>
+        {!vertical ? <MixerKnob initial={cc != null ? initial ?? min : undefined} value={position} min={min} max={max} step={0.1} label={label} valueText={formatGain(value)} onChange={(v) => onChange(v <= min ? null : Math.max(-60, v))} onFinal={onFinal} /> : <span className="ws-gain-track relative inline-flex justify-center"><input type="range" min={min} max={max} step={0.1} value={position} aria-label={label} title={title ?? t("reset")}
+          style={{ "--gain-fill": `${(position - min) / (max - min) * 100}%` } as CSSProperties}
+          onChange={(e) => onChange(Number(e.target.value) <= min ? null : Math.max(-60, Number(e.target.value)))} onPointerUp={onFinal} onKeyUp={onFinal} onDoubleClick={() => { onChange(0); onFinal(); }}
+          className="h-36 accent-cyan-400 [direction:rtl] [writing-mode:vertical-lr]" />
+        {cc != null && <span aria-hidden className="ws-initial-mark"
+            style={{ "--initial": ((initial ?? min) - min) / (max - min) } as CSSProperties} />}</span>}
+        <span className="ws-gain-value flex min-w-0 items-center gap-1"><MixerNumberInput className={`${field} w-16 min-w-0 text-center`} aria-label={`${label} dB`} min={-60} max={max} step={0.1} placeholder="−∞" value={value === null ? "" : active ? Number(value.toFixed(2)) : value}
+          onChange={(e) => { const n = e.target.value === "" ? null : Number(e.target.value); if (n === null || Number.isFinite(n)) onChange(n === null ? null : Math.max(-60, Math.min(max, n))); }} onBlur={onFinal} /><span className="text-[10px] text-slate-400">dB</span>{menu}</span>
+      </div>;
+    }}
+  </AutomationControl>;
 }
 
 /** flushMixer also publishes failures to the shared mixer status. */
@@ -87,8 +106,11 @@ export function StripControls({ id, language, preferredInsert }: { id: string; l
     return [{ id: processorId, patch, name: `${name} · ${SEQUENCER_UI_COPY[language].patch(index + 1)}` }];
   }), [graph, id, bindings, patches, language]);
   const current = processors.find(p => p.id === picked) ?? processors.find(p => p.id === preferredInsert) ?? processors[0];
+  const owner = bindings.find(b => b.id === id);
+  const instrumentChannel = patches.find(p => p.id === owner?.patchId)?.always_on ? undefined : owner?.midiChannel;
+  const channel = useAppStore(s => mixerMidiChannel(s.mixer, instrumentChannel));
   return <div className="ws-strip-controls">
-    <Gain value={state.gainDb} label={t("gain")} vertical language={language} onChange={gainDb => setStrip(id, { gainDb })} onFinal={finishMixerEdit} />
+    <Gain id={id} channel={channel} cc={state.gainCC} value={state.gainDb} label={t("gain")} vertical language={language} onChange={gainDb => setStrip(id, { gainDb })} onFinal={finishMixerEdit} />
     <div className="ws-strip-switches">{(id === MASTER ? ["mute"] as const : ["mute", "solo"] as const).map(key =>
       <button type="button" key={key} data-mix-toggle className={button} aria-pressed={state[key]} data-switch={key}
         onClick={() => { setStrip(id, { [key]: !state[key] }); finishMixerEdit(); }}>{t(key)}</button>)}</div>

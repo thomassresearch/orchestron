@@ -89,6 +89,8 @@ uv run --locked orchestron_cli --json edit performance-controllers set --binding
 uv run --locked orchestron_cli --json edit push-runtime
 ```
 
+Runtime `values` include temporary CC input. Use `initial_values` for staging, saving and export, and `initial_revisions` when patching those settings. Reassignment or a manual edit clears the affected temporary value. Song Stop restores only settings last changed by the song.
+
 `push-runtime` compares the staged settings, last acknowledgment and current runtime. It sends only changed override keys and CC assignments using `PATCH /sessions/{session_id}/instruments/{assignment_id}/performance-controllers`. A null entry resets that key. It checks the prepared music generation when updating the sequencer. Push one CC mapping owner at a time when coordinating music and mappings.
 
 If another writer changed the same field, inspect the conflict. Use `--sync-settings` only for an intentional reassertion of authored values. Check `appliedSteps` and `unconfirmedSteps` after a partial failure before replaying any operation. `stateChanged: null` means the outcome is unknown.

@@ -48,6 +48,7 @@ Each controller sequencer provides:
 - **Curve Mode / Step Mode / Gate Mode** selector
 - Curve editor or step grid
 - **Reset Value** (`0..127`, default `0`) in Step and Gate modes
+- **No startup reset** (off by default) in Step and Gate modes
 - **Gate duration** (1–99%, default 50%) in Gate Mode
 
 ### MIDI Channels
@@ -95,13 +96,19 @@ Duration and reset apply to the track. Stopping, seeking, muting or cutting a pa
 
 Enter a whole number from **0 to 127** in a cell. Press Enter or leave the cell to apply; Escape cancels. Delete the text to leave a cell empty. Empty cells send nothing and the receiver holds its previous value. Zero sends a real CC message, and repeated identical values each send again at their own step. Beat/bar groups and the highlighted playing step follow the device's own meter, subdivision and playback speed.
 
-Live playback and CSD (MIDI) retain those repeated messages. CSD (SCORE) can omit writes that leave the receiving channel/CC unchanged, preserving playback and all authored step data. Startup writes remain; exports with note-triggered `initc7` patches retain repeats. See [offline export](performance_import_export.md#offline-render-export-export-csd-midi--export-csd-score).
+Live playback and CSD (MIDI) retain those repeated messages. CSD (SCORE) can omit writes that leave the receiving channel/CC unchanged, preserving playback and all authored step data. Enabled startup writes remain. Exports with note-triggered `initc7` patches retain repeats. See [offline export](performance_import_export.md#offline-render-export-export-csd-midi--export-csd-score).
 
-**Reset Value** is sent for the chosen CC on the selected channels on start and stop, including finite endings. It is sent before the first step and notes at the start position. Starting in an empty part of the pattern waits for the next populated step. Choose a value appropriate to the controlled parameter: zero is the default, not a universal neutral setting for every CC.
+By default, **Reset Value** goes to the selected CC and channels on start, before the first step and notes. Choose a value that suits the receiving instrument. For instance, 0 silences a mixer send.
 
-A seek during playback sends Reset Value, then continues from the new position without replaying earlier cells. A stopped seek sends nothing. Pattern changes, loops and arrangement rests hold the last received value without resetting. **Play edit** initializes the controller on entry and resets it when restoring playback.
+To keep the receiver’s own starting value, open the track’s **Settings** in Step or Gate Mode and check **No startup reset**. Empty steps then leave the receiver alone until the first programmed event. The setting covers every pad on the track, including audio and both CSD exports. Curve Mode is unchanged.
 
-Entering Step Mode while running initializes Reset Value. Leaving it resets the old step output before the curve takes over. Editing Reset Value takes effect on the next reset. Reset messages obey lane mute/solo, and only address the selected CC/channel pairs; no automatic “Reset All Controllers” message is sent. Sources sharing a CC/channel still use last-message-wins behavior.
+![Keys level track settings with Step Mode and No startup reset selected](../../screenshots/controller_no_startup_reset.png)
+
+Gate pulses still return to **Reset Value**. Stop and finite endings still send MIDI resets. When you press **Stop**, mapped mixer and rack controls last changed by the song return to their own initial settings. **Pause** holds values for Resume and releases open gates.
+
+A seek during playback sends Reset Value, then continues from the new position without replaying earlier cells. A stopped seek sends nothing. Pattern changes, loops and arrangement rests hold the last received value without resetting. **Play edit** follows the startup setting on entry and resets it when restoring playback.
+
+Entering Step Mode while running sends Reset Value unless **No startup reset** is checked. Leaving it resets the old step output before the curve takes over. Editing Reset Value takes effect on the next reset. Reset messages obey lane mute/solo, and only address the selected CC/channel pairs; no automatic “Reset All Controllers” message is sent. Sources sharing a CC/channel still use last-message-wins behavior.
 
 See [Granular Capture](../instrument_design/granular_capture.md) for a complete four-lane stutter, freeze, capture and granular step pattern.
 

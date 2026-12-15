@@ -272,7 +272,7 @@ class SessionSequencerRuntime:
                         self._send_messages_locked([
                             self._control_change_message(channel, track.controller_number, value)
                             for channel in track.target_channels
-                        ], source_context=MidiSourceContext(source_id=track.track_id))
+                        ], source_context=_controllers.context(self, track))
                         track.last_value = value
             self._refresh_timed_releases(next_config)
             refresh_strum_releases(self, next_config)
@@ -652,7 +652,7 @@ class SessionSequencerRuntime:
                 track.enabled = False
             del self._auditions[track.track_id]
         if isinstance(track, ControllerSequencerTrackRuntime):
-            _controllers.restart_step_controller(self, track)
+            _controllers.restart_step_controller(self, track, startup=action == "start")
         return True
 
     def clear_auditions(self, *, stop: bool = False) -> None:
@@ -788,7 +788,7 @@ class SessionSequencerRuntime:
     def stop(self) -> SessionSequencerStatus:
         thread: threading.Thread | None = None
         with self._lock:
-            _controllers.stop_step_controllers(self)
+            _controllers.stop_step_controllers(self, cleanup=True)
             self.clear_auditions(stop=True)
             if self.sources.active:
                 self.sources.stop()
@@ -940,7 +940,7 @@ class SessionSequencerRuntime:
             self._send_messages_locked([self._control_change_message(channel, track.controller_number, value)
                                         for channel in track.target_channels],
                                        delivery_delay_seconds=delay,
-                                       source_context=MidiSourceContext(source_id=track.track_id))
+                                       source_context=_controllers.context(self, track))
 
     _following_note_track = _playback_kernel._following_note_track
 

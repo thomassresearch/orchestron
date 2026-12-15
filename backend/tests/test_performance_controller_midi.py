@@ -65,7 +65,8 @@ def test_instance_isolation_repeated_cc_revisions_reassignment_and_reset():
         state.update('one', {'setting': .4}, revisions=before['revisions'])
     state.update('one', {'setting': .4})
     state.deliver([cc(127)])
-    assert assignments[0].performance_controller_values['setting'] == 1
+    assert assignments[0].performance_controller_values['setting'] == .4
+    assert state.snapshot('one')['initial_values'] == {'setting': .4}
     state.update('one', {'setting': None})
     assert state.snapshot('one')['midi_ccs']['setting'] == 21
     state.update('one', {}, {'setting': 22})
@@ -75,7 +76,7 @@ def test_instance_isolation_repeated_cc_revisions_reassignment_and_reset():
     assert state.snapshot('one')['values']['setting'] == 0
     assert state.snapshot('two')['values']['setting'] == 1
     state.update('one', {}, {'setting': None})
-    assert state.snapshot('one')['values']['setting'] == 0
+    assert 'setting' not in state.snapshot('one')['values']
 
 
 def test_live_reassignment_is_independent_of_incoming_value_revisions():
@@ -84,12 +85,12 @@ def test_live_reassignment_is_independent_of_incoming_value_revisions():
     state.deliver([cc(64), cc(65), cc(66)])
     state.update('one', {}, {'setting': 22}, revisions=before['revisions'],
                  midi_revisions=before['midi_revisions'])
-    assert state.snapshot('one')['values']['setting'] == pytest.approx(66 / 127)
+    assert 'setting' not in state.snapshot('one')['values']
     with pytest.raises(ControllerRevisionConflict):
         state.update('one', {}, {'setting': 23}, revisions=before['revisions'],
                      midi_revisions=before['midi_revisions'])
     state.deliver([cc(127)])
-    assert state.snapshot('one')['values']['setting'] == pytest.approx(66 / 127)
+    assert 'setting' not in state.snapshot('one')['values']
     state.deliver([cc(0, number=22)])
     assert state.snapshot('one')['values']['setting'] == 0
 
@@ -356,9 +357,10 @@ def test_observer_work_scales_with_changed_controls_and_reset_is_explicit():
     assert batches == [{"owner-0:0": 1}]
     assert original["ctrl0"] == .5
     delta = state.drain()
-    assert delta == {"owner-0": {"values": {"ctrl0": 1}, "midi_ccs": {"ctrl0": 1},
+    assert delta == {"owner-0": {"live_nodes": ["ctrl0"], "initial_values": {"ctrl0": .5},
+                                 "initial_revisions": {"ctrl0": 1}, "values": {"ctrl0": 1}, "midi_ccs": {"ctrl0": 1},
                                  "revisions": {"ctrl0": 4}, "midi_revisions": {"ctrl0": 1}}}
-    assert len(json.dumps(delta, separators=(",", ":"))) < 150
+    assert len(json.dumps(delta, separators=(",", ":"))) < 250
     assert state.drain() is None
     state.update("owner-0", {"ctrl0": None}, {"ctrl0": None})
     reset = state.drain()["owner-0"]
@@ -384,3 +386,25 @@ def test_slow_observer_detects_eviction_even_if_no_other_controllers_change():
         assert (await slow.next_message())["sequence"] == 3
 
     asyncio.run(run())
+
+
+def test_initial_revision_survives_midi_and_stop_restores_defaults():
+    state, assignments, _, _ = configured()
+    before = state.snapshot("one")
+    event = cc(127)
+    event.controller_origin = "song"
+    state.deliver([event])
+    snapshot = state.snapshot("one")
+    assert snapshot["initial_values"] == {}
+    assert set(snapshot["live_nodes"]) == {"setting", "count", "enabled", "log"}
+    state.update("one", {"setting": .25}, revisions=before["revisions"], initial_revisions=before["initial_revisions"])
+    with pytest.raises(ControllerRevisionConflict):
+        state.update("one", {"setting": .5}, revisions=before["revisions"], initial_revisions=before["initial_revisions"])
+    state.deliver([event, cc(0, channel=2)])
+    state.restore()
+    assert state.snapshot("one")["values"] == assignments[0].performance_controller_values == {"setting": .25}
+    assert state.snapshot("two")["values"]["setting"] == 0
+    assert not state.snapshot("one")["live_nodes"]
+    event.controller_origin = "cleanup"
+    state.deliver([event])
+    assert state.snapshot("one")["values"] == {"setting": .25}

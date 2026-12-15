@@ -4,8 +4,8 @@ import { performanceControllerCopy } from "../../lib/performanceControllerCopy";
 import type { GuiLanguage, PerformanceControllerDefinition } from "../../types";
 import { usePerformanceEditorState, type EditorOwner } from "./PerformanceEditorState";
 
-export function PerformanceControllerDiscrete({ definition, value, language, onChange, onReset, editorOwner = "rack" }: {
-  definition: PerformanceControllerDefinition; value: number; language: GuiLanguage;
+export function PerformanceControllerDiscrete({ definition, value, title, language, onChange, onReset, editorOwner = "rack" }: {
+  definition: PerformanceControllerDefinition; value: number; title?: string; language: GuiLanguage;
   editorOwner?: EditorOwner;
   onChange: (value: number) => void; onReset: () => void;
 }) {
@@ -37,7 +37,7 @@ export function PerformanceControllerDiscrete({ definition, value, language, onC
   };
   const stateLabel = value === 1 ? copy.on : copy.off;
   const triangleClass = "flex h-6 w-full items-center justify-center rounded border border-slate-600 bg-slate-800 text-cyan-200 hover:bg-slate-700 focus-visible:outline-cyan-300 disabled:opacity-30";
-  return <div className="rack-controller" title={invalid ? copy.invalid : isBool ? copy.boolHelp : copy.integerHelp}>
+  return <div className="rack-controller" title={invalid ? copy.invalid : title ?? (isBool ? copy.boolHelp : copy.integerHelp)}>
     <span className="line-clamp-2 h-8 w-full break-words text-center text-xs text-slate-200" title={definition.label}>{definition.label}</span>
     {isBool ? <button id={switchId} type="button" role="switch" aria-checked={value === 1} aria-label={definition.label} disabled={invalid}
       className="flex h-full w-full items-center justify-center rounded focus-visible:outline-cyan-300 disabled:opacity-40"

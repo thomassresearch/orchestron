@@ -164,6 +164,7 @@ class ControllerSequencerTrackRuntime:
     automation_target: object | None = None
     controller_mode: str = "curve"
     reset_value: int = 0
+    no_startup_reset: bool = False
     # Absolute release time and occurrence identity for an emitted gate.
     open_gate: OpenGate | None = None
     step_active: bool = False

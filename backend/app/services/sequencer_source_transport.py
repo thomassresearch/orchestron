@@ -25,6 +25,8 @@ class SequencerSourceTransport:
         self.runtime = runtime
         self.revision = 0
         self.active = False
+        self.paused = False
+        self.paused_controls: dict[str, tuple[int | None, bool]] = {}
         self.arranger_active = False
         self.arrangement_running = False
         self.origin = 0
@@ -154,7 +156,7 @@ class SequencerSourceTransport:
                 track.last_value = None
         track.queued_pad = None
 
-    def set_playing(self, track, playing: bool, pad: int | None = None):
+    def set_playing(self, track, playing: bool, pad: int | None = None, *, transport=None):
         overlay = self.runtime._auditions.get(track.track_id)
         if overlay and overlay["authored"].get("clip_schedule") is not None:
             overlay["authored"]["configured_enabled"] = playing
@@ -166,6 +168,8 @@ class SequencerSourceTransport:
                 self.playing.discard(track.track_id)
             return
         self.clear_device_audition(track)
+        if transport == "pause" and not isinstance(track, SequencerTrackRuntime) and track.enabled:
+            self.paused_controls[track.track_id] = (track.last_value, track.step_last_subunit == self.runtime._absolute_subunit)
         self.release(track)
         if playing:
             self.playing.add(track.track_id)
@@ -181,9 +185,23 @@ class SequencerSourceTransport:
         self.locate(track, self.runtime._absolute_subunit)
         if not isinstance(track, SequencerTrackRuntime):
             if playing:
-                _controllers.restart_step_controller(self.runtime, track)
+                if transport == "resume" and track.track_id in self.paused_controls:
+                    # A Manual pad may have advanced the shared clock during Pause.
+                    track.last_value, delivered = self.paused_controls[track.track_id]
+                    track.step_active = track.controller_mode != "curve"
+                    if delivered:
+                        track.step_last_subunit = self.runtime._absolute_subunit
+                else:
+                    _controllers.restart_step_controller(self.runtime, track, startup=True)
+            elif transport == "pause":
+                _controllers.release_gate(self.runtime, track)
+                track.step_active = False
             else:
-                _controllers.stop_step_controller(self.runtime, track)
+                # Paused Step lanes were deactivated without a MIDI reset. Stop
+                # must still clean up their raw receivers, even before Resume.
+                if transport == "stop" and track.track_id in self.paused_controls:
+                    track.step_active = track.controller_mode != "curve"
+                _controllers.stop_step_controller(self.runtime, track, cleanup=transport == "stop")
 
     def router_song(self, reset: bool = True):
         callback = getattr(self.runtime._midi_service, "source_song_transport", None)
@@ -194,6 +212,11 @@ class SequencerSourceTransport:
     def has_arrangement_devices(self):
         return any(self.is_arrangement(track) and identity in self.playing for identity, track in self.tracks().items()) or bool(
             getattr(self.runtime._midi_service, "source_arrangement_playing", False))
+
+    def resumes(self, request: SessionDeviceTransportRequest) -> bool:
+        # Browser Play supplies whole steps. A different step is a stopped seek.
+        return (self.paused and request.action == "play"
+                and request.position_step in (None, self.cursor // TRANSPORT_SUBUNITS_PER_STEP))
 
     def command(self, request: SessionDeviceTransportRequest):
         runtime = self.runtime
@@ -206,7 +229,12 @@ class SequencerSourceTransport:
         self.activate()
         self.revision += 1
         play = request.action == "play"
+        transport = None
         if request.arranger:
+            transport = "resume" if self.resumes(request) else request.action
+            if transport == "pause" and not self.arrangement_running:
+                return runtime._status_locked()
+            self.paused = transport == "pause"
             clip_mode = getattr(runtime._midi_service, "has_clip_schedules", False) or any(t.clip_schedule is not None or runtime._auditions.get(t.track_id, {}).get("authored", {}).get("clip_schedule") is not None for t in tracks.values())
             if not clip_mode:
                 runtime.clear_auditions()
@@ -216,7 +244,7 @@ class SequencerSourceTransport:
             targets = [track for track in tracks.values() if track.pad_loop_enabled]
             self.arranger_active = play
             if play:
-                self.begin((request.position_step or 0) * TRANSPORT_SUBUNITS_PER_STEP)
+                self.begin(self.cursor if transport == "resume" else (request.position_step or 0) * TRANSPORT_SUBUNITS_PER_STEP)
             else:
                 self.cursor = self.position() if request.reset_position_subunit is None else request.reset_position_subunit
                 self.arrangement_running = False
@@ -228,7 +256,9 @@ class SequencerSourceTransport:
             self.live_manual.discard(track.track_id)
             if request.live_launch and not track.pad_loop_enabled:
                 self.live_manual.add(track.track_id)
-            self.set_playing(track, play, request.pad_index)
+            self.set_playing(track, play, request.pad_index, transport=transport)
+        if request.arranger and not self.paused:
+            self.paused_controls.clear()
         router_command = getattr(runtime._midi_service, "source_device_transport", None)
         if router_command and (request.arpeggiator_id or request.arranger):
             router_command(request, position=self.position() / TRANSPORT_SUBUNITS_PER_BEAT)
@@ -245,6 +275,8 @@ class SequencerSourceTransport:
         return runtime._status_locked()
 
     def seek(self, position: int):
+        self.paused = False
+        self.paused_controls.clear()
         start, end, _ = self.bounds
         position = max(start, min(end, position))
         self.cursor = position
@@ -322,6 +354,8 @@ class SequencerSourceTransport:
                                                                     **self.status()})
 
     def stop(self):
+        self.paused = False
+        self.paused_controls.clear()
         self.revision += 1
         self.cursor = self.position()
         self.arrangement_running = self.arranger_active = False

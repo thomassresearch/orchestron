@@ -526,14 +526,14 @@ def validate_authored(config):
     if seq.get("clipArrangement") is not None:
         validate(config)
         return
-    if type(config.get("version")) is not int or config["version"] not in range(1, 39):
+    if type(config.get("version")) is not int or config["version"] not in range(1, 40):
         fail("Unsupported performance version.", "version")
     try:
         needs = requirements(config, mixer_midi.check_mixer)
     except ValueError as exc:
         fail(str(exc), "mixer")
-    if (needs.mixer_midi or needs.gate) and config["version"] < needs.minimum(0):
-        fail("Unsupported mixer or Gate data for this performance version.", "version")
+    if (needs.no_startup_reset or needs.mixer_midi or needs.gate) and config["version"] < needs.minimum(0):
+        fail("Unsupported mixer or controller data for this performance version.", "version")
     seen = set()
     for source, key in KEYS.items():
         tracks = seq.get(key, [])
@@ -563,7 +563,7 @@ def validate(config):
     m = model(config)
     version = m.get("version")
     if (type(version) is not int or version not in PERFORMANCE_FORMATS
-            or config.get("version") not in range(23, 39)):
+            or config.get("version") not in range(23, 40)):
         fail("Unsupported or incompatible performance/clip version.", "version")
     try:
         needs = requirements(config, mixer_midi.check_mixer)

@@ -47,8 +47,8 @@ are reproduced at the corresponding live or latched timing in both CSD modes.
 
 | Document | Reads | Writes |
 | --- | --- | --- |
-| Performance config | 1–38 | Feature-dependent 22–38 |
-| Workspace recovery | 1–20 | Feature-dependent 4–20, managed by the app |
+| Performance config | 1–39 | Feature-dependent 22–39 |
+| Workspace recovery | 1–21 | Feature-dependent 4–21, managed by the app |
 | Clip model | 1–12 | Determined by arrangement features |
 | Native performance envelope | 1 | 1, independent of its config |
 | `orchestron-song` input | 1 | 1 |
@@ -58,5 +58,5 @@ The highest requirement wins, including data required only for Undo or Redo.
 Keep feature introduction versions separate from the current writer.
 A basic legacy song writes 22. The first clip format requires 23. Sample maps
 require at least 27 and DX7 cartridges 29. Counted placements require 34,
-ARP routing 35, muted placements 36, Gate data 37 and mixer MIDI 38.
+ARP routing 35, muted placements 36, Gate data 37, mixer MIDI 38 and `noStartupReset` 39 (including reversible history).
 Do not stamp a fixed config version onto a hand-edited song.
