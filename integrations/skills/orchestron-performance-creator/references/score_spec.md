@@ -10,7 +10,10 @@ local track timing; v2 additionally rejects unknown melodic event fields,
 overlapping events in a voice, fractional step indices/durations, and events
 outside the active pad. These checks prevent silent loss during composition
 handoffs. The [performance format](contracts.md#independent-formats) depends on features, independently of the score version.
-Score application is atomic: an invalid track leaves the staged performance unchanged.
+An invalid track leaves the staged performance unchanged. Use each JSON or YAML
+field once. Enter whole numbers for tempo (30–300 BPM), MIDI channel (1–16), CC
+(0–127), note velocity (1–127), pad position and beat counts. An out-of-range
+value stops the import. Use `enabled: false` to stage a disabled track.
 
 `edit apply-score` appends tracks. Apply a whole-song export once to a new staged
 draft, after binding the score's MIDI channels to instruments. The score file is
@@ -185,14 +188,33 @@ tracks:
       root: [I, P8, I]
 ```
 
-Sequence tokens:
+Within a loop, use `1` through `8` for pads and `P1`, `P2`, `P4`, `P8`, `P16` or `P32`
+for pauses in local beats. Outside a loop, a pad selector such as `--pad P4`
+means the fourth pad. Within a loop, `pad:4` makes that selection explicit.
 
-- pads: `1..8`
-- pauses: `P1`, `P2`, `P4`, `P8`, `P16`
-- groups: capital letters such as `A`, `B`
-- super-groups: roman numerals such as `I`, `II`
+Groups such as `A` can contain pads and pauses. Super-groups such as `II` can
+also contain groups. The root can contain all four kinds. If a group and a
+super-group share a label, use `group:I` or `super:I`. An expanded sequence
+can hold up to 256 tokens.
 
-Groups may contain pads and pauses. Super-groups may contain pads, pauses, and groups. Root sequences may contain pads, pauses, groups, and super-groups. If a root token is ambiguous, use `group:A` or `super:I`.
+With structured items, provide one reference per item. Both `{type: pad, pad: 2}`
+and `{type: pad, padIndex: 1}` select the second pad. The following
+loop plays that pad, pauses for 32 beats and plays the first pad.
+
+```yaml
+tracks:
+  - type: melodic
+    pads:
+      - pad: 1
+        grid_pattern: "C3 . . ."
+      - pad: 2
+        grid_pattern: "G3 . . ."
+    pad_loop:
+      root:
+        - {type: pad, padIndex: 1}
+        - {type: pause, lengthBeats: 32}
+        - {type: pad, pad: 1}
+```
 
 General MIDI drummer grooves:
 

@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+from importlib.util import find_spec
 import tempfile
 import unittest
 
@@ -54,7 +55,7 @@ class GeneratorTests(unittest.TestCase):
     def test_duplicate_mapping_keys(self):
         with tempfile.TemporaryDirectory() as directory:
             for suffix, data in [(".json", '{"output":{"pan":0,"pan":1}}'), (".yaml", "output:\n  pan: 0\n  pan: 1")]:
-                if suffix == ".yaml" and cli.yaml is None:
+                if suffix == ".yaml" and find_spec("yaml") is None:
                     continue
                 file = Path(directory) / ("test" + suffix)
                 file.write_text(data)

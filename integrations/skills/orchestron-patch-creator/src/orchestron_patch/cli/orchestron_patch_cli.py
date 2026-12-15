@@ -23,11 +23,7 @@ from orchestron_patch.cli.native_graph import (
     change_plan, check_graph_structure, check_metadata, editable_patch, exact_fields, native_definition, native_patch,
 )
 from orchestron_patch.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, offline_binding_rates, parse_formula
-
-try:
-    import yaml
-except ImportError:  # pragma: no cover - exercised only in minimal environments
-    yaml = None
+from orchestron_patch.cli.spec_reader import InvalidField, parse_spec
 
 
 DEFAULT_API_URL = os.environ.get("ORCHESTRON_API_URL", "http://localhost:8000/api")
@@ -466,39 +462,22 @@ def apply_input_formulas(graph: dict[str, Any], raw_formulas: Any) -> dict[str, 
     return next_graph
 
 
-def unique_mapping(items):
-    result = {}
-    for key, value in items:
-        if not isinstance(key, str) or key in result:
-            raise PatchCliError("invalid_field", f"Expected a unique string field, got {key!r}.")
-        result[key] = value
-    return result
-
-
 def load_spec(path: Path) -> dict[str, Any]:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise PatchCliError("spec_read_failed", f"Cannot read spec file '{path}': {exc}") from exc
     try:
-        if path.suffix.lower() == ".json":
-            loaded = json.loads(text, object_pairs_hook=unique_mapping)
-        else:
-            if yaml is None:
-                raise PatchCliError(
-                    "yaml_unavailable",
-                    "PyYAML is not installed; use a .json spec or install the skill project dependencies.",
-                    retry=["Run with `uv run --project integrations/skills/orchestron-patch-creator ...`."],
-                )
-            class UniqueLoader(yaml.SafeLoader):
-                def construct_mapping(self, node, deep=False):
-                    self.flatten_mapping(node)
-                    return unique_mapping(self.construct_pairs(node, deep=deep))
-
-            loaded = yaml.load(text, Loader=UniqueLoader)
-    except PatchCliError:
-        raise
-    except Exception as exc:
+        loaded = parse_spec(text, is_json=path.suffix.lower() == ".json")
+    except ImportError as exc:
+        raise PatchCliError(
+            "yaml_unavailable",
+            "PyYAML is missing. Use a .json spec or install the skill project dependencies.",
+            retry=["Run with the Patch Creator project environment."],
+        ) from exc
+    except InvalidField as exc:
+        raise PatchCliError("invalid_field", str(exc)) from exc
+    except ValueError as exc:
         raise PatchCliError("spec_parse_failed", f"Cannot parse spec file '{path}': {exc}") from exc
     if not isinstance(loaded, dict):
         raise PatchCliError("invalid_spec", "Patch spec must be a mapping/object at the top level.")

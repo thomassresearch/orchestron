@@ -26,6 +26,7 @@ from orchestron.audio_ports import patch_audio_port_names, patch_output_ports, s
 from orchestron.insert_routing import route_identity
 from orchestron.patch_transfer import collect_definitions
 from orchestron.render_audio import RenderClient, RenderError
+from orchestron.spec_reader import parse_spec
 from orchestron.transfers import copy_response, json_body
 from orchestron.authored_formats import PERFORMANCE_FORMATS, requirements
 
@@ -367,7 +368,7 @@ def normalize_name_key(value: str) -> str:
     return value.strip().casefold()
 
 
-def clamp_int(value: Any, low: int, high: int, *, field: str) -> int:
+def legacy_clamp_int(value: Any, low: int, high: int, *, field: str) -> int:
     try:
         parsed = int(value)
     except (TypeError, ValueError) as exc:
@@ -491,14 +492,22 @@ def empty_pad_loop_pattern() -> dict[str, Any]:
     return {"rootSequence": [], "groups": [], "superGroups": []}
 
 
+def whole_number(value: Any, *, allow_text: bool) -> int | None:
+    if type(value) is int:
+        return value
+    if allow_text and isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
+
+
 def parse_int_range(value: Any, low: int, high: int, *, field: str) -> int:
-    if isinstance(value, bool):
+    parsed = whole_number(value, allow_text=True)
+    if parsed is None:
         raise OrchestronCliError("invalid_number", f"{field} must be an integer.", path=field)
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError) as exc:
-        raise OrchestronCliError("invalid_number", f"{field} must be an integer.", path=field) from exc
-    if parsed < low or parsed > high:
+    if not low <= parsed <= high:
         raise OrchestronCliError("number_out_of_range", f"{field} must be in {low}..{high}.", path=field)
     return parsed
 
@@ -1031,70 +1040,52 @@ def pad_loop_pause_item(length_beats: Any, *, field: str) -> dict[str, Any]:
     return {"type": "pause", "lengthBeats": length}
 
 
+LOOP_FIELDS = {
+    "pad": ("pad", "padIndex", "pad_index"),
+    "pause": ("lengthBeats", "length_beats", "beats", "length"),
+    "group": ("groupId", "group_id", "id"),
+    "super": ("superGroupId", "super_group_id", "id"),
+}
+LOOP_PREFIXES = {
+    "pad": "pad", "p": "pad", "pause": "pause", "rest": "pause",
+    "group": "group", "g": "group", "super": "super", "super_group": "super",
+    "supergroup": "super", "sg": "super", "s": "super",
+}
+
+
 def parse_structured_pad_loop_item(
     raw: dict[str, Any],
     *,
-    context: str,
     group_ids: set[str],
     super_group_ids: set[str],
     field: str,
 ) -> dict[str, Any]:
     item_type = str(raw.get("type", "")).strip().lower()
-    if item_type == "pad":
-        if "pad" in raw:
-            return {"type": "pad", "padIndex": parse_user_pad_index(raw["pad"], field=f"{field}.pad")}
-        if "padIndex" in raw:
-            return {"type": "pad", "padIndex": parse_internal_pad_index(raw["padIndex"], field=f"{field}.padIndex")}
-        if "pad_index" in raw:
-            return {"type": "pad", "padIndex": parse_internal_pad_index(raw["pad_index"], field=f"{field}.pad_index")}
-        raise OrchestronCliError("invalid_pad_loop_item", f"{field} pad item needs pad or padIndex.", path=field)
-    if item_type == "pause":
-        length = raw.get("lengthBeats", raw.get("length_beats", raw.get("beats", raw.get("length"))))
-        return pad_loop_pause_item(length, field=f"{field}.lengthBeats")
-    if item_type == "group":
-        group_id = normalize_pad_loop_group_id(raw.get("groupId", raw.get("group_id", raw.get("id"))), field=f"{field}.groupId")
-        if group_id not in group_ids:
-            raise OrchestronCliError("unknown_pad_loop_group", f"{field} references unknown group '{group_id}'.", path=field)
-        return {"type": "group", "groupId": group_id}
-    if item_type in {"super", "super_group", "supergroup"}:
-        super_group_id = normalize_pad_loop_super_group_id(
-            raw.get("superGroupId", raw.get("super_group_id", raw.get("id"))),
-            field=f"{field}.superGroupId",
+    if item_type in {"super_group", "supergroup"}:
+        item_type = "super"
+    keys = raw.keys() - {"type"}
+    if len(keys) != 1 or not keys.issubset(LOOP_FIELDS.get(item_type, ())):
+        raise OrchestronCliError(
+            "invalid_pad_loop_item", f"{field} needs one unambiguous pad, pause, group or super-group reference.",
+            path=field,
         )
-        if super_group_id not in super_group_ids:
-            raise OrchestronCliError("unknown_pad_loop_super_group", f"{field} references unknown super-group '{super_group_id}'.", path=field)
-        return {"type": "super", "superGroupId": super_group_id}
-    raise OrchestronCliError(
-        "invalid_pad_loop_item",
-        f"{field} must be a pad, pause, group, or super item.",
-        path=field,
-    )
-
-
-def prefixed_pad_loop_item(
-    prefix: str,
-    value: str,
-    *,
-    group_ids: set[str],
-    super_group_ids: set[str],
-    field: str,
-) -> dict[str, Any] | None:
-    normalized_prefix = prefix.strip().lower().replace("-", "_")
-    if normalized_prefix in {"pad", "p"}:
-        return {"type": "pad", "padIndex": parse_user_pad_index(value, field=field)}
-    if normalized_prefix in {"pause", "rest"}:
-        return pad_loop_pause_item(value, field=field)
-    if normalized_prefix in {"group", "g"}:
-        group_id = normalize_pad_loop_group_id(value, field=field)
+    key = keys.pop()
+    value = raw[key]
+    path = f"{field}.{key}"
+    if item_type == "pad":
+        parse_index = parse_user_pad_index if key == "pad" else parse_internal_pad_index
+        return {"type": "pad", "padIndex": parse_index(value, field=path)}
+    if item_type == "pause":
+        return pad_loop_pause_item(value, field=path)
+    if item_type == "group":
+        group_id = normalize_pad_loop_group_id(value, field=path)
         if group_id not in group_ids:
             raise OrchestronCliError("unknown_pad_loop_group", f"{field} references unknown group '{group_id}'.", path=field)
         return {"type": "group", "groupId": group_id}
-    if normalized_prefix in {"super", "super_group", "supergroup", "sg", "s"}:
-        super_group_id = normalize_pad_loop_super_group_id(value, field=field)
-        if super_group_id not in super_group_ids:
-            raise OrchestronCliError("unknown_pad_loop_super_group", f"{field} references unknown super-group '{super_group_id}'.", path=field)
-        return {"type": "super", "superGroupId": super_group_id}
-    return None
+    super_id = normalize_pad_loop_super_group_id(value, field=path)
+    if super_id not in super_group_ids:
+        raise OrchestronCliError("unknown_pad_loop_super_group", f"{field} references unknown super-group '{super_id}'.", path=field)
+    return {"type": "super", "superGroupId": super_id}
 
 
 def parse_string_pad_loop_item(
@@ -1110,9 +1101,12 @@ def parse_string_pad_loop_item(
         raise OrchestronCliError("invalid_pad_loop_item", f"{field} contains an empty token.", path=field)
     if ":" in token:
         prefix, value = token.split(":", 1)
-        item = prefixed_pad_loop_item(prefix, value, group_ids=group_ids, super_group_ids=super_group_ids, field=field)
-        if item is not None:
-            return item
+        kind = LOOP_PREFIXES.get(prefix.strip().lower().replace("-", "_"))
+        if kind is not None:
+            return parse_structured_pad_loop_item(
+                {"type": kind, LOOP_FIELDS[kind][0]: value},
+                group_ids=group_ids, super_group_ids=super_group_ids, field=field,
+            )
     pause_match = PAD_LOOP_PAUSE_RE.match(token)
     if pause_match:
         return {"type": "pause", "lengthBeats": int(pause_match.group(1))}
@@ -1173,7 +1167,6 @@ def parse_pad_loop_sequence(
         elif isinstance(entry, dict):
             item = parse_structured_pad_loop_item(
                 entry,
-                context=context,
                 group_ids=group_ids,
                 super_group_ids=super_group_ids,
                 field=item_field,
@@ -1185,15 +1178,6 @@ def parse_pad_loop_sequence(
         if len(items) > 256:
             raise OrchestronCliError("pad_loop_sequence_too_long", f"{field} may contain at most 256 items.", path=field)
     return items
-
-
-def definition_records_from_assignments(assignments: list[str] | None, *, field: str) -> list[dict[str, Any]]:
-    records = []
-    for index, assignment in enumerate(assignments or []):
-        item_field = f"{field}[{index}]"
-        definition_id, sequence = split_assignment(assignment, field=item_field, left_label="ID")
-        records.append({"id": definition_id, "sequence": sequence})
-    return records
 
 
 def definition_records_from_raw(raw: Any, *, field: str) -> list[dict[str, Any]]:
@@ -1314,29 +1298,9 @@ def parse_pad_loop_pattern_from_cli(
 ) -> dict[str, Any] | None:
     if root_sequence is None and not group_assignments and not super_group_assignments:
         return None
-    groups = parse_pad_loop_group_definitions(
-        definition_records_from_assignments(group_assignments, field="pad_loop_group"),
-        kind="group",
-        field="pad_loop_group",
-    )
-    group_ids = {group["id"] for group in groups}
-    super_groups = parse_pad_loop_group_definitions(
-        definition_records_from_assignments(super_group_assignments, field="pad_loop_super_group"),
-        kind="super",
-        field="pad_loop_super_group",
-        group_ids=group_ids,
-    )
-    super_group_ids = {group["id"] for group in super_groups}
-    root = parse_pad_loop_sequence(
-        root_sequence,
-        context="root",
-        group_ids=group_ids,
-        super_group_ids=super_group_ids,
-        field="pad_loop",
-    )
-    pattern = {"rootSequence": root, "groups": groups, "superGroups": super_groups}
-    validate_pad_loop_library(pattern)
-    return pattern
+    return parse_pad_loop_pattern({
+        "groups": group_assignments, "superGroups": super_group_assignments, "rootSequence": root_sequence,
+    })
 
 
 def apply_pad_loop_settings(
@@ -1813,7 +1777,7 @@ def normalize_performance_config(
         instrument["performanceControllerValues"] = performance_controller_values(instrument.get("performanceControllerValues", {}))
         patch = patches_by_id.get(str(instrument.get("patchId", "")))
         always_on = patch_is_always_on(patch or {})
-        channel = 0 if always_on else clamp_int(
+        channel = 0 if always_on else legacy_clamp_int(
             instrument.get("midiChannel", 1),
             1,
             16,
@@ -1842,7 +1806,7 @@ def normalize_performance_config(
                 assignment_id = f"{seed}-{suffix}"
                 suffix += 1
         instrument["id"] = assignment_id
-        mixer["strips"].setdefault(assignment_id, {"gainDb": 20 * math.log10(clamp_int(instrument.get("level", 10), 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False})
+        mixer["strips"].setdefault(assignment_id, {"gainDb": 20 * math.log10(legacy_clamp_int(instrument.get("level", 10), 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False})
         instrument.pop("level", None)
         used_ids.add(assignment_id)
         if patch is not None:
@@ -3067,19 +3031,15 @@ def diatonic_seventh_quality(note_pc: int, *, key_root_pc: int, mode: str) -> st
 def load_score_spec(path: Path) -> dict[str, Any]:
     if not path.exists():
         raise OrchestronCliError("score_spec_missing", f"Score spec file not found: {path}")
-    text = path.read_text(encoding="utf-8")
-    if path.suffix.lower() == ".json":
-        parsed = json.loads(text)
-    else:
-        try:
-            import yaml  # type: ignore
-        except ImportError as exc:
-            raise OrchestronCliError(
-                "yaml_dependency_missing",
-                "YAML score specs require PyYAML.",
-                retry=["Use a .json score spec or install PyYAML in the backend environment."],
-            ) from exc
-        parsed = yaml.safe_load(text)
+    try:
+        parsed = parse_spec(path.read_text(encoding="utf-8"), is_json=path.suffix.lower() == ".json")
+    except ImportError as exc:
+        raise OrchestronCliError(
+            "yaml_dependency_missing", "YAML score specs require PyYAML.",
+            retry=["Use a .json score spec or install PyYAML in the skill environment."],
+        ) from exc
+    except ValueError as exc:
+        raise OrchestronCliError("invalid_score_spec", str(exc), path=str(path)) from exc
     if not isinstance(parsed, dict):
         raise OrchestronCliError("invalid_score_spec", "Score spec must be a JSON/YAML object.")
     return parsed
@@ -3183,12 +3143,12 @@ def melodic_pad_definition_from_score(
             )
         return None
     pad_index = parse_score_pad_index(spec, fallback=fallback_pad_index, field=field)
-    length_beats = clamp_int(spec.get("length_beats", default_length_beats), 1, 16, field=f"{field}.length_beats")
+    length_beats = parse_int_range(spec.get("length_beats", default_length_beats), 1, 16, field=f"{field}.length_beats")
     local_key = str(first_mapping_value(spec, "key", "scale_root", default=key))
     local_mode = str(spec.get("mode", mode))
     scale_root = str(spec.get("scale_root", local_key))
     scale_type = str(spec.get("scale_type", default_scale_type))
-    velocity = clamp_int(spec.get("velocity", default_velocity), 1, 127, field=f"{field}.velocity")
+    velocity = parse_int_range(spec.get("velocity", default_velocity), 1, 127, field=f"{field}.velocity")
     material = score_material(spec)
     steps_pattern: str | None = None
     grid_pattern: str | None = None
@@ -3205,8 +3165,8 @@ def melodic_pad_definition_from_score(
                 if not isinstance(note, str):
                     raise OrchestronCliError("invalid_score_spec", "event.root is required.", path=f"{field}.events[{event_index}].root")
                 chord = normalize_chord_label(str(entry.get("chord", "none")))
-                at = clamp_int(entry.get("at_step", 0), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.events[{event_index}].at_step")
-                duration = clamp_int(entry.get("duration_steps", 1), 1, MAX_STEPS_PER_PAD, field=f"{field}.events[{event_index}].duration_steps")
+                at = parse_int_range(entry.get("at_step", 0), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.events[{event_index}].at_step")
+                duration = parse_int_range(entry.get("duration_steps", 1), 1, MAX_STEPS_PER_PAD, field=f"{field}.events[{event_index}].duration_steps")
                 step_tokens.append(f"s{at}={note}:{chord}/{duration}s")
         elif material == "progression":
             cursor = 0
@@ -3217,8 +3177,8 @@ def melodic_pad_definition_from_score(
                     at = cursor
                 elif isinstance(entry, dict):
                     roman = str(entry.get("roman", ""))
-                    duration = clamp_int(entry.get("duration_steps", length_beats), 1, MAX_STEPS_PER_PAD, field=f"{field}.progression[{prog_index}].duration_steps")
-                    at = clamp_int(entry.get("at_step", cursor), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.progression[{prog_index}].at_step")
+                    duration = parse_int_range(entry.get("duration_steps", length_beats), 1, MAX_STEPS_PER_PAD, field=f"{field}.progression[{prog_index}].duration_steps")
+                    at = parse_int_range(entry.get("at_step", cursor), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.progression[{prog_index}].at_step")
                 else:
                     raise OrchestronCliError("invalid_score_spec", "progression entries must be strings or objects.", path=f"{field}.progression[{prog_index}]")
                 note, chord = roman_to_note_chord(roman, key=local_key, mode=local_mode, octave=int(spec.get("octave", 3)))
@@ -3258,9 +3218,9 @@ def melodic_pad_definitions_from_score(
     mode: str,
 ) -> tuple[int, list[dict[str, Any]]]:
     active_pad = parse_score_pad_index(track_spec, fallback=0, field=field)
-    length_beats = clamp_int(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
+    length_beats = parse_int_range(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
     scale_type = str(track_spec.get("scale_type", "minor"))
-    velocity = clamp_int(track_spec.get("velocity", 100), 1, 127, field=f"{field}.velocity")
+    velocity = parse_int_range(track_spec.get("velocity", 100), 1, 127, field=f"{field}.velocity")
     pads = score_pads(track_spec, field=field)
     definitions = []
     primary = melodic_pad_definition_from_score(
@@ -3295,7 +3255,7 @@ def melodic_pad_definitions_from_score(
 
 def drummer_pad_definitions_from_score(track_spec: dict[str, Any], *, field: str) -> tuple[int, bool, list[dict[str, Any]]]:
     active_pad = parse_score_pad_index(track_spec, fallback=0, field=field)
-    length_beats = clamp_int(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
+    length_beats = parse_int_range(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
     pads = score_pads(track_spec, field=field)
     definitions = []
     include_primary = not pads or "groove" in track_spec or "hits" in track_spec
@@ -3309,7 +3269,7 @@ def drummer_pad_definitions_from_score(track_spec: dict[str, Any], *, field: str
         definitions.append(
             {
                 "pad_index": parse_score_pad_index(pad_spec, fallback=pad_list_index, field=f"{field}.pads[{pad_list_index}]"),
-                "length_beats": clamp_int(pad_spec.get("length_beats", length_beats), 1, 16, field=f"{field}.pads[{pad_list_index}].length_beats"),
+                "length_beats": parse_int_range(pad_spec.get("length_beats", length_beats), 1, 16, field=f"{field}.pads[{pad_list_index}].length_beats"),
                 **({"hits": pad_spec["hits"]} if "hits" in pad_spec else {"groove": str(pad_spec.get("groove", "backbeat"))}),
             }
         )
@@ -3318,7 +3278,7 @@ def drummer_pad_definitions_from_score(track_spec: dict[str, Any], *, field: str
 
 def controller_pad_definitions_from_score(track_spec: dict[str, Any], *, field: str) -> tuple[int, bool, list[dict[str, Any]]]:
     active_pad = parse_score_pad_index(track_spec, fallback=0, field=field)
-    length_beats = clamp_int(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats")
+    length_beats = parse_int_range(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats")
     pads = score_pads(track_spec, field=field)
     definitions = []
     include_primary = not pads or "curve" in track_spec
@@ -3326,7 +3286,7 @@ def controller_pad_definitions_from_score(track_spec: dict[str, Any], *, field: 
         definitions.append(
             {
                 "pad_index": parse_score_pad_index(pad_spec, fallback=pad_list_index, field=f"{field}.pads[{pad_list_index}]"),
-                "length_beats": clamp_int(pad_spec.get("length_beats", length_beats), 1, 32, field=f"{field}.pads[{pad_list_index}].length_beats"),
+                "length_beats": parse_int_range(pad_spec.get("length_beats", length_beats), 1, 32, field=f"{field}.pads[{pad_list_index}].length_beats"),
                 "curve": str(pad_spec.get("curve", "slow_sweep")),
             }
         )
@@ -3414,8 +3374,8 @@ def inline_score_events(definition, source, default_length, step_count, *, stric
                 occupied.update(cells)
             yield at, obj, path
             if progression:
-                cursor = clamp_int(at, 0, MAX_STEPS_PER_PAD - 1, field=source) + clamp_int(
-                    duration, 1, MAX_STEPS_PER_PAD, field=source
+                cursor = parse_int_range(at, 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step") + parse_int_range(
+                    duration, 1, MAX_STEPS_PER_PAD, field=f"{path}.duration_steps"
                 )
 
 
@@ -3460,9 +3420,8 @@ def apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) -> 
 def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) -> list[dict[str, Any]]:
     created: list[dict[str, Any]] = []
     sequencer = ensure_sequencer(config)
-    tempo = spec.get("tempo")
-    if tempo is not None:
-        bpm = clamp_int(tempo, 30, 300, field="tempo")
+    if "tempo" in spec:
+        bpm = parse_int_range(spec["tempo"], 30, 300, field="tempo")
         sequencer["timing"]["tempoBPM"] = bpm
         sequencer["tempoBPM"] = bpm
     key = str(spec.get("key", "C"))
@@ -3475,6 +3434,9 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
         if not isinstance(track_spec, dict):
             raise OrchestronCliError("invalid_score_spec", "track entries must be objects.", path=f"tracks[{index}]")
         track_type = str(track_spec.get("type", "melodic"))
+        enabled = parse_optional_bool(track_spec.get("enabled", True), field=f"tracks[{index}].enabled")
+        if enabled is None:
+            raise OrchestronCliError("invalid_boolean", "enabled must be true or false.", path=f"tracks[{index}].enabled")
         sources = score_pad_sources(track_spec, field=f"tracks[{index}]")
         for definition, _, source in sources:
             for name in STRUM_FIELDS:
@@ -3499,8 +3461,8 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
                                              path=f"{source}.step_ratchets")
         if track_type == "melodic":
             field = f"tracks[{index}]"
-            channel = clamp_int(track_spec.get("channel", default_channel), 1, 16, field=f"{field}.channel")
-            length_beats = clamp_int(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
+            channel = parse_int_range(track_spec.get("channel", default_channel), 1, 16, field=f"{field}.channel")
+            length_beats = parse_int_range(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
             track_key = str(track_spec.get("key", key))
             track_mode = str(track_spec.get("mode", mode))
             active_pad, pad_definitions = melodic_pad_definitions_from_score(track_spec, field=field, key=track_key, mode=track_mode)
@@ -3514,10 +3476,10 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
                     scale_root=str(track_spec.get("scale_root", track_key)),
                     scale_type=str(track_spec.get("scale_type", "minor")),
                     mode=track_mode,
-                    enabled=bool(track_spec.get("enabled", True)),
+                    enabled=enabled,
                     steps_pattern=None,
                     grid_pattern=None,
-                    velocity=clamp_int(track_spec.get("velocity", 100), 1, 127, field=f"{field}.velocity"),
+                    velocity=parse_int_range(track_spec.get("velocity", 100), 1, 127, field=f"{field}.velocity"),
                     active_pad=active_pad,
                     pad_definitions=pad_definitions,
                     pad_loop_pattern=pad_loop_pattern,
@@ -3533,12 +3495,12 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
             created.append(
                 add_drummer_track_to_config(
                     config,
-                    channel=clamp_int(track_spec.get("channel", 10), 1, 16, field=f"{field}.channel"),
+                    channel=parse_int_range(track_spec.get("channel", 10), 1, 16, field=f"{field}.channel"),
                     name=track_spec.get("name") if isinstance(track_spec.get("name"), str) else None,
-                    length_beats=clamp_int(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats"),
+                    length_beats=parse_int_range(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats"),
                     groove=track_spec.get("groove"),
                     hits=track_spec.get("hits"),
-                    enabled=bool(track_spec.get("enabled", True)),
+                    enabled=enabled,
                     active_pad=active_pad,
                     pad_definitions=pad_definitions,
                     pad_loop_pattern=pad_loop_pattern,
@@ -3557,11 +3519,11 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
                     config,
                     target_channels=[midi_integer(str(track_spec["channel"]), f"{field}.channel", 1, 16)]
                                     if "channel" in track_spec else None,
-                    controller_number=clamp_int(track_spec.get("cc", track_spec.get("controller_number", 74)), 0, 127, field=f"{field}.cc"),
+                    controller_number=parse_int_range(track_spec.get("cc", track_spec.get("controller_number", 74)), 0, 127, field=f"{field}.cc"),
                     name=track_spec.get("name") if isinstance(track_spec.get("name"), str) else None,
-                    length_beats=clamp_int(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats"),
+                    length_beats=parse_int_range(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats"),
                     curve=str(track_spec.get("curve", "slow_sweep")),
-                    enabled=bool(track_spec.get("enabled", True)),
+                    enabled=enabled,
                     active_pad=active_pad,
                     pad_definitions=pad_definitions,
                     pad_loop_pattern=pad_loop_pattern,
@@ -3577,13 +3539,13 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
             created.append(
                 add_arpeggiator_to_config(
                     config,
-                    input_channel=clamp_int(track_spec.get("input_channel", 3), 1, 16, field=f"tracks[{index}].input_channel"),
-                    target_channel=clamp_int(track_spec.get("target_channel", 1), 1, 16, field=f"tracks[{index}].target_channel"),
+                    input_channel=parse_int_range(track_spec.get("input_channel", 3), 1, 16, field=f"tracks[{index}].input_channel"),
+                    target_channel=parse_int_range(track_spec.get("target_channel", 1), 1, 16, field=f"tracks[{index}].target_channel"),
                     name=track_spec.get("name") if isinstance(track_spec.get("name"), str) else None,
                     pattern=str(track_spec.get("pattern", "up")),
                     rate=str(track_spec.get("rate", "1/16")),
-                    octaves=clamp_int(track_spec.get("octaves", 1), 1, 4, field=f"tracks[{index}].octaves"),
-                    enabled=bool(track_spec.get("enabled", True)),
+                    octaves=parse_int_range(track_spec.get("octaves", 1), 1, 4, field=f"tracks[{index}].octaves"),
+                    enabled=enabled,
                 )
             )
         else:
@@ -3596,9 +3558,8 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
 
 
 def timing_integer(value: Any, low: int, high: int, *, field: str, cli: bool = False) -> int:
-    if cli and isinstance(value, str) and re.fullmatch(r"[+-]?\d+", value):
-        value = int(value)
-    if type(value) is not int or not low <= value <= high:
+    value = whole_number(value, allow_text=cli)
+    if value is None or not low <= value <= high:
         raise OrchestronCliError(
             "invalid_step_timing", f"{field} must be an integer from {low} through {high}.", path=field,
             retry=["Use whole percentages in -50..50, zero-based steps, and an existing pad/row."],
@@ -3727,9 +3688,8 @@ def apply_score_step_timing(track: dict[str, Any], kind: str, assignments: list[
 
 
 def strum_integer(value: Any, low: int, high: int, *, field: str, cli: bool = False) -> int:
-    if cli and isinstance(value, str) and re.fullmatch(r"[+-]?\d+", value):
-        value = int(value)
-    if type(value) is not int or not low <= value <= high:
+    value = whole_number(value, allow_text=cli)
+    if value is None or not low <= value <= high:
         raise OrchestronCliError("invalid_step_strum", f"{field} must be an integer from {low} through {high}.",
                                  path=field, retry=["Use whole percentages in 0..100 and an existing zero-based step."])
     return value
@@ -3787,9 +3747,8 @@ def apply_score_step_strum(track: dict[str, Any], assignments: list[StepAssignme
 
 
 def ratchet_integer(value: Any, low: int, high: int, *, field: str, cli: bool = False) -> int:
-    if cli and isinstance(value, str) and re.fullmatch(r"[+-]?\d+", value):
-        value = int(value)
-    if type(value) is not int or not low <= value <= high:
+    value = whole_number(value, allow_text=cli)
+    if value is None or not low <= value <= high:
         raise OrchestronCliError(
             "invalid_step_ratchets", f"{field} must be an integer from {low} through {high}.", path=field,
             retry=["Use a count in 1..8, final velocity in 0..127, and an existing drum pad/row/step."],
@@ -4214,7 +4173,7 @@ def validate_edit_session(session: dict[str, Any], client: ApiClient) -> dict[st
                 ) from exc
         if patch_is_always_on(patch_ref):
             always_on_count += 1
-        channel = clamp_int(instrument.get("midiChannel", 1), 0, 16, field=f"config.instruments[{index}].midiChannel")
+        channel = legacy_clamp_int(instrument.get("midiChannel", 1), 0, 16, field=f"config.instruments[{index}].midiChannel")
         if channel > 0 and channel in seen_channels:
             raise OrchestronCliError(
                 "duplicate_midi_channel",
@@ -4852,7 +4811,7 @@ def command_edit_add_instrument(args: argparse.Namespace, ctx: CliContext) -> No
                 retry=["Pass --channel with a MIDI channel that is not already assigned."],
             )
         else:
-            channel = clamp_int(args.channel, 1, 16, field="channel")
+            channel = parse_int_range(args.channel, 1, 16, field="channel")
         if channel > 0 and any(isinstance(item, dict) and int(item.get("midiChannel", -1)) == channel for item in instruments):
             raise OrchestronCliError(
                 "duplicate_midi_channel",
@@ -4894,7 +4853,7 @@ def command_edit_add_instrument(args: argparse.Namespace, ctx: CliContext) -> No
             "performanceControllerValues": {},
         }
         instruments.append(binding)
-        config.setdefault("mixer", {"strips": {}, "sends": {}})["strips"][binding_id] = {"gainDb": 20 * math.log10(clamp_int(args.level, 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False}
+        config.setdefault("mixer", {"strips": {}, "sends": {}})["strips"][binding_id] = {"gainDb": 20 * math.log10(parse_int_range(args.level, 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False}
         return binding
 
     print_payload(update_session_config(ctx, mutate, topology=True), ctx)
@@ -5069,16 +5028,16 @@ def command_edit_add_melodic(args: argparse.Namespace, ctx: CliContext) -> None:
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_melodic_track_to_config(
             config,
-            channel=clamp_int(args.channel, 1, 16, field="channel"),
+            channel=parse_int_range(args.channel, 1, 16, field="channel"),
             name=args.name,
-            length_beats=clamp_int(args.length_beats, 1, 16, field="length_beats"),
+            length_beats=parse_int_range(args.length_beats, 1, 16, field="length_beats"),
             scale_root=args.scale_root,
             scale_type=args.scale_type,
             mode=args.mode,
             enabled=args.enabled,
             steps_pattern=args.steps,
             grid_pattern=args.grid_pattern,
-            velocity=clamp_int(args.velocity, 1, 127, field="velocity"),
+            velocity=parse_int_range(args.velocity, 1, 127, field="velocity"),
             active_pad=parse_user_pad_index(args.pad, field="pad"),
             pad_definitions=melodic_pad_definitions_from_args(args),
             pad_loop_pattern=pad_loop_pattern,
@@ -5095,9 +5054,9 @@ def command_edit_add_drummer(args: argparse.Namespace, ctx: CliContext) -> None:
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_drummer_track_to_config(
             config,
-            channel=clamp_int(args.channel, 1, 16, field="channel"),
+            channel=parse_int_range(args.channel, 1, 16, field="channel"),
             name=args.name,
-            length_beats=clamp_int(args.length_beats, 1, 16, field="length_beats"),
+            length_beats=parse_int_range(args.length_beats, 1, 16, field="length_beats"),
             groove=args.groove,
             hits=parse_drum_hits(args.hits, field="hits") if args.hits is not None else None,
             enabled=args.enabled,
@@ -5136,10 +5095,10 @@ def command_edit_add_controller_sequencer(args: argparse.Namespace, ctx: CliCont
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_controller_sequencer_to_config(
             config,
-            controller_number=clamp_int(args.cc, 0, 127, field="cc"),
+            controller_number=parse_int_range(args.cc, 0, 127, field="cc"),
             name=args.name,
             target_channels=controller_channels(args),
-            length_beats=clamp_int(args.length_beats, 1, 32, field="length_beats"),
+            length_beats=parse_int_range(args.length_beats, 1, 32, field="length_beats"),
             curve=args.curve,
             enabled=args.enabled,
             active_pad=parse_user_pad_index(args.pad, field="pad"),
@@ -5156,10 +5115,10 @@ def command_edit_add_midi_controller(args: argparse.Namespace, ctx: CliContext) 
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_midi_controller_to_config(
             config,
-            controller_number=clamp_int(args.cc, 0, 127, field="cc"),
+            controller_number=parse_int_range(args.cc, 0, 127, field="cc"),
             name=args.name,
             target_channels=controller_channels(args),
-            value=clamp_int(args.value, 0, 127, field="value"),
+            value=parse_int_range(args.value, 0, 127, field="value"),
             enabled=args.enabled,
         )
 
@@ -5170,12 +5129,12 @@ def command_edit_add_arpeggiator(args: argparse.Namespace, ctx: CliContext) -> N
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_arpeggiator_to_config(
             config,
-            input_channel=clamp_int(args.input_channel, 1, 16, field="input_channel"),
-            target_channel=clamp_int(args.target_channel, 1, 16, field="target_channel"),
+            input_channel=parse_int_range(args.input_channel, 1, 16, field="input_channel"),
+            target_channel=parse_int_range(args.target_channel, 1, 16, field="target_channel"),
             name=args.name,
             pattern=args.pattern,
             rate=args.rate,
-            octaves=clamp_int(args.octaves, 1, 4, field="octaves"),
+            octaves=parse_int_range(args.octaves, 1, 4, field="octaves"),
             enabled=args.enabled,
         )
 
@@ -5459,13 +5418,13 @@ def command_sessions_panic(args: argparse.Namespace, ctx: CliContext) -> None:
 
 
 def command_sessions_midi_event(args: argparse.Namespace, ctx: CliContext) -> None:
-    payload: dict[str, Any] = {"type": args.type, "channel": clamp_int(args.channel, 1, 16, field="channel")}
+    payload: dict[str, Any] = {"type": args.type, "channel": parse_int_range(args.channel, 1, 16, field="channel")}
     if args.type in {"note_on", "note_off"}:
-        payload["note"] = note_name_to_midi(args.note) if args.note and not args.note.isdigit() else clamp_int(args.note, 0, 127, field="note")
-        payload["velocity"] = clamp_int(args.velocity, 0, 127, field="velocity")
+        payload["note"] = note_name_to_midi(args.note) if args.note and not args.note.isdigit() else parse_int_range(args.note, 0, 127, field="note")
+        payload["velocity"] = parse_int_range(args.velocity, 0, 127, field="velocity")
     if args.type == "control_change":
-        payload["controller"] = clamp_int(args.controller, 0, 127, field="controller")
-        payload["value"] = clamp_int(args.value, 0, 127, field="value")
+        payload["controller"] = parse_int_range(args.controller, 0, 127, field="controller")
+        payload["value"] = parse_int_range(args.value, 0, 127, field="value")
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     print_payload(client.post(f"/sessions/{parse.quote(args.session_id)}/midi-event", payload), ctx)
 

@@ -18,6 +18,7 @@ COPIES = (
     (PERFORMANCE / "render_audio.py", PATCH / "cli/render_audio.py"),
     (PERFORMANCE / "audio_ports.py", PATCH / "cli/audio_ports.py"),
     (PERFORMANCE / "transfers.py", PATCH / "cli/transfers.py"),
+    (PERFORMANCE / "spec_reader.py", PATCH / "cli/spec_reader.py"),
     (APP / "models/instrument_type.py", PATCH / "cli/instrument_type.py"),
     (APP / "services/formula_language.py", PATCH / "cli/formula_language.py"),
     (APP / "services/formula_language.py", PERFORMANCE / "cli/formula_language.py"),
