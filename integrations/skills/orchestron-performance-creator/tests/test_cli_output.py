@@ -12,6 +12,7 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from orchestron.rack_bindings import rack_bindings, remap_bindings  # noqa: E402
 from orchestron.cli import orchestron_cli  # noqa: E402
 from orchestron.cli.orchestron_cli import (  # noqa: E402
     CliContext,
@@ -61,7 +62,8 @@ def test_controller_values_survive_normalization_runtime_and_patch_id_remap(vers
     assert restored["version"] == 22
     assignments = orchestron_cli.session_assignments_from_config(restored)
     assert [a["performance_controller_values"] for a in assignments] == [{"attack": 0.04}, {"attack": 1.2}]
-    remapped = orchestron_cli.remap_snapshot_patch_ids(restored, {"patch": "copy"}, [{**patches[0], "id": "copy"}])
+    remapped = copy.deepcopy(restored)
+    remap_bindings(rack_bindings(remapped), {"patch": "copy"})
     assert [(a["patchId"], a["performanceControllerValues"]) for a in remapped["instruments"]] == [("copy", {"attack": 0.04}), ("copy", {"attack": 1.2})]
 
 
@@ -79,7 +81,8 @@ def test_controller_midi_assignments_round_trip_and_reconcile():
     restored = normalize_performance_config(json.loads(json.dumps(config)), patches)
     assert restored["version"] == 22
     assert [a["performance_controller_midi_ccs"] for a in orchestron_cli.session_assignments_from_config(restored)] == [{"attack": 21}, {"attack": 50}]
-    remapped = orchestron_cli.remap_snapshot_patch_ids(restored, {"patch": "copy"}, [{**patches[0], "id": "copy"}])
+    remapped = copy.deepcopy(restored)
+    remap_bindings(rack_bindings(remapped), {"patch": "copy"})
     assert remapped["instruments"][0]["performanceControllerMidiCCs"] == {"attack": 21}
     continuous = normalize_performance_config(config, [{**patches[0], "always_on": True}])
     assert all(not a["performanceControllerMidiCCs"] for a in continuous["instruments"])

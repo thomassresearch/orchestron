@@ -178,15 +178,20 @@ def _preview_metadata(parsed):
         for item in instruments
     ):
         raise ValueError("Invalid performance rack.")
+    historical = {}
     for binding in history_bindings(config):
-        if binding.get("patchId") is not None and not isinstance(binding["patchId"], str):
+        source = binding.get("patchId")
+        if source is not None and not isinstance(source, str):
             raise ValueError("Invalid historical instrument reference.")
+        if source:
+            historical[source] = {"patchId": source, "patchName": binding.get("patchName")}
     rack = [{key: item.get(key) for key in ("patchId", "patchName")} for item in instruments]
     return {
         "format": parsed["format"], "version": 1,
         "performance": {"name": performance.get("name"), "description": performance.get("description"),
                         "config": {"version": config.get("version"), "instruments": rack}},
-        "patch_definitions": [definition(item) for item in parsed.get("patch_definitions", [])],
+        "patch_definitions": [definition(item) for item in parsed.get("patch_definitions", parsed.get("patchDefinitions", []))],
+        "historyBindings": list(historical.values()),
     }
 
 
@@ -207,7 +212,7 @@ async def stage_import(request: Request, container: AppContainer = Depends(get_c
         metadata = await run_in_threadpool(preview)
         token = container.staged_imports.add(source, filename)
         source = None
-        return {"token": token, "preview": metadata}
+        return {"token": token, "preview": metadata, "revisionedPlan": 1}
     except ImportBundleTooLargeError as err:
         raise HTTPException(413, str(err)) from err
     except (ValueError, RecursionError) as err:
@@ -225,6 +230,7 @@ def discard_import(x_import_token: str = Header(), container: AppContainer = Dep
 def _restore_plan(raw, parsed):
     if not isinstance(raw, dict):
         raise ValueError("Invalid import choices.")
+    active = {}
     operation = raw.get("performance")
     if operation is not None:
         if not isinstance(operation, dict) or not isinstance(operation.get("payload"), dict):
@@ -241,11 +247,23 @@ def _restore_plan(raw, parsed):
             if target is not None:
                 if not isinstance(target, str):
                     raise ValueError("Invalid patch ID.")
+                if source := binding.get("patchId"):
+                    if active.setdefault(source, target) != target:
+                        raise ValueError("Inconsistent rack mapping.")
                 binding["patchId"] = target
         choices["config"] = config
     plan = BundleImportPlan.model_validate(raw)
     if plan.performance:
-        mapping = {patch.sourcePatchId: patch.id for patch in plan.patches}
+        mapping = plan.mapping()
+        for source, target in active.items():
+            if mapping.setdefault(source, target) != target:
+                raise ValueError("Invalid destination rack mapping.")
+        if plan.requireResolved:
+            planned = plan.mapping()
+            if any(planned.get(source) != target for source, target in active.items()):
+                raise ValueError("Every rack instrument needs an explicit import decision.")
+            if any(row.get("patchId") not in planned for row in history_bindings(plan.performance.payload.config)):
+                raise ValueError("Every historical instrument needs an explicit import decision.")
         remap_bindings(history_bindings(plan.performance.payload.config), mapping)
     return plan
 

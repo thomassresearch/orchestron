@@ -8,6 +8,7 @@ from copy import deepcopy
 from hashlib import sha256
 from pydantic import ValidationError
 
+from backend.app.models.rack_bindings import rack_bindings
 from backend.app.models.audio import AudioGraph, MixerState
 from backend.app.services.internal_master import MASTER
 
@@ -52,7 +53,7 @@ def replace_neutral_master(config: dict, old: str) -> dict:
     graph["masterId"] = MASTER
     result["instruments"] = [b for b in result.get("instruments", []) if b.get("id") != old]
     removed_ids = {b.get("patchId") for b in config.get("instruments", []) if b.get("id") == old}
-    used_ids = {b.get("patchId") for b in result["instruments"]}
+    used_ids = {b.get("patchId") for b in rack_bindings(result)}
     for key in ("patchDefinitions", "patch_definitions"):
         if isinstance(result.get(key), list):
             result[key] = [p for p in result[key] if p.get("sourcePatchId", p.get("id")) not in removed_ids - used_ids]
@@ -142,7 +143,7 @@ def normalize_master_config(config: dict, lookup) -> dict:
 def normalize_master_bundle(payload: dict, lookup=lambda _: None) -> dict:
     if not isinstance(payload.get("performance"), dict) or not isinstance(payload["performance"].get("config"), dict):
         return payload
-    definitions = payload.get("patch_definitions", [])
+    definitions = payload.get("patch_definitions", payload.get("patchDefinitions", []))
     if not isinstance(definitions, list) or any(not isinstance(p, dict) or not isinstance(p.get("sourcePatchId"), str) for p in definitions):
         return payload
     by_id = {p["sourcePatchId"]: p for p in definitions}
@@ -155,7 +156,7 @@ def normalize_master_bundle(payload: dict, lookup=lambda _: None) -> dict:
     result = deepcopy(payload)
     result["performance"]["config"] = normalized
     old_ids = {b.get("patchId") for b in config.get("instruments", [])}
-    used_ids = {b.get("patchId") for b in normalized.get("instruments", [])}
+    used_ids = {b.get("patchId") for b in rack_bindings(normalized)}
     removed = old_ids - used_ids
     result["patch_definitions"] = [p for p in definitions if p["sourcePatchId"] not in removed]
     return result

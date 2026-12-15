@@ -152,7 +152,7 @@ export const api = {
     method: "POST", headers: { "X-Import-Token": token }
   }),
   commitStaged: (token: string, plan: import("../lib/bundleImportExport").BundleImportPlan) => {
-    const { patches, performance } = plan;
+    const { patches, reusedPatches, performance } = plan;
     const choices = performance && {
       ...performance,
       payload: {
@@ -161,7 +161,7 @@ export const api = {
       }
     };
     return request<{ patches: { id: string }[]; performance: { id: string } | null }>("/bundles/import/stage/commit", {
-      method: "POST", headers: { "X-Import-Token": token }, body: JSON.stringify({ patches, performance: choices })
+      method: "POST", headers: { "X-Import-Token": token }, body: JSON.stringify({ patches, reusedPatches, checkNames: true, performance: choices })
     });
   },
   uploadGenAudioAsset: async (file: File) => {

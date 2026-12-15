@@ -10,7 +10,7 @@ from orchestron.song_model import empty_clip_config
 
 
 def create_patch(client, name):
-    from backend.tests.test_api import _minimal_patch_payload
+    from backend.tests.api_test_support import _minimal_patch_payload
 
     body = _minimal_patch_payload(name=name)
     body["instrument_type"] = "percussion"
@@ -63,3 +63,181 @@ def test_commit_native_and_version_transfer(tmp_path, monkeypatch, run_cli, draf
         [restored] = history_bindings(loaded.json()["config"])
         assert restored == {**binding, "patchId": restored["patchId"]}
         assert client.get("/api/patches/" + restored["patchId"]).json()["instrument_type"] == "percussion"
+    with local_library(tmp_path / "destination", monkeypatch) as client:
+        run_cli("performances", "folders", "create", "Shows")
+        imported = run_cli("performances", "import", output, "--on-conflict", "fail", "--folder", "Shows")
+        assert imported["stateChanged"]
+        result = client.get("/api/performances/" + imported["performance"]["performanceId"]).json()
+        assert result["folder"] == "Shows"
+        config = result["config"]
+        patches = {p["name"]: p for p in client.get("/api/patches").json()}
+        assert set(patches) == {"Active", "Undo only"}
+        assert all(p["instrument_type"] == "percussion" for p in patches.values())
+        assert not {old["id"], active["id"]} & {p["id"] for p in patches.values()}
+        assert config["instruments"][0]["patchId"] == patches["Active"]["id"]
+        assert list(history_bindings(config)) == [{**binding, "patchId": patches["Undo only"]["id"]}]
+        assert {p["sourcePatchId"] for p in config["patchDefinitions"]} == {p["id"] for p in patches.values()}
+        assert not client.app.state.container.staged_imports._entries
+
+
+def native_file(tmp_path, names, *, title="Preview"):
+    from backend.tests.api_test_support import _minimal_patch_payload
+
+    path = tmp_path / "incoming.orch.json"
+    path.write_text(json.dumps({
+        "format": "orchestron.performance", "version": 1,
+        "patch_definitions": [
+            {**_minimal_patch_payload(name=name), "sourcePatchId": f"source-{index}", "instrumentType": "percussion"}
+            for index, name in enumerate(names)],
+        "performance": {"name": title, "description": "incoming", "config": {"version": 22, "instruments": [
+            {"id": f"rack-{i}", "patchId": f"source-{i}", "patchName": name, "midiChannel": i + 1}
+            for i, name in enumerate(names)]}},
+    }))
+    return path
+
+
+def test_late_name_conflict_and_ambiguous_targets_never_write(library, run_cli, tmp_path):
+    file = native_file(tmp_path, ["Fresh", "Existing"])
+    first = create_patch(library, "Existing")
+    args = ("patches", "import", file, "--no-include-performance")
+    result = run_cli(*args, "--on-conflict", "fail", error="patch_conflict")
+    assert result["stateChanged"] is False
+    assert [row["id"] for row in library.get("/api/patches").json()] == [first["id"]]
+    other = create_patch(library, "Existing")
+    run_cli(*args, "--on-conflict", "overwrite", error="patch_ambiguous")
+    planned = run_cli(*args, "--on-conflict", "overwrite", "--patch-target", "source-1=" + first["id"], "--dry-run")
+    assert not planned["stateChanged"]
+    assert len(library.get("/api/patches").json()) == 2
+    run_cli(*args, "--on-conflict", "overwrite", "--patch-target", "source-1=" + first["id"])
+    assert library.get("/api/patches/" + other["id"]).json() == other
+    assert len(library.get("/api/patches").json()) == 3
+    assert not library.app.state.container.staged_imports._entries
+
+
+def test_duplicate_incoming_names_need_distinct_destinations(library, run_cli, tmp_path):
+    file = native_file(tmp_path, ["Tone", "Tone"])
+    run_cli("performances", "import", file, "--on-conflict", "overwrite", error="patch_conflict")
+    assert library.get("/api/patches").json() == []
+    result = run_cli("performances", "import", file, "--on-conflict", "rename")
+    assert [row["name"] for row in result["patches"]] == ["Tone", "Tone Copy"]
+    saved = library.get("/api/performances/" + result["performance"]["performanceId"]).json()
+    assert [b["patchName"] for b in saved["config"]["instruments"]] == ["Tone", "Tone Copy"]
+
+
+def test_same_title_in_two_folders_requires_an_explicit_choice(library, run_cli, tmp_path):
+    file = native_file(tmp_path, [])
+    projects = {}
+    for folder in ("Live", "Studio"):
+        run_cli("performances", "folders", "create", folder)
+        projects[folder] = library.post("/api/performances", json={
+            "folder": folder, "name": "Preview", "description": folder, "config": {"version": 22}}).json()
+    args = ("performances", "import", file, "--on-conflict", "overwrite", "--no-include-patches")
+    assert not run_cli(*args, error="performance_ambiguous")["stateChanged"]
+    run_cli(*args, "--folder", "Missing", error="folder_not_found")
+    run_cli(*args, "--folder", "Studio", "--performance-id", projects["Live"]["id"], error="performance_not_found")
+    run_cli(*args, "--folder", "Studio")
+    for folder, before in projects.items():
+        after = library.get("/api/performances/" + before["id"]).json()
+        assert after["folder"] == folder
+        if folder == "Live":
+            assert after == before
+        else:
+            assert after["description"] == "incoming"
+    run_cli(*args, "--performance-id", projects["Live"]["id"])
+    assert library.get("/api/performances/" + projects["Live"]["id"]).json()["description"] == "incoming"
+    assert not library.app.state.container.staged_imports._entries
+
+
+@pytest.mark.parametrize("include", [True, False])
+def test_reuse_without_importing_preserves_the_chosen_type_and_history(library, run_cli, tmp_path, include):
+    file = native_file(tmp_path, ["Active", "Hidden"])
+    data = json.loads(file.read_text())
+    config = data["performance"]["config"]
+    old = config["instruments"].pop()
+    config.update(version=34, sequencer={"clipHistory": {"version": 2, "entries": [
+        {"material": {"racks": [{"bindings": [{"binding": old}]}]}}]}})
+    file.write_text(json.dumps(data))
+    if not include:
+        run_cli("performances", "import", file, "--no-include-patches", error="unresolved_patch")
+        assert library.get("/api/performances").json() == []
+    patches = [create_patch(library, label) for label in ("Active", "Hidden")]
+    result = run_cli("performances", "import", file, "--on-conflict", "skip",
+                     "--include-patches" if include else "--no-include-patches")
+    saved = library.get("/api/performances/" + result["performance"]["performanceId"]).json()["config"]
+    assert saved["instruments"][0]["patchId"] == patches[0]["id"]
+    assert list(history_bindings(saved))[0]["patchId"] == patches[1]["id"]
+    assert all(library.get("/api/patches/" + row["id"]).json() == row for row in patches)
+
+
+@pytest.mark.parametrize("race", ["patch", "project"])
+def test_stale_revision_rolls_back_every_import_write(library, run_cli, tmp_path, monkeypatch, race):
+    file = native_file(tmp_path, ["Fresh", "Existing"])
+    existing = create_patch(library, "Existing")
+    song = library.post("/api/performances", json={"name": "Preview", "config": {"version": 22}}).json()
+    commit = cli.ApiClient.commit_bundle
+
+    def change_destination(client, token, plan):
+        url = "/api/patches/" + existing["id"] if race == "patch" else "/api/performances/" + song["id"]
+        library.put(url, json={"description": "winning edit"}).raise_for_status()
+        return commit(client, token, plan)
+
+    monkeypatch.setattr(cli.ApiClient, "commit_bundle", change_destination)
+    error = run_cli("performances", "import", file, "--on-conflict", "overwrite", error="backend_http_error")
+    assert "409" in error["message"] and error["stateChanged"] is False
+    assert len(library.get("/api/patches").json()) == 1
+    for kind, row, changed in (("patches", existing, race == "patch"), ("performances", song, race == "project")):
+        stored = library.get("/api/" + kind + "/" + row["id"]).json()
+        if changed:
+            assert stored["description"] == "winning edit"
+        else:
+            assert stored == row
+
+
+def test_late_asset_error_cleans_files_and_stage(library, run_cli, tmp_path, monkeypatch):
+    from backend.tests.test_api import _transactional_import_zip
+
+    file = tmp_path / "portable.zip"
+    file.write_bytes(_transactional_import_zip())
+    store = library.app.state.container.gen_asset_service
+    original = store.import_audio_chunks_with_stored_name
+
+    def fail_after_write(*args, **kwargs):
+        original(*args, **kwargs)
+        raise ValueError("Failed after writing asset")
+
+    monkeypatch.setattr(store, "import_audio_chunks_with_stored_name", fail_after_write)
+    result = run_cli("patches", "import", file, error="backend_http_error")
+    assert "after writing asset" in result["message"] and result["stateChanged"] is False
+    assert not list(store.audio_dir.iterdir())
+    assert not library.get("/api/patches").json()
+    assert not library.app.state.container.staged_imports._entries
+
+
+def test_lost_commit_response_is_not_reported_as_a_clean_failure(library, run_cli, tmp_path, monkeypatch):
+    file = native_file(tmp_path, ["Instrument"])
+    send = cli.request.urlopen
+
+    def lose_reply(req, timeout=None):
+        response = send(req, timeout=timeout)
+        if req.selector.endswith("/stage/commit"):
+            raise TimeoutError("Reply lost")
+        return response
+
+    monkeypatch.setattr(cli.request, "urlopen", lose_reply)
+    result = run_cli("performances", "import", file, error="backend_unreachable")
+    assert result["stateChanged"] is None
+    assert result["unconfirmedSteps"] == ["POST /bundles/import/stage/commit"]
+    assert len(library.get("/api/performances").json()) == 1
+
+
+def test_confirmed_library_save_then_draft_failure_reports_applied_write(library, run_cli, draft, monkeypatch):
+    author_transfer(library, draft, "material")
+
+    def fail_local(*args):
+        raise OSError("Disk full")
+
+    monkeypatch.setattr(cli, "save_edit_session", fail_local)
+    error = run_cli("edit", "commit", error="io_error")
+    assert error["stateChanged"] is True
+    assert error["appliedSteps"] == ["POST /performances"]
+    assert len(library.get("/api/performances").json()) == 1

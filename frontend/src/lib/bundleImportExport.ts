@@ -107,6 +107,7 @@ export type PerformanceImportOperation =
   | {
       type: "update";
       performanceId: string;
+      expected_updated_at: string;
       payload: PerformanceWritePayload;
     };
 
@@ -403,24 +404,37 @@ export function resolvePatchImportOperation(
 }
 
 export interface BundleImportPlan {
-  patches: Array<{ id: string; sourcePatchId: string; name: string; type: "create" | "update" }>;
+  patches: Array<{ id: string; sourcePatchId: string; name: string; type: "create" | "update"; expected_updated_at?: string }>;
+  reusedPatches?: Array<{ id: string; sourcePatchId: string; expected_updated_at: string }>;
   performance?: PerformanceImportOperation;
 }
 
 export function planPatchImports(
-  definitions: ExportedPatchDefinition[], patches: PatchListItem[], conflicts: Map<string, ImportConflictDialogItem>
+  definitions: ExportedPatchDefinition[], patches: PatchListItem[], conflicts: Map<string, ImportConflictDialogItem>,
+  includeDefinitions = true
 ): { plan: BundleImportPlan; catalog: PatchListItem[]; patchIdMap: Map<string, string> } {
   const plan: BundleImportPlan = { patches: [] };
   let catalog = [...patches];
   const patchIdMap = new Map<string, string>();
   for (const definition of definitions) {
     const operation = resolvePatchImportOperation(definition, catalog, conflicts);
-    if (operation.type === "skip") continue;
+    if (!includeDefinitions || operation.type === "skip") {
+      const existing = (!includeDefinitions && patches.find(p => p.id === definition.sourcePatchId))
+        || findPatchByName(patches, exportedPatchDefinitionName(definition));
+      if (existing && !existing.is_template) {
+        patchIdMap.set(definition.sourcePatchId, existing.id);
+        (plan.reusedPatches ??= []).push({ sourcePatchId: definition.sourcePatchId, id: existing.id,
+          expected_updated_at: existing.updated_at });
+      }
+      continue;
+    }
     const id = operation.type === "update" ? operation.patchId : crypto.randomUUID();
     if (plan.patches.some(patch => patch.id === id)) {
       throw new Error("Two imported instruments target the same library entry. Choose distinct names.");
     }
-    plan.patches.push({ id, sourcePatchId: definition.sourcePatchId, name: operation.payload.name, type: operation.type });
+    const revision = operation.type === "update" ? patches.find(p => p.id === id)?.updated_at : undefined;
+    plan.patches.push({ id, sourcePatchId: definition.sourcePatchId, name: operation.payload.name,
+      type: operation.type, expected_updated_at: revision });
     patchIdMap.set(definition.sourcePatchId, id);
     const timestamp = new Date().toISOString();
     const item = toPatchListItem({ ...operation.payload, id, created_at: timestamp, updated_at: timestamp });
@@ -464,6 +478,7 @@ export function resolvePerformanceImportOperation(
     return {
       type: "update",
       performanceId: existingPerformance.id,
+      expected_updated_at: existingPerformance.updated_at,
       payload
     };
   }

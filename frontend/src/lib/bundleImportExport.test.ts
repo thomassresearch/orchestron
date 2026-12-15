@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { audioTemplate } from "./audioTemplates";
+import { toPatchListItem } from "./patchCatalog";
 import { useAppStore } from "../store/useAppStore";
 import { buildPerformanceExportPayload, parsePerformanceExportPayload, performanceHasCsdCompanionFiles, planPatchImports, resolveImportedPerformanceConfig } from "./bundleImportExport";
 import { buildSequencerConfigSnapshot, defaultSequencerState } from "../store/appStoreModel";
@@ -109,4 +110,17 @@ it("omits undo history only from CSD requests while preserving music, native exp
   expect(snapshot).toEqual(original);
   expect(native.performance.config.sequencer.clipHistory?.entries).toHaveLength(1);
   expect(buildPerformanceExportPayload({ ...params, purpose: "native" }).payload.performance.config).toEqual(original);
+});
+
+
+it("binds both reuse and overwrite choices to the catalog revision shown in the dialog", () => {
+  const incoming = bundle().patch_definitions[0];
+  const destination = toPatchListItem({ ...audioTemplate("empty"), id: "existing", name: incoming.name, updated_at: "revision" });
+  const replace = planPatchImports([incoming], [destination], new Map());
+  expect(replace.plan.patches[0]).toMatchObject({ id: destination.id, type: "update", expected_updated_at: "revision" });
+  const reuse = planPatchImports([incoming], [destination], new Map(), false);
+  expect(reuse.plan.patches).toEqual([]);
+  expect(reuse.plan.reusedPatches).toEqual([{ id: destination.id, sourcePatchId: incoming.sourcePatchId,
+    expected_updated_at: "revision" }]);
+  expect(reuse.patchIdMap.get(incoming.sourcePatchId)).toBe("existing");
 });

@@ -1132,7 +1132,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           }
 
           let patchCatalog = [...patches];
-          let performanceCatalog = performances.filter(p => (p.folder ?? "") === saveFolder);
+          const performanceCatalog = performances.filter(p => (p.folder ?? "") === saveFolder);
           const conflictItems = [
             ...(selection.importPatchDefinitions
               ? collectPatchImportConflictItems(exported.patch_definitions, patchCatalog)
@@ -1162,7 +1162,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
           const { patchConflictsBySourceId, performanceConflict } = partitionImportConflictItems(conflictDecisions);
           const { plan, catalog, patchIdMap } = planPatchImports(
-            selection.importPatchDefinitions ? exported.patch_definitions : [], patchCatalog, patchConflictsBySourceId
+            exported.patch_definitions, patchCatalog, patchConflictsBySourceId, selection.importPatchDefinitions
           );
           patchCatalog = catalog;
 
@@ -1174,7 +1174,6 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
               );
             }
 
-            performanceCatalog = (await refreshPerformances()).filter(p => (p.folder ?? "") === saveFolder);
             const operation = resolvePerformanceImportOperation(
               exported,
               performanceCatalog,

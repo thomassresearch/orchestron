@@ -89,6 +89,8 @@ def atomic_write(path, value):
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temp, path)
+        from .changes import recorded
+        recorded("save draft")
     finally:
         if os.path.exists(temp):
             os.unlink(temp)

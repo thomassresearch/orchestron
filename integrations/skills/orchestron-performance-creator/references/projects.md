@@ -28,6 +28,30 @@ Run `edit commit` to save staged music and the selected branch as the working co
 
 For deletion, review `edit versions list` and its parent IDs. Run `edit versions delete VERSION --mode reroot` to keep the children, or use `--mode subtree` to remove the entire branch. Supply every known descendant ID with `--expected-descendants ID ...`. Omit the list for a leaf. A changed descendant set returns a conflict.
 
+## Import one performance or instrument
+
+For a native JSON or ZIP, preview the complete plan before writing.
+
+```sh
+orchestron_cli --json performances import show.orch.zip --folder 'Live/November' --on-conflict rename --dry-run
+orchestron_cli --json performances import show.orch.zip --folder 'Live/November' --on-conflict rename
+orchestron_cli --json patches import kit.orch.instrument.json --on-conflict fail
+```
+
+Each invocation stages its own upload. The backend checks destination revisions again at commit.
+Choose `fail`, `rename`, `skip` or `overwrite`. Skip reuses the matching library instrument.
+With duplicate names, choose the existing folder or add `--performance-id ID` and repeat
+`--patch-target SOURCE_ID=DESTINATION_ID` as needed. Explicit write targets need skip or overwrite.
+Use `--no-include-performance` for instruments alone. With `--no-include-patches`, every active
+and historical rack binding must resolve to an existing instrument. Missing and ambiguous
+dependencies fail before the library changes. Native exports preserve both reversible rack edits and
+instrument types. CSD requests omit Undo history. The project-tree commands below transfer checkpoints.
+
+JSON errors report `stateChanged` as false for rejected plans, true for confirmed writes
+and null when a response was lost before the outcome was known. Check `appliedSteps`
+and `unconfirmedSteps` before retrying. A committed library write can succeed even if writing
+the local draft fails.
+
 ## Transfer an entire project
 
 Export reads the saved working copy and all checkpoints from the backend. Commit first if the archive should include staged edits as the working copy. Import restores a separate project in the selected folder and returns its new ID. The ZIP carries historical instrument definitions and referenced audio along with the music.

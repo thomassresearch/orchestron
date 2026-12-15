@@ -21,16 +21,15 @@ from urllib import error, parse, request
 from orchestron.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, offline_binding_rates, parse_formula
 from contextlib import nullcontext
 
-from orchestron import mixer_midi, sample_player
+from orchestron import changes, mixer_midi, sample_player
 from orchestron.patch_transfer import collect_definitions
-from orchestron.rack_bindings import rack_bindings, remap_bindings
 from orchestron.authored_formats import PERFORMANCE_FORMATS, requirements
 
 if __name__ == "__main__":
     # Keep exception classes identical when portable helpers import the entry point.
     sys.modules["orchestron.cli.orchestron_cli"] = sys.modules[__name__]
 
-from orchestron.cli import project_commands
+from orchestron.cli import bundle_commands, project_commands
 
 
 DEFAULT_API_URL = os.environ.get("ORCHESTRON_API_URL", "http://localhost:8000/api")
@@ -253,23 +252,25 @@ class ApiClient:
         })
         return self._open(req, operation="upload sample")
 
-    def upload_bundle(self, path: Path) -> Any:
-        url = self._url("/bundles/import/expand")
-        body = path.read_bytes()
-        req = request.Request(
-            url,
-            data=body,
-            method="POST",
-            headers={
-                "Content-Type": "application/octet-stream",
-                "X-File-Name": path.name,
-            },
-        )
-        return self._open(req, operation=f"upload bundle {path}")
+    def stage_bundle(self, path: Path):
+        with path.open("rb") as source:
+            req = request.Request(self._url("/bundles/import/stage"), data=source, method="POST", headers={
+                "Content-Type": "application/octet-stream", "Content-Length": str(os.fstat(source.fileno()).st_size),
+                "X-File-Name": parse.quote(path.name, safe=""),
+            })
+            return self._open(req, operation="stage bundle")
 
-    def _request(self, method: str, path: str, payload: Any | None = None) -> Any:
+    def commit_bundle(self, token, plan):
+        return self._request("POST", "/bundles/import/stage/commit", plan, token=token)
+
+    def discard_bundle(self, token):
+        self._request("DELETE", "/bundles/import/stage", token=token)
+
+    def _request(self, method: str, path: str, payload: Any | None = None, *, token=None) -> Any:
         data = None
         headers = {"Accept": "application/json"}
+        if token:
+            headers["X-Import-Token"] = token
         if payload is not None:
             data = json.dumps(payload, ensure_ascii=True).encode("utf-8")
             headers["Content-Type"] = "application/json"
@@ -287,8 +288,11 @@ class ApiClient:
         return self._open(req, operation=f"POST {path}", binary=True)
 
     def _open(self, req: request.Request, *, operation: str, binary: bool = False, output=None) -> Any:
+        operation_name = changes.write_operation(req, self.api_url)
         try:
             with request.urlopen(req, timeout=self.timeout) as response:
+                if operation_name:
+                    changes.recorded(operation_name)
                 if output is not None:
                     shutil.copyfileobj(response, output)
                     return
@@ -300,6 +304,8 @@ class ApiClient:
                 text = raw.decode("utf-8")
                 return json.loads(text)
         except error.HTTPError as exc:
+            if operation_name and exc.code >= 500:
+                changes.recorded(operation_name, uncertain=True)
             body = exc.read().decode("utf-8", errors="replace")
             retry = [
                 f"Verify the backend is the expected Orchestron API: {self.api_url}.",
@@ -331,10 +337,12 @@ class ApiClient:
                 retry=retry,
                 backend={"status": exc.code, "reason": exc.reason, "body": body},
             ) from exc
-        except error.URLError as exc:
+        except OSError as exc:
+            if operation_name:
+                changes.recorded(operation_name, uncertain=True)
             raise OrchestronCliError(
                 "backend_unreachable",
-                f"Could not reach Orchestron backend at {self.api_url}: {exc.reason}",
+                f"Could not reach Orchestron backend at {self.api_url}: {getattr(exc, 'reason', exc)}",
                 retry=[
                     "Start the backend with `make run`.",
                     "Pass --api-url http://HOST:PORT/api if the backend is not on localhost:8000.",
@@ -354,7 +362,7 @@ def now_iso() -> str:
 
 
 def normalize_name_key(value: str) -> str:
-    return value.strip().lower()
+    return value.strip().casefold()
 
 
 def clamp_int(value: Any, low: int, high: int, *, field: str) -> int:
@@ -2434,12 +2442,13 @@ def ensure_standard_effect_matrix(
 
 def suggest_unique_name(base_name: str, taken: set[str]) -> str:
     seed = base_name.strip() or "Imported"
-    candidate = f"{seed} Copy"
-    index = 2
-    while normalize_name_key(candidate) in taken:
-        candidate = f"{seed} Copy {index}"
+    index = 1
+    while True:
+        suffix = " Copy" if index == 1 else f" Copy {index}"
+        candidate = seed[:128 - len(suffix)].rstrip() + suffix
+        if normalize_name_key(candidate) not in taken:
+            return candidate
         index += 1
-    return candidate
 
 
 def is_patch_definition(raw: Any) -> bool:
@@ -4527,100 +4536,6 @@ def command_patches_formula_clear(args: argparse.Namespace, ctx: CliContext) -> 
     )
 
 
-def import_bundle(args: argparse.Namespace, ctx: CliContext) -> None:
-    path = Path(args.file)
-    if not path.exists():
-        raise OrchestronCliError("bundle_missing", f"Import bundle does not exist: {path}")
-    client = ApiClient(ctx.api_url, timeout=ctx.timeout)
-    expanded = client.upload_bundle(path)
-    patches = client.get("/patches")
-    performances = client.get("/performances")
-    patch_by_name = {normalize_name_key(str(item.get("name", ""))): item for item in patches}
-    perf_by_name = {normalize_name_key(str(item.get("name", ""))): item for item in performances}
-    taken_patch_names = set(patch_by_name)
-    imported_patches = []
-    patch_id_map: dict[str, str] = {}
-    if args.include_patches:
-        for definition in extract_patch_definitions(expanded):
-            name = exported_patch_name(definition)
-            existing = patch_by_name.get(normalize_name_key(name))
-            action, target_name = conflict_action(
-                kind="patch",
-                name=name,
-                existing=existing,
-                on_conflict=args.on_conflict,
-                taken=taken_patch_names,
-            )
-            source_id = definition.get("sourcePatchId")
-            if action == "skip":
-                if existing and source_id:
-                    patch_id_map[str(source_id)] = str(existing["id"])
-                imported_patches.append({"sourcePatchId": source_id, "action": "skip", "existingPatchId": existing.get("id") if existing else None})
-                continue
-            payload = {
-                "name": target_name,
-                "description": definition.get("description", ""),
-                "schema_version": int(definition.get("schema_version", 1)),
-                "graph": definition["graph"],
-                "is_template": bool(definition.get("isTemplate", definition.get("is_template", False))),
-                "always_on": bool(definition.get("alwaysOn", definition.get("always_on", False))),
-            }
-            if action == "update" and existing:
-                saved = client.put(f"/patches/{parse.quote(str(existing['id']))}", payload)
-                saved_action = "update"
-            else:
-                saved = client.post("/patches", payload)
-                saved_action = "create"
-            if source_id:
-                patch_id_map[str(source_id)] = str(saved["id"])
-            taken_patch_names.add(normalize_name_key(str(saved["name"])))
-            imported_patches.append({"sourcePatchId": source_id, "action": saved_action, "patchId": saved["id"], "name": saved["name"]})
-    imported_performance = None
-    if args.include_performance and is_performance_export(expanded):
-        name = exported_performance_name(expanded)
-        existing = perf_by_name.get(normalize_name_key(name))
-        action, target_name = conflict_action(
-            kind="performance",
-            name=name,
-            existing=existing,
-            on_conflict=args.on_conflict,
-            taken=set(perf_by_name),
-        )
-        if action == "skip":
-            imported_performance = {"action": "skip", "existingPerformanceId": existing.get("id") if existing else None}
-        else:
-            perf = expanded["performance"]
-            config = remap_snapshot_patch_ids(copy.deepcopy(perf.get("config", {})), patch_id_map, client.get("/patches"))
-            payload = {
-                "name": target_name,
-                "description": perf.get("description", ""),
-                "config": config,
-            }
-            if action == "update" and existing:
-                saved_perf = client.put(f"/performances/{parse.quote(str(existing['id']))}", payload)
-                saved_action = "update"
-            else:
-                saved_perf = client.post("/performances", payload)
-                saved_action = "create"
-            imported_performance = {"action": saved_action, "performanceId": saved_perf["id"], "name": saved_perf["name"]}
-    print_payload({"patches": imported_patches, "performance": imported_performance}, ctx)
-
-
-def remap_snapshot_patch_ids(config: dict[str, Any], patch_id_map: dict[str, str], patches: list[dict[str, Any]]) -> dict[str, Any]:
-    mapping = dict(patch_id_map)
-    for instrument in rack_bindings(config):
-        source = instrument.get("patchId")
-        name = instrument.get("patchName")
-        if source not in mapping and isinstance(name, str) and name.strip():
-            matches = [item for item in patches if normalize_name_key(item["name"]) == normalize_name_key(name)]
-            if len(matches) > 1:
-                raise OrchestronCliError("ambiguous_patch", f"More than one instrument matches {name!r}.")
-            if matches:
-                mapping[source] = matches[0]["id"]
-    remap_bindings(rack_bindings(config), mapping)
-    return config
-
-
 def command_performances_list(args: argparse.Namespace, ctx: CliContext) -> None:
     rows = ApiClient(ctx.api_url, timeout=ctx.timeout).get(project_commands.performance_list_path(args.folder))
     print_table(rows, [("id", "ID"), ("name", "Name"), ("folder", "Folder"), ("updated_at", "Updated")], ctx)
@@ -5555,6 +5470,7 @@ def command_edit_abort(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file) if ctx.session_file.exists() else {}
     result = release_runtime(session, ctx, delete=getattr(args, "delete_runtime", False))
     ctx.session_file.unlink(missing_ok=True)
+    changes.recorded("delete draft")
     print_payload({"action": "abort", "editSessionFile": str(ctx.session_file), **result}, ctx)
 
 
@@ -5829,12 +5745,7 @@ def build_parser() -> argparse.ArgumentParser:
     formula_clear.add_argument("patch", help="Patch ID or exact patch name.")
     formula_clear.add_argument("--target", required=True, help="Target input as NODE.PORT or NODE::PORT.")
     formula_clear.set_defaults(func=command_patches_formula_clear)
-    patches_import = patches_sub.add_parser("import", help="Import patch or performance bundles with GUI-like conflicts.")
-    patches_import.add_argument("file", help="Bundle file: .orch.instrument.json, .orch.instrument.zip, .orch.json, or .orch.zip.")
-    patches_import.add_argument("--on-conflict", choices=["prompt", "overwrite", "skip", "rename", "fail"], default="prompt", help="Conflict handling. Default: prompt in TTY, error in non-TTY.")
-    patches_import.add_argument("--include-performance", action=argparse.BooleanOptionalAction, default=True, help="Import performance payload when the bundle contains one.")
-    patches_import.add_argument("--include-patches", action=argparse.BooleanOptionalAction, default=True, help="Import embedded patch definitions.")
-    patches_import.set_defaults(func=import_bundle)
+    bundle_commands.register(patches_sub)
 
     performances = sub.add_parser("performances", help="List, inspect, copy, and import performances.")
     perf_sub = performances.add_subparsers(dest="performances_command", required=True)
@@ -5849,12 +5760,7 @@ def build_parser() -> argparse.ArgumentParser:
     perf_copy.add_argument("--name", required=True, help="Name for the copied performance.")
     perf_copy.add_argument("--description", default=None, help="Optional description override.")
     perf_copy.set_defaults(func=command_performances_copy)
-    perf_import = perf_sub.add_parser("import", help="Import a performance bundle.")
-    perf_import.add_argument("file", help="Bundle file: .orch.json or .orch.zip.")
-    perf_import.add_argument("--on-conflict", choices=["prompt", "overwrite", "skip", "rename", "fail"], default="prompt")
-    perf_import.add_argument("--include-performance", action=argparse.BooleanOptionalAction, default=True)
-    perf_import.add_argument("--include-patches", action=argparse.BooleanOptionalAction, default=True)
-    perf_import.set_defaults(func=import_bundle)
+    bundle_commands.register(perf_sub)
 
     edit = sub.add_parser("edit", help="Create and mutate staged performance edit sessions.")
     edit_sub = edit.add_subparsers(dest="edit_command", required=True)
@@ -6158,6 +6064,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     from orchestron.song_model import SongError
     from orchestron.song_session import session_lock
+    receipts = changes.start()
     try:
         args = build_parser().parse_args(argv)
         ctx = CliContext(api_url=args.api_url, json_output=args.json, debug=args.debug,
@@ -6172,14 +6079,18 @@ def main(argv: list[str] | None = None) -> int:
             exc = OrchestronCliError(error_value.code, str(error_value), path=error_value.path, data=error_value.details)
         elif isinstance(error_value, (OSError, ValueError, KeyError, TypeError)):
             exc = OrchestronCliError("invalid_input" if not isinstance(error_value, OSError) else "io_error", str(error_value),
-                                     retry=["Check the input file and indicated values, then retry. The staged transaction was not applied."])
+                                     retry=["Check the input file and indicated values before retrying."])
         else:
             exc = OrchestronCliError("internal_error", "An unexpected CLI error occurred. Inspect staged and runtime status before retrying.",
                                     data={"exception": type(error_value).__name__}, backend={"detail": str(error_value)} if ctx.debug else None)
+        changes.describe(exc)
         if ctx.json_output:
             print(json.dumps(exc.to_json(debug=ctx.debug), ensure_ascii=True, indent=2), file=sys.stderr)
         else:
             print(f"Error [{exc.code}]: {exc.message}", file=sys.stderr)
+            for key in ("appliedSteps", "unconfirmedSteps"):
+                if key in exc.data:
+                    print(key, *exc.data[key], file=sys.stderr)
             if exc.path:
                 print(f"Path: {exc.path}", file=sys.stderr)
             if exc.retry:
@@ -6191,6 +6102,8 @@ def main(argv: list[str] | None = None) -> int:
         if exc.code == "invalid_arguments":
             raise SystemExit(2)
         return 1
+    finally:
+        changes.finish(receipts)
 
 
 if __name__ == "__main__":
