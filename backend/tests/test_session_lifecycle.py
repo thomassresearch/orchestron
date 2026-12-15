@@ -119,18 +119,16 @@ def test_idle_rack_lookup_allows_other_session_to_render(tmp_path, monkeypatch, 
         idle = client.post("/api/sessions", json={"audio_graph": {"masterId": "$master"},
             "instruments": [{"id": "one", "patch_id": patch["id"], "midi_channel": 1}]}).json()["session_id"]
         service = client.app.state.container.session_service
-        resolver = service._instrument_resolver
-        original = resolver.compile_target
+        original = service._patch_service.get_patch_document
         entered, release = threading.Event(), threading.Event()
-        calls = 0
-        def lookup(assignment):
-            nonlocal calls
-            calls += 1
-            if calls == (1 if control == "mixer" else 2):
-                entered.set()
-                assert release.wait(5)
-            return original(assignment)
-        monkeypatch.setattr(resolver, "compile_target", lookup)
+
+        def lookup(patch_id):
+            assert patch_id == patch["id"]
+            entered.set()
+            assert release.wait(5)
+            return original(patch_id)
+
+        monkeypatch.setattr(service._patch_service, "get_patch_document", lookup)
         path, data = ("mixer", {}) if control == "mixer" else ("instruments/one/performance-controllers", {"values": {"setting": 0.6}})
         with _BrowserClockRenderDriver(client, playing) as audio:
             pending = pool.submit(client.put, f"/api/sessions/{idle}/{path}", json=data)

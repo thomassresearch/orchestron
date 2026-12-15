@@ -126,3 +126,39 @@ def test_arp_inputs_are_unique_and_never_targeted():
         with pytest.raises(SongError, match=message):
             cli.build_runtime_config(config)
         config["sequencer"]["clipArrangement"] = legacy
+
+
+@pytest.mark.parametrize("clips", [False, True])
+@pytest.mark.parametrize(("field", "overrides"), [
+    ("performanceControllerValues", {"removed": .3}),
+    ("performanceControllerValues", {"setting": 2}),
+    ("performanceControllerMidiCCs", {"removed": 5}),
+])
+def test_validate_preserves_broken_assignments_and_reports_instance_and_node(
+    library, run_cli, draft, clips, field, overrides,
+):
+    from backend.tests.csound_test_support import load_patch_fixture
+    patch = library.post("/api/patches", json=load_patch_fixture("performance_controller_midi").model_dump(mode="json")).json()
+    config = empty_clip_config() if clips else cli.empty_performance_config()
+    config["instruments"] = [{"id": "piano", "patchId": patch["id"], "midiChannel": 1, field: overrides}]
+    cli.save_edit_session(draft, {"name": "Song", "config": config, "dirty": True})
+    original = draft.read_bytes()
+    code = "backend_validation_error"
+    if not clips and field == "performanceControllerValues":
+        code = "unknown_performance_controller" if "removed" in overrides else "invalid_performance_controller"
+    failure = run_cli("edit", "validate", error=code)
+    assert "piano" in failure["message"] and next(iter(overrides)) in failure["message"]
+    assert draft.read_bytes() == original
+    assert library.get("/api/sessions").json() == []
+
+
+def test_legacy_and_graph_session_requests_use_the_same_per_instance_values():
+    bindings = [{"id": key, "patchId": "shared", "midiChannel": i, "dx7Banks": {str(i): {"id": key}},
+                 "performanceControllerValues": {"tone": .1 * i}, "performanceControllerMidiCCs": {"tone": i}}
+                for i, key in enumerate(["one", "two"], 1)]
+    explicit = cli.session_assignments_from_config({"audioGraph": {}, "instruments": bindings})
+    legacy = cli.session_assignments_from_config({"instruments": bindings})
+    for row, modern, original in zip(legacy, explicit, bindings, strict=True):
+        assert row == {**modern, "effect_source_ids": [], "effect_routes": []}
+        assert row["dx7_banks"] == original["dx7Banks"]
+        assert row["performance_controller_values"] == original["performanceControllerValues"]

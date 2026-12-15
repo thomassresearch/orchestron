@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from backend.app.services.static_midi import midi_inputs
-
 from typing import Protocol
 
 from fastapi import HTTPException
@@ -12,10 +10,14 @@ from backend.app.models.session import (
     SessionEffectRoute,
     SessionInstrumentAssignment,
 )
-from backend.app.services.audio_routing_service import ResolvedAudioRoute, resolve_audio_routes
+from backend.app.services.static_midi import midi_inputs
 from backend.app.services.compiler_common import CompilationError, PatchInstrumentTarget
 from backend.app.services.compiler_sample_player import validate_sample_target
-from backend.app.services.performance_controller_service import controller_definitions, validate_controller_midi_ccs
+from backend.app.services.performance_controller_service import (
+    controller_definitions,
+    validate_controller_midi_ccs,
+    validate_controller_values,
+)
 
 
 class PatchDocumentLookup(Protocol):
@@ -23,10 +25,11 @@ class PatchDocumentLookup(Protocol):
 
 
 class SessionInstrumentResolver:
-    """Validates instrument assignments and translates them into compiler targets."""
+    """One operation's view of the library. Private preview patches take priority."""
 
-    def __init__(self, patch_service: PatchDocumentLookup) -> None:
+    def __init__(self, patch_service: PatchDocumentLookup, preview_patches: dict[str, PatchDocument] | None = None):
         self._patch_service = patch_service
+        self._patches = dict(preview_patches or {})
 
     @staticmethod
     def resolve_request(request: SessionCreateRequest) -> list[SessionInstrumentAssignment]:
@@ -43,15 +46,28 @@ class SessionInstrumentResolver:
         normalized: list[SessionInstrumentAssignment] = []
         seen_channels: set[int] = set()
 
+        definitions = {}
+        static_inputs = {}
         for index, assignment in enumerate(instruments):
             patch = self._runtime_patch(assignment.patch_id)
-            if assignment.performance_controller_midi_ccs:
-                try:
-                    validate_controller_midi_ccs(controller_definitions(patch.graph),
-                        assignment.performance_controller_midi_ccs, 0 if patch.always_on else assignment.midi_channel)
-                except CompilationError as error:
-                    raise HTTPException(status_code=422, detail=error.detail()) from error
             assignment_id = assignment.id or f"rack-{index + 1}"
+            if assignment.performance_controller_values or assignment.performance_controller_midi_ccs:
+                try:
+                    if patch.id not in definitions:
+                        definitions[patch.id] = controller_definitions(patch.graph)
+                    controls = definitions[patch.id]
+                    validate_controller_values(controls, assignment.performance_controller_values)
+                    validate_controller_midi_ccs(
+                        controls, assignment.performance_controller_midi_ccs,
+                        0 if patch.always_on else assignment.midi_channel,
+                    )
+                except CompilationError as error:
+                    raise HTTPException(status_code=422, detail={
+                        "code": "invalid_performance_controller",
+                        "assignment_id": assignment_id,
+                        "diagnostics": [f"Instrument '{assignment_id}': {message}" for message in error.diagnostics],
+                        "stateChanged": False,
+                    }) from error
             if patch.always_on:
                 effect_routes = self._unique_effect_routes(
                     assignment.effect_routes,
@@ -110,7 +126,9 @@ class SessionInstrumentResolver:
                 )
             )
 
-            normalized[-1]._static_ccs = {item.node_id: item.cc for item in midi_inputs(patch.graph)}
+            if patch.id not in static_inputs:
+                static_inputs[patch.id] = {item.node_id: item.cc for item in midi_inputs(patch.graph)}
+            normalized[-1]._static_ccs = dict(static_inputs[patch.id])
 
         if not normalized:
             raise HTTPException(status_code=422, detail="Session requires at least one instrument patch.")
@@ -140,18 +158,10 @@ class SessionInstrumentResolver:
             validate_sample_target(target)
         return target
 
-    def resolve_audio_routes(
-        self,
-        instruments: list[SessionInstrumentAssignment],
-    ) -> list[ResolvedAudioRoute]:
-        targets = [self.compile_target(assignment) for assignment in instruments]
-        try:
-            return resolve_audio_routes(targets)
-        except CompilationError as error:
-            raise HTTPException(status_code=422, detail=error.detail()) from error
-
     def _runtime_patch(self, patch_id: str) -> PatchDocument:
-        patch = self._patch_service.get_patch_document(patch_id)
+        if patch_id not in self._patches:
+            self._patches[patch_id] = self._patch_service.get_patch_document(patch_id)
+        patch = self._patches[patch_id]
         if patch.is_template:
             raise HTTPException(
                 status_code=422,

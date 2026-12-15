@@ -13419,3 +13419,102 @@ def test_coordinated_mapping_cannot_replace_a_newer_sequencer_or_arpeggiator(tmp
         assert changed.status_code == 200, changed.text
         assert changed.json()["configuration_generation"] == client.get(path).json()["generation"]
         assert changed.json()["midi_ccs"] == {"setting": 25}
+
+
+@pytest.mark.parametrize(("always_on", "values", "ccs", "bad_node"), [
+    (False, {}, {}, None),
+    (False, {"tone": 0.75}, {"tone": 21}, None),
+    (False, {"missing": 0.25}, {}, "missing"),
+    (False, {"tone": 1.25}, {}, "tone"),
+    (False, {"steps": 1.5}, {}, "steps"),
+    (False, {"switch": 0.5}, {}, "switch"),
+    (False, {}, {"removed": 15}, "removed"),
+    (True, {"tone": 0.5}, {}, None),
+    (True, {}, {"tone": 12}, "tone"),
+])
+def test_performance_preflight_resolves_controller_owner_before_session_creation(
+    tmp_path, always_on, values, ccs, bad_node,
+):
+    patch = _always_on_effect_patch_payload() if always_on else _audio_source_patch_payload()
+    for key, kind in [("tone", "float"), ("steps", "integer"), ("switch", "bool")]:
+        patch["graph"]["nodes"].append({"id": key, "opcode": "perf_controller",
+            "position": {"x": 4, "y": 8}, "params": {"controller_type": kind, "min": 0,
+                "max": 4 if key == "steps" else 1, "default": 0}})
+    with _client(tmp_path) as client:
+        patch_id = client.post("/api/patches", json=patch).json()["id"]
+        instrument = dict(id="second", patchId=patch_id, midiChannel=0 if always_on else 2,
+                          performanceControllerValues=values, performanceControllerMidiCCs=ccs)
+        first = dict(id="first", patchId=patch_id, midiChannel=0 if always_on else 1)
+        graph = {"routes": [], "masterId": "$master"}
+        config = {"version": 22, "instruments": [first, instrument], "audioGraph": graph}
+        # Saving a repairable project must still work if a patch changed in another tab.
+        draft = client.post("/api/performances", json={"name": "Repair", "config": config})
+        assert draft.status_code == 201, draft.text
+        proposal = client.post("/api/performances/validate", json={"config": config})
+        runtime = {"audio_graph": graph, "instruments": [
+            dict(id=row["id"], patch_id=patch_id, midi_channel=row["midiChannel"],
+                 performance_controller_values=row.get("performanceControllerValues", {}),
+                 performance_controller_midi_ccs=row.get("performanceControllerMidiCCs", {}))
+            for row in (first, instrument)
+        ]}
+        checked = client.post("/api/sessions/validate-instruments", json=runtime)
+        created = client.post("/api/sessions", json=runtime)
+        if bad_node:
+            for response in (proposal, checked, created):
+                assert response.status_code == 422, response.text
+                detail = response.json()["detail"]
+                assert detail["assignment_id"] == "second"
+                assert detail["stateChanged"] is False
+                assert f"'{bad_node}'" in detail["diagnostics"][0]
+            assert not client.get("/api/sessions").json()
+        else:
+            assert proposal.json()["valid"], proposal.text
+            assert checked.json()["valid"], checked.text
+            assert created.status_code == 201, created.text
+            assert created.json()["instruments"][1]["performance_controller_values"] == values
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_one_patch_read_per_distinct_id_per_rack_operation(tmp_path, explicit):
+    from sqlalchemy import event
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    with _client(tmp_path) as client:
+        patch = load_patch_fixture("performance_controller_midi").model_dump(mode="json", by_alias=True)
+        patch_id = client.post("/api/patches", json=patch).json()["id"]
+        other = client.post("/api/patches", json={**patch, "name": "Second"}).json()["id"]
+        rows = [dict(id=f"part-{i}", patch_id=patch_id, midi_channel=i,
+                     performance_controller_values={"setting": i / 16},
+                     performance_controller_midi_ccs={"setting": i}) for i in range(1, 17)]
+        reads = []
+        engine = client.app.state.container.database.engine
+
+        def collect(_conn, _cursor, statement, *_rest):
+            if "FROM patches" in statement:
+                reads.append(statement)
+
+        event.listen(engine, "before_cursor_execute", collect)
+        try:
+            for count, distinct in ((1, 1), (4, 1), (16, 1), (16, 2)):
+                if distinct == 2:
+                    rows[-1]["patch_id"] = other
+                body = {"instruments": rows[:count]}
+                if explicit:
+                    body["audio_graph"] = {"routes": [], "masterId": "$master"}
+                for endpoint in ("sessions/validate-instruments", "sessions"):
+                    reads.clear()
+                    response = client.post("/api/" + endpoint, json=body)
+                    assert response.is_success, response.text
+                    assert len(reads) == distinct
+                    instruments = response.json()["instruments"]
+                    assert [item["performance_controller_values"] for item in instruments] == [
+                        row["performance_controller_values"] for row in rows[:count]]
+                    if endpoint == "sessions":
+                        path = "/api/sessions/" + response.json()["session_id"]
+                        reads.clear()
+                        controls = client.get(path + "/performance-controllers").json()
+                        assert len(reads) == distinct
+                        assert controls[f"part-{count}"]["midi_ccs"] == {"setting": count}
+                        client.delete(path)
+        finally:
+            event.remove(engine, "before_cursor_execute", collect)

@@ -21,12 +21,12 @@ Each item records the behavior to verify. See the test suites for reproducible c
 ## Priority 2
 
 - [x] **S9 · Performance Creator** — Handle last-lane removal and runtime ownership. Explicitly clear or reject the update. Offer safe cleanup for CLI-owned sessions.
-- [ ] **I6 · Validation** — Validate controller values during performance preflight. Reuse the compiler’s definition and range checks. Identify the exact owner and node.
+- [x] **I6 · Validation** — Validate controller values during performance preflight. Reuse the compiler’s definition and range checks. Identify the exact owner and node.
 - [x] **I9 · Browser loads** — Check whether a load is still current before writes. Make stale loads side-effect-free. Plan hydration and recheck identity before commit.
 - [x] **I7 · Audio** — Handle 32-bit PCM counter rollover. Use wrap-safe ring indexing. Verify every sample and event across the boundary at multiple rates.
 - [ ] **R1 · Audio** — Send controller deltas on the render response path. Publish touched nodes with revisions and gap recovery. Keep full snapshots for resynchronization.
 - [x] **R2 · Recovery** — Debounce the expensive snapshot build. Build once per burst. Preserve explicit flushes and the newest edit after failures.
-- [ ] **R3 · Backend** — Reuse distinct patches within a request. Resolve each ID once. Keep per-instance routes, samples and controls separate.
+- [x] **R3 · Backend** — Reuse distinct patches within a request. Resolve each ID once. Keep per-instance routes, samples and controls separate.
 - [ ] **R4 · Backend** — Avoid full graph reconstruction on catalog reads. Serve derived metadata and invalidate just the changed definitions.
 - [ ] **R5 · Backend and CLI** — Avoid redundant body and archive buffers. Retain early byte limits, use a single counted stream or spool, and stream CLI transfers.
 - [ ] **S5 · Both skills** — Align local validation and runtime conversion. Check supplied fields, IDs, ports, types and modes. Assert the emitted request and fix the stale variable.
@@ -62,3 +62,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **I5** — The running engine tracks rack dependencies in stable order. Catalog changes elsewhere keep sends, incoming CCs and session reuse live. A changed dependency requests an explicit restart, with edits seeded into the new engine and no replay of stale revisions. Checked both renderer choices, delayed responses and workspace replacement in 372 focused tests with a clean TypeScript check.
 
 - **I7, R7** — Power-of-two PCM capacity preserves a six-second minimum and uses 4 MiB at 48 kHz. The real worker and worklet transfer distinct stereo samples, transport and events across wrap at 44.1, 48 and 96 kHz. The visual clock retains one frame request through 60 position updates and suspends while hidden. The 93 focused tests, TypeScript and targeted lint passed.
+
+- **I6, R3** — Validation and creation share one request-scoped resolver. SQL assertions cover 1, 4 and 16 instances, explicit and legacy routing and a second definition. One shared patch now needs one SELECT per operation. Controller preflight identifies the instance and node without blocking repairable saves. The 121 focused backend tests and all 461 Performance Creator tests passed. Both session conversion paths now preserve separate DX7 and control assignments.

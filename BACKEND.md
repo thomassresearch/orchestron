@@ -504,8 +504,11 @@ their respective operations. See [lifecycle ownership](#session-lifecycle-owners
 ## API Conventions
 
 Performance Creator uses `GET /api/performances/capabilities` and bounded, read-only
-`POST /api/performances/validate` for authored/routing validation. Preparation remains
-a separate runtime operation. Performance updates may supply `expected_updated_at`;
+`POST /api/performances/validate` for authored and routing validation. Validation and
+session creation resolve each patch once per request and check rack values and MIDI
+assignments against its controller definitions. HTTP 422 diagnostics identify the
+rack assignment and controller. Saves can retain a project that needs repair after
+an instrument change. Preparation remains a separate runtime operation. Performance updates may supply `expected_updated_at`;
 a conditional SQL update rejects stale writes with 409 while preserving legacy
 unconditional clients. `GET /api/sessions/{id}/sequencer/config` returns the latest
 committed request and a generation token. Configuration writes and coordinated

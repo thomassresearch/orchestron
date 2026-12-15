@@ -1838,6 +1838,7 @@ def set_authored_version(config: dict[str, Any]) -> None:
 def normalize_performance_config(
     config: dict[str, Any],
     patches: list[dict[str, Any]],
+    *, reconcile_mappings: bool = True,
 ) -> dict[str, Any]:
     if config.get("version", 1) not in range(1, 39):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
@@ -1873,9 +1874,9 @@ def normalize_performance_config(
         )
         instrument["midiChannel"] = channel
         ccs = performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {}))
-        if always_on:
+        if reconcile_mappings and always_on:
             ccs = {}
-        elif patch is not None:
+        elif reconcile_mappings and patch is not None:
             ids = {d["node_id"] for d in patch.get("performance_controllers", [])}
             ccs = {node: cc for node, cc in ccs.items() if node in ids}
         if ccs or "performanceControllerMidiCCs" in instrument:
@@ -2108,32 +2109,24 @@ def clear_effect_routes_for_target(config: dict[str, Any], *, target_id: str) ->
 
 
 def session_assignments_from_config(config: dict[str, Any]) -> list[dict[str, Any]]:
-    if "audioGraph" in config:
-        return [{"id": i.get("id"), "patch_id": i.get("patchId"), "midi_channel": int(i.get("midiChannel", 1)),
-                 **({"dx7_banks": i["dx7Banks"]} if i.get("dx7Banks") else {}),
-                 **({"sample_map": sample_player.wire_map(i["sampleMap"])} if "sampleMap" in i else {}),
-                 "performance_controller_midi_ccs": performance_controller_midi_ccs(i.get("performanceControllerMidiCCs", {})),
-                 "performance_controller_values": performance_controller_values(i.get("performanceControllerValues", {}))} for i in config_instruments(config)]
-    assignments: list[dict[str, Any]] = []
+    assignments = []
     for instrument in config_instruments(config):
-        routes = normalize_effect_route_rows(instrument.get("effectRoutes"))
-        assignments.append(
-            {
-                "id": instrument.get("id"),
-                "patch_id": instrument.get("patchId"),
-                **({"dx7_banks": i["dx7Banks"]} if i.get("dx7Banks") else {}),
-                 **({"dx7_banks": instrument["dx7Banks"]} if instrument.get("dx7Banks") else {}),
-                 **({"sample_map": sample_player.wire_map(instrument["sampleMap"])} if "sampleMap" in instrument else {}),
-                "midi_channel": int(instrument.get("midiChannel", 1)),
-                "performance_controller_values": performance_controller_values(instrument.get("performanceControllerValues", {})),
-                "performance_controller_midi_ccs": performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {})),
-                "effect_source_ids": source_ids_from_routes(routes),
-                "effect_routes": [
-                    {"source_id": route["sourceId"], "channel": route["channel"]}
-                    for route in routes
-                ],
-            }
-        )
+        row = {
+            "id": instrument.get("id"),
+            "patch_id": instrument.get("patchId"),
+            "midi_channel": int(instrument.get("midiChannel", 1)),
+            "performance_controller_values": performance_controller_values(instrument.get("performanceControllerValues", {})),
+            "performance_controller_midi_ccs": performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {})),
+        }
+        if instrument.get("dx7Banks"):
+            row["dx7_banks"] = instrument["dx7Banks"]
+        if "sampleMap" in instrument:
+            row["sample_map"] = sample_player.wire_map(instrument["sampleMap"])
+        if "audioGraph" not in config:
+            routes = normalize_effect_route_rows(instrument.get("effectRoutes"))
+            row["effect_source_ids"] = source_ids_from_routes(routes)
+            row["effect_routes"] = [{"source_id": r["sourceId"], "channel": r["channel"]} for r in routes]
+        assignments.append(row)
     return assignments
 
 
@@ -4354,7 +4347,7 @@ def validate_edit_session(session: dict[str, Any], client: ApiClient) -> dict[st
         validate(config)
         return client.post("/performances/validate", {"config": config})
     patches = client.get("/patches")
-    normalize_performance_config(config, patches)
+    normalize_performance_config(config, patches, reconcile_mappings=False)
     instruments = config.get("instruments", [])
     if not isinstance(instruments, list) or not instruments:
         raise OrchestronCliError(
@@ -4380,9 +4373,15 @@ def validate_edit_session(session: dict[str, Any], client: ApiClient) -> dict[st
         patch_ref = next((patch for patch in patches if patch.get("id") == patch_id), {})
         definitions = {item["node_id"]: item for item in patch_ref.get("performance_controllers", [])}
         for node_id, value in instrument.get("performanceControllerValues", {}).items():
-            if node_id not in definitions:
-                raise OrchestronCliError("unknown_performance_controller", f"Unknown controller node '{node_id}'.")
-            validate_performance_controller_value(definitions[node_id], value)
+            try:
+                if node_id not in definitions:
+                    raise OrchestronCliError("unknown_performance_controller", "Unknown controller node.")
+                validate_performance_controller_value(definitions[node_id], value)
+            except OrchestronCliError as exc:
+                raise OrchestronCliError(
+                    exc.code, f"Instrument '{instrument['id']}', controller '{node_id}'. {exc.message}",
+                    path=f"config.instruments[{index}].performanceControllerValues.{node_id}",
+                ) from exc
         if patch_is_always_on(patch_ref):
             always_on_count += 1
         channel = clamp_int(instrument.get("midiChannel", 1), 0, 16, field=f"config.instruments[{index}].midiChannel")

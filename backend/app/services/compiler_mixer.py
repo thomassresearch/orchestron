@@ -27,7 +27,7 @@ from backend.app.services.audio_port_names import audio_port_names
 from backend.app.services.audio_routing_service import resolve_audio_routes
 from backend.app.services.compiler_common import CompilationError, CompilationProfile
 from backend.app.services.compiler_graph import compile_graph_context, resolve_shared_engine, validate_target_channels
-from backend.app.services.performance_controller_service import controller_bindings, controller_setter_lines
+from backend.app.services.performance_controller_service import controller_manifest_for_targets, controller_setter_lines
 from backend.app.services.compiler_sample_player import has_sample_player, setup_sample_tables
 from backend.app.services.orc_metadata import format_csd_comment_value, instrument_metadata_comments
 from backend.app.services.internal_master import MASTER, internal_master_target
@@ -61,6 +61,10 @@ def port(value: str) -> str:
 
 
 def legacy_audio_graph(targets) -> AudioGraph:
+    return audio_graph_from_routes(resolve_audio_routes(targets))
+
+
+def audio_graph_from_routes(routes) -> AudioGraph:
     return AudioGraph(
         routes=[
             AudioRoute(
@@ -70,7 +74,7 @@ def legacy_audio_graph(targets) -> AudioGraph:
                 targetId=r.target_assignment_id,
                 targetPort=r.target_port_name,
             )
-            for r in resolve_audio_routes(targets)
+            for r in routes
         ]
     )
 
@@ -566,6 +570,7 @@ def lower_mixer_bundle(
     offline_mixer=None,
     private_table_limits=None,
     engine_config=None,
+    controller_manifest=None,
 ):
     validate_target_channels(targets)
     live_mixer = profile == CompilationProfile.LIVE
@@ -612,8 +617,10 @@ def lower_mixer_bundle(
         header.append(SampleTableSetup(tuple(sample_setup)))
     if sample_bindings:
         manifest["sampleBindings"] = sample_bindings
+    if controller_manifest is None:
+        controller_manifest = controller_manifest_for_targets(targets, service._opcode_service, omitted=omitted)
     if setter_count and not external_controller_setter:
-        header += controller_setter_lines({t.assignment_id: controller_bindings(t, t.assignment_id) for t in targets if t.assignment_id not in omitted})
+        header += controller_setter_lines(controller_manifest)
     header += waveguide_header([target for target in targets if target.assignment_id not in omitted])
     header += granular_header([target for target in targets if target.assignment_id not in omitted])
     header += swept_gate_header([target for target in targets if target.assignment_id not in omitted])
@@ -707,7 +714,7 @@ def lower_mixer_bundle(
                 performance_input_mode=performance_input_mode,
                 score_midi_channel=target.midi_channel,
                 direct_output_ports=resolved.direct_ports[identity],
-                performance_controllers=controller_bindings(target, identity, service._opcode_service),
+                performance_controllers=controller_manifest.get(identity, {}),
                 live_controllers=profile == CompilationProfile.LIVE,
                 offline_live_controllers=target.offline_live_controllers,
                 legato_identity=identity if identity in legato_refs else None,

@@ -6,6 +6,7 @@ from backend.app.services.sequencer_runtime_constants import TRANSPORT_SUBUNITS_
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
 import time
@@ -20,9 +21,11 @@ from backend.app.engine.render_release import RenderRelease
 from backend.app.models.engine_stats import EngineStats
 from backend.app.engine.render_capacity import PROCESS_RENDER_ADMISSION
 from backend.app.engine.session_runtime import RuntimeSession
-from backend.app.models.audio import MixerState, MixerUpdate, MixerStrip, MixerSend
-from backend.app.services.compiler_mixer import ResolvedMixerGraph, mixer_control_values, legacy_audio_graph, normalize_audio_inputs
-from backend.app.services.performance_controller_service import controller_definitions, validate_controller_values, controller_bindings
+from backend.app.models.sample_player import SampleAssets
+from backend.app.models.audio import AudioGraph, MixerState, MixerUpdate, MixerStrip, MixerSend
+from backend.app.services.audio_routing_service import ResolvedAudioRoute, resolve_audio_routes
+from backend.app.services.compiler_mixer import ResolvedMixerGraph, mixer_control_values, audio_graph_from_routes, normalize_audio_inputs
+from backend.app.services.performance_controller_service import controller_definitions, validate_controller_values, controller_bindings, controller_manifest_for_targets
 from backend.app.engine.performance_controllers import ControllerRevisionConflict
 from backend.app.models.session import (
     BrowserClockClaimControllerRequest,
@@ -62,6 +65,7 @@ from backend.app.models.session import (
     SessionCreateResponse,
     SessionEvent,
     SessionInfo,
+    SessionInstrumentAssignment,
     SessionInstrumentValidationRequest,
     SessionInstrumentValidationResponse,
     SessionResolvedEffectRoute,
@@ -100,6 +104,32 @@ from backend.app.services.session_performance_runtime import SessionPerformanceR
 logger = logging.getLogger(__name__)
 
 
+@dataclass(slots=True)
+class _ResolvedRack:
+    instruments: list[SessionInstrumentAssignment]
+    assets: SampleAssets
+    graph: AudioGraph | None
+    mixer: MixerState
+    resolved: ResolvedMixerGraph | None
+    legacy_routes: list[ResolvedAudioRoute]
+
+    def validation(self) -> SessionInstrumentValidationResponse:
+        if self.resolved is None:
+            return SessionInstrumentValidationResponse(
+                instruments=self.instruments, audio_graph=audio_graph_from_routes(self.legacy_routes),
+                resolved_routes=[SessionResolvedEffectRoute(
+                    source_id=r.source_assignment_id, source_outlet=r.source_port_name,
+                    target_id=r.target_assignment_id, target_inlet=r.target_port_name,
+                ) for r in self.legacy_routes],
+            )
+        return SessionInstrumentValidationResponse(
+            instruments=self.instruments, audio_graph=self.graph, diagnostics=self.resolved.diagnostics,
+            resolved_routes=[SessionResolvedEffectRoute(
+                source_id=r.source_id, source_outlet=r.source_port, target_id=r.target_id, target_inlet=r.target_port,
+            ) for r in self.resolved.routes],
+        )
+
+
 class SessionService:
     def __init__(
         self,
@@ -116,7 +146,7 @@ class SessionService:
         self._render_release = RenderRelease(settings)
         self._render_admission = renderer_options.admission if renderer_options is not None else PROCESS_RENDER_ADMISSION
         self._compiler_service = compiler_service
-        self._instrument_resolver = SessionInstrumentResolver(patch_service)
+        self._patch_service = patch_service
         self._midi_service = midi_service
         self._event_bus = event_bus
         self._admission = SessionAdmissionController(settings)
@@ -148,31 +178,7 @@ class SessionService:
         committed = False
 
         def build_runtime(request: SessionCreateRequest) -> RuntimeSession:
-            instruments = self._instrument_resolver.resolve_request(request)
-            if isolated and any(i.patch_id not in (preview_patches or {}) for i in instruments):
-                raise HTTPException(status_code=422, detail="Missing private preview patch")
-            resolver = self._resolver_for_patches(preview_patches or {})
-            levels = [i.level for i in instruments]
-            instruments = resolver.normalize(instruments)
-            try:
-                assets = self._verify_sample_assets(instruments, request.sample_assets)
-                graph, mixer = normalize_audio_inputs([resolver.compile_target(i, assets) for i in instruments], request.audio_graph, request.mixer, levels)
-                request = request.model_copy(update={"audio_graph": graph, "mixer": mixer})
-                if graph is not None:
-                    instruments = [i.model_copy(update={"effect_routes": [], "effect_source_ids": []}) for i in instruments]
-            except CompilationError as exc:
-                raise HTTPException(status_code=422, detail=exc.detail()) from exc
-            if request.audio_graph is not None:
-                if any(i.effect_routes or i.effect_source_ids for i in instruments):
-                    raise HTTPException(status_code=422, detail="Do not combine legacy and explicit audio routing.")
-                try:
-                    resolved = ResolvedMixerGraph([resolver.compile_target(i) for i in instruments], request.audio_graph)
-                    self._validate_mixer_keys(resolved.manifest(), request.mixer)
-                except CompilationError as exc:
-                    raise HTTPException(status_code=422, detail=exc.detail()) from exc
-            else:
-                resolver.resolve_audio_routes(instruments)
-
+            rack = self._resolve_rack(request, preview_patches=preview_patches, isolated=isolated)
             default_midi = INTERNAL_LOOPBACK_ID if isolated else self._resolve_default_midi_input_id()
 
             renderer_options = self._renderer_options
@@ -182,10 +188,10 @@ class SessionService:
             runtime = RuntimeSession(
                 session_id=str(uuid4()),
                 engine_config=request.engine_config,
-                instruments=instruments,
-                sample_assets=assets,
-                audio_graph=request.audio_graph,
-                mixer=request.mixer,
+                instruments=rack.instruments,
+                sample_assets=rack.assets,
+                audio_graph=rack.graph,
+                mixer=rack.mixer,
                 preview_patches=preview_patches or {},
                 midi_input=default_midi,
                 worker=create_realtime_renderer(
@@ -234,41 +240,32 @@ class SessionService:
     def _validate_session_instruments(
         self, request: SessionInstrumentValidationRequest
     ) -> SessionInstrumentValidationResponse:
-        instruments = self._instrument_resolver.normalize(list(request.instruments))
+        return self._resolve_rack(request).validation()
+
+    def _resolve_rack(
+        self, request: SessionCreateRequest | SessionInstrumentValidationRequest, *,
+        preview_patches: dict | None = None, isolated: bool = False,
+    ) -> _ResolvedRack:
+        resolver = SessionInstrumentResolver(self._patch_service, preview_patches)
+        assignments = resolver.resolve_request(request) if isinstance(request, SessionCreateRequest) else request.instruments
+        if isolated and any(i.patch_id not in (preview_patches or {}) for i in assignments):
+            raise HTTPException(status_code=422, detail="Missing private preview patch")
+        instruments = resolver.normalize(assignments)
         try:
             assets = self._verify_sample_assets(instruments, request.sample_assets)
-            graph, mixer = normalize_audio_inputs([self._instrument_resolver.compile_target(i, assets) for i in instruments], request.audio_graph, request.mixer, [i.level for i in request.instruments])
-            request = request.model_copy(update={"audio_graph": graph, "mixer": mixer})
-            if graph is not None:
+            targets = [resolver.compile_target(i, assets) for i in instruments]
+            graph, mixer = normalize_audio_inputs(targets, request.audio_graph, request.mixer, [i.level for i in assignments])
+            if graph is None:
+                return _ResolvedRack(instruments, assets, None, mixer, None, resolve_audio_routes(targets))
+            # normalize_audio_inputs rejects mixed inputs before converting legacy
+            # Level and routes. Only the explicit graph should survive conversion.
+            if request.audio_graph is None:
                 instruments = [i.model_copy(update={"effect_routes": [], "effect_source_ids": []}) for i in instruments]
+            resolved = ResolvedMixerGraph(targets, graph)
+            self._validate_mixer_keys(resolved.manifest(), mixer)
+            return _ResolvedRack(instruments, assets, graph, mixer, resolved, [])
         except CompilationError as exc:
             raise HTTPException(status_code=422, detail=exc.detail()) from exc
-        if request.audio_graph is not None:
-            if any(i.effect_routes or i.effect_source_ids for i in instruments):
-                raise HTTPException(status_code=422, detail="Do not combine legacy and explicit audio routing.")
-            try:
-                resolved = ResolvedMixerGraph([self._instrument_resolver.compile_target(i) for i in instruments], request.audio_graph)
-                self._validate_mixer_keys(resolved.manifest(), request.mixer)
-            except CompilationError as exc:
-                raise HTTPException(status_code=422, detail=exc.detail()) from exc
-            return SessionInstrumentValidationResponse(instruments=instruments,
-                audio_graph=request.audio_graph, diagnostics=resolved.diagnostics,
-                resolved_routes=[SessionResolvedEffectRoute(source_id=r.source_id, source_outlet=r.source_port,
-                    target_id=r.target_id, target_inlet=r.target_port) for r in resolved.routes])
-        resolved_routes = self._instrument_resolver.resolve_audio_routes(instruments)
-        return SessionInstrumentValidationResponse(
-            audio_graph=legacy_audio_graph([self._instrument_resolver.compile_target(i) for i in instruments]),
-            instruments=instruments,
-            resolved_routes=[
-                SessionResolvedEffectRoute(
-                    source_id=route.source_assignment_id,
-                    source_outlet=route.source_port_name,
-                    target_id=route.target_assignment_id,
-                    target_inlet=route.target_port_name,
-                )
-                for route in resolved_routes
-            ],
-        )
 
     def _verify_sample_assets(self, instruments, assets):
         from backend.app.models.sample_player import resolve_sample_manifest
@@ -329,16 +326,6 @@ class SessionService:
         self._remember_running_loop()
         await self._drop_frontend_connection(session_id, connection_id, immediate_stop=False, reason="disconnect")
 
-    def _resolver_for_patches(self, patches: dict):
-        if not patches:
-            return self._instrument_resolver
-        from backend.app.services.session_instrument_resolver import SessionInstrumentResolver
-        parent = self._instrument_resolver._patch_service
-        class PreviewLookup:
-            def get_patch_document(self, patch_id):
-                return patches[patch_id] if patch_id in patches else parent.get_patch_document(patch_id)
-        return SessionInstrumentResolver(PreviewLookup())
-
     @staticmethod
     def _validate_mixer_keys(manifest, mixer):
         from backend.app.services.compiler_mixer import validate_mixer_assignments
@@ -360,7 +347,7 @@ class SessionService:
             if runtime.compile_artifact:
                 manifest = runtime.compile_artifact.manifest
             else:
-                resolver = self._resolver_for_patches(runtime.preview_patches)
+                resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
                 def resolve():
                     targets = [resolver.compile_target(i) for i in runtime.instruments]
                     return ResolvedMixerGraph(targets, runtime.audio_graph).manifest()
@@ -388,13 +375,12 @@ class SessionService:
                 runtime.worker.queue_mixer_controls(mixer_control_values(manifest, state))
         return await self.get_mixer(session_id)
 
-    async def _ensure_performance_controllers(self, runtime):
+    async def _ensure_performance_controllers(self, runtime, resolver=None):
         state = runtime.worker.performance_controllers
         if not state.configured:
-            resolver = self._resolver_for_patches(runtime.preview_patches)
+            resolver = resolver or SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
             def resolve():
-                return {assignment.id: controller_bindings(resolver.compile_target(assignment), assignment.id)
-                        for assignment in runtime.instruments}
+                return controller_manifest_for_targets([resolver.compile_target(i) for i in runtime.instruments])
             try:
                 manifest = await asyncio.to_thread(resolve)
                 state.configure(runtime.instruments, manifest)
@@ -429,12 +415,13 @@ class SessionService:
         runtime = await self._get_session(session_id)
         async with runtime.lifecycle_lock:
             self._assert_session_open(runtime)
-            state = await self._ensure_performance_controllers(runtime)
+            resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
+            state = await self._ensure_performance_controllers(runtime, resolver)
             if runtime.state == SessionState.RUNNING:
                 assignment = next((item for item in runtime.instruments if item.id == assignment_id), None)
                 if assignment is None:
                     raise HTTPException(status_code=404, detail="Unknown rack instrument.")
-                target = await asyncio.to_thread(self._resolver_for_patches(runtime.preview_patches).compile_target, assignment)
+                target = await asyncio.to_thread(resolver.compile_target, assignment)
                 definitions = controller_definitions(target.patch.graph, strict=False)
                 bindings = state.bindings.get(assignment_id, {})
                 if set(bindings) != {d.node_id for d in definitions} or any(d.error or any(
@@ -502,7 +489,7 @@ class SessionService:
         assignment = next((item for item in runtime.instruments if item.id == assignment_id), None)
         if assignment is None:
             raise HTTPException(status_code=404, detail="Unknown rack instrument.")
-        resolver = self._resolver_for_patches(runtime.preview_patches)
+        resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
         target = await asyncio.to_thread(resolver.compile_target, assignment)
         try:
             definitions = controller_definitions(target.patch.graph)
@@ -526,9 +513,9 @@ class SessionService:
         else:
             runtime.compile_artifact = None
             runtime.state = SessionState.IDLE
-        state = await self._ensure_performance_controllers(runtime)
+        state = await self._ensure_performance_controllers(runtime, resolver)
         if runtime.state != SessionState.RUNNING:
-            state.configure(runtime.instruments, {**state.bindings, assignment_id: controller_bindings(target, assignment_id)})
+            state.configure(runtime.instruments, {**state.bindings, assignment_id: controller_bindings(target, assignment_id, definitions=definitions)})
         state.update(assignment_id, normalized, replace=True)
         return {"values": normalized}
 
@@ -559,7 +546,7 @@ class SessionService:
     async def _compile_runtime(self, runtime: RuntimeSession) -> CompileResponse:
         generation = runtime.lifecycle_generation
         def compile_artifact():
-            resolver = self._resolver_for_patches(runtime.preview_patches)
+            resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
             assets = self._verify_sample_assets(runtime.instruments, runtime.sample_assets)
             targets = [resolver.compile_target(assignment, assets) for assignment in runtime.instruments]
             for target in targets:

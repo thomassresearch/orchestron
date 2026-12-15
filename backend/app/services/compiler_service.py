@@ -18,7 +18,7 @@ from backend.app.services.compiler_graph import compile_graph_context, resolve_s
 from backend.app.services.compiler_orchestra import OrchestraEmitter, wrap_csd
 from backend.app.services.gen_asset_service import GenAssetService
 from backend.app.services.opcode_service import OpcodeService
-from backend.app.services.performance_controller_service import controller_bindings, controller_setter_lines
+from backend.app.services.performance_controller_service import controller_manifest_for_targets, controller_setter_lines
 from backend.app.services.orc_metadata import format_csd_comment_value, instrument_metadata_comments
 from backend.app.services.compiler_legato import LEGATO_OPCODES, collector_lines, has_legato, panic_listener_lines, validate_legato
 from backend.app.services.compiler_waveguide import waveguide_header
@@ -98,11 +98,7 @@ class CompilerService:
             if has_legato(target.patch) and target.always_on:
                 raise CompilationError(["midi_legato cannot be assigned as a continuous instrument."])
 
-        controller_manifest = {
-            target.instance_id(index): controller_bindings(target, f"instrument-{index}", self._opcode_service)
-            for index, target in enumerate(targets, start=1)
-            if target.assignment_id not in bypassed
-        }
+        controller_manifest = controller_manifest_for_targets(targets, self._opcode_service, omitted=bypassed)
         controller_manifest = {key: value for key, value in controller_manifest.items() if value}
 
         if audio_graph is not None:
@@ -112,7 +108,8 @@ class CompilerService:
                 midi_input=midi_input, rtmidi_module=rtmidi_module,
                 packaged_asset_paths=packaged_asset_paths,
                 performance_input_mode=performance_input_mode, profile=profile, engine_config=engine_config,
-                external_controller_setter=external_controller_setter, offline_mixer=offline_mixer)
+                external_controller_setter=external_controller_setter, offline_mixer=offline_mixer,
+                controller_manifest=controller_manifest)
             if controller_manifest:
                 artifact.manifest["performanceControllers"] = controller_manifest
             return artifact
