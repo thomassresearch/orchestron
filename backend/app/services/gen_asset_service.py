@@ -86,10 +86,6 @@ class GenAssetService:
     def gc_min_age_seconds(self) -> float:
         return self._gc_min_age_seconds
 
-    def storage_stats(self) -> GenAudioAssetStorageStats:
-        with self._quota_lock:
-            return self._storage_stats_unlocked()
-
     def assert_upload_can_fit_declared_size(self, size: int) -> None:
         if size <= 0:
             return

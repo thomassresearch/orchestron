@@ -2198,9 +2198,6 @@ class SessionService:
     def _ensure_midi_router(self, runtime: RuntimeSession) -> PerformanceMidiRouter:
         return self._performance_runtime.ensure_midi_router(runtime)
 
-    def _create_midi_router(self, runtime: RuntimeSession) -> PerformanceMidiRouter:
-        return self._performance_runtime.create_midi_router(runtime)
-
     def _browser_clock_manual_midi_max_future_samples(self, runtime: RuntimeSession) -> int:
         return self._performance_runtime.manual_midi_max_future_samples(runtime)
 
@@ -2214,9 +2211,6 @@ class SessionService:
         status.lane_output = runtime.worker.lane_output.status()
         return status
 
-    @staticmethod
-    def _controller_default_channels_for_runtime(runtime: RuntimeSession) -> tuple[int, ...]:
-        return SessionPerformanceRuntimeCoordinator.controller_default_channels(runtime)
     def _resolve_default_midi_input_id(self, midi_inputs: list[MidiInputRef] | None = None) -> str:
         inputs = midi_inputs if midi_inputs is not None else self._midi_service.list_inputs()
         if not inputs:
@@ -2228,30 +2222,6 @@ class SessionService:
 
     def _resolve_runtime_midi_backend_selector(self, runtime: RuntimeSession) -> str:
         return INTERNAL_LOOPBACK_SELECTOR
-
-    def _map_browser_clock_perf_ms_to_server_ns(
-        self,
-        lease: BrowserClockControllerLease | None,
-        perf_ms: float | None,
-        *,
-        now_server_ns: int,
-    ) -> tuple[int | None, bool]:
-        return self._browser_clock_runtime.map_perf_ms_to_server_ns(
-            lease,
-            perf_ms,
-            now_server_ns=now_server_ns,
-        )
-
-    @staticmethod
-    def _browser_timing_report_is_stale(
-        lease: BrowserClockControllerLease | None,
-        *,
-        now_server_ns: int,
-    ) -> bool:
-        return BrowserClockRuntimeCoordinator.timing_report_is_stale(
-            lease,
-            now_server_ns=now_server_ns,
-        )
 
     def _target_engine_sample_for_mapped_event(
         self,

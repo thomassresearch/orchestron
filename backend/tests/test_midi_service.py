@@ -82,7 +82,7 @@ def test_resolve_input_ref_accepts_stable_id_runtime_selector_and_name(monkeypat
     assert service.resolve_input_ref(midi_input.name).id == midi_input.id
 
 
-def test_virtual_output_sink_receives_scheduled_delivery_delay() -> None:
+def test_fallback_reports_dropped_output_once(caplog) -> None:
     service = MidiService()
     service._backend = MidiBackendInfo(name="fallback", available=False)
     service.list_inputs = lambda: [
@@ -94,22 +94,9 @@ def test_virtual_output_sink_receives_scheduled_delivery_delay() -> None:
         )
     ]
 
-    captured: list[tuple[list[int], float | None]] = []
-
-    service.register_virtual_output_sink(
-        selector="0",
-        sink_id="test",
-        sink=lambda message, delivery_delay_seconds: captured.append((list(message), delivery_delay_seconds)) or True,
-    )
-
-    output = service.send_scheduled_message(
-        "0",
-        [0x90, 60, 100],
-        delivery_delay_seconds=0.125,
-    )
-
-    assert output == "virtual:1"
-    assert captured == [([0x90, 60, 100], 0.125)]
+    for _ in range(2):
+        assert service.send_scheduled_messages("0", [[0x90, 60, 100]], delivery_delay_seconds=0.125) == "mock"
+    assert caplog.text.count("dropping MIDI messages") == 1
 
 
 def test_send_scheduled_messages_uses_coremidi_scheduler_when_available(monkeypatch) -> None:

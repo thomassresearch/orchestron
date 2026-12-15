@@ -19,7 +19,6 @@ export const MAX_STEPS_PER_PAD = 128;
 export const STEP_CAPACITY = MAX_STEPS_PER_PAD;
 export const MAX_SEQUENCERS_PER_TYPE = 16;
 export const SEQUENCER_METER_NUMERATOR_OPTIONS = [2, 3, 4, 5, 6, 7] as const;
-export const SEQUENCER_METER_DENOMINATOR_OPTIONS = [4, 8] as const;
 export const SEQUENCER_STEPS_PER_BEAT_OPTIONS = [1, 2, 3, 4, 6, 8] as const;
 export const SEQUENCER_BEAT_RATE_OPTIONS = [
   { numerator: 1, denominator: 1, label: "1:1" },
@@ -33,8 +32,6 @@ export const SEQUENCER_BEAT_RATE_OPTIONS = [
 ] as const;
 export const SEQUENCER_PAD_LENGTH_BEAT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] as const;
 export const CONTROLLER_SEQUENCER_PAD_LENGTH_BEAT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32] as const;
-export const PAD_LOOP_PAUSE_BEAT_OPTIONS = [1, 2, 4, 8, 16, 32] as const;
-export const CONTROLLER_SEQUENCER_STEP_OPTIONS = CONTROLLER_SEQUENCER_PAD_LENGTH_BEAT_OPTIONS;
 const SEQUENCER_TRANSPORT_STEP_RESOLUTION = 8;
 const SEQUENCER_TRANSPORT_SUBUNITS_PER_STEP = 2520;
 export const DEFAULT_SEQUENCER_TIMING_CONFIG: SequencerTimingConfig = {
@@ -200,7 +197,6 @@ function clampFloat(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-
 export function clampSequencerBpm(bpm: number): number {
   return clampInt(bpm, 30, 300);
 }
@@ -271,20 +267,6 @@ export function clampControllerSequencerPadLengthBeats(value: number): Controlle
   return 4;
 }
 
-export function sequencerPadLengthBeatOptions(
-  _meterNumerator: number,
-  _selectedLengthBeats?: number
-): SequencerPadLengthBeats[] {
-  return [...SEQUENCER_PAD_LENGTH_BEAT_OPTIONS];
-}
-
-export function controllerSequencerPadLengthBeatOptions(
-  _meterNumerator: number,
-  _selectedLengthBeats?: number
-): ControllerSequencerPadLengthBeats[] {
-  return [...CONTROLLER_SEQUENCER_PAD_LENGTH_BEAT_OPTIONS];
-}
-
 export function normalizeSequencerTimingConfig(raw: unknown): SequencerTimingConfig {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ...DEFAULT_SEQUENCER_TIMING_CONFIG };
@@ -343,10 +325,6 @@ export function normalizeSequencerTimingConfig(raw: unknown): SequencerTimingCon
   };
 }
 
-export function sequencerStepsPerBar(timing: SequencerTimingConfig): number {
-  return clampSequencerMeterNumerator(timing.meterNumerator) * clampSequencerStepsPerBeat(timing.stepsPerBeat);
-}
-
 export function sequencerPadStepCount(
   timing: SequencerTimingConfig,
   lengthBeats: SequencerPadLengthBeats | ControllerSequencerPadLengthBeats
@@ -402,35 +380,10 @@ export function sequencerTransportSubunitsPerLocalStep(timing: SequencerTimingCo
   ) / (beatRate.numerator * clampSequencerStepsPerBeat(timing.stepsPerBeat));
 }
 
-export function sequencerTransportStepsPerLocalStep(timing: SequencerTimingConfig): number {
-  return sequencerTransportSubunitsPerLocalStep(timing) / sequencerTransportSubunitsPerStep();
-}
-
 export function sequencerBeatDurationSeconds(timingOrTempoBPM: SequencerTimingConfig | number): number {
   const tempoBPM =
     typeof timingOrTempoBPM === "number" ? clampSequencerTempoBpm(timingOrTempoBPM) : timingOrTempoBPM.tempoBPM;
   return 60 / clampSequencerTempoBpm(tempoBPM);
-}
-
-export function sequencerStepDurationSeconds(
-  timingOrTempoBPM: SequencerTimingConfig | number,
-  stepsPerBeat?: SequencerStepsPerBeat
-): number {
-  if (typeof timingOrTempoBPM === "number") {
-    return (
-      sequencerBeatDurationSeconds(timingOrTempoBPM) /
-      clampSequencerStepsPerBeat(stepsPerBeat ?? DEFAULT_SEQUENCER_TIMING_CONFIG.stepsPerBeat)
-    );
-  }
-  return (
-    sequencerBeatDurationSeconds(timingOrTempoBPM) * 4 / timingOrTempoBPM.meterDenominator *
-    timingOrTempoBPM.beatRateDenominator / timingOrTempoBPM.beatRateNumerator /
-    clampSequencerStepsPerBeat(timingOrTempoBPM.stepsPerBeat)
-  );
-}
-
-export function sequencerTransportStepDurationSeconds(timingOrTempoBPM: SequencerTimingConfig | number): number {
-  return sequencerBeatDurationSeconds(timingOrTempoBPM) / SEQUENCER_TRANSPORT_STEP_RESOLUTION;
 }
 
 export function sequencerTransportSubunitDurationSeconds(timingOrTempoBPM: SequencerTimingConfig | number): number {
@@ -620,13 +573,6 @@ export function normalizeSequencerChord(value: unknown): SequencerChord {
     return value as Exclude<SequencerChord, "none">;
   }
   return "none";
-}
-
-export function sequencerChordLabel(chord: SequencerChord): string {
-  if (chord === "none") {
-    return "none";
-  }
-  return SEQUENCER_CHORD_MAP.get(chord)?.label ?? chord;
 }
 
 function scalePitchClassesForMode(scaleRoot: SequencerScaleRoot, mode: SequencerMode): number[] {
@@ -879,8 +825,6 @@ export function linkedScaleTypeForMode(mode: SequencerMode): SequencerScaleType 
   return "neutral";
 }
 
-
-
 export function parseSequencerScaleValue(value: string): { root: SequencerScaleRoot; type: SequencerScaleType } | null {
   const [rawRoot, rawType] = value.split(":");
   const root = normalizeSequencerScaleRoot(rawRoot);
@@ -1029,20 +973,6 @@ export function buildSequencerNoteOptions(scaleRoot: SequencerScaleRoot, mode: S
   return options;
 }
 
-
-
-
-export function noteOnMessage(note: number, midiChannel: number, velocity = 100): [number, number, number] {
-  const channel = clampSequencerChannel(midiChannel) - 1;
-  return [0x90 + channel, clampSequencerNote(note), clampInt(velocity, 1, 127)];
-}
-
-export function noteOffMessage(note: number, midiChannel: number): [number, number, number] {
-  const channel = clampSequencerChannel(midiChannel) - 1;
-  return [0x80 + channel, clampSequencerNote(note), 0];
-}
-
-
 export function resolveMidiInputName(midiInputId: string | null, midiInputs: MidiInputRef[]): string | null {
   if (!midiInputId) {
     return null;
@@ -1052,7 +982,6 @@ export function resolveMidiInputName(midiInputId: string | null, midiInputs: Mid
   );
   return selected?.name ?? null;
 }
-
 
 /** A musical offset, independent of BPM and playback state. */
 export function normalizeTimingOffset(value: unknown): number {

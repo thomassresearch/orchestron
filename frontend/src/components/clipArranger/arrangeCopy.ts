@@ -1,6 +1,4 @@
 import type { GuiLanguage } from "../../types";
-import type { DefinitionRelationship, EditScope } from "../../lib/clipArranger/relationships";
-import { scopeCopy } from "../../lib/clipArranger/scopeCopy";
 
 const labels = {
   english: {
@@ -37,11 +35,3 @@ const labels = {
     settings: "Ajustes", barBeat: "Compás y pulso", songTime: "Tiempo de reproducción / duración total de la canción", pattern: "Guardar el patrón aquí", structure: "Guardar la estructura aquí", linkedPattern: "Guardar el patrón vinculado", linkedStructure: "Guardar la estructura vinculada", use: "uso", uses: "usos", pass: "Pasada", editPad: "Editar pad en En vivo", starter: "Crear instrumento tocable" }
 };
 export const arrangeCopy = (language: GuiLanguage) => labels[language];
-
-export function arrangeSaveLabel(language: GuiLanguage, kind: "pattern" | "structure", scope: EditScope | null, relationship?: DefinitionRelationship) {
-  const c = labels[language];
-  if (scope === "local") return kind === "pattern" ? scopeCopy(language).saveLocal : c.structure;
-  if (!scope || !relationship?.shared) return c[kind];
-  const count = relationship.occurrences;
-  return `${kind === "pattern" ? c.linkedPattern : c.linkedStructure} (${count} ${count === 1 ? c.use : c.uses})`;
-}

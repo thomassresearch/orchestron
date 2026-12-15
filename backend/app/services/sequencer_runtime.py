@@ -132,10 +132,6 @@ class SessionSequencerRuntime:
         self._render_event_sample: int | None = None
         self._render_transport_events: list[RenderTransportEvent] = []
 
-    def set_midi_input(self, midi_input_selector: str) -> None:
-        with self._lock:
-            self._midi_input_selector = midi_input_selector
-
     def configure(self, request: SessionSequencerConfigRequest) -> SessionSequencerStatus:
         """Synchronous convenience for offline callers; live APIs prepare in a process."""
         prepared = compile_sequencer_runtime_config(
@@ -1160,17 +1156,6 @@ class SessionSequencerRuntime:
 
     _transport_subunit_count_for_loop_token = staticmethod(_playback_kernel._transport_subunit_count_for_loop_token)
 
-    @staticmethod
-    def _length_beats_for_loop_token(
-        track: SequencerTrackRuntime | ControllerSequencerTrackRuntime,
-        token: int,
-    ) -> int:
-        if token in track.pads:
-            return SessionSequencerRuntime._length_beats_for_pad(track, token)
-        pause_beat_count = SessionSequencerRuntime._pause_beat_count_from_token(token)
-        if pause_beat_count is not None:
-            return pause_beat_count
-        return SessionSequencerRuntime._length_beats_for_pad(track, track.active_pad)
 
     _active_pad_runtime = staticmethod(_playback_kernel._active_pad_runtime)
 
@@ -2089,33 +2074,6 @@ class SessionSequencerRuntime:
         for track in config.tracks.values():
             channel_byte = (track.midi_channel - 1) & 0x0F
             self._send_messages_locked([[0xB0 + channel_byte, 123, 0], [0xB0 + channel_byte, 120, 0]])
-
-    def _send_message_locked(
-        self,
-        message: list[int],
-        *,
-        delivery_delay_seconds: float | None = None,
-        source_context: MidiSourceContext | None = None,
-    ) -> None:
-        if delivery_delay_seconds is None:
-            delivery_delay_seconds = self._render_event_delay_seconds or None
-        try:
-            contextual_send = getattr(self._midi_service, "send_scheduled_message_with_context", None)
-            if callable(contextual_send) and source_context is not None:
-                contextual_send(
-                    self._midi_input_selector,
-                    message,
-                    delivery_delay_seconds=delivery_delay_seconds,
-                    source_context=source_context,
-                )
-                return
-            self._midi_service.send_scheduled_message(
-                self._midi_input_selector,
-                message,
-                delivery_delay_seconds=delivery_delay_seconds,
-            )
-        except Exception as exc:  # pragma: no cover - runtime dependent
-            logger.warning("Sequencer MIDI message failed: %s", exc)
 
     def _send_messages_locked(
         self,

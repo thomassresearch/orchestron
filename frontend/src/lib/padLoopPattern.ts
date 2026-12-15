@@ -10,7 +10,6 @@ import { normalizeDefinitionColors } from "./definitionColors";
 export const PAD_LOOP_PAD_COUNT = 8;
 export const PAD_LOOP_COMPILED_MAX_LENGTH = 256;
 export const PAD_LOOP_PAUSE_BEAT_OPTIONS: readonly PadLoopPauseBeatCount[] = [1, 2, 4, 8, 16, 32];
-export const PAD_LOOP_PAUSE_STEP_OPTIONS = PAD_LOOP_PAUSE_BEAT_OPTIONS;
 const MAX_PATTERN_DEFINITIONS = 256;
 const PAD_LOOP_PAUSE_BEAT_SET = new Set<number>(PAD_LOOP_PAUSE_BEAT_OPTIONS);
 
@@ -419,14 +418,6 @@ function replaceContainerSequence(
   return sanitizePatternWithHierarchyRules(next);
 }
 
-export function setPadLoopContainerSequence(
-  pattern: PadLoopPatternState,
-  container: PadLoopContainerRef,
-  nextSequence: PadLoopPatternItem[]
-): PadLoopPatternState {
-  return replaceContainerSequence(pattern, container, nextSequence);
-}
-
 export function canInsertItemIntoPadLoopContainer(
   pattern: PadLoopPatternState,
   container: PadLoopContainerRef,
@@ -460,28 +451,6 @@ export function insertPadLoopItem(
   const nextSequence = sequence.map(clonePadLoopPatternItem);
   const insertionIndex = clampInt(index, 0, nextSequence.length);
   nextSequence.splice(insertionIndex, 0, clonePadLoopPatternItem(item));
-  return replaceContainerSequence(pattern, container, nextSequence);
-}
-
-export function insertPadLoopItemsIntoContainer(
-  pattern: PadLoopPatternState,
-  container: PadLoopContainerRef,
-  index: number,
-  items: PadLoopPatternItem[]
-): PadLoopPatternState {
-  if (items.length === 0) {
-    return pattern;
-  }
-  if (items.some((item) => !canInsertItemIntoPadLoopContainer(pattern, container, item))) {
-    return pattern;
-  }
-  const sequence = groupSequenceByContainerKind(pattern, container);
-  if (!sequence) {
-    return pattern;
-  }
-  const nextSequence = sequence.map(clonePadLoopPatternItem);
-  const insertionIndex = clampInt(index, 0, nextSequence.length);
-  nextSequence.splice(insertionIndex, 0, ...items.map(clonePadLoopPatternItem));
   return replaceContainerSequence(pattern, container, nextSequence);
 }
 
@@ -676,10 +645,6 @@ export function itemDisplayLabel(item: PadLoopPatternItem): string {
     return item.groupId;
   }
   return item.superGroupId;
-}
-
-export function itemColorKind(item: PadLoopPatternItem): "pad" | "pause" | "group" | "super" {
-  return item.type;
 }
 
 export function canCreatePadLoopGroupFromSelection(

@@ -205,14 +205,6 @@ export function enabledForSequencerConfigExport(
   return exportMode && track.padLoopEnabled ? true : track.enabled;
 }
 
-export function hasEnabledPerformanceSequencer(state: SequencerState): boolean {
-  return (
-    [...state.tracks, ...state.scoreTracks].some((track) => track.enabled || track.queuedEnabled === true) ||
-    state.drummerTracks.some((track) => track.enabled || track.queuedEnabled === true) ||
-    state.controllerSequencers.some((controllerSequencer) => controllerSequencer.enabled)
-  );
-}
-
 export function buildDrummerRowTrackConfigs(
   drummerTrack: DrummerSequencerTrackState,
   queueRuntimeState = true,
@@ -272,11 +264,6 @@ export function buildDrummerRowTrackConfigs(
   }));
 }
 
-export function patchGraphHasOpcode(graph: PatchGraph, opcode: string): boolean {
-  return graph.nodes.some((node) => node.opcode === opcode);
-}
-
-
 export function buildGraphSelectionDeletePlan(
   graph: PatchGraph,
   selection: EditorSelection,
@@ -331,7 +318,6 @@ export function buildGraphSelectionDeletePlan(
   }
   return { groupIds, nodeIds, connectionKeys, itemLabels };
 }
-
 
 export function applyGraphSelectionDeletePlan(graph: PatchGraph, plan: DeleteSelectionDialogState): PatchGraph {
   return deleteAudioGraphItems(graph, plan.nodeIds, graph.connections.filter((c) => plan.connectionKeys.includes(connectionKey(c))), plan.groupIds);

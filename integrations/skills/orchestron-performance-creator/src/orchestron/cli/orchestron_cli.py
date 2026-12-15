@@ -1986,34 +1986,6 @@ def instrument_by_binding_id(config: dict[str, Any], binding_id: str) -> dict[st
     )
 
 
-def effect_route_would_create_loop(
-    instruments: list[dict[str, Any]],
-    *,
-    target_id: str,
-    source_id: str,
-) -> bool:
-    if target_id == source_id:
-        return True
-    adjacency: dict[str, set[str]] = {}
-    for instrument in instruments:
-        route_target_id = instrument.get("id")
-        if not isinstance(route_target_id, str):
-            continue
-        for route in normalize_effect_route_rows(instrument.get("effectRoutes")):
-            adjacency.setdefault(route["sourceId"], set()).add(route_target_id)
-    pending = [target_id]
-    visited: set[str] = set()
-    while pending:
-        current = pending.pop()
-        if current == source_id:
-            return True
-        if current in visited:
-            continue
-        visited.add(current)
-        pending.extend(adjacency.get(current, set()))
-    return False
-
-
 def add_effect_route_to_config(
     config: dict[str, Any],
     patches_by_id: dict[str, dict[str, Any]],
@@ -2344,8 +2316,6 @@ def resolve_standard_patch(
             retry=["Use an always-on patch, or mark the selected patch as Always On in Orchestron."],
         )
     return patch
-
-
 
 
 def ensure_standard_effect_matrix(

@@ -200,21 +200,6 @@ function blackDegreeStyle(color: HsvColor | null): CSSProperties | undefined {
   return { color: rgbToCss(degreeText) };
 }
 
-export function numberArrayEqual(a: number[], b: number[]): boolean {
-  if (a === b) {
-    return true;
-  }
-  if (a.length !== b.length) {
-    return false;
-  }
-  for (let index = 0; index < a.length; index += 1) {
-    if (a[index] !== b[index]) {
-      return false;
-    }
-  }
-  return true;
-}
-
 function pianoRollHighlightTheoriesEqual(a: PianoRollHighlightTheory[], b: PianoRollHighlightTheory[]): boolean {
   if (a === b) {
     return true;
@@ -697,6 +682,3 @@ function arePianoRollKeyboardPropsEqual(previous: PianoRollKeyboardProps, next: 
     pianoRollHighlightTheoriesEqual(previous.highlightTheories, next.highlightTheories)
   );
 }
-
-
-

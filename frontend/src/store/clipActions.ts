@@ -28,23 +28,6 @@ import { rebaseStructure, remapMusicalTarget, retainMusicalDrafts } from "../lib
 import { editDuplicatePattern, useStructureDraft } from "../lib/clipArranger/structureStore";
 import { saveTransposeEdits } from '../lib/clipArranger/transposeEdits';
 
-export function saveClipTransposition(resolvingKey?: string) {
-  const state = useAppStore.getState(), key = resolvingKey ?? state.clipEditingKey, model = state.sequencer.clipArrangement;
-  if (!key || !model || !state.clipDrafts[key]?.transposeEdits?.length) return;
-  const draft = state.clipDrafts[key], timings = arrangementTimings(state.sequencer);
-  const current = beginDraft(model, draft.target);
-  if (draft.baseFingerprint !== current.baseFingerprint) throw Error('The musical definition changed. Resolve that draft before saving transposition.');
-  const next = saveTransposeEdits(model, draft.target, draft.transposeEdits!, timings);
-  const structural = useStructureDraft.getState().draft;
-  const rebased = structural ? rebaseStructure(structural, next, timings) : null;
-  const original = beginDraft(next, draft.target);
-  const remaining = { ...draft, transposeEdits: undefined, baseRevision: original.baseRevision, baseFingerprint: original.baseFingerprint,
-    definition: { ...draft.definition, transposeProfileId: original.definition.transposeProfileId } };
-  commitClipArrangement(next, 'Transpose');
-  useStructureDraft.setState({ draft: rebased });
-  useAppStore.setState({ clipDrafts: { ...state.clipDrafts, [key]: remaining } });
-}
-
 /** Share the transposition draft without selecting or opening a musical editor. */
 export function openClipTransposition(target: OccurrenceTarget) {
   const state = useAppStore.getState(), model = workingArrangement(state.sequencer);
@@ -131,13 +114,6 @@ export function renameClipPattern(name: string) {
   } else updateClipDraft({ ...draft.definition, name });
 }
 
-export function discardClipDraft(key: string) {
-  useAppStore.setState(state => {
-    const clipDrafts = { ...state.clipDrafts };
-    delete clipDrafts[key];
-    return { clipDrafts, clipEditingKey: state.clipEditingKey === key ? null : state.clipEditingKey };
-  });
-}
 /** UI saves consume intent; domain callers retain their explicit scope API. */
 export function saveClipDraftWithIntent(resolvingKey?: string) {
   const state = useAppStore.getState(), key = resolvingKey ?? state.clipEditingKey, model = state.sequencer.clipArrangement;

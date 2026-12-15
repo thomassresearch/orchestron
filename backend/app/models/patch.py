@@ -12,7 +12,6 @@ from uuid import uuid4
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from backend.app.models.instrument_type import InstrumentType, infer_instrument_type
-from backend.app.models.opcode import SignalType
 from backend.app.models.source_text import reject_control_characters
 from backend.app.models.control_flow import ControlFlowBlock, validate_control_flow
 
@@ -90,11 +89,6 @@ def _limited_number_list(value: object) -> list[int | float]:
     if isinstance(value, list) and len(value) > MAX_GEN_ARGUMENT_COUNT:
         raise ValueError(f"GEN argument lists cannot exceed {MAX_GEN_ARGUMENT_COUNT} entries.")
     return _gen_number_list(value)
-
-
-class NodePortRef(BaseModel):
-    id: str = Field(min_length=1)
-    signal_type: SignalType
 
 
 class NodePosition(BaseModel):
@@ -435,8 +429,6 @@ class EngineConfig(BaseModel):
 
         self.ksmps = max(1, (2 * self.sr + self.control_rate) // (2 * self.control_rate))
         return self
-
-
 
 
 class PatchGraph(BaseModel):

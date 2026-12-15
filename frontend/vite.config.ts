@@ -46,6 +46,11 @@ function chunkName(id: string): string | undefined {
     return "markov-generator";
   }
 
+  // Keep the store independently cacheable when tree shaking changes shared chunk boundaries.
+  if (/\/src\/store\/(appStore[^/]+|useAppStore)\.ts$/.test(id)) {
+    return "workspace-store";
+  }
+
   // Keep Score's UI separate from the transport shared with the app shell.
   if (/\/src\/components\/sequencer\/(ScoreEditor|ScoreSequencers)\.tsx$/.test(id)) {
     return "score-editor";

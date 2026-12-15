@@ -1088,33 +1088,6 @@ class OrchestraEmitter:
             raise CompilationError([f"Invalid GEN node config for '{node_id}': {err}"]) from err
 
     @staticmethod
-    def _gen_mode(value: object) -> str:
-        if isinstance(value, str) and value.strip().lower() == "ftgenonce":
-            return "ftgenonce"
-        return "ftgen"
-
-    @staticmethod
-    def _gen_bool(value: object, *, default: bool) -> bool:
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, (int, float)):
-            return value != 0
-        if isinstance(value, str):
-            normalized = value.strip().lower()
-            if normalized in {"1", "true", "yes", "on"}:
-                return True
-            if normalized in {"0", "false", "no", "off"}:
-                return False
-        return default
-
-    @staticmethod
-    def _gen_int(value: object, *, default: int) -> int:
-        number = OrchestraEmitter._gen_number(value, default=None)
-        if number is None:
-            return default
-        return int(round(number))
-
-    @staticmethod
     def _gen_number(value: object, *, default: float | int | None) -> float | int | None:
         if isinstance(value, bool):
             return 1 if value else 0
@@ -1134,25 +1107,6 @@ class OrchestraEmitter:
             except ValueError:
                 return default
         return default
-
-    @staticmethod
-    def _gen_number_list(value: object) -> list[int | float]:
-        if not isinstance(value, list):
-            return []
-        result: list[int | float] = []
-        for entry in value:
-            number = OrchestraEmitter._gen_number(entry, default=None)
-            if number is None:
-                continue
-            result.append(number)
-        return result
-
-    @staticmethod
-    def _gen_routine_name(value: object) -> str | None:
-        if not isinstance(value, str):
-            return None
-        normalized = value.strip().lower()
-        return normalized or None
 
     @staticmethod
     def _gen_parse_raw_arg(value: object) -> str | int | float | bool:

@@ -418,21 +418,6 @@ export function saveDraft(model: ClipArrangement, draft: DefinitionDraft, scope:
   return finish(next, timings);
 }
 
-/** Groups are authored definitions with occurrence IDs, not a second pattern workspace. */
-export function groupChildren(lane: ClipLane, items: ContentItem[], selectedIds: string[], kind: "group" | "supergroup", name: string, id: IdFactory = newClipId): { definition: Definition; children: ContentItem[] } {
-  const indexes = selectedIds.map(selected => items.findIndex(item => item.id === selected)).sort((a, b) => a - b);
-  if (!indexes.length || indexes[0] < 0 || new Set(indexes).size !== indexes.length || indexes.some((index, i) => index !== indexes[0] + i)) throw new ClipError("invalid", "Select consecutive children to group.");
-  const chosen = items.slice(indexes[0], indexes[indexes.length - 1] + 1), defs = definitionMap(lane);
-  for (const item of chosen) if ("definitionId" in item) {
-    const def = defs.get(item.definitionId);
-    if (!def || def.kind === "supergroup" || kind === "group" && def.kind !== "pattern") throw new ClipError("invalid", "This content cannot be nested at that level.");
-  }
-  const definition: Definition = { id: id(), name, revision: 0, kind, children: freshChildren(chosen, id) };
-  const children = clone(items);
-  children.splice(indexes[0], chosen.length, { id: id(), definitionId: definition.id });
-  return { definition, children };
-}
-
 /** Explicit insert/close time is atomic across selected lanes, including cuts through clips. */
 export function editTime(model: ClipArrangement, laneIds: string[], start: number, length: number, operation: "insert" | "close", timings: LaneTiming = {}, id: IdFactory = newClipId): ClipArrangement {
   exactTick(start); exactTick(length, true);

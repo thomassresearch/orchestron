@@ -1,0 +1,50 @@
+# Orchestron review implementation
+
+Review baseline `12fc6bd2`, 15 December 2026. IDs retain the review's priority order.
+Each item records the behavior to verify. See the test suites for reproducible cases.
+
+## Priority 1
+
+- [ ] **I1 · Browser saves** — Protect another writer’s changes. Send the loaded revision. A stale save returns 409 and preserves both drafts.
+- [ ] **I2 · Browser saves** — Flush current recovery on explicit Save. Reload must restore the confirmed music or show a distinct recovery-pending warning.
+- [ ] **S1 · Patch Creator** — Reject native graphs at the generator boundary. Reject the wrong input format before writing. Support a lossless native graph path.
+- [ ] **S2 · Performance Creator** — Make ordinary imports atomic and folder-aware. Resolve IDs, folder and conflicts up front. Commit one staged plan. Roll back all writes on error.
+- [ ] **S3 · Performance Creator** — Protect the existing edit session. Refuse replacement unless explicitly requested. Keep the old draft recoverable.
+- [ ] **S7 · Performance Creator** — Transfer types and Undo dependencies. Move active and historical definitions together and remap every binding in a fresh library.
+- [ ] **S4 · Both skills** — Compile the proposed graph before committing. Compile without library writes, keep templates separate and preserve the original on failure.
+- [ ] **I3 · Browser saves** — Accept a successful write before refreshing the list. Install the returned ID and revision immediately. Retrying must preserve one record.
+- [ ] **I4 · Live editing** — Enforce generation checks on coordinated updates. Reject stale generations before preparation and at application. Leave winning music and CCs intact.
+- [ ] **I5 · Live editing** — Limit session identity to actual dependencies. Ignore unrelated changes and reconcile pending edits when an in-use patch changes.
+- [ ] **I8 · Host MIDI** — Repair the helper handshake and message formats. Test a real Rust inventory and note batch through the Python socket, then bound the queue and unify clocks.
+- [ ] **T1 · Test coverage** — Gate the fixes on cross-component regression tests. Run real browser saves, Rust-to-Python messages, CLI writes and PCM continuity checks against fixtures.
+
+## Priority 2
+
+- [ ] **S9 · Performance Creator** — Handle last-lane removal and runtime ownership. Explicitly clear or reject the update. Offer safe cleanup for CLI-owned sessions.
+- [ ] **I6 · Validation** — Validate controller values during performance preflight. Reuse the compiler’s definition and range checks. Identify the exact owner and node.
+- [ ] **I9 · Browser loads** — Check whether a load is still current before writes. Make stale loads side-effect-free. Plan hydration and recheck identity before commit.
+- [ ] **I7 · Audio** — Handle 32-bit PCM counter rollover. Use wrap-safe ring indexing. Verify every sample and event across the boundary at multiple rates.
+- [ ] **R1 · Audio** — Send controller deltas on the render response path. Publish touched nodes with revisions and gap recovery. Keep full snapshots for resynchronization.
+- [ ] **R2 · Recovery** — Debounce the expensive snapshot build. Build once per burst. Preserve explicit flushes and the newest edit after failures.
+- [ ] **R3 · Backend** — Reuse distinct patches within a request. Resolve each ID once. Keep per-instance routes, samples and controls separate.
+- [ ] **R4 · Backend** — Avoid full graph reconstruction on catalog reads. Serve derived metadata and invalidate just the changed definitions.
+- [ ] **R5 · Backend and CLI** — Avoid redundant body and archive buffers. Retain early byte limits, use a single counted stream or spool, and stream CLI transfers.
+- [ ] **S5 · Both skills** — Align local validation and runtime conversion. Check supplied fields, IDs, ports, types and modes. Assert the emitted request and fix the stale variable.
+- [ ] **S6 · Both skills** — Correct contradictory instructions. Use one current contract table and executable examples checked against each release.
+- [ ] **S8 · Both skills** — Publish a capability and handoff matrix. Distinguish generation, preservation and GUI handoffs. Prioritize graph editing, rack operations and renders.
+- [ ] **D3 · Shared logic** — Consolidate repeated editing and timing behavior. Extract common transformations behind parity tests. Keep clock ownership and device-specific behavior separate.
+- [ ] **D2 · Test coverage** — Move tests to active production paths. Transfer unique assertions to live entry points before moving fixtures or retiring adapters.
+- [ ] **T3 · Test coverage** — Run the relevant suites on pull requests. Add path-aware checks and the same isolated Csound runner locally and in CI.
+- [ ] **T2 · Test coverage** — Cover editor and recovery failure branches. Exercise history-only asset recovery, canceled imports, scoped edits, disconnects and render failures.
+
+## Priority 3
+
+- [x] **D1 · Maintenance** — Remove verified private leftovers in small groups. Start with private wrappers and duplicated graph helpers. Recheck builds, public bindings and tests.
+- [ ] **R6 · Format handling** — Derive required versions in one history pass. Compute feature needs once and test versions required only by Undo history.
+- [ ] **R7 · Browser rendering** — Keep a stable visual animation loop. Scope the loop to playback and visibility. Update timing data without restarting for position alone.
+- [ ] **D4 · Shared logic** — Synchronize standalone skill copies. Generate shared pure code or enforce parity fixtures, retaining independent plugin operation.
+
+## Verification
+
+
+- **D1** — Removed 20 backend, 29 frontend and one CLI definition after checking references, including bindings and entry points. Retired the test-only virtual MIDI sink and exercised the real fallback and scheduled batch paths. Kept the app store independently cacheable. The focused backend suite covers MIDI, sequencing and formula contracts.

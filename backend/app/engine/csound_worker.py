@@ -788,12 +788,6 @@ class CsoundWorker:
         return candidates
 
     @staticmethod
-    def _platform_rtaudio_option() -> str | None:
-        if sys.platform == "darwin":
-            return "auhal"
-        return None
-
-    @staticmethod
     def _platform_rtmidi_fallbacks() -> tuple[str, ...]:
         if sys.platform == "darwin":
             return ("coremidi", "portmidi", "virtual", "null", "cmidi")

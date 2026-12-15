@@ -275,23 +275,6 @@ function parseSequencerRuntimeDelta(
   };
 }
 
-export function parseSequencerPadSwitchEventPayload(event: SessionEvent): SequencerPadSwitchEventPayload | null {
-  if (event.type !== "sequencer_pad_switched") {
-    return null;
-  }
-
-  const delta = parseSequencerRuntimeDelta(event.payload);
-  const switchPayload = parseSequencerPadSwitch(event.payload);
-  if (delta === null || switchPayload === null) {
-    return null;
-  }
-
-  return {
-    ...switchPayload,
-    ...delta
-  };
-}
-
 export function parseSequencerPadSwitchesEventPayload(event: SessionEvent): SequencerPadSwitchesEventPayload | null {
   if (event.type !== "sequencer_pad_switches") {
     return null;

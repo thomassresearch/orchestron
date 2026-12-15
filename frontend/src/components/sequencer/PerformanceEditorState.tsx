@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type HTMLAttributes, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
-import type { PadLoopPatternItem, PadLoopPatternState } from "../../types";
+import type { PadLoopPatternItem } from "../../types";
 import { useAppStore } from "../../store/useAppStore";
 import { arrangementRangeLanes } from "../../lib/arrangementRange";
 import type { PatternWorkspaceDraft } from "../../lib/patternWorkspace";
@@ -37,26 +37,6 @@ export function usePerformanceEditorStore() {
 
 export function editorKey(owner: EditorOwner, field: string, view: PerformView | null) {
   return JSON.stringify(view ? [owner, field, view] : [owner, field]);
-}
-
-export function editorContainerLengths(pattern: PadLoopPatternState, prefix = ""): Record<string, number> {
-  return Object.fromEntries([
-    [`${prefix}root`, pattern.rootSequence.length],
-    ...pattern.groups.map(group => [`${prefix}group:${group.id}`, group.sequence.length]),
-    ...pattern.superGroups.map(group => [`${prefix}super:${group.id}`, group.sequence.length])
-  ]);
-}
-
-/** Remove invalid positions from the store, so later insertions cannot revive stale selections. */
-export function pruneEditorSelections(selections: Record<string, number[]>, lengths: Record<string, number>) {
-  let changed = false;
-  const next: Record<string, number[]> = {};
-  for (const [key, indexes] of Object.entries(selections)) {
-    const valid = indexes.filter(index => index >= 0 && index < (lengths[key] ?? 0));
-    if (valid.length !== indexes.length || valid.length === 0) changed = true;
-    if (valid.length) next[key] = valid.length === indexes.length ? indexes : valid;
-  }
-  return changed ? next : selections;
 }
 
 /** UI-only state. The provider is keyed by workspace generation, never persisted or sent to audio. */

@@ -4,8 +4,6 @@ import { CLIP_LIMITS, ClipError, type ClipLane } from "./model";
 import { arrangementTimings, sourceKeys } from "./migration";
 import { validateArrangement } from "./model";
 
-export const AUTOMATION_POINT_LIMIT = 10;
-
 export function readAutomationTarget(raw: unknown): AutomationTarget | undefined {
   if (raw === undefined) return undefined;
   const target = raw as AutomationTarget;

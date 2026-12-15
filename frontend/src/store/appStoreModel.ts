@@ -328,10 +328,6 @@ export function normalizeInstrumentLevel(value: unknown): number {
   return clampInt(value, 1, 10);
 }
 
-export function patchGraphHasOpcode(graph: PatchGraph, opcode: string): boolean {
-  return graph.nodes.some((node) => node.opcode === opcode);
-}
-
 export function normalizeEffectSourceIds(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
@@ -2632,7 +2628,6 @@ export function shouldDeferSequencerPersistence(
     !hasPersistableStateChange({ ...current, sequencer: previous.sequencer, arrangerHistory: previous.arrangerHistory,
       sequencerInstruments: valuesOnly ? previous.sequencerInstruments : current.sequencerInstruments }, previous);
 }
-
 
 export function defaultParams(opcode: OpcodeSpec): Record<string, string | number | boolean> {
   if (opcode.name === "perf_controller") return { ...performanceControllerDefaults };
