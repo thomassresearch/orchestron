@@ -558,14 +558,18 @@ def check_resampling_float_modes(float32_mode, source):
 
 
 def test_split_parallel_requests_match_a_single_resampling_pass():
-    from backend.app.engine.browser_audio_pcm import resample_stereo_block_linear
+    from backend.app.engine.browser_audio_pcm import StreamingStereoResampler
     _, plan, compilation = prepared()
     renderer = coordinator(_worker_target=controlled_process)
     try:
         renderer.start(compilation, plan)
         chunks = [renderer.render_blocks(block_count=n, target_sample_rate=44100) for n in (1, 3, 1)]
         raw = np.repeat(np.arange(1, 6, dtype=np.float32) * (len(plan.buses) + 1), 32)
-        expected = resample_stereo_block_linear(np.column_stack((raw, raw)), source_sample_rate=48000, target_sample_rate=44100)
+        expected = StreamingStereoResampler().process(
+            np.column_stack((raw, raw)), source_sample_rate=48000, target_sample_rate=44100
+        )
+        positions = np.arange(1, len(raw) * 44100 // 48000 + 1) * 48000 / 44100 - 1
+        np.testing.assert_allclose(expected[:, 0], np.interp(positions, np.arange(len(raw)), raw), atol=2e-7)
         assert b"".join(chunk.pcm_f32le for chunk in chunks) == expected.astype("<f4").tobytes()
     finally:
         renderer.stop()
