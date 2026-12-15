@@ -64,3 +64,38 @@ def test_lane_controls_and_independent_transport_leave_no_authored_trace(library
     library.put(path + "/sequencer/config", json=pushed["config"]).raise_for_status()
     run_cli(*args, "--no-solo", error="runtime_changed")
     assert library.get(path + "/sequencer/status").json()["lane_output"] == second
+
+
+def test_push_checks_same_field_conflicts_and_preserves_unrelated_live_changes(library, run_cli, draft):
+    path = start(library, draft, run_cli)
+    controllers = path + "/instruments/voice/performance-controllers"
+    first = library.get(controllers).json()
+    live = library.patch(controllers, json={"values": {"setting": .6}, "revisions": first["revisions"]})
+    live.raise_for_status()
+    mixer = library.get(path + "/mixer").json()
+    library.put(path + "/mixer", json={"strips": {"voice": {"balance": -.5}},
+                                      "revision": mixer["revision"]}).raise_for_status()
+    run_cli("edit", "mixer", "strip", "set", "--binding", "voice", "--gain-db", "-6")
+    prior = library.get(path + "/sequencer/config").json()
+    run_cli("edit", "push-runtime")
+    assert library.get(path + "/sequencer/config").json() == prior
+    remote = library.get(path + "/mixer").json()
+    assert remote["mixer"]["strips"]["voice"]["balance"] == -.5
+    assert remote["mixer"]["strips"]["voice"]["gainDb"] == -6
+    assert library.get(controllers).json() == live.json()
+    session = cli.load_edit_session(draft)
+    session["config"]["instruments"][0]["performanceControllerValues"] = {"setting": .2}
+    cli.save_edit_session(draft, session)
+    original = draft.read_bytes()
+    run_cli("edit", "push-runtime", error="runtime_control_conflict")
+    assert draft.read_bytes() == original
+    assert library.get(controllers).json() == live.json()
+    run_cli("edit", "push-runtime", "--sync-settings")
+    assert library.get(controllers).json()["values"] == {"setting": .2}
+    session = cli.load_edit_session(draft)
+    session["config"]["instruments"][0]["performanceControllerMidiCCs"] = {"setting": 20}
+    cli.save_edit_session(draft, session)
+    run_cli("edit", "push-runtime")
+    assert library.get(controllers).json()["midi_ccs"] == {"setting": 20}
+    generation = library.get(path + "/sequencer/config").json()["generation"]
+    assert generation == prior["generation"] + 1 == cli.load_edit_session(draft)["runtimeGeneration"]

@@ -4106,18 +4106,11 @@ def runtime_assignments_match(config: dict[str, Any], session_info: dict[str, An
     ) and ("audioGraph" not in config or config["audioGraph"] == session_info.get("audio_graph"))
 
 
-def push_mixer(client: ApiClient, session_id: str, config: dict[str, Any]) -> None:
-    client.put(f"/sessions/{parse.quote(session_id)}/mixer", mixer_midi.runtime_update(config))
-
-
 def configure_runtime_if_present(
     client: ApiClient,
     session_id: str,
     config: dict[str, Any],
-    *, seed_mixer: bool = True,
 ) -> dict[str, Any] | None:
-    if seed_mixer and "audioGraph" in config:
-        push_mixer(client, session_id, config)
     try:
         runtime_config = build_runtime_config(copy.deepcopy(config))
     except OrchestronCliError as exc:
@@ -4138,6 +4131,10 @@ def discard_new_runtime(client: ApiClient, session_id: str) -> None:
 
 
 def save_runtime_attachment(path: Path, session: dict[str, Any], created: dict[str, Any]) -> None:
+    from orchestron.runtime_updates import settings
+    session["runtimeSettings"] = settings(session["config"])
+    for key in ("audition", "transportStartedEngine", "transportSessionId", "launches"):
+        session.pop(key, None)
     session["attachedSessionId"] = str(created["session"]["session_id"])
     session["runtimeGeneration"] = (created["sequencerStatus"] or {}).get("configuration_generation", 0)
     session["runtimeOwnedByCli"] = True
@@ -4152,7 +4149,7 @@ def create_compiled_runtime(
     created = client.post("/sessions", session_audio_request(config))
     session_id = str(created["session_id"])
     try:
-        sequencer_status = configure_runtime_if_present(client, session_id, config, seed_mixer=False)
+        sequencer_status = configure_runtime_if_present(client, session_id, config)
         compiled = client.post(f"/sessions/{parse.quote(session_id)}/compile")
     except Exception:
         discard_new_runtime(client, session_id)
@@ -4430,6 +4427,8 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
             raise OrchestronCliError("offline_runtime", "Attaching a runtime requires the backend.")
         live = client.get(f"/sessions/{parse.quote(args.attach_live, safe='')}/sequencer/config")
         session["runtimeGeneration"] = live["generation"]
+        from orchestron.runtime_updates import settings
+        session["runtimeSettings"] = settings(session["config"])
     session["editRevision"] = 0
     session["patchCatalog"] = patches
     if previous is not None:
@@ -4699,14 +4698,6 @@ def command_edit_performance_controllers(args: argparse.Namespace, ctx: CliConte
 
     result = apply(load_edit_session(ctx.session_file)["config"]) if args.controller_command == "list" else update_session_config(ctx, apply)
     print_payload(result, ctx)
-
-
-def push_performance_controllers(client: ApiClient, session_id: str, config: dict[str, Any], session_info: dict[str, Any]) -> None:
-    active = {item["id"]: item for item in session_info.get("instruments", [])}
-    for instrument in config_instruments(config):
-        values = performance_controller_values(instrument.get("performanceControllerValues", {}))
-        if values != active.get(instrument["id"], {}).get("performance_controller_values", {}):
-            client.put(f"/sessions/{parse.quote(session_id, safe='')}/instruments/{parse.quote(instrument['id'], safe='')}/performance-controllers", {"values": values})
 
 
 def midi_integer(raw: str, field: str, minimum: int, maximum: int) -> int:
@@ -5268,7 +5259,7 @@ def release_runtime(session, ctx, *, delete):
 def command_edit_detach_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
     result = release_runtime(session, ctx, delete=args.delete_runtime)
-    for key in ("attachedSessionId", "runtimeGeneration", "audition", "transportStartedEngine", "transportSessionId", "launches"):
+    for key in ("attachedSessionId", "runtimeGeneration", "runtimeSettings", "audition", "transportStartedEngine", "transportSessionId", "launches"):
         session.pop(key, None)
     session.update(runtimeOwnedByCli=False, updatedAt=now_iso())
     save_edit_session(ctx.session_file, session)
@@ -5424,20 +5415,8 @@ def command_edit_push_runtime(args: argparse.Namespace, ctx: CliContext) -> None
             raise OrchestronCliError("runtime_clear_required",
                 "An empty draft cannot replace installed music. Stop and rebuild the CLI-owned session, or create a separate rack.")
         wire = None
-    coordinated = None
-    if wire and config.get("sequencer", {}).get("clipArrangement") is not None:
-        from orchestron.song_runtime import coordinated_push
-        coordinated = coordinated_push(client, str(session_id), config, expected_generation=expected)
-    if coordinated:
-        push_mixer(client, str(session_id), config)
-        status = coordinated["status"]
-        session["runtimeGeneration"] = coordinated["controllerState"]["configuration_generation"]
-    else:
-        push_performance_controllers(client, str(session_id), config, session_info)
-        if "audioGraph" in config:
-            push_mixer(client, str(session_id), config)
-        status = client.put(prefix + "/sequencer/config", {**wire, "expected_generation": current["generation"]}) if wire else None
-        session["runtimeGeneration"] = status.get("configuration_generation") if status else current["generation"]
+    from orchestron.runtime_updates import apply
+    status = apply(client, prefix, session, session_info, current, wire, sync=args.sync_settings)
     if args.session_id and args.session_id != session.get("attachedSessionId"):
         session["attachedSessionId"] = args.session_id
         session["runtimeOwnedByCli"] = False
@@ -5838,6 +5817,8 @@ def build_parser() -> argparse.ArgumentParser:
     rebuild_runtime.set_defaults(func=command_edit_rebuild_runtime)
     push_runtime = edit_sub.add_parser("push-runtime", help="Push staged controller, mixer and sequencer/arpeggiator settings to a live runtime session.")
     push_runtime.add_argument("--session-id", help="Runtime session ID. Defaults to edit begin --attach-live value.")
+    push_runtime.add_argument("--sync-settings", action="store_true",
+                              help="Explicitly reapply staged controller values, mappings and mixer settings.")
     push_runtime.set_defaults(func=command_edit_push_runtime)
 
     sessions = sub.add_parser("sessions", help="Inspect and control live runtime sessions.")

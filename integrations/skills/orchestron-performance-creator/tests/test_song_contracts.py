@@ -258,8 +258,8 @@ def test_shared_group_edit_remaps_other_placement_and_timed_growth_consumes_rest
     assert lane["definitions"][0]["payload"]["lengthBeats"] == 2
 
 
-def test_coordinated_mapping_carries_the_draft_generation(monkeypatch):
-    from orchestron.song_runtime import coordinated_push
+def test_coordinated_mapping_carries_the_draft_generation():
+    from orchestron.runtime_updates import apply
 
     sent = []
     class Client:
@@ -268,14 +268,16 @@ def test_coordinated_mapping_carries_the_draft_generation(monkeypatch):
                 return {"coordinatedPreparation": "expected_generation"}
             if path.endswith("status"):
                 return {"configuration_generation": 8}
-            return {"rack": {"midi_ccs": {"tone": 21}, "revisions": {"tone": 1}}}
+            return {"rack": {"midi_ccs": {"tone": 21}, "midi_revisions": {"tone": 1}}}
 
         def patch(self, path, payload):
             sent.append(payload)
             return {"configuration_generation": 8}
 
-    monkeypatch.setattr(cli, "build_runtime_config", lambda _: {"step_count": 16})
     config = {"instruments": [{"id": "rack", "performanceControllerMidiCCs": {"tone": 25}}]}
-    result = coordinated_push(Client(), "live", config, expected_generation=7)
-    assert sent[0]["sequencer_config"] == {"step_count": 16, "expected_generation": 7}
-    assert result["controllerState"]["configuration_generation"] == 8
+    session = {"config": config, "attachedSessionId": "live", "runtimeGeneration": 7}
+    apply(Client(), "/sessions/live", session, {"session_id": "live"}, {"generation": 7, "config": {}},
+          {"step_count": 16})
+    assert sent == [{"sequencer_config": {"step_count": 16, "expected_generation": 7},
+                     "midi_ccs": {"tone": 25}, "midi_revisions": {"tone": 1}}]
+    assert session["runtimeGeneration"] == 8

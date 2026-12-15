@@ -299,17 +299,29 @@ def test_live_mixer_put_explicitly_clears_assignments(staged):
     config = cli.load_edit_session(path)["config"]
     original = copy.deepcopy(config)
 
+    from orchestron.runtime_updates import apply
+
     class Runtime:
+        def get(self, endpoint):
+            assert endpoint == "/sessions/live/performance-controllers"
+            return {}
+
         def put(self, endpoint, payload):
             assert endpoint == "/sessions/live/mixer"
             update = MixerUpdate.model_validate(payload)
+            assert update.revision == 7
             assert "midi_channel" in update.model_fields_set and update.midi_channel == 16
             assert "gain_cc" in update.strips["lead"].model_fields_set
             assert update.strips["lead"].gain_cc is None and update.strips["lead"].balance_cc == 22
             assert "gain_cc" in update.sends["send-left"].model_fields_set
             assert update.sends["send-left"].gain_cc is None
+            calls.append(endpoint)
 
-    cli.configure_runtime_if_present(Runtime(), "live", config)
+    calls = []
+    info = {"session_id": "live", "mixer_revision": 7,
+            "mixer": {"midiChannel": 3, "strips": {"lead": {"gainCC": 1}}, "sends": {"send-left": {"gainCC": 2}}}}
+    apply(Runtime(), "/sessions/live", {"config": config}, info, {"generation": 0}, None)
+    assert calls == ["/sessions/live/mixer"]
     assert config == original
 
 

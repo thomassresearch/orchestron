@@ -116,26 +116,35 @@ def test_controller_commands_discover_set_reset_and_validate_without_losing_othe
     assert orchestron_cli.load_edit_session(ctx.session_file)["config"]["instruments"][0]["performanceControllerValues"] == {}
 
 
-def test_controller_runtime_push_keeps_topology_and_sends_complete_maps_and_resets():
+def test_controller_runtime_push_resets_only_changed_values_with_revisions():
+    from orchestron.runtime_updates import apply, settings
     config, _ = _controller_fixture()
-    active = {"instruments": orchestron_cli.session_assignments_from_config(copy.deepcopy(config)), "audio_graph": config["audioGraph"]}
+    session = {"config": config, "attachedSessionId": "runtime", "runtimeSettings": settings(config)}
+    active = {"session_id": "runtime", "instruments": orchestron_cli.session_assignments_from_config(config),
+              "audio_graph": config["audioGraph"]}
     config["instruments"][0]["performanceControllerValues"] = {}
     assert orchestron_cli.runtime_assignments_match(config, active)
     calls = []
-    client = argparse.Namespace(put=lambda path, body: calls.append((path, body)))
-    orchestron_cli.push_performance_controllers(client, "runtime", config, active)
-    assert calls == [("/sessions/runtime/instruments/bass/performance-controllers", {"values": {}})]
+    snapshots = {"bass": {"values": {"attack": 0.04}, "revisions": {"attack": 4}},
+                 "pad": {"values": {"attack": 2}, "revisions": {"attack": 9}}}
+    client = argparse.Namespace(get=lambda path: snapshots, patch=lambda path, body: calls.append((path, body)))
+    apply(client, "/sessions/runtime", session, active, {"generation": 0}, None)
+    assert calls == [("/sessions/runtime/instruments/bass/performance-controllers",
+                      {"values": {"attack": None}, "revisions": {"attack": 4}})]
 
 
 def test_controller_runtime_push_failure_keeps_latest_staged_values():
+    from orchestron.runtime_updates import apply
     config, _ = _controller_fixture()
     before = copy.deepcopy(config)
 
     def fail(path, body):
         raise OrchestronCliError("backend_error", "Temporary failure")
 
+    client = argparse.Namespace(get=lambda _: {i["id"]: {"revisions": {"attack": 1}} for i in config["instruments"]},
+                                patch=fail)
     with pytest.raises(OrchestronCliError):
-        orchestron_cli.push_performance_controllers(argparse.Namespace(put=fail), "runtime", config, {"instruments": []})
+        apply(client, "/sessions/runtime", {"config": config}, {"session_id": "runtime"}, {"generation": 0}, None)
     assert config == before
 
 
