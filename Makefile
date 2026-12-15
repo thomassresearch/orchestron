@@ -19,7 +19,7 @@ MIDI_STATS_SRC := tools/midi_stats.c
 PATCH_SKILL := integrations/skills/orchestron-patch-creator
 PERFORMANCE_SKILL := integrations/skills/orchestron-performance-creator
 
-.PHONY: skill-deps skill-contracts skill-parity skill-test skill-coverage backend-coverage frontend-coverage check-fast browser-test host-midi-test
+.PHONY: skill-deps skill-contracts skill-parity skill-test skill-acceptance skill-coverage backend-coverage frontend-coverage check-fast browser-test host-midi-test
 FRONTEND_TARGETS := frontend-install frontend-build frontend-test frontend-check frontend-coverage check-fast browser-test skill-test skill-coverage skill-parity
 NODE_VERSION := $(shell cat .nvmrc)
 NVM_NODE_BIN := $(or $(NVM_DIR),$(HOME)/.nvm)/versions/node/v$(NODE_VERSION)/bin
@@ -79,7 +79,10 @@ skill-parity: skill-contracts
 	cd frontend && npm test -- src/store/authoredFormats.test.ts src/store/controllerSteps.test.ts \
 		src/store/automationActions.test.ts src/lib/sequencerMeterTiming.test.ts
 
-skill-test: skill-contracts skill-deps
+skill-acceptance:
+	uv run --locked --extra dev python -m backend.tools.check_skill_package
+
+skill-test: skill-contracts skill-deps skill-acceptance
 	uv run --locked --project $(PATCH_SKILL) --extra audio --extra test python -m unittest discover -s $(PATCH_SKILL)/tests
 	uv run --locked --extra dev pytest -q -rs $(PERFORMANCE_SKILL)/tests
 	uv run --locked --extra dev python -m unittest discover -s integrations/tests

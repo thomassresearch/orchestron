@@ -90,7 +90,7 @@ jobs:
       - name: Verify both creator skills, command references and extracted plugin
         if: matrix.suite == 'skills'
         run: |
-          make skill-coverage skill-parity
+          make skill-coverage skill-parity skill-acceptance
           test -x frontend/node_modules/.bin/jiti
           .venv/bin/python -m unittest discover -s integrations/tests
       - name: Exercise the production browser and disposable API

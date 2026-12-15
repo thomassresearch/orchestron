@@ -14,6 +14,7 @@ in sync with the frontend build stage in the [Dockerfile](Dockerfile).
 | Full local code gate | `make check` runs backend lint, isolated backend tests, frontend checks, both creator skill suites and plugin tests. |
 | Fast checks without Csound playback | `make check-fast` covers backend and browser lint, the portable source mirror and selected model and CLI contracts. |
 | Portable contracts and plugin | `make skill-test` runs the generator and audio tests, both clients against a temporary API and the packaged plugin tests. Use `make skill-contracts` to check generated sources alone and `make skill-parity` for the app tests shared with these clients. |
+| Extracted creator workflows | `make skill-acceptance` exercises the packaged commands over HTTP against two temporary libraries. It covers authoring, playback control with mock audio, all three exports, reimport, Undo and conditional graph edits. |
 | Production browser and API | `make browser-test` runs the real build and workspace in headless Chromium against a disposable library. |
 | Rust MIDI helper and Python socket | `make host-midi-test` runs the helper tests and delivers fixture MIDI through the real bridge. |
 | Branch coverage | `make backend-coverage`, `make frontend-coverage`, `make skill-coverage` |

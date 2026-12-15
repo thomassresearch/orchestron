@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 from urllib.request import Request, urlopen
 
@@ -18,6 +19,8 @@ def main():
     for flag in ("cli", "skill", "work", "api", "patch"):
         parser.add_argument("--" + flag, required=True)
     args = parser.parse_args()
+    # A ZIP extractor need not preserve the wrapper's executable bit.
+    launcher = [sys.executable, "-IB", args.cli] if args.cli.endswith(".py") else [args.cli]
     work = Path(args.work).resolve()
     work.mkdir(parents=True, exist_ok=True)
     skill = Path(args.skill).resolve()
@@ -29,7 +32,7 @@ def main():
         started = time.perf_counter()
         result = subprocess.run(
             [
-                args.cli,
+                *launcher,
                 "--json",
                 "--timeout",
                 "60",
