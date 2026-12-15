@@ -145,3 +145,17 @@ it("locks import during playback and rechecks engine state after confirmation", 
   fireEvent.click(button("Cancel"));
   expect(close).toHaveBeenCalledOnce();
 });
+
+it("requires an unambiguous target before overwriting in every language", () => {
+  const titles = [{ name: "KEYS" }, { name: " Keys " }];
+  for (const copy of Object.values(IMPORT_DIALOG_COPY)) {
+    for (const kind of ["patch", "performance"] as const) {
+      const item = { ...patch, kind };
+      const patches = kind === "patch" ? titles : [];
+      const performances = kind === "performance" ? titles : [];
+      expect(validateImportConflictItems([item], patches, performances, copy)).toContain("Keys");
+      expect(validateImportConflictItems([{ ...item, overwrite: false }], patches, performances, copy)).toBeNull();
+      expect(validateImportConflictItems([item], titles.slice(0, 1), titles.slice(1), copy)).toBeNull();
+    }
+  }
+});

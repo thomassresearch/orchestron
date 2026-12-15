@@ -16,6 +16,7 @@ import type { ImportConflictDialogItem } from "./importDialogs";
 import {
   toPatchListItem,
   findCatalogItem,
+  patchReferenceLookup,
   remapSnapshotPatchIds,
   suggestUniqueCopyName
 } from "./patchCatalog";
@@ -50,6 +51,8 @@ export interface PerformanceExportPayload {
   exported_at: string;
   performance: ExportedPerformanceDocument;
   patch_definitions: ExportedPatchDefinition[];
+  /** Compact references supplied only by staged import previews. */
+  historyBindings?: Array<{ patchId: string; patchName?: string }>;
 }
 
 export interface PerformanceCsdExportRequestPayload {
@@ -198,6 +201,12 @@ export function parsePerformanceExportPayload(raw: unknown): PerformanceExportPa
       description: performanceDescription,
       config: raw.performance.config as SequencerConfigSnapshot
     },
+    ...(Array.isArray(raw.historyBindings) ? {
+      historyBindings: raw.historyBindings.flatMap(item =>
+        isRecord(item) && typeof item.patchId === "string"
+          ? [{ patchId: item.patchId, patchName: typeof item.patchName === "string" ? item.patchName : undefined }]
+          : [])
+    } : {}),
     patch_definitions: parsedPatchDefinitions
   };
 }
@@ -389,21 +398,25 @@ export interface BundleImportPlan {
 
 export function planPatchImports(
   definitions: ExportedPatchDefinition[], patches: PatchListItem[], conflicts: Map<string, ImportConflictDialogItem>,
-  includeDefinitions = true
+  includeDefinitions = true,
+  preview?: PerformanceExportPayload
 ): { plan: BundleImportPlan; catalog: PatchListItem[]; patchIdMap: Map<string, string> } {
   const plan: BundleImportPlan = { patches: [] };
   let catalog = [...patches];
   const patchIdMap = new Map<string, string>();
+  const lookup = patchReferenceLookup(patches);
+  function reuse(source: string, name?: string) {
+    if (!source || patchIdMap.has(source)) return;
+    const existing = lookup(source, name);
+    if (!existing) return;
+    patchIdMap.set(source, existing.id);
+    (plan.reusedPatches ??= []).push({ sourcePatchId: source, id: existing.id,
+      expected_updated_at: existing.updated_at });
+  }
   for (const definition of definitions) {
     const operation = resolvePatchImportOperation(definition, catalog, conflicts);
     if (!includeDefinitions || operation.type === "skip") {
-      const existing = (!includeDefinitions && patches.find(p => p.id === definition.sourcePatchId))
-        || findCatalogItem(patches, exportedPatchDefinitionName(definition));
-      if (existing && !existing.is_template) {
-        patchIdMap.set(definition.sourcePatchId, existing.id);
-        (plan.reusedPatches ??= []).push({ sourcePatchId: definition.sourcePatchId, id: existing.id,
-          expected_updated_at: existing.updated_at });
-      }
+      reuse(definition.sourcePatchId, exportedPatchDefinitionName(definition));
       continue;
     }
     const id = operation.type === "update" ? operation.patchId : crypto.randomUUID();
@@ -417,6 +430,11 @@ export function planPatchImports(
     const timestamp = new Date().toISOString();
     const item = toPatchListItem({ ...operation.payload, id, created_at: timestamp, updated_at: timestamp });
     catalog = [item, ...catalog.filter(patch => patch.id !== id)];
+  }
+  if (preview) {
+    for (const binding of [...preview.performance.config.instruments, ...(preview.historyBindings ?? [])]) {
+      reuse(binding.patchId, binding.patchName);
+    }
   }
   return { plan, catalog, patchIdMap };
 }

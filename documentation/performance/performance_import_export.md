@@ -89,7 +89,9 @@ Each import creates an independent project. If the folder already contains a per
 
 ![Choose the performance and patch definitions to import](../../screenshots/perform_import_options_dialog.png)
 
-For patch-name conflicts, choose overwrite, rename or skip. For the performance itself, choose overwrite or rename; to omit the performance, change the import options instead. Skipping patch definitions requires suitable instruments to exist in the destination library. Import validation reports unresolved instrument assignments.
+For patch-name conflicts, choose overwrite, rename or skip. For the performance itself, choose overwrite or rename. To omit the performance, change the import options. If several entries match the name in the selected folder, [choose a new name](../instrument_design/instrument_import_export.md#conflict-resolution-patch-name-already-exists).
+
+When you skip definitions or import a performance without them, Orchestron looks for the original instrument ID first. It can also reuse a uniquely named instrument. This includes instruments needed only by Undo or Redo. If a selected instrument changes during import, review the choices again. Check any unresolved assignments before playback.
 
 ![Resolve existing patch and performance names](../../screenshots/perform_import_conflict_dialog.png)
 

@@ -93,7 +93,21 @@ function literalAudioPortNames(patch: Patch, opcode: "inleta" | "outleta"): stri
   return [...names].sort();
 }
 
-// Staged import previews carry only the rack. The server remaps their history at commit.
+// Prefer a stable library ID. A name is only a safe fallback if it identifies one playable patch.
+export function patchReferenceLookup(patches: PatchListItem[]) {
+  const byId = new Map<string, PatchListItem>();
+  const byName = new Map<string, PatchListItem | null>();
+  for (const patch of patches) {
+    if (patch.is_template) continue;
+    byId.set(patch.id, patch);
+    const name = normalizeNameKey(patch.name);
+    byName.set(name, byName.has(name) ? null : patch);
+  }
+  return (id: string, name?: string) =>
+    byId.get(id) ?? (typeof name === "string" && name.trim() ? byName.get(normalizeNameKey(name)) : null);
+}
+
+// Staged previews send historical IDs separately. The server applies their choices at commit.
 export function historyRackBindings(snapshot: Partial<Pick<SequencerConfigSnapshot, "sequencer">>) {
   return snapshot.sequencer?.clipHistory?.entries.flatMap(entry => {
     const racks = entry.material?.racks ?? [];
@@ -111,31 +125,12 @@ export function remapSnapshotPatchIds(
     snapshot = structuredClone(snapshot);
     for (const binding of historyRackBindings(snapshot)) binding.patchId = patchIdMap.get(binding.patchId) ?? binding.patchId;
   }
+  const lookup = patchReferenceLookup(patches);
   return {
     ...snapshot,
     instruments: snapshot.instruments.map((instrument) => {
-      const mappedPatchId = patchIdMap.get(instrument.patchId);
-      if (mappedPatchId) {
-        return {
-          ...instrument,
-          patchId: mappedPatchId
-        };
-      }
-
-      if (typeof instrument.patchName === "string" && instrument.patchName.trim().length > 0) {
-        const existing = findCatalogItem(
-          patches.filter((patch) => patch.is_template !== true),
-          instrument.patchName
-        );
-        if (existing) {
-          return {
-            ...instrument,
-            patchId: existing.id
-          };
-        }
-      }
-
-      return instrument;
+      const patchId = patchIdMap.get(instrument.patchId) ?? lookup(instrument.patchId, instrument.patchName)?.id;
+      return patchId && patchId !== instrument.patchId ? { ...instrument, patchId } : instrument;
     })
   };
 }

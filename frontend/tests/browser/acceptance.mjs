@@ -331,28 +331,53 @@ async function analysisFile() {
   console.log("Analysis upload, Save guard and recovery passed.");
 }
 
-async function importDuringPlayback(page, patch) {
+async function instrumentFile(patch) {
   const bundle = await api.post("/api/bundles/export/patch", { data: {
     sourcePatchId: patch.id, name: patch.name, description: "Imported copy", isTemplate: false,
     alwaysOn: false, instrumentType: patch.instrument_type, schema_version: patch.schema_version, graph: patch.graph,
   } });
   assert.equal(bundle.status(), 200);
-  const file = { name: "quiet.orch.instrument.json", mimeType: "application/json", buffer: await bundle.body() };
-  await button(page, "Instrument Design").click();
+  return { name: "quiet.orch.instrument.json", mimeType: "application/json", buffer: await bundle.body() };
+}
+
+async function chooseInstrumentFile(page, file) {
   const conflict = page.getByRole("dialog", { name: "Name Conflicts" });
-  async function choose() {
-    await page.getByText("File", { exact: true }).first().click();
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button(page, "Import").click()]);
-    await chooser.setFiles(file);
-    await expect(conflict).toBeVisible();
-  }
-  await choose();
+  await page.getByText("File", { exact: true }).first().click();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button(page, "Import").click()]);
+  await chooser.setFiles(file);
+  await expect(conflict).toBeVisible();
+  return conflict;
+}
+
+async function ambiguousInstrument() {
+  const patch = await json(api.post("/api/patches", { data: { ...quietPatch, name: "Quiet Keys" } }));
+  const page = await open();
+  const conflict = await chooseInstrumentFile(page, await instrumentFile(patch));
+  await expect(conflict).toContainText("Several entries match");
+  await expect(button(conflict, "Import")).toBeDisabled();
+  await screenshot(conflict.locator(":scope > section"), "instrument-import-ambiguous");
+  await conflict.getByLabel("overwrite").uncheck();
+  await expect(button(conflict, "Import")).toBeEnabled();
+  const commit = await write(page, "POST", "bundles/import/stage/commit", () => button(conflict, "Import").click());
+  const [created] = (await json(commit)).patches;
+  await expect(button(page, "Quiet Keys Copy")).toBeVisible();
+  const catalog = await read("patches");
+  assert.equal(catalog.filter(p => p.name === "Quiet Keys").length, 2);
+  assert.equal(catalog.find(p => p.id === created.id).name, "Quiet Keys Copy");
+  await page.close();
+  console.log("Ambiguous library names blocked overwrite and allowed import as a copy.");
+}
+
+async function importDuringPlayback(page, patch) {
+  const file = await instrumentFile(patch);
+  await button(page, "Instrument Design").click();
+  const conflict = await chooseInstrumentFile(page, file);
   await conflict.getByLabel("skip").check();
   await expect(conflict.getByLabel("overwrite")).toBeDisabled();
   const canceled = await write(page, "DELETE", "bundles/import/stage", () => button(conflict, "Cancel").click());
   assert.ok(canceled.ok());
   assert.equal((await read("patches")).length, 1);
-  await choose();
+  await chooseInstrumentFile(page, file);
   await conflict.getByLabel("overwrite").uncheck();
   await conflict.getByLabel("New Name").fill(patch.name);
   await expect(button(conflict, "Import")).toBeDisabled();
@@ -391,6 +416,7 @@ try {
   await recoveryPending(live, record);
   await instrumentSave(live);
   await analysisFile();
+  await ambiguousInstrument();
   assert.deepEqual(pageErrors, []);
 } finally {
   await context.close();

@@ -119,3 +119,25 @@ it("binds both reuse and overwrite choices to the catalog revision shown in the 
     expected_updated_at: "revision" }]);
   expect(reuse.patchIdMap.get(incoming.sourcePatchId)).toBe("existing");
 });
+
+it("pins revisions of matched active and Undo-only assignments even without definitions", () => {
+  const preview = parsePerformanceExportPayload({
+    format: "orchestron.performance", version: 1,
+    performance: { name: "Song", config: { version: 37, instruments: [
+      { patchId: "local", patchName: "Keys" }, { patchId: "local", patchName: "Keys" }
+    ] } },
+    historyBindings: [{ patchId: "foreign", patchName: "Kit" }, { patchId: "missing", patchName: "Keys" }]
+  })!;
+  const item = (id: string, name: string) => toPatchListItem({
+    ...audioTemplate("empty"), id, name, is_template: false, updated_at: id + "-version"
+  });
+  const library = [item("other", "Keys"), item("local", "Keys"), item("drums", "Kit")];
+  const { plan, patchIdMap } = planPatchImports([], library, new Map(), false, preview);
+  expect(plan.reusedPatches).toEqual([
+    { sourcePatchId: "local", id: "local", expected_updated_at: "local-version" },
+    { sourcePatchId: "foreign", id: "drums", expected_updated_at: "drums-version" }
+  ]);
+  expect(patchIdMap.get("foreign")).toBe("drums");
+  expect(resolveImportedPerformanceConfig(preview, patchIdMap, library).instruments.map(x => x.patchId))
+    .toEqual(["local", "local"]);
+});

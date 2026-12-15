@@ -68,7 +68,11 @@ Per patch, you can choose:
 - `Rename` (disable overwrite and provide a new target name)
 - `Skip` (patch imports only)
 
-The dialog validates name collisions before proceeding. Cancelling leaves the library and audio storage unchanged. After confirmation, the selected patches and their new audio assets are saved together; a failed import rolls back the whole batch. Invalid definitions and duplicate source IDs are rejected before anything is stored.
+If several instruments share the same name, Orchestron disables **Import** while **overwrite** is checked. Uncheck it and choose a new name, or skip the definition. The same rule applies to performances with matching names in the selected folder.
+
+![Two instruments named Quiet Keys prevent an ambiguous overwrite](../../screenshots/instrument-import-ambiguous.png)
+
+Cancelling leaves the library and audio storage unchanged. After confirmation, Orchestron saves the selected patches and their new audio assets together. If the import fails, it rolls back the whole batch. Invalid definitions and duplicate source IDs are rejected before anything is stored.
 
 <p align="center">
   <img src="../../screenshots/instrument_import_patch_conflict_dialog.png" alt="Instrument import patch conflict dialog" width="760" style="max-width: 100%; height: auto;" />

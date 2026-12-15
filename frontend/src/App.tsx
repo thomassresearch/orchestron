@@ -1119,7 +1119,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
           const { patchConflictsBySourceId, performanceConflict } = partitionImportConflictItems(conflictDecisions);
           const { plan, catalog, patchIdMap } = planPatchImports(
-            exported.patch_definitions, patchCatalog, patchConflictsBySourceId, selection.importPatchDefinitions
+            exported.patch_definitions, patchCatalog, patchConflictsBySourceId, selection.importPatchDefinitions,
+            selection.importPerformance ? exported : undefined
           );
           patchCatalog = catalog;
 
