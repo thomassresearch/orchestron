@@ -48,7 +48,6 @@ STANDARD_COMPRESSOR_PATCH_NAME = "compressor effect"
 STANDARD_REVERB_BINDING_ID = "standard-reverb-effect"
 STANDARD_COMPRESSOR_BINDING_ID = "standard-compressor-effect"
 MASTER = "$master"
-DIRECT_OUT_SEND_GAIN_EXPRESSION = "0.1 * in1"
 
 SCALE_ROOTS = {
     "C": (0, False),
@@ -2153,112 +2152,6 @@ def session_assignments_from_config(config: dict[str, Any]) -> list[dict[str, An
             row["effect_routes"] = [{"source_id": r["sourceId"], "channel": r["channel"]} for r in routes]
         assignments.append(row)
     return assignments
-
-
-def next_graph_node_id(used_ids: set[str], seed: str) -> str:
-    clean_seed = re.sub(r"[^A-Za-z0-9_:-]+", "_", seed).strip("_") or "node"
-    candidate = clean_seed
-    index = 2
-    while candidate in used_ids:
-        candidate = f"{clean_seed}_{index}"
-        index += 1
-    used_ids.add(candidate)
-    return candidate
-
-
-def graph_with_direct_outs_replaced_by_outletas(graph: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    next_graph = copy.deepcopy(graph)
-    nodes = graph_nodes(next_graph)
-    connections = graph_connections(next_graph)
-    outs_nodes = [node for node in nodes if node.get("opcode") == "outs"]
-    if not outs_nodes:
-        return next_graph, False
-
-    used_ids = {str(node.get("id")) for node in nodes if isinstance(node.get("id"), str)}
-    removed_node_ids = {str(node.get("id")) for node in outs_nodes if isinstance(node.get("id"), str)}
-    formulas = read_input_formula_map(next_graph.get("ui_layout", {}) if isinstance(next_graph.get("ui_layout"), dict) else {})
-
-    for target_key in list(formulas):
-        target_node_id, _target_port_id = parse_target_port_ref(target_key, field="target")
-        if target_node_id in removed_node_ids:
-            formulas.pop(target_key, None)
-
-    def inbound_source(outs_node: dict[str, Any], port_id: str) -> dict[str, str]:
-        outs_node_id = outs_node.get("id")
-        matches = [
-            connection
-            for connection in connections
-            if connection.get("to_node_id") == outs_node_id
-            and connection.get("to_port_id") == port_id
-            and isinstance(connection.get("from_node_id"), str)
-            and isinstance(connection.get("from_port_id"), str)
-        ]
-        if not matches:
-            raise OrchestronCliError(
-                "direct_outs_missing_input",
-                f"Cannot replace outs node '{outs_node_id}': input '{port_id}' has no source connection.",
-                path="graph.connections",
-                retry=["Connect both outs inputs before converting the patch for the standard effect matrix."],
-            )
-        source = matches[0]
-        return {"from_node_id": source["from_node_id"], "from_port_id": source["from_port_id"]}
-
-    def node_position(node: dict[str, Any], y_offset: int) -> dict[str, float]:
-        raw_position = node.get("position") if isinstance(node.get("position"), dict) else {}
-        x = float(raw_position.get("x", 0)) + 180.0
-        y = float(raw_position.get("y", 0)) + float(y_offset)
-        return {"x": x, "y": y}
-
-    new_nodes: list[dict[str, Any]] = []
-    new_connections: list[dict[str, Any]] = []
-    for outs_node in outs_nodes:
-        left_source = inbound_source(outs_node, "left")
-        right_source = inbound_source(outs_node, "right")
-        specs = [
-            ("dryl", left_source, -90, False),
-            ("sendl", left_source, -30, True),
-            ("dryr", right_source, 30, False),
-            ("sendr", right_source, 90, True),
-        ]
-        for label, source, y_offset, scale_send in specs:
-            outleta_id = next_graph_node_id(used_ids, f"{outs_node.get('id', 'outs')}_{label}")
-            new_nodes.append(
-                {
-                    "id": outleta_id,
-                    "opcode": "outleta",
-                    "params": {"sname": label},
-                    "position": node_position(outs_node, y_offset),
-                }
-            )
-            new_connections.append(
-                {
-                    "from_node_id": source["from_node_id"],
-                    "from_port_id": source["from_port_id"],
-                    "to_node_id": outleta_id,
-                    "to_port_id": "asignal",
-                }
-            )
-            if scale_send:
-                formulas[formula_target_key(outleta_id, "asignal")] = {
-                    "expression": DIRECT_OUT_SEND_GAIN_EXPRESSION,
-                    "inputs": [
-                        {
-                            "token": "in1",
-                            "from_node_id": source["from_node_id"],
-                            "from_port_id": source["from_port_id"],
-                        }
-                    ],
-                }
-
-    next_graph["nodes"] = [node for node in nodes if node.get("id") not in removed_node_ids] + new_nodes
-    next_graph["connections"] = [
-        connection for connection in connections if connection.get("to_node_id") not in removed_node_ids
-    ] + new_connections
-    ui_layout = next_graph.get("ui_layout")
-    if not isinstance(ui_layout, dict):
-        ui_layout = {}
-    next_graph["ui_layout"] = write_input_formula_map(ui_layout, formulas)
-    return next_graph, True
 
 
 def source_ids_from_routes(routes: list[dict[str, str]]) -> list[str]:

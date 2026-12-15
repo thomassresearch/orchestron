@@ -7,7 +7,7 @@ import { inspectArrangementOccurrence, stageOccurrenceEdit, arrangementHistorySt
 import { useArrangementEdits, workingArrangement } from "../lib/clipArranger/editSession";
 import { useStructureDraft } from "../lib/clipArranger/structureStore";
 import { arrangementTimings, migrateClipArrangement } from "../lib/clipArranger/migration";
-import { definitionAt, deleteClip, duplicateClip, resolvedWindowIds, updateClip } from "../lib/clipArranger/operations";
+import { definitionAt, editClipWindows, duplicateClip, resolvedWindowIds, updateClip } from "../lib/clipArranger/operations";
 import { prepareClipTransfer } from "../lib/clipArranger/clipboard";
 import { transposeFingerprint, readTransposePlan } from "../lib/clipArranger/transposeEdits";
 import { QUARTER_TICKS as Q, type Clip, type OccurrenceTarget } from "../lib/clipArranger/model";
@@ -81,7 +81,7 @@ it("previews one cross-track batch, cancels it, saves it, and replays the exact 
     const projected = flushArrangementEditors().model;
     stageArrangement(updateClip(projected,lead.id,copy.clip.id,{start:16*Q},timings()));
     note(target(other.id,other.clips[0]),"all",77);
-    stageArrangement(deleteClip(flushArrangementEditors().model,other.id,other.clips[0].id,timings()));
+    stageArrangement(editClipWindows(flushArrangementEditors().model, new Set([other.clips[0].id]), "delete", 0, timings()));
     return copy.clip.id;
   }
   edit();

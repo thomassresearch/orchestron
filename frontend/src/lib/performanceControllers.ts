@@ -49,10 +49,6 @@ export function normalizeControllerMidiCCs(raw: unknown): Record<string, number>
   return Object.fromEntries(Object.entries(normalizeControllerValues(raw)).filter(([, value]) => Number.isInteger(value) && value >= 1 && value <= 50));
 }
 
-export function controllerMidiValue(value: number, definition: PerformanceControllerDefinition): number {
-  return normalizeControllerValue(controllerValue(Math.min(127, Math.max(0, value)) / 127, definition), definition);
-}
-
 export function normalizeControllerValue(value: number, definition: PerformanceControllerDefinition): number {
   if (definition.controller_type === "bool") return value < 0.5 ? 0 : 1;
   const clamped = Math.min(definition.max, Math.max(definition.min, value));

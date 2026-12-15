@@ -10,7 +10,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useStructureDraft } from '../../lib/clipArranger/structureStore';
 import { migrateClipArrangement } from '../../lib/clipArranger/migration';
 import { resolveClip, QUARTER_TICKS as Q } from '../../lib/clipArranger/model';
-import { clipHistoryStep, openClipEditor, renameClipPattern, saveClipDraftWithIntent, setClipEditIntent } from '../../store/clipActions';
+import { openClipEditor, renameClipPattern, setClipEditIntent } from '../../store/clipActions';
 import { ClipPerformance } from './ClipPerformance';
 import { WorkspacePanels } from '../sequencer/WorkspacePanels';
 
@@ -73,7 +73,7 @@ it.each(["clip", "pattern"] as const)("cancels the Inspector %s name on Escape a
   expect(model().lanes[0].clips[0].name).toBe(kind === "clip" ? "Bridge" : "Verse");
   expect(model().lanes[0].definitions[0].name).toBe(kind === "pattern" ? "Bridge" : "Phrase");
   expect(useAppStore.getState().clipEditingKey).toBeNull();
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(model().lanes).toEqual(before.lanes);
 });
 
@@ -114,7 +114,7 @@ it.each(["group", "supergroup"] as const)("renames a selected %s below the clip 
   expect(screen.getAllByTitle(`${kind}: Refrain`)).toHaveLength(4);
   expect(model().lanes[0].clips[0].name).toBe("Verse");
   expect(model().lanes[0].definitions[0].name).toBe("Phrase");
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(model().lanes).toEqual(before.lanes);
 });
 
@@ -159,7 +159,7 @@ it("names a newly created group before saving the arrangement", () => {
   expect(model()).toBe(before);
   act(() => saveArrangementEdits());
   expect(model().lanes[0].definitions.find(d => d.kind === "group")?.name).toBe("Middle eight");
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(model().lanes).toEqual(before.lanes);
 });
 
@@ -274,7 +274,7 @@ it.each(['local','all'] as const)('saves the established %s scope without anothe
   expect(model().lanes[0].definitions.length).toBe(before.lanes[0].definitions.length + (scope === 'local' ? 1 : 0));
   if (scope === 'local') expect(model().lanes[0].definitions[model().lanes[0].definitions.length-1]?.name).toBe('Phrase variation 1');
   expect(JSON.stringify(useAppStore.getState().buildSequencerConfigSnapshot())).not.toContain('editIntent');
-  act(() => clipHistoryStep(false)); expect(model().lanes).toEqual(before.lanes);
+  act(() => arrangementHistoryStep(false)); expect(model().lanes).toEqual(before.lanes);
 });
 it('keeps note edits and scope when continuing from Close, and does not apply a variation name to shared content', () => {
   show(); fireEvent.doubleClick(patterns()[1]); fireEvent.click(editor().getByRole('button', { name: 'Shared content (5)' }));
@@ -285,7 +285,7 @@ it('keeps note edits and scope when continuing from Close, and does not apply a 
   fireEvent.doubleClick(screen.getByTitle('pattern: Fill'));
   expect((editor().getByRole('textbox', { name: 'Variation name' }) as HTMLInputElement).value).toBe('Fill');
   fireEvent.click(editor().getByRole('button', { name: 'Editing this occurrence only' })); fireEvent.click(editor().getByRole('button', { name: 'Edit linked pattern (5)' }));
-  act(() => saveClipDraftWithIntent()); expect(model().lanes[0].definitions[0].name).toBe('Phrase');
+  act(() => saveArrangementEdits()); expect(model().lanes[0].definitions[0].name).toBe('Phrase');
   const d=model().lanes[0].definitions[0]; expect(d.kind==='pattern'&&d.source==='sequencer'&&d.payload.steps[0].note).toBe(73);
 });
 it('restores the same dirty draft when a second editor command constructs the occurrence in a different field order', () => {
@@ -386,11 +386,11 @@ it("creates a variation from the toolbar without editing a whole-clip loop pass"
 it('updates independent content in place and rejects stale inferred scope', () => {
   const l=model().lanes[0]; l.clips=[{...l.clips[0],mode:'once',length:4*Q}];
   const target={laneId:l.id,clipId:l.clips[0].id,pass:0,path:[l.clips[0].children[0].id]};
-  openClipEditor(target);const before=model();saveClipDraftWithIntent();expect(model()).toBe(before);
+  openClipEditor(target);const before=model();saveArrangementEdits();expect(model()).toBe(before);
   useAppStore.getState().setSequencerTrackStepNote(l.id,0,73);
   l.clips.push({...l.clips[0],id:'linked',start:8*Q,children:[{id:'linked-use',definitionId:l.definitions[0].id}]});
-  expect(()=>saveClipDraftWithIntent()).toThrow('Choose');
-  setClipEditIntent('all');saveClipDraftWithIntent();expect(model().lanes[0].definitions).toHaveLength(l.definitions.length);
+  expect(()=>saveArrangementEdits()).toThrow('Choose');
+  setClipEditIntent('all');saveArrangementEdits();expect(model().lanes[0].definitions).toHaveLength(l.definitions.length);
 });
 it('holds the first structural action, cancels without changing selection, and reuses its chosen scope', () => {
   const l=model().lanes[0],p=l.definitions[0]; l.definitions.push({id:'g',name:'Group',kind:'group',revision:0,children:[{id:'child1',definitionId:p.id},{id:'child2',definitionId:p.id}]});
@@ -428,10 +428,10 @@ it("saves a linked name-only edit and restores its previous name through Undo", 
   const target = { laneId: lane.id, clipId: clip.id, path: [clip.children[0].id], pass: 0 };
   openClipEditor(target, "all");
   renameClipPattern("Chorus");
-  saveClipDraftWithIntent();
+  saveArrangementEdits();
   expect(model().lanes[0].definitions.find(d => d.id === lane.definitions[0].id)?.name).toBe("Chorus");
   expect(model().lanes[0].clips).toEqual(lane.clips);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(model().lanes[0].definitions).toEqual(lane.definitions);
 });
 

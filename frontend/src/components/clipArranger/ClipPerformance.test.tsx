@@ -1,4 +1,4 @@
-import { saveArrangementEdits } from "../../store/arrangementEdits";
+import { saveArrangementEdits, arrangementHistoryStep } from "../../store/arrangementEdits";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
 import { chooseStructureScope } from './scope.testHelpers';
 // @vitest-environment jsdom
@@ -13,7 +13,6 @@ import { ClipTransport } from "./ClipTransport";
 import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot } from "../../store/appStoreModel";
 import { buildSequencerPlaybackRange } from "../../appOrchestration";
 import { useStructureDraft } from "../../lib/clipArranger/structureStore";
-import { clipHistoryStep } from "../../store/clipActions";
 import { QUARTER_TICKS, resolveContent } from "../../lib/clipArranger/model";
 import { definitionAt } from "../../lib/clipArranger/operations";
 
@@ -237,7 +236,7 @@ it("exposes retained trailing silence and fits the finite song end explicitly wi
   expect(buildSequencerPlaybackRange(state, "runtime", true).playback_end_step).toBe(128);
   const restored = parseSequencerConfigSnapshot(buildSequencerConfigSnapshot(state, []), [], null).sequencer;
   expect(restored.clipArrangement!.end).toBe(20160 * 16);
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(useAppStore.getState().sequencer.clipArrangement!.end).toBe(20160 * 19.25);
   fireEvent.blur(screen.getByRole("spinbutton", { name: "Song end" }), { target: { value: "15" } });
   expect(useAppStore.getState().sequencer.clipArrangement!.end).toBe(20160 * 19.25);
@@ -672,7 +671,7 @@ it("creates a transposed group variation inside a supergroup variation in a new 
   expect(fork).toMatchObject({ kind: "group", name: "G variation 1" });
   expect(fork.transposeProfileId).not.toBe("group-pitch");
   expect(saved.transposeProfiles?.find(p => p.id === fork.transposeProfileId)?.plan).toEqual(source.transposeProfiles[0].plan);
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual(before.lanes);
 });
 

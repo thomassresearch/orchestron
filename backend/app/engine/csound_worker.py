@@ -768,15 +768,6 @@ class CsoundWorker:
         )
 
     @classmethod
-    def _rtmidi_candidates(cls, preferred: str) -> list[str]:
-        candidates: list[str] = []
-        for module in (preferred, *cls._platform_rtmidi_fallbacks()):
-            normalized = cls._normalize_rtmidi_module(module)
-            if normalized and normalized not in candidates:
-                candidates.append(normalized)
-        return candidates
-
-    @classmethod
     def _headless_rtmidi_candidates(cls, preferred: str) -> list[str]:
         # Headless/browser-audio mode uses host-implemented MIDI callbacks, so prefer the "null" backend
         # to avoid depending on an OS MIDI subsystem inside the container.

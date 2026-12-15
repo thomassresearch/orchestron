@@ -1,3 +1,4 @@
+import { arrangementHistoryStep } from "./arrangementEdits";
 import { afterEach, expect, it } from "vitest";
 import { emptyAudioGraph, defaultStrip, MASTER, newRoute } from "../lib/audioRouting";
 import { insertChain, wireInsertChain } from "../lib/insertRouting";
@@ -108,7 +109,7 @@ it("does not remove rack instances while running", () => {
 });
 
 it("undoes an empty arranger row with inserts, routes and sends without reverting other mixer edits", async () => {
-  const { deleteInstrumentGroup, clipHistoryStep } = await import("./clipActions");
+  const { deleteInstrumentGroup } = await import("./clipActions");
   const { migrateClipArrangement } = await import("../lib/clipArranger/migration");
   setup();
   const state = useAppStore.getState;
@@ -120,19 +121,19 @@ it("undoes an empty arranger row with inserts, routes and sends without revertin
   expect(state().sequencerInstruments.map(b => b.id)).toEqual(["nested", "return"]);
   const deleted = state();
   useAppStore.setState({ sequencerInstruments: [...deleted.sequencerInstruments, { ...bindings[0], id: "replacement" }] });
-  expect(() => clipHistoryStep(false)).toThrow(/MIDI channel/);
+  expect(() => arrangementHistoryStep(false)).toThrow(/MIDI channel/);
   expect(state().sequencer).toBe(deleted.sequencer);
   useAppStore.setState({ sequencerInstruments: deleted.sequencerInstruments, mixer: { ...deleted.mixer,
     strips: { ...deleted.mixer.strips, return: { ...defaultStrip(), mute: true } } } });
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().sequencerInstruments).toEqual(before.sequencerInstruments);
   expect(state().audioGraph).toEqual(before.audioGraph);
   expect(state().routingLayout).toEqual(before.routingLayout);
   expect(state().mixer.sends).toEqual(before.mixer.sends);
   expect(state().mixer.strips.return.mute).toBe(true);
   useAppStore.setState({ mixer: { ...state().mixer, strips: { ...state().mixer.strips, source: { ...defaultStrip(), gainDb: -9 } } } });
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(state().audioGraph).toEqual(deleted.audioGraph);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().mixer.strips.source.gainDb).toBe(-9);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controllerConfigurationError, controllerDefaults, controllerMidiValue, normalizeControllerMidiCCs, normalizeControllerValue, controllerPosition, controllerTicks, controllerValue, performanceControllersForGraph, reconcileControllerValues } from "./performanceControllers";
+import { controllerConfigurationError, controllerDefaults, normalizeControllerMidiCCs, normalizeControllerValue, controllerPosition, controllerTicks, controllerValue, performanceControllersForGraph, reconcileControllerValues } from "./performanceControllers";
 import { audioTemplate } from "./audioTemplates";
 import { cleanBindings, emptyAudioGraph, emptyMixer } from "./audioRouting";
 import { remapSnapshotPatchIds, toPatchListItem } from "./patchCatalog";
@@ -129,13 +129,13 @@ it("keeps MIDI assignments local through snapshots and removes obsolete mappings
 });
 
 it("maps MIDI endpoints, logarithmic values, integer ties and bool thresholds", () => {
-  expect(controllerMidiValue(0, definition)).toBe(.01);
-  expect(controllerMidiValue(127, definition)).toBe(10);
-  expect(controllerMidiValue(63.5, definition)).toBeCloseTo(Math.sqrt(.1), 12);
+  expect(controllerValue(0, definition)).toBe(.01);
+  expect(controllerValue(1, definition)).toBe(10);
+  expect(controllerValue(.5, definition)).toBeCloseTo(Math.sqrt(.1), 12);
   const integer = { ...controllerDefaults("integer"), node_id: "n", min: -2, max: -1 };
-  expect(controllerMidiValue(63.5, integer)).toBe(-1);
+  expect(normalizeControllerValue(controllerValue(.5, integer), integer)).toBe(-1);
   const bool = { ...controllerDefaults("bool"), node_id: "b" };
-  expect([0, 63, 64, 127].map(value => controllerMidiValue(value, bool))).toEqual([0, 0, 1, 1]);
+  expect([0, 63, 64, 127].map(value => normalizeControllerValue(controllerValue(value / 127, bool), bool))).toEqual([0, 0, 1, 1]);
   expect(normalizeControllerMidiCCs({ first: 1, last: 50, zero: 0, high: 51, fraction: 1.5, string: "21", bool: true })).toEqual({ first: 1, last: 50 });
 });
 

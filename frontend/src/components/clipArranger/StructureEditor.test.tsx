@@ -2,7 +2,7 @@ import { chooseStructureScope, structureSaveButton } from './scope.testHelpers';
 import { useStructureEditor } from './StructureEditor';
 import { defaultDrummerSequencerTrack } from "../../store/appStoreModel";
 import { arrangementHistoryStep, stageArrangement } from "../../store/arrangementEdits";
-import { clipHistoryStep, openClipEditor, updateClipDraft } from "../../store/clipActions";
+import { openClipEditor, updateClipDraft } from "../../store/clipActions";
 import fixture from "../../../../backend/tests/fixtures/performances/device_names.json";
 import { sourceKeys } from "../../lib/clipArranger/migration";
 import type { SourceKind } from "../../lib/clipArranger/model";
@@ -51,8 +51,8 @@ it.each(([{source:'sequencer'},{source:'score'},{source:'drummer'},{source:'cont
  const snapshot=JSON.parse(JSON.stringify(useAppStore.getState().buildSequencerConfigSnapshot()));
  act(()=>useAppStore.getState().applySequencerConfigSnapshot(snapshot));
  expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
- act(()=>{clipHistoryStep(false);clipHistoryStep(false);});expect(useAppStore.getState().sequencer.clipArrangement!.lanes.find(l=>l.id===lane.id)!.clips[0].children).toHaveLength(2);
- act(()=>{clipHistoryStep(true);clipHistoryStep(true);});expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
+ act(()=>{arrangementHistoryStep(false);arrangementHistoryStep(false);});expect(useAppStore.getState().sequencer.clipArrangement!.lanes.find(l=>l.id===lane.id)!.clips[0].children).toHaveLength(2);
+ act(()=>{arrangementHistoryStep(true);arrangementHistoryStep(true);});expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
 });
 
 it.each([0,1,2].flatMap(depth=>(depth?['local','all']:['local']).map(scope=>({depth,scope}))))('removes content at depth $depth with $scope save after reload',async({depth,scope})=>{
@@ -85,7 +85,7 @@ it('removes the last item without closing surrounding time and retains undo',asy
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
  expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips).toEqual([]);
  expect(useAppStore.getState().sequencer.clipArrangement!.end).toBe(s.clipArrangement!.end);
- act(()=>clipHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips).toHaveLength(1);
+ act(()=>arrangementHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips).toHaveLength(1);
 });
 
 it.each(['local','all'] as const)('moves between linked groups with pointer input and %s save across reloads',async scope=>{
@@ -192,8 +192,8 @@ it.each(['forward','backward','keyboard'] as const)('groups across repetitions u
  const snapshot=useAppStore.getState().buildSequencerConfigSnapshot();expect(snapshot.version).toBe(26);
  act(()=>useAppStore.getState().applySequencerConfigSnapshot(JSON.parse(JSON.stringify(snapshot))));
  expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
- act(()=>clipHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0]).toEqual(clip);
- act(()=>clipHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
+ act(()=>arrangementHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0]).toEqual(clip);
+ act(()=>arrangementHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
 });
 
 it.each(['pattern','group'] as const)('uses the context menu for %s ranges and contracts a keyboard selection',async kind=>{
@@ -311,8 +311,8 @@ it('resizes the visible trailing rest after trimming, then saves without losing 
  await waitFor(()=>expect(useStructureDraft.getState().draft).toBeNull());
  const saved=useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0];
  expect(saved.length).toBe(20160*7);expect(saved.children.slice(-1)[0]).toMatchObject({restTicks:20160*3.75});
- act(()=>clipHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0].length).toBe(clip.length);
- act(()=>clipHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0]).toEqual(saved);
+ act(()=>arrangementHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0].length).toBe(clip.length);
+ act(()=>arrangementHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement!.lanes[0].clips[0]).toEqual(saved);
 });
 
 it('removes a trailing rest and saves after trimming an existing structure draft',async()=>{

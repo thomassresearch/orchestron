@@ -25,7 +25,7 @@ import { api } from "./api/client";
 import { ConfirmationListDialog } from "./components/ConfirmationListDialog";
 import { exportCopy } from "./components/exportCopy";
 import { PerformanceExport } from "./components/PerformanceExport";
-import type { CsdExportOptions } from "./hooks/useCsdExportOptionsDialog";
+import type { CsdExportOptions } from "./lib/bundleImportExport";
 import { HelpIconButton } from "./components/HelpIconButton";
 import { ImportDialogs } from "./components/ImportDialogs";
 import { OpcodeCatalog } from "./components/OpcodeCatalog";

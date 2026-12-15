@@ -1169,13 +1169,6 @@ class SessionSequencerRuntime:
 
     _local_step_for = staticmethod(_playback_kernel._local_step_for)
 
-    @staticmethod
-    def _local_step_boundary_reached(track: SequencerTrackRuntime, transport_subunit: int) -> bool:
-        return (
-            SessionSequencerRuntime._local_transport_offset_for(track, transport_subunit)
-            % SessionSequencerRuntime._transport_subunits_per_local_step(track)
-        ) == 0
-
     _track_cycle_boundary_reached_for_next_subunit = staticmethod(_playback_kernel._track_cycle_boundary_reached_for_next_subunit)
 
     def _live_sync_participant(self, track: SequencerTrackRuntime) -> bool:

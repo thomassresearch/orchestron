@@ -16,18 +16,6 @@ export function availableRingFrames(readCounter: number, writeCounter: number, c
   return available <= Math.max(0, capacityFrames) ? available : 0;
 }
 
-export function mapSourceSampleToTargetFrame(
-  engineSample: number,
-  engineSampleStart: number,
-  engineSampleEnd: number,
-  targetFrameCount: number
-): number {
-  const sourceFrames = Math.max(1, Math.round(engineSampleEnd) - Math.round(engineSampleStart));
-  const targetFrames = Math.max(1, Math.round(targetFrameCount));
-  const sourceOffset = Math.max(0, Math.min(sourceFrames, Math.round(engineSample) - Math.round(engineSampleStart)));
-  return Math.max(0, Math.min(targetFrames, Math.round((sourceOffset * targetFrames) / sourceFrames)));
-}
-
 export function translateEpochTimestampToPerformanceTime(
   epochTimestampMs: number,
   targetTimeOriginMs: number

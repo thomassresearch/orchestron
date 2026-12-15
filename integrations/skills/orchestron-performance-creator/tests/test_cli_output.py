@@ -16,20 +16,16 @@ from orchestron.rack_bindings import rack_bindings, remap_bindings  # noqa: E402
 from orchestron.cli import orchestron_cli  # noqa: E402
 from orchestron.cli.orchestron_cli import (  # noqa: E402
     CliContext,
-    DIRECT_OUT_SEND_GAIN_EXPRESSION,
     OrchestronCliError,
     add_effect_route_to_config,
     canonical_runtime_assignments,
     clear_effect_routes_for_target,
     command_edit_rebuild_runtime,
     ensure_standard_effect_matrix,
-    graph_audio_port_names,
     graph_with_input_formula,
-    graph_with_direct_outs_replaced_by_outletas,
     graph_without_input_formula,
     input_formula_rows,
     normalize_performance_config,
-    read_input_formula_map,
     remove_effect_route_from_config,
     print_table,
 )
@@ -274,23 +270,6 @@ def test_graph_input_formula_auto_binds_inbound_connections_for_scaling() -> Non
     assert graph["ui_layout"]["input_formulas"]["m1::a"] == formula
 
 
-def test_direct_outs_graph_is_replaced_by_dry_and_send_outletas() -> None:
-    graph, converted = graph_with_direct_outs_replaced_by_outletas(_direct_outs_graph())
-
-    assert converted is True
-    assert "outs" not in {node["opcode"] for node in graph["nodes"]}
-    assert graph_audio_port_names(graph, opcode="outleta") == ["dryl", "dryr", "sendl", "sendr"]
-
-    outleta_by_label = {node["params"]["sname"]: node["id"] for node in graph["nodes"] if node["opcode"] == "outleta"}
-    formulas = read_input_formula_map(graph["ui_layout"])
-    for label in ("sendl", "sendr"):
-        formula = formulas[f"{outleta_by_label[label]}::asignal"]
-        assert formula["expression"] == DIRECT_OUT_SEND_GAIN_EXPRESSION
-        assert formula["inputs"][0]["token"] == "in1"
-    assert formulas[f"{outleta_by_label['sendl']}::asignal"]["inputs"][0]["from_node_id"] == "left_src"
-    assert formulas[f"{outleta_by_label['sendr']}::asignal"]["inputs"][0]["from_node_id"] == "right_src"
-
-
 def test_standard_effect_matrix_redirects_direct_outputs_without_cloning() -> None:
     patches = {
         "lead": {
@@ -340,8 +319,18 @@ def test_standard_effect_matrix_redirects_direct_outputs_without_cloning() -> No
         "sequencer": {},
     }
 
+    # Direct outputs may have multiple incoming signals and authored formulas.
+    # The mixer routes both channels without rewriting any of the patch.
+    graph = patches["lead"]["graph"]
+    graph["connections"].append({**graph["connections"][0], "from_node_id": "right_src"})
+    graph["ui_layout"]["input_formulas"] = {"outs_1::left": {"expression": "0.1 * (in1 + in2)", "inputs": [
+        {"token": token, "from_node_id": node, "from_port_id": "aout"}
+        for token, node in [("in1", "left_src"), ("in2", "right_src")]
+    ]}}
+    before_graph = copy.deepcopy(graph)
     result = ensure_standard_effect_matrix(config, FakeApiClient())
 
+    assert graph == before_graph
     assert result["convertedSources"] == []
     source, reverb, compressor = config["instruments"]
     assert source["id"] == "instrument-1"

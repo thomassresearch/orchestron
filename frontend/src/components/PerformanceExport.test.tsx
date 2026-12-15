@@ -33,14 +33,34 @@ function setup() {
     formats: ["wav", "aiff", "flac", "mp3"],
     clientLimit: 5
   });
-  render(
+  const view = render(
     <>
       <PerformanceExport {...props} />
       <TaskDetails language="english" />
     </>
   );
-  return props;
+  return { ...props, view };
 }
+it("cancels and reopens the embedded CSD options without submitting an export", async () => {
+  const { view, ...props } = setup();
+  fireEvent.click(screen.getByText("Csound"));
+  expect(document.activeElement).toBe(screen.getByRole("slider"));
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "8" } });
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(props.setOpen).toHaveBeenCalledWith(false);
+  view.rerender(<PerformanceExport {...props} open={false} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  view.rerender(<PerformanceExport {...props} />);
+  expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(true);
+  expect(screen.getByRole<HTMLInputElement>("slider").value).toBe("1");
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+  expect(props.setOpen).toHaveBeenCalledTimes(2);
+  view.unmount();
+  expect(props.csd).not.toHaveBeenCalled();
+  expect(props.prepare).not.toHaveBeenCalled();
+});
+
 it("keeps the native action and both CSD modes in one dialog", async () => {
   const props = setup();
   fireEvent.click(screen.getByText("Csound"));

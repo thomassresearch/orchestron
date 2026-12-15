@@ -50,8 +50,8 @@ def test_every_subdivision_meter_speed_has_exact_stable_boundaries(grid, denomin
         boundary = int(expected * grid * 5 * loop)
         assert SessionSequencerRuntime._local_step_for(track, boundary) == 0
         assert SessionSequencerRuntime._local_step_for(track, boundary - 1) == 5 * grid - 1
-        assert SessionSequencerRuntime._local_step_boundary_reached(track, boundary)
-        assert not SessionSequencerRuntime._local_step_boundary_reached(track, boundary - 1)
+        assert SessionSequencerRuntime._track_cycle_boundary_reached_for_next_subunit(track, boundary)
+        assert not SessionSequencerRuntime._track_cycle_boundary_reached_for_next_subunit(track, boundary - 1)
     assert timing.step_duration_seconds == pytest.approx(float(expected / BEAT / 2))
 
 

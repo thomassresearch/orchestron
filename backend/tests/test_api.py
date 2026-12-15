@@ -4159,30 +4159,30 @@ def test_performance_csd_export_rejects_looping_playback_before_export_work(
     assert "does not support looping playback" in response.text
 
 
+def _archived_midi(tmp_path: Path, request: PerformanceCsdExportRequest) -> bytes:
+    from backend.app.services.compiler_service import CompilerService
+    from backend.app.services.opcode_service import OpcodeService
+
+    assets = GenAssetService(tmp_path)
+    exporter = PerformanceExportService(CompilerService(OpcodeService("/icons"), assets), assets)
+    with zipfile.ZipFile(BytesIO(exporter.build_performance_csd_archive(request))) as archive:
+        return archive.read("Offline_Export/Offline_Export.mid")
+
+
 def test_performance_csd_export_midi_generation_enforces_event_budget(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     request = PerformanceCsdExportRequest.model_validate(_performance_csd_export_payload())
-    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)  # type: ignore[arg-type]
     monkeypatch.setattr(performance_export_service, "OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS", 1)
 
     with pytest.raises(OfflineMidiExportBudgetExceededError, match="too many MIDI events"):
-        exporter._build_midi_file(
-            request=request,
-            controller_default_channels=(1,),
-            track_name="budget",
-        )
+        _archived_midi(tmp_path, request)
 
 
-def test_performance_csd_export_midi_generation_uses_offline_clock_for_event_ticks() -> None:
+def test_performance_csd_export_midi_generation_uses_offline_clock_for_event_ticks(tmp_path: Path) -> None:
     request = PerformanceCsdExportRequest.model_validate(_performance_csd_export_payload())
-    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)  # type: ignore[arg-type]
 
-    midi_bytes = exporter._build_midi_file(
-        request=request,
-        controller_default_channels=(1,),
-        track_name="clock",
-    )
+    midi_bytes = _archived_midi(tmp_path, request)
     note_events = [
         (tick, message.type, message.channel, message.note, message.velocity)
         for tick, message in _midi_messages_with_absolute_ticks(midi_bytes)
@@ -4195,8 +4195,9 @@ def test_performance_csd_export_midi_generation_uses_offline_clock_for_event_tic
     ]
 
 
-def test_performance_csd_export_midi_generation_includes_arpeggiator_output_notes() -> None:
+def test_performance_csd_export_midi_generation_includes_arpeggiator_output_notes(tmp_path: Path) -> None:
     payload = _performance_csd_export_payload()
+    payload["performanceExport"]["performance"]["config"]["instruments"][0]["midiChannel"] = 5
     sequencer_config = payload["sequencerConfig"]  # type: ignore[index]
     sequencer_config["playback_end_step"] = 16  # type: ignore[index]
     sequencer_config["controller_tracks"] = []  # type: ignore[index]
@@ -4258,13 +4259,8 @@ def test_performance_csd_export_midi_generation_includes_arpeggiator_output_note
         }
     ]
     request = PerformanceCsdExportRequest.model_validate(payload)
-    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)  # type: ignore[arg-type]
 
-    midi_bytes = exporter._build_midi_file(
-        request=request,
-        controller_default_channels=(5, 6),
-        track_name="arp",
-    )
+    midi_bytes = _archived_midi(tmp_path, request)
     note_on_events = [
         (tick, message.channel, message.note, message.velocity)
         for tick, message in _midi_messages_with_absolute_ticks(midi_bytes)
@@ -4276,19 +4272,14 @@ def test_performance_csd_export_midi_generation_includes_arpeggiator_output_note
 
 
 def test_performance_csd_export_midi_generation_enforces_wall_clock_timeout(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     request = PerformanceCsdExportRequest.model_validate(_performance_csd_export_payload())
-    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)  # type: ignore[arg-type]
     timer_values = iter([0.0, 10.0])
     monkeypatch.setattr(performance_export_service, "_monotonic_seconds", lambda: next(timer_values))
 
     with pytest.raises(OfflineMidiExportTimeoutError, match="exceeded"):
-        exporter._build_midi_file(
-            request=request,
-            controller_default_channels=(1,),
-            track_name="timeout",
-        )
+        _archived_midi(tmp_path, request)
 
 
 @pytest.mark.parametrize(
@@ -11722,8 +11713,9 @@ def test_sample_import_checks_capacity_for_the_selected_plan(tmp_path):
     patch = {"type": "create", "id": source_id, "sourcePatchId": source_id, "name": "Sampler"}
     with _client(tmp_path / "destination", gen_audio_assets_max_count=2, gen_audio_asset_gc_min_age_seconds=0) as client:
         store = client.app.state.container.gen_asset_service
-        abandoned = store.store_audio_bytes(filename="abandoned.wav", content_type=None, payload=b"unused audio")
-        abandoned_path = store.resolve_audio_path(abandoned.stored_name)
+        abandoned = client.post("/api/assets/gen-audio", headers={"X-File-Name": "abandoned.wav"}, content=b"unused audio")
+        assert abandoned.status_code == 201
+        abandoned_path = store.resolve_audio_path(abandoned.json()["stored_name"])
         preview = client.post("/api/bundles/import/expand?preview=true", content=bundle)
         assert preview.status_code == 200, preview.text
         patch_only = client.post("/api/bundles/import/commit", files={"bundle": ("kit.zip", bundle)},
@@ -12997,7 +12989,7 @@ def test_workspace_retains_only_preexisting_missing_soundfont_bindings(tmp_path)
 
 def test_gen01_alias_can_be_rebuilt_after_cleanup_without_losing_source(tmp_path):
     store = GenAssetService(tmp_path, gc_min_age_seconds=0)
-    asset = store.store_audio_bytes(filename="source.aiff", content_type=None, payload=b"original")
+    asset = store.import_audio_chunks_with_stored_name(stored_name="source.aiff", chunks=[b"orig", b"inal"])
     code = store.ensure_gen01_numeric_filecode_alias(asset.stored_name)
     alias = tmp_path / f"soundin.{code}"
     assert alias.read_bytes() == b"original"
@@ -13013,7 +13005,7 @@ def test_staging_names_are_reserved_and_only_expired_staging_is_removed(tmp_path
     token = "12345678-1234-1234-1234-123456789012"
     for name in [f".{token}.wav.upload", f".source.wav.{token}.import"]:
         with pytest.raises(ValueError):
-            store.import_audio_bytes_with_stored_name(stored_name=name, payload=b"original")
+            store.import_audio_chunks_with_stored_name(stored_name=name, chunks=[b"original"])
         path = tmp_path / name
         path.write_bytes(b"pending")
         assert store.garbage_collect_unreferenced_assets(referenced_stored_names=[]) == 0

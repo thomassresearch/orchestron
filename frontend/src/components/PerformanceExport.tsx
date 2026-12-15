@@ -4,7 +4,7 @@ import { trackAudio } from "../api/audioTasks";
 import { finished, useTasks } from "../store/backgroundTasks";
 import type { GuiLanguage } from "../types";
 import type { PerformanceCsdExportRequestPayload } from "../lib/bundleImportExport";
-import type { CsdExportOptions } from "../hooks/useCsdExportOptionsDialog";
+import type { CsdExportOptions } from "../lib/bundleImportExport";
 import { CsdExportOptionsDialog } from "./CsdExportOptionsDialog";
 import { ModalFrame } from "./ModalFrame";
 import { exportCopy } from "./exportCopy";
@@ -257,10 +257,8 @@ function CsoundOptions({ language, controllers, submit, close }: Pick<Props, "la
         </select>
       </label>
       <CsdExportOptionsDialog
-        embedded
         guiLanguage={language}
         showCurveAccuracy={source === "score" && controllers}
-        showCompanionLocation
         onClose={(options) => (options ? void submit(source, options) : close())}
       />
     </>

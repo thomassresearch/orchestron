@@ -1,3 +1,4 @@
+import { arrangementHistoryStep, saveArrangementEdits } from "./arrangementEdits";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import { registerAutomationRuntime } from "../lib/clipArranger/automationRuntime";
@@ -9,7 +10,7 @@ import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot, buildPersis
 import { migrateClipArrangement, arrangementTimings } from "../lib/clipArranger/migration";
 import { automationCandidates, AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
 import { runtimeSchedule, clipRuntimeView } from "../lib/clipArranger/runtime";
-import { addInstrumentLane, assignInstrumentGroup, clipHistoryStep, openClipEditor, saveClipDraft } from "./clipActions";
+import { addInstrumentLane, assignInstrumentGroup, openClipEditor, setClipEditIntent, renameClipPattern } from "./clipActions";
 import { audioTemplate } from "../lib/audioTemplates";
 import { toPatchListItem } from "../lib/patchCatalog";
 import type { PerformanceControllerDefinition } from "../types";
@@ -115,7 +116,9 @@ it("limits draft points to ten and preserves independent curve/step lengths and 
   expect(draft.definition).toMatchObject({ payload: { keypoints: expect.any(Array), curveDurationTicks: 20160 * 1024 } });
   if (draft.definition.kind === "pattern" && draft.definition.source === "controller") expect(draft.definition.payload.keypoints).toHaveLength(10);
   expect(state.sequencer.clipArrangement).toBe(s.sequencer.clipArrangement);
-  saveClipDraft("all", "Sweep");
+  setClipEditIntent("all");
+  renameClipPattern("Sweep");
+  saveArrangementEdits();
   useAppStore.getState().setControllerSequencerMode(lane.id, "step");
   const step = useAppStore.getState().sequencer;
   const stepLane = step.clipArrangement!.lanes[1];
@@ -224,12 +227,12 @@ it("materializes only the requested CC at the chosen beat and preserves prior la
   const snapshot = buildSequencerConfigSnapshot(current.sequencer, current.sequencerInstruments);
   const restored = parseSequencerConfigSnapshot(snapshot, current.patches, null);
   useAppStore.setState({ sequencer: restored.sequencer });
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().clipArrangement!.lanes.find(l => l.id === id)!.clips).toEqual([]);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().scoreTracks.some(t => t.id === child)).toBe(false);
-  clipHistoryStep(true);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(state().clipArrangement).toEqual(saved.clipArrangement);
 });
 
@@ -280,18 +283,17 @@ it("deletes a whole instrument row with inferred notes, score and hidden automat
   const restored = parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(snapshot)), before.patches, null).sequencer;
   expect(restored.clipHistory!.cursor).toBe(earlier.cursor + 1);
   useAppStore.setState({ sequencer: restored, activeSessionState: "running" });
-  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  expect(() => arrangementHistoryStep(false)).toThrow(/Stop/);
   useAppStore.setState({ activeSessionState: "idle" });
-  const { arrangementHistoryStep } = await import("./arrangementEdits");
   arrangementHistoryStep(false);
   const undone = useAppStore.getState();
   expect(undone.sequencerInstruments).toEqual(before.sequencerInstruments);
   expect(undone.sequencer.clipArrangement).toEqual(before.sequencer.clipArrangement);
   expect(undone.sequencer.controllerSequencers.map(t => t.automationTarget)).toEqual(before.sequencer.controllerSequencers.map(t => t.automationTarget));
   expect(undone.sequencer.scoreTracks).toHaveLength(1);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(useAppStore.getState().sequencer.scoreTracks).toHaveLength(0);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   arrangementHistoryStep(true);
   expect(useAppStore.getState().sequencerInstruments).toEqual([]);
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual([]);
@@ -335,9 +337,9 @@ it("creates a four-beat curve without rack mappings and follows a changed opcode
 it("preserves prior undo and redo when adding empty automation lanes", () => {
   addInstrumentAutomationCurve("rack", 21, 0);
   addControllerLanes("rack", { ccs: [22] }, true);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes.map(l => l.clips.length)).toEqual([1, 0, 0]);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes.map(l => l.clips.length)).toEqual([1, 1, 0]);
 });
 

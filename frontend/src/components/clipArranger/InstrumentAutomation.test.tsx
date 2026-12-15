@@ -1,10 +1,11 @@
+import { arrangementHistoryStep } from "../../store/arrangementEdits";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../../backend/tests/fixtures/sequencers/instrument_automation.json";
 import { useAppStore } from "../../store/useAppStore";
 import { generateAutomation } from "../../store/automationActions";
-import { openClipEditor, clipHistoryStep } from "../../store/clipActions";
+import { openClipEditor } from "../../store/clipActions";
 import { arrangementTimings, migrateClipArrangement } from "../../lib/clipArranger/migration";
 import { createClipGroup, editClipGroup } from "../../lib/clipArranger/clipGroups";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
@@ -106,9 +107,9 @@ it.each(["local", "all"] as const)("edits points inside the clip, saves %s scope
   const firstId = "definitionId" in savedLane.clips[0].children[0] && savedLane.clips[0].children[0].definitionId;
   const secondId = "definitionId" in savedLane.clips[1].children[0] && savedLane.clips[1].children[0].definitionId;
   expect(firstId === secondId).toBe(scope === "all");
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual(model.lanes);
-  act(() => clipHistoryStep(true));
+  act(() => arrangementHistoryStep(true));
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual(saved.lanes);
   const currentClip = savedLane.clips[0];
   act(() => openClipEditor({ ...target, path: [currentClip.children[0].id] }, "all"));

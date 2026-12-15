@@ -2,7 +2,6 @@ import { equalContent } from "./comparison";
 import { contentLength, occurrenceLoop, type ClipArrangement, type DefinitionDraft, type LaneTiming, type OccurrenceTarget } from './model';
 import { beginDraft, definitionAt } from './operations';
 import { draftKey } from './editorAdapter';
-import { hasChangedClipDrafts } from './draftResolution';
 import { transposeFingerprint } from './transposeEdits';
 import { applyStructure, beginStructure, stepStructure, structureChildren, type StructureCommand, type StructureDraft, type StructureNode } from './structure';
 
@@ -123,16 +122,15 @@ function rebaseAfterRename(before: ClipArrangement, after: ClipArrangement, draf
     editIntent: forkedHere ? { scope: "all", explicit: true } : draft.editIntent };
 }
 
-export function retainMusicalDrafts(before: ClipArrangement, after: ClipArrangement, drafts: Record<string, DefinitionDraft>, savedKey: string, timings: LaneTiming, nameOnly = false) {
+export function draftsAfterRename(before: ClipArrangement, after: ClipArrangement, drafts: Record<string, DefinitionDraft>, savedKey: string, timings: LaneTiming) {
   const result: Record<string, DefinitionDraft> = {}, keys = new Map<string, string>();
   for (const [key, draft] of Object.entries(drafts)) {
     // Replayed structural commands own the copy's notes and create fresh occurrence paths.
-    if (draft.provisionalDuplicate || (key === savedKey && !nameOnly)) continue;
+    if (draft.provisionalDuplicate) continue;
     let next = draft;
     try {
       const target = remapMusicalTarget(before, after, draft.target, timings);
-      if (nameOnly) next = rebaseAfterRename(before, after, draft, target, key === savedKey);
-      else next = hasChangedClipDrafts(before, { draft }) ? { ...draft, target } : { ...beginDraft(after, target), editIntent: draft.editIntent };
+      next = rebaseAfterRename(before, after, draft, target, key === savedKey);
     } catch { /* Retain conflicting drafts for explicit resolution, never silently discard them. */ }
     const nextKey = draftKey(next);
     keys.set(key, nextKey); result[nextKey] = next;

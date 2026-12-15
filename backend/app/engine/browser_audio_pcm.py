@@ -114,26 +114,3 @@ class StreamingStereoResampler:
         left = history[indices].astype(np.float64)
         right = history[np.minimum(indices + 1, len(block))].astype(np.float64)
         return (left + (right - left) * (fractions / target_sample_rate)[:, None]).astype(np.float32)
-
-
-def resample_stereo_block_linear(block: Any, *, source_sample_rate: int, target_sample_rate: int) -> Any:
-    return StreamingStereoResampler().process(block, source_sample_rate=source_sample_rate, target_sample_rate=target_sample_rate)
-
-
-def csound_spout_to_pcm_block(
-    spout: Any,
-    *,
-    source_channels: int,
-    source_sample_rate: int,
-    target_sample_rate: int,
-) -> Any:
-    block = normalize_csound_spout_to_stereo(spout, source_channels=source_channels)
-    if getattr(block, "size", 0) == 0:
-        return block
-    if source_sample_rate != target_sample_rate:
-        return resample_stereo_block_linear(
-            block,
-            source_sample_rate=source_sample_rate,
-            target_sample_rate=target_sample_rate,
-        )
-    return block

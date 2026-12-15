@@ -5,9 +5,8 @@ import pytest
 
 from backend.app.engine.browser_audio_pcm import (
     create_csound_spout_copier,
-    csound_spout_to_pcm_block,
+    StreamingStereoResampler,
     normalize_csound_spout_to_stereo,
-    resample_stereo_block_linear,
 )
 
 
@@ -72,7 +71,7 @@ def test_normalize_rejects_incomplete_output_instead_of_leaving_stale_pcm(sample
         normalize_csound_spout_to_stereo(np.array(samples), source_channels=2, out=output)
 
 
-def test_resample_stereo_block_linear_changes_frame_count() -> None:
+def test_streaming_resampler_changes_frame_count() -> None:
     block = np.array(
         [
             [0.0, 0.0],
@@ -82,13 +81,13 @@ def test_resample_stereo_block_linear_changes_frame_count() -> None:
         ],
         dtype=np.float32,
     )
-    resampled = resample_stereo_block_linear(block, source_sample_rate=44_100, target_sample_rate=48_000)
+    resampled = StreamingStereoResampler().process(block, source_sample_rate=44_100, target_sample_rate=48_000)
 
     assert resampled.shape == (4, 2) or resampled.shape == (5, 2)
     assert np.isfinite(resampled).all()
 
 
-def test_csound_spout_to_pcm_block_resamples_and_keeps_stereo_layout() -> None:
+def test_spout_copier_and_streaming_resampler_keep_stereo_layout() -> None:
     spout = np.array(
         [
             [0.1, -0.1],
@@ -98,20 +97,21 @@ def test_csound_spout_to_pcm_block_resamples_and_keeps_stereo_layout() -> None:
         ],
         dtype=np.float32,
     )
-    pcm = csound_spout_to_pcm_block(
-        spout,
-        source_channels=2,
+    block = np.empty_like(spout)
+    create_csound_spout_copier(source_channels=2, block_frames=len(spout))(spout, block)
+    pcm = StreamingStereoResampler().process(
+        block,
         source_sample_rate=44_100,
         target_sample_rate=48_000,
     )
 
     assert pcm.shape[1] == 2
     assert np.isfinite(pcm).all()
+    np.testing.assert_array_equal(pcm[:, 0], -pcm[:, 1])
 
 
 @pytest.mark.parametrize("source,target", [(48000, 44100), (44100, 48000)])
 def test_streaming_resampler_keeps_clock_and_interpolation_across_requests(source, target):
-    from backend.app.engine.browser_audio_pcm import StreamingStereoResampler
     frames = np.random.default_rng(31).normal(size=(607, 2)).astype(np.float32)
     stream = StreamingStereoResampler()
     def convert(block):

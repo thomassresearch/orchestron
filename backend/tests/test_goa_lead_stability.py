@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from backend.app.services.compiler_formula import render_formula_expression
+from backend.app.services.compiler_formula import compile_formula
 from backend.tests.csound_test_support import load_patch_fixture
 from backend.tools.goa_lead_audio import CUTOFF_ID, Q_ID, SAVED_VALUES, render
 
@@ -17,7 +17,8 @@ def native_engine(monkeypatch):
 
 
 def evaluate(config, **values):
-    expression = render_formula_expression(config["expression"], {key: key for key in values}, "stability probe")
+    expression, rate = compile_formula(config["expression"], {key: key for key in values}, "stability probe", {})
+    assert rate == "i"
     return eval(expression, {"__builtins__": {}, "abs": np.abs}, values)
 
 

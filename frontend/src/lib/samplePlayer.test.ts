@@ -2,8 +2,7 @@ import { expect, it } from "vitest";
 import score from "../../../backend/tests/fixtures/clip_transposition/repetition_grouping.json";
 import { splitClip } from "./clipArranger/clipWindows";
 import golden from "../../../backend/tests/fixtures/sample_player/performance.json";
-import { createSamplePlayerPatch } from "./samplePlayer";
-import { toPatchListItem } from "./patchCatalog";
+import { importedSampler } from "../../tests/samplePlayerFixture";
 import {
   authoredFormatVersions, buildSequencerConfigSnapshot, normalizeSessionInstrumentAssignments, parseSequencerConfigSnapshot
 } from "../store/appStoreModel";
@@ -17,7 +16,7 @@ it.each(["mp3", "m4a"])("retains %s independent maps and the newest clip feature
       asset.source.original_name = `sample.${format}`;
     }
   }
-  const patch = toPatchListItem({ ...createSamplePlayerPatch(), id: "sample-player-test", created_at: "", updated_at: "" });
+  const patch = importedSampler();
   const result = parseSequencerConfigSnapshot(fixture, [patch], null);
   const snap = buildSequencerConfigSnapshot(result.sequencer, result.instruments, result.audioGraph, result.mixer);
   expect(snap.version).toBe(27);
@@ -32,7 +31,7 @@ it.each(["mp3", "m4a"])("retains %s independent maps and the newest clip feature
 });
 
 it("retains sample maps alongside a seamless clip cut in performance and recovery formats", () => {
-  const patch = toPatchListItem({ ...createSamplePlayerPatch(), id: "sample-player-test", created_at: "", updated_at: "" });
+  const patch = importedSampler();
   const fixture = { ...golden, sequencer: { ...golden.sequencer, ...score.before.sequencer } };
   const {sequencer, instruments, audioGraph, mixer} = parseSequencerConfigSnapshot(structuredClone(fixture), [patch], null);
   const model = sequencer.clipArrangement!, lane = model.lanes[0], clip = lane.clips[0];

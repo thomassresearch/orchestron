@@ -194,12 +194,12 @@ def test_stop_cleans_up_native_engine_after_perform_failure(monkeypatch):
     assert worker._csound is None
 
 
-def test_rtmidi_candidates_prefer_requested_and_normalize_quotes(monkeypatch) -> None:
+def test_headless_rtmidi_prefers_null_then_requested_and_normalizes_quotes(monkeypatch) -> None:
     monkeypatch.setattr("backend.app.engine.csound_worker.sys.platform", "darwin")
 
-    candidates = CsoundWorker._rtmidi_candidates("'cmidi'")
+    candidates = CsoundWorker._headless_rtmidi_candidates("'cmidi'")
 
-    assert candidates[0] == "cmidi"
+    assert candidates[:2] == ["null", "cmidi"]
     assert "portmidi" in candidates
     assert len(candidates) == len(set(candidates))
 

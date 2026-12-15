@@ -3,7 +3,7 @@ import { runtimeSchedule } from "./runtime";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SEQUENCER_TIMING_CONFIG, SEQUENCER_BEAT_RATE_OPTIONS } from "../sequencer";
 import { defaultSequencerState } from "../../store/appStoreModel";
-import { beginDraft, editClipWindows, resolvedWindowIds, duplicateClip, copyClipRange, pasteClipRange, convertLaneCycle, deleteClip, editTime, emptyClipHistory, fitClip, recordClipEdit, replayClipEdit, saveDraft, trimClip, updateClip } from "./operations";
+import { beginDraft, editClipWindows, resolvedWindowIds, duplicateClip, copyClipRange, pasteClipRange, convertLaneCycle, editTime, emptyClipHistory, fitClip, recordClipEdit, replayClipEdit, saveDraft, updateClip } from "./operations";
 import { migrateClipArrangement } from "./migration";
 import { QUARTER_TICKS as Q, CLIP_LIMITS, clipWindows, contentLength, localBeatTicks, resolveClip, validateArrangement, type ClipArrangement, type PatternDefinition } from "./model";
 
@@ -87,12 +87,12 @@ describe("fixed clip windows", () => {
   });
   it("keeps source alignment on left trim and rejects collisions atomically", () => {
     const model = fixture();
-    const trimmed = trimClip(model, "lane", "c", "left", Q);
+    const trimmed = editClipWindows(model, new Set(["c"]), "left", Q);
     expect(trimmed.lanes[0].clips[0]).toMatchObject({ start: Q, length: 19 * Q, offset: 3 * Q });
     expect(() => updateClip(model, "lane", "c", { length: 25 * Q })).toThrow(/overlap/);
     expect(model.lanes[0].clips[0].length).toBe(20 * Q);
     expect(fitClip(model, "lane", "c").lanes[0].clips[0].length).toBe(6 * Q);
-    expect(deleteClip(model, "lane", "c").end).toBe(model.end);
+    expect(editClipWindows(model, new Set(["c"]), "delete", 0).end).toBe(model.end);
   });
   it("resolves only the viewport of a very long loop", () => {
     const lane = fixture().lanes[0], clip = { ...lane.clips[0], length: Q * 900000 };
@@ -246,7 +246,7 @@ describe("arranger clip merge and split", () => {
     const cut = splitClip(merged, "lane", "c", 21*Q);
     expect(clipWindows(cut.model.lanes[0]).map(w=>[w.clip.start,w.end])).toEqual([[0,21*Q],[21*Q,32*Q]]);
     const copied = duplicateClip(merged, "lane", "c");
-    const removed = deleteClip(copied.model, "lane", "c");
+    const removed = editClipWindows(copied.model, new Set(["c"]), "delete", 0);
     expect(clipWindows(removed.lanes[0])).toHaveLength(1);
     expect(clipWindows(removed.lanes[0])[0].parts.map(c => c.start / Q)).toEqual([32,52,56]);
   });

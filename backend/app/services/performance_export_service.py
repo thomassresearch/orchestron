@@ -836,24 +836,6 @@ class PerformanceExportService:
             ]
         )
 
-    def _build_midi_file(
-        self,
-        *,
-        request: PerformanceCsdExportRequest,
-        controller_default_channels: tuple[int, ...],
-        track_name: str,
-    ) -> bytes:
-        captured_events = self._capture_offline_midi_events(
-            request=request,
-            controller_default_channels=controller_default_channels,
-        )
-        self._raise_if_no_note_on_events(captured_events)
-        return self._encode_midi_file(
-            tempo_bpm=request.sequencer_config.timing.tempo_bpm,
-            track_name=track_name,
-            events=captured_events,
-        )
-
     def _capture_offline_midi_events(
         self,
         *,

@@ -3,14 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import fixture from "../../../../backend/tests/fixtures/sample_player/performance.json";
 import { api } from "../../api/client";
-import { createSamplePlayerPatch } from "../../lib/samplePlayer";
-import { toPatchListItem } from "../../lib/patchCatalog";
+import { importedSampler } from "../../../tests/samplePlayerFixture";
 import { parseSequencerConfigSnapshot } from "../../store/appStoreModel";
 import { useAppStore } from "../../store/useAppStore";
 import { SamplePlayerRack } from "./SamplePlayerRack";
 
 const initial = useAppStore.getState();
-const patch = toPatchListItem({ ...createSamplePlayerPatch(), id: "sample-player-test", created_at: "", updated_at: "" });
+const patch = importedSampler();
 const fixtureBindings = () => parseSequencerConfigSnapshot(fixture, [patch], null).instruments;
 
 function rack(running = false) {
@@ -99,4 +98,17 @@ it("locks edits while the engine is running and rejects an upload from an old wo
   expect(upload.mock.calls[0][1].aborted).toBe(true);
   expect(useAppStore.getState().sampleUploads).toBe(0);
   expect(useAppStore.getState().sequencerInstruments).toBe(before.sequencerInstruments);
+});
+
+it("selects the imported sampler in the instrument library and creates a fresh stopped instance", () => {
+  const state = useAppStore.getState();
+  const id = state.addSequencerInstrument(patch.id);
+  const binding = useAppStore.getState().sequencerInstruments.find(b => b.id === id)!;
+  expect(binding).toMatchObject({ patchId: patch.id });
+  expect(binding.sampleMap).toBeUndefined();
+  expect(patch.has_sample_player).toBe(true);
+  render(<SamplePlayerRack binding={binding} label={patch.name} language="english" capable running={false} />);
+  expect(screen.getByRole("button", { name: /Samples/ })).toBeTruthy();
+  useAppStore.setState({ activeSessionState: "running" });
+  expect(state.addSequencerInstrument(patch.id)).toBeUndefined();
 });

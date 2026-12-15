@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
 import { useStructureDraft } from '../../lib/clipArranger/structureStore';
-import { openClipEditor, saveClipDraft } from '../../store/clipActions';
+import { openClipEditor, setClipEditIntent, renameClipPattern } from '../../store/clipActions';
 import { defaultSequencerState } from '../../store/appStoreModel';
 import type { ClipArrangement } from '../../lib/clipArranger/model';
 import fixture from '../../../../backend/tests/fixtures/clip_transposition/performance.json';
@@ -42,7 +42,7 @@ it('U08 discard retains authored configuration and combined musical Save commits
  fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'5'}});
  act(() => cancelArrangementEdits());act(() => openClipEditor({laneId:'transpose-score',clipId:'a',pass:1,path:['as','sg','gp']}));expect(useAppStore.getState().sequencer).toBe(before);
  fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'4'}});
- act(()=>saveClipDraft('all','Renamed motif'));
+ act(() => { setClipEditIntent('all'); renameClipPattern('Renamed motif'); saveArrangementEdits(); });
  const state=useAppStore.getState();expect(state.sequencer.clipArrangement?.lanes[0].definitions.find(d=>d.id==='p')?.name).toBe('Renamed motif');
  expect(state.sequencer.clipArrangement?.lanes[0].clips[0].transposePlacements?.[0].plan.repetitions[0].offset).toEqual({diatonicSteps:2,chromaticSemitones:0});
 });
