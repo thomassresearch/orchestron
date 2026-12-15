@@ -24,10 +24,16 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(ci.select(["host-midi-helper/src/main.rs"]), ["host-midi"])
         self.assertEqual(ci.select(["backend/tools/fixture_server.py"]), ["backend", "skills", "browser", "host-midi"])
         for path in ("integrations/skills/orchestron-patch-creator/references/examples.md",
-                     "integrations/skills/orchestron-performance-creator/src/orchestron/song_model.py",
                      "integrations/tests/test_plugin_package.py", "tools/sync_skill_commands.py"):
             with self.subTest(path=path):
                 self.assertEqual(ci.select([path]), ["skills"])
+
+    def test_performance_creator_checks_native_windows_draft_locks(self):
+        for path in ("integrations/skills/orchestron-performance-creator/src/orchestron/song_session.py",
+                     "integrations/skills/orchestron-performance-creator/uv.lock",
+                     "integrations/tests/test_draft_lock.py"):
+            with self.subTest(path=path):
+                self.assertEqual(ci.select([path]), ["skills", "windows-drafts"])
 
     def test_stable_union_and_documentation(self):
         self.assertEqual(ci.select(["README.md", "documentation/manual.json", ""]), [])

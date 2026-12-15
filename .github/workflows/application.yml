@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON(needs.select.outputs.suites) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.suite == 'windows-drafts' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: 90
     env:
       PYTHONFAULTHANDLER: '1'
@@ -51,6 +51,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Check offline Performance Creator locks between Windows processes
+        if: matrix.suite == 'windows-drafts'
+        shell: pwsh
+        run: |
+          $tool = Join-Path $env:RUNNER_TEMP 'uv-tool'
+          python -m venv $tool
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$tool\Scripts\python.exe" -m pip install uv==0.11.20
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$tool\Scripts\uv.exe" run --locked --project integrations/skills/orchestron-performance-creator --python 3.13 python -IB integrations/tests/test_draft_lock.py
       - name: Select the project Node version
         if: matrix.suite == 'frontend' || matrix.suite == 'browser' || matrix.suite == 'skills'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -65,7 +75,7 @@ jobs:
         working-directory: frontend
         run: npx --no-install playwright install --with-deps chromium
       - name: Install native dependencies and isolated uv
-        if: matrix.suite != 'frontend'
+        if: matrix.suite != 'frontend' && matrix.suite != 'windows-drafts'
         run: |
           sudo apt-get update
           sudo apt-get install -y csound csound-plugins libcsound64-dev libcsnd-dev libjack-jackd2-0 stk ffmpeg libsndfile1 libasound2-dev pkg-config
@@ -75,7 +85,7 @@ jobs:
           "$RUNNER_TEMP/uv-tool/bin/pip" install uv==0.11.20
           echo "$RUNNER_TEMP/uv-tool/bin" >> "$GITHUB_PATH"
       - name: Install the locked backend and keep JACK loaded during Csound plugin reloads
-        if: matrix.suite != 'frontend'
+        if: matrix.suite != 'frontend' && matrix.suite != 'windows-drafts'
         run: |
           uv sync --locked --extra dev --python 3.13
           echo 'LD_PRELOAD=libjack.so.0' >> "$GITHUB_ENV"

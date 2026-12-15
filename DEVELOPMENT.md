@@ -52,7 +52,10 @@ all applicable jobs. The [selector](tools/review_ci.py) checks the merge against
 the base commit, including both paths of a rename. Shared contracts and fixtures
 run the full set. Frontend changes also exercise the browser and the skill
 round trip. Changes limited to the host helper run the Rust and Python socket
-test. Plugin changes run both skills and extract the package. Manual dispatch
+test. Plugin changes run both skills and extract the package. Performance Creator
+changes also exercise draft contention, replacement and recovery between processes
+on Windows. Run `python -IB integrations/tests/test_draft_lock.py` with the skill's
+Python 3.13 environment to repeat this test on the current platform. Manual dispatch
 runs every suite. The native playback matrix and manual checks are independent.
 
 To reproduce the selection locally, use `python3 tools/review_ci.py select --base BASE_COMMIT`.

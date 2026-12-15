@@ -9,7 +9,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-SUITES = ("backend", "frontend", "skills", "browser", "host-midi")
+SUITES = ("backend", "frontend", "skills", "browser", "host-midi", "windows-drafts")
 SHARED = {
     ".github/workflows/application.yml", "Makefile", "tools/review_ci.py", "tools/test_review_ci.py",
     "pyproject.toml", "uv.lock", "hatch_build.py", "Dockerfile", ".dockerignore",
@@ -30,6 +30,8 @@ def select(paths):
             jobs.add("host-midi")
         if path.startswith(("integrations/", "tools/sync_skill_")) or path == "LICENSE":
             jobs.add("skills")
+        if path.startswith("integrations/skills/orchestron-performance-creator/") or path == "integrations/tests/test_draft_lock.py":
+            jobs.add("windows-drafts")
     return [name for name in SUITES if name in jobs]
 
 
