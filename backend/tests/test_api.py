@@ -13637,6 +13637,8 @@ def test_catalog_decodes_only_changed_graphs_across_transactions(tmp_path, monke
                                "position": {"x": 5, "y": 0}})
         saved = other_writer.update_patch(ids[0], PatchUpdateRequest(name="Revised", graph=graph, is_template=True))
         assert client.delete("/api/patches/" + ids[-1]).status_code == 204
+        assert client.delete("/api/patches/" + ids[-1]).status_code == 404
+        assert client.get("/api/patches/" + ids[-1]).status_code == 404
         new_id = client.post("/api/patches", json=_audio_source_patch_payload(name="New")).json()["id"]
         decoded.clear()
         result = client.get("/api/patches").json()

@@ -695,6 +695,11 @@ class SessionService:
                         else self._connections.has_frontend(session_id))
                     if connected:
                         return SessionActionResponse(session_id=session_id, state=runtime.state, detail="Reconnected")
+                    # A reload drops two sockets. The first expiry can finish
+                    # stopping the engine while the other waits for this lock.
+                    if not runtime.worker.is_running:
+                        return SessionActionResponse(session_id=session_id, state=runtime.state, detail="Already stopped")
+                    logger.info("Auto-stopping session '%s' after frontend loss (%s)", session_id, only_if_disconnected)
                     runtime.stop_requests += 1
                     runtime.stopping = True
                     self._cancel_runtime_operations(runtime)
@@ -2485,7 +2490,6 @@ class SessionService:
         if not runtime.worker.is_running:
             return
 
-        logger.info("Auto-stopping session '%s' after frontend loss (%s)", session_id, reason)
         try:
             await self.stop_session(session_id, only_if_disconnected=reason)
         except HTTPException as exc:
