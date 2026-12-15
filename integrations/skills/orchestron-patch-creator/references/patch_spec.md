@@ -14,7 +14,7 @@ Use YAML or JSON. YAML is easier for authoring; JSON works without PyYAML. The C
 - `effects`: Optional mono effect chain.
 - `output`: Output pan configuration.
 - `formulas`: Optional opcode input formulas stored in `graph.ui_layout.input_formulas`.
-- `performance_controllers`: Optional ordered list of rack knob definitions; each has `id`, `target` (`NODE.PORT`), `min`, `max`, `default`, `scale`, `label`, and optional `controller_group`. See [performance controllers](performance_controllers.md) for the schema, validation, and an executable example.
+- `performance_controllers`: Optional ordered list of rack knob definitions; use `id`, `target` (`NODE.PORT`), `controller_type`, `label`, optional `controller_group` and the type-appropriate `min`, `max`, `default` and `scale`. See [performance controllers](performance_controllers.md) for the schema, validation, and an executable example.
 - `is_template`: Optional boolean. Use only for intentionally incomplete or starter patches.
 
 Use `spec validate FILE` for offline checks against the bundled socket profile.
@@ -26,6 +26,8 @@ IDs become lowercase with underscores. Unnamed repeats receive a suffix such as 
 Give layers and effects explicit, distinct IDs for stable formula targets.
 Supply each parameter once using its alias or the exact port ID. The generator owns pitch,
 amplitude and signal-chain wiring. ADSR inputs can be replaced with performance controllers.
+
+Unless labeled as complete examples, the YAML fragments extend a base spec with `name: Study` and `family: subtractive`. Add a single fragment at a time. Replace the corresponding list when trying another example.
 
 ## Envelope
 
@@ -58,9 +60,14 @@ Supported simple layer source opcodes are `oscili`, `vco2`, `foscili`, `noise`, 
 
 All pitch-aware layers receive `cpsmidi.kfreq`. All amplitude-aware layers receive velocity/envelope-scaled control amplitude.
 
-`foscili` layers are only appropriate for a two-oscillator FM pair: one carrier and one modulator. Do not use several audible `foscili` layers to imitate more than one FM modulator/operator. For multi-operator FM, update the graph explicitly with `oscil3` operators: audio-rate carrier base frequency, one `oscil3` per modulator, modulator amplitudes scaled to `mod_index * modulator_frequency`, summed modulation, and an audio-rate frequency input into the carrier `oscil3`.
+Each `foscili` layer supplies an independent FM pair. A network of interacting
+operators needs a [native graph](capabilities.md#native-graphs). For explicit
+`oscil3` wiring, use exact ports `amp`, `freq`, `ifn` and `iphs`. Drive the
+carrier frequency with its base plus each audio-rate modulation signal scaled
+to its maximum frequency deviation (index times modulator frequency).
+`oscil3` is outside generator layer syntax.
 
-Layer examples:
+This fragment creates two independent layers.
 
 ```yaml
 layers:
@@ -87,7 +94,6 @@ Each layer can include `params` for exact Orchestron port IDs. Named aliases are
 - `foscili.mod_ratio` -> `xmod`
 - `foscili.mod_index` -> `kndx`
 - `foscili.table` -> `ifn`
-- `oscil3` explicit FM graphs use exact port IDs: `amp`, `freq`, `ifn`, and `iphs`.
 - `noise.color` -> `beta`
 
 ## Effects
@@ -154,9 +160,12 @@ formulas:
 
 The source side of each binding must already be connected to the target input in the generated graph. Formula metadata does not create new graph connections.
 
-Constant formulas are valid and do not need inputs:
+Constant formulas need no inputs. Include the filter that owns the target.
 
 ```yaml
+family: subtractive
+effects:
+  - opcode: moogladder2
 formulas:
   - target: effect_1_moogladder2.xcf
     inputs: []
@@ -218,9 +227,13 @@ output:
 
 ## Structured If / Switch graphs
 
+Use [full native graph editing](capabilities.md#native-graphs) or Instrument Design.
+
 The high-level layer syntax does not generate branching. When editing a full graph, preserve `graph.control_flow` and `schema_version: 2`, including stable case IDs, exclusive `node_ids` membership, result markers, Silence and `ui_layout` formulas/collapse state. Existing formula transformations preserve unknown graph fields. See the [patch/API format](https://github.com/thomassresearch/orchestron/blob/main/documentation/instrument_design/control_flow.md#patchapi-format) and [complete analog drumkit template](https://github.com/thomassresearch/orchestron/blob/main/examples/instruments/template/analog_drumkit.patch.json). Do not lower the schema version when removing the last block.
 
 ## Optional monophonic legato
+
+Use a full native graph. The generator has no legato shortcut.
 
 A graph can contain one root-level `midi_legato` node (no inputs), exposing
 `kfreq` and `kvelocity`. Preserve the required `cpsmidi`, `ampmidi` and `madsr`

@@ -2,6 +2,30 @@
 
 Use this after creating a playable instrument and after its final sound correction. The utility analyzes an existing audio audition; it does not render MIDI, contact the backend, change patches, or assign a sound-quality score.
 
+## Render an isolated audition
+
+Save [Warm Subtractive Lead](examples.md#warm-subtractive-lead) as `/work/lead.yaml`.
+Use a new output path and a server with WAV rendering enabled. Run from the skill directory.
+
+```bash
+uv run --locked orchestron_patch_cli --json patch audition --spec /work/lead.yaml --tempo 120 \
+  --steps '[{"note":48,"velocity":55},{"hold":true},null,null,[60,64,67],null,null,null]' --out /work/lead.wav
+uv run --locked --extra audio python scripts/render_spectrograms.py /work/lead.wav --out-dir /work/lead-images
+```
+
+Use one of `--spec FILE`, `--native FILE` or `--patch-id ID`. Optional `--value NODE=NUMBER`
+flags apply just to the audition. Supply 1–128 steps, four per beat, at 30–300 BPM.
+Include rests for long tails. A processor gets a built-in test source on its
+main stereo input. An inlet-free Continuous instrument runs for the requested
+window. The command prepares a separate 48 kHz stereo 32-bit float render,
+checks the file and reports the source peak. Reduce excessive gain before
+retrying a peak rejection. It leaves the library and active performance alone.
+
+Open both PNGs. A render result records `listened: false` and
+`spectrogramsInspected: false`. Report actual listening and visual inspection
+separately. A WAV produced by Performance Creator `edit render` can be analyzed
+by the same utility.
+
 ## Run The Utility
 
 From this skill's directory:
@@ -15,7 +39,7 @@ From the VisualCSound repository root:
 ```bash
 uv run --locked --project integrations/skills/orchestron-patch-creator --extra audio python \
   integrations/skills/orchestron-patch-creator/scripts/render_spectrograms.py \
-  examples/instruments/edm_techno_psy/auditions/psy_rotor_bass.wav \
+  /work/lead.wav \
   --out-dir /tmp/orchestron-spectrograms --n-fft 4096
 ```
 

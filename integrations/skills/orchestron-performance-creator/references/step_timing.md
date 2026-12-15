@@ -113,11 +113,11 @@ Offsets and step indices must be integers, not booleans, decimals or numeric str
 
 ## Persistence
 
-The CLI writes performance config v22 and reads v1–22. Persisted steps/cells use `timingOffsetPercent`; score events and the runtime API use `timing_offset_percent`. Save/load, native bundles, CLI runtime conversion and both CSD export modes preserve supported offsets. App-state version 4, native envelope version 1 and score-spec version 1 preserve these fields.
+See [current format requirements](contracts.md#independent-formats). Persisted steps/cells use `timingOffsetPercent`; score events and the runtime API use `timing_offset_percent`. Save/load, native bundles, CLI runtime conversion and both CSD export modes preserve supported offsets. Workspace recovery, the native envelope and score documents carry independent versions.
 
 ## Meter timing and compatibility
 
-Performance configurations write v22. The CLI migrates v1–16 before normalization, including /8 pad/rest lengths and saved arranger history. Session requests explicitly send `beat_unit: "meter"`; omitted API values retain legacy quarter-beat interpretation. Subdivision accepts 1, 2, 3, 4, 6, 8; melodic/drum lengths accept 1–16 and controller lengths 1–32, with a strict 128-step limit. Rest tokens include -32. Global BPM remains quarter-note based; /8 local beats last half a quarter. Millisecond offsets include the denominator and playback-speed ratio. Native bundle envelopes are unchanged.
+The CLI migrates v1–16 before normalization, including /8 pad/rest lengths and saved arranger history. Session requests explicitly send `beat_unit: "meter"`; omitted API values retain legacy quarter-beat interpretation. Subdivision accepts 1, 2, 3, 4, 6, 8; melodic/drum lengths accept 1–16 and controller lengths 1–32, with a strict 128-step limit. Rest tokens include -32. Global BPM remains quarter-note based; /8 local beats last half a quarter. Millisecond offsets include the denominator and playback-speed ratio. Native bundle envelopes are unchanged.
 
 For twelve triplet steps over one 4/4 bar, set `lengthBeats: 4`, timing `meterNumerator: 4`, `meterDenominator: 4`, `stepsPerBeat: 3`, and speed numerator/denominator 1/1. A 6/8 bar uses length 6 and spans three shared quarter beats. See the [multilingual timing guide](https://github.com/thomassresearch/orchestron/blob/main/documentation/performance/sequencer_timing.md).
 
@@ -130,12 +130,39 @@ exports v2 for stricter event validation. See [score specs](score_spec.md).
 Drummer cells can additionally carry `ratchets` (1–8, default 1) and `ratchetEndVelocity` (0–127 or null). Existing snapshot normalization retains these values; runtime conversion sends `ratchets` and `ratchet_end_velocity`. Timing shifts the whole roll. Use `edit ratchets list|set|reset` or score `step_ratchets` to author them; see [drummer ratchets](step_ratchets.md) for commands, score examples and ramp behavior.
 
 
-## Melodic strumming compatibility (v19)
+## Melodic strumming (introduced in performance v19)
 
 Use `edit strum list|set|reset`, score `step_strum`, or inline event/progression fields to author melodic strumming. Timing shifts the whole gesture; spread measures the first-to-last attack interval as 0–100% of one local grid step. Each note keeps its duration, including HOLD, and may overlap later steps. See [melodic strumming](step_strum.md) for commands, score examples, persistence and runtime behavior.
 
-## Controller Step Mode compatibility (v20)
+## Controller Step Mode (introduced in performance v20)
 
-Controller devices retain `controllerMode` (`curve` by default, or `step`) and `resetValue` (integer 0–127, default 0). Every pad retains both `keypoints` and `steps`; steps normalize to 128 integer-or-null cells. Only the active pattern length plays, and zero is a populated value. Runtime conversion sends `controller_mode`, `reset_value` and pad `steps`. Imported/staged performances preserve these fields through normalization, save/load, native bundles and both CSD exports. Existing curve authoring commands continue to create Curve Mode devices.
+Controller devices retain `controllerMode` (`curve` by default, `step` or `gate`) and `resetValue` (integer 0–127, default 0). Every pad retains both `keypoints` and `steps`; steps normalize to 128 integer-or-null cells. Only the active pattern length plays, and zero is a populated value. Runtime conversion sends `controller_mode`, `reset_value` and pad `steps`. Imported/staged performances preserve these fields through normalization, save/load, native bundles and both CSD exports. Existing curve authoring commands continue to create Curve Mode devices.
 
 Each populated step sends once per occurrence, including repeated equal values. Empty cells hold the previous received value. Step Mode resets the selected CC/channel pairs on start, stop, finite endings and running seeks, with no chase of previous steps. Normal loops, pad changes and rests do not reset. Live step edits affect upcoming occurrences; editing Reset Value applies at the next reset.
+
+## Controller Gate Mode
+
+Use [controller-modes.json](../assets/controller-modes.json) for an executable
+one-bar study. In a new clip draft, run `edit apply-song --file PATH --offline`
+and `edit validate --offline`. The three lanes address channel 2. Map the
+receiving controls or connect a MIDI destination to hear them.
+
+| `settings.controllerMode` | Pattern expression | Effect |
+| --- | --- | --- |
+| `curve` | `music.curve` is `"0:0,1:127"` | A continuous rise across the pattern on CC22 |
+| `step` | `music.steps` is `[0,64,64,null]` | Send zero and two distinct 64 events on CC23, then hold the last value |
+| `gate` | `music.gateSteps` is `[127,"hold",null,0]` | Play a long high pulse, a rest and a short low pulse on CC24 |
+
+The Gate lane sets `channel: 2` and uses `controllerNumber: 24`, `controllerMode: "gate"`,
+`gatePercent: 40` and `resetValue: 7` in `settings`. Each pattern lasts one local beat
+with four steps. The first pulse lasts 1.4 steps. A zero cell starts a real pulse.
+A null cell starts nothing. A Hold continues a preceding attack inside this pattern.
+Duration applies to the final cell and accepts 1–99% (default 50%). Pulses return to
+Reset Value (0–127, default 0). Stopping, seeking, muting or cutting the pattern
+short releases an open pulse. Seeking into a Hold waits for the next attack.
+
+Keep the curve, step cells and gate cells when changing modes. Shortening hides
+trailing cells up to the 128-step limit. Gate data requires performance v37 or
+later, even if the active mode is Curve. Both CSD exports reproduce the pulses
+and returns. The legacy curve shorthand creates Curve tracks. Use structured
+song input for steps and gates, with the singular mode `step`.

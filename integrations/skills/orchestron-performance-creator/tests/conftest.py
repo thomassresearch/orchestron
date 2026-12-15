@@ -11,6 +11,7 @@ from urllib import request
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "orchestron-patch-creator" / "src"))
 
 
 @pytest.fixture
@@ -57,3 +58,19 @@ def run_cli(draft, capsys):
             return value
         return json.loads(output.out)["result"]
     return run
+
+
+@pytest.fixture
+def patch_cli(library, capsys):
+    from orchestron_patch.cli import orchestron_patch_cli as pc
+
+    def invoke(*args, error=None):
+        code = pc.main(["--api-url", "http://testserver/api", "--json", *map(str, args)])
+        output = capsys.readouterr()
+        assert code == (1 if error else 0), output.err or output.out
+        if error:
+            problem = json.loads(output.err)["error"]
+            assert problem["code"] == error, problem
+            return problem
+        return json.loads(output.out)["data"]
+    return invoke

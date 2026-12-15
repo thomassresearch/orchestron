@@ -162,3 +162,41 @@ def test_legacy_and_graph_session_requests_use_the_same_per_instance_values():
         assert row == {**modern, "effect_source_ids": [], "effect_routes": []}
         assert row["dx7_banks"] == original["dx7Banks"]
         assert row["performance_controller_values"] == original["performanceControllerValues"]
+
+
+@pytest.mark.parametrize("arranger", ["legacy", "clips"])
+def test_no_blind_commit_on_either_arranger(library, run_cli, draft, arranger):
+    from backend.tests.api_test_support import _create_basic_patch
+
+    patch = _create_basic_patch(library)
+    run_cli("edit", "begin", "--new", "--name", "Initial", "--arranger", arranger)
+    run_cli("edit", "add-instrument", "--patch", patch, "--channel", "1")
+    saved = run_cli("edit", "commit")
+    path = "/api/performances/" + saved["performanceId"]
+    original = library.get(path).json()
+    response = library.put(path, json={"name": "Other writer", "description": "", "config": original["config"],
+                                       "expected_updated_at": original["updated_at"]})
+    response.raise_for_status()
+    before = draft.read_bytes()
+    conflict = run_cli("edit", "commit", error="backend_http_error")
+    assert "409" in conflict["message"] and draft.read_bytes() == before
+    interrupted = json.loads(before)
+    del interrupted["baseUpdatedAt"]
+    draft.write_text(json.dumps(interrupted))
+    run_cli("edit", "commit", "--skip-validate", error="missing_save_precondition")
+    assert library.get(path).json() == response.json()
+
+
+def test_offline_legacy_validation_rejects_malformed_inactive_cells(run_cli, draft):
+    config = cli.empty_performance_config()
+    track = cli.add_controller_sequencer_to_config(config, controller_number=7, name="Expression",
+                                                   length_beats=2, curve="flat", enabled=True)
+    cli.save_edit_session(draft, {"name": "Control", "config": config})
+    result = run_cli("edit", "validate", "--offline")
+    assert result["validation"] == {"authored": "passed", "routing": "not_run", "preparation": "not_run"}
+    track["pads"][0]["steps"][127] = 128
+    cli.save_edit_session(draft, {"name": "Control", "config": config})
+    before = draft.read_bytes()
+    problem = run_cli("edit", "validate", "--offline", error="invalid_song")
+    assert problem["path"].endswith(".steps")
+    assert draft.read_bytes() == before

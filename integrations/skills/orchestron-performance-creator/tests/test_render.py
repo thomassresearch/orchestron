@@ -127,3 +127,24 @@ def test_failure_leaves_no_partial_audio_and_cancels_only_own_job(library, draft
     with pytest.raises(ValueError, match="Incomplete WAV"):
         render_audio.inspect_audio(path, {"format": "wav", "sampleRate": 48000, "bits": 16},
                                   {"durationSeconds": 1, "peak": 1})
+
+
+def test_performance_wav_opens_in_patch_creator(library, draft, run_cli, tmp_path):
+    from pathlib import Path
+    import subprocess
+
+    require_wav(run_cli)
+    skill = Path(__file__).resolve().parents[2] / "orchestron-patch-creator"
+    python = skill / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not python.exists():
+        pytest.skip("Run make skill-deps to install the optional spectrogram environment.")
+    stage(library, draft)
+    audio = tmp_path / "take.wav"
+    run_cli("edit", "render", "--output", audio, "--bits", "32")
+    images = tmp_path / "images"
+    subprocess.run([str(python), str(skill / "scripts/render_spectrograms.py"), str(audio), "--out-dir", str(images)],
+                   cwd=tmp_path, check=True, timeout=180)
+    for kind in ("mel", "stft"):
+        png = (images / f"take.{kind}.png").read_bytes()
+        assert png.startswith(b"\x89PNG\r\n\x1a\n")
+        assert min(struct.unpack_from(">II", png, 16)) > 200

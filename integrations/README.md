@@ -22,7 +22,7 @@ Or run `make -C integrations` from the repository root. The build requires Make
 and Python 3.9 or newer, uses only the Python standard library, and needs no
 network or installed skill dependencies. Set `PYTHON=/path/to/python3` if needed.
 
-The build produces one ZIP for installation and updates, `plugin-dist/orchestron-0.1.10.zip`.
+The build produces one ZIP for installation and updates, `plugin-dist/orchestron-0.2.0.zip`.
 The filename comes from the name and version in [plugin.json](plugin.json).
 The build reports the archive path and compressed size. The ZIP contains one
 `orchestron/` directory with:
@@ -123,7 +123,16 @@ Migration is explicit and writes a recoverable original; creating or packaging t
 plugin does not change the arranger's preview rollout gate. The CLI supports
 performance v1–38 and clip v1–12. Mixer MIDI assignments and nondefault mixer channels use performance v38. Controller gates use v37. Muted placements use performance v36 and clip v12. Counted linked placements use performance v34. Disjoint named clip groups use performance v32 and overlapping groups use performance v33. Older per-placement Once/Loop settings are readable from performance v30.
 
-Plugin **0.1.10** includes Performance Creator **0.6.0**. Run `capabilities` from the
+The [Patch Creator matrix](skills/orchestron-patch-creator/references/capabilities.md)
+covers full graphs, targeted edits, uploads, FM voices and stereo draft renders.
+The [Performance Creator matrix](skills/orchestron-performance-creator/references/capabilities.md)
+covers stopped rack and insert edits, live devices, Markov takes, export options
+and render jobs. Both tools publish `client.commandPaths` and follow one
+[controller, routing and format contract](skills/orchestron-performance-creator/references/contracts.md).
+Markov generation requires Node.js 24. The plugin test exercises the bundled solver
+and both extracted clients. Keep drafts, render credentials and output files outside the plugin.
+
+Plugin **0.2.0** includes Patch Creator **0.2.0** and Performance Creator **0.7.0**. Run `capabilities` from the
 active installed skill and check `client.namedClipGroups.overlap` for overlapping-group support; backend capability absence is
 reported as unknown. A ZIP rebuild does not update an installed cached copy.
 For read-only installs put the environment outside the plugin using

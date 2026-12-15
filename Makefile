@@ -61,7 +61,7 @@ backend-coverage:
 	uv run --locked --extra dev python -m backend.tools.run_coverage backend
 
 backend-check:
-	uv run --locked --extra dev ruff check backend/app backend/tests backend/tools hatch_build.py tools/sync_skill_contracts.py
+	uv run --locked --extra dev ruff check backend/app backend/tests backend/tools hatch_build.py tools/sync_skill_contracts.py tools/sync_skill_commands.py
 
 skill-deps:
 	uv sync --locked --project $(PATCH_SKILL) --extra audio --extra test
@@ -69,6 +69,7 @@ skill-deps:
 
 skill-contracts:
 	uv run --locked --extra dev python tools/sync_skill_contracts.py --check
+	uv run --locked --extra dev python tools/sync_skill_commands.py --check
 
 skill-test: skill-contracts skill-deps
 	uv run --locked --project $(PATCH_SKILL) --extra audio --extra test python -m unittest discover -s $(PATCH_SKILL)/tests

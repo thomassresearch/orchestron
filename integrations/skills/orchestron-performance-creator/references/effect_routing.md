@@ -1,6 +1,6 @@
 # Audio Routing and Master
 
-Performance configuration v15 stores stable rack instance IDs, one authoritative `audioGraph.routes` list, `audioGraph.insertOwners`, and mixer controls keyed by instance/route ID. The built-in Master is `audioGraph.masterId: "$master"`. Its exact stereo inlets are `left` and `right`; it has no patch, library entry, MIDI channel, or rack assignment. Shell-quote `'$master'` so the dollar sign stays literal.
+Performance configuration v15 introduced stable rack instance IDs, one authoritative `audioGraph.routes` list, `audioGraph.insertOwners`, and mixer controls keyed by instance/route ID. The built-in Master is `audioGraph.masterId: "$master"`. Its exact stereo inlets are `left` and `right`; it has no patch or rack assignment. Its mixer controls follow the independent mixer MIDI channel. Shell-quote `'$master'` so the dollar sign stays literal.
 
 ## Discover ports before connecting
 
@@ -69,9 +69,9 @@ uv run --locked orchestron_cli --json edit routes clear --target reverb
 
 A shared return is a continuous rack instance with its own strip and potentially many send sources. An insert is a dedicated processor in one strip's serial chain; its ownership is stored in `insertOwners`, and its explicit routes can use raw-source or strip-return stages. Master can own inserts too.
 
-This CLI preserves existing insert routes, ownership, and settings through edits, commit/import/export, and runtime rebuilds. It does not create/reorder/remove insert chains as a unit; use Orchestron's mixer for those operations. Do not treat arbitrary insert connections as ordinary main routes.
+Use `edit insert set OWNER --processor FIRST --processor SECOND` for a stopped strip. Repeat `--processor` in signal order to reorder the chain. Use `--clear` to detach it. `edit insert bypass PROCESSOR on` stages live bypass. Preserve custom routes that cannot be reconstructed with this command and use the [routing handoff](capabilities.md#rack-and-routing) when the CLI rejects an ambiguous chain.
 
-The CLI reads configurations v1–16 and writes v16 (distinct from native bundle envelope v1). Legacy Level values migrate to audio dB, never MIDI velocity. Existing custom/legacy output processors remain supported; do not delete a patch simply because its name contains “speaker” or “Master”.
+See [current format requirements](contracts.md#independent-formats). Legacy Level values migrate to audio dB, never MIDI velocity. Existing custom/legacy output processors remain supported; do not delete a patch simply because its name contains “speaker” or “Master”.
 
 ## Validate and run
 

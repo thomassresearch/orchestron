@@ -4,6 +4,8 @@ For clip sessions, use [the clip song workflow](song_workflow.md) and [scoped ce
 
 `perf_controller` is an Orchestron virtual opcode exposed as a knob, integer stepper or on/off toggle beneath a rack instrument's patch/channel controls. Its numeric output (`iout`) can set ADSR times, sustain, or distortion gain. An optional per-instance MIDI mapping lets a controller sequencer drive it. Use it when the user wants a different sound configuration for a performance or for two instances of one patch.
 
+See the [shared contract table](contracts.md#performance-controls) for `live`, `init`, `mixed` and `unused`, mixer channel rules and file versions.
+
 ## Controller types
 
 Use `controller_type: float | integer | bool`. Missing type means `float` and preserves the previous behavior. All types produce numeric values through `iout`; Bool uses numeric `0`/`1`, not JSON booleans. Node IDs and per-instance numeric override maps are unchanged; no persistence-version change is required.
@@ -12,13 +14,13 @@ Use `controller_type: float | integer | bool`. Missing type means `float` and pr
 - **Integer:** safe whole-number min/max/default (−9007199254740991 through 9007199254740991), `min < max`, default within range, linear only; defaults `0`, `1`, `0`. Perform shows triangle buttons and direct integer entry.
 - **Bool:** configure `default: 0` (Off) or `default: 1` (On), plus Label. Omitted default is `0`; min/max/scale are fixed to `0`, `1`, linear. Perform shows an on/off toggle.
 
-For example, a controller definition can use `controller_type: integer, min: -2, max: 2, default: 0` for octaves, or `controller_type: bool, default: 1` for a switch. Preserve the usual `id`, `target`, and `label` fields when authoring a patch spec. CLI `set --value` accepts whole numbers for Integer and `0`/`1` for Bool; invalid values are rejected before saving the staged edit.
+For example, a controller definition can use `controller_type: integer, min: -2, max: 2, default: 0` for octaves, or `controller_type: bool, default: 1` for a switch. Preserve the usual `id`, `target`, and `label` fields when authoring a patch spec. `edit performance-controllers set --binding ID --node NODE --value NUMBER` accepts whole numbers for Integer and `0`/`1` for Bool; invalid values are rejected before saving the staged edit.
 
 The GUI converts existing overrides after patch edits: Integer rounds ties toward positive infinity and clamps; Bool uses a `0.5` threshold. It reports adjustments. API/CLI submissions must already satisfy the selected type. A controller type change while running requires a rack restart, even when min/max/default stay unchanged. Reset removes an override; merely choosing the default value does not remove an existing override.
 
 ## Discover and stage settings
 
-The patch must already contain the controls. `GET /patches` includes ordered `performance_controllers` definitions with `node_id`, `controller_type`, `label`, `min`, `max`, `default`, `scale`, and optional `error`. `edit instruments list` includes that metadata and current overrides in its JSON output. If the required control is absent, add it to the patch using the patch-creator skill; do not invent an ID or repurpose a MIDI controller.
+The patch must already contain the controls. `GET /patches` includes ordered `performance_controllers` definitions with `node_id`, `controller_type`, `update_mode`, `label`, `min`, `max`, `default`, `scale`, and optional `error`. `edit instruments list` includes that metadata and current overrides in its JSON output. If the required control is absent, add it to the patch using the patch-creator skill; do not invent an ID or repurpose a MIDI controller.
 
 From this skill's directory, with a staged edit session:
 
@@ -49,7 +51,6 @@ Two bindings may refer to the same patch while owning different values:
 
 ```json
 {
-  "version": 15,
   "instruments": [
     {"id": "bass", "patchId": "lead-patch-id", "midiChannel": 1,
      "performanceControllerValues": {"attack": 0.01, "drive": 2.5}},
@@ -61,7 +62,7 @@ Two bindings may refer to the same patch while owning different values:
 
 This is an assignment excerpt; preserve the performance's sequencer, `audioGraph`, mixer, and other configuration fields. Node IDs identify controls; duplicate labels and moved nodes remain independent. An omitted key follows the patch default. Never materialize defaults into every assignment, because that would freeze untouched settings. If replacing a binding's patch, clear its overrides; copying/importing a patch preserves node IDs and corresponding overrides even when its patch ID is remapped.
 
-The CLI reads performance versions 1–22 and saves version 22 while retaining routing migrations. Overrides survive staged edits, commit/load, native JSON/ZIP imports/exports, and runtime creation. Both CSD (MIDI) and CSD (SCORE) exports initialize resolved instance settings without a controller client or MIDI CC events. Standalone patch compilation/export and isolated audition use defaults; audition within a performance uses that instance's overrides.
+Overrides survive staging, commit, load, native transfer and runtime creation. Both CSD modes fold fixed values and reproduce authored CC changes at each control's update mode. Standalone compilation uses defaults, a draft audition can supply temporary overrides and a performance plays the instance's own values.
 
 ## Live updates
 
@@ -77,7 +78,7 @@ uv run --locked orchestron_cli --json edit performance-controllers set --binding
 
 The Compressor Effect in the inspected TB303 Demo exposes Rise, Fall, Upper, Lower and Threshold. These labels and their units/ranges come from that patch; do not assume conventional compressor parameters or reuse its UUIDs for another library. Reverb and delay patches may expose different controls or none at all. If no suitable control exists, mixer commands can still change the send/return level, but cannot tune the effect algorithm.
 
-Continuous effects update live when every wired controller destination accepts K-rate. Push these values to a matching runtime. I-rate-only and mixed controllers keep initialized values until rack restart; rebuild a CLI-owned runtime to hear those changes. Both CSD export modes keep continuous settings fixed at initialization. Ordinary mixer gain, balance, mute and send changes remain live without restarting.
+Continuous effects update live when every wired controller destination accepts K-rate. Push these values to a matching runtime. I-rate-only and mixed controllers keep initialized values until rack restart; rebuild a CLI-owned runtime to hear those changes. Continuous instances have no rack CC assignments. Use an explicitly wired MIDI input for a CC-driven effect. Ordinary mixer gain, balance, mute and send changes remain live without restarting.
 
 ### Apply to an attached runtime
 
@@ -88,14 +89,11 @@ uv run --locked orchestron_cli --json edit performance-controllers set --binding
 uv run --locked orchestron_cli --json edit push-runtime
 ```
 
-`push-runtime` serially sends changed complete override maps through:
+`push-runtime` compares the staged settings, last acknowledgment and current runtime. It sends only changed override keys and CC assignments using `PATCH /sessions/{session_id}/instruments/{assignment_id}/performance-controllers`. A null entry resets that key. It checks the prepared music generation when updating the sequencer. Push one CC mapping owner at a time when coordinating music and mappings.
 
-```text
-PUT /sessions/{session_id}/instruments/{assignment_id}/performance-controllers
-{"values": {"attack": 0.08, "drive": 2.5}}
-```
+If another writer changed the same field, inspect the conflict. Use `--sync-settings` only for an intentional reassertion of authored values. Check `appliedSteps` and `unconfirmedSteps` after a partial failure before replaying any operation. `stateChanged: null` means the outcome is unknown.
 
-The endpoint replaces the entire map for that assignment. Include every override to retain; omitting a previously present key resets it. Session creation uses the snake-case `performance_controller_values` field, whereas saved performance assignments use `performanceControllerValues`. Do not put either map in patch node `params`.
+Session creation uses `performance_controller_values`. Saved performances use `performanceControllerValues`. Keep both out of shared patch parameters.
 
 The definition’s `update_mode` determines audible timing. A live control follows changes throughout notes, legato phrases and releases. An initialization-only or mixed control takes effect at the next note or phrase start, or at restart for Continuous instruments.
 
@@ -103,7 +101,7 @@ Live writes do not save the performance. Commit separately to preserve changes. 
 
 ## Patch ranges and edits
 
-Patch definitions have fixed `min`, `max`, `default`, `scale` (`linear` or `logarithmic`), and `label`, with no input sockets. Defaults are 0, 1, 0.5, linear, and Parameter. Numbers must be finite, `min < max`, and default within range. Logarithmic controls require positive minimum; zero-inclusive and bipolar ranges must be linear. Labels must contain 1–128 characters and cannot be blank.
+Patch definitions have fixed `min`, `max`, `default`, `scale` (`linear` or `logarithmic`), and `label`, with no input sockets. Float defaults are 0, 1, 0.5, linear, and Parameter. Numbers must be finite, `min < max`, and default within range. Logarithmic controls require positive minimum; zero-inclusive and bipolar ranges must be linear. Labels must contain 1–128 characters and cannot be blank.
 
 After editing a patch, discover its definitions again. The GUI clamps changed ranges and removes deleted overrides with a visible notice. The CLI preserves explicit staged settings and backend validation rejects stale or out-of-range values; use `set` to choose a valid value or `reset` to remove an obsolete override, then validate and commit. Keep IDs stable when relabeling or moving nodes. Use patch defaults as reusable starting points and performance overrides for instance-specific choices.
 

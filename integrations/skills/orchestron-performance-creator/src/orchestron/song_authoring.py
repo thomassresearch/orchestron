@@ -233,7 +233,7 @@ def make_payload(config, lane, spec, previous=None):
         "sequencer": {"scaleRoot", "scaleType", "mode", "steps", "grid", "velocity"},
         "drummer": {"groove", "hits"},
         "score": {"scaleRoot", "scaleType", "mode", "notes"},
-        "controller": {"curve", "gateSteps"},
+        "controller": {"curve", "steps", "gateSteps"},
         "arpeggiator": set(),
     }
     fields(music, common | by_source[source], path="pattern.music")
@@ -282,8 +282,9 @@ def make_payload(config, lane, spec, previous=None):
             for field in ("steps", "gateSteps", "keypoints", "curveDurationTicks"):
                 if field in previous:
                     payload[field] = deepcopy(previous[field])
-        if "gateSteps" in music:
-            payload["gateSteps"] = deepcopy(music["gateSteps"])
+        for field in ("steps", "gateSteps"):
+            if field in music:
+                payload[field] = deepcopy(music[field])
         if "curve" in music:
             payload["keypoints"] = (
                 cli.parse_curve(music["curve"]) if isinstance(music["curve"], str) else deepcopy(music["curve"])

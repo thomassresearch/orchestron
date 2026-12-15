@@ -1,16 +1,16 @@
 # Authoring Performance Controllers
 
-`perf_controller` is an Orchestron virtual opcode for adapting an instrument to a performance. Use it for note-initialization settings such as ADSR times, sustain, or distortion amount. Use MIDI controller opcodes and CC tracks when the user wants MIDI-driven automation instead.
+Use `perf_controller` for per-instance settings such as attack or drive. The saved output is `iout`. Look up [update modes and MIDI routing](contracts.md#performance-controls) before editing. For example, an envelope onset can latch while drive follows CC throughout a release.
 
 ## Controller types
 
-Use `controller_type: float | integer | bool`. Missing type means `float` and preserves the previous behavior. The saved socket remains `iout`; realtime instruments use K-rate reads when every wired input accepts K-rate, otherwise I-rate (including mixed connections). Exports fold static values and follow authored CC movement for Live controls. Bool uses numeric `0`/`1`, not JSON booleans. Node IDs and per-instance numeric override maps are unchanged; no persistence-version change is required.
+Missing `controller_type` means `float`. Keep the same node ID for every performance that references this setting.
 
 - **Float:** finite min/max/default, linear or logarithmic scale; defaults `0`, `1`, `0.5`, linear.
 - **Integer:** safe whole-number min/max/default (−9007199254740991 through 9007199254740991), `min < max`, default within range, linear only; defaults `0`, `1`, `0`. Perform shows triangle buttons and direct integer entry.
 - **Bool:** configure `default: 0` (Off) or `default: 1` (On), plus Label. Omitted default is `0`; min/max/scale are fixed to `0`, `1`, linear. Perform shows an on/off toggle.
 
-For example, a controller definition can use `controller_type: integer, min: -2, max: 2, default: 0` for octaves, or `controller_type: bool, default: 1` for a switch. Preserve the usual `id`, `target`, `label`, and optional `controller_group` fields when authoring a patch spec. CLI `set --value` accepts whole numbers for Integer and `0`/`1` for Bool; invalid values are rejected before saving the staged edit.
+For example, a controller definition can use `controller_type: integer, min: -2, max: 2, default: 0` for octaves, or `controller_type: bool, default: 1` for a switch. Preserve the usual `id`, `target`, `label`, and optional `controller_group` fields when authoring a patch spec. Performance Creator `edit performance-controllers set --binding ID --node NODE --value NUMBER` accepts whole numbers for Integer and `0`/`1` for Bool; invalid values are rejected before saving the staged edit.
 
 The GUI converts existing overrides after patch edits: Integer rounds ties toward positive infinity and clamps; Bool uses a `0.5` threshold. It reports adjustments. API/CLI submissions must already satisfy the selected type. A controller type change while running requires a rack restart, even when min/max/default stay unchanged. Reset removes an override; merely choosing the default value does not remove an existing override.
 
@@ -59,7 +59,7 @@ uv run --locked orchestron_patch_cli --json patch create customizable-lead.yaml 
 
 `id` is the new stable node ID; it must be unique in the generated graph. `target` names an existing input. Render the base spec to discover target IDs when needed. Each entry replaces inbound connections and the literal parameter at that target, then connects the new node's `iout`. Existing generated constants may remain unused. Definitions retain list order in the graph and rack. The final Stereo Output pair remains last. Input formulas are applied afterward, so a formula at the target can intentionally scale the controller connection.
 
-Float configuration defaults when omitted: `min: 0`, `max: 1`, `default: 0.5`, `scale: linear`, `label: Parameter`. All three numbers must be finite, `min < max`, and default within range. Logarithmic ranges require `min > 0`; use linear for zero-inclusive or bipolar ranges. Labels must contain 1–128 characters and cannot be blank. Do not store formulas or connections on these configuration fields. Backend compilation verifies the target port and rate compatibility; I-rate may feed compatible K-rate inputs, but the value still changes only at initialization.
+Float configuration defaults when omitted: `min: 0`, `max: 1`, `default: 0.5`, `scale: linear`, `label: Parameter`. All three numbers must be finite, `min < max`, and default within range. Logarithmic ranges require `min > 0`; use linear for zero-inclusive or bipolar ranges. Labels must contain 1–128 characters and cannot be blank. Do not store formulas or connections on these configuration fields. The backend derives `update_mode` from all target ports and checks their rate compatibility.
 
 ## Existing graph representation
 
@@ -74,7 +74,7 @@ For an existing full graph, add or edit an ordinary node:
 }
 ```
 
-Connect `attack.iout` to the intended I-rate input, replacing that input's old connection. The node has no connectable inputs. Preserve the rest of the graph, including control-flow ownership, audio mappings, and layout. The high-level patch-spec command regenerates its graph; for custom graphs, use [targeted edits or native updates](workflow.md#edit-an-existing-instrument).
+Connect `attack.iout` to `amp_madsr.iatt`, replacing that input's old connection. The node has no connectable inputs. Preserve the rest of the graph, including control-flow ownership, audio mappings, and layout. The high-level patch-spec command regenerates its graph; for custom graphs, use [targeted edits or native updates](workflow.md#edit-an-existing-instrument).
 
 ## Identity, defaults, and performance handoff
 
@@ -82,12 +82,12 @@ Connect `attack.iout` to the intended I-rate input, replacing that input's old c
 - Patch `default` is the reusable instrument default. Instance overrides belong in a performance's instrument assignment as `performanceControllerValues: {attack: 0.08, drive: 2.5}`. Never write an instance value into the shared patch's `default` merely to customize one performance.
 - Untouched controls follow the default. Once changed, an explicit override remains authoritative even when equal to the default. Reset removes the key. Changing the rack binding to another patch clears its overrides.
 - The GUI reconciles patch edits by clamping overrides to changed ranges and dropping deleted controllers, with a notice. When editing through backend utilities, validate existing settings after a patch change and explicitly correct out-of-range or removed IDs before saving or starting a runtime.
-- Live controls follow held voices. Initialization-only inputs latch at note, phrase or Continuous startup. Standalone patch export/compilation and isolated audition use defaults; performance-instance audition uses that instance's overrides.
-- Hand off the patch ID plus the controller node IDs, ranges, and defaults to the performance task. The performance skill provides `edit performance-controllers list`, `set`, and `reset` commands. Native performance JSON/ZIP and both CSD (MIDI) and CSD (SCORE) exports retain resolved settings without MIDI CC events or an external controller client.
+- Standalone compilation uses defaults. To test a value temporarily, use `patch audition --patch-id ID --value attack=0.08 --out attack.wav`. A performance audition uses the instance's settings.
+- Hand off patch ID, node IDs, ranges, defaults and update modes. Native performances keep the mappings. Both CSD modes capture static values and reproduce authored CC changes at the [appropriate time](contracts.md#performance-controls).
 
 ## Final Controller Auditions
 
-Check useful minimum/default/maximum settings with new notes after each change (restart always-on instruments). Use actual instance overrides or temporary audition copies; preserve the shared patch defaults. Keep note timings, velocities, render duration and spectrogram settings identical across comparisons, allowing the longest tested release/effect tail to finish. After numerical checks, finish by generating and opening both spectrograms for the auditions as described in [audio validation](audio_validation.md). The fixed power reference preserves level differences between settings; it does not independently normalize each render or channel.
+Compare useful minimum/default/maximum values. Test live changes on held notes and release tails. For latched settings, start a new note or phrase, or restart a Continuous instrument. Use actual instance overrides or temporary audition copies; preserve the shared patch defaults. Keep note timings, velocities, render duration and spectrogram settings identical across comparisons, allowing the longest tested release/effect tail to finish. After numerical checks, finish by generating and opening both spectrograms for the auditions as described in [audio validation](audio_validation.md). The fixed power reference preserves level differences between settings; it does not independently normalize each render or channel.
 
 ## Controller groups
 

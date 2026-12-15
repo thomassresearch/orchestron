@@ -955,15 +955,35 @@ def command_opcodes_get(args: argparse.Namespace, ctx: CliContext) -> None:
     print_payload(ApiClient(ctx.api_url, timeout=ctx.timeout).get(f"/opcodes/{parse.quote(args.name)}"), ctx)
 
 
+def generator_profile() -> dict:
+    return {
+        "families": sorted(SUPPORTED_FAMILIES),
+        "source_opcodes": sorted(SOURCE_OPCODES),
+        "effect_opcodes": sorted(MONO_EFFECT_OUTPUTS),
+    }
+
+
 def command_templates_list(args: argparse.Namespace, ctx: CliContext) -> None:
-    print_payload(
-        {
-            "families": sorted(SUPPORTED_FAMILIES),
-            "source_opcodes": sorted(SOURCE_OPCODES),
-            "effect_opcodes": sorted(MONO_EFFECT_OUTPUTS),
+    print_payload(generator_profile(), ctx)
+
+
+def command_capabilities(args: argparse.Namespace, ctx: CliContext) -> None:
+    from orchestron_patch.cli.command_inventory import commands
+
+    backend = {"status": "unknown"}
+    if not args.offline:
+        try:
+            catalog = ApiClient(ctx.api_url, timeout=ctx.timeout).get("/opcodes")
+            backend = {"status": "verified", "catalogSize": len(catalog)}
+        except PatchCliError as exc:
+            backend["reason"] = exc.message
+    print_payload({
+        "client": {
+            "version": "0.2.0", "commandPaths": list(commands(build_parser())),
+            "generator": generator_profile(), "offlinePortProfile": PORT_PROFILE,
         },
-        ctx,
-    )
+        "backend": backend,
+    }, ctx)
 
 
 def command_spec_validate(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -1197,6 +1217,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_global_options(parser)
     sub = parser.add_subparsers(dest="command", required=True)
 
+    cap = sub.add_parser("capabilities", help="Discover local command paths, generator support and backend catalog size.")
+    cap.add_argument("--offline", action="store_true", help="Skip the backend catalog request.")
+    cap.set_defaults(func=command_capabilities)
     health = sub.add_parser("health", help="Check backend connectivity.")
     health.set_defaults(func=command_health)
 

@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 
+from ..command_inventory import commands
 from ..clip_arrangement import track_clip_groups
 from ..song_model import (
     KEYS,
@@ -32,6 +33,7 @@ def cli():
 
 
 def capabilities(args, ctx):
+    paths = list(commands(cli().build_parser()))
     backend = {"status": "unknown"}
     if not args.offline:
         try:
@@ -46,7 +48,7 @@ def capabilities(args, ctx):
             "responseSchemaVersion": 1,
             "songSchema": {"schema": "orchestron-song", "version": 1},
             "client": {
-                "version": "0.6.0",
+                "version": "0.7.0",
                 "mixerAutomation": {"author": True, "performanceVersion": 38, "ccRange": [0, 119], "defaultChannel": 16},
                 "performanceVersions": list(range(1, 39)),
                 "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
@@ -55,39 +57,9 @@ def capabilities(args, ctx):
                 "mutedPlacements": {"read": True, "author": True},
                 "historyVersion": 2,
                 "quarterTicks": QUARTER,
-                "commands": [
-                    "inspect",
-                    "batch",
-                    "apply-song",
-                    "lanes",
-                    "patterns",
-                    "groups",
-                    "clip-groups",
-                    "clips",
-                    "song",
-                    "transpose",
-                    "migrate",
-                    "undo",
-                    "redo",
-                    "adapt-score",
-                    "schema",
-                    "automation",
-                    "mixer",
-                    "rack",
-                    "insert",
-                    "structure",
-                    "sections",
-                    "audition",
-                    "transport",
-                    "device",
-                    "markov",
-                    "export",
-                    "render",
-                    "folders",
-                    "versions",
-                    "export-tree",
-                    "import-tree",
-                ],
+                "commandPaths": paths,
+                "commands": sorted({p.split()[1] if p.startswith(("edit ", "performances ")) else p.split()[0]
+                                    for p in paths}),
             },
             "backend": backend,
             "stateChanged": False,

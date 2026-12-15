@@ -2,28 +2,12 @@
 
 import json
 from pathlib import Path
-import sys
 
 import pytest
 
 from orchestron.cli import orchestron_cli as cli
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "orchestron-patch-creator" / "src"))
-from orchestron_patch.cli import orchestron_patch_cli as pc  # noqa: E402
-
-
-@pytest.fixture
-def patch_cli(library, capsys):
-    def invoke(*args, error=None):
-        code = pc.main(["--api-url", "http://testserver/api", "--json", *map(str, args)])
-        output = capsys.readouterr()
-        assert code == (1 if error else 0), output.err or output.out
-        if error:
-            problem = json.loads(output.err)["error"]
-            assert problem["code"] == error, problem
-            return problem
-        return json.loads(output.out)["data"]
-    return invoke
+from orchestron_patch.cli import orchestron_patch_cli as pc
 
 
 @pytest.fixture
@@ -267,6 +251,13 @@ def test_isolated_audition_renders_without_writing_graphs(patch_cli, library, tm
     assert result["audio"]["bits"] == 32 and result["audio"]["sampleRate"] == 48000
     assert not result["listened"] and not result["spectrogramsInspected"]
     assert out.read_bytes().startswith(b"RIFF")
+    if kind == "generated":
+        # The first 16 beats are silent. Only the second pad can yield sound.
+        long_steps = [None] * 64 + [69, {"hold": True}] + [None] * 62
+        long = patch_cli("patch", "audition", *options, "--steps", json.dumps(long_steps),
+                         "--tempo", 240, "--out", tmp_path / "long.wav")
+        assert long["audio"]["sourcePeak"] > .001
+        assert long["audio"]["durationSeconds"] >= 8
     patch_cli(*args, error="invalid_output")
     assert library.get("/api/patches").json() == before
     assert library.get("/api/sessions").json() == []

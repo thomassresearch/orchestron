@@ -12,6 +12,8 @@ SKILLS = ROOT / "integrations/skills"
 PATCH = SKILLS / "orchestron-patch-creator/src/orchestron_patch"
 PERFORMANCE = SKILLS / "orchestron-performance-creator/src/orchestron"
 COPIES = (
+    (PERFORMANCE / "command_inventory.py", PATCH / "cli/command_inventory.py"),
+    (PERFORMANCE.parents[1] / "references/contracts.md", PATCH.parents[1] / "references/contracts.md"),
     (APP / "data/fm6.json", PATCH / "cli/fm6.json"),
     (PERFORMANCE / "render_audio.py", PATCH / "cli/render_audio.py"),
     (PERFORMANCE / "audio_ports.py", PATCH / "cli/audio_ports.py"),

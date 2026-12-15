@@ -5187,8 +5187,8 @@ def command_edit_apply_score(args: argparse.Namespace, ctx: CliContext) -> None:
 def command_edit_validate(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
     if getattr(args, "offline", False):
-        from orchestron.song_model import validate
-        validate(session["config"])
+        from orchestron.song_model import validate_authored
+        validate_authored(session["config"])
         print_payload({"valid": None, "stateChanged": False, "validation": {"authored": "passed", "routing": "not_run", "preparation": "not_run"},
                        "summary": "Local authored checks passed. Run edit validate online for authoritative validation."}, ctx)
         return
@@ -5214,14 +5214,14 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
     elif not session.get("performanceId") and session.get("folder"):
         payload["folder"] = session["folder"]
     if session.get("performanceId"):
-        if config.get("sequencer", {}).get("clipArrangement") is not None:
-            capabilities = client.get("/performances/capabilities")
-            if capabilities.get("conditionalWrites") != "expected_updated_at":
-                raise OrchestronCliError("backend_capability_missing", "This backend does not advertise conditional saves. Update the backend before replacing a saved clip performance.")
-        if session.get("baseUpdatedAt"):
-            payload["expected_updated_at"] = session["baseUpdatedAt"]
-        elif config.get("sequencer", {}).get("clipArrangement") is not None:
-            raise OrchestronCliError("missing_save_precondition", "Reopen the saved performance to obtain its conditional-write token.")
+        if not session.get("baseUpdatedAt"):
+            raise OrchestronCliError("missing_save_precondition",
+                                    "Reopen the saved performance to obtain its conditional-write token.")
+        capabilities = client.get("/performances/capabilities")
+        if capabilities.get("conditionalWrites") != "expected_updated_at":
+            raise OrchestronCliError("backend_capability_missing",
+                                    "Update the backend before replacing a saved performance.")
+        payload["expected_updated_at"] = session["baseUpdatedAt"]
         saved = client.put(f"/performances/{parse.quote(str(session['performanceId']))}", payload)
         action = "update"
     else:
@@ -5640,7 +5640,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_inst.add_argument("--level", type=int, default=10, help="Deprecated: converts Level 1..10 to audio gain dB; never scales MIDI velocity.")
     add_inst.add_argument("--binding-id", help="Stable rack binding ID used by effect routes. Generated when omitted.")
     add_inst.set_defaults(func=command_edit_add_instrument)
-    perf_controllers = edit_sub.add_parser("performance-controllers", help="List, set or reset per-instance I-rate settings (not MIDI CC).")
+    perf_controllers = edit_sub.add_parser("performance-controllers", help="List, set or reset typed rack controls. Timing follows each wired destination.")
     perf_sub = perf_controllers.add_subparsers(dest="controller_command", required=True)
     for operation in ("list", "set", "reset"):
         command = perf_sub.add_parser(operation)

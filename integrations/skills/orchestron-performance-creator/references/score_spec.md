@@ -9,7 +9,7 @@ Composition Creator exports version 2. Both versions support event velocity and
 local track timing; v2 additionally rejects unknown melodic event fields,
 overlapping events in a voice, fractional step indices/durations, and events
 outside the active pad. These checks prevent silent loss during composition
-handoffs. The performance configuration stays v22, independently of score versions.
+handoffs. The [performance format](contracts.md#independent-formats) depends on features, independently of the score version.
 Score application is atomic: an invalid track leaves the staged performance unchanged.
 
 `edit apply-score` appends tracks. Apply a whole-song export once to a new staged
@@ -58,9 +58,9 @@ Apply it:
 uv run --locked orchestron_cli --json edit apply-score path/to/score.yaml
 ```
 
-For early/late placement, see [per-note timing](step_timing.md): melodic `events` and object-form `progression` entries accept `timing_offset_percent`; melodic/drummer tracks and pads accept `step_timing` lists. Values are integer percentages from −50 to +50. These additions retain score-spec version 1.
+For early/late placement, see [per-note timing](step_timing.md): melodic `events` and object-form `progression` entries accept `timing_offset_percent`; melodic/drummer tracks and pads accept `step_timing` lists. Values are integer percentages from −50 to +50. Both score versions accept timing offsets.
 
-For strummed chords, melodic `events` and object-form `progression` entries accept `strum_direction` (`"off"`, `up`, `down`) and `strum_spread_percent` (integer 0–100). Tracks and pads can instead use `step_strum` lists with `at_step` and either or both settings. Spread measures the first-to-last attack interval as a percentage of one local grid step; each note retains its full duration. See [melodic strumming](step_strum.md) for examples, targeting, inactive settings and validation. Quote `"off"` in YAML to avoid boolean conversion. Score-spec version remains 1.
+For strummed chords, melodic `events` and object-form `progression` entries accept `strum_direction` (`"off"`, `up`, `down`) and `strum_spread_percent` (integer 0–100). Tracks and pads can instead use `step_strum` lists with `at_step` and either or both settings. Spread measures the first-to-last attack interval as a percentage of one local grid step; each note retains its full duration. See [melodic strumming](step_strum.md) for examples, targeting, inactive settings and validation. Quote `"off"` in YAML to avoid boolean conversion. Both score versions accept strum settings.
 
 Melodic explicit events:
 

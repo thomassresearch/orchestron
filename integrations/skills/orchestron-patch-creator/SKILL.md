@@ -5,7 +5,7 @@ description: Use when creating, editing, validating, compiling, or importing Orc
 
 # Orchestron Patch Creator
 
-Use this skill to create or update Orchestron Instrument Design patches, which are instruments. Translate the user's sound description into a structured patch spec, then use the skill-local `orchestron_patch_cli` command to generate graph JSON and create/update the patch through the running FastAPI backend. Never edit SQLite directly.
+Use `orchestron_patch_cli` for Instrument Design. First identify whether the input is a generator spec, native instrument or existing library instrument. Read the [capability and handoff matrix](references/capabilities.md) for supported operations and the [shared contracts](references/contracts.md) for controller timing, routing and formats. Use the running FastAPI backend for writes. Never edit SQLite.
 
 ## CLI Entry Point
 
@@ -44,7 +44,7 @@ Use `--json` for agent-readable output and retry hints. If the backend is not ru
 - Use `patch edit ID --set NODE.PARAM=JSON_VALUE` for an existing literal or `--formulas FILE` for a formula map. Existing wiring, groups, case ownership and other formulas stay intact.
 - `patch update ID FILE` regenerates the graph from a spec. Add `--native` to replace it with an entire native graph. Both edit and update preview changes first. Inspect the controller IDs and apply only the intended diff with `--apply TOKEN`. See [native graph editing](references/workflow.md#edit-an-existing-instrument).
 
-## Workflow
+## Generator workflow
 
 1. Read `references/workflow.md` for the end-to-end creation process.
 2. Read `references/patch_spec.md` before writing a YAML/JSON spec.
@@ -67,6 +67,7 @@ The optional audio utility runs from the skill directory with `uv run --locked -
 ## Core Commands
 
 ```bash
+uv run --locked orchestron_patch_cli --json capabilities --offline
 uv run --locked orchestron_patch_cli --json templates list
 uv run --locked orchestron_patch_cli --json spec validate patch.yaml
 uv run --locked orchestron_patch_cli --json graph render patch.yaml --out patch.graph.json
@@ -87,7 +88,7 @@ The CLI enforces these defaults in generated graphs:
 - Use `madsr` for the main amplitude envelope.
 - Connect `madsr.iatt`, `madsr.idec`, `madsr.islev`, and `madsr.irel` from I-rate sources: generated `const_i` defaults, or `perf_controller.iout` when the user wants rack customization.
 - Use `foscili` only for one carrier plus one modulator. It derives carrier and modulator frequencies from `kcps`, `xcar`, and `xmod`, with `kndx` as the modulation index.
-- For more than one FM modulator/operator, do not stack multiple audible `foscili` layers as a substitute. Build the FM graph explicitly with `oscil3`: convert or provide the carrier base frequency at audio rate, generate each modulator with `oscil3`, scale each modulator by its frequency deviation (`mod_index * modulator_frequency`, equivalent to max frequency deviation), sum the modulators, and feed the result into the carrier `oscil3.freq`.
+- For interacting FM operators, switch to a full native graph with `oscil3`, `fm6_voice` or `fm_dx7` as appropriate. The generator's `foscili` layers are independent pairs. See [native graph operations](references/capabilities.md#native-graphs).
 - Use patch spec `formulas:` for simple scaling or combination at an opcode input, for example `0.1 * in1`; formulas are stored in `graph.ui_layout.input_formulas` and compiled like GUI-edited formulas.
 - Scale source amplitude with velocity and envelope before sound generation.
 - Use `pan2` to distribute mono signals to left/right.
@@ -97,18 +98,21 @@ The CLI enforces these defaults in generated graphs:
 
 ## Performance Customization
 
-For Sample Player patches, use **Add Sample Player** in the Orchestron Instrument Rack,
-open an existing native sampler patch, or add the opcode to a MIDI patch. Keep its single
-`sample_player` node in the root of a MIDI instrument, outside branches and separate from
-`midi_legato`. Use the usual stereo output and mixer routing. Maps are rack-instance settings edited in Perform or the
-Performance Creator CLI while the engine is stopped. They are never patch defaults.
-Standalone compilation works with an empty map; test audible output using a versioned
-mono or stereo WAV/MP3 fixture assigned in a performance. Native performance ZIPs
-include originals; CSD render ZIPs include the canonical playback files.
+For Sample Player, import the supplied sampler instrument into the library if missing.
+Choose **Add instrument/effect** in the rack, then edit the stopped instance's sample map.
+A MIDI instrument can have one `sample_player` at the root, outside branches and
+separate from `midi_legato`. Keep the stereo output and mixer routing. Use Performance
+Creator's `edit samples` commands for WAV, MP3 or supported M4A. Maps belong to rack
+instances. An empty map may compile silently. Test playback using a mapped note.
+Native performances include originals and playback files. CSD archives use playback files.
 
-Use the Orchestron virtual opcode `perf_controller` for settings that vary between performances or rack instances. Its fixed fields are `min`, `max`, `default`, `scale` (`linear` or `logarithmic`), `label`, and optional `controller_group`; its only output is `iout`, which follows live changes when every destination accepts K-rate, and it has no input sockets. Add definitions through the patch spec's `performance_controllers` list; see [the schema and working example](references/performance_controllers.md).
-
-Keep node IDs stable when editing a patch: performance overrides refer to those IDs, not labels. Set useful patch defaults, then store instance choices in the performance rather than changing the shared patch. These knobs do not send MIDI CC. An initialization-only destination latches the control for the note or legato phrase, or until restart for a Continuous instrument. Standalone compilation and isolated audition use defaults.
+Give `perf_controller` a stable ID, `controller_type` (`float`, `integer` or numeric
+`bool`), `label` and optional `controller_group`. Define the range and default
+for its type. Use [the working example](references/performance_controllers.md).
+Read `update_mode` before planning a live edit. [All wired destinations](references/contracts.md#performance-controls)
+determine when changes take effect. Hand the node IDs and ranges to Performance Creator
+for per-instance values and MIDI assignments. Use temporary `patch audition --value`
+overrides to compare sounds without changing a saved default.
 
 ## Error Handling
 

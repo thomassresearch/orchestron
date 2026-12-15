@@ -141,6 +141,23 @@ class RealPluginPackageTests(unittest.TestCase):
                     "--session-file", str(session), *args], cwd=music, env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return json.loads(result.stdout)["result"]
+            patch = skills / "orchestron-patch-creator"
+            def run_patch(*args):
+                result = subprocess.run([sys.executable, str(patch / "scripts/orchestron_patch_cli.py"), "--json", *args],
+                                        cwd=music, env={**env, "PYTHONPATH": str(patch / "src")},
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return json.loads(result.stdout)["data"]
+
+            patch_client = run_patch("capabilities", "--offline")["client"]
+            self.assertEqual(patch_client["version"], "0.2.0")
+            self.assertIn("patch audition", patch_client["commandPaths"])
+            self.assertTrue((patch / "src/orchestron_patch/cli/fm6.json").is_file())
+            self.assertEqual((patch / "references/contracts.md").read_bytes(),
+                             (skill / "references/contracts.md").read_bytes())
+            generator = music / "tone.json"
+            generator.write_text(json.dumps({"name": "Portable", "family": "subtractive"}))
+            self.assertFalse(run_patch("spec", "validate", str(generator))["server_compiled"])
             self.assertTrue(run("capabilities", "--offline")["client"]["namedClipGroups"]["author"])
             run("edit", "schema")
             run("edit", "begin", "--new", "--offline", "--arranger", "clips", "--name", "Packaged song")
@@ -194,7 +211,7 @@ with patch.object(cli.ApiClient, "get", side_effect=[[saved], saved, []]):
             run("edit", "validate", "--offline")
 
             client = run("capabilities", "--offline")["client"]
-            self.assertEqual(client["version"], "0.6.0")
+            self.assertEqual(client["version"], "0.7.0")
             self.assertTrue(client["mutedPlacements"]["author"])
             self.assertTrue(client["mixerAutomation"]["author"])
             run("edit", "mixer", "channel", "set", "--channel", "12")
@@ -228,6 +245,18 @@ with patch.object(cli.ApiClient, "get", side_effect=[[saved], saved, []]):
             run("edit", "undo")
             run("edit", "redo")
             self.assertEqual(json.loads(session.read_text())["config"], config)
+            run("edit", "validate", "--offline")
+
+            # Exercise the shipped solver in a checkout-free directory.
+            presets = music / "presets.json"
+            def bank(key):
+                return [{"name": "One", "keys": [key], "off": [], "rows": [[100], [100]]}] + [None] * 9
+            presets.write_text(json.dumps({"melody": bank("60"), "duration": bank("time:1/16")}))
+            run("edit", "markov", "import", "--file", str(presets))
+            take = run("edit", "markov", "generate", "--lane", "bass", "--base", "riff", "--id", "take",
+                       "--melody", "1", "--duration", "1", "--seed", "42")
+            self.assertEqual(take["events"], 16)
+            self.assertFalse(take["placed"])
             run("edit", "validate", "--offline")
 
 

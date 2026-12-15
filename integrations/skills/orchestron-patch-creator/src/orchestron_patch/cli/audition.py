@@ -74,9 +74,15 @@ def audition_payload(patch, source, steps, tempo, values):
         instruments.append({"id": "source", "patchId": "source", "midiChannel": 2})
         channels.append(2)
     beats = (len(steps) + 3) // 4
-    tracks = [{"track_id": f"notes-{channel}", "midi_channel": channel, "length_beats": beats,
+    # The note pad limit is 16 beats, even though a pattern may hold 128
+    # cells. Keep the requested four-step grid across the pad boundary.
+    pads = [{"pad_index": offset // 64, "length_beats": min(16, beats - offset // 4),
+             "steps": steps[offset:offset + 64] if channels else []}
+            for offset in range(0, len(steps), 64)]
+    tracks = [{"track_id": f"notes-{channel}", "midi_channel": channel, "length_beats": pads[0]["length_beats"],
                "timing": {"tempo_bpm": tempo, "steps_per_beat": 4},
-               "pads": [{"pad_index": 0, "length_beats": beats, "steps": steps if channels else []}]}
+               "pads": pads, "pad_loop_enabled": len(pads) > 1, "pad_loop_repeat": False,
+               "pad_loop_sequence": list(range(len(pads))) if len(pads) > 1 else []}
               for channel in channels or [1]]
     return {
         "performanceExport": {

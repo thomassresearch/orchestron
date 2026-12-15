@@ -119,6 +119,7 @@ archives with the existing render instructions; they do not render audio.
 Their requests omit clip and legacy arranger Undo/Redo history to preserve the
 request size budget for music. Staged drafts and native exports retain history.
 Existing output files are preserved. Export does not commit or include auditions.
+For an audio file use [`edit render`](capabilities.md#render-and-export).
 
 For a saved revision, run `edit begin --performance NAME_OR_ID`, inspect, make a
 scoped edit, validate and commit. To migrate a legacy draft, first run
