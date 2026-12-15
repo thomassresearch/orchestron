@@ -1,0 +1,68 @@
+import type { MixerState, SequencerInstrumentBinding, SequencerState } from "../types";
+import type { LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
+import { hasMixerMidi } from "../lib/audioRouting";
+import { hasSampleMaps } from "../lib/samplePlayer";
+
+// Index by clip version, with slot zero reserved for an ordinary non-clip workspace.
+const performanceVersions = [22, 23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35, 36] as const;
+const recoveryVersions = [4, 5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18] as const;
+
+function gateTrack(track: SequencerState["controllerSequencers"][number]) {
+  return track.controllerMode === "gate" || track.gatePercent !== undefined ||
+    track.pads?.some(pad => pad.gateSteps !== undefined);
+}
+
+function gateEdit(change?: LaneDeviceChange) {
+  return change?.source === "controller" && gateTrack(change.device);
+}
+
+export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[], mixer?: MixerState) {
+  const mixerMidi = { performance: 38, recovery: 20 } as const;
+  if (hasMixerMidi(mixer)) return mixerMidi;
+  let gate = sequencer.controllerSequencers.some(gateTrack);
+  let clip: number = sequencer.clipArrangement?.version ?? 0;
+  for (const entry of sequencer.clipHistory?.entries ?? []) {
+    if (hasMixerMidi(entry.instrumentDeletion?.rack?.mixer) ||
+        entry.material?.racks.some(rack => hasMixerMidi(rack.mixer))) return mixerMidi;
+    gate ||= !!(gateEdit(entry.deviceChange) || entry.instrumentDeletion?.devices.some(gateEdit) ||
+      entry.material?.devices.some(gateEdit));
+    if (entry.deviceChange || entry.material) clip = Math.max(clip, 7);
+    // Older in-memory v1 histories contain whole snapshots until first save.
+    const changes = entry.changes;
+    if (!changes) {
+      const legacy = entry as { before?: { version: number }; after?: { version: number } };
+      clip = Math.max(clip, legacy.before?.version ?? 0, legacy.after?.version ?? 0);
+      continue;
+    }
+    for (const change of changes) {
+      if (change.path[0] === "clipGroups") clip = Math.max(clip, 8);
+      if (change.path.length !== 1 || change.path[0] !== "version") continue;
+      for (const value of [change.before, change.after]) {
+        if (typeof value === "number" && Number.isInteger(value) && value > clip &&
+            value < performanceVersions.length) clip = value;
+      }
+    }
+  }
+  if (gate) return { performance: 37, recovery: 19 } as const;
+  if (clip < 6 && instruments.some(b => b.dx7Banks)) return { performance: 29, recovery: 11 } as const;
+  if (clip < 5 && hasSampleMaps(instruments)) return { performance: 27, recovery: 9 } as const;
+  return { performance: performanceVersions[clip], recovery: recoveryVersions[clip] };
+}
+
+const features: Record<number, string> = {
+  31: "Instrument lanes", 32: "Clip groups", 33: "Overlapping clip groups", 34: "Finite placements",
+  35: "ARP routing", 36: "Content mute", 37: "Gate Mode", 38: "Mixer MIDI"
+};
+
+export function checkAuthoredVersion(kind: "performance" | "recovery", version: number,
+  sequencer: SequencerState, mixer?: MixerState) {
+  const required = authoredFormatVersions(sequencer, [], mixer);
+  const feature = features[required.performance];
+  if (feature && version < required[kind]) {
+    throw new Error(`${feature} requires ${kind} version ${required[kind]}.`);
+  }
+}
+
+export function checkClipVersion(version: number, clip?: number) {
+  if (clip && version < performanceVersions[clip]) throw new Error("This clip arrangement requires a newer performance format.");
+}

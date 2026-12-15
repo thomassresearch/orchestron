@@ -22,7 +22,7 @@ from orchestron.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, 
 from contextlib import nullcontext
 
 from orchestron import mixer_midi, sample_player
-from orchestron.clip_arrangement import PERFORMANCE_FORMATS, clip_group_history_version, has_lane_history
+from orchestron.authored_formats import PERFORMANCE_FORMATS, requirements
 
 if __name__ == "__main__":
     # Keep exception classes identical when portable helpers import the entry point.
@@ -1809,15 +1809,22 @@ def normalize_samples(config, *, enforce_version=True):
         raise OrchestronCliError("invalid_sample_map", str(exc)) from exc
 
 
-def retain_automation_version(config: dict[str, Any]) -> None:
-    if mixer_midi.requires_v38(config):
-        config["version"] = mixer_midi.VERSION
-        return
-    for track in config.get("sequencer", {}).get("controllerSequencers", []):
-        if isinstance(track, dict) and (track.get("controllerMode") == "gate" or "gatePercent" in track
-                or any(isinstance(pad, dict) and "gateSteps" in pad for pad in track.get("pads", []))):
-            config["version"] = max(37, config.get("version", 1))
-            return
+def set_authored_version(config: dict[str, Any]) -> None:
+    """Derive the minimum format from active features and Undo/Redo together."""
+    clips = config.get("sequencer", {}).get("clipArrangement")
+    version = clips.get("version") if isinstance(clips, dict) else 0
+    if clips is not None and (type(version) is not int or version not in PERFORMANCE_FORMATS):
+        raise OrchestronCliError("unsupported_version", "Unsupported clip version.")
+    try:
+        required = requirements(config, mixer_midi.check_mixer).minimum(version)
+    except ValueError as exc:
+        raise OrchestronCliError("invalid_mixer", str(exc)) from exc
+    instruments = config.get("instruments", [])
+    if any(isinstance(i, dict) and "sampleMap" in i for i in instruments):
+        required = max(required, 27)
+    if any(isinstance(i, dict) and i.get("dx7Banks") for i in instruments):
+        required = max(required, 29)
+    config["version"] = required
 
 
 def normalize_performance_config(
@@ -1832,17 +1839,8 @@ def normalize_performance_config(
         config.clear()
         config.update(migrated)
     config.setdefault("engineConfig", {})
-    if not normalize_samples(config):
-        clips = config.get("sequencer", {}).get("clipArrangement")
-        config["version"] = CURRENT_CONFIG_VERSION if clips is None else PERFORMANCE_FORMATS.get(clips.get("version"), 23)
-    retain_automation_version(config)
-    if has_lane_history(config):
-        config["version"] = max(config["version"], 31)
-    history_version = clip_group_history_version(config)
-    if history_version:
-        config["version"] = max(config["version"], PERFORMANCE_FORMATS[history_version])
-    if any(i.get("dx7Banks") for i in config.get("instruments", [])):
-        config["version"] = max(config.get("version", 0), 29)
+    normalize_samples(config)
+    set_authored_version(config)
     graph = config.setdefault("audioGraph", {"routes": [], "masterId": "$master", "insertOwners": {}})
     graph["masterId"] = graph.get("masterId") or "$master"
     mixer = config.setdefault("mixer", {"strips": {}, "sends": {}})
@@ -4683,20 +4681,8 @@ def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
         raise OrchestronCliError("invalid_edit_session", "Edit session has no valid config.")
     before = copy.deepcopy(config)
     result = mutator(config)
-    if before.get("version") == mixer_midi.VERSION:
-        # Recompute the minimum after removing the last mapping or resetting the channel.
-        clips = config.get("sequencer", {}).get("clipArrangement")
-        config["version"] = CURRENT_CONFIG_VERSION if clips is None else PERFORMANCE_FORMATS[clips["version"]]
-    if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
-        normalize_samples(config, enforce_version=False)
-    retain_automation_version(config)
-    if has_lane_history(config):
-        config["version"] = max(config["version"], 31)
-    history_version = clip_group_history_version(config)
-    if history_version:
-        config["version"] = max(config["version"], PERFORMANCE_FORMATS[history_version])
-    if any(i.get("dx7Banks") for i in config.get("instruments", [])):
-        config["version"] = max(config.get("version", 0), 29)
+    normalize_samples(config, enforce_version=False)
+    set_authored_version(config)
     if before.get("sequencer", {}).get("clipArrangement") is not None:
         keys = ("tracks", "scoreTracks", "drummerTracks", "controllerSequencers", "arpeggiators")
         if any(before["sequencer"].get(key) != config["sequencer"].get(key) for key in keys):

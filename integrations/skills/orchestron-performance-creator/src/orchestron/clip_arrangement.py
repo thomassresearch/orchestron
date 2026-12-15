@@ -6,13 +6,11 @@ backend dependency so the installed CLI uses the same compact schedule protocol.
 from copy import deepcopy
 from fractions import Fraction
 
+from .authored_formats import PERFORMANCE_FORMATS, requirements
+from .mixer_midi import check_mixer
 from .clip_transposition import occurrence_loop_path
 
 KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
-
-
-PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34, 11: 35, 12: 36}
-
 
 def _continuous_source(left, right, duration):
     offset = left["offset"] + left["length"]
@@ -35,32 +33,6 @@ def instrument_lane_channel(lane, version, instruments):
             or not isinstance(owner, str) or not 1 <= len(owner) <= 128):
         raise ValueError("Invalid instrument lane binding.")
     return next((b["midiChannel"] for b in instruments if b.get("id") == owner), 0)
-
-
-def clip_group_history_version(document):
-    history = document.get("sequencer", {}).get("clipHistory")
-    entries = history.get("entries") if isinstance(history, dict) else None
-    version = 0
-    for entry in entries if isinstance(entries, list) else ():
-        if not isinstance(entry, dict):
-            continue
-        if history.get("version") == 1:
-            for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11, 12):
-                    version = max(version, snapshot["version"])
-        if not isinstance(entry.get("changes"), list):
-            continue
-        for change in entry["changes"]:
-            if not isinstance(change, dict):
-                continue
-            path = change.get("path")
-            if path == ["version"]:
-                for value in (change.get("before"), change.get("after")):
-                    if value in (9, 10, 11, 12):
-                        version = max(version, value)
-            if isinstance(path, list) and path[:1] == ["clipGroups"]:
-                version = max(version, 8)
-    return version
 
 
 def window_parts(model):
@@ -189,12 +161,6 @@ def validate_clip_groups(model, identity):
             available.difference_update(within_group)
 
 
-def has_lane_history(config):
-    history = config.get("sequencer", {}).get("clipHistory")
-    entries = history.get("entries") if isinstance(history, dict) else None
-    return isinstance(entries, list) and any(isinstance(entry, dict) and "deviceChange" in entry for entry in entries)
-
-
 def project_clips(config):
     result = deepcopy(config)
     sequencer = result["sequencer"]
@@ -202,7 +168,7 @@ def project_clips(config):
     version = model.get("version")
     if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 39):
         raise ValueError("Unsupported clip arrangement version.")
-    minimum = PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]
+    minimum = requirements(config, check_mixer).minimum(version)
     if config["version"] < minimum:
         raise ValueError(f"Clip arrangement or its history requires performance v{minimum}.")
     if sum(not t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])) > 16:

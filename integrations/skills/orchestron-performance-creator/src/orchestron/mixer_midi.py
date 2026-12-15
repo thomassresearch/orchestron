@@ -7,30 +7,31 @@ VERSION = 38
 CC_FIELDS = {"strips": ("gainCC", "balanceCC"), "sends": ("gainCC",)}
 
 
-def requires_v38(config):
-    """Check the current mixer and any recoverable rack snapshots."""
-    mixers = [config.get("mixer", {})]
-    history = config.get("sequencer", {}).get("clipHistory") or {}
-    for entry in history.get("entries", []):
-        rack = (entry.get("instrumentDeletion") or {}).get("rack") or {}
-        mixers.append(rack.get("mixer", {}))
-        mixers.extend(r.get("mixer", {}) for r in (entry.get("material") or {}).get("racks", []))
+def check_mixer(mixer):
+    """Validate one active or historical mixer and return whether it needs v38."""
+    if mixer is None:
+        return False
+    if not isinstance(mixer, dict):
+        raise ValueError("Invalid mixer.")
     required = False
-    for mixer in mixers:
-        channel = mixer.get("midiChannel", DEFAULT_CHANNEL)
-        if type(channel) is not int or not 1 <= channel <= 16:
-            raise ValueError("mixer.midiChannel must be an integer from 1 to 16.")
-        required |= channel != DEFAULT_CHANNEL
-        for section, fields in CC_FIELDS.items():
-            for identity, state in mixer.get(section, {}).items():
-                if section == "sends" and "balanceCC" in state:
-                    raise ValueError("Send routes support gainCC only.")
-                for key in fields:
-                    cc = state.get(key)
-                    if cc is not None:
-                        if type(cc) is not int or not 0 <= cc <= 119:
-                            raise ValueError(f"mixer.{section}.{identity}.{key} must be an integer from 0 to 119 or null.")
-                        required = True
+    channel = mixer.get("midiChannel", DEFAULT_CHANNEL)
+    if type(channel) is not int or not 1 <= channel <= 16:
+        raise ValueError("mixer.midiChannel must be an integer from 1 to 16.")
+    required |= channel != DEFAULT_CHANNEL
+    for section, fields in CC_FIELDS.items():
+        if not isinstance(mixer.get(section, {}), dict):
+            raise ValueError(f"Invalid mixer.{section}.")
+        for identity, state in mixer.get(section, {}).items():
+            if not isinstance(state, dict):
+                raise ValueError(f"Invalid mixer.{section}.{identity}.")
+            if section == "sends" and "balanceCC" in state:
+                raise ValueError("Send routes support gainCC only.")
+            for key in fields:
+                cc = state.get(key)
+                if cc is not None:
+                    if type(cc) is not int or not 0 <= cc <= 119:
+                        raise ValueError(f"mixer.{section}.{identity}.{key} must be an integer from 0 to 119 or null.")
+                    required = True
     return required
 
 

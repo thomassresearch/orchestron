@@ -1,3 +1,4 @@
+import { checkAuthoredVersion } from "./authoredFormats";
 import { librarySaveCopy } from "../lib/librarySaveCopy";
 import { readBanks } from "../lib/markovPresets";
 import { libraryBaseline, loadedBaseline, performanceBaseline } from "./performanceChanges";
@@ -54,7 +55,6 @@ import {
   APP_STATE_PERSIST_DEBOUNCE_MS,
   APP_STATE_VERSION,
   type PersistWatchState,
-  authoredFormatVersions,
   buildPersistedAppStateSnapshot,
   buildSequencerConfigSnapshot,
   capturePersistWatchState,
@@ -378,14 +378,7 @@ export const useAppStore = create<AppStore>((set, get) => {
                 browserClockLatencySettings
               );
               sequencer = normalizeSequencerState(payload.sequencer);
-              if (payload.version < 20 && authoredFormatVersions(sequencer, [], payload.mixer).recovery === 20) throw Error("Mixer MIDI requires recovery version 20.");
-              if (payload.version < 19 && authoredFormatVersions(sequencer, []).recovery === 19) throw Error("Gate Mode requires recovery version 19.");
-              if (payload.version < 18 && authoredFormatVersions(sequencer, []).recovery === 18) throw Error("Content mute requires recovery version 18.");
-              if (payload.version < 17 && authoredFormatVersions(sequencer, []).recovery === 17) throw Error("ARP routing requires recovery version 17.");
-              if (payload.version < 16 && authoredFormatVersions(sequencer, []).recovery === 16) throw Error("Finite placements require recovery version 16.");
-              if (payload.version < 15 && authoredFormatVersions(sequencer, []).recovery === 15) throw Error("Overlapping clip groups require recovery version 15.");
-              if (payload.version < 14 && authoredFormatVersions(sequencer, []).recovery === 14) throw Error("Clip groups require recovery version 14.");
-              if (payload.version < 13 && authoredFormatVersions(sequencer, []).recovery === 13) throw Error("Instrument lanes require recovery version 13.");
+              checkAuthoredVersion("recovery", payload.version, sequencer, payload.mixer);
               restoredHistory = readArrangerHistory(payload.arrangerHistory, sequencer);
 
               const availableInstrumentPatches = performablePatches(patches);

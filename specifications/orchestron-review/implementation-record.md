@@ -40,9 +40,9 @@ Each item records the behavior to verify. See the test suites for reproducible c
 ## Priority 3
 
 - [x] **D1 · Maintenance** — Remove verified private leftovers in small groups. Start with private wrappers and duplicated graph helpers. Recheck builds, public bindings and tests.
-- [ ] **R6 · Format handling** — Derive required versions in one history pass. Compute feature needs once and test versions required only by Undo history.
+- [x] **R6 · Format handling** — Derive required versions in one history pass. Compute feature needs once and test versions required only by Undo history.
 - [ ] **R7 · Browser rendering** — Keep a stable visual animation loop. Scope the loop to playback and visibility. Update timing data without restarting for position alone.
-- [ ] **D4 · Shared logic** — Synchronize standalone skill copies. Generate shared pure code or enforce parity fixtures, retaining independent plugin operation.
+- [x] **D4 · Shared logic** — Synchronize standalone skill copies. Generate shared pure code or enforce parity fixtures, retaining independent plugin operation.
 
 ## Verification
 
@@ -52,3 +52,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **I1, I2, I3, R2** — The editor retains its own revision across recovery and checkpoints. A stale or unversioned draft can be cloned. Both Save paths adopt returned IDs immediately. Explicit recovery includes deferred edits and warns on failure. The store tests cover stale recovery, controller bursts, concurrent edits, list failures, pending writes, playback and retry.
 
 - **I9** — Loading checks the request, workspace and engine before restoration. The API resolves missing active and historical IDs in one transaction against the expected revision. Regression tests cover out-of-order loads, workspace and engine changes, mismatched names, invalid second definitions, stale revisions and idempotence.
+
+- **R6, D4** — One traversal collects active and historical format needs. The same 19 Undo fixtures run in Python, TypeScript and the standalone CLI. The transposition validator, timing migration, formula grammar and version module have canonical sources and a byte-for-byte synchronization check in `tools/sync_skill_contracts.py`.

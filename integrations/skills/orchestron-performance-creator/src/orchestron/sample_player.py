@@ -4,8 +4,6 @@ from __future__ import annotations
 import hashlib
 import re
 
-from .clip_arrangement import PERFORMANCE_FORMATS
-
 VERSION = 27
 MAX_FILE_BYTES = 64 * 1024 * 1024
 
@@ -67,10 +65,6 @@ def canonicalize(config, *, enforce_version=True):
         config.pop("sampleAssets", None)
         return False
     config["sampleAssets"] = {identity: assets[identity] for identity in sorted(used)}
-    clip_version = (config.get("sequencer", {}).get("clipArrangement") or {}).get("version")
-    config["version"] = max(VERSION, PERFORMANCE_FORMATS.get(clip_version, VERSION))
-    if any(i.get("dx7Banks") for i in instruments):
-        config["version"] = max(config["version"], 29)
     return True
 
 

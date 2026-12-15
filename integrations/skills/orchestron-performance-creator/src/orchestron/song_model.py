@@ -7,7 +7,8 @@ import math
 from uuid import uuid4
 
 from . import mixer_midi
-from .clip_arrangement import KEYS, PERFORMANCE_FORMATS, clip_group_history_version, has_lane_history, instrument_lane_channel, track_clip_groups, validate_clip_groups
+from .authored_formats import PERFORMANCE_FORMATS, requirements
+from .clip_arrangement import KEYS, instrument_lane_channel, track_clip_groups, validate_clip_groups
 from .clip_transposition import validate_transpositions
 
 QUARTER = 20160
@@ -447,17 +448,18 @@ def validate(config):
     m = model(config)
     version = m.get("version")
     if (type(version) is not int or version not in PERFORMANCE_FORMATS
-            or config.get("version") not in range(23, 39)
-            or config["version"] < PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]):
+            or config.get("version") not in range(23, 39)):
         fail("Unsupported or incompatible performance/clip version.", "version")
     try:
-        needs_mixer_midi = mixer_midi.requires_v38(config)
+        needs = requirements(config, mixer_midi.check_mixer)
     except ValueError as exc:
         fail(str(exc), "mixer")
-    if needs_mixer_midi and config["version"] < mixer_midi.VERSION:
+    if needs.mixer_midi and config["version"] < mixer_midi.VERSION:
         fail("Mixer MIDI requires performance v38.", "version")
-    if config["version"] < 31 and has_lane_history(config):
+    if config["version"] < 31 and needs.lane_history:
         fail("Instrument lane history requires performance v31.", "version")
+    if config["version"] < needs.minimum(version):
+        fail("Unsupported or incompatible performance/clip version.", "version")
     integer(m.get("revision"))
     integer(m.get("end"), 1)
     if not isinstance(m.get("lanes"), list) or len(m["lanes"]) > 72:

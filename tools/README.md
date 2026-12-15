@@ -181,3 +181,13 @@ Terminal 2 (sender):
 ```
 
 Use the same MIDI bus/device and channel on both commands.
+
+## Standalone skill contracts
+
+Run `python3 tools/sync_skill_contracts.py` after updating the backend formula language,
+timing migration, authored format rules or clip transposition validation. Commit the
+refreshed skill copies together with the backend change. Use
+`python3 tools/sync_skill_contracts.py --check` to verify a release without writing.
+The standalone tools package these pure modules and run without a backend checkout.
+The app and Performance Creator both exercise the history cases in
+`backend/tests/fixtures/sequencers/authored_formats.json`.

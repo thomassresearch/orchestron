@@ -361,7 +361,7 @@ def test_mixer_automation_version_retained_for_rack_history():
     config["sequencer"]["clipHistory"] = {"entries": [
         {"material": {"racks": [{"mixer": {"sends": {"old": {"gainCC": 0}}}}]}}
     ]}
-    cli.retain_automation_version(config)
+    cli.set_authored_version(config)
     assert config["version"] == 38
 
 
@@ -376,3 +376,13 @@ def test_offline_validation_rejects_invalid_mixer_midi(mixer, version):
 
     with pytest.raises(SongError, match="mixer|Mixer"):
         validate({**empty_clip_config(), "version": version, "mixer": mixer})
+
+
+@pytest.mark.parametrize("case", json.loads(
+    (Path(__file__).resolve().parents[4] / "backend/tests/fixtures/sequencers/authored_formats.json").read_text()
+), ids=lambda case: case["name"])
+def test_undo_only_version_matches_the_app(case):
+    config = cli.empty_performance_config()
+    config["sequencer"]["clipHistory"] = case["history"]
+    cli.set_authored_version(config)
+    assert config["version"] == case["performance"]

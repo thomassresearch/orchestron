@@ -1,0 +1,21 @@
+[
+  {"name": "Undo clip v1", "performance": 23, "recovery": 5, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 1, "after": 1}]}]}},
+  {"name": "Undo clip v2", "performance": 24, "recovery": 6, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 2, "after": 1}]}]}},
+  {"name": "Undo clip v3", "performance": 25, "recovery": 7, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 3, "after": 1}]}]}},
+  {"name": "Undo clip v4", "performance": 26, "recovery": 8, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 4, "after": 1}]}]}},
+  {"name": "Undo clip v5", "performance": 28, "recovery": 10, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 5, "after": 1}]}]}},
+  {"name": "Undo clip v6", "performance": 30, "recovery": 12, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 6, "after": 1}]}]}},
+  {"name": "Undo clip v7", "performance": 31, "recovery": 13, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 7, "after": 1}]}]}},
+  {"name": "Undo clip v8", "performance": 32, "recovery": 14, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 8, "after": 1}]}]}},
+  {"name": "Undo clip v9", "performance": 33, "recovery": 15, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 9, "after": 1}]}]}},
+  {"name": "Undo clip v10", "performance": 34, "recovery": 16, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 10, "after": 1}]}]}},
+  {"name": "Undo clip v11", "performance": 35, "recovery": 17, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 11, "after": 1}]}]}},
+  {"name": "Undo clip v12", "performance": 36, "recovery": 18, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 12, "after": 1}]}]}},
+  {"name": "Undo a clip group", "performance": 32, "recovery": 14, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "splice", "path": ["clipGroups"], "before": [], "after": [], "index": 0}]}]}},
+  {"name": "Legacy muted content", "performance": 36, "recovery": 18, "history": {"version": 1, "cursor": 0, "entries": [{"before": {"version": 7}, "after": {"version": 12}}]}},
+  {"name": "Restore controller", "performance": 37, "recovery": 19, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [], "deviceChange": {"source": "controller", "device": {"controllerMode": "gate", "gatePercent": 40, "pads": [{"gateSteps": [127, "hold", null, 0]}]}}}]}},
+  {"name": "Restore instrument", "performance": 37, "recovery": 19, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [], "instrumentDeletion": {"devices": [{"source": "controller", "device": {"controllerMode": "gate", "gatePercent": 40, "pads": [{"gateSteps": [127, "hold", null, 0]}]}}]}}]}},
+  {"name": "Restore material with gate steps", "performance": 37, "recovery": 19, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [], "material": {"racks": [], "devices": [{"source": "controller", "device": {"pads": [{"gateSteps": [null, 0]}]}}]}}]}},
+  {"name": "Deleted mixer channel", "performance": 38, "recovery": 20, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [], "instrumentDeletion": {"devices": [], "rack": {"mixer": {"midiChannel": 8}}}}]}},
+  {"name": "Imported CC zero plus Gate", "performance": 38, "recovery": 20, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [], "material": {"devices": [{"source": "controller", "device": {"controllerMode": "gate", "gatePercent": 40, "pads": [{"gateSteps": [127, "hold", null, 0]}]}}], "racks": [{"mixer": {"strips": {"$master": {"gainCC": 0}}}}]}}]}}
+]

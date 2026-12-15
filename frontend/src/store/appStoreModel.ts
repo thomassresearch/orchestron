@@ -1,3 +1,4 @@
+import { authoredFormatVersions, checkAuthoredVersion, checkClipVersion } from "./authoredFormats";
 import { readBanks } from "../lib/markovPresets";
 import { readAutomationTarget } from "../lib/clipArranger/automation";
 import { isClipArrangerEnabled } from "../lib/clipArranger/feature";
@@ -19,7 +20,7 @@ import { normalizeControllerValues, normalizeControllerMidiCCs, performanceContr
 import { controlFlowIssues, patchSchemaVersion } from "../lib/controlFlow";
 import { normalizeStereoChannelNames } from "../lib/audioBlocks";
 import { readRoutingLayout } from "../lib/routingLayout";
-import { hasMixerMidi, snapshotMixer } from "../lib/audioRouting";
+import { snapshotMixer } from "../lib/audioRouting";
 import type { AudioGraph, MixerState, RoutingLayout } from "../types";
 import { readDx7Banks } from "../lib/dx7Banks";
 import { hasSampleMaps, parseSampleAssets, readSampleBinding, sampleManifest, wireSampleMap, sampleMapSignature } from "../lib/samplePlayer";
@@ -130,34 +131,8 @@ export const MAX_ARPEGGIATORS = 8;
 export const DEFAULT_DRUMMER_ROW_KEYS = [36, 38, 42, 46] as const;
 export const APP_STATE_VERSION = 4 as const;
 
-export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[], mixer?: MixerState) {
-  if (hasMixerMidi(mixer) || sequencer.clipHistory?.entries.some(e =>
-    hasMixerMidi(e.instrumentDeletion?.rack?.mixer) || e.material?.racks.some(r => hasMixerMidi(r.mixer)))) {
-    return { performance: 38, recovery: 20 } as const;
-  }
-  if (sequencer.clipHistory?.entries.some(e => e.material?.devices.some(d =>
-      d.source === "controller" && (d.device.controllerMode === "gate" || d.device.gatePercent !== undefined))) ||
-      sequencer.controllerSequencers.some(t => t.controllerMode === "gate" || t.gatePercent !== undefined ||
-      t.pads.some(p => p.gateSteps !== undefined))) return { performance: 37, recovery: 19 } as const;
-  const clipVersion = sequencer.clipArrangement?.version ?? 0;
-  if (clipVersion === 12 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
-    c.path.length === 1 && c.path[0] === "version" && (c.before === 12 || c.after === 12)))) return { performance: 36, recovery: 18 } as const;
-  if (clipVersion === 11 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
-    c.path.length === 1 && c.path[0] === "version" && (c.before === 11 || c.after === 11)))) return { performance: 35, recovery: 17 } as const;
-  if (clipVersion === 10 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
-    c.path.length === 1 && c.path[0] === "version" && (c.before === 10 || c.after === 10)))) return { performance: 34, recovery: 16 } as const;
-  if (clipVersion === 9 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
-    c.path.length === 1 && c.path[0] === "version" && (c.before === 9 || c.after === 9)))) return { performance: 33, recovery: 15 } as const;
-  if (clipVersion === 8 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c => c.path[0] === "clipGroups"))) return { performance: 32, recovery: 14 } as const;
-  if (clipVersion === 7 || sequencer.clipHistory?.entries.some(entry => entry.deviceChange || entry.material)) return { performance: 31, recovery: 13 } as const;
-  if (clipVersion === 6) return { performance: 30, recovery: 12 } as const;
-  if (instruments.some(b => b.dx7Banks)) return { performance: 29, recovery: 11 } as const;
-  if (clipVersion === 5) return { performance: 28, recovery: 10 } as const;
-  if (hasSampleMaps(instruments)) return { performance: 27, recovery: 9 } as const;
-  const performance = ([22, 23, 24, 25, 26] as const)[clipVersion];
-  const recovery = ([APP_STATE_VERSION, 5, 6, 7, 8] as const)[clipVersion];
-  return { performance, recovery };
-}
+export { authoredFormatVersions };
+
 export const APP_STATE_PERSIST_DEBOUNCE_MS = 400;
 export const AUDIO_RATE_MIN = 22000;
 export const AUDIO_RATE_MAX = 48000;
@@ -3247,16 +3222,9 @@ export function parseSequencerConfigSnapshot(
   }
 
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
-  if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30 || clipVersion === 7 && payload.version < 31 || clipVersion === 8 && payload.version < 32 || clipVersion === 9 && payload.version < 33 || clipVersion === 10 && payload.version < 34)) throw new Error("This clip arrangement requires a newer performance format.");
+  checkClipVersion(payload.version, clipVersion);
   const sequencer = normalizeSequencerState(payload.sequencer);
-  if (payload.version < 38 && authoredFormatVersions(sequencer, [], payload.mixer as MixerState).performance === 38) throw Error("Mixer MIDI requires performance version 38.");
-  if (payload.version < 37 && authoredFormatVersions(sequencer, []).performance === 37) throw Error("Gate Mode requires performance version 37.");
-  if (payload.version < 36 && authoredFormatVersions(sequencer, []).performance === 36) throw Error("Content mute requires performance version 36.");
-  if (payload.version < 35 && authoredFormatVersions(sequencer, []).performance === 35) throw Error("ARP routing requires performance version 35.");
-  if (payload.version < 34 && authoredFormatVersions(sequencer, []).performance === 34) throw Error("Finite placements require performance version 34.");
-  if (payload.version < 33 && authoredFormatVersions(sequencer, []).performance === 33) throw Error("Overlapping clip groups require performance version 33.");
-  if (payload.version < 32 && authoredFormatVersions(sequencer, []).performance === 32) throw Error("Clip groups require performance version 32.");
-  if (payload.version < 31 && sequencer.clipHistory?.entries.some(entry => entry.deviceChange)) throw Error("Instrument lane history requires performance version 31.");
+  checkAuthoredVersion("performance", payload.version, sequencer, payload.mixer as MixerState);
   const instrumentsRaw = Array.isArray(payload.instruments) ? payload.instruments : [];
   if (payload.version < 29 && instrumentsRaw.some(entry => entry?.dx7Banks)) throw new Error("DX7 banks require performance version 29.");
   if (payload.version < 27 && (payload.sampleAssets !== undefined || instrumentsRaw.some(entry => entry?.sampleMap !== undefined))) {
