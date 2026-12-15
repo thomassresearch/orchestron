@@ -260,6 +260,7 @@ export const instrumentHelpAppendices: HelpDocumentAppendixSet<InstrumentHelpDoc
 
 - \`Compile\` refreshes the generated ORC/CSD artifacts and compile status, but does not store the patch in the library.
 - New instrument starts a fresh unsaved draft, while \`Clone\` creates another saved patch from the current one.
+- While an instrument is uploading, editing the draft or switching tabs cancels the pending import. If the library has already accepted it, the new instrument stays in the library and the newer draft stays open. If the list is out of date, choose **Refresh list**.
 - \`Export\` / \`Import\` move Orchestron instrument bundles, while \`Export CSD\` downloads the raw compiled Csound file for use outside the app.`,
     german: `### Workflow der Patch-Bibliothek
 
@@ -272,6 +273,7 @@ export const instrumentHelpAppendices: HelpDocumentAppendixSet<InstrumentHelpDoc
 
 - \`Compile\` aktualisiert die erzeugten ORC/CSD-Artefakte und den Compile-Status, speichert den Patch aber nicht in der Bibliothek.
 - Neues Instrument startet einen neuen ungespeicherten Entwurf, waehrend \`Clone\` einen zweiten gespeicherten Patch aus dem aktuellen erzeugt.
+- Wenn du während des Hochladens den Entwurf änderst oder den Tab wechselst, wird der ausstehende Import abgebrochen. Hat die Bibliothek das Instrument bereits gespeichert, bleibt es dort verfügbar und dein neuerer Entwurf bleibt geöffnet. Wenn die Liste veraltet ist, wähle **Liste aktualisieren**.
 - \`Export\` / \`Import\` bewegen Orchestron-Instrument-Bundles; \`Export CSD\` laedt die rohe kompilierte Csound-Datei fuer die Nutzung ausserhalb der App herunter.`,
     french: `### Workflow de la bibliotheque de patchs
 
@@ -284,6 +286,7 @@ export const instrumentHelpAppendices: HelpDocumentAppendixSet<InstrumentHelpDoc
 
 - \`Compile\` rafraichit les artefacts ORC/CSD generes et l'etat de compilation, mais n'enregistre pas le patch dans la bibliotheque.
 - Nouvel instrument demarre un nouveau brouillon non sauvegarde, tandis que \`Clone\` cree un deuxieme patch sauvegarde a partir du patch courant.
+- Si vous modifiez le brouillon ou changez d’onglet pendant le transfert, l’importation en attente est annulée. Si la bibliothèque a déjà enregistré l’instrument, il y reste disponible et votre brouillon le plus récent reste ouvert. Si la liste n’est pas à jour, choisissez **Actualiser la liste**.
 - \`Export\` / \`Import\` deplacent des bundles d'instrument Orchestron, alors que \`Export CSD\` telecharge le fichier Csound compile brut pour une utilisation hors de l'app.`,
     spanish: `### Flujo de biblioteca de patches
 
@@ -296,6 +299,7 @@ export const instrumentHelpAppendices: HelpDocumentAppendixSet<InstrumentHelpDoc
 
 - \`Compile\` actualiza los artefactos ORC/CSD generados y el estado de compilacion, pero no guarda el patch en la biblioteca.
 - Nuevo instrumento inicia un borrador nuevo sin guardar, mientras que \`Clone\` crea otro patch guardado a partir del actual.
+- Si editas el borrador o cambias de pestaña durante la carga, se cancela la importación pendiente. Si la biblioteca ya guardó el instrumento, seguirá disponible allí y tu borrador más reciente quedará abierto. Si la lista está desactualizada, selecciona **Actualizar lista**.
 - \`Export\` / \`Import\` mueven bundles de instrumento de Orchestron, mientras que \`Export CSD\` descarga el archivo Csound compilado en bruto para usarlo fuera de la app.`
   },
   instrument_opcode_catalog: {

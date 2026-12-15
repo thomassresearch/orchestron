@@ -348,8 +348,23 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   useEffect(() => { restoreAudio(); }, []);
   const [exportOpen, setExportOpen] = useState(false);
   const [projectImport, setProjectImport] = useState<ProjectArchiveImport | null>(null);
+  const importRequest = useRef(0);
+  useEffect(() => () => { importRequest.current += 1; }, [activePage]);
+  useEffect(() => {
+    if (projectImport) return () => { void api.discardImport(projectImport.token); };
+  }, [projectImport]);
   const csdExportInProgress = useRef(false);
-  const [instrumentPatchIoError, setInstrumentPatchIoError] = useState<string | null>(null);
+  const [instrumentPatchIoError, setInstrumentPatchIoError] = useState<string | { refreshing: boolean } | null>(null);
+  const retryPatchCatalog = async () => {
+    const attempt = { refreshing: true };
+    setInstrumentPatchIoError(attempt);
+    try {
+      await refreshPatches();
+      setInstrumentPatchIoError(previous => previous === attempt ? null : previous);
+    } catch {
+      setInstrumentPatchIoError(previous => previous === attempt ? { refreshing: false } : previous);
+    }
+  };
   const [newFromTemplateDialogOpen, setNewFromTemplateDialogOpen] = useState(false);
   const [selectedTemplatePatchId, setSelectedTemplatePatchId] = useState("");
   const draftGeneration = instrumentTabs.find(tab => tab.id === activeInstrumentTabId)?.viewGeneration ?? 0;
@@ -695,9 +710,16 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
   const onImportInstrumentDefinitionFile = useCallback(
     (file: File) => {
+      const request = ++importRequest.current;
+      const current = () => {
+        const state = useAppStore.getState();
+        return request === importRequest.current && state.activePage === "instrument" && !state.loading &&
+          state.activeInstrumentTabId === activeInstrumentTabId && state.currentPatch === currentPatch;
+      };
       void (async () => {
         const { token, preview: parsed } = await api.stageImport(file);
         try {
+          if (!current()) return;
           const patchDefinitions = extractImportPatchDefinitions(parsed);
 
           if (patchDefinitions.length === 0) {
@@ -708,7 +730,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           let conflictDecisions = collectPatchImportConflictItems(patchDefinitions, patchCatalog);
           if (conflictDecisions.length > 0) {
             const decision = await requestImportConflictDialog(conflictDecisions);
-            if (!decision.confirmed) {
+            if (!current() || !decision.confirmed) {
               return;
             }
             const validationError = validateImportConflictItems(decision.items, patchCatalog, performances, importDialogCopy);
@@ -722,23 +744,25 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
           const { plan } = planPatchImports(patchDefinitions, patchCatalog, patchConflictsBySourceId);
           const committed = await api.commitStaged(token, plan);
-          const firstImportedPatchId = committed.patches[0]?.id;
-
-          if (patchDefinitions.length > 0) {
+          // The library commit succeeded even if the author has moved on.
+          try {
             await refreshPatches();
+          } catch {
+            if (request === importRequest.current) setInstrumentPatchIoError({ refreshing: false });
+            return;
           }
-          if (firstImportedPatchId) {
-            await loadPatch(firstImportedPatchId);
-          }
+          if (!current()) return;
           setInstrumentPatchIoError(null);
+          const firstImportedPatchId = committed.patches[0]?.id;
+          if (firstImportedPatchId) await loadPatch(firstImportedPatchId);
         } finally {
           void api.discardImport(token);
         }
       })().catch((error) => {
-        setInstrumentPatchIoError(error instanceof Error ? error.message : "Failed to import instrument definition.");
+        if (current()) setInstrumentPatchIoError(error instanceof Error ? error.message : "Failed to import instrument definition.");
       });
     },
-    [importDialogCopy, loadPatch, patches, performances, refreshPatches, requestImportConflictDialog]
+    [activeInstrumentTabId, currentPatch, importDialogCopy, loadPatch, patches, performances, refreshPatches, requestImportConflictDialog]
   );
 
   useEffect(() => {
@@ -1053,11 +1077,10 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     prepareRender
   ]);
 
-  const performanceImportRequest = useRef(0);
   const onImportSequencerConfig = useCallback(
     (file: File) => {
-      const request = ++performanceImportRequest.current;
-      const current = () => request === performanceImportRequest.current &&
+      const request = ++importRequest.current;
+      const current = () => request === importRequest.current &&
         canImportPerformance(useAppStore.getState(), workspaceGeneration);
       void (async () => {
         const { token, preview: parsed } = await api.stageImport(file);
@@ -1102,7 +1125,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           let conflictDecisions = conflictItems;
           if (conflictItems.length > 0) {
             const decision = await requestImportConflictDialog(conflictItems);
-            if (!decision.confirmed) {
+            if (!current() || !decision.confirmed) {
               return;
             }
             const validationError = validateImportConflictItems(
@@ -1596,8 +1619,14 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           </div>
         )}
         {activePage === "instrument" && instrumentPatchIoError && (
-          <div className="rounded-xl border border-rose-500/60 bg-rose-950/50 px-3 py-2 font-mono text-xs text-rose-200">
-            {instrumentPatchIoError}
+          <div role="alert" className="flex items-center gap-3 rounded-xl border border-rose-500/60 bg-rose-950/50 px-3 py-2 font-mono text-xs text-rose-200">
+            {typeof instrumentPatchIoError === "string" ? instrumentPatchIoError : <>
+              <span>{librarySaveCopy(guiLanguage).imported}</span>
+              <button type="button" onClick={() => void retryPatchCatalog()} disabled={instrumentPatchIoError.refreshing || loading}
+                className="rounded border border-rose-300/50 px-2 py-1 hover:border-rose-100 disabled:opacity-50">
+                {librarySaveCopy(guiLanguage).retry}
+              </button>
+            </>}
           </div>
         )}
 
@@ -1878,7 +1907,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
 
 
-      {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => { void api.discardImport(projectImport.token); setProjectImport(null); }} report={setSequencerError} />}
+      {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => setProjectImport(null)} report={setSequencerError} />}
 
       <ImportDialogs
         importDialogCopy={importDialogCopy}

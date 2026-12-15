@@ -77,9 +77,9 @@ async function assertSaved(page, record) {
   assert.equal((await project(record.id)).updated_at, record.updated_at);
 }
 
-async function screenshot(page, name) {
+async function screenshot(page, name, options = {}) {
   if (process.env.ORCHESTRON_SCREENSHOTS) {
-    await page.screenshot({ path: process.env.ORCHESTRON_SCREENSHOTS + "/" + name + ".png", animations: "disabled" });
+    await page.screenshot({ path: process.env.ORCHESTRON_SCREENSHOTS + "/" + name + ".png", animations: "disabled", ...options });
   }
 }
 
@@ -286,6 +286,7 @@ async function instrumentSave(page) {
   await design.reload();
   await expect(button(design, clone.name)).toBeVisible();
   console.log("Compiled instrument create, update and recovery with catalog unavailable passed.");
+  await delayedInstrumentImport(design, clone);
   await design.close();
 }
 
@@ -340,13 +341,63 @@ async function instrumentFile(patch) {
   return { name: "quiet.orch.instrument.json", mimeType: "application/json", buffer: await bundle.body() };
 }
 
-async function chooseInstrumentFile(page, file) {
-  const conflict = page.getByRole("dialog", { name: "Name Conflicts" });
+async function uploadInstrument(page, file) {
   await page.getByText("File", { exact: true }).first().click();
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button(page, "Import").click()]);
   await chooser.setFiles(file);
+}
+
+async function chooseInstrumentFile(page, file) {
+  const conflict = page.getByRole("dialog", { name: "Name Conflicts" });
+  await uploadInstrument(page, file);
   await expect(conflict).toBeVisible();
   return conflict;
+}
+
+async function delayedInstrumentImport(page, stored) {
+  const file = await instrumentFile({ ...stored, name: "Spare keys" });
+  const release = Promise.withResolvers();
+  const stage = "bundles/import/stage";
+  await page.route("**/api/" + stage, async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    const response = await route.fetch();
+    await release.promise;
+    await route.fulfill({ response });
+  });
+  const details = page.getByRole("button", { name: /Patch details/ });
+  const description = page.getByRole("textbox", { name: "Description" });
+  try {
+    await Promise.all([page.waitForRequest(requestFor("POST", stage)), uploadInstrument(page, file)]);
+    await details.click();
+    await description.fill("Protect this newer draft");
+    const discarded = await write(page, "DELETE", stage, () => release.resolve());
+    assert.ok(discarded.ok());
+  } finally {
+    release.resolve();
+  }
+  await expect(description).toHaveValue("Protect this newer draft");
+  assert.ok(!(await read("patches")).some(p => p.name === "Spare keys"));
+  await page.unroute("**/api/" + stage);
+  await details.click();
+
+  // A successful write followed by a failed catalog refresh must be distinguishable from rejection.
+  await page.route("**/api/patches", route => route.fulfill({ status: 503, json: { detail: "Offline" } }));
+  await json(write(page, "POST", stage + "/commit", () => uploadInstrument(page, file)));
+  const message = page.getByText("Import saved. The instrument list could not be refreshed.");
+  await expect(message).toBeVisible();
+  assert.equal((await read("patches")).filter(p => p.name === "Spare keys").length, 1);
+  await expect(button(page, stored.name)).toBeVisible();
+  const banner = await page.getByRole("alert").boundingBox();
+  await screenshot(page, "instrument-import-refresh", { clip: { ...banner, height: banner.height + 118 } });
+  await page.unroute("**/api/patches");
+  const response = await write(page, "GET", "patches", () => button(page, "Refresh list").click());
+  assert.ok(response.ok());
+  await expect(message).toHaveCount(0);
+  await expect(button(page, stored.name)).toBeVisible();
+  await details.click();
+  await expect(description).toHaveValue("Protect this newer draft");
+  assert.equal((await read("patches")).filter(p => p.name === "Spare keys").length, 1);
+  console.log("Late instrument import preserved the draft and a committed import survived refresh failure.");
 }
 
 async function ambiguousInstrument() {

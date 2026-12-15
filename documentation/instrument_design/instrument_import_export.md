@@ -74,6 +74,10 @@ If several instruments share the same name, Orchestron disables **Import** while
 
 Cancelling leaves the library and audio storage unchanged. After confirmation, Orchestron saves the selected patches and their new audio assets together. If the import fails, it rolls back the whole batch. Invalid definitions and duplicate source IDs are rejected before anything is stored.
 
+If you edit the draft or switch tabs while the file is uploading, Orchestron cancels the pending import. Once the library accepts the import, the instrument stays there. Any newer draft remains open. If the list fails to refresh, choose **Refresh list**. This retrieves the saved entries without repeating the import or replacing the open draft.
+
+![Refresh the instrument list after a successful import](../../screenshots/instrument-import-refresh.png)
+
 <p align="center">
   <img src="../../screenshots/instrument_import_patch_conflict_dialog.png" alt="Instrument import patch conflict dialog" width="760" style="max-width: 100%; height: auto;" />
 </p>
