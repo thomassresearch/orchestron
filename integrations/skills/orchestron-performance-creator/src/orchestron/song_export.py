@@ -4,10 +4,10 @@ from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import quote
 from zipfile import is_zipfile, ZipFile, ZIP_DEFLATED
 
 from .song_model import fail
+from .patch_transfer import collect_definitions
 
 
 def command(args, ctx):
@@ -20,23 +20,16 @@ def command(args, ctx):
     client = cli.ApiClient(ctx.api_url, timeout=ctx.timeout)
     cli.validate_edit_session(session, client)
     config = deepcopy(session["config"])
-    definitions = []
-    for patch_id in dict.fromkeys(i["patchId"] for i in config.get("instruments", [])):
-        patch = client.get("/patches/" + quote(patch_id))
-        definitions.append(
-            {
-                "sourcePatchId": patch_id,
-                "name": patch["name"],
-                "description": patch.get("description", ""),
-                "isTemplate": patch.get("is_template", False),
-                "alwaysOn": cli.patch_is_always_on(patch),
-                "instrumentType": patch.get(
-                    "instrument_type", "continuous" if cli.patch_is_always_on(patch) else "melody"
-                ),
-                "schema_version": patch.get("schema_version", 1),
-                "graph": patch["graph"],
-            }
-        )
+    # Native envelopes carry one set of current definitions at the top level.
+    for key in ("versionBase", "patchDefinitions", "patch_definitions"):
+        config.pop(key, None)
+    if args.mode != "native":
+        # Prune before resolving dependencies. A missing Undo-only patch must
+        # never prevent a CSD export of playable music.
+        config.get("sequencer", {}).pop("clipHistory", None)
+        config.pop("arrangerHistory", None)
+        config.pop("markovPresets", None)
+    definitions = collect_definitions(config, client)
     bundle = {
         "format": "orchestron.performance",
         "version": 1,
@@ -46,11 +39,6 @@ def command(args, ctx):
     }
     route, payload = "/bundles/export/performance", bundle
     if args.mode != "native":
-        # This is an isolated export copy. Undo snapshots do not affect audio,
-        # but can overflow the CSD request limit alongside the runtime score.
-        sequencer = config.get("sequencer", {})
-        sequencer.pop("clipHistory", None)
-        config.pop("arrangerHistory", None)
         route = "/bundles/export/performance-csd"
         payload = {
             "performanceExport": bundle,

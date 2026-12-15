@@ -18,6 +18,8 @@ COPIES = (
     (APP / "services/sequencer_timing_migration.py", PERFORMANCE / "timing_migration.py"),
     (APP / "models/clip_transposition_validation.py", PERFORMANCE / "clip_transposition.py"),
     (APP / "models/authored_formats.py", PERFORMANCE / "authored_formats.py"),
+    (APP / "models/rack_bindings.py", PERFORMANCE / "rack_bindings.py"),
+    (APP / "models/instrument_type.py", PERFORMANCE / "instrument_type.py"),
 )
 
 

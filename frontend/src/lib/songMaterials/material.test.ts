@@ -29,7 +29,7 @@ import { createClipGroup } from "../clipArranger/clipGroups";
 import { copyClipRange } from "../clipArranger/operations";
 import { wireInsertChain } from "../insertRouting";
 import { defaultStrip, emptyAudioGraph } from "../audioRouting";
-import { materialBindings, remapSnapshotPatchIds } from "../patchCatalog";
+import { historyRackBindings, remapSnapshotPatchIds } from "../patchCatalog";
 import { buildPerformanceExportPayload } from "../bundleImportExport";
 import automation from "../../../../backend/tests/fixtures/sequencers/instrument_automation.json";
 import { generateAutomation } from "../../store/automationActions";
@@ -351,7 +351,7 @@ it("A9 imports the serial gate and its configured step lane once and restores bo
     performanceDescription: "",
   });
   const moved = remapSnapshotPatchIds(exported.payload.performance.config, new Map([["gate", "new-gate"]]), patches);
-  expect(materialBindings(moved).map((b) => b.patchId)).toContain("new-gate");
+  expect(historyRackBindings(moved).map((b) => b.patchId)).toContain("new-gate");
   const reload = parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(snap)), patches, null);
   const redo = arrangementReplayUpdate({ ...undo, sequencer: reload.sequencer }, true);
   expect(redo.sequencer.controllerSequencers[0].controllerNumber).toBe(31);

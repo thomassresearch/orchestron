@@ -630,3 +630,28 @@ it("routes a configurable CC exclusively to its rack instrument through channel 
   expect(wire("runtime")).toBeUndefined();
   expect(wire("export")).toBeUndefined();
 });
+
+
+it("restores a deleted rack with its destination library ID and controller overrides after transfer", async () => {
+  const { addInstrumentLane, deleteInstrumentGroup } = await import("./clipActions");
+  const { historyRackBindings, remapSnapshotPatchIds } = await import("../lib/patchCatalog");
+  const state = useAppStore.getState;
+  const binding = { id: "kit", patchId: "old-kit", midiChannel: 6, level: 10,
+    effectRoutes: [], effectSourceIds: [], performanceControllerValues: { attack: 0.12 },
+    performanceControllerMidiCCs: { attack: 20 } };
+  useAppStore.setState({ sequencerInstruments: [binding] });
+  const id = addInstrumentLane("drummer", binding.id)!;
+  deleteInstrumentGroup(binding.id, [id]);
+  expect(state().sequencerInstruments).toEqual([]);
+  const saved = state().buildSequencerConfigSnapshot();
+  const imported = remapSnapshotPatchIds(saved, new Map([["old-kit", "new-kit"]]), []);
+  expect(historyRackBindings(saved)[0].patchId).toBe("old-kit");
+  expect(historyRackBindings(imported)[0].patchId).toBe("new-kit");
+  const { sequencer } = parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(imported)), [], null);
+  useAppStore.setState({ sequencer });
+  clipHistoryStep(false);
+  expect(state().sequencerInstruments[0]).toMatchObject({ ...binding, patchId: "new-kit" });
+  expect(state().sequencer.drummerTracks.some(t => t.id === id)).toBe(true);
+  clipHistoryStep(true);
+  expect(state().sequencerInstruments).toEqual([]);
+});

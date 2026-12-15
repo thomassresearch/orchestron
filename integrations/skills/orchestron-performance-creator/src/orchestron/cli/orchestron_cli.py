@@ -22,6 +22,8 @@ from orchestron.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, 
 from contextlib import nullcontext
 
 from orchestron import mixer_midi, sample_player
+from orchestron.patch_transfer import collect_definitions
+from orchestron.rack_bindings import rack_bindings, remap_bindings
 from orchestron.authored_formats import PERFORMANCE_FORMATS, requirements
 
 if __name__ == "__main__":
@@ -4605,19 +4607,17 @@ def import_bundle(args: argparse.Namespace, ctx: CliContext) -> None:
 
 
 def remap_snapshot_patch_ids(config: dict[str, Any], patch_id_map: dict[str, str], patches: list[dict[str, Any]]) -> dict[str, Any]:
-    patch_by_name = {normalize_name_key(str(patch.get("name", ""))): patch for patch in patches}
-    for instrument in config.get("instruments", []):
-        if not isinstance(instrument, dict):
-            continue
-        source = str(instrument.get("patchId", ""))
-        if source in patch_id_map:
-            instrument["patchId"] = patch_id_map[source]
-            continue
-        patch_name = instrument.get("patchName")
-        if isinstance(patch_name, str):
-            existing = patch_by_name.get(normalize_name_key(patch_name))
-            if existing:
-                instrument["patchId"] = existing["id"]
+    mapping = dict(patch_id_map)
+    for instrument in rack_bindings(config):
+        source = instrument.get("patchId")
+        name = instrument.get("patchName")
+        if source not in mapping and isinstance(name, str) and name.strip():
+            matches = [item for item in patches if normalize_name_key(item["name"]) == normalize_name_key(name)]
+            if len(matches) > 1:
+                raise OrchestronCliError("ambiguous_patch", f"More than one instrument matches {name!r}.")
+            if matches:
+                mapping[source] = matches[0]["id"]
+    remap_bindings(rack_bindings(config), mapping)
     return config
 
 
@@ -5490,30 +5490,8 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
         validate_edit_session(session, client)
     config = copy.deepcopy(session["config"])
     normalize_performance_config(config, client.get("/patches"))
-    selected_patch_ids = []
-    for instrument in config.get("instruments", []):
-        if isinstance(instrument, dict) and instrument.get("patchId") and instrument["patchId"] not in selected_patch_ids:
-            selected_patch_ids.append(instrument["patchId"])
-    selected_patches = []
-    for patch_id in selected_patch_ids:
-        patch = client.get(f"/patches/{parse.quote(str(patch_id))}")
-        selected_patches.append(patch)
-    patch_name_by_id = {patch["id"]: patch["name"] for patch in selected_patches}
-    for instrument in config.get("instruments", []):
-        if isinstance(instrument, dict):
-            instrument["patchName"] = patch_name_by_id.get(instrument.get("patchId"), instrument.get("patchName"))
-    config["patchDefinitions"] = [
-        {
-            "sourcePatchId": patch["id"],
-            "name": patch["name"],
-            "description": patch.get("description", ""),
-            "isTemplate": bool(patch.get("is_template", patch.get("isTemplate", False))),
-            "alwaysOn": patch_is_always_on(patch),
-            "schema_version": patch.get("schema_version", 1),
-            "graph": patch["graph"],
-        }
-        for patch in selected_patches
-    ]
+    config.pop("patch_definitions", None)
+    config["patchDefinitions"] = collect_definitions(config, client)
     payload = {"name": session["name"], "description": session.get("description", ""), "config": config}
     destination = getattr(args, "folder", None)
     if destination is not None:

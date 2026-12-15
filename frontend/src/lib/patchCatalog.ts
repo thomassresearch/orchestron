@@ -108,9 +108,12 @@ function literalAudioPortNames(patch: Patch, opcode: "inleta" | "outleta"): stri
 }
 
 // Staged import previews carry only the rack. The server remaps their history at commit.
-export function materialBindings(snapshot: Partial<Pick<SequencerConfigSnapshot, "sequencer">>) {
-  return snapshot.sequencer?.clipHistory?.entries.flatMap(entry =>
-    entry.material?.racks.flatMap(r => r.bindings.map(b => b.binding)) ?? []) ?? [];
+export function historyRackBindings(snapshot: Partial<Pick<SequencerConfigSnapshot, "sequencer">>) {
+  return snapshot.sequencer?.clipHistory?.entries.flatMap(entry => {
+    const racks = entry.material?.racks ?? [];
+    const deleted = entry.instrumentDeletion?.rack;
+    return (deleted ? [...racks, deleted] : racks).flatMap(rack => rack.bindings.map(row => row.binding));
+  }) ?? [];
 }
 
 export function remapSnapshotPatchIds(
@@ -118,9 +121,9 @@ export function remapSnapshotPatchIds(
   patchIdMap: Map<string, string>,
   patches: PatchListItem[]
 ): SequencerConfigSnapshot {
-  if (materialBindings(snapshot).length) {
+  if (historyRackBindings(snapshot).length) {
     snapshot = structuredClone(snapshot);
-    for (const binding of materialBindings(snapshot)) binding.patchId = patchIdMap.get(binding.patchId) ?? binding.patchId;
+    for (const binding of historyRackBindings(snapshot)) binding.patchId = patchIdMap.get(binding.patchId) ?? binding.patchId;
   }
   return {
     ...snapshot,

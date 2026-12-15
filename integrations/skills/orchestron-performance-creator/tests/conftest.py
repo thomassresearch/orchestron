@@ -1,5 +1,6 @@
 """Exercise the packaged CLI against an isolated real API without a listening port."""
 
+from contextlib import contextmanager
 from io import BytesIO
 import json
 import sys
@@ -14,6 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 @pytest.fixture
 def library(tmp_path, monkeypatch):
+    with local_library(tmp_path, monkeypatch) as client:
+        yield client
+
+
+@contextmanager
+def local_library(tmp_path, monkeypatch):
     from backend.tests.api_test_support import _client
 
     with _client(tmp_path) as client:

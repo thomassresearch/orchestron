@@ -12,10 +12,10 @@ from sqlalchemy import select, text
 
 from backend.app.models.export import ExportedPatchDefinition
 from backend.app.models.performance import PerformanceBase
+from backend.app.models.rack_bindings import rack_bindings
 from backend.app.models.version_label import unique_legacy_labels, version_label_key
 from backend.app.services.gen_asset_references import (
     collect_referenced_gen_audio_stored_names_from_payload as asset_names,
-    material_bindings,
 )
 from backend.app.services.performance_versions import patch_definition, restore_version_patch
 from backend.app.services.bundle_streams import write_json as stream_json
@@ -83,7 +83,7 @@ def _rack_patch_ids(config):
         not isinstance(b, dict) or (b.get("patchId") is not None and not isinstance(b["patchId"], str)) for b in rack
     ):
         raise ValueError("Invalid archive rack instruments.")
-    return {b["patchId"] for b in [*rack, *material_bindings(config)] if b.get("patchId")}
+    return {b["patchId"] for b in rack_bindings(config) if b.get("patchId")}
 
 
 def _complete_working_rack(db, config):
@@ -259,7 +259,7 @@ def import_snapshots(container, manifest, read_config, folder, audio_names):
             identity = restore_version_patch(db, definition, import_missing=True)
             db.flush()
             restored[definition["sourcePatchId"]] = patch_definition(db.get(PatchRecord, identity))
-        for binding in [*config.get("instruments", []), *material_bindings(config)]:
+        for binding in rack_bindings(config):
             definition = restored.get(binding.get("patchId"))
             if definition and definition["sourcePatchId"] != binding["patchId"]:
                 binding["patchId"] = definition["sourcePatchId"]

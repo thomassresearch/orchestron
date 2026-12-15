@@ -38,7 +38,7 @@ import { createUntitledPatch, withoutPatchEngine } from "../lib/defaultPatch";
 import { effectRouteKey, effectRouteWouldCreateLoop } from "../lib/effectRouting";
 import { normalizeGuiLanguage } from "../lib/guiLanguage";
 import {
-  materialBindings,
+  historyRackBindings,
   remapSnapshotPatchIds
 } from "../lib/patchCatalog";
 import {
@@ -2701,7 +2701,7 @@ export async function hydrateEmbeddedPerformancePatches(
     (snapshot as { patch_definitions?: SequencerConfigSnapshot["patchDefinitions"] }).patch_definitions;
   if (!Array.isArray(definitions) || !definitions.length) return { snapshot, patches };
   const available = new Set(patches.map(p => p.id));
-  const missing = new Set([...snapshot.instruments, ...materialBindings(snapshot)]
+  const missing = new Set([...snapshot.instruments, ...historyRackBindings(snapshot)]
     .map(binding => binding.patchId).filter(id => id && !available.has(id)));
   if (!definitions.some(d => missing.has(d?.sourcePatchId)) || !isCurrent()) return { snapshot, patches };
   const restored = await api.restoreInstruments(project.id, project.updated_at);

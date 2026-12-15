@@ -49,7 +49,7 @@ import {
   type ExportedPatchDefinition,
   type PerformanceCsdExportRequestPayload
 } from "./lib/bundleImportExport";
-import { materialBindings, findPatchByName, findPerformanceByName, performanceSaveFolder } from "./lib/patchCatalog";
+import { historyRackBindings, findPatchByName, findPerformanceByName, performanceSaveFolder } from "./lib/patchCatalog";
 import { documentationUiCopy } from "./lib/documentationUi";
 import {
   APP_COPY,
@@ -1026,7 +1026,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     if (purpose === "native") {
       await api.validateAudio(snapshot.instruments.map((b) => ({ id: b.id, patch_id: b.patchId, midi_channel: b.midiChannel, performance_controller_values: b.performanceControllerValues, performance_controller_midi_ccs: b.performanceControllerMidiCCs, dx7_banks: b.dx7Banks, sample_map: wireSampleMap(b.sampleMap) })), snapshot.audioGraph!, snapshot.mixer!, snapshot.sampleAssets);
     }
-    const historyBindings = purpose === "native" ? materialBindings(snapshot) : [];
+    const historyBindings = purpose === "native" ? historyRackBindings(snapshot) : [];
     const patchIds = [...new Set([...snapshot.instruments,...historyBindings].map((instrument) => instrument.patchId.trim()).filter(Boolean))];
     const selectedPatches = await Promise.all(patchIds.map((patchId) => api.getPatch(patchId)));
     return { exportState, ...buildPerformanceExportPayload({

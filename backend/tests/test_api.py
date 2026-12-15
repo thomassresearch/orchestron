@@ -13027,7 +13027,8 @@ def test_song_material_invalid_capture_is_atomic(tmp_path: Path) -> None:
         assert client.get("/api/song-materials").json() == []
 
 
-def test_song_material_preserves_history_only_samples_across_native_transfer(tmp_path):
+@pytest.mark.parametrize("edit", ["material", "instrumentDeletion"])
+def test_song_material_preserves_history_only_samples_across_native_transfer(tmp_path, edit):
     from backend.app.api.assets import _run_asset_gc
     from backend.tests.test_song_materials import fragment
 
@@ -13044,8 +13045,10 @@ def test_song_material_preserves_history_only_samples_across_native_transfer(tmp
         assert saved.status_code == 201, saved.text
         _run_asset_gc(container=client.app.state.container)
         config["version"] = 31
-        config.setdefault("sequencer", {})["clipHistory"] = {"version": 2, "cursor": 0, "entries": [
-            {"label": "Sample", "changes": [], "material": {"racks": [rack], "devices": [], "presets": []}}
+        operation = ({"racks": [rack], "devices": [], "presets": []} if edit == "material"
+                     else {"ownerId": binding["id"], "rack": rack, "devices": []})
+        config.setdefault("sequencer", {})["clipHistory"] = {"version": 2, "cursor": int(edit != "material"), "entries": [
+            {"label": "Sample", "changes": [], edit: operation}
         ]}
         response = client.post("/api/bundles/export/performance", json=exported)
         assert response.status_code == 200, response.text
@@ -13055,12 +13058,17 @@ def test_song_material_preserves_history_only_samples_across_native_transfer(tmp
                 assert "audio/" + sample["asset"][key]["stored_name"] in archive.namelist()
     with _client(tmp_path / "destination", gen_audio_asset_gc_min_age_seconds=0) as client:
         source = binding["patchId"]
-        binding["patchId"] = "restored-kit"
+        staged = client.post("/api/bundles/import/stage", content=bundle)
+        assert staged.status_code == 200, staged.text
         plan = {"patches": [{"type": "create", "id": "restored-kit", "sourcePatchId": source, "name": "Restored"}],
-                "performance": {"type": "create", "payload": exported["performance"]}}
-        imported = client.post("/api/bundles/import/commit", files={"bundle": ("kit.zip", bundle)},
-                               data={"plan": json.dumps(plan)})
+                "performance": {"type": "create", "payload": {"name": "Imported", "patchIds": []}}}
+        imported = client.post("/api/bundles/import/stage/commit", headers={"X-Import-Token": staged.json()["token"]},
+                               json=plan)
         assert imported.status_code == 200, imported.text
+        saved = client.get("/api/performances/" + imported.json()["performance"]["id"]).json()["config"]
+        from backend.app.models.rack_bindings import history_bindings
+        [restored] = history_bindings(saved)
+        assert restored == {**binding, "patchId": "restored-kit"}
         _run_asset_gc(container=client.app.state.container)
         store = client.app.state.container.gen_asset_service
         for key in ("source", "playback"):

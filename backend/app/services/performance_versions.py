@@ -13,7 +13,8 @@ from backend.app.core.container import AppContainer
 from backend.app.models.export import ExportedPatchDefinition
 from backend.app.models.performance import PerformanceResponse, VersionCreateRequest, VersionRenameRequest, VersionSummary
 from backend.app.models.version_label import version_label_key
-from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload, material_bindings
+from backend.app.models.rack_bindings import rack_bindings, remap_bindings
+from backend.app.services.gen_asset_references import collect_referenced_gen_audio_stored_names_from_payload
 from backend.app.services.persisted_json_limits import dump_compact_json
 from backend.app.storage.project_folders import attach_folder, store_project
 from backend.app.storage.db import PatchRecord, PerformanceRecord, PerformanceVersionRecord, utcnow
@@ -158,11 +159,12 @@ def create_version(container: AppContainer, request: VersionCreateRequest) -> Ve
                 ).order_by(PerformanceVersionRecord.created_at, PerformanceVersionRecord.id)
             )
 
-        instruments = config.get("instruments", [])
-        if not isinstance(instruments, list) or any(not isinstance(item, dict) for item in instruments):
-            raise HTTPException(422, "Expected a list of rack instruments")
+        try:
+            bindings = list(rack_bindings(config))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
         definitions = {}
-        for binding in [*instruments, *material_bindings(config)]:
+        for binding in bindings:
             patch_id = binding.get("patchId")
             if patch_id is None or patch_id == "":
                 continue
@@ -272,10 +274,7 @@ def restore_working_instruments(container: AppContainer, project_id: str, expect
             raise HTTPException(409, "Performance changed. Reload before restoring instruments.")
         config = json.loads(project.config_json)
         try:
-            rack = config.get("instruments", [])
-            if not isinstance(rack, list) or any(not isinstance(row, dict) for row in rack):
-                raise ValueError("Invalid instrument rack.")
-            referenced = {row["patchId"] for row in [*rack, *material_bindings(config)] if isinstance(row.get("patchId"), str)}
+            referenced = {row["patchId"] for row in rack_bindings(config) if isinstance(row.get("patchId"), str)}
             definitions = config.get("patchDefinitions", config.get("patch_definitions", []))
             if not isinstance(definitions, list):
                 raise ValueError("Invalid embedded instruments.")
@@ -334,9 +333,7 @@ def load_version(container: AppContainer, project_id: str, version_id: str) -> P
         config = json.loads(row.config_json)
         # The catalog now supplies the exact restored definitions to the normal project loader.
         mapping = {d["sourcePatchId"]: restore_version_patch(db, d) for d in config.pop("patchDefinitions")}
-        for binding in [*config.get("instruments", []), *material_bindings(config)]:
-            if binding.get("patchId") in mapping:
-                binding["patchId"] = mapping[binding["patchId"]]
+        remap_bindings(rack_bindings(config), mapping)
         return PerformanceResponse(
             id=project_id,
             folder=db.scalar(select(PerformanceRecord.folder).where(PerformanceRecord.id == project_id)),

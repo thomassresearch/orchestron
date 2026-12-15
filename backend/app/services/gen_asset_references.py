@@ -5,11 +5,16 @@ from pathlib import PurePosixPath
 
 from fastapi import HTTPException
 
+from backend.app.models.rack_bindings import history_bindings
+
 
 @contextmanager
 def persist_asset_references(store, payload, *, retain_missing=None):
     """Keep discovered assets alive until the surrounding database write commits."""
-    names = collect_referenced_gen_audio_stored_names_from_payload(payload)
+    try:
+        names = collect_referenced_gen_audio_stored_names_from_payload(payload)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     if not names:
         yield
         return
@@ -58,26 +63,6 @@ def collect_referenced_gen_audio_stored_names_from_payload(raw: object) -> set[s
     return names
 
 
-def material_bindings(config):
-    """Yield rack references retained by both applied and undone insertions."""
-    seq = config.get("sequencer")
-    history = seq.get("clipHistory") if isinstance(seq, dict) else None
-    entries = history.get("entries") if isinstance(history, dict) else None
-    for entry in entries if isinstance(entries, list) else ():
-        if not isinstance(entry, dict) or "material" not in entry:
-            continue
-        edit = entry["material"]
-        if not isinstance(edit, dict) or not isinstance(edit.get("racks"), list) or len(edit["racks"]) > 64:
-            raise ValueError("Invalid material history.")
-        for rack in edit["racks"]:
-            if not isinstance(rack, dict) or not isinstance(rack.get("bindings"), list):
-                raise ValueError("Invalid historical rack.")
-            for row in rack["bindings"]:
-                if not isinstance(row, dict) or not isinstance(row.get("binding"), dict):
-                    raise ValueError("Invalid historical binding.")
-                yield row["binding"]
-
-
 def sample_manifest_from_payload(raw):
     from pydantic import TypeAdapter
     from backend.app.models.sample_player import SampleAssets
@@ -90,9 +75,22 @@ def sample_manifest_from_payload(raw):
     if not isinstance(raw, dict):
         return {}
     assets = raw.get("sampleAssets", {})
-    for binding in material_bindings(raw):
-        if binding.get("sampleAssets"):
-            assets = {**assets, **binding["sampleAssets"]}
+    if not isinstance(assets, dict):
+        raise ValueError("Invalid sample manifest.")
+    assets = assets.copy()
+    for binding in history_bindings(raw):
+        historical = binding.get("sampleAssets", {})
+        if not isinstance(historical, dict):
+            raise ValueError("Invalid historical sample assets.")
+        for identity, asset in historical.items():
+            # Same content can have different original filenames on different racks.
+            previous = assets.setdefault(identity, asset)
+            if previous != asset:
+                for key in ("source", "playback"):
+                    if not all(isinstance(a, dict) and isinstance(a.get(key), dict) for a in (previous, asset)) or (
+                        previous[key].get("stored_name") != asset[key].get("stored_name")
+                    ):
+                        raise ValueError("Conflicting sample asset metadata in history.")
     return TypeAdapter(SampleAssets).validate_python(assets) if assets else {}
 
 

@@ -26,11 +26,11 @@ from backend.app.core.container import AppContainer
 from backend.app.models.export import PerformanceCsdExportRequest, PerformanceExportPayload
 from backend.app.models.patch import normalize_project_engine
 from backend.app.models.performance import PerformanceCreateRequest
+from backend.app.models.rack_bindings import history_bindings, remap_bindings
 from backend.app.services.compiler_service import CompilationError
 from backend.app.services.gen_asset_references import (
     sample_manifest_from_payload,
     collect_referenced_gen_audio_stored_names_from_payload,
-    material_bindings,
     is_root_json_entry,
     normalize_zip_member_name,
 )
@@ -178,7 +178,7 @@ def _preview_metadata(parsed):
         for item in instruments
     ):
         raise ValueError("Invalid performance rack.")
-    for binding in material_bindings(config):
+    for binding in history_bindings(config):
         if binding.get("patchId") is not None and not isinstance(binding["patchId"], str):
             raise ValueError("Invalid historical instrument reference.")
     rack = [{key: item.get(key) for key in ("patchId", "patchName")} for item in instruments]
@@ -246,9 +246,7 @@ def _restore_plan(raw, parsed):
     plan = BundleImportPlan.model_validate(raw)
     if plan.performance:
         mapping = {patch.sourcePatchId: patch.id for patch in plan.patches}
-        for binding in material_bindings(plan.performance.payload.config):
-            if binding.get("patchId") in mapping:
-                binding["patchId"] = mapping[binding["patchId"]]
+        remap_bindings(history_bindings(plan.performance.payload.config), mapping)
     return plan
 
 
