@@ -31,9 +31,10 @@ require runtime/status inspection, especially after an interrupted connection.
 `edit clips put --lane ID --file PATH` updates a clip window or its references.
 `clips trim --lane ID --id CLIP --file PATH` changes the explicit start/length/offset;
 `clips fit --lane ID --id CLIP` fits content. `clips remove` leaves a timeline gap.
-`song fit` explicitly removes trailing song silence. `song put` accepts `end`,
-`tempo`, `loop` and `loopSelection: {start,end}` (or null); loop endpoints must
-lie on 2520-tick transport boundaries.
+`song fit` removes trailing song silence and keeps a minimum of 5,040 ticks
+(one sixteenth note), matching the arranger. `song put` accepts `end`, `tempo`,
+`loop` and `loopSelection: {start,end}` (or null). Loop endpoints must lie on
+2,520-tick transport boundaries.
 
 `edit structure edit --file PATH` takes:
 

@@ -9,6 +9,7 @@ from ..clip_arrangement import track_clip_groups
 from ..song_model import (
     KEYS,
     QUARTER,
+    clip_extent,
     content_length,
     fail,
     fields,
@@ -72,9 +73,30 @@ def load(path):
     return cli().load_score_spec(Path(path))
 
 
-def dispatch(config, session, operation):
+def operation_name(operation):
     fields(operation, {"op", "laneId", "id", "value", "target", "scope"}, {"op"}, "operation")
-    op, value = operation["op"], operation.get("value", {})
+    op = operation["op"]
+    if not isinstance(op, str) or not op:
+        fail("Choose a named arranger operation.", "operation.op")
+    if not isinstance(operation.get("value", {}), dict):
+        fail("The operation value must be an object.", "operation.value")
+    if op in ("clips.trim", "clips.fit", "clips.remove", "groups.remove", "patterns.remove") and not operation.get("id"):
+        fail("Choose the ID to edit.", "operation.id")
+    if op == "patterns.edit":
+        target = operation.get("target")
+        if not isinstance(target, dict):
+            fail("Select an occurrence to edit.", "operation.target")
+        if "laneId" in operation and operation["laneId"] != target.get("laneId"):
+            fail("The selector belongs to a different lane.", "target.laneId")
+    return op
+
+
+def dispatch(config, session, operation):
+    return dispatch_operation(config, session, operation_name(operation), operation)
+
+
+def dispatch_operation(config, session, op, operation):
+    value = operation.get("value", {})
     lane_id = operation.get("laneId")
     if op.startswith("clip-groups."):
         from ..song_clip_groups import command
@@ -162,10 +184,9 @@ def dispatch(config, session, operation):
                         track["timing"]["tempoBPM"] = tempo
         return {"endTicks": model(config)["end"]}
     if op == "song.fit":
-        model(config)["end"] = max(
-            1, *[c["start"] + c["length"] for lane_item in model(config)["lanes"] for c in lane_item["clips"]]
-        )
-        return {"endTicks": model(config)["end"]}
+        arrangement = model(config)
+        arrangement["end"] = clip_extent(arrangement["lanes"], minimum=QUARTER // 4)
+        return {"endTicks": arrangement["end"]}
     if op == "transpose.put":
         from ..song_transpose import edit
 
@@ -249,10 +270,13 @@ def command(args, ctx):
         spec = load(args.file)
         fields(spec, {"operations"}, {"operations"}, "batch")
 
+        if not isinstance(spec["operations"], list) or not 1 <= len(spec["operations"]) <= 2048:
+            fail("A batch needs 1–2048 operations.", "operations")
+        # Validate the entire envelope before even looking up automation targets.
+        operations = [(operation_name(item), item) for item in spec["operations"]]
+
         def mutate(config, session):
-            if not isinstance(spec["operations"], list) or not 1 <= len(spec["operations"]) <= 2048:
-                fail("A batch needs 1–2048 operations.", "operations")
-            results = [dispatch(config, session, op) for op in spec["operations"]]
+            results = [dispatch_operation(config, session, op, item) for op, item in operations]
             return {"results": results[:20], "total": len(results), "truncated": len(results) > 20}
     else:
         op = name if name in ("undo", "redo") else name + "." + args.action
@@ -275,7 +299,7 @@ def command(args, ctx):
         or name == "apply-song"
         and bool(spec.get("automation"))
         or name == "batch"
-        and any(o.get("op", "").startswith("automation.") for o in spec["operations"])
+        and any(op.startswith("automation.") for op, _ in operations)
     )
     if needs_catalog and not args.offline:
         patches = cli().ApiClient(ctx.api_url, timeout=ctx.timeout).get("/patches")

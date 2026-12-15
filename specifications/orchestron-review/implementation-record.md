@@ -138,3 +138,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **S9, T2** — Starting and stopping a CLI audition alongside song playback now transfers responsibility for stopping the engine. Previously one order cut off playback and the other left a running engine. All four ownership/order cases and separate explicit sessions passed, including an older draft.
 
 - **R3, T2, S8** — Verified actual CLI commands against the API for per-instance controller edits, sample assignment and pruning, stereo sends, repeated effect setup and Master. Two assignments of a source now fetch its graph once. All 12 focused tests passed.
+
+- **T2, S5, D3** — Tested file-based arranger operations from the parser through the committed draft. Fitting an empty song now uses the same minimum as the browser. Sections, structure and migration share the clip extent calculation. Invalid batch envelopes and mismatched occurrence lanes fail before mutation. The 62 focused tests include score adaptation retries, legacy migration and recovery, scoped transposition, cross-lane groups and independent automation duration.

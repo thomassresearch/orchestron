@@ -164,6 +164,12 @@ def leaves(config, lane, children, level=3, path=()):
     return result
 
 
+def clip_extent(lanes, *, minimum=1):
+    """Latest clip end in ticks, including the caller's minimum empty span."""
+    ends = (clip["start"] + clip["length"] for lane in lanes for clip in lane["clips"])
+    return max(minimum, max(ends, default=0))
+
+
 def content_length(config, lane, children):
     return sum(s["length"] for s in leaves(config, lane, children))
 

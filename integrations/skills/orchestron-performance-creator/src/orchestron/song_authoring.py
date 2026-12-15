@@ -8,6 +8,7 @@ from .song_model import (
     KEYS,
     QUARTER,
     beat_ticks,
+    clip_extent,
     content_length,
     fail,
     fields,
@@ -324,6 +325,8 @@ def edit_cells(config, lane_id, spec):
         fail("Choose definitionId for a shared edit or target for an occurrence edit.", "cells")
     if "target" in spec:
         lane, _, ancestry = target_at(config, spec["target"])
+        if lane_id is not None and lane["id"] != lane_id:
+            fail("The selector belongs to a different lane.", "target.laneId")
         definition = ancestry[-1][1]
     else:
         lane = lane_for(config, lane_id)
@@ -767,7 +770,7 @@ def migrate(config):
     model(config)["end"] = max(
         QUARTER,
         s.get("stepCount", 8) * QUARTER // 8,
-        *[c["start"] + c["length"] for lane_item in lanes for c in lane_item["clips"]],
+        clip_extent(lanes),
     )
     config["version"] = max(config.get("version", 22), 23)
     s.pop("clipHistory", None)
