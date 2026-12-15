@@ -54,7 +54,7 @@ uv run --locked orchestron_patch_cli --json patch create patch.yaml --compile
 uv run --locked orchestron_patch_cli --json patch update PATCH_ID patch.yaml --compile
 ```
 
-Compile preflight creates a temporary patch, compiles it through a temporary session, cleans it up, and only then writes the final patch. If the backend is not running, ask the user whether to start it with `make run`.
+Normal writes send the draft to `POST /api/patches/compile` first. This generates ORC and CSD using the engine defaults without creating a library entry or playback session. Explicit `--compile` also checks a template. If another client saves the same instrument while you are compiling, the update fails with HTTP 409. Reload and apply the intended changes to the new revision.
 
 The generated Stereo Output exposes `left` and `right` ports. In Perform, route its stereo group through the mixer to Master to deliver audio. Compile success alone does not establish that performance route.
 

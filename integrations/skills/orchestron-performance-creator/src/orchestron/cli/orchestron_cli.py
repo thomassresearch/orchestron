@@ -699,7 +699,20 @@ def patch_update_payload(patch: dict[str, Any], graph: dict[str, Any]) -> dict[s
         payload["is_template"] = bool(patch["is_template"])
     if "always_on" in patch:
         payload["always_on"] = bool(patch["always_on"])
+    if "instrument_type" in patch:
+        payload["instrument_type"] = patch["instrument_type"]
     return payload
+
+
+def save_formula_edit(client: ApiClient, patch: dict[str, Any], graph: dict[str, Any]) -> dict[str, Any]:
+    payload = patch_update_payload(patch, graph)
+    if not patch.get("updated_at"):
+        raise OrchestronCliError("missing_patch_revision", "Load the latest instrument before editing its graph.")
+    if not payload.get("is_template"):
+        client.post("/patches/compile", {"patch": payload})
+    return client.put(f"/patches/{parse.quote(str(patch['id']), safe='')}", {
+        **payload, "expected_updated_at": patch["updated_at"],
+    })
 
 
 def patch_node_by_id(graph: dict[str, Any], node_id: str, *, field: str = "target") -> dict[str, Any]:
@@ -4472,7 +4485,7 @@ def command_patches_formula_set(args: argparse.Namespace, ctx: CliContext) -> No
         assignments=args.input or [],
         target_opcode_spec=opcode_spec,
     )
-    saved = client.put(f"/patches/{parse.quote(str(patch['id']))}", patch_update_payload(patch, next_graph))
+    saved = save_formula_edit(client, patch, next_graph)
     print_payload(
         {
             "action": "set",
@@ -4496,7 +4509,7 @@ def command_patches_formula_clear(args: argparse.Namespace, ctx: CliContext) -> 
         target_node_id=target_node_id,
         target_port_id=target_port_id,
     )
-    saved = client.put(f"/patches/{parse.quote(str(patch['id']))}", patch_update_payload(patch, next_graph))
+    saved = save_formula_edit(client, patch, next_graph)
     print_payload(
         {
             "action": "clear",

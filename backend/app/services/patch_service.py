@@ -52,10 +52,10 @@ class PatchService:
         self._max_ui_layout_bytes = max_ui_layout_bytes
         self._max_string_bytes = max_string_bytes
 
-    def create_patch(self, request: PatchCreateRequest, *, patch_id: str | None = None) -> PatchResponse:
+    def draft(self, request: PatchCreateRequest, *, patch_id: str | None = None) -> PatchDocument:
         now = datetime.now(timezone.utc)
         self.validate_graph(request.graph)
-        document = PatchDocument(
+        return PatchDocument(
             id=patch_id or str(uuid4()),
             name=request.name,
             description=request.description,
@@ -67,6 +67,9 @@ class PatchService:
             created_at=now,
             updated_at=now,
         )
+
+    def create_patch(self, request: PatchCreateRequest, *, patch_id: str | None = None) -> PatchResponse:
+        document = self.draft(request, patch_id=patch_id)
         with persist_asset_references(self._gen_asset_service, {"graph": {"ui_layout": document.graph.ui_layout}}):
             self._repository.create(document)
         return self._response(document)
@@ -142,7 +145,9 @@ class PatchService:
 
         self.validate_graph(updated.graph)
         with persist_asset_references(self._gen_asset_service, {"graph": {"ui_layout": updated.graph.ui_layout}}):
-            persisted = self._repository.update(patch_id, updated)
+            persisted = self._repository.update(patch_id, updated, expected_updated_at=request.expected_updated_at)
+        if not persisted and request.expected_updated_at is not None:
+            raise HTTPException(status_code=409, detail="Instrument changed. Reload it before applying this edit.")
         if not persisted:
             raise HTTPException(status_code=404, detail=f"Patch '{patch_id}' not found")
 

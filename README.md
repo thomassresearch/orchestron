@@ -112,6 +112,8 @@ A **Melodic** sequencer programs steps, chords and strums. **Score** places note
 
 In Arrange, **Apply** keeps pending edits together and **Cancel** discards them. An asterisk beside the performance name marks unsaved changes. **Save Performance** writes the song, rack and mix to the library and leaves pending drafts open. [Saving a performance](documentation/performance/performance.md)
 
+The instrument editor checks your graph without creating library entries or playback sessions. If another tab saved the instrument first, use **Clone** to preserve your draft.
+
 If another tab saved the performance first, your edits stay open. Choose **Clone** to save them separately or reload the newer performance. See [saving and workspace recovery](documentation/configuration/persistence_and_defaults.md).
 
 Refreshing the library keeps live controls connected. If you revise an instrument in the current rack, [restart the engine](documentation/performance/live_status_and_safety_controls.md#editing-during-playback) to hear the changes.

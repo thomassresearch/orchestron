@@ -43,7 +43,6 @@ import { normalizeGuiLanguage } from "../lib/guiLanguage";
 import { normalizeParallelBatchFrames, PARALLEL_BATCH_FRAMES_DEFAULT } from "../lib/parallelPlaybackConfig";
 import type {
   AppPage,
-  CompileResponse,
   GuiLanguage,
   NodeInstance,
   Patch,
@@ -751,9 +750,6 @@ export const useAppStore = create<AppStore>((set, get) => {
         ...get().currentPatch,
         graph: normalizePatchGraph(get().currentPatch.graph)
       };
-
-
-
       commitCurrentPatch(current, { loading: true, error: null });
       const request = beginPatchRequest();
 
@@ -770,7 +766,8 @@ export const useAppStore = create<AppStore>((set, get) => {
 
         let saved: Patch;
         if (current.id) {
-          saved = await api.updatePatch(current.id, payload);
+          if (!current.updated_at) throw new Error(librarySaveCopy(get().guiLanguage).patchConflict);
+          saved = await api.updatePatch(current.id, { ...payload, expected_updated_at: current.updated_at });
         } else {
           saved = await api.createPatch(payload);
         }
@@ -796,7 +793,8 @@ export const useAppStore = create<AppStore>((set, get) => {
       } catch (error) {
         set({
           loading: false,
-          error: error instanceof Error ? error.message : "Failed to save patch"
+          error: isApiError(error) && error.status === 409 ? librarySaveCopy(get().guiLanguage).patchConflict
+            : error instanceof Error ? error.message : "Failed to save patch"
         });
       }
     },
@@ -1095,7 +1093,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         };
 
         const patchName = current.name.trim().length > 0 ? current.name.trim() : "Untitled Patch";
-        const temporaryPatch = await api.createPatch({
+        const compileOutput = await api.compileDraft({
           name: patchName,
           description: current.description,
           is_template: false,
@@ -1103,45 +1101,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           instrument_type: current.instrument_type,
           schema_version: current.schema_version,
           graph: current.graph
-        });
-
-        let compileOutput = null as CompileResponse | null;
-        try {
-          const compileSession = await api.createSession({
-            instruments: [{ patch_id: temporaryPatch.id, midi_channel: 1 }],
-            engine_config: get().engineConfig
-          });
-
-          const sessionId = compileSession.session_id;
-          try {
-            const midiInput = get().activeMidiInput;
-            if (midiInput) {
-              try {
-                await api.bindMidiInput(sessionId, midiInput);
-              } catch {
-                // Keep compile successful even if MIDI binding fails for temporary validation session.
-              }
-            }
-
-            compileOutput = await api.compileSession(sessionId);
-          } finally {
-            try {
-              await api.deleteSession(sessionId);
-            } catch {
-              // Best-effort cleanup for temporary compile sessions.
-            }
-          }
-        } finally {
-          try {
-            await api.deletePatch(temporaryPatch.id);
-          } catch {
-            // Best-effort cleanup for temporary compile validation patch.
-          }
-        }
-
-        if (!compileOutput) {
-          throw new Error("Failed to compile current patch.");
-        }
+        }, get().engineConfig);
 
         set({
           compileOutput,

@@ -653,9 +653,10 @@ Schemas:
 | Method | Path | Request body | Response | Notes |
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/patches` | `PatchCreateRequest` | `201` `PatchResponse` | Creates a new patch document. |
+| `POST` | `/api/patches/compile` | `{patch, engine_config?}` | `CompileArtifact` | Checks the proposed graph and assets. Returns ORC, CSD, manifest and diagnostics without storing a patch or allocating a runtime. |
 | `GET` | `/api/patches` | none | `list[PatchListItem]` | Ordered by `updated_at` descending. |
 | `GET` | `/api/patches/{patch_id}` | none | `PatchResponse` | `404` if the patch does not exist. |
-| `PUT` | `/api/patches/{patch_id}` | `PatchUpdateRequest` | `PatchResponse` | Partial update; omitted fields keep their previous values. |
+| `PUT` | `/api/patches/{patch_id}` | `PatchUpdateRequest` | `PatchResponse` | Omitted fields keep their previous values. Pass the loaded `expected_updated_at` for an atomic revision check. Stale updates return 409. |
 | `DELETE` | `/api/patches/{patch_id}` | none | `204` | `404` if the patch does not exist. |
 
 #### Patch schema details

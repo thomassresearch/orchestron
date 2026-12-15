@@ -1071,32 +1071,42 @@ def command_patch_create(args: argparse.Namespace, ctx: CliContext) -> None:
         is_template=args.template,
     )
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
-    compile_result = None
-    if args.compile:
-        compile_result = compile_payload_preflight(client, payload)
-    created = client.post("/patches", payload)
-    print_payload({"patch": created, "compile": compile_result}, ctx)
+    save_patch(client, payload, ctx, check_template=args.compile)
+
+
+PATCH_FIELDS = ("name", "description", "schema_version", "graph", "is_template", "always_on", "instrument_type")
+
+
+def editable_patch(patch: dict[str, Any]) -> dict[str, Any]:
+    return {key: patch[key] for key in PATCH_FIELDS if key in patch}
+
+
+def save_patch(client: ApiClient, payload: dict[str, Any], ctx: CliContext, *,
+               existing: dict[str, Any] | None = None, check_template: bool = False) -> None:
+    if existing is not None and not existing.get("updated_at"):
+        raise PatchCliError("missing_patch_revision", "Reload the instrument before updating it.")
+    checked = None
+    if check_template or not payload.get("is_template"):
+        checked = compile_payload_preflight(client, payload)
+    if existing is None:
+        saved = client.post("/patches", payload)
+    else:
+        saved = client.put("/patches/" + parse.quote(existing["id"], safe=""), {
+            **payload, "expected_updated_at": existing["updated_at"],
+        })
+    print_payload({"patch": saved, "compile": checked}, ctx)
 
 
 def command_patch_update(args: argparse.Namespace, ctx: CliContext) -> None:
     spec = load_spec(Path(args.spec))
     payload = build_patch_payload(spec, name=args.name, description=args.description, is_template=args.template)
-    update_payload = {
-        "graph": payload["graph"],
-        "schema_version": payload["schema_version"],
-    }
-    if args.name is not None or spec.get("name") is not None:
-        update_payload["name"] = payload["name"]
-    if args.description is not None or spec.get("description") is not None:
-        update_payload["description"] = payload["description"]
-    if args.template is not None or spec.get("is_template") is not None:
-        update_payload["is_template"] = payload["is_template"]
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
-    compile_result = None
-    if args.compile:
-        compile_result = compile_payload_preflight(client, payload)
-    updated = client.put(f"/patches/{parse.quote(args.patch_id)}", update_payload)
-    print_payload({"patch": updated, "compile": compile_result}, ctx)
+    existing = client.get("/patches/" + parse.quote(args.patch_id, safe=""))
+    changes = {key: payload[key] for key in ("graph", "schema_version")}
+    for key, override in (("name", args.name), ("description", args.description), ("is_template", args.template)):
+        if override is not None or key in spec:
+            changes[key] = payload[key]
+    save_patch(client, {**editable_patch(existing), **changes}, ctx, existing=existing, check_template=args.compile)
 
 
 def command_patch_compile(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -1105,38 +1115,12 @@ def command_patch_compile(args: argparse.Namespace, ctx: CliContext) -> None:
 
 
 def compile_payload_preflight(client: ApiClient, payload: dict[str, Any]) -> dict[str, Any]:
-    temp_payload = {**payload, "name": f"__patch_cli_preflight__ {payload['name']}", "is_template": False}
-    patch_id: str | None = None
-    try:
-        created = client.post("/patches", temp_payload)
-        patch_id = str(created["id"])
-        return compile_existing_patch(client, patch_id)
-    finally:
-        if patch_id:
-            try:
-                client.delete(f"/patches/{parse.quote(patch_id)}")
-            except PatchCliError:
-                pass
+    result = client.post("/patches/compile", {"patch": editable_patch(payload)})
+    return {"state": "compiled", "diagnostics": result.get("diagnostics", []), "orc": result["orc"]}
 
 
 def compile_existing_patch(client: ApiClient, patch_id: str) -> dict[str, Any]:
-    session_id: str | None = None
-    try:
-        session = client.post("/sessions", {"patch_id": patch_id})
-        session_id = str(session["session_id"])
-        result = client.post(f"/sessions/{parse.quote(session_id)}/compile")
-        return {
-            "session_id": session_id,
-            "state": result.get("state"),
-            "diagnostics": result.get("diagnostics", []),
-            "orc": result.get("orc", ""),
-        }
-    finally:
-        if session_id:
-            try:
-                client.delete(f"/sessions/{parse.quote(session_id)}")
-            except PatchCliError:
-                pass
+    return compile_payload_preflight(client, client.get("/patches/" + parse.quote(patch_id, safe="")))
 
 
 def add_global_options(parser: argparse.ArgumentParser) -> None:
@@ -1220,14 +1204,14 @@ def build_parser() -> argparse.ArgumentParser:
     patch_get.set_defaults(func=command_patch_get)
     patch_create = patch_sub.add_parser("create", help="Create a backend patch from a spec.")
     add_spec_options(patch_create)
-    patch_create.add_argument("--compile", action="store_true", help="Compile-preflight generated graph before creating the final patch.")
+    patch_create.add_argument("--compile", action="store_true", help="Also compile when saving a template. Playable patches always compile.")
     patch_create.set_defaults(func=command_patch_create)
     patch_update = patch_sub.add_parser("update", help="Update an existing backend patch from a spec.")
     patch_update.add_argument("patch_id", help="Patch ID to update.")
     add_spec_options(patch_update)
-    patch_update.add_argument("--compile", action="store_true", help="Compile-preflight generated graph before updating the target patch.")
+    patch_update.add_argument("--compile", action="store_true", help="Also compile when saving a template. Playable patches always compile.")
     patch_update.set_defaults(func=command_patch_update)
-    patch_compile = patch_sub.add_parser("compile", help="Compile an existing backend patch through a temporary session.")
+    patch_compile = patch_sub.add_parser("compile", help="Compile a saved instrument without creating a session.")
     patch_compile.add_argument("patch_id", help="Patch ID to compile.")
     patch_compile.set_defaults(func=command_patch_compile)
 

@@ -750,6 +750,7 @@ def test_command_patches_formula_set_updates_patch_graph(monkeypatch, capsys) ->
     patch = {
         "id": "patch-1",
         "name": "Lead Patch",
+        "updated_at": "2026-12-15T08:00:00Z",
         "description": "",
         "schema_version": 1,
         "graph": _formula_graph(),
@@ -770,6 +771,11 @@ def test_command_patches_formula_set_updates_patch_graph(monkeypatch, capsys) ->
                 return _k_mul_spec()
             raise AssertionError(f"Unexpected GET {path}")
 
+        def post(self, path, payload):
+            assert path == "/patches/compile"
+            put_call["checked"] = payload["patch"]
+            return {}
+
         def put(self, path: str, payload: object) -> object:
             put_call["path"] = path
             put_call["payload"] = payload
@@ -786,6 +792,7 @@ def test_command_patches_formula_set_updates_patch_graph(monkeypatch, capsys) ->
     result = json.loads(capsys.readouterr().out)["result"]
     saved_payload = put_call["payload"]
     assert put_call["path"] == "/patches/patch-1"
+    assert saved_payload == {**put_call["checked"], "expected_updated_at": patch["updated_at"]}
     assert saved_payload["graph"]["ui_layout"]["input_formulas"]["m1::a"]["expression"] == "0.1 * in1"
     assert result["targetKey"] == "m1::a"
     assert result["inputs"][0] == {"token": "in1", "from_node_id": "c1", "from_port_id": "kout"}

@@ -1,12 +1,12 @@
 import { BROWSER_PLAYBACK_COPY } from "../lib/browserPlaybackCopy";
-import type { CompileResponse, GuiLanguage, MidiInputRef, SessionEvent } from "../types";
+import type { CompileArtifact, GuiLanguage, MidiInputRef, SessionEvent } from "../types";
 import type { BrowserClockWorkerDiagnostics } from "../audio/browserClockWorkerProtocol";
 
 interface RuntimePanelProps {
   guiLanguage: GuiLanguage;
   midiInputs: MidiInputRef[];
   selectedMidiInput?: string | null;
-  compileOutput: CompileResponse | null;
+  compileOutput: CompileArtifact | null;
   events: SessionEvent[];
   browserAudioTransport?: "off" | "browser_clock";
   browserAudioStatus?: "off" | "connecting" | "live" | "error";

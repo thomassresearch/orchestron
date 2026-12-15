@@ -1259,13 +1259,16 @@ export interface SessionCreateResponse {
   state: SessionState;
 }
 
-export interface CompileResponse {
+export interface CompileArtifact {
   manifest?: { instrumentReferences: Record<string, string>; [key: string]: unknown };
-  session_id: string;
-  state: SessionState;
   orc: string;
   csd: string;
   diagnostics: string[];
+}
+
+export interface CompileResponse extends CompileArtifact {
+  session_id: string;
+  state: SessionState;
 }
 
 export interface SessionActionResponse {

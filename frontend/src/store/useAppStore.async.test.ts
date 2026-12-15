@@ -1,6 +1,6 @@
 import { sessionAudioSignature } from "./sessionSignature";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import { useAppStore } from "./useAppStore";
 import type { Patch, SessionCreateResponse } from "../types";
 import { buildPersistedAppStateSnapshot, normalizeSessionInstrumentAssignments } from "./appStoreModel";
@@ -364,4 +364,35 @@ it("restores missing instruments in one request and uses its IDs instead of name
   await state().loadPerformance("song");
   expect(restore).toHaveBeenCalledExactlyOnceWith("song", patch.updated_at);
   expect(state().sequencerInstruments.map(row => row.patchId)).toEqual(["201", "202"]);
+});
+
+it("compiles the open graph and engine settings without touching sessions or the library", async () => {
+  const state = useAppStore.getState;
+  const name = "a".repeat(128);
+  state().setCurrentPatchMeta(name, "Draft");
+  const draft = vi.spyOn(api, "compileDraft").mockResolvedValue({ orc: "orc", csd: "csd", diagnostics: [] });
+  const create = vi.spyOn(api, "createPatch");
+  const session = vi.spyOn(api, "createSession");
+  expect(await state().compileSession()).toMatchObject({ orc: "orc" });
+  expect(draft).toHaveBeenCalledWith(expect.objectContaining({ name, graph: state().currentPatch.graph }), state().engineConfig);
+  draft.mockRejectedValueOnce(new Error("Cannot compile"));
+  expect(await state().compileSession()).toBeNull();
+  expect(state().error).toMatch(/Cannot compile/);
+  expect(create).not.toHaveBeenCalled();
+  expect(session).not.toHaveBeenCalled();
+});
+
+it("guards an instrument edit with its tab revision even after the library refreshes", async () => {
+  const state = useAppStore.getState;
+  const patch = savedPatch();
+  vi.spyOn(api, "getPatch").mockResolvedValue(patch);
+  await state().loadPatch(patch.id);
+  state().setCurrentPatchMeta("Unsaved", "Keep");
+  vi.mocked(api.listPatches).mockResolvedValue([{ ...patch, audio_inlet_names: [], audio_outlet_names: [], updated_at: "newer" }]);
+  await state().refreshPatches();
+  const write = vi.spyOn(api, "updatePatch").mockRejectedValue(new ApiError(409, "Conflict", ""));
+  await state().saveCurrentPatch();
+  expect(write).toHaveBeenCalledWith(patch.id, expect.objectContaining({ expected_updated_at: patch.updated_at }));
+  expect(state().error).toMatch(/Clone/);
+  expect(state().currentPatch).toMatchObject({ name: "Unsaved", description: "Keep", updated_at: patch.updated_at });
 });

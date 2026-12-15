@@ -1,16 +1,16 @@
 import { nativeJsonBlob } from "./nativeBundle";
 import { withLaneOutput } from "../lib/laneOutput";
-import type { EngineConfig, InstrumentType, SessionRendererRequest } from "../types";
+import type { EngineConfig, SessionRendererRequest } from "../types";
 import type { SampleAsset, SampleAssets, SessionInstrumentAssignment } from "../types";
 import type { AudioDiagnostic, AudioGraph, MixerState, MixerResponse } from "../types";
 import type {
   AppStateResponse,
+  CompileArtifact,
   CompileResponse,
   GenAudioAssetUploadResponse,
   MidiInputRef,
   OpcodeSpec,
   Patch,
-  PatchGraph,
   PatchListItem,
   Performance,
   PerformanceListItem,
@@ -33,6 +33,8 @@ import type {
 } from "../types";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "/api";
+
+type PatchWrite = Pick<Patch, "name" | "description" | "is_template" | "always_on" | "instrument_type" | "schema_version" | "graph">;
 
 type SessionSetup = Partial<SessionRendererRequest> & {
   instruments: SessionInstrumentAssignment[];
@@ -212,31 +214,15 @@ export const api = {
     request<Pick<SequencerConfigSnapshot, "version" | "sequencer">>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/clips`),
   loadVersion: (projectId: string, versionId: string) =>
     request<Performance>(`/performances/${projectId}/versions/${versionId}/load`, { method: "POST" }),
-  createPatch: (payload: {
-    name: string;
-    description: string;
-    is_template: boolean;
-    always_on: boolean;
-    instrument_type: InstrumentType;
-    schema_version: number;
-    graph: PatchGraph;
-  }) => request<Patch>("/patches", { method: "POST", body: JSON.stringify(payload) }),
+  compileDraft: (patch: PatchWrite, engine_config: EngineConfig) =>
+    request<CompileArtifact>("/patches/compile", { method: "POST", body: JSON.stringify({ patch, engine_config }) }),
+  createPatch: (payload: PatchWrite) => request<Patch>("/patches", { method: "POST", body: JSON.stringify(payload) }),
   deletePatch: (patchId: string) => request<void>(`/patches/${patchId}`, { method: "DELETE" }),
   createPerformance: (payload: { folder?: string; name: string; description: string; config: SequencerConfigSnapshot }) =>
     request<Performance>("/performances", { method: "POST", body: JSON.stringify(payload) }),
   deletePerformance: (performanceId: string) => request<void>(`/performances/${performanceId}`, { method: "DELETE" }),
-  updatePatch: (
-    patchId: string,
-    payload: {
-      name?: string;
-      description?: string;
-      is_template?: boolean;
-      always_on?: boolean;
-      instrument_type?: InstrumentType;
-      schema_version?: number;
-      graph?: PatchGraph;
-    }
-  ) => request<Patch>(`/patches/${patchId}`, { method: "PUT", body: JSON.stringify(payload) }),
+  updatePatch: (patchId: string, payload: PatchWrite & { expected_updated_at: string }) =>
+    request<Patch>("/patches/" + encodeURIComponent(patchId), { method: "PUT", body: JSON.stringify(payload) }),
   updatePerformance: (
     performanceId: string,
     payload: { folder?: string; name?: string; description?: string; config?: SequencerConfigSnapshot; expected_updated_at: string }

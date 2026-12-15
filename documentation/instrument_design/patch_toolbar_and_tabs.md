@@ -69,7 +69,8 @@ Choose a built-in starter or a saved template and click **Create**. The new draf
 
 - Performs compile validation first for normal patches.
 - If compile succeeds, saves the patch to the instrument library.
-- If compile fails, save is blocked and the patch remains unsaved.
+- Compile checks the open graph and engine settings without adding anything to the library or starting a session. A failed check leaves your draft open.
+- If someone saved another revision since you opened the instrument, **Save** protects their work. Use **File** to clone your draft or load the newer instrument before editing again.
 - Template patches skip compile validation so incomplete starter graphs can be saved.
 - Always-on patches still save as normal patch definitions; they run continuously only after they are added to a started Perform rack. A continuous source need not be an effect or have audio inlets.
 

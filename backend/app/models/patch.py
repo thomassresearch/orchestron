@@ -508,7 +508,14 @@ class PatchCreateRequest(PatchBase):
     pass
 
 
+class PatchCompileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    patch: PatchCreateRequest
+    engine_config: EngineConfig = Field(default_factory=EngineConfig)
+
+
 class PatchUpdateRequest(BaseModel):
+    expected_updated_at: datetime | None = None
     name: str | None = Field(default=None, min_length=1, max_length=128)
     description: str | None = Field(default=None, max_length=2_048)
     is_template: bool | None = None

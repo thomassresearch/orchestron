@@ -6,7 +6,7 @@ import type {
   ArpeggiatorState,
   ArrangerLoopSelection,
   BrowserClockLatencySettings,
-  CompileResponse,
+  CompileArtifact,
   ControllerSequencerMode,
   GateCell,
   DrummerSequencerStepCount,
@@ -135,7 +135,7 @@ export interface AppStore {
   activeSessionState: SessionState;
   activeMidiInput: string | null;
   activeSessionInstruments: SessionInstrumentAssignment[];
-  compileOutput: CompileResponse | null;
+  compileOutput: CompileArtifact | null;
 
   events: SessionEvent[];
 
@@ -438,7 +438,7 @@ export interface AppStore {
   }) => void;
 
   ensureSession: () => Promise<string>;
-  compileSession: () => Promise<CompileResponse | null>;
+  compileSession: () => Promise<CompileArtifact | null>;
   startSession: () => Promise<void>;
   stopSession: () => Promise<void>;
   panicSession: () => Promise<void>;

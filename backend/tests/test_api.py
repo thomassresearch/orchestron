@@ -13560,3 +13560,55 @@ def test_catalog_decodes_only_changed_graphs_across_transactions(tmp_path, monke
         decoded.clear()
         assert client.get("/api/patches").json() == result
         assert decoded == []
+
+
+def test_compile_draft_does_not_allocate_library_or_runtime_and_obeys_engine(tmp_path, monkeypatch):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from sqlalchemy import event
+
+    patch = load_patch_fixture("performance_controller_midi").model_dump(mode="json", by_alias=True)
+    patch["name"] = "P" * 128
+    with _client(tmp_path) as client:
+        container = client.app.state.container
+        sql_writes = []
+
+        def collect(_conn, _cursor, statement, *_rest):
+            if statement.lstrip().upper().startswith(("INSERT", "DELETE", "UPDATE")):
+                sql_writes.append(statement)
+
+        def reject_session(*_args, **_kwargs):
+            pytest.fail("Compile must never allocate a runtime")
+
+        monkeypatch.setattr(container.session_service, "create_session", reject_session)
+        event.listen(container.database.engine, "before_cursor_execute", collect)
+        try:
+            checked = client.post("/api/patches/compile", json={
+                "patch": patch, "engine_config": {"sr": 44100, "ksmps": 49, "control_rate": 900}})
+            assert checked.status_code == 200, checked.text
+            compiled = checked.json()
+            assert "44100" in compiled["orc"] and "ksmps = 49" in compiled["orc"]
+            assert "setting" in compiled["manifest"]["performanceControllers"]["rack-1"]
+            patch["graph"]["nodes"][0]["opcode"] = "invalid_draft_opcode"
+            failed = client.post("/api/patches/compile", json={"patch": patch})
+            assert failed.status_code == 422, failed.text
+            assert "invalid_draft_opcode" in str(failed.json()["detail"])
+            assert not sql_writes
+            assert client.get("/api/patches").json() == client.get("/api/sessions").json() == []
+        finally:
+            event.remove(container.database.engine, "before_cursor_execute", collect)
+
+
+def test_conditional_patch_write_rejects_a_loser_even_after_preflight(tmp_path):
+    with _client(tmp_path) as client:
+        payload = _audio_source_patch_payload()
+        initial = client.post("/api/patches", json=payload).json()
+        url = "/api/patches/" + initial["id"]
+        assert client.post("/api/patches/compile", json={"patch": payload}).status_code == 200
+        token = {"expected_updated_at": initial["updated_at"]}
+        winner = client.put(url, json={**token, "name": "Winning edit", "instrument_type": "percussion"})
+        assert winner.status_code == 200
+        loser = client.put(url, json={**payload, **token})
+        assert loser.status_code == 409
+        assert client.get(url).json() == winner.json()
+        assert client.get("/api/patches").json()[0]["instrument_type"] == "percussion"
+        assert client.put(url, json={"description": "Older client"}).status_code == 200
