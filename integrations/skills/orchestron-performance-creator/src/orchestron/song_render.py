@@ -1,20 +1,14 @@
 """Render a staged performance with the server's bounded audio worker."""
 
 from contextlib import suppress
-from hashlib import sha256
 import json
-import math
 import os
 from pathlib import Path
-import struct
 import time
 
 from .song_export import export_payload, new_output
 from .song_model import fail
-from .transfers import save_download
-
-FORMATS = ("wav", "aiff", "flac", "mp3")
-TERMINAL = {"completed", "failed", "cancelled"}
+from .render_audio import FORMATS, TERMINAL, decide, download, render_once, submit, wait_for_render
 
 
 def save_handle(path, handle):
@@ -49,78 +43,6 @@ def forget(path, handle):
         path.unlink()
 
 
-def inspect_audio(path, options, state):
-    """The server verifies codecs with ffprobe. Check the received container and WAV frame count here."""
-    duration, peak = state["durationSeconds"], state["peak"]
-    if not (math.isfinite(duration) and duration > 0 and math.isfinite(peak) and peak >= 0):
-        fail("Renderer returned invalid audio measurements.", code="invalid_audio")
-    fmt, rate, bits = options["format"], options["sampleRate"], options["bits"]
-    info = {"format": fmt, "sampleRate": rate, "channels": 2, "durationSeconds": duration, "sourcePeak": peak}
-    if fmt == "mp3":
-        info["bitrate"] = options["bitrate"]
-    else:
-        info["bits"] = bits
-    size = path.stat().st_size
-    with path.open("rb") as audio:
-        header = audio.read(12)
-        if size < 32 or not header.startswith({"wav": b"RIFF", "flac": b"fLaC", "aiff": b"FORM", "mp3": b"ID3"}[fmt]):
-            fail("Unexpected audio container.", code="invalid_audio")
-        if fmt != "wav":
-            return info
-        if header[8:] != b"WAVE" or int.from_bytes(header[4:8], "little") + 8 != size:
-            fail("Incomplete WAV file.", code="invalid_audio")
-        frames = round(duration * rate)
-        valid_format = valid_data = False
-        while len(block := audio.read(8)) == 8:
-            kind, length = struct.unpack("<4sI", block)
-            end = audio.tell() + length
-            if end > size:
-                fail("Incomplete WAV chunk.", code="invalid_audio")
-            if kind == b"fmt " and length >= 16:
-                encoding, channels, frequency, _, alignment, depth = struct.unpack("<HHIIHH", audio.read(16))
-                if encoding == 0xFFFE and length >= 40:  # WAVE_FORMAT_EXTENSIBLE
-                    audio.read(8)
-                    encoding = int.from_bytes(audio.read(2), "little")
-                valid_format = (encoding, channels, frequency, alignment, depth) == (
-                    3 if bits == 32 else 1, 2, rate, bits // 4, bits)
-            if kind == b"data":
-                valid_data = length == frames * (bits // 4)
-            audio.seek(end + length % 2)
-    if not valid_format or not valid_data:
-        fail("WAV format or frame count differs from the render request.", code="invalid_audio")
-    return {**info, "frames": frames}
-
-
-def decide(client, handle, normalize):
-    client.render_request(handle, "POST", "/continue?normalize=" + str(normalize).lower())
-
-
-def wait_for_render(client, handle, on_peak):
-    decided = False
-    while True:
-        state = client.render_request(handle)
-        if state["status"] in TERMINAL:
-            return state
-        if state["status"] == "awaiting_confirmation" and not decided:
-            if on_peak == "ask":
-                return state
-            if on_peak == "cancel":
-                fail("The measured peak exceeds full scale. Choose --on-peak normalize or continue explicitly.",
-                     code="peak_confirmation", peak=state.get("peak"))
-            decide(client, handle, on_peak == "normalize")
-            decided = True
-        time.sleep(.25)
-
-
-def download(client, handle, state, path):
-    if state["status"] != "completed":
-        fail("Audio is not ready to download.", code="render_not_ready", status=state["status"])
-    return save_download(
-        path, lambda output: client.render_request(handle, suffix="/download", output=output),
-        validate_audio=lambda temp: inspect_audio(temp, handle["options"], state),
-    )
-
-
 def start(args, ctx, client):
     output = new_output(args.output) if args.output else None
     job = new_output(args.job_file) if args.job_file else None
@@ -133,20 +55,13 @@ def start(args, ctx, client):
     payload = export_payload(args, ctx, client)
     options = {"format": args.format, "sampleRate": args.sample_rate, "bits": args.bits,
                "bitrate": args.bitrate, "normalize": args.normalize}
-    owner = sha256(f"orchestron-cli:{Path.home()}:{client.api_url}".encode()).hexdigest()
-    receipt = client.submit_render(payload, options, owner)
-    handle = {"schema": "orchestron.render.v1", "api": client.api_url, "options": options,
-              "id": receipt["id"], "token": receipt["token"]}
+    if not job:
+        return render_once(client, payload, options, output, args.on_peak)
+    handle = submit(client, payload, options)
     try:
-        if job:
-            save_handle(job, handle)
-            return {"status": "submitted", "jobFile": str(job)}
-        state = wait_for_render(client, handle, args.on_peak)
-        if state["status"] != "completed":
-            fail(state.get("error", "Renderer cancelled."), code="render_failed", status=state["status"])
-        return {**state, **download(client, handle, state, output)}
+        save_handle(job, handle)
+        return {"status": "submitted", "jobFile": str(job)}
     except BaseException:
-        # No usable handle was handed off. Best effort cancellation also covers Ctrl-C.
         with suppress(Exception):
             client.render_request(handle, "DELETE")
         raise

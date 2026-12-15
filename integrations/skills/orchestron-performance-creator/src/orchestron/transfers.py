@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile, SpooledTemporaryFile
+from urllib import request
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED, is_zipfile
 
 CHUNK = 64 * 1024
@@ -98,3 +99,14 @@ def save_download(path, download, *, native_member=None, validate_audio=None):
             with ZipFile(packed, "w", compression=ZIP_DEFLATED) as archive:
                 archive.write(temp, native_member)
             return publish(packed, path, [native_member])
+
+
+def decode_dx7(client, path, *, cartridge=False):
+    """Decode the same bounded bytes the command will use. The server validates Yamaha SysEx."""
+    with path.open("rb") as stream:
+        data = stream.read(4105)
+    if len(data) not in ((4104,) if cartridge else (163, 4104)):
+        raise ValueError("Expected a complete DX7 cartridge." if cartridge else "Expected a DX7 voice or cartridge.")
+    req = request.Request(client._url("/opcodes/fm_dx7/voices"), data=data, method="POST",
+                          headers={"Content-Type": "application/octet-stream"})
+    return data, client._open(req, operation="decode DX7 SysEx")

@@ -125,10 +125,17 @@ class NodeInstance(BaseModel):
 
 
 class Connection(BaseModel):
+    # Some native editors persist a cable ID. Routing still uses the four endpoint fields.
+    id: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
     from_node_id: str = Field(min_length=1)
     from_port_id: str = Field(min_length=1)
     to_node_id: str = Field(min_length=1)
     to_port_id: str = Field(min_length=1)
+
+    @field_validator("id")
+    @classmethod
+    def validate_optional_id(cls, value: str | None) -> str | None:
+        return reject_control_characters(value, field_name="Connection ID") if value is not None else None
 
     @field_validator("from_node_id", "to_node_id")
     @classmethod

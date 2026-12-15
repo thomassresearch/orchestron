@@ -25,7 +25,7 @@ def write_operation(req, base):
     path = urlsplit(req.full_url).path.removeprefix(urlsplit(base).path)
     if method == "GET" or path.startswith("/bundles/export/") or path in {
         "/bundles/import/stage", "/performances/validate", "/sessions/validate-instruments",
-        "/patches/compile", "/performances/repair-master",
+        "/patches/compile", "/performances/repair-master", "/opcodes/fm_dx7/voices",
     }:
         return None
     return f"{method} {path}"

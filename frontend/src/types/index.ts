@@ -73,6 +73,7 @@ export interface NodeInstance {
 }
 
 export interface Connection {
+  id?: string;
   from_node_id: string;
   from_port_id: string;
   to_node_id: string;

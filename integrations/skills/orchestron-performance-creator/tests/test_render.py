@@ -7,7 +7,7 @@ from zipfile import ZipFile
 import pytest
 
 from orchestron.cli import orchestron_cli as cli
-from orchestron import song_render
+from orchestron import render_audio
 
 
 def stage(library, draft, level=.2):
@@ -125,5 +125,5 @@ def test_failure_leaves_no_partial_audio_and_cancels_only_own_job(library, draft
     assert not path.exists()
     path.write_bytes(b"RIFF" + bytes(64))
     with pytest.raises(ValueError, match="Incomplete WAV"):
-        song_render.inspect_audio(path, {"format": "wav", "sampleRate": 48000, "bits": 16},
+        render_audio.inspect_audio(path, {"format": "wav", "sampleRate": 48000, "bits": 16},
                                   {"durationSeconds": 1, "peak": 1})

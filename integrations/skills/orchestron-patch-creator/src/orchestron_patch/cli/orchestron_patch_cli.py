@@ -13,9 +13,11 @@ import sys
 from typing import Any
 from urllib import error, parse, request
 
+from orchestron_patch.cli import instruments
 from orchestron_patch.cli.errors import PatchCliError
 from orchestron_patch.cli.generator import check_sections, check_sockets, number, opcode_params, stem
 from orchestron_patch.cli.opcode_ports import INPUTS, PORT_PROFILE
+from orchestron_patch.cli.render_audio import RenderClient, RenderError
 from orchestron_patch.cli.transfers import copy_response, json_body, save_download
 from orchestron_patch.cli.native_graph import (
     change_plan, check_graph_structure, check_metadata, editable_patch, exact_fields, native_definition, native_patch,
@@ -91,7 +93,7 @@ class CliContext:
     timeout: float
 
 
-class ApiClient:
+class ApiClient(RenderClient):
     def __init__(self, api_url: str, *, timeout: float = 20.0) -> None:
         self.api_url = api_url.rstrip("/")
         self.timeout = timeout
@@ -1100,12 +1102,15 @@ def command_patch_import(args: argparse.Namespace, ctx: CliContext) -> None:
     if args.name is not None:
         payload["name"] = args.name
         check_metadata(payload)
-    save_patch(ApiClient(ctx.api_url, timeout=ctx.timeout), payload, ctx, check_template=args.compile)
+    client = ApiClient(ctx.api_url, timeout=ctx.timeout)
+    instruments.apply_inputs(payload["graph"], args, client)
+    save_patch(client, payload, ctx, check_template=args.compile)
 
 
 def command_patch_edit(args: argparse.Namespace, ctx: CliContext) -> None:
-    if not args.assignments and not args.formulas and args.name is None and args.description is None:
-        raise PatchCliError("empty_edit", "Provide --set, --formulas, --name or --description.")
+    if not (args.assignments or args.formulas or args.asset or args.fm6 or args.dx7 or args.voice_number
+            or args.name is not None or args.description is not None):
+        raise PatchCliError("empty_edit", "Supply a metadata, parameter, formula, asset or voice edit.")
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     existing = client.get("/patches/" + parse.quote(args.patch_id, safe=""))
     proposed = native_patch(existing)
@@ -1132,6 +1137,7 @@ def command_patch_edit(args: argparse.Namespace, ctx: CliContext) -> None:
         changed.add((node, key))
     if args.formulas:
         proposed["graph"] = apply_input_formulas(graph, load_spec(Path(args.formulas)))
+    instruments.apply_inputs(proposed["graph"], args, client)
     preview_or_apply(args, ctx, client, existing, proposed)
 
 
@@ -1215,7 +1221,7 @@ def build_parser() -> argparse.ArgumentParser:
     spec_validate.add_argument("--online", action="store_true", help="Also compile against the live opcode catalog.")
     spec_validate.set_defaults(func=command_spec_validate)
 
-    graph = sub.add_parser("graph", help="Render generated graph JSON without writing to the backend.")
+    graph = sub.add_parser("graph", help="Generate graph JSON or compile a full draft without library writes.")
     graph_sub = graph.add_subparsers(dest="graph_command", required=True)
     graph_render = graph_sub.add_parser("render", help="Render graph JSON from a patch spec.")
     add_spec_options(graph_render)
@@ -1224,6 +1230,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     patch = sub.add_parser("patch", help="Create, update, inspect, and compile Orchestron patches through the backend.")
     patch_sub = patch.add_subparsers(dest="patch_command", required=True)
+    from orchestron_patch.cli import audition
+    audition.register(patch_sub)
+    instruments.register(sub, graph_sub)
     patch_list = patch_sub.add_parser("list", help="List backend patches.")
     patch_list.set_defaults(func=command_patch_list)
     patch_get = patch_sub.add_parser("get", help="Fetch a backend patch.")
@@ -1236,11 +1245,13 @@ def build_parser() -> argparse.ArgumentParser:
     export.set_defaults(func=command_patch_export)
     native = patch_sub.add_parser("import", help="Create an instrument from a native definition or API document.")
     native.add_argument("file")
+    instruments.inputs(native)
     native.add_argument("--name")
     native.add_argument("--compile", action="store_true", help="Check even when saving a template.")
     native.set_defaults(func=command_patch_import)
     edit = patch_sub.add_parser("edit", help="Preview a targeted edit while preserving the existing graph.")
     edit.add_argument("patch_id")
+    instruments.inputs(edit)
     edit.add_argument("--set", action="append", dest="assignments", default=[], metavar="NODE.PARAM=JSON_VALUE")
     edit.add_argument("--formulas", help="Merge a NODE.PORT to formula map, preserving other formulas.")
     edit.add_argument("--name")
@@ -1274,6 +1285,12 @@ def main(argv: list[str] | None = None) -> int:
         args.func(args, ctx)
     except PatchCliError as exc:
         output_error(exc, ctx)
+        return 1
+    except RenderError as exc:
+        output_error(PatchCliError(exc.code, str(exc), data=exc.details), ctx)
+        return 1
+    except (OSError, ValueError) as exc:
+        output_error(PatchCliError("invalid_input" if isinstance(exc, ValueError) else "io_error", str(exc)), ctx)
         return 1
     return 0
 

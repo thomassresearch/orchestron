@@ -22,7 +22,9 @@ from orchestron.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, 
 from contextlib import nullcontext
 
 from orchestron import changes, mixer_midi, sample_player
+from orchestron.audio_ports import patch_audio_port_names, patch_output_ports, stereo_ports
 from orchestron.patch_transfer import collect_definitions
+from orchestron.render_audio import RenderClient, RenderError
 from orchestron.transfers import copy_response, json_body
 from orchestron.authored_formats import PERFORMANCE_FORMATS, requirements
 
@@ -207,7 +209,7 @@ class CliContext:
     session_file: Path
 
 
-class ApiClient:
+class ApiClient(RenderClient):
     def __init__(self, api_url: str, *, timeout: float = 20.0) -> None:
         self.api_url = api_url.rstrip("/")
         self.timeout = timeout
@@ -267,17 +269,6 @@ class ApiClient:
 
     def discard_bundle(self, token):
         self._request("DELETE", "/bundles/import/stage", token=token)
-
-    def submit_render(self, payload, options, owner):
-        url = self._url("/render-jobs?" + parse.urlencode(options))
-        with json_body(payload) as (data, headers):
-            req = request.Request(url, data=data, method="POST", headers={**headers, "X-Render-Client": owner})
-            return self._open(req, operation="submit render")
-
-    def render_request(self, handle, method="GET", suffix="", output=None):
-        path = "/render-jobs/" + parse.quote(handle["id"], safe="") + suffix
-        req = request.Request(self._url(path), method=method, headers={"X-Render-Token": handle["token"]})
-        return self._open(req, operation=f"{method} {path}", output=output)
 
     def _request(self, method: str, path: str, payload: Any | None = None, *, token=None) -> Any:
         data = None
@@ -1634,84 +1625,6 @@ def patch_is_always_on(patch: dict[str, Any]) -> bool:
     return bool(patch.get("always_on") is True or patch.get("alwaysOn") is True)
 
 
-def graph_nodes(graph: dict[str, Any]) -> list[dict[str, Any]]:
-    nodes = graph.get("nodes")
-    if not isinstance(nodes, list):
-        raise OrchestronCliError("invalid_patch_graph", "Patch graph has no valid nodes list.", path="graph.nodes")
-    return [node for node in nodes if isinstance(node, dict)]
-
-
-def graph_connections(graph: dict[str, Any]) -> list[dict[str, Any]]:
-    connections = graph.get("connections")
-    if not isinstance(connections, list):
-        raise OrchestronCliError("invalid_patch_graph", "Patch graph has no valid connections list.", path="graph.connections")
-    return [connection for connection in connections if isinstance(connection, dict)]
-
-
-def graph_audio_port_names(graph: dict[str, Any], *, opcode: str) -> list[str]:
-    names: set[str] = set()
-    nodes = graph_nodes(graph)
-    nodes_by_id = {str(node.get("id")): node for node in nodes if isinstance(node.get("id"), str)}
-    connections_by_target: dict[str, list[tuple[str, str]]] = {}
-    for connection in graph_connections(graph):
-        if connection.get("to_port_id") != "sname":
-            continue
-        to_node_id = connection.get("to_node_id")
-        from_node_id = connection.get("from_node_id")
-        from_port_id = connection.get("from_port_id")
-        if isinstance(to_node_id, str) and isinstance(from_node_id, str) and isinstance(from_port_id, str):
-            connections_by_target.setdefault(to_node_id, []).append((from_node_id, from_port_id))
-
-    for node in nodes:
-        if node.get("opcode") != opcode:
-            continue
-        node_id = node.get("id")
-        if not isinstance(node_id, str):
-            continue
-
-        connected_names: set[str] = set()
-        for source_node_id, source_port_id in connections_by_target.get(node_id, []):
-            source_node = nodes_by_id.get(source_node_id)
-            if source_port_id == "sout" and source_node and source_node.get("opcode") == "const_s":
-                params = source_node.get("params") if isinstance(source_node.get("params"), dict) else {}
-                raw_value = params.get("value")
-                if isinstance(raw_value, str) and raw_value.strip():
-                    connected_names.add(raw_value.strip())
-
-        if connected_names:
-            names.update(connected_names)
-            continue
-
-        if node_id in connections_by_target:
-            continue
-
-        params = node.get("params") if isinstance(node.get("params"), dict) else {}
-        raw_name = params.get("sname")
-        if isinstance(raw_name, str) and raw_name.strip():
-            names.add(raw_name.strip())
-    return sorted(names)
-
-
-def patch_audio_port_names(patch: dict[str, Any], *, opcode: str) -> list[str]:
-    list_key = "audio_inlet_names" if opcode == "inleta" else "audio_outlet_names"
-    listed = patch.get(list_key)
-    if isinstance(listed, list):
-        return sorted({str(value).strip() for value in listed if isinstance(value, str) and value.strip()})
-    graph = patch.get("graph")
-    if isinstance(graph, dict):
-        return graph_audio_port_names(graph, opcode=opcode)
-    return []
-
-
-def patch_output_ports(patch: dict[str, Any]) -> list[str]:
-    ports = patch_audio_port_names(patch, opcode="outleta")
-    if patch.get("has_direct_output") or any(
-        node.get("opcode") == "outs" for node in patch.get("graph", {}).get("nodes", [])
-    ):
-        ports = [*ports, "$direct.left", "$direct.right"]
-    return list(dict.fromkeys(ports))
-
-
 def default_mixer_strip() -> dict[str, Any]:
     return {"gainDb": 0.0, "balance": 0.0, "mute": False, "solo": False}
 
@@ -2206,23 +2119,8 @@ def ensure_standard_effect_binding(
 
 
 def main_stereo_ports(patch: dict[str, Any], *, direction: str) -> list[str]:
-    ports = patch_output_ports(patch) if direction == "output" else patch_audio_port_names(patch, opcode="inleta")
-    interface = patch.get("audio_interface") or patch.get("graph", {}).get("audio_interface") or {}
-    selected = interface.get("mainOutput" if direction == "output" else "mainInput")
-    if selected:
-        group = next((g for g in interface.get("groups", []) if g.get("id") == selected and g.get("direction") == direction), {})
-        members = group.get("ports", [])
-        if group.get("layout") == "stereo" and len(members) == 2 and all(p in ports for p in members):
-            return members
-    else:
-        lower = {p.lower(): p for p in ports}
-        dry = ["dryl", "dryr"]
-        if direction == "output" and all(p in lower for p in dry):
-            return [lower[p] for p in dry]
-        pairs = [pair for pair in (("left", "right"), ("l", "r"), ("$direct.left", "$direct.right"))
-                 if all(p in lower for p in pair)]
-        if len(pairs) == 1:
-            return [lower[p] for p in pairs[0]]
+    if ports := stereo_ports(patch, direction=direction):
+        return ports
     raise OrchestronCliError("ambiguous_stereo_ports", f"Patch '{patch.get('name')}' needs an unambiguous main stereo {direction}.",
         retry=["Declare a main stereo audio-interface group, or use `edit routes add` with exact ports."])
 
@@ -5979,6 +5877,8 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as error_value:
         if isinstance(error_value, OrchestronCliError):
             exc = error_value
+        elif isinstance(error_value, RenderError):
+            exc = OrchestronCliError(error_value.code, str(error_value), data=error_value.details)
         elif isinstance(error_value, SongError):
             exc = OrchestronCliError(error_value.code, str(error_value), path=error_value.path, data=error_value.details)
         elif isinstance(error_value, (OSError, ValueError, KeyError, TypeError)):

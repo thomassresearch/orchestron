@@ -66,7 +66,9 @@ def check_graph_structure(graph):
             raise PatchCliError("invalid_graph", "Node params must be an object.", path=path)
     for i, edge in enumerate(edges):
         path = f"graph.connections[{i}]"
-        exact_fields(edge, EDGE_FIELDS, path)
+        exact_fields(edge, EDGE_FIELDS | {"id"}, path)
+        if "id" in edge and (not isinstance(edge["id"], str) or not edge["id"]):
+            raise PatchCliError("invalid_graph", "Supply a nonempty connection ID or omit it.", path=path)
         if not all(isinstance(edge.get(k), str) and edge[k] for k in EDGE_FIELDS):
             raise PatchCliError("invalid_graph", "Connections need both node and port IDs.", path=path)
         if edge["from_node_id"] not in ids or edge["to_node_id"] not in ids:
@@ -138,6 +140,11 @@ def change_plan(existing, proposed):
         "connections": {"removed": [before[k] for k in sorted(before.keys() - after.keys())],
                         "added": [after[k] for k in sorted(after.keys() - before.keys())]},
         "formulas": _changed_keys(formulas(old), formulas(new)),
+        "managedAssets": {
+            key: _changed_keys(old.get("ui_layout", {}).get(key, {}), new.get("ui_layout", {}).get(key, {}))
+            for key in ("gen_nodes", "sfload_nodes", "adsyn_nodes")
+            if old.get("ui_layout", {}).get(key, {}) != new.get("ui_layout", {}).get(key, {})
+        },
         "graphFields": _changed_keys(old, new),
     }
 

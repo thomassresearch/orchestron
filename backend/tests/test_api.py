@@ -13640,3 +13640,16 @@ def test_host_bridge_rejects_unsupported_versions_malformed_data_and_wrong_inven
             ws.send_json({"type": "device_inventory", "devices": [{**device, "host_id": "elsewhere", "name": "Bad"}]})
             assert ws.receive_json()["type"] == "engine_error"
             assert [d["name"] for d in client.get("/api/midi/inputs").json() if d["id"] == "bridge:7"] == ["Keys"]
+
+
+def test_native_connection_identity_survives_patch_round_trip(tmp_path):
+    with _client(tmp_path) as client:
+        body = _audio_source_patch_payload()
+        body["graph"]["connections"][0]["id"] = "left-wire"
+        saved = client.post("/api/patches", json=body)
+        saved.raise_for_status()
+        route = "/api/patches/" + saved.json()["id"]
+        client.put(route, json={"name": "Renamed"}).raise_for_status()
+        assert client.get(route).json()["graph"]["connections"] == body["graph"]["connections"]
+        body["graph"]["connections"][0]["id"] = "invalid\nid"
+        assert client.put(route, json={"graph": body["graph"]}).status_code == 422

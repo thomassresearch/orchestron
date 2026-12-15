@@ -227,3 +227,144 @@ def test_generated_port_profile_and_live_catalog(patch_cli, library, tmp_path):
     assert online["offline_port_profile"] == pc.PORT_PROFILE
     assert library.get("/api/patches").json() == []
     assert patch_cli("patch", "create", file)["patch"]["instrument_type"] == "percussion"
+
+
+@pytest.mark.parametrize("kind", ["generated", "native", "source", "effect", "saved"])
+def test_isolated_audition_renders_without_writing_graphs(patch_cli, library, tmp_path, kind):
+    from backend.tests.api_test_support import _always_on_effect_patch_payload, _create_basic_patch
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    if "wav" not in library.get("/api/render-jobs/capabilities").json()["formats"]:
+        pytest.skip("Native Csound, ffmpeg and ffprobe required")
+    file, out = tmp_path / "graph.json", tmp_path / "audition.wav"
+    options = ["--native", file]
+    if kind == "generated":
+        content = {"family": "subtractive", "name": "Generated", "performance_controllers": [
+            {"id": "attack", "target": "amp_madsr.iatt", "min": .001, "default": .2}]}
+        options = ["--spec", file, "--value", "attack=0.01"]
+    elif kind == "effect":
+        content = _always_on_effect_patch_payload()
+        for node in content["graph"]["nodes"][:2]:
+            node["params"]["sname"] = node["id"]
+        content["graph"]["audio_interface"] = {"role": "effect", "mainInput": "input",
+            "groups": [{"id": "input", "name": "Pairs", "direction": "input", "ports": ["in_l", "in_r"]}]}
+    elif kind in ("source", "saved"):
+        identity = _create_basic_patch(library)
+        content = library.get("/api/patches/" + identity).json()
+        if kind == "source":
+            content.update(instrument_type="continuous", always_on=True)
+        else:
+            options = ["--patch-id", identity]
+    else:
+        content = load_patch_fixture("almost_dx7").model_dump(mode="json", by_alias=True)
+    file.write_text(json.dumps(content))
+    before = library.get("/api/patches").json()
+    args = ["patch", "audition", *options, "--out", out]
+    patch_cli(*args, "--steps", "[129]", error="invalid_steps")
+    result = patch_cli(*args, "--steps", '[60, {"hold": true}, [64,67], null]')
+    assert result["testSource"] == (kind == "effect")
+    assert result["audio"]["sourcePeak"] > .001
+    assert result["audio"]["bits"] == 32 and result["audio"]["sampleRate"] == 48000
+    assert not result["listened"] and not result["spectrogramsInspected"]
+    assert out.read_bytes().startswith(b"RIFF")
+    patch_cli(*args, error="invalid_output")
+    assert library.get("/api/patches").json() == before
+    assert library.get("/api/sessions").json() == []
+
+
+@pytest.mark.parametrize("fixture", ["almost_dx7", "dx7", "branch_controller", "midi_legato", "stereo_delay"])
+def test_native_graph_path_uses_full_catalog(library, patch_cli, fixture):
+    file = Path(__file__).resolve().parents[4] / "backend/tests/fixtures/patches" / (fixture + ".patch.json")
+    check = patch_cli("graph", "validate", file)
+    assert not check["stateChanged"]
+    assert library.get("/api/patches").json() == []
+    result = patch_cli("patch", "import", file)
+    assert check["nodes"] == len(result["patch"]["graph"]["nodes"])
+    assert result["compile"]["state"] == "compiled"
+    original_edges = json.loads(file.read_bytes())["graph"]["connections"]
+    assert result["patch"]["graph"]["connections"] == original_edges
+    if fixture == "branch_controller":
+        assert result["patch"]["graph"]["control_flow"]
+    if fixture == "stereo_delay":
+        assert len(check["inputs"]) == 2 and len(check["outputs"]) >= 2
+
+
+def test_fm6_and_dx7_voice_edits_preserve_driven_inputs(patch_cli, library, tmp_path):
+    from backend.app.models.dx7 import node_voice, read_sysex
+    from backend.app.models.fm6 import FM6_PRESETS
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    fm = load_patch_fixture("almost_dx7").model_dump(mode="json")
+    node = next(row for row in fm["graph"]["nodes"] if row["opcode"] == "fm6_voice")
+    fm["graph"]["connections"] = [edge for edge in fm["graph"]["connections"]
+                                    if edge["to_node_id"] != node["id"] or edge["to_port_id"] in ("kfreq", "ivelocity")]
+    node["params"] = {"ipreset": 1}
+    file, values = tmp_path / "synth.json", tmp_path / "voice.json"
+    file.write_text(json.dumps(fm))
+    saved = patch_cli("patch", "import", file)["patch"]
+    command = ("patch", "edit", saved["id"], "--fm6", f"{node['id']}={values}")
+    for invalid in ({"algorithm": 9}, {"op1_enabled": False}, {"bogus": 1}, {"ipreset": 3, "algorithm": 1}):
+        values.write_text(json.dumps(invalid))
+        patch_cli(*command, error="invalid_fm6")
+    values.write_text(json.dumps({"algorithm": 4, "op1_ratio": 1.4}))
+    token = patch_cli(*command)["applyToken"]
+    edited = patch_cli(*command, "--apply", token)["patch"]["graph"]
+    assert edited["connections"] == saved["graph"]["connections"]
+    params = next(row["params"] for row in edited["nodes"] if row["id"] == node["id"])
+    assert params["algorithm"] == 4 and params["op1_ratio"] == 1.4 and params["ipreset"] == 0
+    assert params["op2_level"] == FM6_PRESETS[0]["voice"]["op2_level"]
+
+    dx = load_patch_fixture("dx7").model_dump(mode="json")
+    identity = next(row["id"] for row in dx["graph"]["nodes"] if row["opcode"] == "fm_dx7")
+    file.write_text(json.dumps(dx))
+    saved = patch_cli("patch", "import", file)["patch"]
+    syx = Path(__file__).resolve().parents[4] / "backend/tests/fixtures/dx7/iron_bell.syx"
+    dx_command = ("patch", "edit", saved["id"], "--dx7", f"{identity}={syx}")
+    patch_cli(*dx_command, "--voice-number", "2", error="invalid_dx7")
+    token = patch_cli(*dx_command)["applyToken"]
+    changed = patch_cli(*dx_command, "--apply", token)["patch"]["graph"]
+    params = next(row["params"] for row in changed["nodes"] if row["id"] == identity)
+    assert node_voice(params) == read_sysex(syx.read_bytes())[0]
+    assert changed["connections"] == saved["graph"]["connections"]
+
+
+def test_managed_media_previews_and_portable_archive(patch_cli, library, tmp_path, run_cli, monkeypatch):
+    from conftest import local_library
+    import wave
+    from zipfile import ZipFile
+
+    sample, font = tmp_path / "hit.wav", tmp_path / "keys.sf2"
+    with wave.open(str(sample), "wb") as stream:
+        stream.setparams((1, 2, 44100, 0, "NONE", ""))
+        stream.writeframes(bytes(128))
+    font.write_bytes(b"RIFF0000sfbk")
+    audio_receipt, font_receipt = tmp_path / "hit.json", tmp_path / "font.json"
+    for source, receipt in [(sample, audio_receipt), (font, font_receipt)]:
+        report = patch_cli("asset", "upload", source, "--out", receipt)
+        assert json.loads(receipt.read_text())["asset"] == report["asset"]
+        patch_cli("asset", "upload", source, "--out", receipt, error="io_error")
+    file = tmp_path / "media.json"
+    file.write_text(json.dumps({"name": "Sample tables", "isTemplate": True, "graph": {
+        "nodes": [{"id": "table", "opcode": "GEN"}, {"id": "font", "opcode": "sfload"}], "connections": [],
+        "ui_layout": {"gen_nodes": {"table": {"routineNumber": 1, "tableSize": 0, "tableNumber": 5}}}}}))
+    saved = patch_cli("patch", "import", file)["patch"]
+    command = ("patch", "edit", saved["id"])
+    patch_cli(*command, "--asset", f"table={font_receipt}", error="wrong_asset")
+    args = (*command, "--asset", f"table={audio_receipt}", "--asset", f"font={font_receipt}")
+    plan = patch_cli(*args)
+    assert plan["managedAssets"] == {"gen_nodes": ["table"], "sfload_nodes": ["font"]}
+    assert library.get("/api/patches/" + saved["id"]).json()["graph"] == saved["graph"]
+    changed = patch_cli(*args, "--apply", plan["applyToken"])["patch"]
+    archive = tmp_path / "media.orch.instrument.zip"
+    patch_cli("patch", "export", changed["id"], "--out", archive)
+    with ZipFile(archive) as bundle:
+        assert sorted(bundle.read(k) for k in bundle.namelist() if k.startswith("audio/")) == sorted(
+            [sample.read_bytes(), font.read_bytes()])
+    with local_library(tmp_path / "empty", monkeypatch) as other:
+        run_cli("patches", "import", archive, "--on-conflict", "fail")
+        [item] = other.get("/api/patches").json()
+        layout = other.get("/api/patches/" + item["id"]).json()["graph"]["ui_layout"]
+        store = other.app.state.container.gen_asset_service
+        for key, node, path in (("sfload_nodes", "font", font), ("gen_nodes", "table", sample)):
+            name = layout[key][node]["sampleAsset"]["stored_name"]
+            assert store.resolve_audio_path(name).read_bytes() == path.read_bytes()
