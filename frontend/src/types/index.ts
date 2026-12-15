@@ -836,6 +836,7 @@ export interface PersistedAppState {
   sequencer: SequencerState;
   sequencerInstruments: Array<Pick<SequencerInstrumentBinding, "id" | "patchId" | "midiChannel"> & Partial<SequencerInstrumentBinding>>;
   currentPerformanceId: string | null;
+  currentPerformanceUpdatedAt?: string | null;
   performanceName: string;
   performanceDescription: string;
   activeMidiInput: string | null;

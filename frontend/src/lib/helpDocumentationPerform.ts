@@ -11,7 +11,7 @@ export const performHelpDocuments: HelpDocumentSet<Extract<HelpDocId, `perform_$
 
 Open **Project** and choose a song under **Load Performance**, or choose **New** to start one. Enter its name and description, then click **Save Performance** in the top bar to store the song, rack and mix. Use **Clone** to make a separate copy. Use **Export** and **Import** to move a performance between installations. Stop the instruments before loading or importing.
 
-An asterisk beside the name means **Save Performance** is available for unsaved changes. In Arrange, **Apply** keeps your edits and **Cancel** discards them. Saving the performance leaves pending drafts open.
+An asterisk beside the name means **Save Performance** is available for unsaved changes. In Arrange, **Apply** keeps your edits and **Cancel** discards them. Saving the performance leaves pending drafts open. If another editor saved first, **Clone** keeps your changes in a separate copy. If recovery is pending, keep the tab open or load the saved performance again.
 
 Choose a **Save folder** or use **New folder** to create a path such as Live/November. **Save Performance** moves the working copy and all its versions there. Choose a **Load folder** to browse songs in that folder.
 
@@ -31,7 +31,7 @@ In Arrange, select a clip or a range of patterns inside it, then turn on **Loop*
 
 Öffne **Projekt** und wähle unter **Performance laden** einen Song aus. Mit **Neu** beginnst du einen neuen Song. Gib Namen und Beschreibung ein und klicke oben auf **Performance speichern**, um Song, Rack und Mix zu sichern. **Klonen** erstellt eine eigene Kopie. Mit Export und Import überträgst du eine Performance auf eine andere Installation. Stoppe die Instrumente vor dem Laden oder Importieren.
 
-Ein Sternchen neben dem Namen zeigt ungespeicherte Änderungen an. Im Arranger übernimmt **Anwenden** deine Änderungen und **Abbrechen** verwirft sie. **Performance speichern** lässt offene Entwürfe unverändert.
+Ein Sternchen neben dem Namen zeigt ungespeicherte Änderungen an. Im Arranger übernimmt **Anwenden** deine Änderungen und **Abbrechen** verwirft sie. **Performance speichern** lässt offene Entwürfe unverändert. Wenn jemand zuerst gespeichert hat, sichert **Klonen** deine Änderungen in einer eigenen Kopie. Steht die Wiederherstellung noch aus, lass den Tab offen oder lade die gespeicherte Performance erneut.
 
 Wähle einen **Speicherordner** oder lege mit **Neuer Ordner** einen Pfad wie Live/November an. **Performance speichern** verschiebt die Arbeitskopie mit allen Versionen dorthin. Unter **Ladeordner** wählst du den Ordner zum Öffnen einer Performance.
 
@@ -51,7 +51,7 @@ Wähle im Arrangement einen Clip oder mehrere aufeinanderfolgende Patterns darin
 
 Ouvrez **Projet** et choisissez un morceau dans **Charger performance**, ou cliquez sur **Nouveau** pour en créer un. Saisissez son nom et sa description, puis cliquez sur **Enregistrer performance** dans la barre du haut pour conserver le morceau, le rack et le mixage. **Cloner** crée une copie indépendante. L’export et l’import permettent de transférer une performance entre installations. Arrêtez les instruments avant de charger ou d’importer un morceau.
 
-Un astérisque près du nom indique des modifications non enregistrées. Dans l’arrangeur, **Appliquer** les valide et **Annuler** les abandonne. **Enregistrer performance** laisse les brouillons en attente ouverts.
+Un astérisque près du nom indique des modifications non enregistrées. Dans l’arrangeur, **Appliquer** les valide et **Annuler** les abandonne. **Enregistrer performance** laisse les brouillons en attente ouverts. Si une autre personne a enregistré avant vous, **Cloner** conserve vos modifications dans une copie. Si la récupération est en attente, gardez l’onglet ouvert ou rechargez la performance enregistrée.
 
 Choisissez un **Dossier de sauvegarde** ou créez un chemin comme Live/November avec **Nouveau dossier**. **Enregistrer performance** y déplace la copie de travail et toutes ses versions. Choisissez le **Dossier à parcourir** pour afficher ses morceaux.
 
@@ -71,7 +71,7 @@ Dans Arrangement, sélectionnez un clip ou une suite de motifs à l’intérieur
 
 Abre **Proyecto** y elige una canción en **Cargar performance**, o pulsa **Nuevo** para crear una. Escribe el nombre y la descripción y pulsa **Guardar performance** en la barra superior para guardar la canción, el rack y la mezcla. **Clonar** crea una copia independiente. Usa la exportación y la importación para llevar la canción a otra instalación. Detén los instrumentos antes de cargar o importar.
 
-Un asterisco junto al nombre indica cambios sin guardar. En el arreglador, **Aplicar** confirma los cambios y **Cancelar** los descarta. **Guardar performance** deja abiertos los borradores pendientes.
+Un asterisco junto al nombre indica cambios sin guardar. En el arreglador, **Aplicar** confirma los cambios y **Cancelar** los descarta. **Guardar performance** deja abiertos los borradores pendientes. Si alguien guardó antes, **Clonar** conserva tus cambios en una copia. Si la recuperación está pendiente, deja la pestaña abierta o vuelve a cargar la performance guardada.
 
 Elige una **Carpeta de guardado** o crea una ruta como Live/November con **Nueva carpeta**. **Guardar performance** mueve allí la copia de trabajo y todas sus versiones. Elige la **Carpeta de carga** para ver sus canciones.
 

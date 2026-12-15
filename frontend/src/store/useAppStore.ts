@@ -1,8 +1,9 @@
+import { librarySaveCopy } from "../lib/librarySaveCopy";
 import { readBanks } from "../lib/markovPresets";
 import { libraryBaseline, loadedBaseline, performanceBaseline } from "./performanceChanges";
 import { prepareInstrumentLaneGroups } from "../lib/clipArranger/rackLaneRouting";
 import { versionNameError } from "../lib/versionNameCopy";
-import { performanceSaveFolder, materialBindings } from "../lib/patchCatalog";
+import { performanceSaveFolder, materialBindings, toPatchListItem } from "../lib/patchCatalog";
 import { sameDx7Banks } from "../lib/dx7Banks";
 import { observeMusicalEdit, observeStructuralEdit } from "./arrangementEdits";
 import { useArrangementEdits, workingArrangement, workingSequencer } from "../lib/clipArranger/editSession";
@@ -28,7 +29,7 @@ import { createMixerActions, initialMixerState } from "./appStoreMixer";
 import { hasSampleMaps, parseSampleAssets, readSampleBinding, sampleManifest } from "../lib/samplePlayer";
 import { sampleCopy } from "../lib/sampleCopy";
 import { sessionAudioSignature, sessionRendererRequest } from "./sessionSignature";
-import { snapshotMixer, emptyAudioGraph, emptyMixer, migrateAudio, cleanBindings } from "../lib/audioRouting";
+import { emptyAudioGraph, emptyMixer, migrateAudio } from "../lib/audioRouting";
 import { create } from "zustand";
 
 import { api, isApiError } from "../api/client";
@@ -85,7 +86,6 @@ import {
   sameAssignments,
   sequencerInstrumentsForPerformablePatches,
   sequencerRuntimeStateFromSequencer,
-  sequencerSnapshotForPersistence,
   updatePatchInTabs,
   normalizePatchGraph
 } from "./appStoreModel";
@@ -95,9 +95,9 @@ export { ALWAYS_ON_REQUIRES_INLETA_MESSAGE } from "./appStoreModel";
 
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
-let persistInFlight: Promise<void> | null = null;
+let persistInFlight: Promise<boolean> | null = null;
 let persistFailures = 0;
-let pendingPersistSnapshot: PersistedAppState | null = null;
+let pendingPersistState: PersistWatchState | null = null;
 let lastPersistedSignature: string | null = null;
 let lastPersistWatchState: PersistWatchState | null = null;
 let performanceLoadRequest = 0;
@@ -203,7 +203,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     sequencerInstruments: [],
     performanceWorkspaceGeneration: 0,
     savedPerformanceBaseline: null,
-    currentPerformanceId: null,
+    currentPerformanceId: null, currentPerformanceUpdatedAt: null,
     pendingPerformanceFolder: null,
     currentVersionId: null,
     performanceName: "Untitled Performance",
@@ -336,6 +336,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           let sequencerRuntime = sequencerRuntimeStateFromSequencer(sequencer);
           let sequencerInstruments = defaultSequencerInstruments(patches, currentPatch);
           let currentPerformanceId: string | null = null;
+          let currentPerformanceUpdatedAt: string | null = null;
           let currentVersionId: string | null = null;
           let performanceName = "Untitled Performance";
           let performanceDescription = "";
@@ -406,6 +407,9 @@ export const useAppStore = create<AppStore>((set, get) => {
                 performances.some((performance) => performance.id === payload.currentPerformanceId)
                   ? payload.currentPerformanceId
                   : null;
+              // A fresh catalog or recovery comparison cannot grant permission to replace a newer working copy.
+              currentPerformanceUpdatedAt = currentPerformanceId && typeof payload.currentPerformanceUpdatedAt === "string"
+                ? payload.currentPerformanceUpdatedAt : null;
               currentVersionId = currentPerformanceId && typeof payload.currentVersionId === "string" ? payload.currentVersionId : null;
               performanceName =
                 typeof payload.performanceName === "string" && payload.performanceName.trim().length > 0
@@ -421,7 +425,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             }
           }
 
-          const savedPerformanceBaseline = currentPerformanceId ? await libraryBaseline(currentPerformanceId, patches) : null;
+          const savedPerformanceBaseline = currentPerformanceId ? (await libraryBaseline(currentPerformanceId, patches))?.baseline ?? null : null;
           const latestState = get();
           const activePageChangedDuringBootstrap =
             !latestState.hasLoadedBootstrap && latestState.activePage !== initialActivePage;
@@ -431,43 +435,6 @@ export const useAppStore = create<AppStore>((set, get) => {
           const resolvedActivePage = activePageChangedDuringBootstrap ? latestState.activePage : activePage;
           const resolvedGuiLanguage = guiLanguageChangedDuringBootstrap ? latestState.guiLanguage : guiLanguage;
 
-          const baselineSnapshot: PersistedAppState = {
-            ...(hasSampleMaps(sequencerInstruments) ? { sampleAssets: sampleManifest(sequencerInstruments) } : {}),
-            version: authoredFormatVersions(sequencer, sequencerInstruments, mixer).recovery,
-            activePage: resolvedActivePage,
-            guiLanguage: resolvedGuiLanguage,
-            browserClockLatencySettings,
-            markovPresets, engineConfig,
-            parallelRenderBatchFrames,
-            instrumentTabs: instrumentTabs.map((tab) => ({
-              id: tab.id,
-              patch: {
-                id: tab.patch.id,
-                name: tab.patch.name,
-                description: tab.patch.description,
-                is_template: tab.patch.is_template,
-                always_on: tab.patch.always_on,
-                instrument_type: tab.patch.instrument_type,
-                schema_version: tab.patch.schema_version,
-                graph: normalizePatchGraph(tab.patch.graph),
-                created_at: tab.patch.created_at,
-                updated_at: tab.patch.updated_at
-              }
-            })),
-            activeInstrumentTabId,
-            ...(Object.keys(routingLayout).length ? { routingLayout } : {}),
-            sequencer: sequencerSnapshotForPersistence(sequencer),
-            arrangerHistory: restoredHistory.arrangerHistory,
-            sequencerInstruments: cleanBindings(sequencerInstruments),
-            audioGraph, mixer: snapshotMixer(mixer),
-            currentPerformanceId,
-            currentVersionId,
-            performanceName,
-            performanceDescription,
-            activeMidiInput
-          };
-          if (migrationNotice) await api.saveAppState(baselineSnapshot);
-          lastPersistedSignature = JSON.stringify(baselineSnapshot);
           lastPersistWatchState = {
             activePage: resolvedActivePage,
             guiLanguage: resolvedGuiLanguage,
@@ -480,12 +447,16 @@ export const useAppStore = create<AppStore>((set, get) => {
             arrangerHistory: restoredHistory.arrangerHistory,
             sequencerInstruments,
             audioGraph, mixer,
-            currentPerformanceId,
+            currentPerformanceId, currentPerformanceUpdatedAt,
             currentVersionId,
             performanceName,
             performanceDescription,
             activeMidiInput
           };
+
+          const baselineSnapshot = buildPersistedAppStateSnapshot(lastPersistWatchState);
+          if (migrationNotice) await api.saveAppState(baselineSnapshot);
+          lastPersistedSignature = JSON.stringify(baselineSnapshot);
 
           set({
             opcodes,
@@ -507,7 +478,7 @@ export const useAppStore = create<AppStore>((set, get) => {
             sequencerRuntime,
             sequencerInstruments,
             audioGraph, mixer, migrationNotice,
-            currentPerformanceId,
+            currentPerformanceId, currentPerformanceUpdatedAt,
             currentVersionId,
             performanceName,
             performanceDescription,
@@ -576,15 +547,21 @@ export const useAppStore = create<AppStore>((set, get) => {
       if (!await confirmReplacement(get(), confirmed)) return;
       if (get().activeSessionState === "running") { set({ error: "Stop to edit routing" }); return; }
       const request = ++performanceLoadRequest;
+      const isCurrent = () => request === performanceLoadRequest &&
+        get().performanceWorkspaceGeneration === generation && get().activeSessionState !== "running";
       set({ loading: true, error: null });
       try {
         const performance = versionId
           ? await api.loadVersion(performanceId, versionId)
           : await api.getPerformance(performanceId);
+        if (!isCurrent()) {
+          if (request === performanceLoadRequest) set({ loading: false });
+          return;
+        }
         const state = get();
         const hydrated = versionId
           ? { snapshot: performance.config, patches: await api.listPatches() }
-          : await hydrateEmbeddedPerformancePatches(performance.config, state.patches);
+          : await hydrateEmbeddedPerformancePatches(performance.config, state.patches, isCurrent);
         const workingCopy = versionId ? await libraryBaseline(performanceId, hydrated.patches) : null;
         if (request !== performanceLoadRequest) return;
         if (get().performanceWorkspaceGeneration !== generation || get().activeSessionState === "running") {
@@ -610,7 +587,8 @@ export const useAppStore = create<AppStore>((set, get) => {
           dx7BankEdits: {},
           sequencerEditingPads: {},
           performanceAuditions: {},
-          savedPerformanceBaseline: versionId ? workingCopy : loadedBaseline(performance, parsed),
+          savedPerformanceBaseline: versionId ? workingCopy?.baseline ?? null : loadedBaseline(performance, parsed),
+          currentPerformanceUpdatedAt: versionId ? workingCopy?.updatedAt ?? null : performance.updated_at,
           currentPerformanceId: performance.id,
           pendingPerformanceFolder: null,
           currentVersionId: versionId ?? (performance.config.versionBase?.performanceId === performance.id ? performance.config.versionBase.id : null),
@@ -680,7 +658,7 @@ export const useAppStore = create<AppStore>((set, get) => {
     },
 
     clearCurrentPerformanceSelection: () => {
-      set({ currentPerformanceId: null, pendingPerformanceFolder: null, currentVersionId: null, savedPerformanceBaseline: null });
+      set({ currentPerformanceId: null, currentPerformanceUpdatedAt: null, pendingPerformanceFolder: null, currentVersionId: null, savedPerformanceBaseline: null });
     },
 
     newPerformanceWorkspace: async () => {
@@ -700,7 +678,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         sequencerInstruments: [],
         ...initialMixerState(), routingLayout: {},
         savedPerformanceBaseline: null,
-        currentPerformanceId: null,
+        currentPerformanceId: null, currentPerformanceUpdatedAt: null,
         pendingPerformanceFolder: performanceSaveFolder(get()),
         currentVersionId: null,
         performanceName: "new performance",
@@ -795,7 +773,7 @@ export const useAppStore = create<AppStore>((set, get) => {
           saved = await api.createPatch(payload);
         }
 
-        const patches = await api.listPatches();
+        const patches = [toPatchListItem(saved), ...get().patches.filter(p => p.id !== saved.id)];
         const normalizedPatch = normalizePatch(saved);
         const state = get();
 
@@ -806,9 +784,16 @@ export const useAppStore = create<AppStore>((set, get) => {
 
         finishPatchRequest(request, normalizedPatch, true, {
           patches,
-          sequencerInstruments,
+          sequencerInstruments
+        });
+        const [recovered, refreshed] = await Promise.all([
+          persistExplicitSave(), api.listPatches().catch(() => null)
+        ]);
+        const copy = librarySaveCopy(state.guiLanguage);
+        set({
+          ...(refreshed && get().patches === patches ? { patches: refreshed } : {}),
           loading: false,
-          error: null
+          error: !recovered ? copy.recovery : !refreshed ? copy.refresh : null
         });
         if (!hasKnownBindings && normalizedPatch.graph.audio_interface?.guided && normalizedPatch.graph.audio_interface.role === "instrument") await get().ensureMaster();
       } catch (error) {
@@ -841,12 +826,11 @@ export const useAppStore = create<AppStore>((set, get) => {
           set({ loading: false });
           return false;
         }
-        set({ currentPerformanceId: version.performance_id, currentVersionId: version.id, loading: false,
+        set({ currentPerformanceId: version.performance_id, currentVersionId: version.id,
+          currentPerformanceUpdatedAt: created ? version.created_at : state.currentPerformanceUpdatedAt,
           ...(created ? { pendingPerformanceFolder: null, savedPerformanceBaseline: performanceBaseline(state), dx7BankEdits: {} } : {}) });
-        if (get().hasLoadedBootstrap) {
-          await persistInFlight;
-          await flushPersistedAppState();
-        }
+        const recovered = await persistExplicitSave();
+        set({ loading: false, error: recovered ? null : librarySaveCopy(state.guiLanguage).recovery });
         return true;
       } catch (error) {
         set({ loading: false, error: versionNameError(error, state.guiLanguage) });
@@ -858,6 +842,10 @@ export const useAppStore = create<AppStore>((set, get) => {
       const state = get();
       if (state.loading) return false;
       if (state.sampleUploads) { set({ error: sampleCopy(state.guiLanguage).wait }); return false; }
+      if (state.currentPerformanceId && !state.currentPerformanceUpdatedAt) {
+        set({ error: librarySaveCopy(state.guiLanguage).conflict });
+        return false;
+      }
       const name = state.performanceName.trim();
       if (name.length === 0) {
         set({ error: "Performance name is required." });
@@ -900,17 +888,19 @@ export const useAppStore = create<AppStore>((set, get) => {
         };
 
         const saved = state.currentPerformanceId
-          ? await api.updatePerformance(state.currentPerformanceId, payload)
+          ? await api.updatePerformance(state.currentPerformanceId, { ...payload, expected_updated_at: state.currentPerformanceUpdatedAt! })
           : await api.createPerformance(payload);
-        const performances = await api.listPerformances();
-
-        if (get().performanceWorkspaceGeneration !== state.performanceWorkspaceGeneration) {
-          set({ performances });
+        const { id, folder, description, updated_at } = saved;
+        const current = get();
+        const performances = [{ id, folder, name: saved.name, description, updated_at }, ...current.performances.filter(p => p.id !== id)];
+        if (current.performanceWorkspaceGeneration !== state.performanceWorkspaceGeneration ||
+            current.currentPerformanceId !== state.currentPerformanceId) {
+          set({ performances, loading: false });
           return false;
         }
-        const current = get();
         set({
           performances,
+          currentPerformanceUpdatedAt: updated_at,
           savedPerformanceBaseline: { ...performanceBaseline(state), name: saved.name, description: saved.description,
             folder: saved.folder ?? performanceSaveFolder(state) },
           // Cartridge edits are locked while saving. Establish the new baseline
@@ -919,20 +909,23 @@ export const useAppStore = create<AppStore>((set, get) => {
           currentPerformanceId: saved.id,
           pendingPerformanceFolder: current.pendingPerformanceFolder === state.pendingPerformanceFolder ? null : current.pendingPerformanceFolder,
           performanceName: current.performanceName === state.performanceName ? saved.name : current.performanceName,
-          performanceDescription: current.performanceDescription === state.performanceDescription ? saved.description : current.performanceDescription,
-          loading: false,
-          error: null
+          performanceDescription: current.performanceDescription === state.performanceDescription ? saved.description : current.performanceDescription
         });
-        if (get().hasLoadedBootstrap) {
-          // Reload opens the recovery snapshot. Finish its queued write before confirming Save.
-          await persistInFlight;
-          await flushPersistedAppState();
-        }
+        const [recovered, refreshed] = await Promise.all([
+          persistExplicitSave(), api.listPerformances().catch(() => null)
+        ]);
+        const copy = librarySaveCopy(state.guiLanguage);
+        set({
+          ...(refreshed && get().performances === performances ? { performances: refreshed } : {}),
+          loading: false,
+          error: !recovered ? copy.recovery : !refreshed ? copy.refresh : null
+        });
         return true;
       } catch (error) {
         set({
           loading: false,
-          error: error instanceof Error ? error.message : "Failed to save performance"
+          error: isApiError(error) && error.status === 409 ? librarySaveCopy(state.guiLanguage).conflict
+            : error instanceof Error ? error.message : "Failed to save performance"
         });
         return false;
       }
@@ -1265,53 +1258,51 @@ export const useAppStore = create<AppStore>((set, get) => {
   };
 });
 
-async function flushPersistedAppState(): Promise<void> {
-  if (persistInFlight) {
-    return persistInFlight;
-  }
+function schedulePersistedAppState(state: PersistWatchState) {
+  pendingPersistState = state;
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    void flushPersistedAppState();
+  }, Math.min(30_000, APP_STATE_PERSIST_DEBOUNCE_MS * 2 ** Math.min(persistFailures, 7)));
+}
 
-  const snapshot = pendingPersistSnapshot;
-  if (!snapshot) {
-    return;
-  }
+async function flushPersistedAppState(): Promise<boolean> {
+  if (persistInFlight) return persistInFlight;
+  const pending = pendingPersistState;
+  if (!pending) return true;
+  pendingPersistState = null;
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  persistTimer = null;
 
-  pendingPersistSnapshot = null;
-  const signature = JSON.stringify(snapshot);
-  if (signature === lastPersistedSignature) {
-    return;
-  }
-
-  persistInFlight = api.saveAppState(snapshot).then(() => {
+  // Watch snapshots hold immutable references only. Clone and serialize once per burst.
+  persistInFlight = Promise.resolve().then(async () => {
+    const snapshot = buildPersistedAppStateSnapshot(pending);
+    const signature = JSON.stringify(snapshot);
+    if (signature !== lastPersistedSignature) await api.saveAppState(snapshot);
     lastPersistedSignature = signature;
     persistFailures = 0;
+    const state = useAppStore.getState();
+    if (state.error === librarySaveCopy(state.guiLanguage).recovery) useAppStore.setState({ error: null });
+    return true;
   }).catch(() => {
-    // A newer edit may already be waiting while this request was in flight.
-    pendingPersistSnapshot ??= snapshot;
+    pendingPersistState ??= pending;
     persistFailures += 1;
+    return false;
   }).finally(() => {
     persistInFlight = null;
-    if (pendingPersistSnapshot) {
-      if (persistTimer !== null) {
-        clearTimeout(persistTimer);
-      }
-      persistTimer = setTimeout(() => {
-        persistTimer = null;
-        void flushPersistedAppState();
-      }, Math.min(30_000, APP_STATE_PERSIST_DEBOUNCE_MS * 2 ** Math.min(persistFailures, 7)));
-    }
+    if (pendingPersistState && persistTimer === null) schedulePersistedAppState(pendingPersistState);
   });
   return persistInFlight;
 }
 
-function schedulePersistedAppState(snapshot: PersistedAppState): void {
-  pendingPersistSnapshot = snapshot;
-  if (persistTimer !== null) {
-    clearTimeout(persistTimer);
-  }
-  persistTimer = setTimeout(() => {
-    persistTimer = null;
-    void flushPersistedAppState();
-  }, APP_STATE_PERSIST_DEBOUNCE_MS);
+async function persistExplicitSave(): Promise<boolean> {
+  while (persistInFlight) await persistInFlight;
+  const state = useAppStore.getState();
+  if (!state.hasLoadedBootstrap) return true;
+  // Include deferred edits even while the sequencer is playing.
+  lastPersistWatchState = pendingPersistState = capturePersistWatchState(state);
+  return flushPersistedAppState();
 }
 
 useAppStore.subscribe((state, previous) => {
@@ -1413,8 +1404,6 @@ useAppStore.subscribe((state, previous) => {
   // (or another persistable setting changes). Explicit Save still works.
   if (shouldDeferSequencerPersistence(watchState, lastPersistWatchState, state.sequencerRuntime.isPlaying)) return;
 
-  const snapshot = buildPersistedAppStateSnapshot(state);
   lastPersistWatchState = watchState;
-
-  schedulePersistedAppState(snapshot);
+  schedulePersistedAppState(watchState);
 });

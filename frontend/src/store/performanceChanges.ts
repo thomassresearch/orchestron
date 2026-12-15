@@ -31,9 +31,12 @@ export async function libraryBaseline(id: string, patches: AppStore["patches"]) 
   try {
     const saved = await api.getPerformance(id);
     const available = performablePatches(patches);
-    return loadedBaseline(saved, parseSequencerConfigSnapshot(saved.config, available, available[0]?.id ?? null));
+    return {
+      baseline: loadedBaseline(saved, parseSequencerConfigSnapshot(saved.config, available, available[0]?.id ?? null)),
+      updatedAt: saved.updated_at
+    };
   } catch {
-    // An unavailable working copy must not prevent recovery or disable saving.
+    // Keep the draft available even if the library is offline.
     return null;
   }
 }

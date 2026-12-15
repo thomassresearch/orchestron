@@ -311,6 +311,7 @@ export type PersistWatchState = {
   audioGraph: AudioGraph;
   mixer: MixerState;
   currentPerformanceId: string | null;
+  currentPerformanceUpdatedAt: string | null;
   currentVersionId: string | null;
   performanceName: string;
   performanceDescription: string;
@@ -2522,7 +2523,7 @@ export function sequencerSnapshotForPersistence(sequencer: SequencerState): Sequ
   };
 }
 
-export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppState {
+export function buildPersistedAppStateSnapshot(state: PersistWatchState): PersistedAppState {
   const sequencer = prepareInstrumentLaneGroups(state.sequencer, state.sequencerInstruments);
   return {
     ...(hasSampleMaps(state.sequencerInstruments) ? { sampleAssets: sampleManifest(state.sequencerInstruments) } : {}),
@@ -2556,6 +2557,7 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
     audioGraph: state.audioGraph,
     mixer: snapshotMixer(state.mixer),
     currentPerformanceId: state.currentPerformanceId,
+    currentPerformanceUpdatedAt: state.currentPerformanceUpdatedAt,
     currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
     performanceDescription: state.performanceDescription,
@@ -2580,6 +2582,7 @@ export function capturePersistWatchState(state: AppStore): PersistWatchState {
     audioGraph: state.audioGraph,
     mixer: state.mixer,
     currentPerformanceId: state.currentPerformanceId,
+    currentPerformanceUpdatedAt: state.currentPerformanceUpdatedAt,
     currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
     performanceDescription: state.performanceDescription,
@@ -2607,6 +2610,7 @@ export function hasPersistableStateChange(current: PersistWatchState, previous: 
     current.audioGraph !== previous.audioGraph ||
     current.mixer !== previous.mixer ||
     current.currentPerformanceId !== previous.currentPerformanceId ||
+    current.currentPerformanceUpdatedAt !== previous.currentPerformanceUpdatedAt ||
     current.currentVersionId !== previous.currentVersionId ||
     current.performanceName !== previous.performanceName ||
     current.performanceDescription !== previous.performanceDescription ||
@@ -2740,7 +2744,8 @@ export function embeddedPatchDefinitionsFromSnapshot(snapshot: unknown): Embedde
 
 export async function hydrateEmbeddedPerformancePatches(
   snapshot: SequencerConfigSnapshot,
-  patches: PatchListItem[]
+  patches: PatchListItem[],
+  isCurrent: () => boolean = () => true
 ): Promise<{ snapshot: SequencerConfigSnapshot; patches: PatchListItem[] }> {
   const definitions = embeddedPatchDefinitionsFromSnapshot(snapshot);
   if (definitions.length === 0) {
@@ -2770,6 +2775,8 @@ export async function hydrateEmbeddedPerformancePatches(
       continue;
     }
 
+    // Recheck after every await before making another library change.
+    if (!isCurrent()) return { snapshot, patches };
     const importedPatch = await api.createPatch({
       name: definition.name,
       description: definition.description,
@@ -2786,7 +2793,7 @@ export async function hydrateEmbeddedPerformancePatches(
     nextPatches = [toPatchListItem(importedPatch), ...nextPatches];
   }
 
-  if (createdAnyPatch) {
+  if (createdAnyPatch && isCurrent()) {
     nextPatches = await api.listPatches();
   }
 

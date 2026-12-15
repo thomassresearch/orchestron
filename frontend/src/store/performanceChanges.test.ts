@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import { useArrangementEdits } from "../lib/clipArranger/editSession";
 import { useClipResolution } from "../lib/clipArranger/draftResolution";
 import { arrangementHistoryStep, cancelArrangementEdits, saveArrangementEdits, stageArrangement } from "./arrangementEdits";
@@ -178,4 +178,91 @@ it("compares instance settings while ignoring runtime launch queues", async () =
   expect(dirty()).toBe(true);
   useAppStore.setState({ sequencerInstruments: [{ ...rack[0], performanceControllerValues: {} }] });
   expect(dirty()).toBe(false);
+});
+
+it("keeps the loaded revision and the edited working copy when another writer saves", async () => {
+  vi.spyOn(api, "getPerformance").mockResolvedValue(project());
+  await state().loadPerformance(item.id);
+  vi.mocked(api.listPerformances).mockResolvedValue([{ ...item, updated_at: "2026-12-08" }]);
+  await state().refreshPerformances();
+  state().setCurrentPerformanceMeta("Edited title", "");
+  vi.mocked(api.updatePerformance).mockRejectedValue(new ApiError(409, "Conflict", "changed"));
+  expect(await state().saveCurrentPerformance()).toBe(false);
+  expect(api.updatePerformance).toHaveBeenCalledWith(item.id, expect.objectContaining({ expected_updated_at: item.updated_at }));
+  expect(state().performanceName).toBe("Edited title");
+  expect(state().error).toMatch(/Clone/);
+  expect(dirty()).toBe(true);
+  expect(buildPersistedAppStateSnapshot(state()).currentPerformanceUpdatedAt).toBe(item.updated_at);
+});
+
+it.each([true, false])("does not adopt a newer library revision on recovery (legacy %s)", async legacy => {
+  await state().saveCurrentPerformance();
+  const recovery = buildPersistedAppStateSnapshot(state());
+  if (legacy) delete recovery.currentPerformanceUpdatedAt;
+  vi.spyOn(api, "listPatches").mockResolvedValue([]);
+  vi.spyOn(api, "listOpcodes").mockResolvedValue([]);
+  vi.spyOn(api, "listMidiInputs").mockResolvedValue([]);
+  vi.spyOn(api, "getPerformance").mockResolvedValue({ ...project(), updated_at: "2026-12-08" });
+  vi.spyOn(api, "getAppState").mockResolvedValue({ state: recovery, updated_at: "2026-12-10" });
+  useAppStore.setState(useAppStore.getInitialState(), true);
+  await state().loadBootstrap();
+  vi.mocked(api.updatePerformance).mockRejectedValue(new ApiError(409, "Conflict", "changed"));
+  expect(await state().saveCurrentPerformance()).toBe(false);
+  if (legacy) expect(api.updatePerformance).not.toHaveBeenCalled();
+  else expect(api.updatePerformance).toHaveBeenCalledWith(item.id, expect.objectContaining({ expected_updated_at: item.updated_at }));
+  expect(state().error).toMatch(/Clone/);
+});
+
+it("retains the saved ID and revision after a failed list refresh", async () => {
+  vi.mocked(api.listPerformances).mockRejectedValueOnce(new Error("503"));
+  expect(await state().saveCurrentPerformance()).toBe(true);
+  expect(state().currentPerformanceId).toBe(item.id);
+  expect(state().performances).toMatchObject([{ id: item.id }]);
+  expect(state().error).toMatch(/refresh/);
+  vi.mocked(api.updatePerformance).mockResolvedValue({ ...project(), updated_at: "2026-12-10" });
+  expect(await state().saveCurrentPerformance()).toBe(true);
+  expect(api.createPerformance).toHaveBeenCalledTimes(1);
+  expect(api.updatePerformance).toHaveBeenCalledWith(item.id, expect.objectContaining({ expected_updated_at: item.updated_at }));
+  expect(state().currentPerformanceUpdatedAt).toBe("2026-12-10");
+});
+
+it("saves the current tempo to recovery during playback without stopping the transport", async () => {
+  const save = vi.spyOn(api, "saveAppState").mockResolvedValue(undefined);
+  useAppStore.setState({ hasLoadedBootstrap: true });
+  await state().saveCurrentPerformance();
+  state().syncSequencerTransportRuntime({ isPlaying: true, playhead: 3 });
+  state().setSequencerBpm(137);
+  expect(await state().saveCurrentPerformance()).toBe(true);
+  expect(state().sequencerRuntime.isPlaying).toBe(true);
+  expect(save.mock.calls[save.mock.calls.length - 1][0].sequencer.timing.tempoBPM).toBe(137);
+  expect(dirty()).toBe(false);
+});
+
+it("warns about a pending recovery separately and retries with the newest edit", async () => {
+  const save = vi.spyOn(api, "saveAppState").mockRejectedValueOnce(new Error("503")).mockResolvedValue(undefined);
+  useAppStore.setState({ hasLoadedBootstrap: true });
+  expect(await state().saveCurrentPerformance()).toBe(true);
+  expect(state().error).toMatch(/recovery is pending/);
+  state().setSequencerBpm(165);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1][0].sequencer.timing.tempoBPM).toBe(165);
+  expect(state().error).toBeNull();
+});
+
+it("builds the recovery snapshot just once for a burst of fader changes", async () => {
+  const save = vi.spyOn(api, "saveAppState").mockResolvedValue(undefined);
+  useAppStore.setState({ hasLoadedBootstrap: true });
+  await vi.advanceTimersByTimeAsync(500);
+  save.mockClear();
+  const history = state().arrangerHistory;
+  const clone = vi.spyOn(globalThis, "structuredClone");
+  const historyClones = () => clone.mock.calls.filter(([arg]) => arg === history).length;
+  for (let i = 0; i < 100; i++) state().setMixerStrip("$master", { gainDb: -0.1 * i });
+  expect(historyClones()).toBe(0);
+  expect(save).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(historyClones()).toBe(1);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(save.mock.calls[0][0].mixer?.strips.$master.gainDb).toBeCloseTo(-9.9);
 });

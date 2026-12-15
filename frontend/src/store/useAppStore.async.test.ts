@@ -301,3 +301,39 @@ it("keeps engine settings with the project across instrument edits, recovery and
   state.applySequencerConfigSnapshot(snapshot);
   expect(useAppStore.getState().engineConfig).toEqual(defaults);
 });
+
+it("accepts a new patch before refreshing and retries the same ID on list failure", async () => {
+  const patch = savedPatch();
+  vi.mocked(api.listPatches).mockRejectedValueOnce(new Error("offline"));
+  const create = vi.spyOn(api, "createPatch").mockResolvedValue(patch);
+  const update = vi.spyOn(api, "updatePatch").mockResolvedValue(patch);
+  await useAppStore.getState().saveCurrentPatch();
+  expect(useAppStore.getState().currentPatch.id).toBe(patch.id);
+  expect(useAppStore.getState().patches[0].id).toBe(patch.id);
+  expect(useAppStore.getState().error).toMatch(/refresh/);
+  await useAppStore.getState().saveCurrentPatch();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledWith(patch.id, expect.objectContaining({ name: patch.name }));
+});
+
+it("does not hydrate embedded patches from a superseded library response", async () => {
+  const state = useAppStore.getState;
+  await state().newPerformanceWorkspace();
+  const config = state().buildSequencerConfigSnapshot();
+  const patch = savedPatch();
+  const current = { ...patch, id: "latest", name: "Latest", folder: "", config };
+  const pending = deferred<Awaited<ReturnType<typeof api.getPerformance>>>();
+  const fetch = vi.spyOn(api, "getPerformance").mockReturnValueOnce(pending.promise).mockResolvedValue(current);
+  const create = vi.spyOn(api, "createPatch").mockResolvedValue(patch);
+  const first = state().loadPerformance("older");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).toHaveBeenCalledWith("older");
+  await state().loadPerformance("latest");
+  pending.resolve({ ...current, id: "older", config: {
+    ...config, instruments: [{ id: "one", patchId: "missing", midiChannel: 1, level: 10, effectRoutes: [], effectSourceIds: [] }],
+    patchDefinitions: [{ ...patch, sourcePatchId: "missing", isTemplate: false, alwaysOn: false }]
+  } });
+  await first;
+  expect(state().currentPerformanceId).toBe("latest");
+  expect(create).not.toHaveBeenCalled();
+});

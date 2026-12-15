@@ -237,7 +237,7 @@ export const api = {
   ) => request<Patch>(`/patches/${patchId}`, { method: "PUT", body: JSON.stringify(payload) }),
   updatePerformance: (
     performanceId: string,
-    payload: { folder?: string; name?: string; description?: string; config?: SequencerConfigSnapshot }
+    payload: { folder?: string; name?: string; description?: string; config?: SequencerConfigSnapshot; expected_updated_at: string }
   ) => request<Performance>(`/performances/${performanceId}`, { method: "PUT", body: JSON.stringify(payload) }),
   uploadSample: (file: File, signal: AbortSignal) => request<{asset_id: string; asset: SampleAsset}>("/assets/samples", {
     method: "POST", headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },

@@ -120,6 +120,7 @@ export interface AppStore {
   /** Library working copy for session-only performance and Live pad save feedback. */
   savedPerformanceBaseline: import("./performanceChanges").PerformanceBaseline | null;
   currentPerformanceId: string | null;
+  currentPerformanceUpdatedAt: string | null;
   pendingPerformanceFolder: string | null;
   currentVersionId: string | null;
   savePerformanceVersion: (label: string) => Promise<boolean>;
