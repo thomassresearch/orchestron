@@ -56,3 +56,17 @@ visible. These reads neither advance the engine nor extend idle-session retentio
 Use worklet underruns and render telemetry to investigate refills. Csound performance
 logging is disabled by default to keep stdout off the render path. Enable
 `VISUALCSOUND_CSOUND_PERFORMANCE_LOGGING=true` for temporary diagnostics.
+
+## Sequencer clock selection
+
+Live sessions explicitly select `render_driven`. The PCM owner calls
+`advance_render_block` and collects transport markers. The standalone
+`wall_clock` adapter retains its own scheduler thread for direct callers.
+Neither path accepts manual offline steps.
+
+For exports, configure an `offline` sequencer and call `start()` without a thread.
+Use `step_offline(elapsed_seconds, observe)` until it returns `None`. Each
+duration advances the caller's MIDI router and sample clock. A curve observer
+can read immutable controller positions at the current musical boundary.
+After router shutdown, `finish_offline(consumed_channels)` drains remaining
+source-tagged note releases once. The export service owns time and event budgets.

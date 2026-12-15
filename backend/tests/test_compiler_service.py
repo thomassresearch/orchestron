@@ -1469,3 +1469,25 @@ def test_clouds_private_state_and_live_controls(mixer):
     resources = analyze_render_resources(targets, opcodes)
     assert not resources.blockers
     assert sum(r.resource == "channel:vcs_cloud_bpm" for r in resources.accesses) == 2
+
+
+@pytest.mark.parametrize("raw,expected", [
+    (True, 1), (False, 0), (" -003 ", -3), ("+.25", .25), ("20.", 20.0), (10, 10),
+    (2.5, 2.5), ("", None), ("1e2", None), (float("inf"), None), (float("nan"), None),
+    ("9" * 400 + ".0", None),
+])
+def test_gen_and_score_controller_number_parsing_agree(raw, expected):
+    from backend.app.models.patch import GenXYPoint, gen_number
+
+    parsed = gen_number(raw, default=None)
+    assert parsed == expected
+    if expected is None:
+        with pytest.raises(ValueError):
+            GenXYPoint(x=raw, y=0)
+        assert OrchestraEmitter._score_controller_number_from_value(raw) is None
+    else:
+        assert type(parsed) is type(expected)
+        assert GenXYPoint(x=raw, y=0).x == expected
+        assert OrchestraEmitter._score_controller_number_from_value(raw) == max(0, min(127, round(expected)))
+        if isinstance(raw, str):
+            assert OrchestraEmitter._gen_parse_raw_arg(raw) == expected

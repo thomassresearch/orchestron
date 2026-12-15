@@ -13,6 +13,7 @@ from backend.app.models.patch import (
     Connection,
     MAX_GEN_ARGUMENT_COUNT,
     GenNodeConfig,
+    gen_number,
     NodeInstance,
     PatchDocument,
     validate_gen_node_layout_config,
@@ -704,7 +705,7 @@ class OrchestraEmitter:
 
     @staticmethod
     def _score_controller_number_from_value(value: object) -> int | None:
-        number = OrchestraEmitter._gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None:
             return None
         return max(0, min(127, int(round(number))))
@@ -1088,27 +1089,6 @@ class OrchestraEmitter:
             raise CompilationError([f"Invalid GEN node config for '{node_id}': {err}"]) from err
 
     @staticmethod
-    def _gen_number(value: object, *, default: float | int | None) -> float | int | None:
-        if isinstance(value, bool):
-            return 1 if value else 0
-        if isinstance(value, (int, float)):
-            if isinstance(value, float) and not (value == value and abs(value) != float("inf")):
-                return default
-            return value
-        if isinstance(value, str):
-            text = value.strip()
-            if not text:
-                return default
-            try:
-                if re.fullmatch(r"[-+]?\d+", text):
-                    return int(text)
-                if re.fullmatch(r"[-+]?(?:\d+\.?\d*|\.\d+)", text):
-                    return float(text)
-            except ValueError:
-                return default
-        return default
-
-    @staticmethod
     def _gen_parse_raw_arg(value: object) -> str | int | float | bool:
         if isinstance(value, (bool, int, float)):
             return value
@@ -1124,7 +1104,7 @@ class OrchestraEmitter:
         if (token.startswith('"') and token.endswith('"')) or (token.startswith("'") and token.endswith("'")):
             return token[1:-1]
 
-        number = OrchestraEmitter._gen_number(token, default=None)
+        number = gen_number(token, default=None)
         if number is not None:
             return number
 

@@ -5,6 +5,7 @@ from backend.app.models.performance_controller import PerformanceControllerDefin
 from backend.app.models.audio import AudioInterface
 
 from datetime import datetime, timezone
+import math
 import re
 from typing import Annotated, Any, Literal
 from uuid import uuid4
@@ -32,11 +33,12 @@ MAX_GEN_RAW_ARGS_TEXT_LENGTH = 8_192
 MAX_GEN_RAW_ARG_TOKEN_LENGTH = 512
 
 
-def _gen_number(value: object, *, default: float | int | None) -> float | int | None:
+def gen_number(value: object, *, default: float | int | None) -> float | int | None:
+    """Parse a GEN or static controller scalar using the authored decimal grammar."""
     if isinstance(value, bool):
         return 1 if value else 0
     if isinstance(value, int | float):
-        if isinstance(value, float) and not (value == value and abs(value) != float("inf")):
+        if isinstance(value, float) and not math.isfinite(value):
             return default
         return value
     if isinstance(value, str):
@@ -47,14 +49,15 @@ def _gen_number(value: object, *, default: float | int | None) -> float | int | 
             if re.fullmatch(r"[-+]?\d+", text):
                 return int(text)
             if re.fullmatch(r"[-+]?(?:\d+\.?\d*|\.\d+)", text):
-                return float(text)
+                number = float(text)
+                return number if math.isfinite(number) else default
         except ValueError:
             return default
     return default
 
 
 def _gen_int(value: object, *, default: int) -> int:
-    number = _gen_number(value, default=None)
+    number = gen_number(value, default=None)
     if number is None:
         return default
     return int(round(number))
@@ -79,7 +82,7 @@ def _gen_number_list(value: object) -> list[int | float]:
         return []
     result: list[int | float] = []
     for entry in value:
-        number = _gen_number(entry, default=None)
+        number = gen_number(entry, default=None)
         if number is not None:
             result.append(number)
     return result
@@ -140,7 +143,7 @@ class GenSegmentPoint(BaseModel):
     @field_validator("length", "value", mode="before")
     @classmethod
     def coerce_number(cls, value: object) -> float | int:
-        number = _gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None:
             raise ValueError("GEN segment points require numeric length and value fields.")
         return number
@@ -153,7 +156,7 @@ class GenXYPoint(BaseModel):
     @field_validator("x", "y", mode="before")
     @classmethod
     def coerce_number(cls, value: object) -> float | int:
-        number = _gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None:
             raise ValueError("GEN x/y points require numeric fields.")
         return number
@@ -168,7 +171,7 @@ class Gen19Partial(BaseModel):
     @field_validator("partial", "strength", "phase", "offset", mode="before")
     @classmethod
     def coerce_number(cls, value: object) -> float | int:
-        number = _gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None:
             raise ValueError("GEN19 partials require finite numeric fields.")
         return number
@@ -269,7 +272,7 @@ class GenNodeConfig(BaseModel):
             "opt": 0.5,
             "sample_skip_time": 0,
         }
-        number = _gen_number(value, default=defaults[info.field_name])
+        number = gen_number(value, default=defaults[info.field_name])
         return defaults[info.field_name] if number is None else number
 
     @field_validator("normalize", mode="before")

@@ -77,6 +77,16 @@ class ControllerSequencerPadRuntime:
     curve_duration_ticks: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class OfflineControllerPosition:
+    active_pad: int
+    phase_offset_subunit: int
+    pad: ControllerSequencerPadRuntime | None
+    offset: int
+    target_channels: tuple[int, ...]
+    controller_number: int
+
+
 @dataclass(slots=True)
 class SequencerTrackRuntime:
     track_id: str

@@ -1,11 +1,9 @@
 """Static MIDI inputs shared by patch discovery and automation routing."""
 
-from backend.app.models.patch import PatchGraph, MidiInput
+from backend.app.models.patch import PatchGraph, MidiInput, gen_number
 
 
 def midi_inputs(graph: PatchGraph) -> list[MidiInput]:
-    from backend.app.services.compiler_orchestra import OrchestraEmitter
-
     nodes = {node.id: node for node in graph.nodes}
     wires = {}
     for edge in graph.connections:
@@ -24,7 +22,7 @@ def midi_inputs(graph: PatchGraph) -> list[MidiInput]:
             if isinstance(formulas, dict) and f"{source.id}::value" in formulas:
                 continue
             value = source.params.get("value", 1)
-        number = OrchestraEmitter._gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None or not 0 <= number <= 127 or int(number) != number:
             continue
         label = node.params.get("label")

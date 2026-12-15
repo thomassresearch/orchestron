@@ -1,5 +1,3 @@
-from unittest.mock import patch
-
 import pytest
 
 from backend.app.models.session import SessionSequencerConfigRequest
@@ -24,16 +22,15 @@ class Capture:
 
 def make_runtime(steps, *, mode="render_driven", pads=None, **track_options):
     capture = Capture()
-    runtime = SessionSequencerRuntime("timing", capture, "internal:loopback", (1,), lambda *_: None, clock_mode=mode)
+    runtime = SessionSequencerRuntime("timing", capture, "internal:loopback", (1,), lambda *_: None,
+                                      clock_mode=mode, clock=lambda: capture.sample / 6720)
     config = SessionSequencerConfigRequest.model_validate({
         "playback_end_step": 24,
         "tracks": [{"track_id": "lead", "length_beats": 1,
                     "pads": pads or [{"pad_index": 0, "length_beats": 1, "steps": steps}], **track_options}],
     })
     runtime.configure(config)
-    with runtime._lock:
-        runtime._apply_absolute_subunit_locked(runtime._config, 0)
-        runtime._running = True
+    runtime.start()
     return runtime, capture, config
 
 
@@ -44,17 +41,18 @@ def advance(runtime, capture, until):
             runtime.advance_render_block(sample_rate=6720, ksmps=count, block_start_sample=capture.sample)
             capture.sample += count
     else:
-        with patch("backend.app.services.sequencer_runtime.time.perf_counter", side_effect=lambda: capture.sample / 6720):
-            while runtime._running and runtime._absolute_subunit < until * 6:
-                capture.sample = runtime._absolute_subunit / 6
-                runtime._perform_subunit_event(runtime._config, runtime._absolute_subunit, scheduled_time=capture.sample / 6720)
+        while capture.sample < until:
+            duration = runtime.step_offline(capture.sample / 6720)
+            if duration is None:
+                break
+            capture.sample = round(capture.sample + duration * 6720, 8)
 
 
 def notes(capture):
     return [(at, message) for at, message in capture.events if message[0] & 0xF0 in (0x90, 0x80)]
 
 
-@pytest.mark.parametrize("mode", ["render_driven", "wall_clock"])
+@pytest.mark.parametrize("mode", ["render_driven", "offline"])
 @pytest.mark.parametrize("offset", [-50, -20, 20, 50])
 def test_offsets_move_attack_and_release_together(mode, offset):
     runtime, capture, _ = make_runtime([None, {"note": [60, 64], "timing_offset_percent": offset}, None, None], mode=mode)
@@ -72,7 +70,7 @@ def test_hold_length_and_earlier_next_attack_clip_previous_note():
                               (1512, (0x90, 64, 100)), (2352, (0x80, 64, 0))]
 
 
-@pytest.mark.parametrize("mode", ["render_driven", "wall_clock"])
+@pytest.mark.parametrize("mode", ["render_driven", "offline"])
 def test_early_first_note_clamps_on_start_and_anticipates_repeat_once(mode):
     runtime, capture, _ = make_runtime([{"note": 60, "timing_offset_percent": -25}, None, None, None], mode=mode)
     advance(runtime, capture, 5000)
@@ -163,3 +161,71 @@ def test_seek_cancels_owned_release_and_does_not_chase_past_attack():
     advance(runtime, capture, 3000)
     assert [msg[1] for _, msg in notes(capture) if msg[0] == 0x90] == [60]
     assert not runtime._timed_notes
+
+
+def test_render_and_offline_share_pad_queues_loop_switches_and_release_order():
+    payload = {
+        "timing": {"tempo_bpm": 120, "steps_per_beat": 4},
+        "playback_end_step": 16, "playback_loop": True,
+        "tracks": [{"track_id": "lead", "length_beats": 1, "pads": [
+            {"pad_index": pad, "length_beats": 1, "steps": [60 + pad, None, 67 + pad, None]}
+            for pad in range(2)]}],
+        "controller_tracks": [{"track_id": "cc", "controller_number": 21, "length_beats": 1,
+            "target_channels": [1], "pads": [{"pad_index": pad, "length_beats": 1,
+                "keypoints": [{"position": 0, "value": 20 + pad}]} for pad in range(2)]}],
+    }
+    results = []
+    for mode in ("render_driven", "offline"):
+        capture = Capture()
+        runtime = SessionSequencerRuntime("parity", capture, "internal:loopback", (1,), lambda *_: None,
+                                          clock_mode=mode, clock=lambda: capture.sample / 6720)
+        runtime.configure(SessionSequencerConfigRequest.model_validate(payload))
+        for identity in ("lead", "cc"):
+            with pytest.raises(ValueError, match="not configured"):
+                runtime.queue_pad(identity, 9)
+            runtime.queue_pad(identity, 1)
+            runtime.queue_pad(identity, 0)
+        runtime.start()
+        for identity in ("lead", "cc"):
+            runtime.queue_pad(identity, 1)
+            runtime.queue_pad(identity, None)
+            runtime.queue_pad(identity, 1)
+        advance(runtime, capture, 7400)
+        results.append(capture.events)
+        if mode == "offline":
+            assert runtime.finish_offline(set()) == [("lane:lead", [0x80, 60, 0])]
+            assert runtime.finish_offline(set()) == []
+            assert runtime.step_offline(2) is None
+        else:
+            with pytest.raises(RuntimeError):
+                runtime.step_offline(0)
+            with pytest.raises(RuntimeError):
+                runtime.finish_offline(set())
+    assert results[0] == results[1]
+    assert [(at, msg[2]) for at, msg in results[0] if msg[:2] == (0xb0, 21)] == [(0, 20), (3360, 21), (6720, 20)]
+
+
+def test_wall_clock_adapter_starts_and_finishes_on_its_own_thread():
+    from threading import Event
+    completed = Event()
+
+    class Output(Capture):
+        def send_scheduled_messages(self, selector, messages, *, delivery_delay_seconds):
+            result = super().send_scheduled_messages(selector, messages, delivery_delay_seconds=delivery_delay_seconds)
+            if any(message[1] == 123 for message in messages):
+                completed.set()
+            return result
+
+    output = Output()
+    runtime = SessionSequencerRuntime("wall", output, "internal:loopback", (1,), lambda *_: None, clock_mode="wall_clock")
+    runtime.configure(SessionSequencerConfigRequest.model_validate({
+        "playback_end_step": 1,
+        "tracks": [{"track_id": "lead", "length_beats": 1, "pads": [{"pad_index": 0, "steps": [61]}]}],
+    }))
+    try:
+        runtime.start()
+        assert completed.wait(3)
+        assert not runtime.status().running
+        assert [msg for _, msg in notes(output) if msg[0] == 0x90] == [(0x90, 61, 100)]
+    finally:
+        runtime.shutdown()

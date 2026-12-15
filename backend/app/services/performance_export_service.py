@@ -860,6 +860,7 @@ class PerformanceExportService:
         )
         runtime = SessionSequencerRuntime(
             session_id="performance-export",
+            clock_mode="offline",
             clock=lambda: capture.current_time_seconds,
             midi_service=router,  # type: ignore[arg-type]
             midi_input_selector="offline-export",
@@ -876,8 +877,8 @@ class PerformanceExportService:
                              bar_beats=request.sequencer_config.timing.meter_numerator)
         scheduled_time = 0.0
         deadline = _monotonic_seconds() + OFFLINE_CSD_EXPORT_MAX_WALL_SECONDS
-        with runtime._lock:
-            runtime._running = True
+        observe = spline_capture.observe if spline_capture else None
+        runtime.start()
 
         try:
             while True:
@@ -886,23 +887,13 @@ class PerformanceExportService:
                         "Offline performance CSD export MIDI generation exceeded "
                         f"{OFFLINE_CSD_EXPORT_MAX_WALL_SECONDS:.1f} seconds."
                     )
-                with runtime._lock:
-                    if not runtime._running:
-                        break
-                    config = runtime._config
-                    current_subunit = runtime._absolute_subunit
-                if config is None:
-                    break
                 capture.current_time_seconds = scheduled_time
                 capture.current_sample = int(round(scheduled_time * rate))
                 block_start_sample = capture.current_sample
-                if spline_capture is not None:
-                    spline_capture.observe(runtime, config, current_subunit, scheduled_time)
-                scheduled_time += runtime._perform_subunit_event(
-                    config,
-                    current_subunit,
-                    scheduled_time=scheduled_time,
-                )
+                duration = runtime.step_offline(scheduled_time, observe)
+                if duration is None:
+                    break
+                scheduled_time += duration
                 block_end_sample = int(round(scheduled_time * rate))
                 router.advance_render_block(
                     block_start_sample=block_start_sample,
@@ -919,23 +910,10 @@ class PerformanceExportService:
         if spline_capture is not None:
             spline_capture.finish(capture.current_sample)
 
-        with runtime._lock:
-            config = runtime._config
-            if config is not None:
-                consumed_channels = {arp.input_channel for arp in request.sequencer_config.arpeggiators}
-                for track_id, active_notes in runtime._active_notes.items():
-                    if not active_notes:
-                        continue
-                    track = config.tracks.get(track_id)
-                    if track is None or track.midi_channel in consumed_channels:
-                        continue
-                    for note in sorted(active_notes):
-                        capture._append_event(
-                            time_seconds=scheduled_time,
-                            message=runtime._note_off_message(track.midi_channel, note),
-                            source=f"lane:{track_id}",
-                        )
-                        capture.raise_if_event_budget_exceeded()
+        consumed_channels = {arp.input_channel for arp in request.sequencer_config.arpeggiators}
+        for source, message in runtime.finish_offline(consumed_channels):
+            capture._append_event(time_seconds=scheduled_time, message=message, source=source)
+            capture.raise_if_event_budget_exceeded()
 
         # Live delivery retains a shared pitch until its last lane releases it.
         # Scheduled attacks and releases can arrive from different producers out of time order.

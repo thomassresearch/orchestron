@@ -44,25 +44,22 @@ class SplineCapture:
         self.open = {}
         self.quantum_samples = 0.0
 
-    def observe(self, runtime, config, subunit, seconds):
+    def observe(self, seconds, subunit_duration, controller_position):
         sample = float(f"{seconds:.10f}") * self.sample_rate
-        per_subunit = config.timing.transport_subunit_duration_seconds * self.sample_rate
+        per_subunit = subunit_duration * self.sample_rate
         self.quantum_samples = per_subunit * QUANTUM
         for identity in self.tracks:
-            track = config.controller_tracks[identity]
-            active = track.enabled and not runtime._controller_pause_token_active(track)
-            state = (track.active_pad, track.phase_offset_subunit, active)
+            track = controller_position(identity)
+            pad = track.pad
+            state = (track.active_pad, track.phase_offset_subunit, pad is not None)
             if self.states.get(identity) == state:
                 continue
             self.states[identity] = state
             if identity in self.open:
                 self.open.pop(identity).end = sample
-            if not active:
-                continue
-            pad = runtime._active_pad_runtime(track)
             if pad is None:
                 continue
-            offset = runtime._local_transport_offset_for(track, subunit)
+            offset = track.offset
             occurrence = CurveOccurrence(sample, sample, seconds * self.sample_rate - offset * per_subunit,
                 pad.transport_subunit_count, self.points[(identity, track.active_pad)], pad.events, offset)
             self.open[identity] = occurrence
