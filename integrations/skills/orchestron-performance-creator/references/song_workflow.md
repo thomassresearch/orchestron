@@ -94,8 +94,10 @@ draft, attached runtime or unreadable file, commit first, switch files, or choos
 `edit create-runtime --start` builds a matching runtime. `edit push-runtime`
 prepares changes without a transport reset; rack/route changes require
 `edit rebuild-runtime`. `edit transport play|stop|status` controls the arranger;
-`seek --step N` uses transport steps of 2520 ticks. A CLI-started engine is
-stopped by its matching stop command; an already-running engine remains running.
+`seek --step N` uses transport steps of 2520 ticks. A previously running engine
+stays on. When CLI Play and audition share an engine that either command started,
+the last Stop releases it. Other active clip auditions, enabled keyboards and
+enabled manual CC sources keep the engine running.
 
 Creating a rack without music is supported. Removing the final lane requires
 `edit rebuild-runtime`. An empty push to a populated session fails before mixer

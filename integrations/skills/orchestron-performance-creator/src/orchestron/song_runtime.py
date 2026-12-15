@@ -93,6 +93,24 @@ def checked_generation(session, session_id, current):
     return current
 
 
+def _transport_engines(session):
+    """Remember who started the engine, including drafts from the single-session CLI."""
+    engines = session.setdefault("transportEngines", {})
+    previous = session.pop("transportSessionId", None)
+    owned = session.pop("transportStartedEngine", False)
+    if previous:
+        engines.setdefault(previous, owned)
+    return engines
+
+
+def _keeps_engine_running(session, status):
+    sources = session["config"].get("sequencer", {})
+    return sources.get("clipArrangement") is not None and (
+        status.get("auditions")
+        or any(device.get("enabled") for key in ("pianoRolls", "midiControllers") for device in sources.get(key, []))
+    )
+
+
 def command(args, ctx):
     from .cli import orchestron_cli as cli
 
@@ -107,6 +125,7 @@ def command(args, ctx):
             {"stateChanged": False, "status": client.get(prefix + "/sequencer/status"), "audible": "unknown"}, ctx
         )
         return
+    engines = _transport_engines(session)
     if args.edit_command == "transport":
         if args.action == "play":
             info = client.get(prefix)
@@ -122,20 +141,15 @@ def command(args, ctx):
                 if started:
                     client.post(prefix + "/stop")
                 raise
-            session["transportStartedEngine"] = started or (
-                session.get("transportSessionId") == session_id and session.get("transportStartedEngine", False)
-            )
-            session["transportSessionId"] = session_id
+            engines[session_id] = started or engines.get(session_id, False)
         elif args.action == "stop":
             result = client.post(prefix + "/sequencer/device-transport", {"action": "stop", "arranger": True})
-            sources = session["config"].get("sequencer", {})
-            retain = sources.get("clipArrangement") and (
-                result.get("auditions") or session.get("audition")
-                or any(device.get("enabled") for key in ("pianoRolls", "midiControllers") for device in sources.get(key, []))
-            )
-            if not retain and session.get("transportStartedEngine") and session.get("transportSessionId") == session_id:
-                client.post(prefix + "/stop")
-            session["transportStartedEngine"] = False
+            if engines.pop(session_id, False):
+                audition = session.get("audition")
+                if audition and audition["sessionId"] == session_id and result.get("auditions"):
+                    audition["startedEngine"] = True
+                elif not _keeps_engine_running(session, result):
+                    client.post(prefix + "/stop")
         else:
             snapshot = client.get(prefix + "/sequencer/config")
             checked_generation(session, session_id, snapshot["generation"])
@@ -198,7 +212,6 @@ def command(args, ctx):
             "request": request,
             "startedEngine": started,
             "target": target,
-            "previousRunning": previous.get("arrangement_running", False),
             "sessionId": session_id,
         }
         session.setdefault("auditionRevisions", {})[session_id] = revision
@@ -212,7 +225,11 @@ def command(args, ctx):
         result = client.post(prefix + "/sequencer/audition", request)
         session.setdefault("auditionRevisions", {})[session_id] = request["revision"]
         if audition["startedEngine"]:
-            client.post(prefix + "/stop")
+            if result.get("arrangement_running"):
+                if session_id in engines:
+                    engines[session_id] = True
+            elif not _keeps_engine_running(session, result):
+                client.post(prefix + "/stop")
         session.pop("audition", None)
     if args.action == "seek" and session_id == session.get("attachedSessionId"):
         session["runtimeGeneration"] = result.get("configuration_generation")

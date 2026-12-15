@@ -196,3 +196,49 @@ def test_play_rechecks_generation_after_reading_status(library, draft, run_cli, 
     assert draft.read_bytes() == content
     assert not library.get(path + "/sequencer/status").json()["arrangement_running"]
     assert library.get(path).json()["state"] == ("running" if prestarted else "compiled")
+
+
+@pytest.mark.parametrize("prestarted", [True, False])
+@pytest.mark.parametrize("first", ["audition", "transport"])
+def test_overlap_keeps_the_engine_until_the_last_cli_stop(library, draft, run_cli, first, prestarted):
+    path = start(library, draft, run_cli, start_engine=prestarted)
+    inspected = run_cli("edit", "inspect", "--view", "tree", "--lane", "manual", "--clip", "manual-first")
+    selector = draft.with_name("target.json")
+    selector.write_text(json.dumps(inspected["items"][0]["target"]))
+    actions = {"transport": ("play",), "audition": ("start", "--target", selector)}
+    second = next(action for action in actions if action != first)
+    for action in (first, second):
+        run_cli("edit", action, *actions[action])
+    status = library.get(path + "/sequencer/status").json()
+    assert status["arrangement_running"] and status["auditions"]
+    run_cli("edit", first, "stop")
+    assert library.get(path).json()["state"] == "running"
+    status = library.get(path + "/sequencer/status").json()
+    assert status["arrangement_running"] == (second == "transport")
+    assert bool(status["auditions"]) == (second == "audition")
+    run_cli("edit", second, "stop")
+    assert library.get(path).json()["state"] == ("running" if prestarted else "compiled")
+    run_cli("edit", "abort", "--delete-runtime")
+
+
+def test_stop_only_releases_its_own_runtime_including_older_drafts(library, draft, run_cli):
+    first = start(library, draft, run_cli, start_engine=False)
+    second_file = draft.with_name("second.json")
+    second = start(library, second_file, lambda *a: run_cli(*a, session=second_file), start_engine=False)
+    args = ("edit", "transport")
+    run_cli(*args, "play")
+    old = cli.load_edit_session(draft)
+    old.pop("transportEngines")
+    old.update(transportStartedEngine=True, transportSessionId=first.split("/")[-1])
+    cli.save_edit_session(draft, old)
+    other = ("--session-id", second.split("/")[-1])
+    run_cli(*args, "play", *other)
+    run_cli(*args, "play", *other)
+    run_cli(*args, "stop")
+    assert library.get(first).json()["state"] == "compiled"
+    assert library.get(second).json()["state"] == "running"
+    run_cli(*args, "stop", *other)
+    assert library.get(second).json()["state"] == "compiled"
+    assert not cli.load_edit_session(draft)["transportEngines"]
+    for file in (draft, second_file):
+        run_cli("edit", "abort", "--delete-runtime", session=file)

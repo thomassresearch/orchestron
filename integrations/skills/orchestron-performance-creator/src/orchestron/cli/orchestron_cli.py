@@ -4137,7 +4137,7 @@ def discard_new_runtime(client: ApiClient, session_id: str) -> None:
 def save_runtime_attachment(path: Path, session: dict[str, Any], created: dict[str, Any]) -> None:
     from orchestron.runtime_updates import settings
     session["runtimeSettings"] = settings(session["config"])
-    for key in ("audition", "transportStartedEngine", "transportSessionId", "launches"):
+    for key in ("audition", "transportEngines", "transportStartedEngine", "transportSessionId", "launches"):
         session.pop(key, None)
     session["attachedSessionId"] = str(created["session"]["session_id"])
     session["runtimeGeneration"] = (created["sequencerStatus"] or {}).get("configuration_generation", 0)
@@ -5264,7 +5264,7 @@ def release_runtime(session, ctx, *, delete):
 def command_edit_detach_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
     result = release_runtime(session, ctx, delete=args.delete_runtime)
-    for key in ("attachedSessionId", "runtimeGeneration", "runtimeSettings", "audition", "transportStartedEngine", "transportSessionId", "launches"):
+    for key in ("attachedSessionId", "runtimeGeneration", "runtimeSettings", "audition", "transportEngines", "transportStartedEngine", "transportSessionId", "launches"):
         session.pop(key, None)
     session.update(runtimeOwnedByCli=False, updatedAt=now_iso())
     save_edit_session(ctx.session_file, session)
