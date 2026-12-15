@@ -116,3 +116,21 @@ it("memorizes the previous voicing or just the root without sending more MIDI", 
   expect(on).toHaveBeenCalledTimes(3);
   expect(off).toHaveBeenCalledTimes(3);
 });
+
+it.each([["C4", 60], ["C#4", 61]] as const)("shares pointer and keyboard ownership for %s", (label, pitch) => {
+  roll = { ...roll, autoChordEnabled: false };
+  render(view());
+  const button = key(label);
+  const restingColor = button.style.backgroundColor;
+  down(label, 9);
+  fireEvent.keyDown(button, { key: "Enter" });
+  fireEvent.lostPointerCapture(button, { pointerId: 9 });
+  expect(on.mock.calls.map(call => call[1])).toEqual([pitch]);
+  expect(off).not.toHaveBeenCalled();
+  expect(button.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.keyUp(window, { key: "Enter" });
+  fireEvent.pointerCancel(button, { pointerId: 9 });
+  expect(off.mock.calls.map(call => call[1])).toEqual([pitch]);
+  expect(button.getAttribute("aria-pressed")).toBe("false");
+  expect(button.style.backgroundColor).toBe(restingColor);
+});
