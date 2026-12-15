@@ -1694,6 +1694,7 @@ class SessionService:
         from backend.app.engine.lane_output import lane_id
         key = "$arranger" if request.arranger else request.arpeggiator_id or lane_id(request.track_ids[0])
         with runtime.configuration_lock:
+            self._check_configuration_revision(runtime, request.config or request)
             if request.arranger:
                 runtime.device_transport_epoch += 1
             elif request.action == "stop":
@@ -1713,6 +1714,7 @@ class SessionService:
             with runtime.configuration_lock:
                 if not self._device_command_current(runtime, token):
                     raise HTTPException(status_code=409, detail="Device command superseded.")
+                self._check_configuration_revision(runtime, request)
                 return self._apply_device_transport(runtime, request)
         try:
             return await asyncio.to_thread(runtime.worker.run_at_render_boundary, at_boundary)
@@ -1728,6 +1730,11 @@ class SessionService:
     async def set_lane_output(self, session_id: str, request: SessionLaneOutputRequest) -> SessionSequencerStatus:
         runtime = await self._get_session(session_id)
         def at_boundary():
+            with runtime.configuration_lock:
+                self._check_configuration_revision(runtime, request)
+                return apply()
+
+        def apply():
             gate = runtime.worker.lane_output
             previously_blocked = gate.blocked
             gate.apply(request.revision, {key: value.model_dump() for key, value in request.lanes.items()})
@@ -1757,6 +1764,11 @@ class SessionService:
     async def audition_session(self, session_id: str, request: SessionAuditionRequest) -> SessionSequencerStatus:
         runtime = await self._get_session(session_id)
         def at_boundary():
+            with runtime.configuration_lock:
+                self._check_configuration_revision(runtime, request)
+                return apply()
+
+        def apply():
             sequencer = self._ensure_sequencer(runtime)
             router = self._ensure_midi_router(runtime)
             before = router.audition_status() if request.arpeggiator_id else sequencer.audition_status()

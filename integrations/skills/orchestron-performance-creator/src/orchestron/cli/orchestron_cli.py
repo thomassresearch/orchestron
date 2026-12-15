@@ -5268,7 +5268,7 @@ def release_runtime(session, ctx, *, delete):
 def command_edit_detach_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
     result = release_runtime(session, ctx, delete=args.delete_runtime)
-    for key in ("attachedSessionId", "runtimeGeneration", "audition", "transportStartedEngine", "transportSessionId"):
+    for key in ("attachedSessionId", "runtimeGeneration", "audition", "transportStartedEngine", "transportSessionId", "launches"):
         session.pop(key, None)
     session.update(runtimeOwnedByCli=False, updatedAt=now_iso())
     save_edit_session(ctx.session_file, session)

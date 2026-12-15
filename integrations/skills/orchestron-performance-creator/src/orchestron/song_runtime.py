@@ -173,7 +173,12 @@ def command(args, ctx):
             session["transportSessionId"] = session_id
         elif args.action == "stop":
             result = client.post(prefix + "/sequencer/device-transport", {"action": "stop", "arranger": True})
-            if session.get("transportStartedEngine") and session.get("transportSessionId") == session_id:
+            sources = session["config"].get("sequencer", {})
+            retain = sources.get("clipArrangement") and (
+                result.get("auditions") or session.get("audition")
+                or any(device.get("enabled") for key in ("pianoRolls", "midiControllers") for device in sources.get(key, []))
+            )
+            if not retain and session.get("transportStartedEngine") and session.get("transportSessionId") == session_id:
                 client.post(prefix + "/stop")
             session["transportStartedEngine"] = False
         else:
@@ -224,7 +229,8 @@ def command(args, ctx):
             client.post(prefix + "/start")
         gesture = uid()
         revision = session.get("auditionRevisions", {}).get(session_id, 0) + 1
-        request.update(action="preview_start", gesture_id=gesture, revision=revision)
+        request.update(action="preview_start", gesture_id=gesture, revision=revision,
+                       expected_generation=applied.get("configuration_generation"))
         try:
             result = client.post(prefix + "/sequencer/audition", request)
         except Exception:
@@ -244,6 +250,8 @@ def command(args, ctx):
         if not audition or audition.get("sessionId") != session_id:
             fail("No CLI-owned audition is active on this session.", code="audition_missing")
         request = {**audition["request"], "action": "preview_end", "revision": audition["request"]["revision"] + 1}
+        # Ending this gesture cannot launch a different definition after a reconfiguration.
+        request.pop("expected_generation", None)
         result = client.post(prefix + "/sequencer/audition", request)
         session.setdefault("auditionRevisions", {})[session_id] = request["revision"]
         if audition["startedEngine"]:

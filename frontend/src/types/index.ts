@@ -1068,6 +1068,7 @@ export interface SessionSequencerStartRequest {
 }
 
 export interface SessionDeviceTransportRequest {
+  expected_generation?: number;
   live_launch?: boolean;
   action: "play" | "stop";
   arranger?: boolean;
@@ -1490,6 +1491,7 @@ export interface SessionEvent {
 }
 
 export interface SessionAuditionRequest {
+  expected_generation?: number;
   clip_context?: boolean;
   action: "start" | "cancel" | "stop" | "return" | "preview_start" | "preview_end" | "workspace_start" | "workspace_end";
   gesture_id?: string;
@@ -1500,7 +1502,7 @@ export interface SessionAuditionRequest {
 }
 export type PerformanceAuditionStatus = Record<string, { active: boolean; queued: SessionAuditionRequest["action"] | null; preview_gesture?: string; preview_revision?: number; preview_active?: boolean; preview_source_running?: boolean; manual_active_pad?: number; manual_queued_pad?: number | null; workspace_gesture?: string; workspace_revision?: number; workspace_active?: boolean; workspace_queued?: boolean; workspace_sequence?: number[]; workspace_pending_sequence?: number[]; workspace_position?: number | null }>;
 
-export interface SessionLaneOutputRequest { revision: number; lanes: Record<string, { mute: boolean; solo: boolean }> }
+export interface SessionLaneOutputRequest { expected_generation?: number; revision: number; lanes: Record<string, { mute: boolean; solo: boolean }> }
 
 export interface PerformanceControllerSnapshot {
   configuration_generation?: number;

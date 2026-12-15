@@ -79,6 +79,7 @@ def capabilities(args, ctx):
                     "sections",
                     "audition",
                     "transport",
+                    "device",
                     "export",
                     "render",
                     "folders",
@@ -339,6 +340,8 @@ def command(args, ctx):
 def register(root, edit):
     from ..rack import register as register_rack
     register_rack(edit)
+    from ..live_devices import register as register_devices
+    register_devices(edit)
 
     from ..song_export import register as register_export
 

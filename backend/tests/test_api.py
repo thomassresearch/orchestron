@@ -8229,6 +8229,30 @@ def test_device_transport_starts_and_stops_all_drummer_rows_atomically(tmp_path)
         assert not any(t["enabled"] for t in response.json()["tracks"])
 
 
+def test_stale_runtime_device_commands_leave_the_prepared_music_alone(tmp_path):
+    from backend.tests.test_sequencer_source_transport import runtime as source_fixture
+    config = source_fixture(loop=True)[1].model_dump(mode="json")
+    with _client(tmp_path) as client:
+        session = _create_running_session(client)
+        base = f"/api/sessions/{session}/sequencer"
+        prepared = client.put(base + "/config", json=config)
+        prepared.raise_for_status()
+        generation = prepared.json()["configuration_generation"]
+        before = client.get(base + "/status").json()
+        for method, endpoint, data in [
+            (client.post, "/device-transport", {"action": "play", "track_ids": ["manual"]}),
+            (client.post, "/device-transport", {"action": "play", "arranger": True, "config": config}),
+            (client.post, "/audition", {"action": "workspace_start", "gesture_id": "live-launcher",
+                                         "revision": 1, "sequence": [1], "track_ids": ["manual"]}),
+            (client.put, "/lane-output", {"revision": 1, "lanes": {"manual": {"mute": True}}}),
+        ]:
+            response = method(base + endpoint, json={**data, "expected_generation": generation - 1})
+            assert response.status_code == 409, response.text
+        after = client.get(base + "/status").json()
+        for key in ("configuration_generation", "lane_output", "auditions", "running", "arranger_active"):
+            assert after[key] == before[key]
+
+
 def test_device_transport_http_and_browser_clock_preserve_manual_lane(tmp_path):
     from backend.tests.test_sequencer_source_transport import runtime as source_fixture
     config = source_fixture(loop=True)[1].model_dump(mode="json")

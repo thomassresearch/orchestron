@@ -515,6 +515,12 @@ committed request and a generation token. Configuration writes and coordinated
 controller updates return `configuration_generation`. Pass it back as
 `expected_generation` on the next configuration, including a controller PATCH's
 nested `sequencer_config`. A stale edit returns 409 before any mapping changes.
+Device transport, audition and lane output also accept an optional
+`expected_generation` so a stale pattern index or device ID cannot act on
+newly prepared music. Lane output retains its own monotonic revision. Both session
+details and a validated performance proposal with engine settings report the
+normalized `engine_config` for comparison before live updates.
+
 Separate arpeggiator configuration invalidates the combined snapshot and advances
 the token. Use `?include_generation=true` to receive it alongside the arpeggiators. See the [Performance Creator implementation record](specifications/performance-creator-arranger/implementation-record.md)
 for CLI transactions, history, exports, verification and package identity.
