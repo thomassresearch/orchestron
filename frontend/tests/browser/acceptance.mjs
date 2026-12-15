@@ -1,0 +1,329 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import process from "node:process";
+import { chromium } from "playwright";
+import { expect } from "playwright/test";
+
+const host = process.argv[2];
+assert.match(host, /^127\.0\.0\.1:\d+$/);
+const url = "http://" + host;
+const quietPatch = JSON.parse(readFileSync(0, "utf8"));
+const browser = await chromium.launch({
+  ...(!existsSync(chromium.executablePath()) ? { channel: "chrome" } : {}),
+  args: ["--autoplay-policy=no-user-gesture-required"],
+});
+const context = await browser.newContext({
+  baseURL: url, viewport: { width: 1600, height: 990 }, locale: "en-US", reducedMotion: "reduce",
+});
+context.setDefaultTimeout(12000);
+const api = context.request;
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const bpm = page => page.getByRole("spinbutton", { name: "BPM", exact: true });
+const save = page => button(page, "Save Performance");
+const pageErrors = [];
+
+async function open() {
+  const page = await context.newPage();
+  page.on("pageerror", error => pageErrors.push(error.message));
+  await page.goto("/client/");
+  return page;
+}
+
+async function json(responsePromise) {
+  const response = await responsePromise;
+  if (!response.ok()) throw Error(response.status() + " " + await response.text());
+  return response.json();
+}
+const read = path => json(api.get("/api/" + path));
+const recovery = async () => (await read("app-state")).state;
+const project = id => read("performances/" + id);
+const requestFor = (method, path) => request => request.method() === method && new URL(request.url()).pathname === "/api/" + path;
+async function write(page, method, path, click) {
+  const [response] = await Promise.all([
+    page.waitForResponse(r => requestFor(method, path)(r.request())),
+    click(),
+  ]);
+  return response;
+}
+async function setTempo(page, value) {
+  await bpm(page).fill(String(value));
+  await bpm(page).press("Tab");
+  await expect(bpm(page)).toHaveValue(String(value));
+}
+async function perform() {
+  const page = await open();
+  await button(page, "Perform").click();
+  await expect(bpm(page)).toBeVisible();
+  return page;
+}
+
+const menu = page => page.locator(".ws-project > summary");
+const warning = page => page.getByRole("alert");
+
+async function rename(page, value) {
+  await menu(page).click();
+  await page.getByPlaceholder("Live Set A").fill(value);
+  await menu(page).click();
+  await expect(save(page)).toBeEnabled();
+}
+
+async function assertSaved(page, record) {
+  await expect(save(page)).toBeDisabled();
+  await expect.poll(async () => (await recovery())?.currentPerformanceUpdatedAt).toBe(record.updated_at);
+  const restored = await recovery();
+  assert.equal(restored.currentPerformanceId, record.id);
+  assert.equal(restored.performanceName, record.name);
+  assert.equal(restored.sequencer.timing.tempoBPM, record.config.sequencer.timing.tempoBPM);
+  assert.equal((await project(record.id)).updated_at, record.updated_at);
+}
+
+async function screenshot(page, name) {
+  if (process.env.ORCHESTRON_SCREENSHOTS) {
+    await page.screenshot({ path: process.env.ORCHESTRON_SCREENSHOTS + "/" + name + ".png", animations: "disabled" });
+  }
+}
+
+async function concurrentSaves() {
+  const first = await perform();
+  const record = await json(write(first, "POST", "performances", () => save(first).click()));
+  await assertSaved(first, record);
+  const second = await perform();
+  await expect(bpm(second)).toHaveValue("120");
+  await expect(save(second)).toBeDisabled();
+  await setTempo(second, 137);
+  const path = "performances/" + record.id;
+  const winner = await json(write(second, "PUT", path, () => save(second).click()));
+  await assertSaved(second, winner);
+  assert.notEqual(winner.updated_at, record.updated_at);
+  await second.close();
+
+  await first.bringToFront();
+  await expect(bpm(first)).toHaveValue("120");
+  await rename(first, "Evening Sketch");
+  const stale = await write(first, "PUT", path, () => save(first).click());
+  assert.equal(stale.request().postDataJSON().expected_updated_at, record.updated_at);
+  assert.equal(stale.status(), 409);
+  await expect(warning(first)).toContainText("Use Clone");
+  await expect(save(first)).toBeEnabled();
+  assert.equal((await project(record.id)).config.sequencer.timing.tempoBPM, 137);
+  await menu(first).click();
+  await expect(button(first, "Clone")).toBeVisible();
+  await screenshot(first, "performance-revision-conflict");
+  await first.route("**/api/performances", route => route.request().method() === "GET"
+    ? route.fulfill({ status: 503, json: { detail: "List unavailable" } }) : route.continue());
+  const copy = await json(write(first, "POST", "performances", () => button(first, "Clone").click()));
+  assert.notEqual(copy.id, record.id);
+  assert.equal(copy.name, "Evening Sketch (copy)");
+  assert.equal(copy.config.sequencer.timing.tempoBPM, 120);
+  await assertSaved(first, copy);
+  await expect(warning(first)).toContainText("Saved to the library");
+  await first.unroute("**/api/performances");
+  assert.equal((await project(record.id)).updated_at, winner.updated_at);
+  console.log("Two-tab revision conflict and Clone passed.");
+  return first;
+}
+
+async function failedRefresh(page) {
+  await menu(page).click();
+  await button(page, "New").click();
+  await expect(page.locator(".ws-title")).toHaveText("new performance");
+  const path = "**/api/performances";
+  let failed = 0;
+  await page.route(path, route => {
+    if (route.request().method() !== "GET") return route.continue();
+    failed++;
+    return route.fulfill({ status: 503, json: { detail: "List unavailable" } });
+  });
+  const created = await json(write(page, "POST", "performances", () => save(page).click()));
+  await expect(warning(page)).toContainText("Saved to the library. The list could not be refreshed.");
+  await assertSaved(page, created);
+  await page.unroute(path);
+  assert.equal(failed, 1);
+  await page.reload();
+  await assertSaved(page, created);
+  await rename(page, "Harbor Lights");
+  const updated = await json(write(page, "PUT", "performances/" + created.id, () => save(page).click()));
+  await assertSaved(page, updated);
+  const list = await read("performances");
+  assert.equal(list.length, 3);
+  assert.equal(list.find(r => r.id === created.id).name, "Harbor Lights");
+  console.log("Create, failed list refresh, reload and update of the same ID passed.");
+  return updated;
+}
+
+async function playback(page, record) {
+  await page.close();
+  const patch = await json(api.post("/api/patches", { data: quietPatch }));
+  const state = await recovery();
+  state.sequencerInstruments = [{ id: "synth", patchId: patch.id, midiChannel: 1 }];
+  await json(api.put("/api/app-state", { data: { state } }));
+  const live = await perform();
+  await expect(save(live)).toBeEnabled();
+  const path = "performances/" + record.id;
+  const original = await json(write(live, "PUT", path, () => save(live).click()));
+  await assertSaved(live, original);
+  assert.equal(original.config.instruments[0].patchId, patch.id);
+  await button(live, "Loop").click();
+  await button(live, "Play").click();
+  await expect(button(live, "Play")).toHaveAttribute("aria-pressed", "true", { timeout: 20000 });
+  await importDuringPlayback(live, patch);
+  await setTempo(live, 137);
+  const during = await json(write(live, "PUT", path, () => save(live).click()));
+  await assertSaved(live, during);
+  await expect(button(live, "Play")).toHaveAttribute("aria-pressed", "true");
+  assert.equal((await project(record.id)).config.sequencer.timing.tempoBPM, 137);
+  await live.reload();
+  await expect(bpm(live)).toHaveValue("137");
+  await expect(button(live, "Stop")).toHaveAttribute("aria-pressed", "true");
+  await assertSaved(live, during);
+  console.log("Explicit Save and reload during active browser-clock playback passed.");
+  return live;
+}
+
+async function pendingWrites(page, record) {
+  // Hold the autosave before delivery and a later library response after commit.
+  const path = "performances/" + record.id;
+  let oldRecovery;
+  const release = Promise.withResolvers();
+  let committed;
+  const finish = Promise.withResolvers();
+  const paused = "**/api/app-state?*";
+  await page.route(paused, async route => {
+    oldRecovery = route.request().postDataJSON().state;
+    await release.promise;
+    await route.continue();
+  }, { times: 1 });
+  await page.route("**/api/" + path, async route => {
+    const response = await route.fetch();
+    committed = await json(response);
+    await finish.promise;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  try {
+    await setTempo(page, 128);
+    await expect.poll(() => oldRecovery?.sequencer.timing.tempoBPM).toBe(128);
+    await setTempo(page, 133);
+    await save(page).click();
+    await expect.poll(() => committed?.id).toBe(record.id);
+    const saved = committed;
+    assert.equal(saved.config.sequencer.timing.tempoBPM, 133);
+    await setTempo(page, 141);
+    finish.resolve();
+    release.resolve();
+    await expect(save(page)).toBeEnabled();
+    const state = await recovery();
+    assert.equal(state.currentPerformanceUpdatedAt, saved.updated_at);
+    assert.equal(state.sequencer.timing.tempoBPM, 141);
+    await page.reload();
+    await expect(bpm(page)).toHaveValue("141");
+    await expect(save(page)).toBeEnabled();
+    assert.equal((await project(record.id)).config.sequencer.timing.tempoBPM, 133);
+    const latest = await json(write(page, "PUT", path, () => save(page).click()));
+    await assertSaved(page, latest);
+    console.log("An in-flight autosave, delayed Save and newer dirty edit survived reload.");
+  } finally {
+    release.resolve();
+    finish.resolve();
+  }
+}
+
+async function instrumentSave(page) {
+  await page.close();
+  const state = await recovery();
+  state.activePage = "instrument";
+  const tab = state.instrumentTabs.find(t => t.id === state.activeInstrumentTabId);
+  tab.patch = { ...quietPatch, instrument_type: "melody", always_on: false, is_template: false, name: "Quiet Keys" };
+  await json(api.put("/api/app-state", { data: { state } }));
+  const design = await open();
+  await expect(button(design, "Quiet Keys")).toBeVisible();
+  const list = "**/api/patches";
+  let reads = 0;
+  await design.route(list, route => {
+    if (route.request().method() !== "GET") return route.continue();
+    reads++;
+    return route.fulfill({ status: 503, json: { detail: "Catalog unavailable" } });
+  });
+  const stored = await json(write(design, "POST", "patches", () => button(design, "Save").click()));
+  const restored = async () => (await recovery()).instrumentTabs.find(t => t.id === tab.id).patch;
+  await expect.poll(async () => (await restored()).id).toBe(stored.id);
+  await design.getByRole("button", { name: /Patch details/ }).click();
+  await design.getByRole("textbox", { name: "Description" }).fill("Stereo draft");
+  const changed = await json(write(design, "PUT", "patches/" + stored.id, () => button(design, "Save").click()));
+  await expect.poll(async () => (await restored()).updated_at).toBe(changed.updated_at);
+  await design.getByText("File", { exact: true }).first().click();
+  const clone = await json(write(design, "POST", "patches", () => button(design, "Clone").click()));
+  await expect.poll(async () => (await restored()).id).toBe(clone.id);
+  assert.equal(clone.name, "Quiet Keys (copy)");
+  assert.equal(reads, 0, "A successful patch save must be independent of the list endpoint");
+  await design.unroute(list);
+  assert.equal((await read("patches")).filter(r => r.name === stored.name).length, 1);
+  assert.equal((await read("patches/" + stored.id)).description, "Stereo draft");
+  await design.reload();
+  await expect(button(design, clone.name)).toBeVisible();
+  console.log("Compiled instrument create, update and recovery with catalog unavailable passed.");
+}
+
+async function importDuringPlayback(page, patch) {
+  const bundle = await api.post("/api/bundles/export/patch", { data: {
+    sourcePatchId: patch.id, name: patch.name, description: "Imported copy", isTemplate: false,
+    alwaysOn: false, instrumentType: patch.instrument_type, schema_version: patch.schema_version, graph: patch.graph,
+  } });
+  assert.equal(bundle.status(), 200);
+  const file = { name: "quiet.orch.instrument.json", mimeType: "application/json", buffer: await bundle.body() };
+  await button(page, "Instrument Design").click();
+  const conflict = page.getByRole("dialog", { name: "Name Conflicts" });
+  async function choose() {
+    await page.getByText("File", { exact: true }).first().click();
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button(page, "Import").click()]);
+    await chooser.setFiles(file);
+    await expect(conflict).toBeVisible();
+  }
+  await choose();
+  await conflict.getByLabel("skip").check();
+  await expect(conflict.getByLabel("overwrite")).toBeDisabled();
+  const canceled = await write(page, "DELETE", "bundles/import/stage", () => button(conflict, "Cancel").click());
+  assert.ok(canceled.ok());
+  assert.equal((await read("patches")).length, 1);
+  await choose();
+  await conflict.getByLabel("overwrite").uncheck();
+  await conflict.getByLabel("New Name").fill(patch.name);
+  await expect(button(conflict, "Import")).toBeDisabled();
+  await conflict.getByLabel("New Name").fill("Quiet Copy");
+  const [list] = await Promise.all([
+    page.waitForResponse(r => requestFor("GET", "patches")(r.request())), button(conflict, "Import").click()
+  ]);
+  assert.equal((await json(list)).length, 2);
+  await expect(button(page, "Quiet Copy")).toBeVisible();
+  assert.equal((await read("patches/" + patch.id)).updated_at, patch.updated_at);
+  await button(page, "Perform").click();
+  await expect(button(page, "Play")).toHaveAttribute("aria-pressed", "true");
+  await expect(warning(page)).toHaveCount(0);
+  console.log("Staged cancel, duplicate rejection, renamed import and catalog refresh during playback passed.");
+}
+
+async function recoveryPending(page, record) {
+  const path = "**/api/app-state?*";
+  await page.route(path, route => route.fulfill({ status: 503, json: { detail: "Recovery unavailable" } }));
+  await setTempo(page, 144);
+  const saved = await json(write(page, "PUT", "performances/" + record.id, () => save(page).click()));
+  await expect(warning(page)).toContainText("Workspace recovery is pending");
+  assert.equal((await project(record.id)).updated_at, saved.updated_at);
+  assert.notEqual((await recovery()).currentPerformanceUpdatedAt, saved.updated_at);
+  await page.unroute(path);
+  await expect(warning(page)).toHaveCount(0, { timeout: 12000 });
+  await assertSaved(page, saved);
+  console.log("Recovery warning cleared after a successful background retry.");
+}
+
+try {
+  const page = await concurrentSaves();
+  const record = await failedRefresh(page);
+  const live = await playback(page, record);
+  await pendingWrites(live, record);
+  await recoveryPending(live, record);
+  await instrumentSave(live);
+  assert.deepEqual(pageErrors, []);
+} finally {
+  await context.close();
+  await browser.close();
+}

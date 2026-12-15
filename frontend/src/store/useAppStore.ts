@@ -15,7 +15,7 @@ import { isClipArrangerEnabled } from "../lib/clipArranger/feature";
 import { useAutomationMerge } from "../lib/clipArranger/automationMerge";
 import { refreshDuplicateEditors, reviewStructureDraft, useStructureDraft } from "../lib/clipArranger/structureStore";
 import { arrangementTimings } from "../lib/clipArranger/migration";
-import { confirmReplacement, resolveClipDrafts } from "../lib/clipArranger/draftResolution";
+import { matchesReplacement, confirmReplacement, resolveClipDrafts } from "../lib/clipArranger/draftResolution";
 import { migrateSequencerTiming } from "../lib/sequencerTimingMigration";
 import { createArrangerHistoryActions, emptyArrangerHistory, historyMatches, readArrangerHistory } from "./arrangerHistory";
 import { reconcileLaneOutput } from "../lib/laneOutput";
@@ -107,6 +107,19 @@ let sessionCreationInFlight: Promise<string> | null = null;
 let sessionStartInFlight: Promise<void> | null = null;
 let sessionRequestGeneration = 0;
 
+// List refreshes, local saves and clones must make the same decision about
+// running sessions. An unrelated catalog revision must not rebuild the rack.
+function catalogChange(state: AppStore, patches: AppStore["patches"]): Partial<AppStore> {
+  if (sessionAudioSignature(state) === sessionAudioSignature({ ...state, patches })) return { patches };
+  const message = audioCopy(state.guiLanguage)("rebuildSession");
+  return {
+    patches,
+    sequencerInstruments: sequencerInstrumentsForPerformablePatches(state.sequencerInstruments, patches),
+    ...(state.activeSessionId && state.activeSessionState === "running" && sessionIsCurrent(state)
+      ? { mixerSyncError: message, performanceControllerSyncError: message } : {})
+  };
+}
+
 export const useAppStore = create<AppStore>((set, get) => {
   const commitCurrentPatch = (patch: EditablePatch, extra?: Partial<AppStore>, replaceDraft = false) => {
     patch = { ...patch, ...instrumentMetadata(patch), schema_version: patchSchemaVersion(patch.schema_version, patch.graph) };
@@ -125,7 +138,8 @@ export const useAppStore = create<AppStore>((set, get) => {
     const tabId = state.activeInstrumentTabId;
     const generation = (patchRequests.get(tabId) ?? 0) + 1;
     patchRequests.set(tabId, generation);
-    return { tabId, generation, patch: state.currentPatch };
+    const view = state.instrumentTabs.find(tab => tab.id === tabId)?.viewGeneration ?? 0;
+    return { tabId, generation, view, patch: state.currentPatch };
   };
   const finishPatchRequest = (
     request: ReturnType<typeof beginPatchRequest>, saved: EditablePatch,
@@ -133,7 +147,7 @@ export const useAppStore = create<AppStore>((set, get) => {
   ) => {
     const state = get();
     const tab = state.instrumentTabs.find(item => item.id === request.tabId);
-    if (!tab || patchRequests.get(request.tabId) !== request.generation) {
+    if (!tab || (tab.viewGeneration ?? 0) !== request.view || patchRequests.get(request.tabId) !== request.generation) {
       set(extra);
       return;
     }
@@ -143,7 +157,10 @@ export const useAppStore = create<AppStore>((set, get) => {
         set(extra);
         return;
       }
-      patch = { ...tab.patch, id: saved.id, created_at: saved.created_at, updated_at: saved.updated_at };
+      patch = {
+        ...tab.patch, id: saved.id, created_at: saved.created_at, updated_at: saved.updated_at,
+        name: tab.patch.name === request.patch.name ? saved.name : tab.patch.name
+      };
     }
     set({
       ...extra,
@@ -525,16 +542,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     refreshPatches: async () => {
       const patches = await api.listPatches();
-      set(state => {
-        if (sessionAudioSignature(state) === sessionAudioSignature({ ...state, patches })) return { patches };
-        const message = audioCopy(state.guiLanguage)("rebuildSession");
-        return {
-          patches,
-          sequencerInstruments: sequencerInstrumentsForPerformablePatches(state.sequencerInstruments, patches),
-          ...(state.activeSessionId && state.activeSessionState === "running" && sessionIsCurrent(state)
-            ? { mixerSyncError: message, performanceControllerSyncError: message } : {})
-        };
-      });
+      set(state => catalogChange(state, patches));
       return patches;
     },
 
@@ -746,7 +754,7 @@ export const useAppStore = create<AppStore>((set, get) => {
       });
     },
 
-    saveCurrentPatch: async () => {
+    saveCurrentPatch: async (copy) => {
       const current = {
         ...get().currentPatch,
         graph: normalizePatchGraph(get().currentPatch.graph)
@@ -756,7 +764,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
       try {
         const payload = {
-          name: current.name,
+          name: copy?.cloneName ?? current.name,
           description: current.description,
           is_template: current.is_template,
           always_on: current.always_on,
@@ -766,7 +774,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         };
 
         let saved: Patch;
-        if (current.id) {
+        if (current.id && !copy) {
           if (!current.updated_at) throw new Error(librarySaveCopy(get().guiLanguage).patchConflict);
           saved = await api.updatePatch(current.id, { ...payload, expected_updated_at: current.updated_at });
         } else {
@@ -778,13 +786,9 @@ export const useAppStore = create<AppStore>((set, get) => {
         const state = get();
 
         const hasKnownBindings = state.sequencerInstruments.length > 0;
-        const sequencerInstruments = hasKnownBindings
-          ? sequencerInstrumentsForPerformablePatches(state.sequencerInstruments, patches)
-          : defaultSequencerInstruments(patches, normalizedPatch);
-
         finishPatchRequest(request, normalizedPatch, true, {
-          patches,
-          sequencerInstruments
+          ...catalogChange(state, patches),
+          ...(!hasKnownBindings ? { sequencerInstruments: defaultSequencerInstruments(patches, normalizedPatch) } : {})
         });
         // The returned document carries the canonical controller and MIDI
         // metadata. Refreshing the full library is unnecessary for this write.
@@ -834,20 +838,23 @@ export const useAppStore = create<AppStore>((set, get) => {
       }
     },
 
-    saveCurrentPerformance: async () => {
+    saveCurrentPerformance: async (clone) => {
       const state = get();
       if (state.loading) return false;
       if (state.sampleUploads) { set({ error: sampleCopy(state.guiLanguage).wait }); return false; }
-      if (state.currentPerformanceId && !state.currentPerformanceUpdatedAt) {
+      if (!clone && state.currentPerformanceId && !state.currentPerformanceUpdatedAt) {
         set({ error: librarySaveCopy(state.guiLanguage).conflict });
         return false;
       }
-      const name = state.performanceName.trim();
+      const name = (clone?.cloneName ?? state.performanceName).trim();
       if (name.length === 0) {
         set({ error: "Performance name is required." });
         return false;
       }
 
+      const replacement = clone ? await confirmReplacement(state) : null;
+      if (clone && (!replacement || get().loading || get().activeSessionState === "running" ||
+          get().performanceWorkspaceGeneration !== state.performanceWorkspaceGeneration)) return false;
       set({ loading: true, error: null });
       try {
         const snapshot = buildSequencerConfigSnapshot(state.sequencer, state.sequencerInstruments, state.audioGraph, state.mixer, state.arrangerHistory, state.routingLayout, state.engineConfig, state.markovPresets);
@@ -858,7 +865,7 @@ export const useAppStore = create<AppStore>((set, get) => {
         const patchNameById = new Map(selectedPatches.map((patch) => [patch.id, patch.name]));
         const configWithEmbeddedPatches: SequencerConfigSnapshot = {
           ...snapshot,
-          ...(state.currentPerformanceId && state.currentVersionId
+          ...(!clone && state.currentPerformanceId && state.currentVersionId
             ? { versionBase: { performanceId: state.currentPerformanceId, id: state.currentVersionId } } : {}),
           instruments: snapshot.instruments.map((instrument) => ({
             ...instrument,
@@ -877,13 +884,13 @@ export const useAppStore = create<AppStore>((set, get) => {
         };
 
         const payload = {
-          ...(state.pendingPerformanceFolder !== null ? { folder: state.pendingPerformanceFolder } : {}),
+          ...(clone || state.pendingPerformanceFolder !== null ? { folder: performanceSaveFolder(state) } : {}),
           name,
           description: state.performanceDescription,
           config: configWithEmbeddedPatches
         };
 
-        const saved = state.currentPerformanceId
+        const saved = !clone && state.currentPerformanceId
           ? await api.updatePerformance(state.currentPerformanceId, { ...payload, expected_updated_at: state.currentPerformanceUpdatedAt! })
           : await api.createPerformance(payload);
         const { id, folder, description, updated_at } = saved;
@@ -897,6 +904,13 @@ export const useAppStore = create<AppStore>((set, get) => {
         set({
           performances,
           currentPerformanceUpdatedAt: updated_at,
+          ...(clone ? { currentVersionId: null } : {}),
+          // A late copy must not discard drafts opened after the original confirmation.
+          ...(replacement && matchesReplacement(current, replacement) ? {
+              performanceWorkspaceGeneration: current.performanceWorkspaceGeneration + 1,
+              sequencerEditingPads: {}, performanceAuditions: {},
+              sequencerRuntime: sequencerRuntimeStateFromSequencer(current.sequencer)
+            } : {}),
           savedPerformanceBaseline: { ...performanceBaseline(state), name: saved.name, description: saved.description,
             folder: saved.folder ?? performanceSaveFolder(state) },
           // Cartridge edits are locked while saving. Establish the new baseline

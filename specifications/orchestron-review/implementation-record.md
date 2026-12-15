@@ -16,7 +16,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [x] **I4 · Live editing** — Enforce generation checks on coordinated updates. Reject stale generations before preparation and at application. Leave winning music and CCs intact.
 - [x] **I5 · Live editing** — Limit session identity to actual dependencies. Ignore unrelated changes and reconcile pending edits when an in-use patch changes.
 - [x] **I8 · Host MIDI** — Repair the helper handshake and message formats. Test a real Rust inventory and note batch through the Python socket, then bound the queue and unify clocks.
-- [ ] **T1 · Test coverage** — Gate the fixes on cross-component regression tests. Run real browser saves, Rust-to-Python messages, CLI writes and PCM continuity checks against fixtures.
+- [x] **T1 · Test coverage** — Gate the fixes on cross-component regression tests. Run real browser saves, Rust-to-Python messages, CLI writes and PCM continuity checks against fixtures.
 
 ## Priority 2
 
@@ -102,3 +102,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **S8, runtime settings** — Compare the current draft against acknowledged local settings and the live snapshot. Only changed controller fields, CC assignments and mixer fields are submitted with revisions. Conflicting edits are rejected before writes. An explicit `--sync-settings` reasserts authored settings after inspection. Unchanged music skips preparation. A real two-writer API test preserved competing balance and control changes, rejected the same-field conflict, and advanced the generation once for a coordinated CC edit.
 
 - **S8, Markov** — Import or export preset banks for either arrangement format. Generate deterministic, unplaced Sequencer, Score and Drummer patterns with the browser solver under Node.js 24. The real CLI tests cover retained hidden data, exact Score durations, preview, conflicts, invalid banks, missing runtimes and Undo/Redo. The sync check compares the packaged solver, writer, tick units and preset validator to their application sources.
+
+- **T1, I1–I5** — `make browser-test` builds the full frontend with the fixture substitution, opens Chromium against a fresh API and checks stored IDs, revision conflicts, Clone with a failed refresh, delayed responses, recovery failure and retry, playback reload, named import cancellation and compiled instrument updates. The shared Save path now guards clones as well. It keeps edited IDs in the correct tab and preserves new drafts during delayed responses. `make host-midi-test` drives Rust through the Python sockets. Deterministic worklet, worker, CLI and service regressions run alongside these integration checks.

@@ -14,6 +14,8 @@ in sync with the frontend build stage in the [Dockerfile](Dockerfile).
 | Full local code gate | `make check` runs backend lint, isolated backend tests, frontend checks, both creator skill suites and plugin tests. |
 | Fast checks without Csound playback | `make check-fast` covers backend and browser lint, the portable source mirror and selected model and CLI contracts. |
 | Portable contracts and plugin | `make skill-test` runs the generator and audio tests, both clients against a temporary API and the packaged plugin tests. Use `make skill-contracts` to check generated sources alone. |
+| Production browser and API | `make browser-test` runs the real build and workspace in headless Chromium against a disposable library. |
+| Rust MIDI helper and Python socket | `make host-midi-test` runs the helper tests and delivers fixture MIDI through the real bridge. |
 | Branch coverage | `make backend-coverage`, `make frontend-coverage`, `make skill-coverage` |
 | Backend lint | `make backend-check` |
 | Backend tests | `make backend-test` |
@@ -29,6 +31,14 @@ counts, and the frontend report also lists lines and functions. Browser integrat
 and native parity checks run separately. Do not pool their denominators. The
 skill targets prepare the Patch Creator audio environment using its locked extras
 and run Performance Creator integration tests with the backend development extras.
+
+The browser suite uses the shared drumkit test fixture, a temporary SQLite database
+and the mock realtime audio engine. Run `cd frontend && npx playwright install chromium`
+if neither Playwright Chromium nor Google Chrome is installed. On Linux, install Chromium's
+system libraries with Playwright's `--with-deps` option. Set `ORCHESTRON_SCREENSHOTS` to
+an absolute directory to capture the revision-conflict walkthrough. The host test needs
+Rust and Cargo plus the helper's platform dependencies. Both suites use loopback only.
+Neither opens a user library or requires a physical MIDI device.
 
 For instrument or example changes also verify the raw drumkit template and run the
 frontend and Docker build checks in the [agent guide](AGENTS.md#working-rules).

@@ -1,5 +1,9 @@
 # Documentation screenshot coverage
 
+The 15 December 2026 [revision conflict](performance-revision-conflict.png) shows
+**Project → Clone** after a second browser tab saved a new tempo. The capture comes
+from `make browser-test` with an isolated library and no external MIDI devices.
+
 Autopanner captures added on 2026-10-20: `autopanner_graph.png` shows its complete
 editable stereo graph; `autopanner_controls.png` shows the three per-instance
 controls and restart guidance. Both are real Playwright captures from a separate

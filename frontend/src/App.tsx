@@ -49,7 +49,7 @@ import {
   type ExportedPatchDefinition,
   type PerformanceCsdExportRequestPayload
 } from "./lib/bundleImportExport";
-import { historyRackBindings, findPatchByName, findPerformanceByName, performanceSaveFolder } from "./lib/patchCatalog";
+import { historyRackBindings, suggestUniqueCopyName, performanceSaveFolder } from "./lib/patchCatalog";
 import { documentationUiCopy } from "./lib/documentationUi";
 import {
   APP_COPY,
@@ -523,33 +523,11 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   }, [compileCurrentPatchWithStatus, currentPatch, currentPatchCompileSignature, activeInstrumentTabId, draftGeneration, saveCurrentPatch]);
 
   const onCloneCurrentPatch = useCallback(() => {
-    void (async () => {
-      try {
-        const baseName = currentPatch.name.trim().length > 0 ? currentPatch.name.trim() : "Untitled Patch";
-        let cloneName = `${baseName} (copy)`;
-        let cloneIndex = 2;
-        while (findPatchByName(patches, cloneName)) {
-          cloneName = `${baseName} (copy ${cloneIndex})`;
-          cloneIndex += 1;
-        }
-
-        const cloned = await api.createPatch({
-          name: cloneName,
-          description: currentPatch.description,
-          is_template: currentPatch.is_template,
-          always_on: currentPatch.always_on,
-          instrument_type: currentPatch.instrument_type,
-          schema_version: currentPatch.schema_version,
-          graph: currentPatch.graph
-        });
-        await refreshPatches();
-        await loadPatch(cloned.id);
-        setInstrumentPatchIoError(null);
-      } catch (cloneError) {
-        setInstrumentPatchIoError(cloneError instanceof Error ? cloneError.message : "Failed to clone patch.");
-      }
-    })();
-  }, [currentPatch, loadPatch, patches, refreshPatches]);
+    const base = currentPatch.name.trim() || "Untitled Patch";
+    const cloneName = suggestUniqueCopyName(base, patches, "clone");
+    setInstrumentPatchIoError(null);
+    void saveCurrentPatch({ cloneName });
+  }, [currentPatch.name, patches, saveCurrentPatch]);
 
   const onDeleteCurrentPatch = useCallback(() => {
     if (typeof currentPatch.id !== "string" || currentPatch.id.trim().length === 0) {
@@ -564,42 +542,12 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   }, [currentPatch.graph.connections.length, currentPatch.graph.nodes.length, currentPatch.id, currentPatch.name]);
 
   const onCloneCurrentPerformance = useCallback(() => {
-    void (async () => {
-      try {
-        const state = useAppStore.getState();
-        if (state.sampleUploads) throw new Error(sampleCopy(state.guiLanguage).wait);
-        const baseName = performanceName.trim().length > 0 ? performanceName.trim() : "Untitled Performance";
-        let cloneName = `${baseName} (copy)`;
-        let cloneIndex = 2;
-        while (findPerformanceByName(performances.filter(p => (p.folder ?? "") === saveFolder), cloneName)) {
-          cloneName = `${baseName} (copy ${cloneIndex})`;
-          cloneIndex += 1;
-        }
-
-        const confirmed = await confirmReplacement(useAppStore.getState());
-        if (!confirmed) return;
-        const cloned = await api.createPerformance({
-          name: cloneName,
-          folder: saveFolder,
-          description: performanceDescription,
-          config: buildSequencerConfigSnapshot()
-        });
-        await refreshPerformances();
-        await loadPerformance(cloned.id, confirmed);
-        setSequencerError(null);
-      } catch (cloneError) {
-        setSequencerError(cloneError instanceof Error ? cloneError.message : "Failed to clone performance.");
-      }
-    })();
-  }, [
-    buildSequencerConfigSnapshot,
-    loadPerformance,
-    performanceDescription,
-    performanceName,
-    performances,
-    saveFolder,
-    refreshPerformances
-  ]);
+    const base = performanceName.trim() || "Untitled Performance";
+    const siblings = performances.filter(p => (p.folder ?? "") === saveFolder);
+    const cloneName = suggestUniqueCopyName(base, siblings, "clone");
+    setSequencerError(null);
+    void saveCurrentPerformance({ cloneName });
+  }, [performanceName, performances, saveFolder, saveCurrentPerformance]);
 
   const onDeleteCurrentPerformance = useCallback(() => {
     if (!currentPerformanceId) {

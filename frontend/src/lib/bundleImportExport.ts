@@ -15,8 +15,7 @@ import type {
 import type { ImportConflictDialogItem } from "./importDialogs";
 import {
   toPatchListItem,
-  findPatchByName,
-  findPerformanceByName,
+  findCatalogItem,
   remapSnapshotPatchIds,
   suggestUniqueCopyName
 } from "./patchCatalog";
@@ -273,7 +272,7 @@ export function collectPatchImportConflictItems(
 ): ImportConflictDialogItem[] {
   return patchDefinitions.flatMap((definition) => {
     const incomingName = exportedPatchDefinitionName(definition);
-    const existing = findPatchByName(patches, incomingName);
+    const existing = findCatalogItem(patches, incomingName);
     if (!existing) {
       return [];
     }
@@ -285,7 +284,7 @@ export function collectPatchImportConflictItems(
         sourcePatchId: definition.sourcePatchId,
         originalName: incomingName,
         overwrite: true,
-        targetName: suggestUniqueCopyName(incomingName, (candidate) => findPatchByName(patches, candidate) !== null),
+        targetName: suggestUniqueCopyName(incomingName, patches),
         skip: false
       }
     ];
@@ -297,7 +296,7 @@ export function collectPerformanceImportConflictItems(
   performances: PerformanceListItem[]
 ): ImportConflictDialogItem[] {
   const incomingName = exportedPerformanceName(exported);
-  const existingPerformance = findPerformanceByName(performances, incomingName);
+  const existingPerformance = findCatalogItem(performances, incomingName);
   if (!existingPerformance) {
     return [];
   }
@@ -308,10 +307,7 @@ export function collectPerformanceImportConflictItems(
       kind: "performance",
       originalName: incomingName,
       overwrite: true,
-      targetName: suggestUniqueCopyName(
-        incomingName,
-        (candidate) => findPerformanceByName(performances, candidate) !== null
-      ),
+      targetName: suggestUniqueCopyName(incomingName, performances),
       skip: false
     }
   ];
@@ -351,7 +347,7 @@ export function resolvePatchImportOperation(
   }
 
   const incomingName = exportedPatchDefinitionName(definition);
-  const existingPatch = findPatchByName(patches, incomingName);
+  const existingPatch = findCatalogItem(patches, incomingName);
   const payload: PatchWritePayload = {
     name: incomingName,
     description: definition.description,
@@ -402,7 +398,7 @@ export function planPatchImports(
     const operation = resolvePatchImportOperation(definition, catalog, conflicts);
     if (!includeDefinitions || operation.type === "skip") {
       const existing = (!includeDefinitions && patches.find(p => p.id === definition.sourcePatchId))
-        || findPatchByName(patches, exportedPatchDefinitionName(definition));
+        || findCatalogItem(patches, exportedPatchDefinitionName(definition));
       if (existing && !existing.is_template) {
         patchIdMap.set(definition.sourcePatchId, existing.id);
         (plan.reusedPatches ??= []).push({ sourcePatchId: definition.sourcePatchId, id: existing.id,
@@ -449,7 +445,7 @@ export function resolvePerformanceImportOperation(
   config: SequencerConfigSnapshot
 ): PerformanceImportOperation {
   const incomingName = exportedPerformanceName(exported);
-  const existingPerformance = findPerformanceByName(performances, incomingName);
+  const existingPerformance = findCatalogItem(performances, incomingName);
   const payload: PerformanceWritePayload = {
     name: incomingName,
     description: exported.performance.description,

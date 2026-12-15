@@ -5,12 +5,9 @@ export function normalizeNameKey(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
-export function findPatchByName(patches: PatchListItem[], name: string): PatchListItem | null {
+export function findCatalogItem<T extends {name: string}>(items: readonly T[], name: string): T | null {
   const target = normalizeNameKey(name);
-  if (target.length === 0) {
-    return null;
-  }
-  return patches.find((patch) => normalizeNameKey(patch.name) === target) ?? null;
+  return target ? items.find(item => normalizeNameKey(item.name) === target) ?? null : null;
 }
 
 export function performanceSaveFolder(state: {
@@ -21,26 +18,15 @@ export function performanceSaveFolder(state: {
   return state.pendingPerformanceFolder ?? state.performances.find(p => p.id === state.currentPerformanceId)?.folder ?? "";
 }
 
-export function findPerformanceByName(
-  performances: PerformanceListItem[],
-  name: string
-): PerformanceListItem | null {
-  const target = normalizeNameKey(name);
-  if (target.length === 0) {
-    return null;
+export function suggestUniqueCopyName(baseName: string, items: readonly {name: string}[], action: "import" | "clone" = "import"): string {
+  const taken = new Set(items.map(item => normalizeNameKey(item.name)));
+  const seed = Array.from(baseName.trim() || "Imported");
+  for (let index = 1; ; index++) {
+    const number = index === 1 ? "" : " " + index;
+    const suffix = action === "clone" ? " (copy" + number + ")" : " Copy" + number;
+    const candidate = seed.slice(0, 128 - suffix.length).join("").trimEnd() + suffix;
+    if (!taken.has(normalizeNameKey(candidate))) return candidate;
   }
-  return performances.find((performance) => normalizeNameKey(performance.name) === target) ?? null;
-}
-
-export function suggestUniqueCopyName(baseName: string, isTaken: (candidate: string) => boolean): string {
-  const seed = baseName.trim().length > 0 ? baseName.trim() : "Imported";
-  let index = 1;
-  let candidate = `${seed} Copy`;
-  while (isTaken(candidate)) {
-    index += 1;
-    candidate = `${seed} Copy ${index}`;
-  }
-  return candidate;
 }
 
 export function toPatchListItem(patch: Patch): PatchListItem {
@@ -137,7 +123,7 @@ export function remapSnapshotPatchIds(
       }
 
       if (typeof instrument.patchName === "string" && instrument.patchName.trim().length > 0) {
-        const existing = findPatchByName(
+        const existing = findCatalogItem(
           patches.filter((patch) => patch.is_template !== true),
           instrument.patchName
         );

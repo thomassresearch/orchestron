@@ -266,3 +266,21 @@ it("builds the recovery snapshot just once for a burst of fader changes", async 
   expect(save).toHaveBeenCalledTimes(1);
   expect(save.mock.calls[0][0].mixer?.strips.$master.gainDb).toBeCloseTo(-9.9);
 });
+
+it("clones a stale working copy without keeping the old version base, even if the catalog is offline", async () => {
+  useAppStore.setState({ currentPerformanceId: "other", currentVersionId: "other-version",
+    currentPerformanceUpdatedAt: null, pendingPerformanceFolder: "Songs" });
+  vi.mocked(api.listPerformances).mockRejectedValueOnce(new Error("offline"));
+  const generation = state().performanceWorkspaceGeneration;
+  expect(await state().saveCurrentPerformance({ cloneName: "Midnight (copy)" })).toBe(true);
+  const payload = vi.mocked(api.createPerformance).mock.calls[0][0];
+  expect(payload).toMatchObject({ name: "Midnight (copy)", folder: "Songs" });
+  expect(payload.config).not.toHaveProperty("versionBase");
+  expect(state()).toMatchObject({ currentPerformanceId: item.id, currentVersionId: null,
+    currentPerformanceUpdatedAt: item.updated_at, performanceWorkspaceGeneration: generation + 1 });
+  expect(state().error).toMatch(/Saved to the library/);
+  expect(dirty()).toBe(false);
+  state().setSequencerBpm(88);
+  await state().saveCurrentPerformance();
+  expect(api.updatePerformance).toHaveBeenCalledWith(item.id, expect.objectContaining({ expected_updated_at: item.updated_at }));
+});

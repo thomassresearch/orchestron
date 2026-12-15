@@ -19,8 +19,8 @@ MIDI_STATS_SRC := tools/midi_stats.c
 PATCH_SKILL := integrations/skills/orchestron-patch-creator
 PERFORMANCE_SKILL := integrations/skills/orchestron-performance-creator
 
-.PHONY: skill-deps skill-contracts skill-test skill-coverage backend-coverage frontend-coverage check-fast
-FRONTEND_TARGETS := frontend-install frontend-build frontend-test frontend-check frontend-coverage check-fast
+.PHONY: skill-deps skill-contracts skill-test skill-coverage backend-coverage frontend-coverage check-fast browser-test host-midi-test
+FRONTEND_TARGETS := frontend-install frontend-build frontend-test frontend-check frontend-coverage check-fast browser-test skill-test skill-coverage
 NODE_VERSION := $(shell cat .nvmrc)
 NVM_NODE_BIN := $(or $(NVM_DIR),$(HOME)/.nvm)/versions/node/v$(NODE_VERSION)/bin
 
@@ -43,6 +43,13 @@ frontend-test:
 
 frontend-check:
 	cd frontend && npm run check
+
+browser-test:
+	uv run --locked --extra dev python -m backend.tools.check_browser
+
+host-midi-test:
+	cargo test --locked --manifest-path host-midi-helper/Cargo.toml
+	uv run --locked --extra dev python -m backend.tools.check_host_midi_bridge
 
 frontend-coverage:
 	cd frontend && npm run coverage

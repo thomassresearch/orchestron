@@ -396,3 +396,32 @@ it("guards an instrument edit with its tab revision even after the library refre
   expect(state().error).toMatch(/Clone/);
   expect(state().currentPatch).toMatchObject({ name: "Unsaved", description: "Keep", updated_at: patch.updated_at });
 });
+
+it("keeps an unsaved replacement draft separate from a delayed instrument create", async () => {
+  const pending = deferred<Patch>();
+  vi.spyOn(api, "createPatch").mockReturnValue(pending.promise);
+  const state = useAppStore.getState;
+  const saving = state().saveCurrentPatch();
+  state().newPatch();
+  state().setCurrentPatchMeta("Never saved", "");
+  pending.resolve(savedPatch());
+  await saving;
+  expect(state().currentPatch.id).toBeUndefined();
+  expect(state().currentPatch.name).toBe("Never saved");
+  expect(state().patches[0].id).toBe("saved");
+});
+
+it("adopts a clone revision even from an unversioned source and keeps in-flight changes", async () => {
+  const state = useAppStore.getState;
+  const pending = deferred<Patch>();
+  const create = vi.spyOn(api, "createPatch").mockReturnValue(pending.promise);
+  useAppStore.setState({ currentPatch: { ...savedPatch("source"), updated_at: undefined } });
+  const cloneName = "Saved (copy)";
+  const saving = state().saveCurrentPatch({ cloneName });
+  state().setCurrentPatchMeta("Saved", "later edit");
+  pending.resolve({ ...savedPatch("copy"), name: cloneName });
+  await saving;
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: cloneName }));
+  expect(api.listPatches).not.toHaveBeenCalled();
+  expect(state().currentPatch).toMatchObject({ id: "copy", name: cloneName, description: "later edit", updated_at: "2026-01-02" });
+});

@@ -42,10 +42,15 @@ export type ConfirmedReplacement = {
   structure: ReturnType<typeof useStructureDraft.getState>["draft"];
 };
 
+export function matchesReplacement(state: ReplacementState, earlier: ConfirmedReplacement) {
+  return earlier.generation === state.performanceWorkspaceGeneration && earlier.drafts === state.clipDrafts &&
+    earlier.session === useArrangementEdits.getState().session && earlier.structure === useStructureDraft.getState().draft;
+}
+
 /** Reuse the decision across import/clone and their subsequent load while its drafts still match. */
 export async function confirmReplacement(state: ReplacementState, earlier?: ConfirmedReplacement) {
   const generation = state.performanceWorkspaceGeneration, drafts = state.clipDrafts, structure = useStructureDraft.getState().draft;
   const session = useArrangementEdits.getState().session;
-  if (earlier && earlier.session === session && earlier.generation === generation && earlier.drafts === drafts && earlier.structure === structure) return earlier;
+  if (earlier && matchesReplacement(state, earlier)) return earlier;
   return await resolveClipDrafts(state.sequencer.clipArrangement, drafts) ? { session, generation, drafts, structure } : null;
 }

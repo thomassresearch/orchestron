@@ -54,6 +54,10 @@ A list refresh can fail after a save. You can keep editing and save again. The e
 
 If another tab or a command-line tool changed the performance, Save keeps your edits open. Choose **Clone** to save your own copy, or load the latest version from the library. The same choice applies to an older recovered workspace that lacks the revision it originally opened.
 
+Open **Project** and choose **Clone** to keep your draft under a new name. The copy stays in the selected folder. The other writer’s saved version remains available under its original name.
+
+![The Project menu with Clone and a warning about a newer saved performance](../../screenshots/performance-revision-conflict.png)
+
 ## Compile and save
 
 Compile checks a graph without saving it. Normal Save compiles first; templates may remain incomplete and are excluded from Perform. See [Patch Toolbar and Instrument Tabs](../instrument_design/patch_toolbar_and_tabs.md).

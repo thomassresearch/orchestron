@@ -206,3 +206,21 @@ it("drops late mixer reads and controller edits after replacing the workspace", 
   expect(updateMixer).not.toHaveBeenCalled();
   expect(updateController).not.toHaveBeenCalled();
 });
+
+it("applies the same session invalidation when the running instrument is saved in another view", async () => {
+  await setup(false);
+  const get = useAppStore.getState;
+  const patch = { ...audioTemplate("empty"), updated_at: "2026-12-01" };
+  vi.spyOn(api, "getPatch").mockResolvedValue(patch);
+  await get().loadPatch(patch.id);
+  const original = get().sequencerInstruments;
+  vi.spyOn(api, "createPatch").mockResolvedValue({ ...patch, id: "unused", name: "copy" });
+  await get().saveCurrentPatch({ cloneName: "copy" });
+  expect(get().sequencerInstruments).toBe(original);
+  expect(get().mixerSyncError).toBeNull();
+  await get().loadPatch(patch.id);
+  vi.spyOn(api, "updatePatch").mockResolvedValue({ ...patch, updated_at: "2026-12-02" });
+  await get().saveCurrentPatch();
+  expect(get().mixerSyncError).toContain("restart");
+  expect(get().performanceControllerSyncError).toContain("restart");
+});

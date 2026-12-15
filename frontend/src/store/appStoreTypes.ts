@@ -167,12 +167,12 @@ export interface AppStore {
   addNodeFromOpcode: (opcode: OpcodeSpec, position?: NodePosition, target?: BranchTarget) => void;
   removeNode: (nodeId: string) => void;
   removeConnection: (connectionIndex: number) => void;
-  saveCurrentPatch: () => Promise<void>;
+  saveCurrentPatch: (copy?: { cloneName: string }) => Promise<void>;
   loadPerformance: (performanceId: string, confirmed?: import("../lib/clipArranger/draftResolution").ConfirmedReplacement, versionId?: string) => Promise<void>;
   setCurrentPerformanceMeta: (name: string, description: string) => void;
   clearCurrentPerformanceSelection: () => void;
   newPerformanceWorkspace: () => Promise<void>;
-  saveCurrentPerformance: () => Promise<boolean>;
+  saveCurrentPerformance: (copy?: { cloneName: string }) => Promise<boolean>;
 
   /** Original cartridge slots for rack instances edited since the last performance save. */
   dx7BankEdits: Record<string, import("../types").Dx7Banks>;
