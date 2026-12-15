@@ -23,7 +23,6 @@ def all_sources():
 
 def test_native_export_zip_suffix_produces_importable_archive(tmp_path, monkeypatch):
     import json
-    from types import SimpleNamespace
     from zipfile import ZipFile
     from orchestron.song_export import command as export_command
     config = empty_clip_config()
@@ -36,7 +35,7 @@ def test_native_export_zip_suffix_produces_importable_archive(tmp_path, monkeypa
     monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
     output = tmp_path / "test.orch.zip"
-    export_command(SimpleNamespace(output=str(output), mode="native"),
+    export_command(cli.build_parser().parse_args(["edit", "export", "--output", str(output)]),
                    cli.CliContext(api_url="test", timeout=1, json_output=True, debug=False, session_file=draft))
     with ZipFile(output) as archive:
         assert json.loads(archive.read("performance.orch.json"))["performance"]["config"] == config
@@ -45,7 +44,6 @@ def test_native_export_zip_suffix_produces_importable_archive(tmp_path, monkeypa
 @pytest.mark.parametrize("mode", ["native", "midi", "score"])
 def test_csd_export_omits_history_without_changing_staged_or_native_config(tmp_path, monkeypatch, mode):
     import json
-    from types import SimpleNamespace
     from orchestron.song_export import command as export_command
 
     config = all_sources()
@@ -76,7 +74,8 @@ def test_csd_export_omits_history_without_changing_staged_or_native_config(tmp_p
     monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
     monkeypatch.setattr(cli, "load_edit_session", lambda _: session)
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
-    export_command(SimpleNamespace(output=str(tmp_path / ("export.json" if mode == "native" else "export.zip")), mode=mode),
+    output = tmp_path / ("export.json" if mode == "native" else "export.zip")
+    export_command(cli.build_parser().parse_args(["edit", "export", "--mode", mode, "--output", str(output)]),
                    cli.CliContext(api_url="test", timeout=1, json_output=True, debug=False, session_file=draft))
 
     route, payload = captured[0]

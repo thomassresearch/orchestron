@@ -8,6 +8,13 @@ const examplesDirectory = fileURLToPath(new URL("../examples/", import.meta.url)
 export default defineConfig((environment) => mergeConfig(viteConfig(environment), {
   test: {
     setupFiles: ["./tests/dialogSetup.ts"],
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.{ts,tsx,js}"],
+      exclude: ["src/**/*.test.*", "src/**/*.d.ts", "src/**/scope.testHelpers.ts"],
+      reportsDirectory: "../output/coverage/frontend",
+      reporter: ["text-summary", "json", "json-summary", "lcovonly"]
+    },
     // Concurrent jsdom renders can exhaust the integration tests' wall-clock budgets.
     maxWorkers: 3
   },

@@ -11,13 +11,24 @@ in sync with the frontend build stage in the [Dockerfile](Dockerfile).
 
 | Change or check | Command |
 | --- | --- |
-| Full local code gate | `make check` runs backend lint, backend tests and frontend checks. |
+| Full local code gate | `make check` runs backend lint, isolated backend tests, frontend checks, both creator skill suites and plugin tests. |
+| Fast checks without Csound playback | `make check-fast` covers backend and browser lint, the portable source mirror and selected model and CLI contracts. |
+| Portable contracts and plugin | `make skill-test` runs the generator and audio tests, both clients against a temporary API and the packaged plugin tests. Use `make skill-contracts` to check generated sources alone. |
+| Branch coverage | `make backend-coverage`, `make frontend-coverage`, `make skill-coverage` |
 | Backend lint | `make backend-check` |
 | Backend tests | `make backend-test` |
 | Frontend lint, Vitest, TypeScript and production build | `make frontend-check` |
 | Frontend tests or build alone | `make frontend-test` or `make frontend-build` |
 | Manual structure, links and documentation hook tests | `make docs-check` |
 | Markdown edits | Check relative links and fragments in the edited files and run `git diff --check`. |
+
+Coverage uses the Python sequencer with isolated per-module processes, including
+multiprocessing workers, and the pinned V8 provider for browser tests. JSON reports
+land under `output/coverage/`. The backend and skills reports use statement and branch
+counts, and the frontend report also lists lines and functions. Browser integration
+and native parity checks run separately. Do not pool their denominators. The
+skill targets prepare the Patch Creator audio environment using its locked extras
+and run Performance Creator integration tests with the backend development extras.
 
 For instrument or example changes also verify the raw drumkit template and run the
 frontend and Docker build checks in the [agent guide](AGENTS.md#working-rules).

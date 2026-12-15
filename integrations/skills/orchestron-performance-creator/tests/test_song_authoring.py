@@ -135,7 +135,9 @@ def test_history_is_gui_format_and_round_trips(tmp_path):
     assert json.loads(path.read_text())["config"] == changed
 
 
-def test_subprocess_json_creation_apply_error_and_readonly_inspection(tmp_path):
+def test_subprocess_json_creation_apply_error_and_readonly_inspection(tmp_path, monkeypatch):
+    # Child interpreters launched from the root backend environment need the portable source too.
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "src"), prepend=os.pathsep)
     path, spec = tmp_path / "session.json", tmp_path / "song.json"
     spec.write_text(json.dumps(song()))
 

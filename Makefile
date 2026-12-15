@@ -16,7 +16,11 @@ MIDI_STATS_SRC := tools/midi_stats.c
 
 .PHONY: frontend-install frontend-build frontend-test frontend-check backend-test backend-check check benchmark-runtime benchmark-playback benchmark-render-loop build test run run-debug midi-pulse-build midi-pulse midi-stats-build midi-stats
 
-FRONTEND_TARGETS := frontend-install frontend-build frontend-test frontend-check
+PATCH_SKILL := integrations/skills/orchestron-patch-creator
+PERFORMANCE_SKILL := integrations/skills/orchestron-performance-creator
+
+.PHONY: skill-deps skill-contracts skill-test skill-coverage backend-coverage frontend-coverage check-fast
+FRONTEND_TARGETS := frontend-install frontend-build frontend-test frontend-check frontend-coverage check-fast
 NODE_VERSION := $(shell cat .nvmrc)
 NVM_NODE_BIN := $(or $(NVM_DIR),$(HOME)/.nvm)/versions/node/v$(NODE_VERSION)/bin
 
@@ -40,13 +44,38 @@ frontend-test:
 frontend-check:
 	cd frontend && npm run check
 
+frontend-coverage:
+	cd frontend && npm run coverage
+
 backend-test:
-	uv run --extra dev pytest backend/tests
+	uv run --locked --extra dev python -m backend.tools.run_playback_tests
+
+backend-coverage:
+	uv run --locked --extra dev python -m backend.tools.run_coverage backend
 
 backend-check:
-	uv run --extra dev ruff check backend/app backend/tests backend/tools
+	uv run --locked --extra dev ruff check backend/app backend/tests backend/tools hatch_build.py tools/sync_skill_contracts.py
 
-check: backend-check backend-test frontend-check
+skill-deps:
+	uv sync --locked --project $(PATCH_SKILL) --extra audio --extra test
+	uv lock --check --project $(PERFORMANCE_SKILL)
+
+skill-contracts:
+	uv run --locked --extra dev python tools/sync_skill_contracts.py --check
+
+skill-test: skill-contracts skill-deps
+	uv run --locked --project $(PATCH_SKILL) --extra audio --extra test python -m unittest discover -s $(PATCH_SKILL)/tests
+	uv run --locked --extra dev pytest -q -rs $(PERFORMANCE_SKILL)/tests
+	uv run --locked --extra dev python -m unittest discover -s integrations/tests
+
+skill-coverage: skill-contracts skill-deps
+	uv run --locked --extra dev python -m backend.tools.run_coverage skills
+
+check-fast: backend-check skill-contracts
+	uv run --locked --extra dev pytest -q backend/tests/test_skill_contracts.py $(PATCH_SKILL)/tests/test_generator.py $(PERFORMANCE_SKILL)/tests/test_song_contracts.py $(PERFORMANCE_SKILL)/tests/test_step_timing.py
+	cd frontend && npm run lint
+
+check: backend-check backend-test frontend-check skill-test
 
 benchmark-runtime:
 	uv run --extra dev python -m backend.tools.benchmark_browser_clock_render
