@@ -1,6 +1,6 @@
 # Host MIDI Helper
 
-`host-midi-helper` is the native sidecar daemon for VisualCSound's host MIDI bridge.
+`host-midi-helper` is the native sidecar daemon for Orchestron's host MIDI bridge.
 
 It connects to the backend websocket at `/ws/host-midi`, authenticates with `VISUALCSOUND_HOST_MIDI_TOKEN`, publishes the host MIDI input inventory, and forwards inbound MIDI messages with helper-local monotonic timestamps.
 
@@ -14,14 +14,17 @@ It connects to the backend websocket at `/ws/host-midi`, authenticates with `VIS
 
 - Enumerates host MIDI inputs with `midir`
 - Re-scans inputs periodically and republishes inventory when devices change
-- Opens each discovered input and forwards incoming MIDI bytes over the websocket bridge
-- Sends periodic clock-sync messages so the backend can map helper timestamps into engine time
+- Uses the host and native port identifier to distinguish devices with identical display names
+- Forwards three-byte note-on, note-off and control change messages, including sustain
+- Synchronizes the same monotonic clock used for newly attached ports
+- Waits for registration and inventory acknowledgements and reports server errors
 
-Timestamp quality is advertised as:
-
-- `native` on macOS and Linux
-- `best_effort` on Windows
-- `immediate` on other platforms
+The bridge identifies macOS and Linux timestamps as `authoritative` and uses `best_effort` on other platforms.
+MIDI clock, program changes, pitch bend and system messages are filtered before batching.
+The input queue holds 2,048 events. A packet contains up to 512 events, with 128 by default.
+If the receiver falls behind and a release might have been dropped, the helper logs the dropped count,
+discards the stale batch and requests a host-specific release of queued and held notes and pedals.
+Play any held chord again after recovery.
 
 ## Build
 
@@ -49,4 +52,8 @@ cargo run --manifest-path host-midi-helper/Cargo.toml -- \
 
 - Internal sequencers, piano rolls, and controller lanes do not depend on this helper.
 - With no MIDI hardware attached, the helper simply publishes an empty inventory; the app still works through the internal loopback.
-- Stable device ids are derived from the host id plus sanitized port names.
+- If you upgrade from a helper that used names, select the input again. Keep `--host-id` unique across computers.
+- Use the same token on both ends. A rejected or unacknowledged inventory stops the helper with a diagnostic.
+- Run `cargo test --locked --manifest-path host-midi-helper/Cargo.toml` to exercise the queue and socket logic.
+  From the repository root, `uv run python -m backend.tools.check_host_midi_bridge` drives the Rust test client
+  through the Python server with a simulated keyboard. Neither test needs a physical MIDI port.

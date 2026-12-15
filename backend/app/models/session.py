@@ -307,7 +307,11 @@ class MidiInputRef(BaseModel):
 
 
 class HostMidiDeviceRef(MidiInputRef):
-    host_id: str
+    id: str = Field(min_length=1, max_length=256)
+    name: str = Field(min_length=1)
+    selector: str = Field(min_length=1)
+    backend: Literal["host_bridge"]
+    host_id: str = Field(min_length=1, max_length=256)
     timestamp_quality: TimestampQuality = "best_effort"
 
 
@@ -315,7 +319,7 @@ class HostMidiRegisterRequest(BaseModel):
     type: Literal["register_host"]
     host_id: str = Field(min_length=1, max_length=256)
     host_name: str | None = Field(default=None, min_length=1, max_length=256)
-    protocol_version: int = Field(default=1, ge=1)
+    protocol_version: Literal[1] = 1
 
 
 class HostMidiClockSyncRequest(BaseModel):
@@ -327,23 +331,34 @@ class HostMidiDeviceInventoryRequest(BaseModel):
     type: Literal["device_inventory"]
     devices: list[HostMidiDeviceRef] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def unique_devices(self):
+        if len({device.id for device in self.devices}) != len(self.devices):
+            raise ValueError("Duplicate host MIDI device ID.")
+        return self
+
+
+class HostMidiOverflowRequest(BaseModel):
+    type: Literal["input_overflow"]
+    dropped_events: int = Field(strict=True, gt=0)
+
 
 class HostMidiEvent(BaseModel):
     device_id: str = Field(min_length=1, max_length=256)
-    midi: list[int] = Field(min_length=3, max_length=3)
+    midi: list[Annotated[int, Field(strict=True, ge=0, le=255)]] = Field(min_length=3, max_length=3)
     timestamp_ns: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def validate_midi_bytes(self) -> "HostMidiEvent":
-        if len(self.midi) != 3:
-            raise ValueError("Host MIDI events must contain exactly 3 bytes.")
-        self.midi = [max(0, min(255, int(value))) for value in self.midi]
+        status, first, second = self.midi
+        if status & 0xF0 not in (0x80, 0x90, 0xB0) or first > 127 or second > 127:
+            raise ValueError("Expected a note-on, note-off or CC with 7-bit data.")
         return self
 
 
 class HostMidiEventsRequest(BaseModel):
     type: Literal["midi_events"]
-    events: list[HostMidiEvent] = Field(default_factory=list)
+    events: list[HostMidiEvent] = Field(default_factory=list, max_length=512)
 
 
 class BindMidiInputRequest(BaseModel):

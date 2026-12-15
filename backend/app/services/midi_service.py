@@ -252,6 +252,9 @@ class MidiService:
                 refs = self._build_input_refs(names, backend="mido")
                 if refs:
                     discovered = refs
+            except ModuleNotFoundError as exc:
+                logger.info("Optional MIDI discovery backend %s is unavailable. Using fallback inputs.", exc.name)
+                self._backend = MidiBackendInfo(name="fallback", available=False)
             except Exception:  # pragma: no cover - runtime dependent
                 if self._is_expected_linux_alsa_missing():
                     logger.info(

@@ -173,7 +173,7 @@ def test_failed_delete_can_be_retried_and_concurrent_deletes_wait(tmp_path, monk
         assert _create_running_session(client) != session_id
 
 
-@pytest.mark.parametrize("action", ["unplug", "inventory", "rebind"])
+@pytest.mark.parametrize("action", ["unplug", "inventory", "rebind", "overflow"])
 def test_host_input_cleanup_releases_delivered_and_queued_midi(tmp_path, action):
     from backend.app.models.session import (BindMidiInputRequest, HostMidiDeviceInventoryRequest, HostMidiEventsRequest,
                                           HostMidiRegisterRequest, SessionArpeggiatorConfig)
@@ -201,6 +201,11 @@ def test_host_input_cleanup_releases_delivered_and_queued_midi(tmp_path, action)
             await host([[0x90, 61, 100], [0x91, 65, 100], [0xb0, 64, 0]])
             if action == "unplug":
                 await service.release_host_midi_bridge("ws")
+            elif action == "overflow":
+                from backend.app.models.session import HostMidiOverflowRequest
+                ack = await service.host_midi_overflow("ws", HostMidiOverflowRequest(type="input_overflow", dropped_events=5))
+                assert ack == {"type": "host_input_reset", "host_id": "host", "dropped_events": 5}
+                assert runtime.midi_input == "keys"
             elif action == "inventory":
                 await service.host_midi_device_inventory("ws", inventory.model_copy(update={"devices": []}))
             else:

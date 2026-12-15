@@ -13620,3 +13620,23 @@ def test_conditional_patch_write_rejects_a_loser_even_after_preflight(tmp_path):
         assert client.get(url).json() == winner.json()
         assert client.get("/api/patches").json()[0]["instrument_type"] == "percussion"
         assert client.put(url, json={"description": "Older client"}).status_code == 200
+
+
+def test_host_bridge_rejects_unsupported_versions_malformed_data_and_wrong_inventory(tmp_path):
+    with _client(tmp_path, host_midi_token="bridge-test") as client:
+        with client.websocket_connect("/ws/host-midi", headers={"authorization": "Bearer bridge-test"}) as ws:
+            register = {"type": "register_host", "host_id": "here", "protocol_version": 1}
+            ws.send_json({**register, "protocol_version": 2})
+            assert ws.receive_json()["type"] == "engine_error"
+            ws.send_json(register)
+            assert ws.receive_json()["type"] == "host_registered"
+            device = {"id": "bridge:7", "name": "Keys", "selector": "port-7", "host_id": "here",
+                      "backend": "host_bridge", "timestamp_quality": "authoritative"}
+            ws.send_json({"type": "device_inventory", "devices": [device]})
+            assert ws.receive_json()["device_count"] == 1
+            for data in ([0xF8], [0x80, -1, 0], [0x90, 1, 128], [0xC0, 1, 1], [0x90, True, 1]):
+                ws.send_json({"type": "midi_events", "events": [{"device_id": "bridge:7", "midi": data}]})
+                assert ws.receive_json()["type"] == "engine_error"
+            ws.send_json({"type": "device_inventory", "devices": [{**device, "host_id": "elsewhere", "name": "Bad"}]})
+            assert ws.receive_json()["type"] == "engine_error"
+            assert [d["name"] for d in client.get("/api/midi/inputs").json() if d["id"] == "bridge:7"] == ["Keys"]

@@ -40,7 +40,7 @@ from backend.app.models.session import (
     CompileResponse,
     HostMidiClockSyncRequest,
     HostMidiDeviceInventoryRequest,
-    HostMidiDeviceRef,
+    HostMidiOverflowRequest,
     HostMidiEventsRequest,
     HostMidiRegisterRequest,
     MidiInputRef,
@@ -1205,17 +1205,9 @@ class SessionService:
     ) -> dict[str, object]:
         self._remember_running_loop()
         lease = await self._require_host_midi_bridge(connection_id)
-        devices = [
-            HostMidiDeviceRef(
-                id=device.id,
-                name=device.name,
-                backend="host_bridge",
-                selector=device.selector,
-                host_id=lease.host_id,
-                timestamp_quality=device.timestamp_quality,
-            )
-            for device in request.devices
-        ]
+        devices = request.devices
+        if any(device.host_id != lease.host_id for device in devices):
+            raise HTTPException(422, "Inventory host ID does not match the registered host.")
         self._midi_service.replace_host_inputs(host_id=lease.host_id, devices=devices)
         lease.device_ids = {device.id for device in devices}
         for runtime in list(self._sessions.values()):
@@ -1227,6 +1219,11 @@ class SessionService:
             "host_id": lease.host_id,
             "device_count": len(devices),
         }
+
+    async def host_midi_overflow(self, connection_id: str, request: HostMidiOverflowRequest) -> dict[str, object]:
+        lease = await self._require_host_midi_bridge(connection_id)
+        await self._reset_host_live_input(lease.host_id, source=lease.source)
+        return {"type": "host_input_reset", "host_id": lease.host_id, "dropped_events": request.dropped_events}
 
     async def host_midi_events(
         self,
@@ -1305,12 +1302,12 @@ class SessionService:
                 # Notification failure must not interrupt MIDI delivery or host cleanup.
                 logger.debug("Browser live-input notification failed for %s", runtime.session_id, exc_info=True)
 
-    async def _reset_host_live_input(self, host_id: str) -> None:
+    async def _reset_host_live_input(self, host_id: str, *, source: str | None = None) -> None:
         previous = [(r, r.live_midi_activity.source) for r in self._sessions.values()
-                    if r.live_midi_activity.host_id == host_id]
-        for runtime, source in previous:
+                    if r.live_midi_activity.host_id == host_id and (not source or r.live_midi_activity.source == source)]
+        for runtime, previous_source in previous:
             async with runtime.host_midi_lock:
-                if runtime.live_midi_activity.source == source:
+                if runtime.live_midi_activity.source == previous_source:
                     await self._release_host_input(runtime)
 
     async def _release_host_input(self, runtime: RuntimeSession) -> None:
@@ -1331,7 +1328,7 @@ class SessionService:
         if lease is None:
             return
         self._midi_service.remove_host_inputs(host_id=lease.host_id)
-        await self._reset_host_live_input(lease.host_id)
+        await self._reset_host_live_input(lease.host_id, source=lease.source)
 
     async def sample_preview(self, session_id: str, assignment_id: str, request: SamplePreviewRequest) -> None:
         runtime = await self._get_session(session_id)

@@ -56,7 +56,9 @@ For DAW/app -> Orchestron MIDI routing on macOS:
 
 - Ensure your OS/device/virtual bus is enabled (for example IAC Driver on macOS, ALSA/JACK route on Linux, loopMIDI on Windows).
 - Check that the MIDI helper is running and connected to your Orchestron session.
-- Restart the helper after changing system MIDI configuration.
+- Wait for the helper to acknowledge the updated input list after plugging in a keyboard. If you updated the helper, select your input again.
+- The helper forwards notes and control changes, including sustain. It ignores MIDI clock, program changes and pitch bend.
+- If the helper reports an overflow, it releases that computer’s notes and pedals. Play the chord again.
 
 <a id="perform-page-footer-shows-midi-input-internalloopback"></a>
 

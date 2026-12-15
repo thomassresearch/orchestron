@@ -1141,7 +1141,12 @@ transport delta. The browser applies these at the audible cursor. See [clock own
 token. With no token configured, the bridge is disabled. The helper registers,
 publishes device inventories, synchronizes its monotonic clock and forwards batches
 of timestamped MIDI. Only running sessions bound to the source device receive its
-events. See the [bridge handlers](backend/app/api/ws.py) and [helper setup](host-midi-helper/README.md).
+events. Protocol 1 returns `host_registered` and `device_inventory_ack`. A device has `id`, `name`,
+`backend`, `selector`, `host_id` and `timestamp_quality`. A batch has at most 512 events with
+`device_id`, three `midi` bytes and an optional `timestamp_ns`. After `input_overflow` with
+a positive `dropped_events` count, the server releases the bridge's queued and delivered notes
+and sustain at a render boundary and replies `host_input_reset`. Other sources stay active.
+See the [bridge handlers](backend/app/api/ws.py) and [helper setup](host-midi-helper/README.md).
 
 ## Backend Behavior Notes
 
