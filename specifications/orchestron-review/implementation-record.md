@@ -1,7 +1,28 @@
 # Orchestron review implementation
 
 Review baseline `12fc6bd2`, 15 December 2026. IDs retain the review's priority order.
-Each item records the behavior to verify. See the test suites for reproducible cases.
+All **32 actions** are implemented on `codex/orchestron-review-32`, with the original 12 high, 16 medium and four lower priority items below. See [development checks](../../DEVELOPMENT.md) for the repeatable commands. The [Patch Creator matrix](../../integrations/skills/orchestron-patch-creator/references/capabilities.md) and [Performance Creator matrix](../../integrations/skills/orchestron-performance-creator/references/capabilities.md) distinguish direct commands, structured inputs, preservation and workflows that still use the app.
+
+## Final verification
+
+The comparison uses the review baseline and the final production sources at `7c71ccfa`. Percentages are rounded from covered counts, so the last decimal can differ from a truncated tool display.
+
+| Suite | Passing cases | Statements or lines, baseline → final | Branches, baseline → final |
+| --- | ---: | ---: | ---: |
+| Backend, Python sequencer | 4,306 | 90.93% → 91.88% | 82.41% → 83.65% |
+| Frontend, Vitest | 2,077 | 76.27% → 82.11% | 70.69% → 73.95% |
+| Patch Creator | 32 | 75.67% → 88.34% | 64.21% → 75.42% |
+| Performance Creator | 635 | 78.05% → 86.65% | 66.58% → 75.00% |
+
+- `make check` passed with Cython, including all eight package and draft-lock checks. `make check-fast`, both creator contract suites, frontend strict usage checks, `make docs-check` and workflow lint passed. The API test adapter still emits a Starlette deprecation warning for its use of httpx.
+- The same 4,306 cases passed with Cython. Each run covered 114 modules in 177 isolated invocations. MIDI, markers, status and preparation fingerprints agreed. The native wheel passed forced Python, Cython, Rust worker and stale-binary checks outside the checkout.
+- Python coverage measures statements. Frontend coverage measures lines across all source files. All 390 executable frontend files ran, up from 359 of 379. Coverage of branch outcomes on changed lines was 333/394 for the backend, 969/1,156 for the frontend and 1,226/1,572 across both creators. Uncovered decisions remain, especially in `App.tsx` and arranger history.
+- The CLI trace observed all 18 Patch Creator and 143 Performance Creator command paths. The counts include rejections after parsing. The extracted plugin test exercises both clients against two disposable HTTP libraries. The package includes byte-identical copies of 177 skill files. The packaged release is 0.2.0.
+- Chromium exercised real startup, recovery, concurrent saves, retry, import, upload and the Markov worker. The browser and extracted-plugin gates use mock realtime audio. The MIDI gate exercised five Rust tests plus a Rust client on a live Python socket. The manual and link checks covered both English manuals.
+- The Docker frontend and complete Linux app builds passed. A container with networking isolated and temporary SQLite served the browser, compiled without library writes, passed Csound syntax validation and preserved the winning edit after a stale PUT. Hosted CI, physical MIDI devices and subjective listening were outside these local checks.
+- The original scan found 57 repeated TypeScript blocks. No pairs met the same 80-token, seven-line threshold after refactoring. Of 19 remaining Python matches, 17 are synchronized standalone sources. Two are common field declarations in distinct request models and error envelopes. The scan also retains the externally callable Csound `inputMessage` binding.
+
+The notes after the checklist give individual regression cases and local synthetic measurements. Counts there describe each checkpoint. Timing and allocation figures depend on workload and hardware.
 
 ## Priority 1
 
@@ -44,8 +65,9 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [x] **R7 · Browser rendering** — Keep a stable visual animation loop. Scope the loop to playback and visibility. Update timing data without restarting for position alone.
 - [x] **D4 · Shared logic** — Synchronize standalone skill copies. Generate shared pure code or enforce parity fixtures, retaining independent plugin operation.
 
-## Verification
+## Implementation and regression notes
 
+### Persistence, validation and playback
 
 - **D1** — Removed 20 backend, 29 frontend and one CLI definition after checking references, including bindings and entry points. Retired the test-only virtual MIDI sink and exercised the real fallback and scheduled batch paths. Kept the app store independently cacheable. The focused backend suite covers MIDI, sequencing and formula contracts.
 
@@ -81,6 +103,8 @@ Each item records the behavior to verify. See the test suites for reproducible c
 
 - **R1** — Deliver one value-map copy per touched owner per MIDI block, coalesce observer deltas by node, track per-connection event loss, and retrieve a new baseline on reconnect, gaps and failed refreshes. Compilation and GET supply full snapshots. The browser indexes active assignments, keeps later MIDI over stale replies, and skips routing and serialization for value-only changes. In a local synthetic 16 × 64 rack the same one-node change sent 110 bytes vs 36,629 at baseline. With two observers and 400 measured iterations, median delivery through enqueue was 4.1 vs 23.3 µs, and serializing both messages took 9 vs 1,012 µs using the same observer bus. These measurements exclude synthesis, sockets and the audio device. 46 focused backend and 410 frontend tests passed, including both renderer paths and observer overflow.
 
+### Shared code and integrated workflows
+
 - **D2** — Checked all 21 test-only candidates. Retired 20 (including the earlier test MIDI sink) and the downstream wrappers that became unreachable. Tests now use the active CSD archive writer, streamed asset paths, PCM copier/resampler, backend frame projection, real sampler fixture through import and rack selection, embedded export controls, window gestures, scoped arranger Save and Undo, and mixer routing with fan-in and formulas. Kept the Csound `inputMessage` compatibility binding used in native per-voice probes. Focused checks passed across backend, Performance Creator, TypeScript, ESLint, Ruff and Vitest.
 
 - **D3, backend** — One musical boundary implementation owns pad switching, gate releases and loop remapping. Shared event delivery keeps renderer and scheduled delays separate. The export service now uses the offline clock's step and finish methods, with immutable controller positions for original curves. Render vs offline parity, the wall-clock adapter, queues, owned releases and timing were checked in 197 tests plus 59 focused CSD cases. GEN validation, MIDI discovery and orchestra generation share decimal coercion, including rejection of overflowing decimals. 29 focused compiler/GEN checks passed.
@@ -107,13 +131,15 @@ Each item records the behavior to verify. See the test suites for reproducible c
 
 - **T2, service boundaries** — Simultaneous observer and audio disconnects used to stop the same engine twice. The lifecycle lock now protects a second running check. Tests cover reconnect, heartbeat ownership and expiry, all transport commands, replaced host clocks, catalog deletion, cancellation and client loss after a peak decision, encoder timeout, disk errors and rejection of invalid audio metadata.
 
-- **T2, D3, editors** — Chromium exercises startup, recovery, imports and the actual Markov worker. Vitest covers all other executable modules, including stereo rename preview, drag cancellation, sample restoration after transfer, linked/local playback, library conflicts and Song Materials. Shared pad controls retain device-specific timing and payloads. An invalid removal index leaves the first pad intact. Tested the same loops and local clock changes before and after extraction. The frontend run passed 2,044 tests with 79.97% line and 73.12% branch coverage. Song Materials went from 19.03% to 61.56% branch coverage.
+- **T2, D3, editors** — Chromium exercises startup, recovery, imports and the actual Markov worker. Vitest covers all other executable modules, including stereo rename preview, drag cancellation, sample restoration after transfer, linked/local playback, library conflicts and Song Materials. Shared pad controls retain device-specific timing and payloads. An invalid removal index leaves the first pad intact. Tested the same loops and local clock changes before and after extraction. The frontend run passed 2,044 tests with 79.97% line and 73.12% branch coverage. Song Materials went from 19.03% to 61.57% branch coverage (165/268).
 
 - **T2, render worker cleanup** — The instrumented macOS run exposed a permission race in a process-group probe after cancellation. Reap an exited leader during retries and still require evidence of group exit. Deterministic tests also cover a lingering child and a persistent permission failure. The focused render and API selection passed 100 tests.
 
 - **S6, S8** — Both standalone guides ship the same controller, routing and format contracts, a command index generated from the installed parser, and separate matrices for direct commands, structured input, preservation and GUI handoffs. Release tests exercise the published generator, score and song examples, check command paths, flags and links, and round-trip rendered audio through the spectrogram tools. An extracted 0.2.0 plugin ran both CLIs and its bundled Markov solver outside the checkout. All 31 Patch Creator, 567 Performance Creator and 7 packaging tests passed. The isolated skill coverage run exercised 9,555 of 11,415 statements and 3,864 of 5,372 branches.
 
-- **T3, pull requests** — The application workflow chooses Python, frontend, creator, browser and Rust bridge jobs by changed paths. Shared changes run all five. The native playback matrix remains independent. Each measured suite uploads coverage and reports branch outcomes on edited lines. The aggregate Application checks job can be selected in branch protection. Local verification passed actionlint, six CI tests, the fast and documentation gates, and the focused cross-client checks (231 Python and 156 frontend cases). Hosted runs and repository settings are outside this checkout.
+- **T3, pull requests** — The application workflow selects Python, frontend, creator, browser, Rust bridge and Windows draft-lock jobs by changed paths. Shared application changes run all six. The native playback matrix remains independent. Each measured suite uploads coverage and reports branch outcomes on edited lines. The aggregate Application checks job can be selected in branch protection. Local verification passed actionlint, seven CI tests, the fast and documentation gates, and the focused cross-client checks (231 Python and 156 frontend cases). Hosted runs and repository settings are outside this checkout.
+
+### Additional regression findings
 
 - **I1, I9, checkpoint follow-up** — A new regression reproduced a false conflict when deleting the working copy's base checkpoint. The API returns the two working revisions under the same database lock. Both clients advance only from the exact previous revision. Selecting a checkpoint now reads the target before any restoration and guards the transaction with that revision. A later writer, a superseded request or an engine start leaves the winning state intact. The 65 frontend, 7 API/service and 15 CLI project and transfer cases passed.
 
