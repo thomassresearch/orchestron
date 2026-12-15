@@ -40,6 +40,7 @@ from backend.tests.api_test_support import (
     _client,
     _create_running_session,
     _minimal_patch_payload,
+    _sequencer_config,
     _sequencer_timing,
 )
 from backend.tests.stk_test_support import STK_CONTROLLERS
@@ -10996,7 +10997,7 @@ def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_
         assert all(0 <= time <= 16 for time, _ in events)
 
 
-@pytest.mark.parametrize("failure", ["preparation", "superseded"])
+@pytest.mark.parametrize("failure", ["preparation", "superseded", "arpeggiator"])
 def test_instrument_automation_preparation_failure_retains_mapping_and_music(tmp_path, monkeypatch, failure):
     from backend.tests.csound_test_support import load_patch_fixture
     from backend.tests.test_instrument_automation import automation_wire
@@ -11015,9 +11016,13 @@ def test_instrument_automation_preparation_failure_retains_mapping_and_music(tmp
             if failure == "preparation":
                 raise ValueError("intentional preparation failure")
             result = await prepare(*args, **kwargs)
-            runtime.configuration_generation += 1
+            if failure == "arpeggiator":
+                runtime.arpeggiator_generation += 1
+            else:
+                runtime.configuration_generation += 1
             return result
         monkeypatch.setattr(service._preparation, "prepare", fail)
+        wire["expected_generation"] = client.get(f"/api/sessions/{session}/sequencer/config").json()["generation"]
         wire["controller_tracks"][0]["controller_number"] = 22
         response = client.patch(endpoint, json={"midi_ccs": {"setting": 22}, "revisions": snapshot["revisions"], "sequencer_config": wire})
         assert response.status_code == (422 if failure == "preparation" else 409), response.text
@@ -13378,3 +13383,39 @@ def test_embedded_instrument_recovery_is_atomic_revision_bound_and_idempotent(tm
         assert client.post(restore, params=params).json() == mapping
         assert len(client.get("/api/patches").json()) == len(existing) + 2
         assert client.get(path).json()["updated_at"] == updated["updated_at"]
+
+
+def test_coordinated_mapping_cannot_replace_a_newer_sequencer_or_arpeggiator(tmp_path, monkeypatch):
+    from backend.tests.csound_test_support import load_patch_fixture
+    with _client(tmp_path) as client:
+        patch = client.post("/api/patches", json=load_patch_fixture("performance_controller_midi").model_dump(mode="json")).json()
+        session = client.post("/api/sessions", json={"instruments": [
+            {"id": "one", "patch_id": patch["id"], "midi_channel": 1, "performance_controller_midi_ccs": {"setting": 21}}
+        ]}).json()["session_id"]
+        prefix = f"/api/sessions/{session}"
+        path = prefix + "/sequencer/config"
+        controller = prefix + "/instruments/one/performance-controllers"
+        def music(bpm):
+            return _sequencer_config([{"track_id": "lead", "midi_channel": 1,
+                                       "pads": [{"pad_index": 0, "steps": [60, 62, None, 65]}]}], tempo_bpm=bpm)
+        first = client.put(path, json=music(120)).json()["configuration_generation"]
+        latest = client.put(path, json=music(137)).json()["configuration_generation"]
+        before = client.get(controller).json()
+        winner = client.get(path).json()
+        assert winner["generation"] == latest
+        def remap(generation):
+            return client.patch(controller, json={"midi_ccs": {"setting": 25}, "revisions": before["revisions"],
+                                "sequencer_config": {**music(120), "expected_generation": generation}})
+        with monkeypatch.context() as guard:
+            guard.setattr(client.app.state.container.session_service._preparation, "prepare",
+                          lambda *_: pytest.fail("Stale requests must fail before preparation."))
+            assert remap(first).status_code == 409
+            assert client.get(path).json() == winner
+            arp = client.put(prefix + "/arpeggiators/config?include_generation=true",
+                             json={"arpeggiators": [], "tempo_bpm": 137}).json()
+            assert remap(latest).status_code == 409
+            assert client.get(controller).json() == before
+        changed = remap(arp["configuration_generation"])
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["configuration_generation"] == client.get(path).json()["generation"]
+        assert changed.json()["midi_ccs"] == {"setting": 25}

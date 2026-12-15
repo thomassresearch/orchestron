@@ -13,6 +13,7 @@ from backend.app.models.performance_controller import PerformanceControllerUpdat
 from backend.app.models.patch import PatchDocument
 from pydantic import BaseModel, Field, FiniteFloat, model_validator
 from backend.app.models.session import (
+    ArpeggiatorConfigurationResult,
     BindMidiInputRequest,
     CompileResponse,
     ArpeggiatorCommand,
@@ -189,13 +190,17 @@ async def sequencer_configuration(session_id: str, container: AppContainer = Dep
     return await container.session_service.get_session_sequencer_configuration(session_id)
 
 
-@router.put("/{session_id}/arpeggiators/config", response_model=list[SessionArpeggiatorStatus])
+@router.put("/{session_id}/arpeggiators/config")
 async def configure_arpeggiators(
     session_id: str,
     request: SessionArpeggiatorConfigRequest,
     container: AppContainer = Depends(get_container),
-) -> list[SessionArpeggiatorStatus]:
-    return await container.session_service.configure_session_arpeggiators(session_id, request)
+    include_generation: bool = False,
+) -> list[SessionArpeggiatorStatus] | ArpeggiatorConfigurationResult:
+    revision, status = await container.session_service.configure_session_arpeggiators(session_id, request)
+    if include_generation:
+        return ArpeggiatorConfigurationResult(configuration_generation=revision, arpeggiators=status)
+    return status
 
 
 @router.post("/{session_id}/arpeggiators/{arpeggiator_id}/command", response_model=list[SessionArpeggiatorStatus])

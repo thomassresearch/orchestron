@@ -83,7 +83,7 @@ beforeEach(() => {
   vi.mocked(useBrowserClockAudioController).mockImplementation(params => { audioParams = params; return { ...browser, displayedSequencer: params.sequencer }; });
   vi.spyOn(api, "seekSessionSequencer").mockImplementation(async (_session, request) => status(request.position_step));
   vi.spyOn(api, "configureSessionSequencer").mockResolvedValue(status(0));
-  vi.spyOn(api, "configureSessionArpeggiators").mockResolvedValue([]);
+  vi.spyOn(api, "configureSessionArpeggiators").mockResolvedValue({ configuration_generation: 1, arpeggiators: [] });
   setError.mockClear();
   buildConfig.mockClear();
 });

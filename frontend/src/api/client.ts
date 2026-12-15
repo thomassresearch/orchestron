@@ -295,7 +295,7 @@ export const api = {
       method: "PUT", body: JSON.stringify({ active })
     }),
   configureSessionArpeggiators: (sessionId: string, payload: SessionArpeggiatorConfigRequest) =>
-    request<SessionArpeggiatorStatus[]>(`/sessions/${sessionId}/arpeggiators/config`, {
+    request<{ configuration_generation: number; arpeggiators: SessionArpeggiatorStatus[] }>(`/sessions/${sessionId}/arpeggiators/config?include_generation=true`, {
       method: "PUT",
       body: JSON.stringify(payload)
     }),

@@ -411,6 +411,20 @@ class SessionService:
             except KeyError as error:
                 raise HTTPException(status_code=404, detail="Unknown rack instrument.") from error
 
+    @staticmethod
+    def _check_configuration_revision(runtime, request):
+        # Caller holds configuration_lock. A pending or failed preparation must
+        # never expose its token alongside an older committed snapshot.
+        if request.expected_generation is not None and request.expected_generation != runtime.configuration_revision:
+            raise HTTPException(status_code=409, detail="Sequencer configuration changed. Refresh the runtime snapshot.")
+
+    @staticmethod
+    def _configure_lane_output(runtime, request):
+        gate = runtime.worker.lane_output
+        gate.configure(request)
+        if request.lane_output is not None and request.lane_output.revision > gate.revision:
+            gate.apply(request.lane_output.revision, {key: value.model_dump() for key, value in request.lane_output.lanes.items()})
+
     async def patch_performance_controllers(self, session_id, assignment_id, update):
         runtime = await self._get_session(session_id)
         async with runtime.lifecycle_lock:
@@ -439,26 +453,26 @@ class SessionService:
                             mappings.pop(node, None)
                         else:
                             mappings[node] = cc
-                    validate_automation_routing(request, runtime.instruments, {assignment_id: mappings})
                     with runtime.configuration_lock:
-                        generation = runtime.configuration_generation
+                        self._check_configuration_revision(runtime, request)
+                        generation = runtime.configuration_generation, runtime.arpeggiator_generation
+                    validate_automation_routing(request, runtime.instruments, {assignment_id: mappings})
                     prepared = await self._preparation.prepare(request, self._performance_runtime.controller_default_channels(runtime), self._ensure_sequencer(runtime).transposition_pairs())
                     snapshot = await asyncio.to_thread(request.model_copy, deep=True)
                     def apply_automation():
                         with runtime.configuration_lock:
-                            if generation != runtime.configuration_generation:
+                            self._check_configuration_revision(runtime, request)
+                            if generation != (runtime.configuration_generation, runtime.arpeggiator_generation):
                                 raise ControllerRevisionConflict()
                             validate_automation_routing(request, runtime.instruments, {assignment_id: mappings})
                             result = state.update(assignment_id, update.values, update.midi_ccs, update.revisions, midi_revisions=update.midi_revisions)
                             runtime.configuration_generation += 1
-                            gate = runtime.worker.lane_output
-                            gate.configure(request)
-                            if request.lane_output is not None and request.lane_output.revision > gate.revision:
-                                gate.apply(request.lane_output.revision, {key: value.model_dump() for key, value in request.lane_output.lanes.items()})
+                            self._configure_lane_output(runtime, request)
                             self._ensure_sequencer(runtime).apply_prepared(prepared)
                             runtime.sequencer_request = snapshot
                             self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm, prepared=prepared.prepared_arpeggiators)
-                            return result
+                            runtime.configuration_revision += 1
+                            return {**result, "configuration_generation": runtime.configuration_revision}
                     result = await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply_automation)
                 else:
                     if update.midi_ccs and runtime.sequencer and runtime.sequencer.has_automation_mapping(assignment_id, set(update.midi_ccs)):
@@ -1424,8 +1438,8 @@ class SessionService:
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
         with runtime.configuration_lock:
-            if request.expected_generation is not None and request.expected_generation != runtime.configuration_generation + runtime.arpeggiator_generation:
-                raise HTTPException(status_code=409, detail="Sequencer configuration changed; refresh the runtime snapshot.")
+            self._check_configuration_revision(runtime, request)
+            arpeggiator_generation = runtime.arpeggiator_generation
             runtime.configuration_generation += 1
             generation = runtime.configuration_generation
         sequencer = self._ensure_sequencer(runtime)
@@ -1436,7 +1450,10 @@ class SessionService:
                 with runtime.configuration_lock:
                     if generation != runtime.configuration_generation:
                         raise SupersededConfigurationError()
-                    if request.expected_generation is not None and arpeggiator_generation != runtime.arpeggiator_generation:
+                    if request.expected_generation is not None and (
+                        arpeggiator_generation != runtime.arpeggiator_generation or
+                        request.expected_generation != runtime.configuration_revision
+                    ):
                         raise SupersededConfigurationError()
                     if device_generation and not self._device_command_current(runtime, device_generation):
                         raise SupersededConfigurationError()
@@ -1447,15 +1464,13 @@ class SessionService:
                         sequencer.clear_auditions()
                         self._ensure_midi_router(runtime).clear_auditions()
                     validate_automation_routing(request, runtime.instruments)
-                    gate = runtime.worker.lane_output
-                    gate.configure(request)
-                    if request.lane_output is not None and request.lane_output.revision > gate.revision:
-                        gate.apply(request.lane_output.revision, {key: value.model_dump() for key, value in request.lane_output.lanes.items()})
+                    self._configure_lane_output(runtime, request)
                     status = sequencer.apply_prepared(prepared, position_step=position if seek else None,
                                                      device_command=device_command is not None)
                     runtime.sequencer_request = snapshot if arpeggiator_generation == runtime.arpeggiator_generation else None
                     if arpeggiator_generation == runtime.arpeggiator_generation:
                         self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm, prepared=prepared.prepared_arpeggiators)
+                    runtime.configuration_revision += 1
                     if device_command:
                         return self._apply_device_transport(runtime, device_command)
                     if start:
@@ -1468,7 +1483,6 @@ class SessionService:
                     return self._status_with_arpeggiators(runtime, status)
             return await asyncio.to_thread(runtime.worker.run_at_render_boundary, at_boundary)
 
-        arpeggiator_generation = runtime.arpeggiator_generation
         self._render_admission.register_preparer(self._preparation)
         try:
             return await self._preparation.submit(
@@ -1506,7 +1520,7 @@ class SessionService:
         self,
         session_id: str,
         request: SessionArpeggiatorConfigRequest,
-    ) -> list[SessionArpeggiatorStatus]:
+    ) -> tuple[int, list[SessionArpeggiatorStatus]]:
         self._remember_running_loop()
         runtime = await self._get_session(session_id)
 
@@ -1523,7 +1537,8 @@ class SessionService:
                     router = self._ensure_midi_router(runtime)
                     router.configure(request.arpeggiators, tempo_bpm=request.tempo_bpm, prepared=prepared_arpeggiators)
                     runtime.sequencer_request = None
-                    return router.status()
+                    runtime.configuration_revision += 1
+                    return runtime.configuration_revision, router.status()
             status = await asyncio.to_thread(runtime.worker.run_at_render_boundary, configure_at_boundary)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1865,7 +1880,7 @@ class SessionService:
     async def get_session_sequencer_configuration(self, session_id: str) -> dict:
         runtime = await self._get_session(session_id)
         with runtime.configuration_lock:
-            generation = runtime.configuration_generation + runtime.arpeggiator_generation
+            generation = runtime.configuration_revision
             snapshot = runtime.sequencer_request
         config = await asyncio.to_thread(snapshot.model_dump, mode="json", exclude={"expected_generation"}) if snapshot is not None else None
         return {"generation": generation, "config": config}
@@ -2209,6 +2224,7 @@ class SessionService:
         status = self._performance_runtime.status_with_arpeggiators(runtime, status)
         status.auditions.update(self._ensure_midi_router(runtime).audition_status())
         status.lane_output = runtime.worker.lane_output.status()
+        status.configuration_generation = runtime.configuration_revision
         return status
 
     def _resolve_default_midi_input_id(self, midi_inputs: list[MidiInputRef] | None = None) -> str:

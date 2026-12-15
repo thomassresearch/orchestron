@@ -1,4 +1,7 @@
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api, ApiError } from "../api/client";
+import { registerAutomationRuntime } from "../lib/clipArranger/automationRuntime";
+import { sessionAudioSignature } from "./sessionSignature";
 import fixture from "../../../backend/tests/fixtures/sequencers/instrument_automation.json";
 import { useAppStore } from "./useAppStore";
 import { addControllerLanes, addInstrumentAutomationCurve, generateAutomation, setAutomationCurveDuration } from "./automationActions";
@@ -336,4 +339,53 @@ it("preserves prior undo and redo when adding empty automation lanes", () => {
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes.map(l => l.clips.length)).toEqual([1, 0, 0]);
   clipHistoryStep(true);
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes.map(l => l.clips.length)).toEqual([1, 1, 0]);
+});
+
+afterEach(() => {
+  registerAutomationRuntime(undefined);
+  vi.restoreAllMocks();
+});
+
+function liveRemap() {
+  generate();
+  const state = useAppStore.getState();
+  useAppStore.setState({ activeSessionId: "session", activeConfigurationGeneration: 7,
+    activeSessionState: "running", activeSessionAudioSignature: sessionAudioSignature(state),
+    activeSessionInstruments: [{ id: "rack", midi_channel: 3, patch_id: "synth" }] });
+  registerAutomationRuntime(seq => ({
+    timing: { tempo_bpm: seq.timing.tempoBPM, meter_numerator: 4, meter_denominator: 4,
+      steps_per_beat: 4, beat_rate_numerator: 1, beat_rate_denominator: 1 },
+    step_count: 16, tracks: [], controller_tracks: []
+  }));
+  const remote = { values: {}, midi_ccs: { ...fixture.mappings }, revisions: { resonance: 0 } };
+  vi.spyOn(api, "getPerformanceControllers").mockImplementation(async () => ({ rack: structuredClone(remote) }));
+  return { state, remote, update: vi.spyOn(api, "patchPerformanceControllers") };
+}
+
+it("uses the revision acknowledged by each remap when a concurrent local edit needs compensation", async () => {
+  const { state, remote, update } = liveRemap();
+  update.mockImplementation(async (_, __, change) => {
+    const next = ++remote.revisions.resonance;
+    remote.midi_ccs.resonance = change.midi_ccs!.resonance!;
+    if (next === 1) state.setSequencerBpm(137);
+    return { ...structuredClone(remote), configuration_generation: 7 + next };
+  });
+  state.setPerformanceControllerMidiCC("rack", "resonance", 23);
+  await state.flushPerformanceControllers();
+  expect(update.mock.calls.map(([, , call]) => call.sequencer_config?.expected_generation)).toEqual([7, 8, 9]);
+  expect(update.mock.calls[1][2].sequencer_config?.timing.tempo_bpm).toBe(137);
+  expect(useAppStore.getState().activeConfigurationGeneration).toBe(10);
+  expect(useAppStore.getState().sequencer.timing.tempoBPM).toBe(137);
+  expect(useAppStore.getState().sequencerInstruments[0].performanceControllerMidiCCs?.resonance).toBe(23);
+});
+
+it("retains music and mapping after a stale coordinated write without retrying on a newer token", async () => {
+  const { state, update } = liveRemap();
+  update.mockRejectedValue(new ApiError(409, "Conflict", "Sequencer configuration changed"));
+  state.setPerformanceControllerMidiCC("rack", "resonance", 23);
+  await state.flushPerformanceControllers();
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(useAppStore.getState().sequencer).toBe(state.sequencer);
+  expect(useAppStore.getState().sequencerInstruments[0].performanceControllerMidiCCs).toEqual(fixture.mappings);
+  expect(useAppStore.getState().performanceControllerSyncError).toContain("409");
 });

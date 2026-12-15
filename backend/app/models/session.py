@@ -1031,7 +1031,13 @@ class SessionArpeggiatorStatus(BaseModel):
     preview_degrees: list[list[Literal[1, 2, 3, 4, 5, 6, 7] | None]] = Field(default_factory=list)
 
 
+class ArpeggiatorConfigurationResult(BaseModel):
+    configuration_generation: int
+    arpeggiators: list[SessionArpeggiatorStatus]
+
+
 class SessionSequencerStatus(BaseModel):
+    configuration_generation: int = 0
     source_transport_revision: int = Field(default=0, ge=0)
     lane_output: dict[str, Any] = Field(default_factory=dict)
     auditions: dict[str, dict[str, Any]] = Field(default_factory=dict)

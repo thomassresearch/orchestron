@@ -4668,6 +4668,11 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
             raise OrchestronCliError("explicit_migration_required", "Use edit migrate to convert an existing legacy performance.")
         from orchestron.song_model import empty_clip_config
         session["config"] = empty_clip_config(args.tempo)
+    if args.attach_live:
+        if offline:
+            raise OrchestronCliError("offline_runtime", "Attaching a runtime requires the backend.")
+        live = client.get(f"/sessions/{parse.quote(args.attach_live, safe='')}/sequencer/config")
+        session["runtimeGeneration"] = live["generation"]
     session["editRevision"] = 0
     session["patchCatalog"] = patches
     save_edit_session(ctx.session_file, session)
@@ -5524,6 +5529,7 @@ def command_edit_create_runtime(args: argparse.Namespace, ctx: CliContext) -> No
                 pass
             raise
     session["attachedSessionId"] = session_id
+    session["runtimeGeneration"] = (created["sequencerStatus"] or {}).get("configuration_generation", 0)
     session["runtimeOwnedByCli"] = True
     session["updatedAt"] = now_iso()
     save_edit_session(ctx.session_file, session)
@@ -5586,6 +5592,7 @@ def command_edit_rebuild_runtime(args: argparse.Namespace, ctx: CliContext) -> N
             pass
         raise
     session["attachedSessionId"] = replacement_id
+    session["runtimeGeneration"] = (replacement["sequencerStatus"] or {}).get("configuration_generation", 0)
     session["runtimeOwnedByCli"] = True
     session["updatedAt"] = now_iso()
     save_edit_session(ctx.session_file, session)
@@ -5627,21 +5634,40 @@ def command_edit_push_runtime(args: argparse.Namespace, ctx: CliContext) -> None
                 "Run `orchestron_cli edit create-runtime --start` to leave an external session untouched.",
             ],
         )
+    prefix = f"/sessions/{parse.quote(str(session_id), safe='')}"
+    current = client.get(prefix + "/sequencer/config")
+    expected = session.get("runtimeGeneration") if session_id == session.get("attachedSessionId") else None
+    if expected is not None and expected != current["generation"]:
+        raise OrchestronCliError("runtime_changed", "The runtime changed after attachment. Reconcile the draft before pushing.",
+                                 data={"expectedGeneration": expected, "currentGeneration": current["generation"]})
+    try:
+        wire = build_runtime_config(copy.deepcopy(config))
+    except OrchestronCliError as exc:
+        if exc.code != "runtime_config_empty":
+            raise
+        if current.get("config") is not None or current["generation"] != 0:
+            raise OrchestronCliError("runtime_clear_required",
+                "An empty draft cannot replace installed music. Stop and rebuild the CLI-owned session, or create a separate rack.")
+        wire = None
     coordinated = None
-    if config.get("sequencer", {}).get("clipArrangement") is not None:
+    if wire and config.get("sequencer", {}).get("clipArrangement") is not None:
         from orchestron.song_runtime import coordinated_push
-        coordinated = coordinated_push(client, str(session_id), config)
+        coordinated = coordinated_push(client, str(session_id), config, expected_generation=expected)
     if coordinated:
         push_mixer(client, str(session_id), config)
         status = coordinated["status"]
+        session["runtimeGeneration"] = coordinated["controllerState"]["configuration_generation"]
     else:
         push_performance_controllers(client, str(session_id), config, session_info)
-        status = configure_runtime_if_present(client, str(session_id), config)
+        if "audioGraph" in config:
+            push_mixer(client, str(session_id), config)
+        status = client.put(prefix + "/sequencer/config", {**wire, "expected_generation": current["generation"]}) if wire else None
+        session["runtimeGeneration"] = status.get("configuration_generation") if status else current["generation"]
     if args.session_id and args.session_id != session.get("attachedSessionId"):
         session["attachedSessionId"] = args.session_id
         session["runtimeOwnedByCli"] = False
-        session["updatedAt"] = now_iso()
-        save_edit_session(ctx.session_file, session)
+    session["updatedAt"] = now_iso()
+    save_edit_session(ctx.session_file, session)
     print_payload(
         {
             "sessionId": session_id,

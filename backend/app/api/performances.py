@@ -34,7 +34,8 @@ def performance_capabilities() -> dict:
             "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "validation": "authored-and-routing",
             "conditionalWrites": "expected_updated_at", "preparation": "separate-runtime",
             "features": ["clips", "transposition", "fixed-repetition-references", "linked-placements", "instrument-automation", "sample-player", "mixer-midi", "named-clip-groups", "overlapping-clip-groups", "arp-chord-lanes"],
-            "runtimeSnapshot": "sequencer/config", "conditionalPreparation": "expected_generation"}
+            "runtimeSnapshot": "sequencer/config", "conditionalPreparation": "expected_generation",
+            "coordinatedPreparation": "expected_generation"}
 
 
 @router.post("/validate")

@@ -9,7 +9,7 @@ from .clip_arrangement import project_clips
 from .song_transpose import offset_at
 
 
-def coordinated_push(client, session_id, config):
+def coordinated_push(client, session_id, config, *, expected_generation):
     from .cli.orchestron_cli import build_runtime_config
 
     prefix = f"/sessions/{quote(session_id)}"
@@ -46,6 +46,14 @@ def coordinated_push(client, session_id, config):
     values = binding.get("performanceControllerValues", {})
     prior = snapshot.get("values", {})
     value_delta = {n: values.get(n) for n in values.keys() | prior.keys() if values.get(n) != prior.get(n)}
+    if client.get("/performances/capabilities").get("coordinatedPreparation") != "expected_generation":
+        fail("Update the backend before coordinating live MIDI mappings.", code="backend_capability_missing")
+    wire = build_runtime_config(config)
+    if expected_generation is None:
+        current = client.get(prefix + "/sequencer/config")
+        if current["generation"] and not contains_wire(current.get("config"), wire):
+            fail("Attach the intended runtime before editing its music or MIDI mappings.", code="runtime_draft_differs")
+        expected_generation = current["generation"]
     result = client.patch(
         prefix + f"/instruments/{quote(binding['id'])}/performance-controllers",
         {
@@ -53,7 +61,7 @@ def coordinated_push(client, session_id, config):
             "values": value_delta,
             "revisions": snapshot.get("revisions", {}),
             "midi_revisions": snapshot.get("midi_revisions", {}),
-            "sequencer_config": build_runtime_config(config),
+            "sequencer_config": {**wire, "expected_generation": expected_generation},
         },
     )
     return {
@@ -208,7 +216,9 @@ def command(args, ctx):
                 code="audition_active",
             )
         cli.validate_edit_session(session, client)
-        client.put(prefix + "/sequencer/config", wire)
+        applied = client.put(prefix + "/sequencer/config", wire)
+        if session_id == session.get("attachedSessionId"):
+            session["runtimeGeneration"] = applied.get("configuration_generation")
         started = info.get("state") != "running"
         if started:
             client.post(prefix + "/start")
@@ -239,6 +249,8 @@ def command(args, ctx):
         if audition["startedEngine"]:
             client.post(prefix + "/stop")
         session.pop("audition", None)
+    if args.action == "seek" and session_id == session.get("attachedSessionId"):
+        session["runtimeGeneration"] = result.get("configuration_generation")
     cli.save_edit_session(ctx.session_file, session)
     cli.print_payload(
         {

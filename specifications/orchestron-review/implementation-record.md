@@ -13,7 +13,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [ ] **S7 · Performance Creator** — Transfer types and Undo dependencies. Move active and historical definitions together and remap every binding in a fresh library.
 - [ ] **S4 · Both skills** — Compile the proposed graph before committing. Compile without library writes, keep templates separate and preserve the original on failure.
 - [x] **I3 · Browser saves** — Accept a successful write before refreshing the list. Install the returned ID and revision immediately. Retrying must preserve one record.
-- [ ] **I4 · Live editing** — Enforce generation checks on coordinated updates. Reject stale generations before preparation and at application. Leave winning music and CCs intact.
+- [x] **I4 · Live editing** — Enforce generation checks on coordinated updates. Reject stale generations before preparation and at application. Leave winning music and CCs intact.
 - [ ] **I5 · Live editing** — Limit session identity to actual dependencies. Ignore unrelated changes and reconcile pending edits when an in-use patch changes.
 - [ ] **I8 · Host MIDI** — Repair the helper handshake and message formats. Test a real Rust inventory and note batch through the Python socket, then bound the queue and unify clocks.
 - [ ] **T1 · Test coverage** — Gate the fixes on cross-component regression tests. Run real browser saves, Rust-to-Python messages, CLI writes and PCM continuity checks against fixtures.
@@ -54,3 +54,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **I9** — Loading checks the request, workspace and engine before restoration. The API resolves missing active and historical IDs in one transaction against the expected revision. Regression tests cover out-of-order loads, workspace and engine changes, mismatched names, invalid second definitions, stale revisions and idempotence.
 
 - **R6, D4** — One traversal collects active and historical format needs. The same 19 Undo fixtures run in Python, TypeScript and the standalone CLI. The transposition validator, timing migration, formula grammar and version module have canonical sources and a byte-for-byte synchronization check in `tools/sync_skill_contracts.py`.
+
+- **I4** — The public revision advances on applied music. Both clients retain their own acknowledged generation. Coordinated changes compare it before preparation and at application, including arpeggiator races and compensating updates. API and store tests preserve both sides of the 120/137 BPM conflict.

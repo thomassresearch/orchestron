@@ -82,7 +82,7 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
         const id = state.activeSessionId, epoch = state.performanceWorkspaceGeneration;
         if (!id || !sessionIsCurrent(state)) return;
         const next = [...pending].find(([bindingId, edits]) => edits.size && state.activeSessionInstruments.some(item => item.id === bindingId && state.sequencerInstruments.some(b => b.id === bindingId && b.patchId === item.patch_id && b.midiChannel === item.midi_channel)));
-        if (!next) { set({ performanceControllerSyncError: null }); return; }
+        if (!next) return;
         const [bindingId, edits] = next;
         try {
           if (!known.has(bindingId)) { await refresh(id); if (id !== get().activeSessionId || epoch !== get().performanceWorkspaceGeneration) continue; }
@@ -170,6 +170,7 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
       const bindings = initial.sequencerInstruments.map(b => b.id === bindingId ? { ...b, performanceControllerMidiCCs: mappings } : b);
       try {
         const sequencer = reconcileAutomation(initial.sequencer, bindings, initial.patches, choices);
+        let appliedGeneration: number | undefined;
         if (initial.activeSessionId && sessionIsCurrent(initial)) {
           await flush();
           await refresh(initial.activeSessionId);
@@ -180,19 +181,24 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
           remapping.add(bindingId);
           const result = await api.patchPerformanceControllers(initial.activeSessionId, bindingId, { midi_ccs: { [nodeId]: cc }, revisions: { [nodeId]: snapshot.revisions[nodeId] },
             midi_revisions: snapshot.midi_revisions ? { [nodeId]: snapshot.midi_revisions[nodeId] } : undefined,
-            sequencer_config: automationRuntimeConfig(sequencer) });
+            sequencer_config: { ...automationRuntimeConfig(sequencer), expected_generation: initial.activeConfigurationGeneration } });
+          appliedGeneration = result.configuration_generation;
+          if (appliedGeneration === undefined) throw new Error("Missing sequencer acknowledgement. Reload the session.");
           const current = get();
           if (current.performanceWorkspaceGeneration !== epoch || current.activeSessionId !== initial.activeSessionId) { remapping.delete(bindingId); return; }
           if (current.sequencer !== initial.sequencer) {
             // A musical edit arrived while preparing. Restore the old assignment together
             // with that newer music; never overwrite it with the prepared snapshot.
-            await api.patchPerformanceControllers(initial.activeSessionId, bindingId, {
+            const restored = await api.patchPerformanceControllers(initial.activeSessionId, bindingId, {
               midi_ccs: { [nodeId]: binding.performanceControllerMidiCCs?.[nodeId] ?? null },
               revisions: { [nodeId]: result.revisions[nodeId] },
               midi_revisions: result.midi_revisions ? { [nodeId]: result.midi_revisions[nodeId] } : undefined,
-              sequencer_config: automationRuntimeConfig(current.sequencer)
+              sequencer_config: { ...automationRuntimeConfig(current.sequencer), expected_generation: appliedGeneration }
             });
             remapping.delete(bindingId);
+            if (get().performanceWorkspaceGeneration !== epoch || get().activeSessionId !== initial.activeSessionId) return;
+            if (restored.configuration_generation === undefined) throw new Error("Missing sequencer acknowledgement. Reload the session.");
+            set({ activeConfigurationGeneration: Math.max(get().activeConfigurationGeneration, restored.configuration_generation) });
             continue;
           }
         }
@@ -200,11 +206,16 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
         const current = get();
         if (current.performanceWorkspaceGeneration !== epoch || current.sequencer !== initial.sequencer) throw new Error("The performance changed while remapping automation. Retry the assignment.");
         set({ sequencer, sequencerInstruments: current.sequencerInstruments.map(b => b.id === bindingId ? { ...b, performanceControllerMidiCCs: mappings } : b),
+          ...(appliedGeneration !== undefined ? {
+            activeConfigurationGeneration: Math.max(current.activeConfigurationGeneration, appliedGeneration),
+            coordinatedEditRevision: current.sequencerEditRevision + 1
+          } : {}),
           sequencerEditRevision: current.sequencerEditRevision + 1, performanceControllerSyncError: null });
         if (current.activeSessionId) await refresh(current.activeSessionId);
         return;
       } catch (error) {
         remapping.delete(bindingId);
+        if (get().performanceWorkspaceGeneration !== epoch || get().activeSessionId !== initial.activeSessionId) return;
         if (error instanceof AutomationMergeConflict) {
           const selected = await chooseAutomationMerge(error);
           if (!selected || get().performanceWorkspaceGeneration !== epoch) return;

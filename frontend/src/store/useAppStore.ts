@@ -211,6 +211,8 @@ export const useAppStore = create<AppStore>((set, get) => {
 
     activeSessionId: null,
     activeSessionWorkspaceGeneration: 0,
+    activeConfigurationGeneration: 0,
+    coordinatedEditRevision: null,
     activeSessionState: "idle",
     activeMidiInput: null,
     activeSessionInstruments: [],
@@ -1055,6 +1057,8 @@ export const useAppStore = create<AppStore>((set, get) => {
         set({
           activeSessionId: sessionId,
           activeSessionWorkspaceGeneration: workspaceGeneration,
+          activeConfigurationGeneration: 0,
+          coordinatedEditRevision: null,
           activeSessionAudioSignature: audioSignature,
           activeSessionState: session.state,
           activeMidiInput: boundMidiInput,

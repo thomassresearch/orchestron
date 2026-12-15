@@ -989,6 +989,7 @@ export interface SessionControllerSequencerTrackConfig {
 }
 
 export interface SessionSequencerConfigRequest {
+  expected_generation?: number;
   lane_output?: SessionLaneOutputRequest;
   timing: SessionSequencerTimingConfig;
   step_count: number;
@@ -1143,6 +1144,7 @@ export interface SessionArpeggiatorStatus {
 }
 
 export interface SessionSequencerStatus {
+  configuration_generation?: number;
   source_transport_revision?: number;
   independent_sources?: boolean;
   arrangement_running?: boolean;
@@ -1495,6 +1497,7 @@ export type PerformanceAuditionStatus = Record<string, { active: boolean; queued
 export interface SessionLaneOutputRequest { revision: number; lanes: Record<string, { mute: boolean; solo: boolean }> }
 
 export interface PerformanceControllerSnapshot {
+  configuration_generation?: number;
   values: Record<string, number>;
   midi_ccs: Record<string, number>;
   revisions: Record<string, number>;

@@ -103,6 +103,8 @@ export interface AppStore {
   migrationNotice: boolean;
   activeSessionAudioSignature: string;
   activeSessionWorkspaceGeneration: number;
+  activeConfigurationGeneration: number;
+  coordinatedEditRevision: number | null;
   mixerSyncError: string | null;
   setAudioGraph: (graph: AudioGraph, newSendIds?: string[]) => void;
   setMixerMidiChannel: (channel: number) => void;

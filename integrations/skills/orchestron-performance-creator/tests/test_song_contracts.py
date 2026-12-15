@@ -152,7 +152,8 @@ def test_audition_command_revisions_and_arranger_transport_are_separate(tmp_path
             return {}
 
         def put(self, path, value):
-            return {}
+            assert value["expected_generation"] == 1
+            return {"configuration_generation": 2}
 
     monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
@@ -251,3 +252,26 @@ def test_shared_group_edit_remaps_other_placement_and_timed_growth_consumes_rest
     assert contributions(config, target)["effective"]["chromaticSemitones"] == 12
     assert other["start"] == 8 * 20160
     assert lane["definitions"][0]["payload"]["lengthBeats"] == 2
+
+
+def test_coordinated_mapping_carries_the_draft_generation(monkeypatch):
+    from orchestron.song_runtime import coordinated_push
+
+    sent = []
+    class Client:
+        def get(self, path):
+            if path.endswith("capabilities"):
+                return {"coordinatedPreparation": "expected_generation"}
+            if path.endswith("status"):
+                return {"configuration_generation": 8}
+            return {"rack": {"midi_ccs": {"tone": 21}, "revisions": {"tone": 1}}}
+
+        def patch(self, path, payload):
+            sent.append(payload)
+            return {"configuration_generation": 8}
+
+    monkeypatch.setattr(cli, "build_runtime_config", lambda _: {"step_count": 16})
+    config = {"instruments": [{"id": "rack", "performanceControllerMidiCCs": {"tone": 25}}]}
+    result = coordinated_push(Client(), "live", config, expected_generation=7)
+    assert sent[0]["sequencer_config"] == {"step_count": 16, "expected_generation": 7}
+    assert result["controllerState"]["configuration_generation"] == 8
