@@ -62,8 +62,8 @@ describe("discrete rack controllers", () => {
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-checked")).toBe("true");
-    expect(toggle.textContent).toBe("On");
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByText("On"));
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
     expect(onChange.mock.calls).toEqual([[1], [0]]);
     fireEvent.click(screen.getByLabelText("Enabled · Reset to patch default"));
     expect(onReset).toHaveBeenCalledOnce();

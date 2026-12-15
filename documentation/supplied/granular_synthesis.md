@@ -6,9 +6,9 @@
 windows, density and duration, pitch and phase scatter, random distributions,
 internal motion, filters, ADSR and stereo width. Pan and level use the rack mixer.
 The controls are grouped into Source, Grains, Pitch, Grain Position, Motion,
-Stereo, Filter and Envelope. Settings apply to new notes; held notes continue their initialized internal modulation.
+Stereo, Filter and Envelope. Controls marked **Live**, including grain density, filter cutoff and stereo width, also shape notes that are already sounding. The envelope settings and grain window take effect on the next note.
 
-Import and save the instrument in **Instrument Design**, then add it to a performance. Play a long note, raise the grain density, and play the note again to hear more grains overlap.
+Import and save the instrument in **Instrument Design**, then add it to a performance. Hold a note and raise **Grains per second** to hear more grains overlap.
 
 ![Granular Synthesis controller groups](../../screenshots/granular_controller_groups.png)
 

@@ -341,13 +341,11 @@ class SessionService:
 
     @staticmethod
     def _validate_mixer_keys(manifest, mixer):
-        from backend.app.services.compiler_mixer import validate_mixer_bypasses
+        from backend.app.services.compiler_mixer import validate_mixer_assignments
         try:
-            validate_mixer_bypasses(manifest, mixer)
+            validate_mixer_assignments(manifest, mixer)
         except CompilationError as error:
             raise HTTPException(status_code=422, detail=error.detail()) from error
-        if set(mixer.strips) - set(manifest["instanceIds"]) or set(mixer.sends) - set(manifest["routeIds"]):
-            raise HTTPException(status_code=422, detail="Mixer controls reference an unknown instance or route.")
 
     async def get_mixer(self, session_id: str) -> dict:
         runtime = await self._get_session(session_id)
@@ -371,14 +369,23 @@ class SessionService:
                 raise HTTPException(status_code=409, detail="Mixer revision is stale.")
             strips, sends = dict(runtime.mixer.strips), dict(runtime.mixer.sends)
             for identity, changes in update.strips.items():
-                strips[identity] = MixerStrip.model_validate({**strips.get(identity, MixerStrip()).model_dump(), **changes.model_dump(exclude_unset=True)})
+                previous = strips.get(identity, MixerStrip())
+                strips[identity] = previous.model_copy(update={key: getattr(changes, key) for key in changes.model_fields_set})
+            send_ids = {r["id"] for r in manifest["routes"] if r["kind"] == "send"}
             for identity, changes in update.sends.items():
-                sends[identity] = MixerSend.model_validate({**sends.get(identity, MixerSend() if any(r["id"] == identity and r["kind"] == "send" for r in manifest["routes"]) else MixerSend(gainDb=0)).model_dump(), **changes.model_dump(exclude_unset=True)})
-            state = MixerState(strips=strips, sends=sends)
+                previous = sends.get(identity, MixerSend(gainDb=None if identity in send_ids else 0))
+                sends[identity] = previous.model_copy(update={key: getattr(changes, key) for key in changes.model_fields_set})
+            midi_channel = update.midi_channel if "midi_channel" in update.model_fields_set else runtime.mixer.midi_channel
+            state = MixerState(strips=strips, sends=sends, midiChannel=midi_channel)
             self._validate_mixer_keys(manifest, state)
+            had_mappings = runtime.mixer.has_cc_assignments
             runtime.mixer = state
             runtime.mixer_revision += 1
-            runtime.worker.queue_mixer_controls(mixer_control_values(manifest, state))
+            if had_mappings or state.has_cc_assignments:
+                runtime.worker.performance_controllers.mixer.configure(
+                    manifest, state, touched={(t.id, t.parameter) for t in update.touched})
+            else:
+                runtime.worker.queue_mixer_controls(mixer_control_values(manifest, state))
         return await self.get_mixer(session_id)
 
     async def _ensure_performance_controllers(self, runtime):
@@ -635,6 +642,9 @@ class SessionService:
         if runtime.audio_graph is not None and not was_running:
             runtime.worker.configure_mixer(runtime.compile_artifact.manifest,
                 mixer_control_values(runtime.compile_artifact.manifest, runtime.mixer))
+            if runtime.mixer.has_cc_assignments or runtime.worker.performance_controllers.mixer.routes:
+                manifest = runtime.compile_artifact.manifest
+                runtime.worker.performance_controllers.mixer.configure(manifest, runtime.mixer, reset=True)
         runtime.started_at = datetime.now(timezone.utc)
 
         await self._publish(

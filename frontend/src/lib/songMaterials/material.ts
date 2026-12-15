@@ -27,7 +27,7 @@ import {
 } from "../clipArranger/model";
 import { sampleManifest } from "../samplePlayer";
 import { automationRouting, mappedControls } from "../clipArranger/automation";
-import { mainPorts, newRoute } from "../audioRouting";
+import { mainPorts, mixerMidiChannel, newRoute } from "../audioRouting";
 import { insertChain } from "../insertRouting";
 import type { PatchListItem, SequencerInstrumentBinding as Binding } from "../../types";
 
@@ -75,6 +75,26 @@ export function receiverInputs(binding: Binding, patch?: PatchListItem) {
   const inputs = new Set(gateInputs(binding, patch));
   for (const { cc } of mappedControls(binding, [patch])) inputs.add(binding.midiChannel + "/" + cc);
   return [...inputs];
+}
+
+type MixerInput = { owner: string; parameter: "gain" | "balance" | "send"; pair: string };
+
+export function mixerInputs({ mixer, audioGraph, sequencerInstruments }: Pick<AppStore, "mixer" | "audioGraph" | "sequencerInstruments">) {
+  const channels = new Map(sequencerInstruments.map(b => [b.id, b.midiChannel]));
+  const inputs: MixerInput[] = [];
+  const add = (owner: string, parameter: MixerInput["parameter"], cc?: number | null) => {
+    if (cc == null) return;
+    const channel = mixerMidiChannel(mixer, channels.get(owner));
+    inputs.push({ owner, parameter, pair: channel + "/" + cc });
+  };
+  for (const [id, strip] of Object.entries(mixer.strips)) {
+    add(id, "gain", strip.gainCC);
+    add(id, "balance", strip.balanceCC);
+  }
+  for (const route of audioGraph.routes) {
+    if (route.kind === "send") add(route.sourceId, "send", mixer.sends[route.id]?.gainCC);
+  }
+  return inputs;
 }
 
 // Only the reachable clip definitions carry music. Do not smuggle other pads or live launcher state into the library.

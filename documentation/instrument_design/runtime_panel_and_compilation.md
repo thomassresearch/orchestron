@@ -105,7 +105,9 @@ Compilation finishes before any current performance is stopped. A compilation er
 
 Controls start at the patch defaults. Changes are temporary and do not change the library patch or a performance. They survive stopping and restarting audition for the same instrument, and reset when you leave Instrument Design or switch instrument tabs. Changing a controller range or type reconciles its temporary value on the next start.
 
-Note instruments use changed values on the next note or phrase. Continuous instruments update live when all connected inputs support it; other settings require stopping and restarting audition. Hover over a control for its timing behavior. See [Using Performance Controls](../performance/performance_controllers.md).
+Live controls update even while holding a note. Initialization-only controls apply on the next note or phrase, or on restart for a Continuous instrument. Read the timing label beneath each control name. See [Using Performance Controls](../performance/performance_controllers.md).
+
+![Feral Wire audition controls showing Live for Memory and Next note / phrase for Rise and Fade](../../screenshots/instrument_audition_controller_timing.png)
 
 ### Repeat a note or chord
 

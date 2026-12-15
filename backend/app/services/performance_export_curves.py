@@ -60,12 +60,24 @@ def linear_breakpoints(points: list[tuple[int, int]], tolerance: float = DEFAULT
     return [points[index] for index in sorted(retained)]
 
 
-def curve_orchestra_lines(tolerance: int = DEFAULT_CURVE_TOLERANCE) -> list[str]:
+def curve_orchestra_lines(tolerance: int = DEFAULT_CURVE_TOLERANCE, controls=None, score_lines=()) -> list[str]:
     lines = [f"; Piecewise linear MIDI curves: maximum error {tolerance:g}/127 at 48 kHz."]
+    destinations = {int(line.split()[4]) for line in score_lines if is_curve_score_line(line)}
+    mapped = ({i: controls.by_index[i] for i in destinations if i in controls.by_index} if controls else {})
+    if mapped:
+        lines += ["opcode VcsMappedRamp, 0, ik", " iindex, kraw xin", " kcc = round(kraw)", " klast init -1",
+                  " if kcc != klast then", "  klast = kcc"]
+        for index, consumers in mapped.items():
+            lines.append(f"  if iindex == {index} then")
+            for c in consumers:
+                lines.extend("   " + line for line in c.write("kcc", init=False))
+            lines.append("  endif")
+        lines += [" endif", "endop"]
     for count in range(1, MAX_SEGMENTS_PER_EVENT + 1):
         fields = ", ".join(f"p{index}" for index in range(5, 6 + 2 * count))
         lines.extend([f"instr {SCORE_CURVE_INSTRUMENT - count + 1}", "  iindex = int(p4)",
-                      f"  kvalue linseg {fields}", "  gk_vcs_score_cc[iindex] = kvalue", "endin"])
+                      f"  kvalue linseg {fields}", "  gk_vcs_score_cc[iindex] = kvalue",
+                      *(["  VcsMappedRamp iindex, kvalue"] if mapped else []), "endin"])
     return lines
 
 

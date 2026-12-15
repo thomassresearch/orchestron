@@ -2,11 +2,11 @@
 
 For clip sessions, use [the clip song workflow](song_workflow.md) and [scoped cell/structure operations](song_editing.md). The pad commands and eight-pad limits below describe legacy sessions; musical syntax and control semantics still apply.
 
-`perf_controller` is an Orchestron virtual opcode exposed as a knob, integer stepper or on/off toggle beneath a rack instrument's patch/channel controls. It produces one I-rate output (`iout`) for instrument settings such as ADSR times, sustain, or distortion gain. It is independent of MIDI CC numbers, controller sequencers, and MIDI learn. Use it when the user wants a different sound configuration for a performance or for two instances of one patch.
+`perf_controller` is an Orchestron virtual opcode exposed as a knob, integer stepper or on/off toggle beneath a rack instrument's patch/channel controls. Its numeric output (`iout`) can set ADSR times, sustain, or distortion gain. An optional per-instance MIDI mapping lets a controller sequencer drive it. Use it when the user wants a different sound configuration for a performance or for two instances of one patch.
 
 ## Controller types
 
-Use `controller_type: float | integer | bool`. Missing type means `float` and preserves the previous behavior. All outputs remain numeric I-rate values through `iout`; Bool uses numeric `0`/`1`, not JSON booleans. Node IDs and per-instance numeric override maps are unchanged; no persistence-version change is required.
+Use `controller_type: float | integer | bool`. Missing type means `float` and preserves the previous behavior. All types produce numeric values through `iout`; Bool uses numeric `0`/`1`, not JSON booleans. Node IDs and per-instance numeric override maps are unchanged; no persistence-version change is required.
 
 - **Float:** finite min/max/default, linear or logarithmic scale; defaults `0`, `1`, `0.5`, linear.
 - **Integer:** safe whole-number min/max/default (−9007199254740991 through 9007199254740991), `min < max`, default within range, linear only; defaults `0`, `1`, `0`. Perform shows triangle buttons and direct integer entry.
@@ -97,7 +97,7 @@ PUT /sessions/{session_id}/instruments/{assignment_id}/performance-controllers
 
 The endpoint replaces the entire map for that assignment. Include every override to retain; omitting a previously present key resets it. Session creation uses the snake-case `performance_controller_values` field, whereas saved performance assignments use `performanceControllerValues`. Do not put either map in patch node `params`.
 
-Updates use initialization-time software-channel reads. Sounding notes retain their initialized settings; subsequent notes use the new values. Knob-only changes do not recreate the runtime. Always-on instruments retain their initialized value until rack restart; for a CLI-owned runtime, `edit rebuild-runtime --start` recompiles and starts with the staged settings. For a new runtime, use `edit create-runtime --start`.
+The definition’s `update_mode` determines audible timing. A live control follows changes throughout notes, legato phrases and releases. An initialization-only or mixed control takes effect at the next note or phrase start, or at restart for Continuous instruments.
 
 Live writes do not save the performance. Commit separately to preserve changes. On a failed push, keep the staged latest values, inspect the structured error, and retry after correcting the cause. Do not report success or resume playback until the update succeeds. Rack/route/patch-definition changes require runtime replacement, not a controller retry. Follow the ownership rules in [effect routing](effect_routing.md) before replacing an attached runtime.
 
@@ -107,4 +107,4 @@ Patch definitions have fixed `min`, `max`, `default`, `scale` (`linear` or `loga
 
 After editing a patch, discover its definitions again. The GUI clamps changed ranges and removes deleted overrides with a visible notice. The CLI preserves explicit staged settings and backend validation rejects stale or out-of-range values; use `set` to choose a valid value or `reset` to remove an obsolete override, then validate and commit. Keep IDs stable when relabeling or moving nodes. Use patch defaults as reusable starting points and performance overrides for instance-specific choices.
 
-Optional `performanceControllerMidiCCs` maps controller node IDs to CC numbers 1–50 on the instance MIDI channel. The CLI preserves these per-performance mappings in normalization, sessions and exports. Continuous instances have no mapping. Both CSD modes preserve authored mapped CC changes; settings remain I-rate.
+Optional `performanceControllerMidiCCs` maps controller node IDs to CC numbers 1–50 on the instance MIDI channel. The CLI preserves these per-performance mappings in normalization, sessions and exports. Continuous instances have no mapping. Audio file and both CSD modes reproduce mapped CC changes using the same timing rule.

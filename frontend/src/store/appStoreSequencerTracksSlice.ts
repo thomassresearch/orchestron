@@ -220,7 +220,7 @@ export function createSequencerTrackStoreActions(
       set({
         sequencerInstruments: [...state.sequencerInstruments, copy],
         audioGraph: { ...state.audioGraph, routes: [...state.audioGraph.routes, ...outgoing] },
-        mixer: { sends, strips: strip ? { ...state.mixer.strips, [id]: { ...strip } } : state.mixer.strips }
+        mixer: { ...state.mixer, sends, strips: strip ? { ...state.mixer.strips, [id]: { ...strip } } : state.mixer.strips }
       });
     },
 

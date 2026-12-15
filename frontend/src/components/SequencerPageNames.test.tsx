@@ -26,11 +26,12 @@ const actionProps = {
   arpeggiatorActions: actions<SequencerPageProps["arpeggiatorActions"]>()
 };
 
+const deletePerformance = vi.fn();
 function Page({ performanceId = "first", workspace = false }: { performanceId?: string; workspace?: boolean }) {
   const { sequencer, renamePerformanceDevice } = useAppStore();
   return <SequencerPage {...actionProps} performWorkspace={workspace} collapsedPanels={INITIAL_PANEL_COLLAPSE_STATE} onPanelCollapsedChange={() => {}}
     performanceActions={new Proxy({ onRenamePerformanceDevice: renamePerformanceDevice }, {
-      get: (target, key) => key === "onRenamePerformanceDevice" ? target.onRenamePerformanceDevice : () => {}
+      get: (target, key) => key === "onRenamePerformanceDevice" ? target.onRenamePerformanceDevice : key === "onDeletePerformance" ? deletePerformance : () => {}
     }) as SequencerPageProps["performanceActions"]}
     data={{ guiLanguage: "english", patches: [], performances: [], instrumentBindings: [], sequencer,
       sequencerTransportSubunit: 0, currentPerformanceId: performanceId, performanceName: "Test", performanceDescription: "",
@@ -129,4 +130,24 @@ it.each([true, false])("shares the library save state and indicator (workspace %
   });
   expect(save.disabled).toBe(true);
   expect(marker()).toBeNull();
+});
+
+it("requires explicit confirmation before deleting the named performance from Project", async () => {
+  deletePerformance.mockClear();
+  render(<Suspense fallback={null}><Page workspace /></Suspense>);
+  const project = await screen.findByText("Project", { selector: "summary" }, { timeout: 4000 });
+  async function requestDelete() {
+    fireEvent.click(project);
+    fireEvent.click(await within(project.parentElement!).findByRole("button", { name: "Delete" }));
+    expect(deletePerformance).not.toHaveBeenCalled();
+    return screen.getByRole("dialog", { name: "Test" });
+  }
+  const dialog = await requestDelete();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  expect(dialog.isConnected).toBe(false);
+  const reopened = await requestDelete();
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(reopened.isConnected).toBe(false);
+  fireEvent.click(within(await requestDelete()).getByRole("button", { name: "Delete" }));
+  expect(deletePerformance).toHaveBeenCalledTimes(1);
 });

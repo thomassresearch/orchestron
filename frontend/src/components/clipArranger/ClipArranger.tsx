@@ -249,7 +249,8 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     if (editingLane && editingClip) { select({ laneId: editingLane, clipId: editingClip }); setExpanded(editingLane); }
   }, [editingLane, editingClip, lastEditor, rememberEditor, select, setExpanded]);
   const [scroll, setScroll] = useState(0);
-  const retainScroll = useRetainedScroll(viewport, "arranger", "clipViewport");
+  const followOffset = useRef(0);
+  const retainScroll = useRetainedScroll(viewport, "arranger", "clipViewport", followOffset);
   const [error, setError] = useState<string | null>(null);
   const suppressClipClick = useRef(false);
   const marquee = useClipMarquee(laneHeaderWidth, hits => {
@@ -261,6 +262,22 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       windowIds: hits.length > 1 ? hits.map(hit => hit.clipId) : undefined } : null);
     viewport.current?.focus({ preventScroll: true });
   }, () => { suppressClipClick.current = true; });
+  const canvas = marquee.canvas;
+  const trackWindow = useRef<HTMLDivElement>(null);
+  // Put the displayed position back into native coordinates for editing and manual navigation.
+  const restoreNativeScroll = useCallback(() => {
+    const node = viewport.current;
+    if (!node || !canvas.current || !trackWindow.current?.style.overflowX) return;
+    const left = node.scrollLeft + followOffset.current;
+    followOffset.current = 0;
+    trackWindow.current.style.overflowX = "";
+    canvas.current.style.marginLeft = "";
+    node.scrollLeft = left;
+    setScroll(node.scrollLeft);
+  }, [canvas, viewport]);
+  useLayoutEffect(() => {
+    if (!following) restoreNativeScroll();
+  }, [following, restoreNativeScroll]);
   const dragRef = useRef(drag);
   const pointerX = useRef(0);
   const pointerY = useRef(0);
@@ -302,7 +319,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     const node = viewport.current;
     pendingZoom.current = null;
     if (node && offset !== null && scale !== zoom) {
-      const pixel = node.scrollLeft + offset;
+      const pixel = node.scrollLeft + followOffset.current + offset;
       const last = lastZoomAnchor.current;
       // Retain the precise beat across zoom steps even if the browser rounds scrollLeft.
       const beat = last?.pixel === pixel && last.zoom === zoom ? last.beat : pixel / zoom;
@@ -323,8 +340,8 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       if (event.defaultPrevented || event.shiftKey || event.altKey || event.metaKey) return;
       if (!event.ctrlKey && target instanceof Element && target.closest("input, select, textarea")) return;
       const mode = event.deltaMode;
-      // Browsers send a Ctrl+wheel for trackpad pinches. Leave ordinary Mac swipes and horizontal scrolling native.
-      if (!event.ctrlKey && (mac || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY))) return;
+      // Follow owns horizontal movement. Leave vertical scrolling native and keep Ctrl+wheel (pinch) for zoom.
+      if (!event.ctrlKey && (following || mac || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY))) return;
       const timelineX = event.clientX - node.getBoundingClientRect().left - node.clientLeft - laneHeaderWidth;
       const offset = Math.max(0, Math.min(timelineWidth, timelineX));
       event.preventDefault();
@@ -347,20 +364,28 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     const { beat, offset } = anchor;
     const target = beat * zoom - offset;
     const left = Math.max(0, Math.min(width - timelineWidth, target));
+    restoreNativeScroll();
     node.scrollLeft = left;
     lastZoomAnchor.current = left === target ? { beat, pixel: node.scrollLeft + offset, zoom } : null;
     setScroll(node.scrollLeft);
     retainScroll();
-  }, [zoom, width, timelineWidth, viewport, retainScroll]);
+  }, [zoom, width, timelineWidth, viewport, retainScroll, restoreNativeScroll]);
   useLayoutEffect(() => {
     const node = viewport.current;
-    if (rulerLoop.gesture.current || canScroll || marquee.preview || !following || !node?.clientWidth || performance.now() < resumeFollowAt.current) return;
+    if (rulerLoop.gesture.current || canScroll || marquee.preview || !following || !node?.clientWidth || !canvas.current || !trackWindow.current || performance.now() < resumeFollowAt.current) return;
+    // Writing scrollLeft on a vertically scrolling element can interrupt WebKit's momentum.
+    // Shift the canvas instead. A layout offset keeps the sticky track headers pinned.
     const left = followPlayheadOffset(position * unit, songEnd * unit, timelineWidth);
-    if (Math.abs(node.scrollLeft - left) < 0.5) return;
-    node.scrollLeft = left;
-    setScroll(node.scrollLeft);
-    retainScroll();
-  }, [rulerLoop.gesture, canScroll, marquee.preview, following, position, unit, songEnd, timelineWidth, viewport, retainScroll]);
+    // WebKit can apply diagonal wheel deltas even with overflow-x hidden. Clip the
+    // wide canvas inside the viewport so it has no horizontal scroll range.
+    if (!trackWindow.current.style.overflowX) {
+      if (node.scrollLeft) node.scrollLeft = 0;
+      trackWindow.current.style.overflowX = "clip";
+    }
+    followOffset.current = left - node.scrollLeft;
+    canvas.current.style.marginLeft = followOffset.current ? `${-followOffset.current}px` : "";
+    setScroll(left);
+  }, [rulerLoop.gesture, canScroll, marquee.preview, following, position, unit, songEnd, timelineWidth, viewport, canvas]);
   const beatsPerBar = sequencer.timing.meterNumerator;
   const fromTick = Math.max(0, scroll / unit), toTick = Math.min(width, scroll + timelineWidth) / unit;
   const grid = useMemo(() => timelineGrid(Q, beatsPerBar, zoom, fromTick, toTick), [beatsPerBar, zoom, fromTick, toTick]);
@@ -422,6 +447,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const focusStructureOccurrence = (lane: ClipLane, clip: Clip, pass: number, path: string[], repeatOffset?: number) => {
     const node = viewport.current;
     if (!node) return;
+    restoreNativeScroll();
     const key = JSON.stringify([lane.id,clip.id,pass,...path]);
     const find = () => Array.from(node.querySelectorAll<HTMLButtonElement>('[data-structure-key]'))
       .find(button => button.dataset.structureKey === key && Number(button.dataset.repeatOffset ?? 0) === (repeatOffset ?? 0));
@@ -675,6 +701,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       requestAnimationFrame(() => {
         const node = viewport.current;
         if (!node) return;
+        restoreNativeScroll();
         if (result.clip.start * unit < node.scrollLeft || (result.clip.start + result.clip.length) * unit > node.scrollLeft + timelineWidth)
           node.scrollLeft = result.clip.start * unit;
         node.querySelector<HTMLButtonElement>(`[data-arranger-clip="${CSS.escape(result.clip.id)}"] > button`)?.focus({ preventScroll: true });
@@ -1052,15 +1079,19 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       <label>{c.songEnd} · {c.beats} <input className={clipInput} aria-label={c.songEnd} type="number" min={lastClipEnd / Q} step="0.25" key={songEnd} defaultValue={songEnd / Q} onBlur={e => { const end = Number(e.target.value) * Q; if (end !== songEnd) setSongEnd(end); }} /></label>
       <button className={clipButtonClass("edit")} disabled={songEnd === lastClipEnd} onClick={() => setSongEnd(lastClipEnd)}>{c.fitSong}</button>
     </div>
-    <div style={shell ? { "--tracks": Math.max(1, visibleRows), "--beat-width": zoom + "px", "--header-width": laneHeaderWidth + "px" } as CSSProperties : undefined} data-arranger-viewport tabIndex={-1}
+    <div data-arranger-viewport tabIndex={-1} style={{
+      ...(shell && { "--tracks": Math.max(1, visibleRows), "--beat-width": zoom + "px", "--header-width": laneHeaderWidth + "px" }),
+      // Ignore horizontal drift during vertical swipes.
+      overflowX: following ? "hidden" : undefined
+    } as CSSProperties}
       onDragOver={e=>{if(e.dataTransfer.types.includes(mime)){
         e.preventDefault();e.dataTransfer.dropEffect="copy";
-        setGhost(snappedStart(e.clientX-e.currentTarget.getBoundingClientRect().left+e.currentTarget.scrollLeft-laneHeaderWidth));
+        setGhost(snappedStart(e.clientX-e.currentTarget.getBoundingClientRect().left+e.currentTarget.scrollLeft+followOffset.current-laneHeaderWidth));
       }}} onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setGhost(undefined)}}
       onDrop={e=>{const id=e.dataTransfer.getData(mime);if(!id)return;e.preventDefault();setGhost(undefined);
-        const at=snappedStart(e.clientX-e.currentTarget.getBoundingClientRect().left+e.currentTarget.scrollLeft-laneHeaderWidth);
+        const at=snappedStart(e.clientX-e.currentTarget.getBoundingClientRect().left+e.currentTarget.scrollLeft+followOffset.current-laneHeaderWidth);
         setMaterials({drop:{id,at,lane:(e.target as HTMLElement).closest<HTMLElement>("[data-clip-lane]")?.dataset.clipLane}});
-      }} onKeyDown={e => {
+      }} onKeyDownCapture={restoreNativeScroll} onKeyDown={e => {
       if (e.key === "Escape") {
         rulerLoop.cancel();
         marquee.cancel();
@@ -1069,7 +1100,11 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       if (e.target === e.currentTarget && selectedClip && (e.key === "Delete" || e.key === "Backspace")) {
         e.preventDefault(); removeWindows(gestureIds(selectedClip.id));
       }
-    }} onPointerDown={marquee.start} onPointerDownCapture={() => { suppressClipClick.current = false; structure.startPointer(); }} onClickCapture={e => {
+    }} onPointerDown={marquee.start} onPointerDownCapture={e => {
+      if (e.target !== e.currentTarget) restoreNativeScroll();
+      suppressClipClick.current = false;
+      structure.startPointer();
+    }} onClickCapture={e => {
       const dragged = suppressClipClick.current && e.detail > 0;
       suppressClipClick.current = false;
       if(dragged || structure.consumeGestureClick()){e.stopPropagation();return;}
@@ -1090,8 +1125,12 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       structure.pointerMove(event);
       const destination = structure.dragDestinationLane(event);
       if (destination) setExpanded(destination);
-    }} onPointerUp={e => { marquee.end(e); structure.pointerUp(e); }} onPointerCancel={e => { marquee.lost(e); structure.cancelDrag(); }} onLostPointerCapture={e => { marquee.lost(e); if (e.target === e.currentTarget) structure.lostCapture(); }} ref={viewport} className="overflow-x-auto" onScroll={e => { retainScroll(); setScroll(e.currentTarget.scrollLeft); }}>
-      <div ref={marquee.canvas} style={{ position: "relative", width: width + laneHeaderWidth, minWidth: "100%", minHeight: "100%", paddingBottom: 16 }}>
+    }} onPointerUp={e => { marquee.end(e); structure.pointerUp(e); }} onPointerCancel={e => { marquee.lost(e); structure.cancelDrag(); }} onLostPointerCapture={e => { marquee.lost(e); if (e.target === e.currentTarget) structure.lostCapture(); }} ref={viewport} className="overflow-x-auto" onScroll={e => {
+      retainScroll();
+      setScroll(e.currentTarget.scrollLeft + followOffset.current);
+    }}>
+      <div ref={trackWindow} className="grid min-h-full grid-cols-[minmax(0,1fr)]">
+      <div data-arranger-canvas ref={canvas} style={{ position: "relative", width: width + laneHeaderWidth, minWidth: "100%", minHeight: "100%", paddingBottom: 16 }}>
         {ghost!==undefined&&<span className="absolute inset-y-0 z-30 pointer-events-none border-l-2 border-amber-300 text-amber-200" style={{left:laneHeaderWidth+ghost*unit}}>{ghost/Q} ♩
           {dragMaterial?.preview?.map((lane,i)=><span key={i} className="absolute left-0" style={{top:30+i*21}}>
             {lane.map(([start,length],j)=><span key={j} className="absolute h-4 rounded border border-amber-300 bg-amber-300/30" style={{left:start*unit,width:length*unit}}/>)}
@@ -1410,6 +1449,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           detach={group => detachWindows(new Set(group.memberIds))} copy={group => copyWindows(new Set(group.memberIds))} copyLabel={clipboardCopy[language].copy} collect={group=>copyWindows(new Set(group.memberIds),true)} />}
         {marquee.preview && <div aria-hidden className="arranger-marquee" style={marquee.preview.box} />}
         {onAddLane && <div data-track-routing className="sticky left-0 w-fit px-2 pt-2"><AddArrangeTrack selected={selectedRow?.ownerId} language={language} add={addTrack} running={engineRunning} /></div>}
+      </div>
       </div>
     </div>
     {timeMenu && <TimelineTimeMenu collect={(base,content,start)=>setMaterials({capture:freezeCapture(useAppStore.getState(),base,content,start)})} location={timeMenu} language={language} defaultLength={beatsPerBar}

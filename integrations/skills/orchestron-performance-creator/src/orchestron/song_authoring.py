@@ -204,7 +204,7 @@ def put_lane(config, spec):
     track.update(deepcopy(settings))
     if source == "controller" and (track.get("controllerMode") == "gate" or "gatePercent" in track):
         track.setdefault("gatePercent", 50)
-        config["version"] = 37
+        config["version"] = max(37, config.get("version", 1))
     if "automationTarget" in spec:
         if source != "controller":
             fail("Automation targets belong to controller lanes.", "lane.automationTarget")
@@ -298,7 +298,7 @@ def make_payload(config, lane, spec, previous=None):
     if source == "controller":
         if "gateSteps" in payload:
             track.setdefault("gatePercent", 50)
-            config["version"] = 37
+            config["version"] = max(37, config.get("version", 1))
         for index, point in enumerate(payload["keypoints"]):
             point["id"] = (
                 (previous or {}).get("keypoints", [])[index]["id"]

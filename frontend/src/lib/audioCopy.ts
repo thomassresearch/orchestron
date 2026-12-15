@@ -1,5 +1,8 @@
 import type { GuiLanguage } from "../types";
 const rows = {
+  midiAutomation: ["MIDI automation", "MIDI-Automation", "Automation MIDI", "Automatización MIDI"],
+  mixerChannel: ["Mixer MIDI channel", "MIDI-Kanal des Mischpults", "Canal MIDI du mixeur", "Canal MIDI del mezclador"],
+  ccOff: ["Off", "Aus", "Désactivé", "Desactivado"],
   incoming: ["Incoming connections", "Eingehende Verbindungen", "Connexions entrantes", "Conexiones entrantes"],
   removeGroup: ["Remove connection group", "Verbindungsgruppe entfernen", "Supprimer le groupe de connexions", "Eliminar el grupo de conexiones"],
   checkingRouting: ["Checking routing…", "Routing wird geprüft…", "Vérification du routage…", "Comprobando rutas…"],

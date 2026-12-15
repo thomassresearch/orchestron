@@ -1,6 +1,6 @@
 ---
 name: orchestron-performance-creator
-description: Create, inspect, edit, validate, save and audition Orchestron performances with reusable clip definitions, repetitions, scoped transposition, instrument-bound automation, structural editing and undo. Manage project folders, named versions, branches and full-project archives. Use orchestron_cli for instrument assignments, routing, mixer and exact Composition Creator score handoffs.
+description: Create, inspect, edit, validate, save and audition Orchestron performances with reusable clip definitions, repetitions, scoped transposition, instrument-bound automation, MIDI CC mixer automation for gain, pan and effect sends, structural editing and undo. Manage project folders, named versions, branches and full-project archives. Use orchestron_cli for instrument assignments, routing, mixer and exact Composition Creator score handoffs.
 ---
 
 # Orchestron Performance Creator
@@ -42,6 +42,11 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
 3. Add instrument bindings, inspect their IDs/ports, then route outputs and set
    mixer levels. The fixed `$master` needs no patch or rack slot. Read the
    routing/mixer references; optional effects are a musical choice.
+   For fades, panning or effect send moves, follow [mixer automation](references/mixer.md#automate-a-fader-pan-or-send).
+   Check `edit mixer list` for effective channels and shared CCs. Assign the strip
+   or send, then write a generic controller lane on the matching channel and CC.
+   Check both sides of stereo sends. Keep unrelated controls on separate CCs.
+   Use the [Master fade](assets/master-fade.json) as a timing example.
 4. Read [song workflow](references/song_workflow.md) and
    [schema/time](references/song_schema.md). Define each musical motif once,
    then use clip references and scalar repeats. Use `edit apply-song --file PATH`
@@ -57,8 +62,7 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
    Clip libraries are not limited to eight pads.
 6. For an instrument sweep read [automation](references/song_automation.md),
    discover controller nodes/mappings, generate owned lanes and edit one long
-   curve. MIDI channel and CC follow the rack instance. Fixed `perf_controller`
-   settings remain separate per-instance I-rate values.
+   curve. MIDI channel and CC follow the rack instance. A mapped `perf_controller` follows the same CC stream at the timing shown in the rack.
 7. Inspect summary, definitions, clips and occurrence trees. Use returned
    revision/fingerprint targets for scoped edits. Use the [editable song example](references/editable_song.md) to review sounding registers, reuse and section membership. Read
    [editing/history](references/song_editing.md) for cell edits, structural edits,
@@ -116,7 +120,7 @@ CLI and data formats:
 - For early/late notes, syncopated patterns, CLI timing inspection/editing, and score timing fields, read [per-note timing](references/step_timing.md).
 - For drummer rolls, velocity ramps, `edit ratchets` commands and score `step_ratchets`, read [drummer ratchets](references/step_ratchets.md).
 - For melodic chords played low-to-high or high-to-low, tempo-synced spread, `edit strum` commands and score fields, read [melodic strumming](references/step_strum.md).
-- For `perf_controller` discovery, per-instance overrides, reset, persistence, exports, and live updates, read `references/performance_controllers.md`. These I-rate instrument settings are separate from MIDI CC controllers and controller sequencers.
+- For `perf_controller` discovery, per-instance overrides, reset, persistence, exports, and live updates, read `references/performance_controllers.md`. An optional MIDI CC mapping lets the sequencer drive the instance setting.
 - For patch graph input formulas such as `0.1 * in1`, read `references/patch_formulas.md`.
 - For main/send routing, port discovery, Master, direct output, validation, and runtime replacement, read `references/effect_routing.md`.
 - For strip/return/Master gain, balance, mute/solo, stereo send updates, and the TB303 Demo walkthrough, read `references/mixer.md`.

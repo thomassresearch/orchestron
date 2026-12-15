@@ -53,8 +53,8 @@ To move a few editable clips between songs on this installation, use [Song Mater
 | Audio file | Listen, share or master the mix | Stereo WAV, AIFF, FLAC or MP3 |
 | Performance | Backup, sharing or later editing in Orchestron | A native `.orch.json` or `.orch.zip` bundle |
 | History → Export with history | Transfer the saved working copy and all its branches | One `.orch.project.zip` archive |
-| Csound (MIDI) | Offline rendering with a separate MIDI score | A ZIP containing CSD, MIDI, assets and rendering instructions |
 | Csound (SCORE) | Offline rendering with notes and controllers in the Csound score | A ZIP containing CSD, assets, rendering instructions and any warnings |
+| Csound (MIDI) | Offline rendering with a separate MIDI score | A ZIP containing CSD, MIDI, assets and rendering instructions |
 
 Choose **Apply** in Arrange to include pending edits in your export. Auditions are temporary. To update the library copy too, choose **Save Performance**.
 
@@ -131,7 +131,7 @@ By default, the server cancels a render after 15 minutes without contact. Each s
 ## Render with Csound
 
 1. Finish the arrangement and set a finite song end. Disable looping for the offline export.
-2. Open **Project → Export… → Csound** and select **MIDI** or **SCORE**.
+2. Open **Project → Export… → Csound**. Each time you open Csound, **SCORE (.csd)** is selected to embed events in the score. For a separate MIDI file, choose **MIDI (.mid)**.
 3. When the performance uses instrument opcodes, samples or cartridges that need companion files, leave **Place companion files in the assets/ subfolder** checked to keep them in `assets/`, or clear it to put them beside the CSD. For SCORE exports with controller sequencers, choose **Maximum deviation** in the same dialog. Select **Export CSD** to continue.
 4. Extract the ZIP. Open the included `README.txt` and run its Csound command from the extracted directory.
 5. Read `WARNINGS.txt` when present before relying on the rendered result.
@@ -140,7 +140,7 @@ The packages render at **48 kHz**, `ksmps=1`, with **32-bit float WAV** output a
 
 Live playback and both exports use the same Csound synthesis code for **fm_dx7**. For a sample-by-sample comparison, set the live performance to 48 kHz and `ksmps=1` and use the same preset, note and controller timings, and mix. A different live control interval changes when the DX7 envelopes update.
 
-Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
+Audio file and both CSD exports follow sequenced changes to **Live** controls while a note sounds. SCORE shares CC automation across consumers and stores constant rack controls at initialization. Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
 
 Each user-defined instrument opcode (UDO) has its own `.udo` file, including helper opcodes. Instruments that use the same opcode share one file. To edit its implementation, follow the `#include` path in the main CSD. Keep the extracted folder structure when moving or sharing a render package.
 
@@ -154,7 +154,7 @@ Both exports include [Gate Mode](controller_sequencers.md#gate-mode) pulses, HOL
 
 SCORE export preserves eligible original controller curves. Where a curve needs approximation, **Maximum deviation** accepts **1–10 CC units**, default **1**, on the 0–127 MIDI scale. A larger allowance can reduce data at the cost of accuracy. Changing the allowance may have no effect when original curves can be used directly. Step patterns and abrupt resets retain their events.
 
-![Csound export with event source and companion-file location](../../screenshots/performance-csound-export.png)
+![Csound export with SCORE selected, maximum deviation and companion-file location](../../screenshots/performance-csound-export.png)
 
 Any actual curve approximation is described in the exported warnings. MIDI export retains the captured MIDI events.
 

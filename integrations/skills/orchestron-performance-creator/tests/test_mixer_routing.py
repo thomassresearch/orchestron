@@ -219,3 +219,160 @@ def test_feedback_route_and_ambiguous_removal_leave_draft_unchanged(staged):
     assert path.read_bytes() == before
     run("routes", "remove", "--id", "unknown", success=False)
     assert path.read_bytes() == before
+
+
+def test_mixer_midi_resolution_sharing_and_off(staged):
+    run, path, api = staged
+    session = cli.load_edit_session(path)
+    session["config"]["instruments"][0]["performanceControllerMidiCCs"] = {"tone": 21}
+    api.patches[0]["performance_controllers"] = [{"node_id": "tone"}]
+    cli.save_edit_session(path, session)
+    run("mixer", "strip", "set", "--binding", "lead", "--gain-cc", "0", "--pan-cc", "119")
+    run("mixer", "strip", "set", "--binding", "delay", "--gain-cc", "21")
+    run("mixer", "strip", "set", "--binding", "$master", "--balance-cc", "21")
+    stereo = ("mixer", "send", "set", "--route", "send-left", "--route", "send-right")
+    run(*stereo, "--gain-cc", "21")
+    assert run("mixer", "list")["result"]["midiChannel"] == 16
+    run("mixer", "channel", "set", "--channel", "11")
+    run("mixer", "strip", "set", "--binding", "lead", "--gain-db", "-4")
+    run("add-controller-sequencer", "--cc", "21", "--channel", "1", "--curve", "0:0,1:116")
+    run("add-midi-controller", "--cc", "21", "--channel", "11", "--value", "64")
+    before = path.read_bytes()
+    result = run("mixer", "list")["result"]
+    assert path.read_bytes() == before
+    assert result["midiChannel"] == 11
+    assert result["effectiveChannels"]["strips"] == {
+        "lead": 1, "$master": 11, "delay": 11, "compressor": 11, "master-insert": 11
+    }
+    assert result["effectiveChannels"]["sends"] == {"send-left": 1, "send-right": 1}
+    assert result["strips"]["lead"] == {
+        "gainDb": -4, "gainCC": 0, "balance": 0.25, "balanceCC": 119, "mute": False, "solo": False
+    }
+    usage = {(row["channel"], row["cc"]): row for row in result["ccUsage"]}
+    assert len(usage[1, 21]["targets"]) == 3
+    assert usage[1, 21]["targets"][0] == {"instrumentId": "lead", "nodeId": "tone"}
+    assert usage[1, 21]["sources"][0]["kind"] == "controllerSequencers"
+    assert {item["id"] for item in usage[11, 21]["targets"]} == {"delay", "$master"}
+    assert usage[11, 21]["sources"][0]["kind"] == "midiControllers"
+    saved = cli.load_edit_session(path)["config"]
+    assert saved["version"] == 38
+    assert cli.build_runtime_config(saved)["controller_tracks"][0]["target_channels"] == [1]
+    assert cli.session_audio_request(saved)["mixer"]["strips"]["lead"]["gainCC"] == 0
+    assert saved["mixer"]["sends"]["send-right"] == {"tap": "pre", "gainDb": -12, "gainCC": 21}
+    run(*stereo, "--gain-cc", "Off")
+    run("mixer", "strip", "set", "--binding", "lead", "--gain-cc", "off", "--balance-cc", "off")
+    run("mixer", "strip", "set", "--binding", "delay", "--gain-cc", "off")
+    run("mixer", "strip", "set", "--binding", "$master", "--balance-cc", "off")
+    assert cli.load_edit_session(path)["config"]["version"] == 38
+    run("mixer", "channel", "set", "--channel", "16")
+    cleared = cli.load_edit_session(path)["config"]
+    assert cleared["version"] == 22 and "midiChannel" not in cleared["mixer"]
+    assert cleared["mixer"]["sends"] == {k: {"tap": "pre", "gainDb": -12} for k in result["sends"]}
+    assert cleared["sequencer"] == saved["sequencer"]
+    assert cleared["audioGraph"] == saved["audioGraph"]
+
+
+@pytest.mark.parametrize("args", [
+    ["mixer", "strip", "set", "--binding", "lead", "--gain-db", "-10", "--gain-cc", "120"],
+    ["mixer", "strip", "set", "--binding", "$master", "--balance-cc", "-1"],
+    ["mixer", "strip", "set", "--binding", "lead", "--gain-cc", "true"],
+    ["mixer", "send", "set", "--route", "send-left", "--gain-cc", "1.5"],
+    ["mixer", "send", "set", "--route", "send-left", "--route", "dry-left", "--gain-cc", "21"],
+    ["mixer", "channel", "set", "--channel", "0"],
+    ["mixer", "channel", "set", "--channel", "17"],
+    ["add-controller-sequencer", "--cc", "21", "--channel", "17"],
+    ["add-midi-controller", "--cc", "21", "--channel", "0"],
+])
+def test_invalid_midi_edits_are_atomic(staged, args):
+    run, path, _ = staged
+    before = path.read_bytes()
+    run(*args, success=False)
+    assert before == path.read_bytes()
+
+
+def test_live_mixer_put_explicitly_clears_assignments(staged):
+    from backend.app.models.audio import MixerUpdate
+
+    run, path, _ = staged
+    run("mixer", "strip", "set", "--binding", "lead", "--gain-cc", "0", "--balance-cc", "22")
+    run("mixer", "strip", "set", "--binding", "lead", "--gain-cc", "off")
+    config = cli.load_edit_session(path)["config"]
+    original = copy.deepcopy(config)
+
+    class Runtime:
+        def put(self, endpoint, payload):
+            assert endpoint == "/sessions/live/mixer"
+            update = MixerUpdate.model_validate(payload)
+            assert "midi_channel" in update.model_fields_set and update.midi_channel == 16
+            assert "gain_cc" in update.strips["lead"].model_fields_set
+            assert update.strips["lead"].gain_cc is None and update.strips["lead"].balance_cc == 22
+            assert "gain_cc" in update.sends["send-left"].model_fields_set
+            assert update.sends["send-left"].gain_cc is None
+
+    cli.configure_runtime_if_present(Runtime(), "live", config)
+    assert config == original
+
+
+def test_clip_master_fade_can_be_edited_validated_and_projected(staged):
+    from backend.app.models.performance import MasterRepairRequest
+    from backend.app.models.session import SessionSequencerConfigRequest
+    from orchestron.song_model import empty_clip_config
+
+    run, path, _ = staged
+    cli.save_edit_session(path, {"config": empty_clip_config()})
+    run("mixer", "strip", "set", "--binding", "$master", "--gain-cc", "24")
+    song = path.with_name("fade.json")
+    song.write_text(json.dumps({
+        "schema": "orchestron-song", "version": 1, "id": "ending", "end": "16b",
+        "lanes": [{
+            "id": "fade", "source": "controller", "channel": 16,
+            "settings": {"controllerNumber": 24},
+            "definitions": [{"id": "fade-out", "music": {"lengthBeats": 16, "curve": "0:106,1:0"}}],
+            "clips": [{"id": "ending-fade", "start": "0b", "repeat": 1, "children": ["fade-out"]}],
+        }]
+    }))
+    run("apply-song", "--file", str(song), "--offline")
+    run("validate", "--offline")
+    config = cli.load_edit_session(path)["config"]
+    assert config["version"] == 38
+    MasterRepairRequest(config=config)
+    wire = SessionSequencerConfigRequest.model_validate(cli.build_runtime_config(config))
+    track = wire.controller_tracks[0]
+    assert track.controller_number == 24 and track.target_channels == [16]
+    assert [point.value for point in track.pads[0].keypoints] == [106, 0]
+    run("mixer", "strip", "set", "--binding", "$master", "--gain-cc", "off")
+    cleared = cli.load_edit_session(path)["config"]
+    assert cleared["version"] < 38 and cleared["sequencer"] == config["sequencer"]
+    run("validate", "--offline")
+
+
+def test_controller_score_channel_and_default_broadcast():
+    config = cli.empty_performance_config()
+    cli.apply_score_spec_to_config(config, {"tracks": [
+        {"type": "controller", "channel": 16, "cc": 0, "curve": "0:106,1:0"},
+        {"type": "controller", "cc": 22},
+    ]})
+    tracks = cli.build_runtime_config(config)["controller_tracks"]
+    assert [t["target_channels"] for t in tracks] == [[16], list(range(1, 17))]
+
+
+def test_mixer_automation_version_retained_for_rack_history():
+    config = cli.empty_performance_config()
+    config["sequencer"]["clipHistory"] = {"entries": [
+        {"material": {"racks": [{"mixer": {"sends": {"old": {"gainCC": 0}}}}]}}
+    ]}
+    cli.retain_automation_version(config)
+    assert config["version"] == 38
+
+
+@pytest.mark.parametrize("mixer,version", [
+    ({"midiChannel": 12}, 37),
+    ({"strips": {"$master": {"gainCC": 0}}}, 37),
+    ({"strips": {"$master": {"balanceCC": False}}}, 38),
+    ({"sends": {"bad": {"gainCC": 120}}}, 38),
+])
+def test_offline_validation_rejects_invalid_mixer_midi(mixer, version):
+    from orchestron.song_model import empty_clip_config, SongError, validate
+
+    with pytest.raises(SongError, match="mixer|Mixer"):
+        validate({**empty_clip_config(), "version": version, "mixer": mixer})

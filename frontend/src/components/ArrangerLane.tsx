@@ -3,7 +3,7 @@ import { PerformanceDeviceName } from "./sequencer/PerformanceDeviceName";
 import { sourceKeys } from "../lib/clipArranger/migration";
 import { ArrangeTrackRouting } from "./sequencer/ArrangeTrackRouting";
 import type { ArrangerActionCode } from "../store/arrangerHistory";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type WheelEventHandler } from "react";
 import { sequencerTransportSubunitsPerBeat } from "../lib/sequencer";
 import type { Lane, MultitrackArrangerProps } from "./MultitrackArranger";
 import type { PadLoopPatternItem, PadLoopPatternState } from "../types";
@@ -31,9 +31,10 @@ type Menu = ArrangerMenuTarget & { item?: PadLoopPatternItem; indexes: number[];
 type Drag = { x: number; start: number; indexes: number[]; moved: boolean; restDuration?: number };
 type Preview = { position: number; duration: number; valid: boolean; insert: boolean };
 
-export function ArrangerLane({ lane, props, selected, select, commit, zoom, width, scroll, playhead, rangeOverlay, rangeSelection, rangeActions }: {
+export function ArrangerLane({ lane, props, selected, select, commit, zoom, width, scroll, playhead, onTimelineWheel, rangeOverlay, rangeSelection, rangeActions }: {
   lane: Lane; props: MultitrackArrangerProps; selected: boolean; select: () => void; commit: (pattern: PadLoopPatternState, action: ArrangerActionCode, copyPad?: { from: number; to: number }) => void;
   zoom: number; width: number; scroll: number; playhead: number;
+  onTimelineWheel?: WheelEventHandler<HTMLDivElement>;
   rangeOverlay?: ReactNode; rangeSelection?: { start: number; end: number }; rangeActions?: (close: () => void) => ReactNode;
 }) {
   const c = arrangementCopy(props.guiLanguage);
@@ -191,7 +192,7 @@ export function ArrangerLane({ lane, props, selected, select, commit, zoom, widt
           <LaneOutputButtons id={lane.id} language={props.guiLanguage} />
         </div>
       </div>
-      <div className="min-w-0 overflow-hidden" onWheel={event => { const element = event.currentTarget.closest('#multitrack-arranger')?.querySelector('.h-4.overflow-x-auto'); if (element) element.scrollLeft += event.deltaX || event.deltaY; }}>
+      <div className="min-w-0 overflow-hidden" onWheel={onTimelineWheel}>
         <div role="list" data-arrangement-lane={lane.id} tabIndex={0} aria-label={`${lane.title} ${c.arrangement}`} className="relative h-12 touch-none rounded border border-slate-700 bg-slate-950"
           style={{ width, transform: `translateX(${-scroll}px)`, backgroundImage: "linear-gradient(to right, #1e293b 1px, transparent 1px)", backgroundSize: `${zoom}px 100%` }}
           onClick={event => { if (event.target === event.currentTarget) { if (draggedClick.current) { draggedClick.current = false; return; } clearSelection(); setSelection([]); setPosition(Math.max(0, Math.round((event.clientX - event.currentTarget.getBoundingClientRect().left) / zoom))); } }}

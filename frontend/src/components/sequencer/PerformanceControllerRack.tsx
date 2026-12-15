@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { controllerGroupGrid, groupControllers, layoutControllerGroups, CONTROL_WIDTH, RACK_GAP } from "../../lib/rackLayout";
 import { useRackGeometry } from "./useRackGeometry";
-import { performanceControllerCopy } from "../../lib/performanceControllerCopy";
+import { controllerTimingKey, performanceControllerCopy } from "../../lib/performanceControllerCopy";
 import { useAppStore } from "../../store/useAppStore";
 import type { GuiLanguage, PatchListItem, SequencerInstrumentBinding } from "../../types";
 import { PerformanceControllerKnob } from "./PerformanceControllerKnob";
@@ -22,7 +22,7 @@ export function PerformanceControllerRack({ binding, patch, language, running = 
   const layout = useMemo(() => width ? layoutControllerGroups(groups, width, metrics) : null, [groups, width, metrics]);
   const grid = useMemo(() => layout ? controllerGroupGrid(layout) : null, [layout]);
   const controllers = definitions.length || binding.performanceControllerNotice ? <div className="mt-3 min-w-0 flex-[1_1_6rem] border-t border-slate-600/50 pt-2">
-    <div ref={ref} className="grid min-w-0 max-w-full items-start" style={{ gridTemplateColumns: grid?.columns, rowGap: RACK_GAP }} aria-label={copy.title}>
+    <div ref={ref} className="grid min-w-0 max-w-full items-baseline" style={{ gridTemplateColumns: grid?.columns, rowGap: RACK_GAP }} aria-label={copy.title}>
       {groups.map((group, index) => {
         const Group = group.name ? "fieldset" : "div";
         return <Group key={group.name} data-controller-group={group.name} className={group.name ? "m-0 min-w-0 max-w-full shrink-0 rounded border border-slate-500/70 px-2 pb-2" : "min-w-0 max-w-full shrink-0"}
@@ -39,9 +39,9 @@ export function PerformanceControllerRack({ binding, patch, language, running = 
                     onChange={(value) => setValue(binding.id, definition.node_id, value)} onReset={() => setValue(binding.id, definition.node_id, null)} />
                 </div>
                 <label data-rack-controller-footer className="mt-auto flex flex-col gap-1 text-[10px] text-slate-400" title={disabled ? (definition.error ? copy.invalid : copy.midiUnavailable) : copy.midiHelp}>
-                  {patch?.always_on && !definition.error && <span title={definition.update_mode === "mixed" ? copy.mixedHelp : copy.continuous}
+                  {!definition.error && <span title={definition.update_mode === "mixed" ? copy.mixedHelp : copy.continuous}
                     className={definition.update_mode === "live" ? "text-emerald-300" : "text-amber-200"}>
-                    {definition.update_mode === "live" ? copy.live : definition.update_mode === "unused" ? copy.unused : copy.restart}
+                    {copy[controllerTimingKey(definition.update_mode, !!patch?.always_on)]}
                   </span>}
                   <span>{copy.midiCC}</span>
                   {disabled && <span>{definition.error ? copy.invalid : copy.midiUnavailable}</span>}

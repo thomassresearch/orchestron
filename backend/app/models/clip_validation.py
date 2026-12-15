@@ -11,7 +11,7 @@ RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18)
 
 
 def latest_document_version(recovery: bool) -> int:
-    return 19 if recovery else 37
+    return 20 if recovery else 38
 
 
 def clip_group_history_version(document):
@@ -89,7 +89,7 @@ def _validate_controller_gates(sequencer, version, recovery):
         if not (track.get("controllerMode") == "gate" or "gatePercent" in track
                 or any(isinstance(p, dict) and "gateSteps" in p for p in pads)):
             continue
-        if version != latest_document_version(recovery):
+        if type(version) is not int or not (19 if recovery else 37) <= version <= latest_document_version(recovery):
             raise ValueError("Gate Mode requires performance v37 or recovery v19.")
         _integer(track.get("gatePercent", 50), 1, 99)
         _integer(track.get("resetValue", 0), 0, 127)
@@ -99,11 +99,36 @@ def _validate_controller_gates(sequencer, version, recovery):
                 SessionControllerSequencerPadConfig(pad_index=0, gate_steps=pad["gateSteps"])
 
 
+def _validate_mixer_version(document, sequencer, recovery):
+    from backend.app.models.audio import MixerState
+
+    version = document.get("version")
+    minimum = 20 if recovery else 38
+    mixers = [document.get("mixer")]
+    history = sequencer.get("clipHistory")
+    entries = history.get("entries") if isinstance(history, dict) else None
+    for entry in entries if isinstance(entries, list) else ():
+        if not isinstance(entry, dict):
+            continue
+        deletion, material = entry.get("instrumentDeletion"), entry.get("material")
+        racks = material.get("racks") if isinstance(material, dict) else None
+        if isinstance(racks, list):
+            mixers.extend(r.get("mixer") for r in racks if isinstance(r, dict))
+        if isinstance(deletion, dict) and isinstance(deletion.get("rack"), dict):
+            mixers.append(deletion["rack"].get("mixer"))
+    for raw in mixers:
+        if isinstance(raw, dict):
+            state = MixerState.model_validate(raw)
+            if (state.midi_channel != 16 or state.has_cc_assignments) and (type(version) is not int or version < minimum):
+                raise ValueError("Mixer MIDI requires performance v38 or recovery v20.")
+
+
 def validate_authored_clips(document, *, recovery=False):
     if isinstance(document, dict) and "markovPresets" in document:
         validate_markov_presets(document["markovPresets"])
     sequencer = document.get("sequencer", {}) if isinstance(document, dict) else {}
     if isinstance(document, dict) and isinstance(sequencer, dict):
+        _validate_mixer_version(document, sequencer, recovery)
         _validate_controller_gates(sequencer, document.get("version"), recovery)
     if not isinstance(sequencer, dict) or "clipArrangement" not in sequencer:
         if isinstance(sequencer, dict) and any(isinstance(t, dict) and t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])):

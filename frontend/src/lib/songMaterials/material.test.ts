@@ -28,7 +28,7 @@ import {
 import { createClipGroup } from "../clipArranger/clipGroups";
 import { copyClipRange } from "../clipArranger/operations";
 import { wireInsertChain } from "../insertRouting";
-import { emptyAudioGraph } from "../audioRouting";
+import { defaultStrip, emptyAudioGraph } from "../audioRouting";
 import { materialBindings, remapSnapshotPatchIds } from "../patchCatalog";
 import { buildPerformanceExportPayload } from "../bundleImportExport";
 import automation from "../../../../backend/tests/fixtures/sequencers/instrument_automation.json";
@@ -90,14 +90,31 @@ it("uses configured gate inputs, including separate switches and defaults", () =
   expect(gateInputs({ ...bass, performanceControllerValues: { ...gate, tg_lfo_enabled: 0 } }, patch)).toEqual([]);
   expect(gateInputs(bass, { ...patch, performance_controllers: [] })).toEqual([]);
 });
-it.each([21, 74])("requires review when a standalone CC %i reaches an existing rack without another writer", (cc) => {
+it.each([
+  [21, 1, "Sub · 1"],
+  [74, 1, "Sub · 1"],
+  [23, 16, "Master · Gain · 16/23"],
+  [25, 1, "Sub · Pan / Balance · 1/25"],
+  [26, 1, "Sub · Send · 1/26"],
+  [0, 12, "Return · Gain · 12/0"],
+] as const)("requires review when standalone CC %i on channel %i reaches an existing control", (cc, channel, label) => {
   const { state } = song();
   state.patches = [{
     ...state.patches[0],
     performance_controllers: automation.controls,
     midi_inputs: [{ node_id: "brightness", cc: 74, label: "Brightness" }],
   } as PatchListItem];
-  state.sequencerInstruments = [{ ...bass, performanceControllerMidiCCs: automation.mappings }];
+  state.patches.push({ id: "fx", name: "Return", always_on: true } as PatchListItem);
+  state.sequencerInstruments = [{ ...bass, performanceControllerMidiCCs: automation.mappings },
+    { ...bass, id: "return", patchId: "fx", midiChannel: 0 }];
+  state.audioGraph = { ...emptyAudioGraph(), routes: [{ id: "wet", sourceId: "bass", targetId: "return",
+    kind: "send", sourcePort: "left", targetPort: "left", sourceStage: "strip", targetStage: "input" }] };
+  state.mixer = {
+    ...(channel === 12 ? { midiChannel: 12 } : {}),
+    strips: { $master: { ...defaultStrip(), gainCC: 23 }, bass: { ...defaultStrip(), balanceCC: 25 },
+      return: { ...defaultStrip(), gainCC: 0 } },
+    sends: { wet: { tap: "post", gainDb: -6, gainCC: 26 } },
+  };
   const writer = defaultControllerSequencer();
   Object.assign(writer, { controllerNumber: cc, padLoopEnabled: true });
   writer.padLoopPattern.rootSequence = [{ type: "pad", padIndex: 0 }];
@@ -118,10 +135,28 @@ it.each([21, 74])("requires review when a standalone CC %i reaches an existing r
     }));
   };
   expect(review(2)).not.toContain("Use shared MIDI controls");
-  const html = review(1);
-  expect(html).toContain("Sub · 1");
+  const html = review(channel);
+  expect(html).toContain(label);
   expect(html).toContain("Use shared MIDI controls");
   expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*required/);
+});
+
+it("checks imported mixer controls on the newly allocated channel against existing writers", () => {
+  const { state, material } = song();
+  material.racks[0].mixer.strips.bass = { ...defaultStrip(), gainCC: 21 };
+  material.patchDefinitions = [];
+  const writer = { ...defaultControllerSequencer(), name: "Fade", controllerNumber: 21, targetChannels: [2] };
+  state.sequencer.controllerSequencers = [writer];
+  const separate = { ...choices, owners: { bass: "+" } };
+  const matches = { sub: ["sub"] };
+  const at = 32 * Q;
+  const proposal = plan(state, material, matches, at, separate);
+  const html = renderToStaticMarkup(createElement(ReviewPanel, {
+    review: { item: material, basis: state, matches, at }, proposal, choices: separate, choose: () => {}, language: "english",
+  }));
+  expect(html).toContain("Sub · Gain · 2/21");
+  expect(html).toContain("Fade");
+  expect(html).toContain("Use shared MIDI controls");
 });
 
 it("reuses a matching instance and creates independent pattern copies", () => {

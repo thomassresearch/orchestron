@@ -244,7 +244,11 @@ Stop the engine and apply or cancel any pending destination edits. Drag a card t
 
 ![Reviewing a separate bass instance on MIDI channel 2](../../screenshots/song-materials-insert.png)
 
-If a controller track sends to a channel and CC already used by a rack control or a fixed `midictrl` input, the review lists the affected instrument. Check **Use shared MIDI controls** only if the new part should control that sound too.
+If a controller track shares a channel and CC with a rack control, a fixed `midictrl` input or [mixer automation](audio_mixer_and_routing.md#automate-a-fader-pan-or-send), review the affected instruments and mixer controls. Check **Use shared MIDI controls** only if you want them to respond together.
+
+For example, **Master · Gain · 16/23** means the new fade will change the level of everything routed through Master. To keep the mix level steady, close the dialog and change the CC assignment before inserting the part.
+
+![Song Materials asking for confirmation before a fade controls Master gain on channel 16, CC 23](../../screenshots/song-materials-mixer-cc.png)
 
 For a [Trance Gate](../instrument_design/trance_gate.md) part, check the active direct and LFO inputs. A second instance can still respond to the same channel and CC. Confirm shared control only if both parts should respond together. For independent rhythms, set different addresses and update the controlling lanes in the source before collecting. The sweep uses seconds and Hz, so its feel may change at a different tempo.
 
@@ -352,11 +356,13 @@ Loading selects a clip even when looping is off: a matching saved loop takes pri
 
 Check **Follow playhead** beside **Zoom** to scroll the tracks during song playback. At first the vertical line moves across the tracks. When it reaches the middle, it stays there as the ruler and tracks scroll together. Once **Song end** is visible, scrolling stops and the line moves to the end. If the whole song fits on screen, the tracks stay still throughout playback.
 
-![Follow playhead enabled, with the vertical line centered in the visible tracks during playback](../../screenshots/arranger-follow-playhead.png)
+Use the mouse wheel or swipe up or down with two fingers to reach other tracks while the timeline follows the song. A slightly diagonal swipe still moves only between tracks. To zoom while following, pinch or hold **Ctrl** and turn the wheel.
+
+![Lower tracks after scrolling down during playback, with Follow playhead checked and the playhead centered](../../screenshots/arranger-follow-playhead.png)
 
 Uncheck **Follow playhead** to browse another passage while the song plays. Check it again to return to the current position. The arranger remembers your choice when you pause or switch views. It starts unchecked when you create, load or import a performance or reload the page.
 
-Zoom anywhere in the track window, including instrument headers. On a Mac trackpad, spread two fingers to zoom in or pinch them together to zoom out. On Windows or Linux, roll the mouse wheel up to zoom in or down to zoom out. The beat stays under the pointer until the view reaches either end. Over the fixed name and controls column, zoom keeps the leftmost visible beat in place. On Mac, sliding two fingers still scrolls the tracks.
+Zoom anywhere in the track window, including instrument headers. On a Mac trackpad, spread two fingers to zoom in or pinch them together to zoom out. On Windows or Linux, the wheel alone zooms whenever the timeline isn’t following playback. Roll up to zoom in or down to zoom out. The beat stays under the pointer until the view reaches either end. Over the fixed name and controls column, zoom keeps the leftmost visible beat in place.
 
 ![Two views of the arranger with the pointer on the same bar line before and after zooming in](../../screenshots/arranger-pointer-zoom.png)
 

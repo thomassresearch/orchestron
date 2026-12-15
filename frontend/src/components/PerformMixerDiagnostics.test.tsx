@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
-import { emptyAudioGraph } from "../lib/audioRouting";
+import { emptyAudioGraph, snapshotMixer } from "../lib/audioRouting";
 import { audioTemplate } from "../lib/audioTemplates";
 import { toPatchListItem } from "../lib/patchCatalog";
 import { insertChain, wireInsertChain } from "../lib/insertRouting";
@@ -655,4 +655,31 @@ it.each([true, false])("limits Route through Master to the selected strip (compa
   expect(useAppStore.getState().audioGraph.routes.map(r => [r.sourceId, r.targetId, r.targetPort]))
     .toEqual(compatible ? [["selected", "$master", "left"], ["selected", "$master", "right"]] : []);
   if (!compatible) expect(screen.getByRole("alert")).toBeTruthy();
+});
+
+it("assigns strip and Master CCs independently and changes the shared mixer channel", () => {
+  render(<PerformMixer onStop={() => undefined} />);
+  const panel = (id: string) => {
+    const root = document.querySelector(`[data-mixer-strip="${id}"]`) as HTMLElement;
+    const summary = within(root).getByText("MIDI automation");
+    const details = summary.closest("details")!;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    return within(details);
+  };
+  const master = panel("$master");
+  fireEvent.change(master.getByLabelText("Mixer MIDI channel"), { target: { value: "8" } });
+  fireEvent.change(master.getByLabelText(/Gain MIDI CC/), { target: { value: "23" } });
+  const instrument = panel("source");
+  fireEvent.change(instrument.getByLabelText(/Gain MIDI CC/), { target: { value: "0" } });
+  const state = useAppStore.getState();
+  expect(state.mixer.midiChannel).toBe(8);
+  expect(state.mixer.strips.$master.gainCC).toBe(23);
+  expect(state.mixer.strips.source.gainCC).toBe(0);
+  fireEvent.change(instrument.getByLabelText(/Gain MIDI CC/), { target: { value: "" } });
+  expect(useAppStore.getState().mixer.strips.source.gainCC).toBeNull();
+  const snapshot = snapshotMixer(useAppStore.getState().mixer);
+  expect(snapshot.strips.source).not.toHaveProperty("gainCC");
+  expect(snapshot.strips.$master.gainCC).toBe(23);
+  expect(snapshot.midiChannel).toBe(8);
 });

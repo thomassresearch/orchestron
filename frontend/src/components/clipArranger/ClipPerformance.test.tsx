@@ -244,6 +244,12 @@ it("exposes retained trailing silence and fits the finite song end explicitly wi
   expect(screen.getByRole("alert").textContent).toContain("boundary");
 });
 
+// jsdom has no geometry. Combine the canvas offset during follow with the native scroll position.
+function timelineLeft(viewport: HTMLElement) {
+  const canvas = viewport.querySelector<HTMLElement>("[data-arranger-canvas]")!;
+  return viewport.scrollLeft - parseFloat(canvas.style.marginLeft || "0");
+}
+
 it.each([320, 1000])("follows song playback between the center and the authored end at width %i", initialWidth => {
   let viewportWidth = initialWidth;
   let resize = () => {};
@@ -267,62 +273,120 @@ it.each([320, 1000])("follows song playback between the center and the authored 
     viewport.scrollTop = 32;
     expect(follow.checked).toBe(false);
     tick(30);
-    expect(viewport.scrollLeft).toBe(0);
+    expect(timelineLeft(viewport)).toBe(0);
     fireEvent.click(follow);
-    expect(viewport.scrollLeft).toBe(30 * 40 - visible() / 2);
+    expect(timelineLeft(viewport)).toBe(30 * 40 - visible() / 2);
     tick(1);
-    expect(viewport.scrollLeft).toBe(0);
+    expect(timelineLeft(viewport)).toBe(0);
     tick(40);
     const center = 40 * 40 - visible() / 2;
-    expect(viewport.scrollLeft).toBe(center);
+    expect(timelineLeft(viewport)).toBe(center);
     fireEvent.scroll(viewport, { target: { scrollLeft: 90 } });
     tick(41);
-    expect(viewport.scrollLeft).toBe(center + 40);
+    expect(timelineLeft(viewport)).toBe(center + 40);
 
     tick(79);
     const end = 80 * 40 + 1 - visible();
-    expect(viewport.scrollLeft).toBe(end);
+    expect(timelineLeft(viewport)).toBe(end);
     tick(80);
-    expect(viewport.scrollLeft).toBe(end);
+    expect(timelineLeft(viewport)).toBe(end);
     tick(40);
-    expect(viewport.scrollLeft).toBe(center);
+    expect(timelineLeft(viewport)).toBe(center);
 
     fireEvent.change(zoom, { target: { value: "100" } });
-    expect(viewport.scrollLeft).toBeCloseTo(40 * 100 - visible() / 2);
+    expect(timelineLeft(viewport)).toBeCloseTo(40 * 100 - visible() / 2);
     viewportWidth += 100;
     act(() => resize());
-    expect(viewport.scrollLeft).toBeCloseTo(40 * 100 - visible() / 2);
+    expect(timelineLeft(viewport)).toBeCloseTo(40 * 100 - visible() / 2);
     // Follow yields to the pointer throughout the gesture, then resumes on a playback tick.
     const now = vi.spyOn(performance, "now").mockReturnValue(1000);
     try {
       const offset = visible() / 4;
-      const beat = (viewport.scrollLeft + offset) / 100;
+      const beat = (timelineLeft(viewport) + offset) / 100;
       const ruler = container.querySelector<HTMLElement>("[data-arranger-ruler]")!;
       fireEvent.wheel(ruler, { ctrlKey: true, deltaY: 20, clientX: viewportWidth - visible() + offset });
       const beatWidth = parseFloat(container.querySelector<HTMLElement>('[title="Song end"]')!.style.left) / 80;
       expect(beatWidth).toBeLessThan(100);
       tick(41);
-      expect(viewport.scrollLeft).toBeCloseTo(beat * beatWidth - offset);
+      expect(timelineLeft(viewport)).toBeCloseTo(beat * beatWidth - offset);
       now.mockReturnValue(2000);
       tick(42);
-      expect(viewport.scrollLeft).toBeCloseTo(42 * beatWidth - visible() / 2);
+      expect(timelineLeft(viewport)).toBeCloseTo(42 * beatWidth - visible() / 2);
     } finally {
       now.mockRestore();
     }
+    const parked = timelineLeft(viewport);
     fireEvent.click(follow);
-    const parked = viewport.scrollLeft;
+    expect(viewport.scrollLeft).toBeCloseTo(parked);
     tick(25);
-    expect(viewport.scrollLeft).toBe(parked);
+    expect(timelineLeft(viewport)).toBe(parked);
     tick(25, false);
     fireEvent.click(follow);
     tick(2, false);
-    expect(viewport.scrollLeft).toBe(parked);
+    expect(timelineLeft(viewport)).toBe(parked);
     tick(40);
     fireEvent.change(zoom, { target: { value: "0" } });
     tick(80);
-    expect(viewport.scrollLeft).toBe(0);
+    expect(timelineLeft(viewport)).toBe(0);
     expect(viewport.scrollTop).toBe(32);
   } finally {
+    width.mockRestore();
+  }
+});
+
+it.each(["MacIntel", "Win32", "Linux x86_64"])("leaves vertical and diagonal scrolling native while following on %s", platform => {
+  const os = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+  const tick = (beat: number, arrangerActive = true) => act(() => useAppStore.setState(s => ({
+    sequencerRuntime: { ...s.sequencerRuntime, isPlaying: true, arrangerActive, arrangerTransportSubunit: beat * QUARTER_TICKS }
+  })));
+  try {
+    useAppStore.setState(s => ({ sequencer: { ...s.sequencer,
+      clipArrangement: { ...s.sequencer.clipArrangement!, end: 80 * QUARTER_TICKS } } }));
+    const { container } = render(<ClipPerformance language="english" renderEditor={() => null} />);
+    const viewport = container.querySelector<HTMLElement>("[data-arranger-viewport]")!;
+    const header = viewport.querySelector<HTMLElement>("[data-clip-lane] > div")!;
+    const timeline = viewport.querySelector<HTMLElement>("[data-clip-timeline]")!;
+    const follow = screen.getByRole("checkbox", { name: "Follow playhead" });
+    const zoom = screen.getByRole("slider", { name: "Zoom" }) as HTMLInputElement;
+    const initialZoom = zoom.value;
+    const writeLeft = vi.spyOn(viewport, "scrollLeft", "set");
+    const writeTop = vi.spyOn(viewport, "scrollTop", "set");
+    fireEvent.click(follow);
+    tick(30);
+    const left = timelineLeft(viewport);
+    expect(viewport.style.overflowX).toBe("hidden");
+    expect(fireEvent.wheel(header, { deltaY: 64 })).toBe(true);
+    // jsdom has no native scrolling. Deliver the browser's scroll events between ticks.
+    fireEvent.scroll(viewport, { target: { scrollTop: 64 } });
+    tick(31);
+    expect(viewport.scrollTop).toBe(64);
+    expect(timelineLeft(viewport)).toBe(left + 40);
+    expect(fireEvent.wheel(timeline, { deltaX: -7, deltaY: -32 })).toBe(true);
+    fireEvent.scroll(viewport, { target: { scrollTop: 32 } });
+    tick(32);
+    expect(viewport.scrollTop).toBe(32);
+    expect(timelineLeft(viewport)).toBe(left + 80);
+    expect(zoom.value).toBe(initialZoom);
+    expect(writeLeft).not.toHaveBeenCalled();
+    expect(writeTop.mock.calls).toEqual([[64], [32]]);
+    timeline.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(timeline, { button: 0 });
+    expect(viewport.scrollLeft).toBeCloseTo(left + 80);
+    fireEvent.pointerUp(timeline, { button: 0 });
+    expect(fireEvent.wheel(timeline, { ctrlKey: true, deltaY: -20 })).toBe(false);
+    expect(Number(zoom.value)).toBeGreaterThan(Number(initialZoom));
+
+    tick(32, false);
+    expect(viewport.style.overflowX).toBe("");
+    expect(fireEvent.wheel(timeline, { deltaY: 20 })).toBe(platform === "MacIntel");
+    tick(33);
+    expect(viewport.style.overflowX).toBe("hidden");
+    fireEvent.click(follow);
+    expect(viewport.style.overflowX).toBe("");
+    expect(fireEvent.wheel(header, { deltaY: 20 })).toBe(platform === "MacIntel");
+  } finally {
+    os.mockRestore();
     width.mockRestore();
   }
 });
@@ -443,7 +507,7 @@ it("keeps the whole song in view at minimum zoom as the timeline or song length 
     useAppStore.setState(state => ({ sequencer: { ...state.sequencer,
       clipArrangement: { ...state.sequencer.clipArrangement!, end: 256 * QUARTER_TICKS } } }));
     const { container } = render(<ClipPerformance language="english" renderEditor={() => null} />);
-    const canvas = container.querySelector<HTMLElement>("[data-arranger-viewport] > div")!;
+    const canvas = container.querySelector<HTMLElement>("[data-arranger-canvas]")!;
     const songEnd = container.querySelector<HTMLElement>('[title="Song end"]')!;
     const timelineWidth = () => viewportWidth - Math.min(192, Math.floor(viewportWidth * .45));
     expect(parseFloat(songEnd.style.left)).toBeGreaterThan(timelineWidth());

@@ -58,6 +58,18 @@ Open **Routing** while listening to inspect destinations, exact channel mappings
 </p>
 <p align="center"><em>Live “Ratchet drums demo” mixer, stopped: the strips show their rack patch numbers and MIDI channels or Continuous above their names, with Master pinned at the right. World Drumkit and Flute have post-fader send controls for Reverb Effect; both sends are set to silence (−∞ dB). This performance has no insert processors.</em></p>
 
+## Automate a fader, pan or send
+
+In **Mix → Mixer**, expand **MIDI automation** on the strip and choose a CC for **Gain**, **Pan / Balance**, or an existing send. On a controller sequencer, select the same CC and MIDI channel, then draw a curve or enter steps. The displayed fader setting supplies the starting value until the first matching message arrives. **Off** removes the assignment. Saving retains your fader settings and the sequencer lane.
+
+Playable strips and their sends listen on the instrument’s MIDI channel. Master and independent effects, including shared returns, listen on the **Mixer MIDI channel**. Set it on Master. It defaults to **16** and works even when there is no instrument on that channel. If an arpeggiator uses the same input channel, assigned mixer controls still receive their CCs, even when the arpeggiator is off. In Bypass, the arpeggiator also forwards the CC to its output channel.
+
+![Mixer MIDI assignments for a playable instrument, a reverb return and Master](../../screenshots/mixer_midi_automation.png)
+
+In this example, channel 3 CC 21 controls how much Feral Wire enters the reverb. Assigning gain on the Reverb strip would change the wet level for all sources. Channel 16 CC 23 fades the mix reaching Master. Audio routed directly to Audio Output bypasses that fade.
+
+Gain and sends reach silence at value 0. A strip reaches unity (0 dB) at 106 and a send at 116. Pan centers exactly at 64. Multiple controls assigned to the same channel and CC move together. Audio file and both CSD exports follow the sequenced moves through release tails. An unused assignment adds no Csound processing.
+
 ## Signal flow
 
 | Path | Processing order |
@@ -130,7 +142,7 @@ Adding a send does not replace the main output route. Avoid adding duplicate con
 - Stereo balance preserves both channels at unity in the center and attenuates the opposite channel toward either side. Explicit mono-to-stereo routing uses equal-power pan. Custom mono mappings stay unchanged.
 - Mute blocks all outgoing paths, including pre-fader sends. Processors keep running, allowing downstream tails to decay.
 - Multiple solos are allowed. Solo preserves required upstream inputs and downstream processors. Soloing a return excludes its sources' unrelated dry branches. Mute takes precedence. Master has no Solo control.
-- Gain, balance, send and mute/solo changes use finite 20 ms ramps. Playback starts at the saved values, without an initial fade.
+- Gain, balance, send and mute/solo changes take 20 ms. A sequenced change on the first beat also takes 20 ms in playback and exports. For a silent opening, save the fader at silence and start your fade from there.
 
 Meters show stereo peak and RMS. CLIP indicates a peak at or above 0 dBFS; no automatic limiting, normalization or clipping is applied. The final **Audio Output** meter includes Master and direct paths. Connectivity diagnostics describe structure; meters measure actual audio activity.
 

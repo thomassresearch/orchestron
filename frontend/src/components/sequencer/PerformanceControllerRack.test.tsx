@@ -41,7 +41,8 @@ it("labels automatic live, mixed and unused continuous controllers without chang
   expect(screen.getByText("Not connected")).toBeTruthy();
   expect(screen.getAllByRole("combobox").every(element => (element as HTMLSelectElement).disabled)).toBe(true);
   rerender(<PerformanceControllerRack binding={binding} patch={{ ...continuous, always_on: false }} language="english" />);
-  expect(screen.queryByText("Live")).toBeNull();
+  expect(screen.getByText("Live")).toBeTruthy();
+  expect(screen.getByText("Next note / phrase")).toBeTruthy();
   expect(screen.queryByText("Requires restart")).toBeNull();
 });
 

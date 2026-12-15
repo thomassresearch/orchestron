@@ -11,8 +11,8 @@ Add `perf_controller` from Constants in Instrument Design. Click its gear button
 | Type | Configuration | Perform control |
 | --- | --- | --- |
 | Float | Minimum, Maximum, Default, linear/logarithmic Scale, Label, Controller Group | Existing knob with exact numeric entry |
-| Integer | Whole-number Minimum, Maximum and Default, Label, Controller Group; linear only | Up triangle, editable number, down triangle |
-| Bool | On/Off Default, Label, Controller Group | On/off toggle, output `0` or `1` |
+| Integer | Whole-number Minimum, Maximum and Default, Label, Controller Group; linear only | Up and down arrows above an editable number |
+| Bool | On/Off Default, Label, Controller Group | Switch with On/Off displayed below it, output `0` or `1` |
 
 **Float** is the starting type. Choose **Integer** for whole steps, such as a transpose control from −12 to 12 semitones. Choose **Bool** for a switch such as **Vibrato on**.
 
@@ -20,7 +20,7 @@ Enter a label and fixed values in the dialog. For Float and Integer, set the min
 
 Switching to Integer rounds the values. Check that the minimum and maximum still differ before saving. Switching to Bool turns defaults below `0.5` off and all others on.
 
-For a logarithmic attack-time control, choose Float, minimum `0.001`, maximum `5`, default `0.01`, and label `Attack (s)`. Connect `iout` to the envelope’s I-rate attack input, then save the patch. All three types use the same numeric `iout` socket and existing compatible connections. Continuous instruments automatically use live updates when every connected input accepts K-rate.
+For a logarithmic attack-time control, choose Float, minimum `0.001`, maximum `5`, default `0.01`, and label `Attack (s)`. Connect `iout` to the envelope’s I-rate attack input, then save the patch. All three types use the same numeric `iout` socket and existing compatible connections. Instruments automatically use live updates when every connected input accepts K-rate.
 
 ![Controller Group in the controller configuration dialog](../../screenshots/performance_controller_group_configuration.png)
 

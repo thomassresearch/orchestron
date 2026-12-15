@@ -48,3 +48,16 @@ def test_gate_mode_survives_normalization_and_runtime_conversion():
     wire = cli.build_runtime_config(restored)["controller_tracks"][0]
     assert (wire["controller_mode"], wire["reset_value"], wire["gate_percent"]) == ("gate", 12, 75)
     assert wire["pads"][0]["gate_steps"] == [0, "hold", None, 100]
+
+
+def test_gate_sequence_and_shared_mixer_channel_round_trip():
+    config = cli.empty_performance_config()
+    config["version"] = 38
+    config["mixer"] = {"midiChannel": 11, "strips": {"$master": {"gainCC": 21}}, "sends": {}}
+    track = cli.add_controller_sequencer_to_config(config, controller_number=21, name="Master",
+        length_beats=2, curve="flat", enabled=True)
+    track.update(controllerMode="gate", gatePercent=75, targetChannels=[11])
+    restored = cli.normalize_performance_config(config, [])
+    assert restored["version"] == 38
+    assert restored["mixer"]["strips"]["$master"]["gainCC"] == 21
+    assert cli.build_runtime_config(restored)["controller_tracks"][0]["target_channels"] == [11]

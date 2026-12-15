@@ -1,5 +1,6 @@
 import { shallow } from "zustand/shallow";
 import { equalContent } from "../lib/clipArranger/comparison";
+import { defaultStrip, snapshotMixer } from "../lib/audioRouting";
 import { performanceSaveFolder } from "../lib/patchCatalog";
 import { sampleManifest } from "../lib/samplePlayer";
 import { api } from "../api/client";
@@ -49,10 +50,29 @@ function musicalContent(value: Content) {
   return sequencer;
 }
 
+function sameMixer(current: Content, saved: Content) {
+  if (current.mixer === saved.mixer) return true;
+  // The live transport needs explicit clears. Compare saved values, including
+  // default strips and sends that may have been implicit before the first edit.
+  const a = snapshotMixer(current.mixer), b = snapshotMixer(saved.mixer);
+  if (a.midiChannel !== b.midiChannel) return false;
+  const implicit = defaultStrip();
+  for (const id of new Set([...Object.keys(a.strips), ...Object.keys(b.strips)])) {
+    if (!equalContent(a.strips[id] ?? implicit, b.strips[id] ?? implicit)) return false;
+  }
+  if (current.mixer.sends === saved.mixer.sends) return true;
+  for (const route of current.audioGraph.routes) {
+    if (route.kind !== "send") continue;
+    a.sends[route.id] ??= { gainDb: null, tap: "post" };
+    b.sends[route.id] ??= { gainDb: null, tap: "post" };
+  }
+  return equalContent(a.sends, b.sends);
+}
+
 function differs(current: PerformanceBaseline, saved: PerformanceBaseline) {
   if (current.name !== saved.name || current.description !== saved.description || current.folder !== saved.folder ||
-      !equalContent(current.markovPresets, saved.markovPresets) || !equalContent(current.engineConfig, saved.engineConfig) || !equalContent(current.mixer, saved.mixer) ||
-      !equalContent(current.audioGraph, saved.audioGraph) || !equalContent(current.routingLayout, saved.routingLayout)) return true;
+      !equalContent(current.markovPresets, saved.markovPresets) || !equalContent(current.engineConfig, saved.engineConfig) ||
+      !equalContent(current.audioGraph, saved.audioGraph) || !sameMixer(current, saved) || !equalContent(current.routingLayout, saved.routingLayout)) return true;
   // Moving a rack knob must not rebuild every pad in the song.
   const rack = current.sequencerInstruments, originalRack = saved.sequencerInstruments;
   if (rack !== originalRack && (!equalContent(performanceInstruments(rack), performanceInstruments(originalRack)) ||

@@ -8,13 +8,22 @@ import type { MixerState } from "../types";
 import type { AppStore } from "./appStoreTypes";
 import { sessionAudioSignature } from "./sessionSignature";
 
-type Actions = Pick<AppStore, "setAudioGraph" | "setMixerStrip" | "setMixerSend" | "flushMixer" | "ensureMaster">;
+type Actions = Pick<AppStore, "setAudioGraph" | "setMixerMidiChannel" | "setMixerStrip" | "setMixerSend" | "flushMixer" | "ensureMaster">;
 export function createMixerActions(set: StoreApi<AppStore>["setState"], get: StoreApi<AppStore>["getState"]): Actions {
   let pending: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
   let dirty = false;
   let lastSentAt = -Infinity;
   let sessionRevision: { id: string; revision: number } | undefined;
+  type Touch = { id: string; parameter: "gain" | "balance" | "send" };
+  let touches = new Map<string, Touch>();
+  let touchSession: string | null = null;
+  const touch = (id: string, parameter: Touch["parameter"]) => {
+    const session = get().activeSessionId;
+    if (session !== touchSession) touches.clear();
+    touchSession = session;
+    if (session) touches.set(JSON.stringify([id, parameter]), { id, parameter });
+  };
   const flush = async (immediate = true) => {
     if (pending) { clearTimeout(pending); pending = undefined; }
     if (running) { await running; if (dirty) return flush(immediate); return; }
@@ -22,7 +31,10 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
     const state = get();
     if (!state.activeSessionId || state.activeSessionAudioSignature !== sessionAudioSignature(state)) { dirty = false; return; }
     const id = state.activeSessionId;
-    const mixer: MixerState = structuredClone(state.mixer);
+    const pendingTouches = touchSession === id ? touches : new Map<string, Touch>();
+    touches = new Map();
+    const mixer: MixerState & { touched?: Touch[] } = structuredClone(state.mixer);
+    if (pendingTouches.size) mixer.touched = [...pendingTouches.values()];
     dirty = false;
     running = (async () => {
       try {
@@ -36,6 +48,7 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
         set({ mixerSyncError: null });
       } catch (e) {
         sessionRevision = undefined;
+        if (touchSession === id) for (const [key, value] of pendingTouches) touches.set(key, value);
         dirty = true;
         const message = e instanceof Error ? e.message : "Mixer update failed";
         set({ mixerSyncError: message });
@@ -60,9 +73,15 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
       for (const id of newSendIds) if (ids.has(id)) sends[id] = { gainDb: null, tap: "post" };
       set({ audioGraph: { ...audioGraph, masterId: audioGraph.masterId ?? MASTER }, mixer: { ...mixer, sends }, error: null });
     },
+    setMixerMidiChannel: (midiChannel) => {
+      set({ mixer: { ...get().mixer, midiChannel } });
+      schedule();
+    },
     setMixerStrip: (id, update) => {
       const state = get();
       const binding = state.sequencerInstruments.find((item) => item.id === id);
+      if ("gainDb" in update && state.mixer.strips[id]?.gainCC != null) touch(id, "gain");
+      if ("balance" in update && state.mixer.strips[id]?.balanceCC != null) touch(id, "balance");
       if (update.bypass && !canBypassInsert(state.audioGraph, id, state.patches.find((patch) => patch.id === binding?.patchId))) return;
       set({ mixer: { ...state.mixer, strips: { ...state.mixer.strips, [id]: { ...defaultStrip(), ...state.mixer.strips[id], ...update } } } });
       schedule();
@@ -70,7 +89,10 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
     setMixerSend: (ids, update) => {
       const state = get();
       const sends = { ...state.mixer.sends };
-      for (const id of ids) sends[id] = { ...(sends[id] ?? { gainDb: null, tap: "post" }), ...update };
+      for (const id of ids) {
+        if ("gainDb" in update && sends[id]?.gainCC != null) touch(id, "send");
+        sends[id] = { ...(sends[id] ?? { gainDb: null, tap: "post" }), ...update };
+      }
       set({ mixer: { ...state.mixer, sends } });
       schedule();
     },

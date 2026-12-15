@@ -4,7 +4,7 @@
 
 ## Controller types
 
-Use `controller_type: float | integer | bool`. Missing type means `float` and preserves the previous behavior. The saved socket remains `iout`; realtime continuous instruments use K-rate reads when every wired input accepts K-rate, otherwise I-rate (including mixed connections). Note/phrase initialization and both CSD export modes remain I-rate; Bool uses numeric `0`/`1`, not JSON booleans. Node IDs and per-instance numeric override maps are unchanged; no persistence-version change is required.
+Use `controller_type: float | integer | bool`. Missing type means `float` and preserves the previous behavior. The saved socket remains `iout`; realtime instruments use K-rate reads when every wired input accepts K-rate, otherwise I-rate (including mixed connections). Exports fold static values and follow authored CC movement for Live controls. Bool uses numeric `0`/`1`, not JSON booleans. Node IDs and per-instance numeric override maps are unchanged; no persistence-version change is required.
 
 - **Float:** finite min/max/default, linear or logarithmic scale; defaults `0`, `1`, `0.5`, linear.
 - **Integer:** safe whole-number min/max/default (−9007199254740991 through 9007199254740991), `min < max`, default within range, linear only; defaults `0`, `1`, `0`. Perform shows triangle buttons and direct integer entry.
@@ -82,7 +82,7 @@ Connect `attack.iout` to the intended I-rate input, replacing that input's old c
 - Patch `default` is the reusable instrument default. Instance overrides belong in a performance's instrument assignment as `performanceControllerValues: {attack: 0.08, drive: 2.5}`. Never write an instance value into the shared patch's `default` merely to customize one performance.
 - Untouched controls follow the default. Once changed, an explicit override remains authoritative even when equal to the default. Reset removes the key. Changing the rack binding to another patch clears its overrides.
 - The GUI reconciles patch edits by clamping overrides to changed ranges and dropping deleted controllers, with a notice. When editing through backend utilities, validate existing settings after a patch change and explicitly correct out-of-range or removed IDs before saving or starting a runtime.
-- New notes read new values; sounding notes retain their initialized value. Always-on instruments require rack restart. Standalone patch export/compilation and isolated audition use defaults; performance-instance audition uses that instance's overrides.
+- Live controls follow held voices. Initialization-only inputs latch at note, phrase or Continuous startup. Standalone patch export/compilation and isolated audition use defaults; performance-instance audition uses that instance's overrides.
 - Hand off the patch ID plus the controller node IDs, ranges, and defaults to the performance task. The performance skill provides `edit performance-controllers list`, `set`, and `reset` commands. Native performance JSON/ZIP and both CSD (MIDI) and CSD (SCORE) exports retain resolved settings without MIDI CC events or an external controller client.
 
 ## Final Controller Auditions

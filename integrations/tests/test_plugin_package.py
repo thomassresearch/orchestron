@@ -194,8 +194,22 @@ with patch.object(cli.ApiClient, "get", side_effect=[[saved], saved, []]):
             run("edit", "validate", "--offline")
 
             client = run("capabilities", "--offline")["client"]
-            self.assertEqual(client["version"], "0.5.1")
+            self.assertEqual(client["version"], "0.6.0")
             self.assertTrue(client["mutedPlacements"]["author"])
+            self.assertTrue(client["mixerAutomation"]["author"])
+            run("edit", "mixer", "channel", "set", "--channel", "12")
+            run("edit", "mixer", "strip", "set", "--binding", "$master", "--gain-cc", "0")
+            mix = run("edit", "mixer", "list")
+            self.assertEqual(mix["effectiveChannels"]["strips"]["$master"], 12)
+            self.assertEqual(mix["strips"]["$master"]["gainCC"], 0)
+            run("edit", "mixer", "channel", "set", "--channel", "16")
+            run("edit", "mixer", "strip", "set", "--binding", "$master", "--gain-cc", "24")
+            run("edit", "apply-song", "--file", str(skill / "assets/master-fade.json"), "--offline")
+            usage = run("edit", "mixer", "list")["ccUsage"]
+            fade = next(row for row in usage if row["channel"] == 16 and row["cc"] == 24)
+            self.assertEqual(fade["sources"][0]["id"], "fade")
+            self.assertEqual(fade["targets"][0]["id"], "$master")
+            run("edit", "validate", "--offline")
             self.assertEqual(run("edit", "inspect", "--view", "clip-groups")["items"], groups)
             lane = run("edit", "schema")["properties"]["lanes"]["items"]["properties"]
             child = lane["clips"]["items"]["properties"]["children"]["items"]["oneOf"][1]

@@ -13,6 +13,7 @@ import re
 
 from backend.app.models.controller_curve import normalize_controller_keypoints
 from backend.app.models.sequencer_constants import CONTROLLER_AUTOMATION_SUBUNIT_QUANTUM as QUANTUM
+from backend.app.services.offline_performance_controls import mapped_expression
 from backend.app.services.performance_export_curves import curve_controller_indices
 
 SPLINE_INSTRUMENT = 8983
@@ -118,6 +119,9 @@ class SplineCapture:
             # authoritative. All later changes must be explained by the curve.
             first = min(predicted)
             expected = {t: v for t, v in actual[index].items() if t >= first}
+            # A constant span only needs a sparse setter, including a delayed zero.
+            if len(set(expected.values())) < 2:
+                continue
             def changes(stream):
                 previous = None
                 result = []
@@ -133,21 +137,23 @@ class SplineCapture:
 
 def _lookup_opcode(rate):
     """Same math for note initialization and the shared continuous CC writer."""
-    v = rate
-    lines = [f"opcode VcsSpline{rate.upper()}, {rate}, i{rate}", f" iroute, {v}sample xin",
+    v = "i" if rate == "event" else rate
+    opcode = {"i": "opcode VcsSplineI, i, ii", "k": "opcode VcsSplineK, kk, ik",
+              "event": "opcode VcsSplineEvent, ii, ii"}[rate]
+    lines = [opcode, f" iroute, {v}sample xin",
         " ibegin = gi_vcs_spline_routes[iroute * 2]", " icount = gi_vcs_spline_routes[iroute * 2 + 1]"]
     if rate == "k":
         lines += [" kcachedrow init -1", " kcachedq init -1", " kvalue init -1"]
     lines += [f" {v}lo = 0", f" {v}hi = icount",
         f" while {v}lo < {v}hi do", f"  {v}mid = int(({v}lo + {v}hi) / 2)",
         (f"  if floor(.5 + floor(.5 + gi_vcs_spline_spans[(ibegin + {v}mid) * 4] / sr * 1e6) / 1e6 * sr) <= {v}sample then"
-         if rate == "k" else f"  if gi_vcs_spline_spans[(ibegin + {v}mid) * 4] <= {v}sample then"),
+         if rate != "i" else f"  if gi_vcs_spline_spans[(ibegin + {v}mid) * 4] <= {v}sample then"),
         f"   {v}lo = {v}mid + 1", "  else", f"   {v}hi = {v}mid", "  endif", " od",
         f" {v}row = {v}lo - 1", f" if {v}row < 0 then", f"  {v}value = -1", " else",
         f"  {v}base = (ibegin + {v}row) * 4", f"  {v}at = min({v}sample, round(gi_vcs_spline_spans[{v}base + 1]) - 1)",
         f"  {v}pad = gi_vcs_spline_spans[{v}base + 3] * 3",
         f"  {v}duration = gi_vcs_spline_pads[{v}pad + 2]",
-        f"  {v}q = floor(({v}at - gi_vcs_spline_spans[{v}base + 2] + {'.499999' if rate == 'k' else '0'}) / gi_vcs_spline_quantum)"]
+        f"  {v}q = floor(({v}at - gi_vcs_spline_spans[{v}base + 2] + {'.499999' if rate != 'i' else '0'}) / gi_vcs_spline_quantum)"]
     if rate == "i":
         # SCORE setters use ten decimals, notes six. At a shared sample their
         # textual p2 order still decides which value note initialization sees.
@@ -162,9 +168,11 @@ def _lookup_opcode(rate):
         # Ordinary CC score timestamps have six decimals before Csound rounds
         # them to samples. Near a half sample this differs from rounding the
         # unformatted capture time directly, even at integer global tempi.
-        lines += ["  knext = floor(.5 + floor(.5 + (gi_vcs_spline_spans[kbase + 2] + (kq + 1) * gi_vcs_spline_quantum) / sr * 1e6) / 1e6 * sr)",
-                  "  kprev = floor(.5 + floor(.5 + (gi_vcs_spline_spans[kbase + 2] + kq * gi_vcs_spline_quantum) / sr * 1e6) / 1e6 * sr)",
-                  "  kq = (knext <= kat ? kq + 1 : (kprev > kat ? kq - 1 : kq))"]
+        origin = f"gi_vcs_spline_spans[{v}base + 2]"
+        def due_at(quantum):
+            return f"floor(.5 + floor(.5 + ({origin} + ({quantum}) * gi_vcs_spline_quantum) / sr * 1e6) / 1e6 * sr)"
+        lines += [f"  {v}next = {due_at(v + 'q + 1')}", f"  {v}prev = {due_at(v + 'q')}",
+                  f"  {v}q = ({v}next <= {v}at ? {v}q + 1 : ({v}prev > {v}at ? {v}q - 1 : {v}q))"]
     lines += [f"  {v}q = limit({v}q, 0, ceil({v}duration) - 1)"]
     if rate == "k":
         lines += ["  if krow != kcachedrow || kq != kcachedq then", "   kcachedrow = krow", "   kcachedq = kq"]
@@ -187,53 +195,48 @@ def _lookup_opcode(rate):
         f"   {v}value += 1", "  endif", f"  {v}value = limit({v}value, 0, 127)"]
     if rate == "k":
         lines += ["  endif"]
-    return [*lines, " endif", f" xout {v}value", "endop"]
+    lines.append(" endif")
+    if rate == "i":
+        return [*lines, " xout ivalue", "endop"]
+    # From here until the next sample grid or pad boundary every lookup is
+    # identical. Callers can skip the entire opcode, including the span search.
+    return [*lines, f" {v}nextdue = 1e20", f" if {v}lo < icount then",
+            f"  {v}nextdue = floor(.5 + floor(.5 + gi_vcs_spline_spans[(ibegin + {v}lo) * 4] / sr * 1e6) / 1e6 * sr)",
+            " endif", f" if {v}row >= 0 then", f"  if {v}sample < round(gi_vcs_spline_spans[{v}base + 1]) - 1 then",
+            f"   {v}nextgrid = {due_at(v + 'q + 1')}", f"   {v}nextdue = min({v}nextdue, max({v}sample + 1, {v}nextgrid))",
+            "  endif", " endif", f" xout {v}value, {v}nextdue", "endop"]
 
 
 class SplineExport:
-    def __init__(self, capture, events, used_indices, mapped_indices):
+    def __init__(self, capture, events, used_indices, mapped_indices, excluded_indices):
         validated = capture.validated(events)
         self.spans = {index: spans for index, spans in sorted(validated.items())
-                      if (used_indices is None or index in used_indices) or index in mapped_indices}
+                      if index not in excluded_indices and (used_indices is None or index in used_indices or index in mapped_indices)}
         self.routes = {index: route for route, index in enumerate(self.spans)}
         self.raw_indices = set(self.routes) if used_indices is None else set(self.routes) & used_indices
+        self.sample_rate = capture.sample_rate
         self.quantum_samples = capture.quantum_samples
-        self.mapped_indices = mapped_indices
-        self.mapped_slots = set()
+        self.dynamic_indices = set()
 
-    def rewrite(self, orchestra, targets, manifest):
+    def owns(self, event):
+        index = (event.midi_channel - 1) * 128 + event.controller_number
+        return (event.time_seconds > 0 and index in self.spans
+                and round(event.time_seconds * self.sample_rate) >= round(self.spans[index][0].start))
+
+    def rewrite(self, orchestra, controls):
         if not self.routes:
             return orchestra
-        bindings = manifest.get("performanceControllers", {})
-        slot = 0
-        mapped = {}
-        for identity, controllers in bindings.items():
-            target = next((t for n, t in enumerate(targets, 1) if (t.assignment_id or f"instrument-{n}") == identity), None)
-            for node, binding in controllers.items():
-                cc = target.performance_controller_midi_ccs.get(node) if target else None
-                index = (target.midi_channel - 1) * 128 + cc if cc is not None else -1
-                if (index in self.routes and index in self.mapped_indices and not target.always_on
-                    and identity not in manifest.get("legatoInstanceIds", [])):
-                    mapped[binding["channel"]] = (self.routes[index], binding)
-                    self.mapped_slots.add(slot)
-                slot += 1
+        self.dynamic_indices = {i for i in self.routes if any(c.dynamic for c in controls.by_index.get(i, ()))}
+        mapped = {c.channel: (self.routes[i], c) for i in self.routes for c in controls.by_index.get(i, ())
+                  if not c.dynamic}
+
         def replace(match):
-            variable, channel = match.group(1), match.group(2)
+            variable, channel = match.groups()
             if channel not in mapped:
                 return match[0]
-            route, b = mapped[channel]
-            lo, hi = format(b["min"], ".17g"), format(b["max"], ".17g")
-            # Preserve the Python mapping's arithmetic order and endpoints.
-            value = (f"exp((1 - i_vcs_cc / 127) * log({lo}) + (i_vcs_cc / 127) * log({hi}))"
-                     if b["scale"] == "logarithmic" else f"(1 - i_vcs_cc / 127) * ({lo}) + (i_vcs_cc / 127) * ({hi})")
-            if b["controller_type"] == "bool":
-                value = "(i_vcs_cc >= 64 ? 1 : 0)"
-            lines = [match[0], f" i_vcs_cc VcsSplineI {route}, p2 * sr",
-                     " if i_vcs_cc >= 0 then", f"  {variable} = {value}"]
-            if b["controller_type"] == "integer":
-                lines.append(f"  {variable} = floor({variable} + .5)")
-            lines += [f"  {variable} = (i_vcs_cc <= 0 ? {lo} : (i_vcs_cc >= 127 ? {hi} : limit({variable}, {lo}, {hi})))", " endif"]
-            return "\n".join(lines)
+            route, control = mapped[channel]
+            return "\n".join([match[0], f" i_vcs_cc VcsSplineI {route}, p2 * sr", " if i_vcs_cc >= 0 then",
+                              f"  {variable} = {mapped_expression('i_vcs_cc', control)}", " endif"])
         orchestra = re.sub(r'\b(i\w+) chnget "(__vcs_perf_[a-f0-9]+)"', replace, orchestra)
         points, pads, spans, routes = [], [], [], []
         point_ids, pad_ids = {}, {}
@@ -260,14 +263,37 @@ class SplineExport:
                 prefix += ["gi_vcs_spline_copy = 0", f"while gi_vcs_spline_copy < {len(part)} do",
                            f" gi_vcs_spline_{name}[{offset} + gi_vcs_spline_copy] = gi_vcs_spline_chunk[gi_vcs_spline_copy]",
                            " gi_vcs_spline_copy += 1", "od"]
-        prefix += _lookup_opcode("i") + _lookup_opcode("k")
+        if mapped:
+            prefix += _lookup_opcode("i")
+        if self.dynamic_indices:
+            prefix += _lookup_opcode("event")
+        if self.raw_indices - self.dynamic_indices:
+            prefix += _lookup_opcode("k")
         first = re.search(r"^instr\b", orchestra, re.MULTILINE)
         orchestra = orchestra[:first.start()] + "\n".join(prefix) + "\n" + orchestra[first.start():]
-        if self.raw_indices:
-            lines = [f"instr {SPLINE_INSTRUMENT}", " ktime timek", " ksample = (ktime - 1) * ksmps"]
-            for index in sorted(self.raw_indices):
+        if self.dynamic_indices:
+            lines = [" if p4 == -1 then", "  iraw, idue VcsSplineEvent p5, p7",
+                     "  if iraw >= 0 && iraw != p8 then"]
+            for index in sorted(self.dynamic_indices):
                 route = self.routes[index]
-                lines += [f" kcc{route} VcsSplineK {route}, ksample", f" if kcc{route} >= 0 then",
-                          f"  gk_vcs_score_cc[{index}] = kcc{route}", " endif"]
+                lines.append(f"   if p5 == {route} then")
+                for control in controls.by_index[index]:
+                    if control.dynamic:
+                        lines.extend("    " + line for line in control.write("iraw", init=True))
+                if index in self.raw_indices:
+                    lines.append(f'    event_i "i", 9000, 0, 1/sr, {index}, iraw')
+                lines.append("   endif")
+            lines += ["  endif", "  if idue < 1e20 then",
+                      '   event_i "i", 1, (idue - p7) / sr, 1/sr, -1, p5, 0, idue, iraw', "  endif", " endif"]
+            orchestra = orchestra.replace("instr 1\n", "instr 1\n" + "\n".join(lines) + "\n", 1)
+        if self.raw_indices - self.dynamic_indices:
+            lines = [f"instr {SPLINE_INSTRUMENT}", " ktime timek", " ksample = (ktime - 1) * ksmps"]
+            for index in sorted(self.raw_indices - self.dynamic_indices):
+                route = self.routes[index]
+                lines += [f" kdue{route} init 0", f" klast{route} init -1", f" if ksample >= kdue{route} then",
+                          f"  kcc{route}, kdue{route} VcsSplineK {route}, ksample",
+                          f"  if kcc{route} >= 0 && kcc{route} != klast{route} then",
+                          f"   gk_vcs_score_cc[{index}] = kcc{route}", f"   klast{route} = kcc{route}",
+                          "  endif", " endif"]
             orchestra += "\n" + "\n".join([*lines, "endin"])
         return orchestra

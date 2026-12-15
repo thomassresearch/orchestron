@@ -169,10 +169,10 @@ it.each(cases)("keeps every legacy arranger topic reachable in %s", (language) =
 });
 
 const rackHelpCases = [
-  ["english", "Instrument Rack", "Performance Controllers", "Requires restart", /CSD export modes.*starting values/],
-  ["german", "Instrument-Rack", "Performance-Regler", "Neustart erforderlich", /CSD-Exportmodi.*Startwert/],
-  ["french", "Rack instrument", "Réglages de performance", "Redémarrage requis", /export CSD.*valeur de départ/],
-  ["spanish", "Rack de instrumentos", "Controles de interpretación", "Requiere reiniciar", /exportación CSD.*valor inicial/]
+  ["english", "Instrument Rack", "Performance Controllers", "Requires restart", /both CSD exports reproduce sequenced CC changes/],
+  ["german", "Instrument-Rack", "Performance-Regler", "Neustart erforderlich", /CSD-Exporte geben sequenzierte CC-Änderungen wieder/],
+  ["french", "Rack instrument", "Réglages de performance", "Redémarrage requis", /exports CSD reproduisent les mouvements CC/],
+  ["spanish", "Rack de instrumentos", "Controles de interpretación", "Requiere reiniciar", /exportaciones CSD reproducen los cambios CC/]
 ] as const;
 
 it.each(rackHelpCases)("explains how to use continuous controls in %s rack help", (language, title, controllerTitle, restart, exportTiming) => {

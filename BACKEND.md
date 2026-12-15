@@ -352,7 +352,7 @@ app state and active sessions protect both files from collection.
 
 Session creation accepts project-wide `engine_config`. Every target, preview and parallel worker uses the same settings. Missing settings use the engine defaults. Saved performances, native bundles and workspace recovery use `engineConfig`. Legacy patch values are ignored.
 
-`compile_patch_bundle()` accepts an internal `CompilationProfile` (`LIVE` by default, or `OFFLINE`), independently of MIDI/score note delivery. Both performance CSD export modes select `OFFLINE`. Mixer compilation reuses `mixer_control_values()` and the same routing stages and instrument references, but emits fixed audio coefficients instead of mixer control-channel reads and ramps, and omits mixer metering. Offline manifests retain `initialControls` as parameter metadata and have an empty `meters` map. Legacy bundles without a mixer graph, standalone patch compilation, patch-authored channel operations, musical controllers and instance settings retain their existing paths. No request or persistence schema changes are needed.
+`compile_patch_bundle()` accepts an internal `CompilationProfile` (`LIVE` by default, or `OFFLINE`), independently of MIDI/score note delivery. Both performance CSD export modes select `OFFLINE`. Mixer compilation reuses `mixer_control_values()` and the same routing stages and instrument references, but emits fixed audio coefficients for stationary mixer controls, and omits mixer metering. Offline manifests retain `initialControls` as parameter metadata and have an empty `meters` map. Legacy bundles without a mixer graph, standalone patch compilation, patch-authored channel operations, musical controllers and instance settings retain their existing paths. Mixer MIDI assignments live on the mixer snapshot. Strip `gainCC` and `balanceCC` and send `gainCC` accept 0–119 or null. Playable owners use the rack channel. Other owners use `mixer.midiChannel` (1–16, default 16). The controller number selects a destination and the delivered byte spans 0–127. A live send retains its automated amount behind mute/solo gates. Live delivery overlays the authored snapshot, so an unrelated mixer edit preserves the automated value. Exports fold manual controller seeds into startup coefficients. Sequenced changes use shared CC setters and 20 ms mixer ramps, including at sample zero. A mapped mixer CC on an arpeggiator input keeps its original source and timestamp for lane gating and delivery. Arpeggiator bypass can also forward the CC to its target. See [mixer automation](documentation/performance/audio_mixer_and_routing.md#automate-a-fader-pan-or-send).
 
 In live mixer graphs with `ksmps > 1`, each gain, pan, tap or bypass coefficient runs
 the sample-rate smoother during its 20 ms transition and emits a constant block once
@@ -403,11 +403,12 @@ shared state. Always-on initializers run at startup and remain safe to compact.
 After merging/deduplication, the SCORE exporter inspects the compiled orchestra
 for literal `gk_vcs_score_cc` reads, including routed/continuous consumers. It
 omits unread destinations after time zero; unknown/dynamic array access retains
-all destinations. Initial-state seeding is unchanged. Mapped `perf_controller`
-setters retain startup, final state, the preceding write and a two-sample guard
+all destinations. Initial-state seeding is unchanged. Initialization-only mapped `perf_controller`
+setters can retain startup, final state, the preceding write and a two-sample guard
 around each score note's initialization. Values/timestamps are never rounded or
-approximated by this pass. Legato instances and orchestras with independent
-scheduling/reinitialization retain full mapped streams. MIDI-file mode is unchanged.
+approximated by this pass. For SCORE legato collectors the same guard covers
+possible phrase starts. Independent scheduling or reinitialization retains the
+full mapped stream.
 
 `performance_export_compaction.py` narrows these observation times when all direct
 consumers of a mapped controller belong to Switch cases selected by an unmodified
@@ -432,16 +433,16 @@ values and sample boundaries before substitution; ambiguous clock boundaries,
 competing lanes and note-triggered `initc7` retain the existing fallback path.
 No live scheduler or native performance data changes are involved.
 
-A shared K-rate evaluator writes continuous CC state after note readers, matching
-ordinary SCORE setters. A matching I-rate evaluator lets eligible mapped
-`perf_controller` readers query the curve at their score onset, then applies the
-original linear/logarithmic/integer/bool mapping. Six-decimal note timestamps and
-ten-decimal setter ordering are preserved even within one sample. Existing
-channel initialization remains authoritative before a curve's first occurrence.
-Legato, independent scheduling and patch-authored channel access retain explicit
-mapped writes. Curves hold their last sampled value through rests and after a
-finite end; partial exports and rational track timing use the captured phase.
-Instrument comments are retained verbatim. Arrays are initialized in bounded
+A validated spline shared by mapped live controls has one SCORE start per MIDI
+address. The writer schedules its next lookup on the sequencer grid or occurrence
+boundary, initializes changed per-instance values before voices run and forwards
+raw writes at the ordinary SCORE setter priority. Pure single-control arithmetic
+can be evaluated once at the same boundary. Initialization-only readers with known
+onsets query the curve at note start. Ambiguous initialization timing keeps explicit
+writes for the entire shared address. Raw-only readers share a cached evaluator.
+Mapped snapshots use ten-decimal setter times and raw CC uses six. Rack defaults
+hold until a CC arrives. A finite curve holds its last sample across rests and
+release tails. Instrument comments are retained verbatim. Arrays are initialized in bounded
 chunks rather than taking table numbers from patches.
 
 `approximateControllerCurves: false` disables both original-curve substitution
@@ -751,13 +752,10 @@ validation is shared by compile, export and session updates; external fractional
 Integer values and non-binary Bool values fail validation. Frontend reconciliation
 rounds/clamps saved Integer values and thresholds Bool at 0.5 with a notice.
 Type is part of the running-manifest compatibility check, so a change requires
-restart even if the numeric definition is otherwise identical. All types retain
-note/phrase initialization, independent instance channels, and native/CSD persistence.
+restart even if the numeric definition is otherwise identical. All types retain independent instance channels and native/CSD persistence.
 `update_mode` is derived from all wired destinations (including formula sources):
 `live` when all accept K-rate, `init` when none do, `mixed` for both, and `unused`
-without destinations. Unknown ports are conservative. Only LIVE compilation of
-always-on targets promotes `live` controllers to K-rate; OFFLINE always retains
-I-rate reads. The saved `iout` socket and node parameters remain unchanged.
+without destinations. Unknown ports are conservative. LIVE compilation promotes fully compatible controllers on all instrument types. Offline compilation folds static effective values at initialization. A changing mapped value observed by a held voice uses a shared global K-rate variable. Unknown voice lifetimes conservatively include release tails. SCORE dispatches each delivered channel/CC to both raw and mapped consumers, preserving per-instance initial values until the first delivery. The saved socket remains `iout`.
 Save/get/list responses and compiler manifests expose the freshly derived mode;
 imports cannot override it. Running definition compatibility includes the mode.
 
@@ -792,10 +790,12 @@ control period. Definitions and routing are cached; only bounded state/channel w
 occur in rendering. Incoming events update instance overrides and invalidate stale
 GUI revisions, including repeated identical CCs. Render completion publishes changes
 outside the render thread. Float uses its declared scale, Integer rounds with ties
-toward positive infinity, and Bool thresholds at 64. New notes/phrases sample I-rate
-channels. Offline exports add initialization-time setters before note instruments;
-MIDI setter timestamps follow encoded MIDI ticks and tempo. Extra setters count
-against the export budget.
+toward positive infinity, and Bool thresholds at 64. Compatible inputs follow changes
+on sustained voices. Mixed and initialization-only inputs latch at note or phrase start.
+Offline preparation folds constant streams into initialization. A changing control shared
+across voices has one instance-scoped value. Its first delivered CC supersedes the saved
+value independently of raw MIDI initialization. MIDI setter timestamps follow encoded
+ticks and tempo. SCORE shares a source timeline per MIDI channel and CC.
 
 #### Session lifecycle endpoints
 
@@ -1177,13 +1177,14 @@ Optional top-level `markovPresets` is editor metadata like arranger history. Per
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–36 and recovery readers
-accept v1–18. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–38 and recovery readers
+accept v1–20. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Mixer MIDI assignments or a nondefault mixer MIDI channel | 38 | 20 |
 | Controller Gate Mode, retained gate cells or gate duration | 37 | 19 |
 | Muted placements or their reversible history | 36 | 18 |
 | ARP routing or its reversible history | 35 | 17 |

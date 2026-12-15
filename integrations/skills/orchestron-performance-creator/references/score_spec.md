@@ -16,7 +16,7 @@ Score application is atomic: an invalid track leaves the staged performance unch
 draft, after binding the score's MIDI channels to instruments. The score file is
 not a native performance bundle and is not imported with the GUI's Import button.
 
-Score tracks with `type: controller` are MIDI CC automation. For fixed instrument customization using `perf_controller` (ADSR times, distortion, etc.), use the separate staged `edit performance-controllers` commands described in [performance controllers](performance_controllers.md). Do not put these values in a CC curve or invent a `perf_controller` score-track type.
+Score tracks with `type: controller` are MIDI CC automation. Set `channel` (1–16) to target a single MIDI channel. Omitting it broadcasts to all channels. For [mixer automation](mixer.md#automate-a-fader-pan-or-send), match the channel and CC shown by `edit mixer list`. For fixed instrument customization using `perf_controller` (ADSR times, distortion, etc.), use the separate staged `edit performance-controllers` commands described in [performance controllers](performance_controllers.md). Do not put these values in a CC curve or invent a `perf_controller` score-track type.
 
 Minimal YAML example:
 

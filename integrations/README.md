@@ -22,7 +22,7 @@ Or run `make -C integrations` from the repository root. The build requires Make
 and Python 3.9 or newer, uses only the Python standard library, and needs no
 network or installed skill dependencies. Set `PYTHON=/path/to/python3` if needed.
 
-The build produces one ZIP for installation and updates, `plugin-dist/orchestron-0.1.9.zip`.
+The build produces one ZIP for installation and updates, `plugin-dist/orchestron-0.1.10.zip`.
 The filename comes from the name and version in [plugin.json](plugin.json).
 The build reports the archive path and compressed size. The ZIP contains one
 `orchestron/` directory with:
@@ -121,9 +121,9 @@ Composition Creator v1/v2 handoffs use explicit, retry-safe `edit adapt-score`.
 Legacy pad commands and `edit apply-score` remain available for legacy drafts.
 Migration is explicit and writes a recoverable original; creating or packaging this
 plugin does not change the arranger's preview rollout gate. The CLI supports
-performance v1–36 and clip v1–12. Muted placements use performance v36 and clip v12. Counted linked placements use performance v34. Disjoint named clip groups use performance v32 and overlapping groups use performance v33. Older per-placement Once/Loop settings are readable from performance v30.
+performance v1–38 and clip v1–12. Mixer MIDI assignments and nondefault mixer channels use performance v38. Controller gates use v37. Muted placements use performance v36 and clip v12. Counted linked placements use performance v34. Disjoint named clip groups use performance v32 and overlapping groups use performance v33. Older per-placement Once/Loop settings are readable from performance v30.
 
-Plugin **0.1.9** includes Performance Creator **0.5.1**. Run `capabilities` from the
+Plugin **0.1.10** includes Performance Creator **0.6.0**. Run `capabilities` from the
 active installed skill and check `client.namedClipGroups.overlap` for overlapping-group support; backend capability absence is
 reported as unknown. A ZIP rebuild does not update an installed cached copy.
 For read-only installs put the environment outside the plugin using
@@ -131,6 +131,8 @@ For read-only installs put the environment outside the plugin using
 and output paths. Never keep local song drafts inside packaged skill trees.
 
 ### Mixer and Master routing
+
+Check `client.mixerAutomation.author` in `capabilities --offline`. Use [mixer automation](skills/orchestron-performance-creator/references/mixer.md#automate-a-fader-pan-or-send) to assign a MIDI CC to gain, balance or stereo sends and write matching controller curves.
 
 Every performance has the built-in `$master` endpoint with exact `left/right` inputs; it needs no speaker patch or rack assignment. Use `edit instruments list` to discover instance IDs and routable outputs, including `$direct.left/right` for direct-output patches. Quote dollar-prefixed identifiers in the shell.
 
