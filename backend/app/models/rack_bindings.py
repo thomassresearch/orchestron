@@ -34,7 +34,7 @@ def rack_bindings(config):
     yield from history_bindings(config)
 
 
-def remap_bindings(bindings, identities):
+def remap_bindings(bindings, identities, *, require_resolved=False):
     """Preserve instance identities, mixer references, controller IDs and sample maps."""
     for binding in bindings:
         source = binding.get("patchId")
@@ -42,3 +42,5 @@ def remap_bindings(bindings, identities):
             raise ValueError("Invalid rack patch ID.")
         if source in identities:
             binding["patchId"] = identities[source]
+        elif require_resolved:
+            raise ValueError("Every historical instrument needs an explicit import decision.")

@@ -231,6 +231,7 @@ def _restore_plan(raw, parsed):
     if not isinstance(raw, dict):
         raise ValueError("Invalid import choices.")
     active = {}
+    incomplete = False
     operation = raw.get("performance")
     if operation is not None:
         if not isinstance(operation, dict) or not isinstance(operation.get("payload"), dict):
@@ -244,27 +245,27 @@ def _restore_plan(raw, parsed):
         if not isinstance(ids, list) or len(ids) != len(rack):
             raise ValueError("Invalid rack mapping.")
         for binding, target in zip(rack, ids):
-            if target is not None:
-                if not isinstance(target, str):
-                    raise ValueError("Invalid patch ID.")
-                if source := binding.get("patchId"):
-                    if active.setdefault(source, target) != target:
-                        raise ValueError("Inconsistent rack mapping.")
-                binding["patchId"] = target
+            source = binding.get("patchId")
+            if not target or not source:
+                incomplete = True
+            if target is None:
+                continue  # Unresolved legacy browser assignments can be repaired later.
+            if not isinstance(target, str):
+                raise ValueError("Invalid patch ID.")
+            if source and active.setdefault(source, target) != target:
+                raise ValueError("Inconsistent rack mapping.")
+            binding["patchId"] = target
         choices["config"] = config
     plan = BundleImportPlan.model_validate(raw)
     if plan.performance:
         mapping = plan.mapping()
+        if plan.requireResolved and (incomplete or not active.keys() <= mapping.keys()):
+            raise ValueError("Every rack instrument needs an explicit import decision.")
         for source, target in active.items():
             if mapping.setdefault(source, target) != target:
                 raise ValueError("Invalid destination rack mapping.")
-        if plan.requireResolved:
-            planned = plan.mapping()
-            if any(planned.get(source) != target for source, target in active.items()):
-                raise ValueError("Every rack instrument needs an explicit import decision.")
-            if any(row.get("patchId") not in planned for row in history_bindings(plan.performance.payload.config)):
-                raise ValueError("Every historical instrument needs an explicit import decision.")
-        remap_bindings(history_bindings(plan.performance.payload.config), mapping)
+        history = history_bindings(plan.performance.payload.config)
+        remap_bindings(history, mapping, require_resolved=plan.requireResolved)
     return plan
 
 

@@ -53,6 +53,8 @@ class BundleImportPlan(BaseModel):
     def unique_targets(self):
         if len({p.id for p in self.patches}) != len(self.patches):
             raise ValueError("Import operations must have unique target IDs.")
+        if (self.requireResolved or self.checkNames) and any(p.expected_updated_at is None for p in self.reusedPatches):
+            raise ValueError("A reused instrument requires its revision.")
         references = [*self.patches, *self.reusedPatches]
         if len({p.sourcePatchId for p in references}) != len(references):
             raise ValueError("Import operations must have unique source IDs.")

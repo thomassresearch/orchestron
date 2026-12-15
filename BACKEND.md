@@ -603,8 +603,8 @@ Each `PortSpec` includes `id`, `name`, `signal_type`, `accepted_signal_types`, `
 | `POST` | `/api/bundles/export/performance-csd` | `PerformanceCsdExportRequest` | `application/zip` | Exports an offline Csound render package. |
 | `POST` | `/api/bundles/import/expand` | raw JSON bytes or ZIP bytes | expanded JSON payload | Optional `X-File-Name` header helps ZIP detection. `?preview=true` validates without storing assets. Returns `400` for malformed imports. |
 | `POST` | `/api/bundles/import/commit` | multipart `bundle` file and JSON `plan` field | imported patches and optional performance | Commits selected definitions and assets together after confirmation. |
-| `POST` | `/api/bundles/import/stage` | raw JSON or ZIP | token and preview metadata | Retains one temporary upload while the user resolves conflicts. |
-| `POST` | `/api/bundles/import/stage/commit` | `X-Import-Token` and JSON choices | imported IDs | Uses rack-ordered `patchIds` in place of the full performance config. |
+| `POST` | `/api/bundles/import/stage` | raw JSON or ZIP | token and preview metadata | Returns `revisionedPlan: 1` and unique historical bindings alongside the active rack in the preview. Retains one temporary upload while the user resolves conflicts. |
+| `POST` | `/api/bundles/import/stage/commit` | `X-Import-Token` and JSON choices | imported IDs | Uses rack-ordered `patchIds` in place of the full performance config. With `checkNames` or `requireResolved`, every overwrite and every `reusedPatches` entry needs the destination’s `expected_updated_at`. `requireResolved` also requires explicit mappings for active and historical IDs. Stale choices return 409 and roll back the whole plan. |
 | `DELETE` | `/api/bundles/import/stage` | `X-Import-Token` | 204 | Discards a pending upload. |
 
 Bundle behavior:

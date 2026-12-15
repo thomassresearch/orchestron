@@ -13247,6 +13247,88 @@ def test_staged_native_import_remaps_without_resending_config(tmp_path):
         assert client.get("/api/patches/target").json()["name"] == "New lead"
 
 
+def _history_import(client):
+    response = client.post("/api/patches", json={
+        **_minimal_patch_payload(name="Kit"), "instrument_type": "percussion"})
+    assert response.status_code == 201, response.text
+    hidden = response.json()
+    old = {"id": "recover", "patchName": "Old", "patchId": "old", "midiChannel": 2}
+    binding = {"id": "current", "patchId": "lead", "patchName": "Lead", "midiChannel": 1}
+    rack = {"bindings": [{"binding": old}]}
+    entries = [{"material": {"racks": [rack]}}, {"instrumentDeletion": {"rack": rack}}]
+    config = {"version": 34, "instruments": [binding], "versionBase": {"parent": "foreign"},
+              "sequencer": {"clipHistory": {"version": 2, "entries": entries}}}
+    doc = {"format": "orchestron.performance", "version": 1,
+           "patch_definitions": [dict(_minimal_patch_payload(name="Lead"), sourcePatchId="lead"),
+                                 dict(_minimal_patch_payload(name="Old"), sourcePatchId="old")],
+           "performance": {"name": "Source", "config": config}}
+    stage = client.post("/api/bundles/import/stage", json=doc)
+    assert stage.status_code == 200, stage.text
+    assert stage.json()["revisionedPlan"] == 1
+    assert stage.json()["preview"]["historyBindings"] == [{"patchName": "Old", "patchId": "old"}]
+    plan = {"requireResolved": True, "patches": [
+        {"type": "create", "name": "New lead", "id": "target", "sourcePatchId": "lead"}],
+        "reusedPatches": [{"id": hidden["id"], "sourcePatchId": "old", "expected_updated_at": hidden["updated_at"]}],
+        "performance": {"type": "create", "payload": {"name": "Song", "patchIds": ["target"]}}}
+    return {"X-Import-Token": stage.json()["token"]}, plan, hidden
+
+
+def test_revisioned_import_remaps_history_and_embeds_destination_definitions(tmp_path):
+    from backend.app.models.rack_bindings import history_bindings
+
+    with _client(tmp_path) as client:
+        headers, plan, hidden = _history_import(client)
+        result = client.post("/api/bundles/import/stage/commit", headers=headers, json=plan)
+        assert result.status_code == 200, result.text
+        saved = client.get("/api/performances/" + result.json()["performance"]["id"]).json()["config"]
+        assert "versionBase" not in saved
+        assert saved["instruments"][0]["patchName"] == "New lead"
+        assert [(b["patchName"], b["patchId"]) for b in history_bindings(saved)] == [("Kit", hidden["id"])] * 2
+        embedded = {item["sourcePatchId"]: item for item in saved["patchDefinitions"]}
+        assert set(embedded) == {"target", hidden["id"]}
+        assert embedded[hidden["id"]]["instrumentType"] == "percussion"
+
+
+@pytest.mark.parametrize(("scenario", "code"), [
+    ("stale reuse", 409), ("missing revision", 400), ("implicit reuse", 400), ("missing history", 400),
+    ("rack mismatch", 400), ("name conflict", 409), ("stale project", 409), ("stale patch", 409),
+])
+def test_revisioned_import_rejects_partial_or_stale_choices(tmp_path, scenario, code):
+    from backend.app.models.patch import PatchCreateRequest
+
+    with _client(tmp_path) as client:
+        headers, plan, hidden = _history_import(client)
+        original = client.post("/api/performances", json={"name": "Song", "config": {"version": 22}}).json()
+        project = plan["performance"]
+        if scenario != "name conflict":
+            project.update(type="update", performanceId=original["id"], expected_updated_at=original["updated_at"])
+        if scenario == "missing revision":
+            plan["reusedPatches"][0].pop("expected_updated_at")
+        if scenario == "implicit reuse":
+            # A null target must never silently pick up a matching local source ID.
+            client.app.state.container.patch_service.create_patch(
+                PatchCreateRequest.model_validate(_minimal_patch_payload(name="Local")), patch_id="lead")
+            project["payload"]["patchIds"] = [None]
+        if scenario == "missing history":
+            plan["reusedPatches"].clear()
+        if scenario == "rack mismatch":
+            project["payload"]["patchIds"] = [hidden["id"]]
+        if scenario == "stale project":
+            client.put("/api/performances/" + original["id"], json={"description": "changed"}).raise_for_status()
+        if scenario == "stale patch":
+            plan["reusedPatches"].clear()
+            plan["patches"].append({"type": "update", "sourcePatchId": "old", "id": hidden["id"],
+                                    "name": "Kit", "expected_updated_at": hidden["updated_at"]})
+        if scenario in ("stale reuse", "stale patch"):
+            client.put("/api/patches/" + hidden["id"], json={"description": "changed"}).raise_for_status()
+
+        before = [client.get("/api/" + kind).json() for kind in ("patches", "performances")]
+        result = client.post("/api/bundles/import/stage/commit", headers=headers, json=plan)
+        assert result.status_code == code, result.text
+        assert [client.get("/api/" + kind).json() for kind in ("patches", "performances")] == before
+        assert client.get("/api/patches/target").status_code == 404
+
+
 def test_staged_zip_cancel_rollback_and_commit(tmp_path):
     with _client(tmp_path) as client:
         def stage():
