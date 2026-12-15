@@ -14,11 +14,13 @@ After writing the music, save a named checkpoint. On a new project this creates 
 ```sh
 orchestron_cli --json edit versions save 'Original'
 orchestron_cli --json edit versions save 'Extended ending'
-orchestron_cli --json edit begin --performance "$PROJECT_ID" --version 'Original'
+orchestron_cli --json edit begin --replace --performance "$PROJECT_ID" --version 'Original'
 # Edit the song for the alternate take.
 orchestron_cli --json edit versions save 'Short ending'
 orchestron_cli --json edit versions list
 ```
+
+`--replace` keeps a recovery copy beside the previous draft even if it was dirty. Inspect the returned `recoveryFile` with `orchestron_cli --json --session-file PATH edit inspect`. A runtime stays attached to the original file's recovery copy. Release it before switching if you are done with it.
 
 Opening a checkpoint starts a fresh edit session with that take's instruments and music. Use a distinct global `--session-file PATH` to keep another draft. Open the saved working copy with `edit begin --performance ID`. To keep the current music and choose another parent, use `edit versions branch NAME_OR_ID` or `edit versions save LABEL --parent NAME_OR_ID`. Each label is unique across the project. Rename one with `edit versions rename OLD NEW`.
 

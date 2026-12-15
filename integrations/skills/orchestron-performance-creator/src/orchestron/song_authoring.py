@@ -153,11 +153,17 @@ def put_lane(config, spec):
                 "pads": [{"lengthBeats": 16, "notes": [], "scaleRoot": "C", "scaleType": "minor", "mode": "aeolian"}],
             }
         else:
+            used = {channel}
+            for arp in config["sequencer"].get("arpeggiators", []):
+                used.update((arp.get("inputChannel"), arp.get("targetChannel")))
+            available = next((candidate for candidate in range(1, 17) if candidate not in used), None)
+            if available is None:
+                fail("No free arpeggiator input channel.", "lane.settings.inputChannel")
             track = cli.normalize_arpeggiator(
                 {
                     "id": spec["id"],
                     "name": spec.get("name", spec["id"]),
-                    "inputChannel": 1,
+                    "inputChannel": available,
                     "targetChannel": channel,
                     "enabled": True,
                     "playbackMode": "arranger",

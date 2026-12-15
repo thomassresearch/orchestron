@@ -672,8 +672,7 @@ def test_rebuild_runtime_restores_old_session_when_replacement_start_fails(
         )
 
     assert exc_info.value.code == "runtime_start_failed"
-    assert ("POST", "/sessions/old-session/start") in calls
-    assert calls[-1] == ("DELETE", "/sessions/new-session")
+    assert calls[-2:] == [("DELETE", "/sessions/new-session"), ("POST", "/sessions/old-session/start")]
     saved = json.loads(session_file.read_text(encoding="utf-8"))
     assert saved["attachedSessionId"] == "old-session"
 

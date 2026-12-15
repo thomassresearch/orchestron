@@ -85,11 +85,26 @@ requires the backend's advertised conditional-write capability. A stale save
 fails with HTTP 409: reopen the saved performance and reapply intended edits.
 The CLI cannot see or merge unsaved GUI editor drafts.
 
+Keep a different `--session-file PATH` for each song. Reuse it with the same
+`--api-url`. A clean, detached draft can be replaced by `edit begin`. For a dirty
+draft, attached runtime or unreadable file, commit first, switch files, or choose
+`edit begin --replace` explicitly. The response includes the old name, the
+`recoveryFile` you can reopen with `--session-file`, and any retained runtime ID.
+
 `edit create-runtime --start` builds a matching runtime. `edit push-runtime`
 prepares changes without a transport reset; rack/route changes require
 `edit rebuild-runtime`. `edit transport play|stop|status` controls the arranger;
 `seek --step N` uses transport steps of 2520 ticks. A CLI-started engine is
 stopped by its matching stop command; an already-running engine remains running.
+
+Creating a rack without music is supported. Removing the final lane requires
+`edit rebuild-runtime`. An empty push to a populated session fails before mixer
+or controller writes. A generation conflict means another client has edited the
+music. Inspect it before attaching again. Rebuild or detach an owned runtime
+before creating another. `edit detach-runtime` keeps the draft. `edit abort`
+removes the local draft. Both retain the runtime and report its ID by default.
+Add `--delete-runtime` to either command to release a CLI-owned runtime.
+External runtimes cannot be deleted by these commands.
 
 `edit audition start --target /work/target.json --scope full|cropped` previews
 the selected musical context. Push the intended draft first: audition rejects a

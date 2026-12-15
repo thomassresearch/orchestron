@@ -9,7 +9,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [x] **I2 · Browser saves** — Flush current recovery on explicit Save. Reload must restore the confirmed music or show a distinct recovery-pending warning.
 - [ ] **S1 · Patch Creator** — Reject native graphs at the generator boundary. Reject the wrong input format before writing. Support a lossless native graph path.
 - [ ] **S2 · Performance Creator** — Make ordinary imports atomic and folder-aware. Resolve IDs, folder and conflicts up front. Commit one staged plan. Roll back all writes on error.
-- [ ] **S3 · Performance Creator** — Protect the existing edit session. Refuse replacement unless explicitly requested. Keep the old draft recoverable.
+- [x] **S3 · Performance Creator** — Protect the existing edit session. Refuse replacement unless explicitly requested. Keep the old draft recoverable.
 - [ ] **S7 · Performance Creator** — Transfer types and Undo dependencies. Move active and historical definitions together and remap every binding in a fresh library.
 - [ ] **S4 · Both skills** — Compile the proposed graph before committing. Compile without library writes, keep templates separate and preserve the original on failure.
 - [x] **I3 · Browser saves** — Accept a successful write before refreshing the list. Install the returned ID and revision immediately. Retrying must preserve one record.
@@ -20,7 +20,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 
 ## Priority 2
 
-- [ ] **S9 · Performance Creator** — Handle last-lane removal and runtime ownership. Explicitly clear or reject the update. Offer safe cleanup for CLI-owned sessions.
+- [x] **S9 · Performance Creator** — Handle last-lane removal and runtime ownership. Explicitly clear or reject the update. Offer safe cleanup for CLI-owned sessions.
 - [ ] **I6 · Validation** — Validate controller values during performance preflight. Reuse the compiler’s definition and range checks. Identify the exact owner and node.
 - [x] **I9 · Browser loads** — Check whether a load is still current before writes. Make stale loads side-effect-free. Plan hydration and recheck identity before commit.
 - [ ] **I7 · Audio** — Handle 32-bit PCM counter rollover. Use wrap-safe ring indexing. Verify every sample and event across the boundary at multiple rates.
@@ -56,3 +56,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **R6, D4** — One traversal collects active and historical format needs. The same 19 Undo fixtures run in Python, TypeScript and the standalone CLI. The transposition validator, timing migration, formula grammar and version module have canonical sources and a byte-for-byte synchronization check in `tools/sync_skill_contracts.py`.
 
 - **I4** — The public revision advances on applied music. Both clients retain their own acknowledged generation. Coordinated changes compare it before preparation and at application, including arpeggiator races and compensating updates. API and store tests preserve both sides of the 120/137 BPM conflict.
+
+- **S3, S9** — Locked begin, explicit replacement with recovery, server checks and runtime ownership cover corrupt drafts, parallel commands, failed writes and quota cleanup. The CLI and real API tests check empty note, controller and arpeggiator pushes before mixer changes. Arpeggiator inputs avoid targets and duplicates. All 454 Performance Creator tests passed.

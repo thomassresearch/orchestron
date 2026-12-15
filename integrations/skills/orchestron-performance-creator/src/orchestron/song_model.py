@@ -444,6 +444,27 @@ def validate_source(track, source):
                 fail("Invalid arpeggiator source setting.", path + "." + key)
 
 
+def validate_arp_routes(arps):
+    inputs = set()
+    ids = set()
+    for index, arp in enumerate(arps):
+        path = f"sequencer.arpeggiators[{index}]"
+        if not isinstance(arp, dict) or "id" not in arp:
+            fail("An arpeggiator must have an ID.", path)
+        key = identity(arp["id"], path + ".id")
+        if key in ids:
+            fail("Duplicate arpeggiator ID.", path + ".id", "duplicate_id")
+        ids.add(key)
+        channel = integer(arp.get("inputChannel", 3), 1, 16, path + ".inputChannel")
+        if channel in inputs:
+            fail("Arpeggiator inputs must be unique.", path + ".inputChannel")
+        inputs.add(channel)
+    for index, arp in enumerate(arps):
+        path = f"sequencer.arpeggiators[{index}].targetChannel"
+        if integer(arp.get("targetChannel", 1), 1, 16, path) in inputs:
+            fail("An arpeggiator cannot target an arpeggiator input.", path)
+
+
 def validate(config):
     m = model(config)
     version = m.get("version")
@@ -464,6 +485,7 @@ def validate(config):
     integer(m.get("end"), 1)
     if not isinstance(m.get("lanes"), list) or len(m["lanes"]) > 72:
         fail("At most 72 lanes are allowed.", "lanes", "limit")
+    validate_arp_routes(config["sequencer"].get("arpeggiators", []))
     seen, routes, score_notes = set(), set(), 0
 
     def unique(value):

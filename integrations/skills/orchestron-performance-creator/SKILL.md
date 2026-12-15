@@ -22,6 +22,9 @@ The thin `scripts/orchestron_cli.py` wrapper is also supported. Pass
 `--session-file /absolute/path/to/work/edit.json` when needed. Default sessions
 are in `.orchestron/` under the working directory. A read-only installation can
 use `UV_PROJECT_ENVIRONMENT=/absolute/path/to/work/venv` outside the plugin.
+Use a separate global `--session-file` per song and server. `edit begin` protects
+dirty drafts, attached runtimes and unreadable files. Use `--replace` only when
+you intend to switch. The response names the recovery copy and retained runtime.
 The plugin supplies clients, not the backend. `capabilities --offline` reports
 client formats and leaves backend support unknown. Check the advertised CLI
 version to detect stale installations before relying on a new command.
@@ -77,7 +80,9 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
    returned occurrence with `edit audition start --target PATH --scope full`
    (or `cropped`), inspect status, then stop. Push the intended draft first;
    audition refuses a mismatched runtime. Do not equate accepted preparation
-   with speaker output. Native and MIDI/SCORE exports use `edit export`.
+   with speaker output. Rebuild after removing the final lane. Use
+   `edit detach-runtime --delete-runtime` to release a CLI-owned session and
+   keep the draft. Native and MIDI/SCORE exports use `edit export`.
 
 For project folders, named versions, branches and full-tree ZIP transfer, follow the [project workflow](references/projects.md). Use `edit versions save` to checkpoint the draft and `performances export-tree` to archive the saved working copy and all branches.
 

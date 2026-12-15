@@ -178,11 +178,11 @@ class OrchestronCliError(Exception):
         payload: dict[str, Any] = {
             "ok": False,
             "schemaVersion": 1,
-            "stateChanged": False,
+            "stateChanged": self.data.get("stateChanged", False),
             "error": {
                 "code": self.code,
                 "message": self.message,
-                "stateChanged": False,
+                "stateChanged": self.data.get("stateChanged", False),
                 "retry": self.retry or ["Correct the indicated field; inspect the current draft before retrying."],
             },
         }
@@ -437,13 +437,21 @@ def load_edit_session(path: Path) -> dict[str, Any]:
                 "Pass --session-file PATH if the edit session was stored elsewhere.",
             ],
         )
+    from orchestron.song_session import active_api
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        session = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(session, dict):
+            raise ValueError("Expected a session object.")
+        api_url = active_api.get()
+        if api_url and session.get("apiUrl") and str(session["apiUrl"]).rstrip("/") != api_url.rstrip("/"):
+            raise OrchestronCliError("edit_session_server", "The edit session belongs to another API server.",
+                path=str(path), retry=["Use the original --api-url or choose another --session-file."])
+        return session
+    except ValueError as exc:
         raise OrchestronCliError(
             "edit_session_invalid",
             f"Edit session file {path} is not valid JSON.",
-            retry=["Delete the stale session file or run `orchestron_cli edit abort` if it can be parsed."],
+            retry=["Choose another --session-file or use edit begin --replace to preserve the old bytes."],
         ) from exc
 
 
@@ -4067,6 +4075,8 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
         from orchestron.clip_arrangement import project_clips, attach_schedules
         projected, schedules, end = project_clips(config)
         return attach_schedules(build_runtime_config(projected, clip_projection=True), schedules, end, config)
+    from orchestron.song_model import validate_arp_routes
+    validate_arp_routes(config.get("sequencer", {}).get("arpeggiators", []))
     sequencer = ensure_sequencer(config)
     timing = sequencer.get("timing") or default_timing()
     score_tracks = [score_track_runtime(track) for track in (sequencer["scoreTracks"] if clip_projection else normalize_score_tracks(sequencer["scoreTracks"], timing))]
@@ -4298,6 +4308,24 @@ def configure_runtime_if_present(
     return client.put(f"/sessions/{parse.quote(session_id)}/sequencer/config", runtime_config)
 
 
+def discard_new_runtime(client: ApiClient, session_id: str) -> None:
+    try:
+        client.delete(f"/sessions/{parse.quote(session_id)}")
+    except OrchestronCliError as exc:
+        raise OrchestronCliError(
+            "runtime_cleanup_failed", "Could not attach or delete the new runtime.",
+            data={"retainedRuntimeId": session_id, "runtimeOwnedByCli": True, "stateChanged": True},
+        ) from exc
+
+
+def save_runtime_attachment(path: Path, session: dict[str, Any], created: dict[str, Any]) -> None:
+    session["attachedSessionId"] = str(created["session"]["session_id"])
+    session["runtimeGeneration"] = (created["sequencerStatus"] or {}).get("configuration_generation", 0)
+    session["runtimeOwnedByCli"] = True
+    session["updatedAt"] = now_iso()
+    save_edit_session(path, session)
+
+
 def create_compiled_runtime(
     client: ApiClient,
     config: dict[str, Any],
@@ -4308,10 +4336,7 @@ def create_compiled_runtime(
         sequencer_status = configure_runtime_if_present(client, session_id, config, seed_mixer=False)
         compiled = client.post(f"/sessions/{parse.quote(session_id)}/compile")
     except Exception:
-        try:
-            client.delete(f"/sessions/{parse.quote(session_id)}")
-        except OrchestronCliError:
-            pass
+        discard_new_runtime(client, session_id)
         raise
     return {
         "session": created,
@@ -4609,6 +4634,9 @@ def command_performances_copy(args: argparse.Namespace, ctx: CliContext) -> None
 
 
 def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
+    from orchestron.song_session import backup_draft, protect_draft
+
+    previous = protect_draft(ctx.session_file, replace=getattr(args, "replace", False), api_url=ctx.api_url)
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     offline = getattr(args, "offline", False)
     if offline and not args.new:
@@ -4675,8 +4703,11 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
         session["runtimeGeneration"] = live["generation"]
     session["editRevision"] = 0
     session["patchCatalog"] = patches
+    if previous is not None:
+        previous["recoveryFile"] = backup_draft(ctx.session_file)
     save_edit_session(ctx.session_file, session)
-    print_payload({"editSessionFile": str(ctx.session_file), "performanceId": session["performanceId"], "name": session["name"]}, ctx)
+    print_payload({"editSessionFile": str(ctx.session_file), "performanceId": session["performanceId"],
+                   "name": session["name"], **(previous or {})}, ctx)
 
 
 def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
@@ -5501,14 +5532,51 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
     print_payload({"action": action, "performanceId": saved["id"], "name": saved["name"]}, ctx)
 
 
+def release_runtime(session, ctx, *, delete):
+    runtime = session.get("attachedSessionId")
+    owned = session.get("runtimeOwnedByCli") is True
+    if delete:
+        if not runtime or not owned:
+            raise OrchestronCliError("runtime_session_not_owned", "Cleanup requires an attached CLI-owned runtime.",
+                                     data={"retainedRuntimeId": runtime})
+        try:
+            # DELETE cancels preparation, stops the engine and releases the server quota.
+            ApiClient(ctx.api_url, timeout=ctx.timeout).delete(f"/sessions/{parse.quote(runtime, safe='')}")
+        except OrchestronCliError as exc:
+            if (exc.backend or {}).get("status") != 404:
+                raise
+    return {"retainedRuntimeId": None if delete else runtime,
+            "deletedRuntimeId": runtime if delete else None, "runtimeOwnedByCli": owned}
+
+
+def command_edit_detach_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
+    session = load_edit_session(ctx.session_file)
+    result = release_runtime(session, ctx, delete=args.delete_runtime)
+    for key in ("attachedSessionId", "runtimeGeneration", "audition", "transportStartedEngine", "transportSessionId"):
+        session.pop(key, None)
+    session.update(runtimeOwnedByCli=False, updatedAt=now_iso())
+    save_edit_session(ctx.session_file, session)
+    print_payload({"action": "detach-runtime", **result}, ctx)
+
+
 def command_edit_abort(args: argparse.Namespace, ctx: CliContext) -> None:
-    if ctx.session_file.exists():
-        ctx.session_file.unlink()
-    print_payload({"action": "abort", "editSessionFile": str(ctx.session_file)}, ctx)
+    session = load_edit_session(ctx.session_file) if ctx.session_file.exists() else {}
+    result = release_runtime(session, ctx, delete=getattr(args, "delete_runtime", False))
+    ctx.session_file.unlink(missing_ok=True)
+    print_payload({"action": "abort", "editSessionFile": str(ctx.session_file), **result}, ctx)
+
+
+def check_runtime_replacement(session, target=None):
+    previous = session.get("attachedSessionId")
+    if previous and session.get("runtimeOwnedByCli") and previous != target:
+        raise OrchestronCliError("runtime_already_attached", "The draft already owns a runtime.",
+            data={"retainedRuntimeId": previous, "runtimeOwnedByCli": True},
+            retry=["Use edit rebuild-runtime, or edit detach-runtime with optional --delete-runtime first."])
 
 
 def command_edit_create_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
+    check_runtime_replacement(session)
     config = session.get("config")
     if not isinstance(config, dict):
         raise OrchestronCliError("invalid_edit_session", "Edit session has no valid config.")
@@ -5518,21 +5586,12 @@ def command_edit_create_runtime(args: argparse.Namespace, ctx: CliContext) -> No
     created = create_compiled_runtime(client, config)
     runtime_session = created["session"]
     session_id = str(runtime_session["session_id"])
-    started = None
-    if args.start:
-        try:
-            started = client.post(f"/sessions/{parse.quote(session_id)}/start")
-        except Exception:
-            try:
-                client.delete(f"/sessions/{parse.quote(session_id)}")
-            except OrchestronCliError:
-                pass
-            raise
-    session["attachedSessionId"] = session_id
-    session["runtimeGeneration"] = (created["sequencerStatus"] or {}).get("configuration_generation", 0)
-    session["runtimeOwnedByCli"] = True
-    session["updatedAt"] = now_iso()
-    save_edit_session(ctx.session_file, session)
+    try:
+        started = client.post(f"/sessions/{parse.quote(session_id)}/start") if args.start else None
+        save_runtime_attachment(ctx.session_file, session, created)
+    except Exception:
+        discard_new_runtime(client, session_id)
+        raise
     print_payload(
         {
             "action": "create-runtime",
@@ -5579,23 +5638,21 @@ def command_edit_rebuild_runtime(args: argparse.Namespace, ctx: CliContext) -> N
         if previous_was_running:
             client.post(f"/sessions/{parse.quote(previous_session_id)}/stop")
         started = client.post(f"/sessions/{parse.quote(replacement_id)}/start") if should_start else None
-        client.delete(f"/sessions/{parse.quote(previous_session_id)}")
+        save_runtime_attachment(ctx.session_file, session, replacement)
     except Exception:
-        if previous_was_running:
-            try:
-                client.post(f"/sessions/{parse.quote(previous_session_id)}/start")
-            except OrchestronCliError:
-                pass
         try:
-            client.delete(f"/sessions/{parse.quote(replacement_id)}")
-        except OrchestronCliError:
-            pass
+            discard_new_runtime(client, replacement_id)
+        finally:
+            if previous_was_running:
+                client.post(f"/sessions/{parse.quote(previous_session_id)}/start")
         raise
-    session["attachedSessionId"] = replacement_id
-    session["runtimeGeneration"] = (replacement["sequencerStatus"] or {}).get("configuration_generation", 0)
-    session["runtimeOwnedByCli"] = True
-    session["updatedAt"] = now_iso()
-    save_edit_session(ctx.session_file, session)
+    try:
+        client.delete(f"/sessions/{parse.quote(previous_session_id)}")
+    except OrchestronCliError as exc:
+        raise OrchestronCliError(
+            "runtime_cleanup_failed", "The replacement is attached. Check the old runtime before retrying cleanup.",
+            data={"retainedRuntimeId": previous_session_id, "sessionId": replacement_id, "stateChanged": True},
+        ) from exc
     print_payload(
         {
             "action": "rebuild-runtime",
@@ -5613,6 +5670,7 @@ def command_edit_rebuild_runtime(args: argparse.Namespace, ctx: CliContext) -> N
 def command_edit_push_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
     session_id = args.session_id or session.get("attachedSessionId")
+    check_runtime_replacement(session, session_id)
     if not session_id:
         raise OrchestronCliError(
             "runtime_session_missing",
@@ -5812,6 +5870,7 @@ def build_parser() -> argparse.ArgumentParser:
     register(sub, edit_sub)
     project_commands.register(perf_sub, edit_sub)
     begin = edit_sub.add_parser("begin", help="Start a staged edit session from a performance or a new draft.")
+    begin.add_argument("--replace", action="store_true", help="Back up the existing draft before replacing it. Leave any runtime attached to the backup.")
     begin.add_argument("--performance", help="Existing performance ID or exact name.")
     begin.add_argument("--folder", help="Save folder for new projects or lookup folder for existing projects.")
     begin.add_argument("--version", help="Open this named version or checkpoint ID in the edit session.")
@@ -6038,6 +6097,10 @@ def build_parser() -> argparse.ArgumentParser:
     commit.add_argument("--folder", help="Save or move the project and its version tree to this folder.")
     commit.set_defaults(func=command_edit_commit)
     abort = edit_sub.add_parser("abort", help="Abort the staged edit session and remove the local session file.")
+    detach = edit_sub.add_parser("detach-runtime", help="Keep the local draft and detach its current runtime.")
+    for operation in (abort, detach):
+        operation.add_argument("--delete-runtime", action="store_true", help="Stop and delete the attached CLI-owned runtime.")
+    detach.set_defaults(func=command_edit_detach_runtime)
     abort.set_defaults(func=command_edit_abort)
     create_runtime = edit_sub.add_parser(
         "create-runtime",
@@ -6107,7 +6170,7 @@ def main(argv: list[str] | None = None) -> int:
         args = build_parser().parse_args(argv)
         ctx = CliContext(api_url=args.api_url, json_output=args.json, debug=args.debug,
                          timeout=args.timeout, session_file=Path(args.session_file))
-        with session_lock(ctx.session_file) if args.command == "edit" else nullcontext():
+        with session_lock(ctx.session_file, api_url=ctx.api_url) if args.command == "edit" else nullcontext():
             args.func(args, ctx)
         return 0
     except Exception as error_value:

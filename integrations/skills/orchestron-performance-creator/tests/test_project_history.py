@@ -1,6 +1,7 @@
 """Exercise CLI requests against the app's real project API on a temporary volume."""
 
 from io import BytesIO
+from pathlib import Path
 import json
 from urllib.error import HTTPError
 
@@ -38,7 +39,7 @@ def test_project_folders_checkpoints_branches_and_archive(tmp_path, monkeypatch,
         run("edit", "commit")
         left = run("edit", "versions", "save", "Left")
         assert left["parent_id"] == root["id"]
-        run("edit", "begin", "--performance", "Song", "--folder", folder, "--version", "original")
+        run("edit", "begin", "--replace", "--performance", "Song", "--folder", folder, "--version", "original")
         right = run("edit", "versions", "save", "Right")
         assert right["parent_id"] == root["id"]
         run("edit", "versions", "branch", "Left")
@@ -53,7 +54,9 @@ def test_project_folders_checkpoints_branches_and_archive(tmp_path, monkeypatch,
         assert run("performances", "export-tree", project, "--output", str(archive), success=False)["code"] == "output_exists"
         restored = run("performances", "import-tree", str(archive), "--folder", folder)
         assert restored["id"] != project and restored["folder"] == folder
-        run("edit", "begin", "--performance", restored["id"])
+        assert run("edit", "begin", "--performance", restored["id"], success=False)["code"] == "edit_session_in_use"
+        replaced = run("edit", "begin", "--replace", "--performance", restored["id"])
+        assert json.loads(Path(replaced["recoveryFile"]).read_text())["performanceId"] == project
         assert json.loads(session.read_text())["description"] == "New working copy"
         tree = run("edit", "versions", "list")
         labels = {v["id"]: v["label"] for v in tree}
