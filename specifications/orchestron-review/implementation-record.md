@@ -34,7 +34,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [x] **S8 · Both skills** — Publish a capability and handoff matrix. Distinguish generation, preservation and GUI handoffs. Prioritize graph editing, rack operations and renders.
 - [x] **D3 · Shared logic** — Consolidate repeated editing and timing behavior. Extract common transformations behind parity tests. Keep clock ownership and device-specific behavior separate.
 - [x] **D2 · Test coverage** — Move tests to active production paths. Transfer unique assertions to live entry points before moving fixtures or retiring adapters.
-- [ ] **T3 · Test coverage** — Run the relevant suites on pull requests. Add path-aware checks and the same isolated Csound runner locally and in CI.
+- [x] **T3 · Test coverage** — Run the relevant suites on pull requests. Add path-aware checks and the same isolated Csound runner locally and in CI.
 - [x] **T2 · Test coverage** — Cover editor and recovery failure branches. Exercise history-only asset recovery, canceled imports, scoped edits, disconnects and render failures.
 
 ## Priority 3
@@ -112,3 +112,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **T2, render worker cleanup** — The instrumented macOS run exposed a permission race in a process-group probe after cancellation. Reap an exited leader during retries and still require evidence of group exit. Deterministic tests also cover a lingering child and a persistent permission failure. The focused render and API selection passed 100 tests.
 
 - **S6, S8** — Both standalone guides ship the same controller, routing and format contracts, a command index generated from the installed parser, and separate matrices for direct commands, structured input, preservation and GUI handoffs. Release tests exercise the published generator, score and song examples, check command paths, flags and links, and round-trip rendered audio through the spectrogram tools. An extracted 0.2.0 plugin ran both CLIs and its bundled Markov solver outside the checkout. All 31 Patch Creator, 567 Performance Creator and 7 packaging tests passed. The isolated skill coverage run exercised 9,555 of 11,415 statements and 3,864 of 5,372 branches.
+
+- **T3, pull requests** — The application workflow chooses Python, frontend, creator, browser and Rust bridge jobs by changed paths. Shared changes run all five. The native playback matrix remains independent. Each measured suite uploads coverage and reports branch outcomes on edited lines. The aggregate Application checks job can be selected in branch protection. Local verification passed actionlint, six CI tests, the fast and documentation gates, and the focused cross-client checks (231 Python and 156 frontend cases). Hosted runs and repository settings are outside this checkout.

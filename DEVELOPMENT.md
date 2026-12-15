@@ -13,7 +13,7 @@ in sync with the frontend build stage in the [Dockerfile](Dockerfile).
 | --- | --- |
 | Full local code gate | `make check` runs backend lint, isolated backend tests, frontend checks, both creator skill suites and plugin tests. |
 | Fast checks without Csound playback | `make check-fast` covers backend and browser lint, the portable source mirror and selected model and CLI contracts. |
-| Portable contracts and plugin | `make skill-test` runs the generator and audio tests, both clients against a temporary API and the packaged plugin tests. Use `make skill-contracts` to check generated sources alone. |
+| Portable contracts and plugin | `make skill-test` runs the generator and audio tests, both clients against a temporary API and the packaged plugin tests. Use `make skill-contracts` to check generated sources alone and `make skill-parity` for the app tests shared with these clients. |
 | Production browser and API | `make browser-test` runs the real build and workspace in headless Chromium against a disposable library. |
 | Rust MIDI helper and Python socket | `make host-midi-test` runs the helper tests and delivers fixture MIDI through the real bridge. |
 | Branch coverage | `make backend-coverage`, `make frontend-coverage`, `make skill-coverage` |
@@ -42,6 +42,26 @@ Neither opens a user library or requires a physical MIDI device.
 
 For instrument or example changes also verify the raw drumkit template and run the
 frontend and Docker build checks in the [agent guide](AGENTS.md#working-rules).
+
+## Pull request checks
+
+The [application workflow](.github/workflows/application.yml) always reports a
+single **Application checks** result. Select it in branch protection to require
+all applicable jobs. The [selector](tools/review_ci.py) checks the merge against
+the base commit, including both paths of a rename. Shared contracts and fixtures
+run the full set. Frontend changes also exercise the browser and the skill
+round trip. Changes limited to the host helper run the Rust and Python socket
+test. Plugin changes run both skills and extract the package. Manual dispatch
+runs every suite. The native playback matrix and manual checks are independent.
+
+To reproduce the selection locally, use `python3 tools/review_ci.py select --base BASE_COMMIT`.
+After the coverage targets, run `python3 tools/review_ci.py report --suite backend --base BASE_COMMIT`
+and repeat for `frontend` and `skills`. Both commands compare committed changes to
+`HEAD`. The report counts measured outcomes whose branch source line was added or
+modified. It lists missing outcomes and unmeasured source files for review. A file
+without a changed branch does not add to the denominator. The workflow retains each
+suite's raw coverage artifact for 14 days. The gate checks successful execution,
+with changed-line coverage reported separately.
 
 ## Playback CI and benchmarks
 

@@ -19,8 +19,8 @@ MIDI_STATS_SRC := tools/midi_stats.c
 PATCH_SKILL := integrations/skills/orchestron-patch-creator
 PERFORMANCE_SKILL := integrations/skills/orchestron-performance-creator
 
-.PHONY: skill-deps skill-contracts skill-test skill-coverage backend-coverage frontend-coverage check-fast browser-test host-midi-test
-FRONTEND_TARGETS := frontend-install frontend-build frontend-test frontend-check frontend-coverage check-fast browser-test skill-test skill-coverage
+.PHONY: skill-deps skill-contracts skill-parity skill-test skill-coverage backend-coverage frontend-coverage check-fast browser-test host-midi-test
+FRONTEND_TARGETS := frontend-install frontend-build frontend-test frontend-check frontend-coverage check-fast browser-test skill-test skill-coverage skill-parity
 NODE_VERSION := $(shell cat .nvmrc)
 NVM_NODE_BIN := $(or $(NVM_DIR),$(HOME)/.nvm)/versions/node/v$(NODE_VERSION)/bin
 
@@ -61,7 +61,8 @@ backend-coverage:
 	uv run --locked --extra dev python -m backend.tools.run_coverage backend
 
 backend-check:
-	uv run --locked --extra dev ruff check backend/app backend/tests backend/tools hatch_build.py tools/sync_skill_contracts.py tools/sync_skill_commands.py
+	uv run --locked --extra dev ruff check backend/app backend/tests backend/tools hatch_build.py tools/sync_skill_contracts.py tools/sync_skill_commands.py tools/review_ci.py tools/test_review_ci.py
+	uv run --locked --extra dev python -m unittest tools.test_review_ci
 
 skill-deps:
 	uv sync --locked --project $(PATCH_SKILL) --extra audio --extra test
@@ -70,6 +71,13 @@ skill-deps:
 skill-contracts:
 	uv run --locked --extra dev python tools/sync_skill_contracts.py --check
 	uv run --locked --extra dev python tools/sync_skill_commands.py --check
+
+skill-parity: skill-contracts
+	uv run --locked --extra dev python -m backend.tools.run_playback_tests \
+		backend/tests/test_skill_contracts.py backend/tests/test_sequencer_meter_timing.py \
+		backend/tests/test_controller_steps.py backend/tests/test_performance_controller_midi.py
+	cd frontend && npm test -- src/store/authoredFormats.test.ts src/store/controllerSteps.test.ts \
+		src/store/automationActions.test.ts src/lib/sequencerMeterTiming.test.ts
 
 skill-test: skill-contracts skill-deps
 	uv run --locked --project $(PATCH_SKILL) --extra audio --extra test python -m unittest discover -s $(PATCH_SKILL)/tests
