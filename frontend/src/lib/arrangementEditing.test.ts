@@ -105,3 +105,16 @@ it.each(["pad", "group", "super", "selection"])("moves %s symmetrically through 
 it("retains a 32-beat rest as one item when filling or removing a long pattern", () => {
   expect(restTokens(32)).toEqual([{type:"pause",lengthBeats:32}]);
 });
+
+it("applies the same loop hierarchy to raw group, supergroup and root sequences", () => {
+  const group = { type: "group", groupId: "A" };
+  const nested = { type: "super", superGroupId: "I" };
+  const sequence = [pad(1), rest(2), group, nested, { type: "group", groupId: "B" }, { type: "super", superGroupId: "II" }];
+  const { pattern, compiledSequence } = normalizePadLoopPatternState({
+    groups: [{ id: "A", sequence }], superGroups: [{ id: "I", sequence }], rootSequence: sequence
+  });
+  expect(pattern.groups[0].sequence).toEqual([pad(1), rest(2)]);
+  expect(pattern.superGroups[0].sequence).toEqual([pad(1), rest(2), group]);
+  expect(pattern.rootSequence).toEqual([pad(1), rest(2), group, nested]);
+  expect(compiledSequence).toEqual([1, -2, 1, -2, 1, -2, 1, -2]);
+});

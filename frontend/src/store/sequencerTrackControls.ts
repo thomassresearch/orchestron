@@ -3,13 +3,13 @@ import { validateArrangementEdit } from "../lib/arrangementEditing";
 import { noteLaneOwnerId } from "../lib/clipArranger/instrumentLanes";
 import { insertPadLoopItem, removePadLoopItemsFromContainer } from "../lib/padLoopPattern";
 import {
-  clampSequencerMeterDenominator, clampSequencerMeterNumerator, clampSequencerStepsPerBeat,
+  clampSequencerChannel, clampSequencerMeterDenominator, clampSequencerMeterNumerator, clampSequencerStepsPerBeat,
   normalizeSequencerBeatRate
 } from "../lib/sequencer";
 import type {
   DrummerSequencerTrackState, PadLoopPatternState, SequencerState, SequencerTimingConfig, SequencerTrackState
 } from "../types";
-import { clampInt, normalizePadIndex, normalizePadLoopPatternForState, transportStepCountForPerformanceTracks } from "./appStoreModel";
+import { normalizePadIndex, normalizePadLoopPatternForState, transportStepCountForPerformanceTracks } from "./appStoreModel";
 import type { AppStore } from "./appStoreTypes";
 
 /** Share the local clock, queue and legacy arrangement rules. Each device owns its pad contents. */
@@ -47,6 +47,7 @@ export function trackControls<T extends SequencerTrackState | DrummerSequencerTr
   }
 
   return {
+    edit,
     enabled(id: string, enabled: boolean, queueOnCycle?: boolean) {
       const queue = get().sequencerRuntime.isPlaying && queueOnCycle !== false;
       edit(id, track => queue
@@ -56,7 +57,7 @@ export function trackControls<T extends SequencerTrackState | DrummerSequencerTr
     channel(id: string, channel: number) {
       const { sequencer, sequencerInstruments } = get();
       if (noteLaneOwnerId(id, sequencer, sequencerInstruments)) return;
-      edit(id, track => ({ ...track, midiChannel: clampInt(channel, 1, 16) }));
+      edit(id, track => ({ ...track, midiChannel: clampSequencerChannel(channel) }));
     },
     numerator: (id: string, value: number) => timing(id, { meterNumerator: clampSequencerMeterNumerator(value) }),
     denominator: (id: string, value: number) => timing(id, { meterDenominator: clampSequencerMeterDenominator(value) }),

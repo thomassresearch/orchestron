@@ -44,6 +44,8 @@ import {
 } from "../lib/patchCatalog";
 import {
   createEmptyPadLoopPattern,
+  normalizePadIndex,
+  PAD_LOOP_PAD_COUNT,
   normalizePadLoopPatternState,
   normalizePadLoopSequenceToken
 } from "../lib/padLoopPattern";
@@ -126,7 +128,7 @@ export const OPCODE_PARAM_DEFAULTS: Record<string, Record<string, string | numbe
 
 export const ALWAYS_ON_REQUIRES_INLETA_MESSAGE = 'always on instruments require at least one "inleta" instance';
 
-export const DEFAULT_PAD_COUNT = 8;
+export const DEFAULT_PAD_COUNT = PAD_LOOP_PAD_COUNT;
 export const MAX_MIDI_CONTROLLERS = 6;
 export const MAX_ARPEGGIATORS = 8;
 export const DEFAULT_DRUMMER_ROW_KEYS = [36, 38, 42, 46] as const;
@@ -966,9 +968,11 @@ export function defaultSequencerPads(
   }));
 }
 
-export function normalizePadIndex(value: number): number {
-  return clampInt(value, 0, DEFAULT_PAD_COUNT - 1);
+export function validPad(index: number): boolean {
+  return Number.isInteger(index) && index >= 0 && index < DEFAULT_PAD_COUNT;
 }
+
+export { normalizePadIndex };
 
 export function normalizePadLoopSequence(raw: unknown): number[] {
   if (!Array.isArray(raw)) {

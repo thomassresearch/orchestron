@@ -89,7 +89,7 @@ it.each([true, false])('keeps both children at pitch through two Ungroups and Cr
     const expectedSteps = [1, 6];
     expect(window.content.map(span => addOffsets(span.transpose_refs!.map(ref => offsetAt(schedule.transpose_plans![ref], index)))))
       .toEqual(expectedSteps.map(diatonicSteps => ({diatonicSteps, chromaticSemitones: 2})));
-    expectedSteps.forEach((steps, i) => {
+    for (const i of expectedSteps.keys()) {
       const button = badge(target(pathAt(i), pass));
       const effective = i === 0 ? '+2 Diatonic steps' : '+13 Semitones';
       expect(button.dataset.transposeActive).toBe('true');
@@ -98,7 +98,7 @@ it.each([true, false])('keeps both children at pitch through two Ungroups and Cr
       fireEvent.click(button);
       expect(panel().getAllByText(effective).length).toBeGreaterThan(0);
       fireEvent.click(panel().getByRole('button', {name: 'Close'}));
-    });
+    }
   };
 
   checkPitches(1);

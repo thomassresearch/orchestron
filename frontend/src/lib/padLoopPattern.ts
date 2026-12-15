@@ -275,70 +275,24 @@ function sanitizePatternWithHierarchyRules(pattern: PadLoopPatternState): PadLoo
   const groupIds = new Set(pattern.groups.map((group) => group.id));
   const superGroupIds = new Set(pattern.superGroups.map((group) => group.id));
 
-  const sanitizeGroupSequence = (source: PadLoopPatternItem[]): PadLoopPatternItem[] =>
-    source
-      .filter(
-        (item): item is Extract<PadLoopPatternItem, { type: "pad" | "pause" }> =>
-          item.type === "pad" || item.type === "pause"
-      )
-      .map((item) =>
-        item.type === "pad"
-          ? ({ type: "pad", padIndex: normalizePadIndex(item.padIndex) } satisfies PadLoopPatternItem)
-          : ({
-              type: "pause",
-              lengthBeats: normalizePadLoopPauseBeatCount(item.lengthBeats) ?? 1
-            } satisfies PadLoopPatternItem)
-      );
-
-  const sanitizeSuperGroupSequence = (source: PadLoopPatternItem[]): PadLoopPatternItem[] => {
-    const next: PadLoopPatternItem[] = [];
-    for (const item of source) {
-      if (item.type === "pad") {
-        next.push({ type: "pad", padIndex: normalizePadIndex(item.padIndex) });
-        continue;
-      }
-      if (item.type === "pause") {
-        next.push({ type: "pause", lengthBeats: normalizePadLoopPauseBeatCount(item.lengthBeats) ?? 1 });
-        continue;
-      }
-      if (item.type === "group" && groupIds.has(item.groupId)) {
-        next.push({ type: "group", groupId: item.groupId });
-      }
-    }
-    return next;
-  };
-
-  const sanitizeRootSequence = (source: PadLoopPatternItem[]): PadLoopPatternItem[] => {
-    const next: PadLoopPatternItem[] = [];
-    for (const item of source) {
-      if (item.type === "pad") {
-        next.push({ type: "pad", padIndex: normalizePadIndex(item.padIndex) });
-        continue;
-      }
-      if (item.type === "pause") {
-        next.push({ type: "pause", lengthBeats: normalizePadLoopPauseBeatCount(item.lengthBeats) ?? 1 });
-        continue;
-      }
-      if (item.type === "group" && groupIds.has(item.groupId)) {
-        next.push({ type: "group", groupId: item.groupId });
-        continue;
-      }
-      if (item.type === "super" && superGroupIds.has(item.superGroupId)) {
-        next.push({ type: "super", superGroupId: item.superGroupId });
-      }
-    }
-    return next;
-  };
+  function sanitize(sequence: PadLoopPatternItem[], container: PadLoopContainerRef) {
+    const level = padLoopContainerLevel(container);
+    return sequence.filter(item =>
+      itemLevel(item) < level &&
+      (item.type !== "group" || groupIds.has(item.groupId)) &&
+      (item.type !== "super" || superGroupIds.has(item.superGroupId))
+    ).map(clonePadLoopPatternItem);
+  }
 
   const sanitizedGroups = pattern.groups.map((group) => ({
     id: group.id,
-    sequence: sanitizeGroupSequence(group.sequence)
+    sequence: sanitize(group.sequence, { kind: "group", id: group.id })
   }));
   const sanitizedSuperGroups = pattern.superGroups.map((group) => ({
     id: group.id,
-    sequence: sanitizeSuperGroupSequence(group.sequence)
+    sequence: sanitize(group.sequence, { kind: "super", id: group.id })
   }));
-  const sanitizedRootSequence = sanitizeRootSequence(pattern.rootSequence);
+  const sanitizedRootSequence = sanitize(pattern.rootSequence, { kind: "root" });
 
   const next = { rootSequence: sanitizedRootSequence, groups: sanitizedGroups, superGroups: sanitizedSuperGroups };
   const definitionColors = normalizeDefinitionColors(pattern.definitionColors, next);

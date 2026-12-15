@@ -11,7 +11,7 @@ from orchestron.cli import orchestron_cli as cli
 from orchestron.song_model import QUARTER, SongError, empty_clip_config, validate, model, lane_for
 from orchestron.song_spec import apply_song
 from orchestron.song_inspect import inspect
-from orchestron.song_authoring import put_lane, put_definition, put_clip, edit_occurrence
+from orchestron.song_authoring import put_lane, put_clip, edit_occurrence
 from orchestron.song_session import transaction, session_lock
 from orchestron.song_transpose import edit as transpose, contributions
 

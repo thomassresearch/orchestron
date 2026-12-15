@@ -49,3 +49,25 @@ it("retains closed curves and legacy missing-end defaults", () => {
   const closed = [start, { id: "middle", position: .5, value: 100 }, { id: "end", position: 1, value: 42 }];
   expect(normalizeControllerCurveKeypoints(closed)).toEqual(closed);
 });
+
+it("updates one displayed curve and ignores blocked, missing and unchanged points", () => {
+  const s = useAppStore.getState(), id = track().id;
+  s.selectSequencerEditingPad(id, 3);
+  s.syncSequencerTransportRuntime({ isPlaying: true, playhead: 7, transportSubunit: 120 });
+  const original = track();
+  s.addControllerSequencerKeypoint(id, 0.5, 34);
+  const middle = track().pads[3].keypoints[1];
+  s.setControllerSequencerKeypoint(id, middle.id, 0.65, 66);
+  s.setControllerSequencerKeypointValue(id, middle.id, 72);
+  const after = track();
+  expect(after.pads[3].keypoints[1]).toMatchObject({ id: middle.id, position: 0.65, value: 72 });
+  expect(after.keypoints).toEqual(original.keypoints);
+  s.removeControllerSequencerKeypoint(id, after.pads[3].keypoints[0].id);
+  s.setControllerSequencerKeypointValue(id, "missing", 127);
+  s.setControllerSequencerKeypoint(id, middle.id, 0.65, 72);
+  expect(track()).toBe(after);
+  s.removeControllerSequencerKeypoint(id, middle.id);
+  expect(track().pads[3].keypoints).toEqual(original.pads[3].keypoints);
+  for (const i of [0, 1, 2, 4, 5, 6, 7]) expect(track().pads[i]).toBe(original.pads[i]);
+  expect(useAppStore.getState().sequencerRuntime.playhead).toBe(7);
+});

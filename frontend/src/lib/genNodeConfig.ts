@@ -421,22 +421,16 @@ function parseRawArgsText(rawArgsText: string): string[] {
     .filter((token) => token.length > 0);
 }
 
-function previewArgsForConfig(config: GenNodeConfig): string[] {
-  if (config.routineName.trim()) {
-    const rawTokens = parseRawArgsText(config.rawArgsText);
-    return rawTokens.map((token) => {
-      const isQuoted =
-        (token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"));
-      if (isQuoted || token.startsWith("expr:")) {
-        return token;
-      }
-      if (/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(token) || /^[-+]?\d+$/.test(token)) {
-        return token;
-      }
-      return `expr:${token}`;
-    });
-  }
+function rawPreviewArgs(text: string): string[] {
+  return parseRawArgsText(text).map(token => {
+    const quoted = (token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"));
+    return quoted || token.startsWith("expr:") || /^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(token)
+      ? token : `expr:${token}`;
+  });
+}
 
+function previewArgsForConfig(config: GenNodeConfig): string[] {
+  if (config.routineName.trim()) return rawPreviewArgs(config.rawArgsText);
   const routineNumber = Math.abs(Math.round(config.routineNumber)) || 10;
   if (routineNumber === 10) {
     return (config.harmonicAmplitudes.length > 0 ? config.harmonicAmplitudes : [1]).map(String);
@@ -490,18 +484,7 @@ function previewArgsForConfig(config: GenNodeConfig): string[] {
       String(config.sampleChannel)
     ];
   }
-  const rawTokens = parseRawArgsText(config.rawArgsText);
-  return rawTokens.map((token) => {
-    const isQuoted =
-      (token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"));
-    if (isQuoted || token.startsWith("expr:")) {
-      return token;
-    }
-    if (/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(token) || /^[-+]?\d+$/.test(token)) {
-      return token;
-    }
-    return `expr:${token}`;
-  });
+  return rawPreviewArgs(config.rawArgsText);
 }
 
 export function buildGenNodePreview(config: GenNodeConfig): GenNodePreview {

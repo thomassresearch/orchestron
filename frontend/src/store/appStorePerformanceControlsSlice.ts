@@ -13,8 +13,6 @@ import type { StoreApi } from "zustand";
 import { insertPadLoopItem, removePadLoopItemsFromContainer } from "../lib/padLoopPattern";
 import {
   MAX_SEQUENCERS_PER_TYPE,
-  clampControllerCurvePosition,
-  clampControllerCurveValue,
   normalizeSequencerBeatRate,
   clampSequencerMeterDenominator,
   clampSequencerMeterNumerator,
@@ -26,10 +24,13 @@ import {
   normalizeSequencerScaleRoot,
   normalizeSequencerScaleType
 } from "../lib/sequencer";
-import type { ArpeggiatorPresetState } from "../types";
+import type {
+  ArpeggiatorPresetState, ControllerSequencerKeypoint, ControllerSequencerPadState, ControllerSequencerState
+} from "../types";
 import type { AppStore } from "./appStoreTypes";
 import {
   MAX_ARPEGGIATORS,
+  validPad,
   MAX_MIDI_CONTROLLERS,
   arpeggiatorTargetChannelAvoidingInputs,
   clampInt,
@@ -125,6 +126,47 @@ export function createPerformanceControlStoreActions(
   set: AppStoreSet,
   get: AppStoreGet,
 ): PerformanceControlStoreActions {
+  function editControllerPad(id: string, target: number | undefined,
+    change: (pad: ControllerSequencerPadState, track: ControllerSequencerState) => ControllerSequencerPadState | undefined) {
+    const { sequencer } = get();
+    const position = sequencer.controllerSequencers.findIndex(track => track.id === id);
+    if (position < 0) return;
+    const track = sequencer.controllerSequencers[position];
+    const index = target ?? track.activePad;
+    if (!validPad(index)) return;
+    const pad = track.pads[index] ?? fallbackControllerSequencerPadStateForSequencer(track);
+    const next = change(pad, track);
+    if (!next || next === pad) return;
+    const pads = track.pads.slice(), controllerSequencers = sequencer.controllerSequencers.slice();
+    pads[index] = next;
+    const mirror = index === track.activePad
+      ? { lengthBeats: next.lengthBeats, stepCount: next.stepCount, keypoints: next.keypoints } : {};
+    controllerSequencers[position] = { ...track, pads, ...mirror };
+    set({ sequencer: { ...sequencer, controllerSequencers } });
+  }
+
+  function editCurve(id: string,
+    change: (points: ControllerSequencerKeypoint[], track: ControllerSequencerState) => ControllerSequencerKeypoint[] | undefined) {
+    editControllerPad(id, undefined, (pad, track) => {
+      const points = change(pad.keypoints, track);
+      if (!points) return;
+      const keypoints = normalizeControllerCurveKeypoints(points);
+      if (keypoints.length === pad.keypoints.length && keypoints.every(({ id, position, value }, i) => {
+        const other = pad.keypoints[i];
+        return id === other.id && position === other.position && value === other.value;
+      })) return;
+      return { ...pad, keypoints };
+    });
+  }
+
+  function movePoint(id: string, key: string, value: number, position?: number) {
+    editCurve(id, points => points.map(point => {
+      if (point.id !== key) return point;
+      const fixed = position === undefined || point.position <= 1e-6 || point.position >= 1 - 1e-6;
+      return { ...point, value, position: fixed ? point.position : position };
+    }));
+  }
+
   return {
     addPianoRoll: () => {
       const sequencer = get().sequencer;
@@ -465,21 +507,19 @@ export function createPerformanceControlStoreActions(
     setControllerSequencerStep: (id, step, value) => {
       if (!Number.isInteger(step) || step < 0 || step >= 128 ||
           (value !== null && value !== "hold" && (!Number.isInteger(value) || value < 0 || value > 127))) return;
-      set({ sequencer: { ...get().sequencer, controllerSequencers: get().sequencer.controllerSequencers.map(track => {
-        if (track.id !== id || step >= track.stepCount) return track;
-        return { ...track, pads: track.pads.map((pad, index) => {
-          if (index !== track.activePad) return pad;
-          if (track.controllerMode === "gate") {
-            const gateSteps = normalizeGateSteps(pad.gateSteps);
-            gateSteps[step] = value;
-            return { ...pad, gateSteps };
-          }
-          if (value === "hold") return pad;
-          const steps = normalizeControllerSteps(pad.steps);
-          steps[step] = value;
-          return { ...pad, steps };
-        }) };
-      }) } });
+      editControllerPad(id, undefined, (pad, track) => {
+        if (step >= pad.stepCount) return;
+        if (track.controllerMode === "gate") {
+          const gateSteps = normalizeGateSteps(pad.gateSteps);
+          if (gateSteps[step] === value) return;
+          gateSteps[step] = value;
+          return { ...pad, gateSteps };
+        }
+        if (value === "hold" || pad.steps[step] === value) return;
+        const steps = normalizeControllerSteps(pad.steps);
+        steps[step] = value;
+        return { ...pad, steps };
+      });
     },
 
     setControllerSequencerNumber: (controllerSequencerId, controllerNumber) => {
@@ -543,79 +583,18 @@ export function createPerformanceControlStoreActions(
       });
     },
 
-    copyControllerSequencerPad: (controllerSequencerId, sourcePadIndex, targetPadIndex) => {
-      const normalizedSourcePad = normalizePadIndex(sourcePadIndex);
-      const normalizedTargetPad = normalizePadIndex(targetPadIndex);
-      if (normalizedSourcePad === normalizedTargetPad) {
-        return;
-      }
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          controllerSequencers: sequencer.controllerSequencers.map((controllerSequencer) => {
-            if (controllerSequencer.id !== controllerSequencerId) {
-              return controllerSequencer;
-            }
-            const pads = controllerSequencer.pads.map((pad) => cloneControllerSequencerPad(pad));
-            const fallbackPad = fallbackControllerSequencerPadStateForSequencer(controllerSequencer);
-            const sourcePad = pads[normalizedSourcePad] ?? fallbackPad;
-            const copiedPad = cloneControllerSequencerPad(sourcePad);
-            pads[normalizedTargetPad] = copiedPad;
-
-            if (normalizePadIndex(controllerSequencer.activePad) !== normalizedTargetPad) {
-              return {
-                ...controllerSequencer,
-                pads
-              };
-            }
-
-            return {
-              ...controllerSequencer,
-              pads,
-              lengthBeats: copiedPad.lengthBeats,
-              stepCount: copiedPad.stepCount,
-              keypoints: normalizeControllerCurveKeypoints(copiedPad.keypoints)
-            };
-          })
-        }
-      });
+    copyControllerSequencerPad: (id, source, target) => {
+      if (!validPad(source) || source === target) return;
+      editControllerPad(id, target, (_, track) => cloneControllerSequencerPad(
+        track.pads[source] ?? fallbackControllerSequencerPadStateForSequencer(track)
+      ));
     },
 
-    clearControllerSequencerSteps: (controllerSequencerId) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          controllerSequencers: sequencer.controllerSequencers.map((controllerSequencer) => {
-            if (controllerSequencer.id !== controllerSequencerId) {
-              return controllerSequencer;
-            }
-            const activePad = normalizePadIndex(controllerSequencer.activePad);
-            const pads = controllerSequencer.pads.map((pad) => cloneControllerSequencerPad(pad));
-            const sourcePad = pads[activePad] ?? fallbackControllerSequencerPadStateForSequencer(controllerSequencer);
-            if (controllerSequencer.controllerMode === "gate") {
-              pads[activePad] = { ...sourcePad, gateSteps: normalizeGateSteps(undefined) };
-              return { ...controllerSequencer, pads };
-            }
-            if (controllerSequencer.controllerMode === "step") {
-              pads[activePad] = { ...sourcePad, steps: normalizeControllerSteps(undefined) };
-              return { ...controllerSequencer, pads };
-            }
-            const nextKeypoints = defaultControllerSequencerKeypoints();
-            pads[activePad] = {
-              ...sourcePad,
-              keypoints: nextKeypoints
-            };
-            return {
-              ...controllerSequencer,
-              pads,
-              keypoints: nextKeypoints
-            };
-          })
-        }
-      });
-    },
+    clearControllerSequencerSteps: id => editControllerPad(id, undefined, (pad, track) => {
+      if (track.controllerMode === "gate") return { ...pad, gateSteps: normalizeGateSteps(undefined) };
+      if (track.controllerMode === "step") return { ...pad, steps: normalizeControllerSteps(undefined) };
+      return { ...pad, keypoints: defaultControllerSequencerKeypoints() };
+    }),
 
     setControllerSequencerPadLoopEnabled: (controllerSequencerId, enabled) => {
       const sequencer = get().sequencer;
@@ -810,193 +789,23 @@ export function createPerformanceControlStoreActions(
       });
     },
 
-    setControllerSequencerStepCount: (controllerSequencerId, stepCount) => {
-      const sequencer = get().sequencer;
-      const normalizedLengthBeats = normalizeControllerSequencerLengthBeats(stepCount);
-      set({
-        sequencer: {
-          ...sequencer,
-          controllerSequencers: sequencer.controllerSequencers.map((controllerSequencer) => {
-            if (controllerSequencer.id !== controllerSequencerId) {
-              return controllerSequencer;
-            }
-            if (normalizedLengthBeats * controllerSequencer.timing.stepsPerBeat > 128) return controllerSequencer;
-            const normalizedStepCount = resolvedControllerPadStepCount(
-              normalizedLengthBeats,
-              controllerSequencer.timing
-            );
-            const activePad = normalizePadIndex(controllerSequencer.activePad);
-            const pads = controllerSequencer.pads.map((pad, index) =>
-              index === activePad
-                ? { ...pad, lengthBeats: normalizedLengthBeats, stepCount: normalizedStepCount }
-                : cloneControllerSequencerPad(pad)
-            );
-            return {
-              ...controllerSequencer,
-              lengthBeats: normalizedLengthBeats,
-              stepCount: normalizedStepCount,
-              pads
-            };
-          })
-        }
+    setControllerSequencerStepCount: (id, beats) => {
+      const lengthBeats = normalizeControllerSequencerLengthBeats(beats);
+      editControllerPad(id, undefined, (pad, track) => {
+        if (lengthBeats * track.timing.stepsPerBeat > 128) return;
+        const stepCount = resolvedControllerPadStepCount(lengthBeats, track.timing);
+        if (pad.lengthBeats !== lengthBeats || pad.stepCount !== stepCount) return { ...pad, lengthBeats, stepCount };
       });
     },
 
-    addControllerSequencerKeypoint: (controllerSequencerId, position, value) => {
-      const bound = get().sequencer.controllerSequencers.find(t => t.id === controllerSequencerId);
-      if (bound?.automationTarget && bound.keypoints.length >= 10) return;
-      const normalizedPosition = clampControllerCurvePosition(position);
-      const normalizedValue = clampControllerCurveValue(value);
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          controllerSequencers: sequencer.controllerSequencers.map((controllerSequencer) => {
-            if (controllerSequencer.id !== controllerSequencerId) {
-              return controllerSequencer;
-            }
-            const activePad = normalizePadIndex(controllerSequencer.activePad);
-            const pads = controllerSequencer.pads.map((pad) => cloneControllerSequencerPad(pad));
-            const sourcePad = pads[activePad] ?? fallbackControllerSequencerPadStateForSequencer(controllerSequencer);
-            const nextKeypoints = normalizeControllerCurveKeypoints([
-              ...sourcePad.keypoints,
-              {
-                id: crypto.randomUUID(),
-                position: normalizedPosition,
-                value: normalizedValue
-              }
-            ]);
-            pads[activePad] = {
-              ...sourcePad,
-              keypoints: nextKeypoints
-            };
-            return {
-              ...controllerSequencer,
-              pads,
-              keypoints: nextKeypoints
-            };
-          })
-        }
-      });
-    },
-
-    setControllerSequencerKeypoint: (controllerSequencerId, keypointId, position, value) => {
-      const normalizedPosition = clampControllerCurvePosition(position);
-      const normalizedValue = clampControllerCurveValue(value);
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          controllerSequencers: sequencer.controllerSequencers.map((controllerSequencer) => {
-            if (controllerSequencer.id !== controllerSequencerId) {
-              return controllerSequencer;
-            }
-            const activePad = normalizePadIndex(controllerSequencer.activePad);
-            const pads = controllerSequencer.pads.map((pad) => cloneControllerSequencerPad(pad));
-            const sourcePad = pads[activePad] ?? fallbackControllerSequencerPadStateForSequencer(controllerSequencer);
-
-            const nextKeypoints = sourcePad.keypoints.map((keypoint) => {
-              if (keypoint.id !== keypointId) {
-                return keypoint;
-              }
-
-              const isStart = keypoint.position <= 1e-6;
-              const isEnd = keypoint.position >= 1 - 1e-6;
-              return {
-                ...keypoint,
-                position: isStart ? 0 : isEnd ? 1 : normalizedPosition,
-                value: normalizedValue
-              };
-            });
-
-            const normalizedKeypoints = normalizeControllerCurveKeypoints(nextKeypoints);
-            pads[activePad] = {
-              ...sourcePad,
-              keypoints: normalizedKeypoints
-            };
-
-            return {
-              ...controllerSequencer,
-              pads,
-              keypoints: normalizedKeypoints
-            };
-          })
-        }
-      });
-    },
-
-    setControllerSequencerKeypointValue: (controllerSequencerId, keypointId, value) => {
-      const normalizedValue = clampControllerCurveValue(value);
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          controllerSequencers: sequencer.controllerSequencers.map((controllerSequencer) => {
-            if (controllerSequencer.id !== controllerSequencerId) {
-              return controllerSequencer;
-            }
-            const activePad = normalizePadIndex(controllerSequencer.activePad);
-            const pads = controllerSequencer.pads.map((pad) => cloneControllerSequencerPad(pad));
-            const sourcePad = pads[activePad] ?? fallbackControllerSequencerPadStateForSequencer(controllerSequencer);
-            const nextKeypoints = sourcePad.keypoints.map((keypoint) => {
-              if (keypoint.id === keypointId) {
-                return { ...keypoint, value: normalizedValue };
-              }
-              return keypoint;
-            });
-            const normalizedKeypoints = normalizeControllerCurveKeypoints(nextKeypoints);
-            pads[activePad] = {
-              ...sourcePad,
-              keypoints: normalizedKeypoints
-            };
-            return {
-              ...controllerSequencer,
-              pads,
-              keypoints: normalizedKeypoints
-            };
-          })
-        }
-      });
-    },
-
-    removeControllerSequencerKeypoint: (controllerSequencerId, keypointId) => {
-      const sequencer = get().sequencer;
-      set({
-        sequencer: {
-          ...sequencer,
-          controllerSequencers: sequencer.controllerSequencers.map((controllerSequencer) =>
-            controllerSequencer.id === controllerSequencerId
-              ? {
-                  ...(() => {
-                    const activePad = normalizePadIndex(controllerSequencer.activePad);
-                    const pads = controllerSequencer.pads.map((pad) => cloneControllerSequencerPad(pad));
-                    const sourcePad = pads[activePad] ?? fallbackControllerSequencerPadStateForSequencer(controllerSequencer);
-                    const normalizedKeypoints = normalizeControllerCurveKeypoints(
-                      sourcePad.keypoints.filter((keypoint) => {
-                        const isBorder =
-                          keypoint.position <= 1e-6 || keypoint.position >= 1 - 1e-6;
-                        if (isBorder) {
-                          return true;
-                        }
-                        return keypoint.id !== keypointId;
-                      })
-                    );
-                    pads[activePad] = {
-                      ...sourcePad,
-                      keypoints: normalizedKeypoints
-                    };
-                    return {
-                      ...controllerSequencer,
-                      pads,
-                      keypoints: normalizedKeypoints
-                    };
-                  })()
-                }
-              : controllerSequencer
-          )
-        }
-      });
-    },
+    addControllerSequencerKeypoint: (id, position, value) => editCurve(id, (points, track) => {
+      if (track.automationTarget && points.length >= 10) return;
+      return [...points, { id: crypto.randomUUID(), position, value }];
+    }),
+    setControllerSequencerKeypoint: (id, key, position, value) => movePoint(id, key, value, position),
+    setControllerSequencerKeypointValue: (id, key, value) => movePoint(id, key, value),
+    removeControllerSequencerKeypoint: (id, key) => editCurve(id, points =>
+      points.filter(point => point.id !== key || point.position <= 1e-6 || point.position >= 1 - 1e-6)),
 
     syncControllerSequencerRuntime: (updates) => {
       const sequencer = mergedSequencerState(get().sequencer, get().sequencerRuntime);

@@ -65,6 +65,84 @@ describe("authored configuration and sounding pads", () => {
     expect(useAppStore.getState().sequencer).toBe(updated);
   });
 
+  it("transposes hidden notes in one pad, copies their settings, and preserves other pads and playback", () => {
+    const state = useAppStore.getState;
+    const actions = state();
+    const track = () => state().sequencer.tracks[0];
+    const { id } = track();
+    actions.selectSequencerEditingPad(id, 2);
+    actions.syncSequencerRuntime({ isPlaying: true, tracks: [{ trackId: id, activePad: 3, queuedPad: 5 }] });
+    const runtime = state().sequencerRuntime;
+    actions.setSequencerTrackStepCount(id, 1);
+    actions.setSequencerTrackMode(id, "dorian");
+    actions.setSequencerTrackScale(id, "C", "neutral");
+    expect(track().pads[2].mode).toBe("dorian");
+    actions.setSequencerTrackScale(id, "C", "major");
+    actions.setSequencerTrackStepNote(id, 0, 60);
+    actions.setSequencerTrackStepNote(id, 127, 64);
+    actions.setSequencerTrackStepVelocity(id, 127, 55);
+    actions.setSequencerTrackStepTimingOffset(id, 127, -20);
+    const original = track();
+    const initial = structuredClone(original);
+    actions.transposeSequencerTrackPadInScale(id, 2, 1);
+    expect(track().pads[2].steps[127]).toMatchObject({ note: 65, velocity: 55, timingOffsetPercent: -20 });
+    actions.copySequencerTrackPad(id, 2, 4);
+    actions.transposeSequencerTrackPadDiatonic(id, 4, 1);
+    expect(track().pads[4]).toMatchObject({ scaleRoot: "D", mode: "ionian", lengthBeats: 1 });
+    expect(track().pads[4].steps[127]).toMatchObject({ note: 67, velocity: 55 });
+    expect(track().pads[2].steps[0].note).toBe(62);
+    expect(track().pads[4].steps[0].note).toBe(64);
+    actions.clearSequencerTrackSteps(id);
+    expect(track().pads[2].steps[127].note).toBeNull();
+    expect(track().pads[4].steps[127].note).toBe(67);
+    expect(original).toEqual(initial);
+    expect(state().sequencerRuntime).toBe(runtime);
+    for (const index of [0, 1, 3, 5, 6, 7]) expect(track().pads[index]).toBe(original.pads[index]);
+  });
+
+  it("clears only the displayed drum cells without interpreting step count as beats", () => {
+    const state = useAppStore.getState;
+    const s = state();
+    s.addDrummerSequencerTrack();
+    const track = () => state().sequencer.drummerTracks[0];
+    const { id, rows } = track();
+    s.selectSequencerEditingPad(id, 2);
+    s.setDrummerSequencerTrackStepsPerBeat(id, 6);
+    s.setDrummerSequencerTrackStepCount(id, 3);
+    s.toggleDrummerSequencerCell(id, rows[0].id, 17, true);
+    s.setDrummerSequencerCellRatchets(id, rows[0].id, 17, 3, 77);
+    const before = track();
+    expect(before.pads[2]).toMatchObject({ lengthBeats: 3, stepCount: 18 });
+    s.copyDrummerSequencerPad(id, 2, 4);
+    s.clearDrummerSequencerTrackSteps(id);
+    expect(track().pads[2]).toMatchObject({ lengthBeats: 3, stepCount: 18 });
+    expect(track().pads[2].rows[0].steps[17].active).toBe(false);
+    expect(track().pads[4]).toEqual(before.pads[2]);
+    expect(track().pads[4].rows[0].steps[17]).toMatchObject({ active: true, ratchets: 3, ratchetEndVelocity: 77 });
+    for (const i of [0, 1, 3, 5, 6, 7]) expect(track().pads[i]).toBe(before.pads[i]);
+  });
+
+  it("ignores invalid pad edits instead of changing the first or last pad", () => {
+    const state = useAppStore.getState;
+    const s = state(), id = s.sequencer.tracks[0].id;
+    s.addDrummerSequencerTrack();
+    s.addControllerSequencer();
+    const drums = state().sequencer.drummerTracks[0].id, cc = state().sequencer.controllerSequencers[0].id;
+    s.setSequencerTrackStepNote(id, 0, 60);
+    const before = state().sequencer;
+    for (const index of [-1, 1.5, 8, NaN]) {
+      s.copyDrummerSequencerPad(drums, 3, index);
+      s.copyDrummerSequencerPad(drums, index, 3);
+      s.copyControllerSequencerPad(cc, 3, index);
+      s.copyControllerSequencerPad(cc, index, 3);
+      s.copySequencerTrackPad(id, 0, index);
+      s.copySequencerTrackPad(id, index, 3);
+      s.transposeSequencerTrackPadInScale(id, index, 1);
+      s.transposeSequencerTrackPadDiatonic(id, index, -1);
+    }
+    expect(state().sequencer).toBe(before);
+  });
+
   it("keeps partial transport acknowledgments across ticks and clears queues on stop", () => {
     const actions = useAppStore.getState();
     addScoreTrack("Score");

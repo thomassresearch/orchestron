@@ -48,3 +48,10 @@ describe("managed asset references", () => {
     expect(normalizeSfloadNodeConfig({ sampleAsset }).sampleAsset).toBeNull();
   });
 });
+
+it.each(["", "custom"])("previews numeric, quoted and expression arguments for raw routines (%s)", routineName => {
+  const rawArgsText = "1, -0.5, +.2, 25., 'file', \"table\", expr:4/2, size*3";
+  const preview = buildGenNodePreview({ ...defaultGenNodeConfig(), routineNumber: 42, routineName, rawArgsText });
+  expect(preview.args).toEqual(["1", "-0.5", "+.2", "25.", "'file'", "\"table\"", "expr:4/2", "expr:size*3"]);
+  expect(preview.line).toContain("4/2, size*3");
+});
