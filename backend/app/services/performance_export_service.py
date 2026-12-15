@@ -32,6 +32,7 @@ from backend.app.services.performance_export_selection import resolve_export_lan
 from backend.app.services.performance_controller_service import controller_definitions, controller_midi_value
 from backend.app.services.master_migration import normalize_master_bundle
 from backend.app.services.performance_export_compaction import compact_score_macros, controller_note_filters
+from backend.app.services.performance_export_patterns import sequence_score_patterns
 from backend.app.services.offline_performance_controls import (
     OfflineControlRoutes, OfflineMidiExportBudgetExceededError, OfflineMidiExportTimeoutError, capture_controls,
 )
@@ -352,11 +353,12 @@ class PerformanceExportService:
             orchestra += "\n" + control_routes.setter(request.event_source == "score")
         if request.event_source == "score":
             spline_export = None
-            if spline_capture is not None and not any(
+            known_starts = self._known_mapped_note_starts(compile_artifact.orc, targets)
+            note_writes_cc = any(
                 not target.always_on and any(node.opcode == "initc7" for node in target.patch.graph.nodes)
                 for target in targets
-            ):
-                known_starts = self._known_mapped_note_starts(compile_artifact.orc, targets)
+            )
+            if spline_capture is not None and not note_writes_cc:
                 legato = compile_artifact.manifest.get("legatoInstanceIds", ())
                 excluded = {index for index, group in routes.items() for identity, _, _, dynamic in group
                             if not dynamic and (not known_starts or identity in legato)}
@@ -398,13 +400,26 @@ class PerformanceExportService:
             return PreparedAudio(csd, captured_events, render_end, [*bundle_index.assets, *sample_files],
                                  udo_files, warnings, config.engine_config.zero_dbfs)
         if request.event_source == "score":
+            compact = compact_score_macros(score_lines)
+            if known_starts and not note_writes_cc:
+                player, sequenced = sequence_score_patterns(
+                    score_lines, timing=request.sequencer_config.timing,
+                    playback_start_step=request.sequencer_config.playback_start_step, rate=rate,
+                )
+                if player:
+                    # Account for the entire player and any lost opportunities
+                    # to share p-fields in the original score.
+                    sequenced = compact_score_macros(sequenced)
+                    if len(player) + 1 + sum(len(s) + 1 for s in sequenced) < sum(len(s) + 1 for s in compact):
+                        orchestra += "\n" + player
+                        compact = sequenced
             csd = self._build_offline_score_csd(
                 orc=orchestra,
                 performance_title=request.performance_export.performance.name,
                 performance_description=request.performance_export.performance.description,
                 created_at=request.performance_export.exported_at,
                 output_wave_name=output_wave_name,
-                score_lines=score_lines,
+                score_lines=compact,
                 sample_directory=str(asset_directory) if sample_files else None,
                 score_controller_initializer_lines=self._score_controller_initializer_lines(captured_events),
             )
@@ -795,7 +810,7 @@ class PerformanceExportService:
                 *(score_controller_initializer_lines or []),
                 "</CsInstruments>",
                 "<CsScore>",
-                *compact_score_macros(score_lines),
+                *score_lines,
                 "</CsScore>",
                 "</CsoundSynthesizer>",
             ]

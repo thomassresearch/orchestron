@@ -9654,6 +9654,40 @@ def test_controller_step_csd_exports_compact_score_only_and_preserve_resets(tmp_
                 ]
 
 
+@pytest.mark.parametrize("mode", ["score", "short", "initc7", "midiFile"])
+def test_csd_export_sequences_repeated_notes_and_gates_only_when_safe_and_smaller(tmp_path, mode):
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = "midiFile" if mode == "midiFile" else "score"
+    nodes = payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"]
+    nodes.append({"id": "reader", "opcode": "midictrl", "params": {"inum": 10}})
+    if mode == "initc7":
+        nodes.append({"id": "write", "opcode": "initc7", "params": {"ichan": 1, "ictlno": 10, "ivalue": 1}})
+    config = payload["sequencerConfig"]
+    config["playback_end_step"] = 96 if mode == "short" else 256
+    config["tracks"][0]["pads"][0]["steps"] = [{"note": key, "velocity": 90} for key in (60, 64, 67, 64)]
+    config["controller_tracks"][0].update(controller_number=10, controller_mode="step", reset_value=0,
+        target_channels=[1], pads=[{"pad_index": 0, "length_beats": 1, "steps": [127, 0, 127, 0]}])
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 200, response.text
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        csd = archive.read("Offline_Export/Offline_Export.csd").decode()
+    score = csd.split("<CsScore>")[1]
+    if mode != "score":
+        assert "gi_vcs_patterns" not in csd
+        if mode != "midiFile":
+            assert "i 9000 2 0.000021 10 127" in score
+        return
+    assert "event_i" in csd
+    definitions = [line.split() for line in score.splitlines() if line.startswith("i 8965 ")]
+    assert {fields[5] for fields in definitions} == {"1", "9000"}
+    assert score.count("; Measure ") == 8
+    assert score.count("i 8966 ") == score.count("i 8967 ") == 7
+    assert "i 9000 0 0.000021 10 0\ni 9000 0 0.000021 10 127" in score
+    assert "i 9000 2 0.000021 10 127" not in score
+    assert "f 0 18" in score
+
+
 def test_controller_step_score_export_preserves_double_speed_gate(tmp_path: Path) -> None:
     payload = _performance_csd_export_payload()
     payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"].append({
@@ -9669,14 +9703,31 @@ def test_controller_step_score_export_preserves_double_speed_gate(tmp_path: Path
         csd = archive.read("Offline_Export/Offline_Export.csd").decode()
     assert "p3 = max(p3, 1 / kr)" in csd
     assert "ksmps = 1" in csd
-    rows = [line.split() for line in csd.splitlines() if line.startswith("i 9000 ")]
+    # Observe actual setter initializations, including those queued by the player.
+    from backend.tests.test_control_flow import sound
+
+    orc = csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]
+    score = csd.split("<CsScore>")[1].split("</CsScore>")[0]
+    orc = orc.replace("instr 9000\n", """giWrites init 0
+instr 9000
+ chnset p2, sprintf("time%d", giWrites)
+ chnset p4, sprintf("index%d", giWrites)
+ chnset p5, sprintf("value%d", giWrites)
+ giWrites += 1
+ chnset giWrites, "count"
+""")
+    with sound(orc, score) as cs:
+        while cs.performKsmps() == 0:
+            pass
+        count = int(cs.controlChannel("count")[0])
+        writes = [[cs.controlChannel(f"{field}{n}")[0] for field in ("time", "index", "value")] for n in range(count)]
     track = config["controller_tracks"][0]
     steps = [value for pad in track["pad_loop_sequence"] for value in track["pads"][pad]["steps"]]
     expected = [(0, 0)] + [(step * 60 / 137 / 8, value) for step, value in enumerate(steps)
                           if step == 0 or steps[step - 1] != value]
-    assert [int(row[4]) for row in rows] == [1944] * len(expected)
-    assert [int(row[5]) for row in rows] == [value for _, value in expected]
-    assert [float(row[2]) for row in rows] == pytest.approx([time for time, _ in expected], abs=1e-6)
+    assert [index for _, index, _ in writes] == [1944] * len(expected)
+    assert [value for _, _, value in writes] == [value for _, value in expected]
+    assert [time for time, _, _ in writes] == pytest.approx([time for time, _ in expected], abs=1e-6)
 
 
 def test_controller_step_score_retains_repeated_writes_with_note_initc7(tmp_path: Path) -> None:

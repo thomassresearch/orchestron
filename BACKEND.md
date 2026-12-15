@@ -427,6 +427,22 @@ Occurrences retain their instrument number, start time and ordering; expansion
 restores the exact original numeric strings, including durations and precision.
 Macro expansion does not change instrument code/comments. MIDI-file export remains unchanged.
 
+`performance_export_patterns.py` groups the final SCORE events by master bar and
+note instrument or raw CC address. Identical groups share one definition
+(`i 8965`) in a private array. The score places calls to the players (`8966`–`8982`)
+under the measure comments. They initialize at zero and use `event_i` to queue
+notes and setters. Absolute transport ticks must round back to the original
+six-decimal onset. Durations and values come from the score, with legato sequence
+numbers supplied separately at each placement.
+
+Player numbers follow destination order, and simultaneous notes retain Csound's
+duration ordering. A higher-numbered explicit attack keeps earlier attacks on
+that sample explicit. Startup CC writes, samples, mapped setters and curve helpers
+stay on their existing paths. Independent scheduling and note-triggered `initc7`
+disable the player. Definitions hold at most 100 rows and the player queues
+at most 8,192 events. Remaining rows stay inline. The exporter compares both
+versions after macro compaction and includes the player only for a smaller CSD.
+
 `PerformanceCsdExportRequest.useOriginalControllerCurves` defaults to `true`.
 For SCORE exports, `performance_export_splines.py` observes pad/phase/rest changes
 inside the existing offline capture runtime and shares normalized Catmull–Rom

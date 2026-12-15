@@ -140,6 +140,8 @@ By default, the server cancels a render after 15 minutes without contact. Each s
 
 The packages render at **48 kHz**, `ksmps=1`, with **32-bit float WAV** output and effect release tails. Keep those settings when you need the documented timing and controller accuracy. Floating-point output retains headroom; check levels before converting to an integer audio format.
 
+**SCORE** can store a repeated bar of notes or controller changes once and play it at several measure positions. Orchestron uses this automatically when it reduces the CSD size and preserves the exact timing and event order. A variation, such as a shorter final chord, can still appear as individual events alongside the repeated bars. If you edit the CSD, changing a shared pattern affects every measure that uses it.
+
 Live playback and both exports use the same Csound synthesis code for **fm_dx7**. For a sample-by-sample comparison, set the live performance to 48 kHz and `ksmps=1` and use the same preset, note and controller timings, and mix. A different live control interval changes when the DX7 envelopes update.
 
 Audio file and both CSD exports start from the mixer and rack’s initial settings and follow sequenced changes to **Live** controls while a note sounds. If a Step or Gate track has [No startup reset](controller_sequencers.md#step-editor-and-reset-value) enabled, empty opening steps leave the receiver at its starting value. SCORE shares CC automation across consumers and stores constant rack controls at initialization. Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
