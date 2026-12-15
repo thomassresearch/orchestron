@@ -292,3 +292,11 @@ def test_gate_pattern_compiles_from_song_to_runtime():
     track = cli.build_runtime_config(config, clip_projection=True)["controller_tracks"][0]
     assert (track["controller_mode"], track["gate_percent"], track["reset_value"]) == ("gate", 60, 15)
     assert track["pads"][0]["gate_steps"] == [127, "hold", 0, None]
+
+
+def test_plural_controller_mode_does_not_become_curve():
+    spec = song()
+    spec["lanes"] = [{"id": "pulse", "source": "controller", "channel": 2,
+                      "settings": {"controllerMode": "steps", "controllerNumber": 74}}]
+    with pytest.raises(SongError, match="Controller mode"):
+        apply_song(empty_clip_config(), {}, spec)

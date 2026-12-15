@@ -390,6 +390,13 @@ def validate_payload(source, p, target, path):
                     fail("Invalid arpeggiator step value.", where + "." + key)
 
 
+def validate_controller_settings(track, path):
+    if track.get("controllerMode", "curve") not in ("curve", "step", "gate"):
+        fail("Controller mode must be curve, step or gate.", path + ".controllerMode")
+    integer(track.get("resetValue", 0), 0, 127, path + ".resetValue")
+    integer(track.get("gatePercent", 50), 1, 99, path + ".gatePercent")
+
+
 def validate_source(track, source):
     path = track["id"]
     timing = track.get("timing", {})
@@ -421,10 +428,7 @@ def validate_source(track, source):
         integer(track.get("midiChannel"), 1, 16, path + ".midiChannel")
     if source == "controller":
         integer(track.get("controllerNumber"), 0, 127, path + ".controllerNumber")
-        if track.get("controllerMode") not in ("curve", "step", "gate", "steps"):
-            fail("Controller mode must be curve, step or gate.", path + ".controllerMode")
-        integer(track.get("resetValue", 0), 0, 127, path + ".resetValue")
-        integer(track.get("gatePercent", 50), 1, 99, path + ".gatePercent")
+        validate_controller_settings(track, path)
         channels = track.get("targetChannels", [])
         if not isinstance(channels, list) or len(set(channels)) != len(channels):
             fail("Target channels must be a unique list.", path + ".targetChannels")

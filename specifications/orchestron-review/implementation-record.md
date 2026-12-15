@@ -29,7 +29,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [x] **R3 · Backend** — Reuse distinct patches within a request. Resolve each ID once. Keep per-instance routes, samples and controls separate.
 - [x] **R4 · Backend** — Avoid full graph reconstruction on catalog reads. Serve derived metadata and invalidate just the changed definitions.
 - [ ] **R5 · Backend and CLI** — Avoid redundant body and archive buffers. Retain early byte limits, use a single counted stream or spool, and stream CLI transfers.
-- [ ] **S5 · Both skills** — Align local validation and runtime conversion. Check supplied fields, IDs, ports, types and modes. Assert the emitted request and fix the stale variable.
+- [x] **S5 · Both skills** — Align local validation and runtime conversion. Check supplied fields, IDs, ports, types and modes. Assert the emitted request and fix the stale variable.
 - [ ] **S6 · Both skills** — Correct contradictory instructions. Use one current contract table and executable examples checked against each release.
 - [ ] **S8 · Both skills** — Publish a capability and handoff matrix. Distinguish generation, preservation and GUI handoffs. Prioritize graph editing, rack operations and renders.
 - [ ] **D3 · Shared logic** — Consolidate repeated editing and timing behavior. Extract common transformations behind parity tests. Keep clock ownership and device-specific behavior separate.
@@ -70,3 +70,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **S4** — Browser and both CLIs compile drafts through a bounded endpoint without allocating a patch or a session. Revision-checked updates preserve the winning document. Tests cover a 128-character name, engine settings, no SQL writes or temporary runtimes, header-only formulas, valid formula set/clear, template bypass and a writer racing compilation. Passed 90 focused skill tests, 62 frontend tests, 3 API cases, TypeScript and Ruff.
 
 - **S1** — Split generator, native import, targeted edit and full replacement paths. Preview tokens cover the target ID, revision and proposed content. Added merge semantics for formula maps and preserved native stereo groups, control flow, layout, types, asset references and stable IDs. The 35 focused skill tests and 56 subtests cover rejected inputs, concurrent edits, rack overrides, a schema-2 branch and a Continuous template with GEN audio.
+
+- **S5** — Generator sockets come from the catalog through `tools/sync_skill_contracts.py`. Validation rejects malformed values, duplicate keys, port conflicts and incompatible wiring. Repeated source layers have deterministic IDs. Online validation compiles an unsaved graph. Structured and legacy controller settings share a validator, and request-model tests check Curve, Step and Gate output. The legacy assignment path uses the same DX7 expansion as the routed path. Both skill suites passed with 503 tests and 94 subtests.

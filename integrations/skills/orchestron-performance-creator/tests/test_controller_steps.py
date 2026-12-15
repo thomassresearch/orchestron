@@ -61,3 +61,27 @@ def test_gate_sequence_and_shared_mixer_channel_round_trip():
     assert restored["version"] == 38
     assert restored["mixer"]["strips"]["$master"]["gainCC"] == 21
     assert cli.build_runtime_config(restored)["controller_tracks"][0]["target_channels"] == [11]
+
+
+def test_controller_conversion_matches_wire_contract():
+    import pytest
+    from backend.app.models.session import SessionSequencerConfigRequest
+    from orchestron.song_model import SongError
+
+    config = cli.empty_performance_config()
+    track = cli.add_controller_sequencer_to_config(config, controller_number=74, name="Values",
+        length_beats=2, curve="flat", enabled=True)
+    for mode in ("curve", "step", "gate"):
+        track.update(controllerMode=mode, resetValue=7)
+        wire = cli.build_runtime_config(config)
+        parsed = SessionSequencerConfigRequest.model_validate(wire)
+        assert parsed.controller_tracks[0].controller_mode == wire["controller_tracks"][0]["controller_mode"] == mode
+        assert parsed.controller_tracks[0].reset_value == 7
+    for key, bad in (("controllerMode", "steps"), ("controllerMode", None), ("resetValue", 128),
+                     ("resetValue", False), ("gatePercent", 0)):
+        track.update(controllerMode="step", resetValue=7, gatePercent=50)
+        track[key] = bad
+        with pytest.raises(SongError) as exc:
+            cli.build_runtime_config(config)
+        assert exc.value.path.endswith(key)
+        assert track[key] == bad

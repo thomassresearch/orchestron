@@ -23,6 +23,7 @@ from .song_model import (
     uid,
     upgrade,
     validate,
+    validate_controller_settings,
 )
 
 
@@ -208,6 +209,8 @@ def put_lane(config, spec):
     }[source]
     fields(settings, common | allowed, path="lane.settings")
     track.update(deepcopy(settings))
+    if source == "controller":
+        validate_controller_settings(track, "lane.settings")
     if source == "controller" and (track.get("controllerMode") == "gate" or "gatePercent" in track):
         track.setdefault("gatePercent", 50)
         config["version"] = max(37, config.get("version", 1))

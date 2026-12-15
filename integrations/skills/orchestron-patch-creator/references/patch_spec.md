@@ -17,6 +17,16 @@ Use YAML or JSON. YAML is easier for authoring; JSON works without PyYAML. The C
 - `performance_controllers`: Optional ordered list of rack knob definitions; each has `id`, `target` (`NODE.PORT`), `min`, `max`, `default`, `scale`, `label`, and optional `controller_group`. See [performance controllers](performance_controllers.md) for the schema, validation, and an executable example.
 - `is_template`: Optional boolean. Use only for intentionally incomplete or starter patches.
 
+Use `spec validate FILE` for offline checks against the bundled socket profile.
+Use `spec validate FILE --online` to compile the same draft on the selected server without saving.
+Omit optional values to use defaults. Numbers must be finite JSON or YAML numbers.
+Gain and envelope times are nonnegative, with `release_time: -1` as the default sentinel.
+Use 0–1 for sustain and pan and an integer 0–3 for pan mode.
+IDs become lowercase with underscores. Unnamed repeats receive a suffix such as `oscili_2`.
+Give layers and effects explicit, distinct IDs for stable formula targets.
+Supply each parameter once using its alias or the exact port ID. The generator owns pitch,
+amplitude and signal-chain wiring. ADSR inputs can be replaced with performance controllers.
+
 ## Envelope
 
 The CLI creates one `madsr` node and initially feeds its required I-rate ADSR inputs from explicit `const_i` nodes. A `performance_controllers` entry targeting an ADSR port replaces that connection with `perf_controller.iout`:

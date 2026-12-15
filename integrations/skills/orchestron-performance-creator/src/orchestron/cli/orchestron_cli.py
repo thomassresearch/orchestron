@@ -1553,12 +1553,14 @@ def ensure_sequencer(config: dict[str, Any]) -> dict[str, Any]:
         for controller in sequencer[kind]:
             if isinstance(controller, dict):
                 controller["targetChannels"] = normalize_controller_target_channels(controller.get("targetChannels"))
-    for controller in sequencer["controllerSequencers"]:
+    from orchestron.song_model import validate_controller_settings
+
+    for index, controller in enumerate(sequencer["controllerSequencers"]):
         if not isinstance(controller, dict):
             continue
-        controller["controllerMode"] = controller.get("controllerMode") if controller.get("controllerMode") in ("step", "gate") else "curve"
-        reset = controller.get("resetValue", 0)
-        controller["resetValue"] = max(0, min(127, reset)) if type(reset) is int else 0
+        validate_controller_settings(controller, f"sequencer.controllerSequencers[{index}]")
+        controller.setdefault("controllerMode", "curve")
+        controller.setdefault("resetValue", 0)
         for pad in controller.get("pads", []):
             if isinstance(pad, dict):
                 pad["steps"] = normalize_controller_steps(pad.get("steps"))

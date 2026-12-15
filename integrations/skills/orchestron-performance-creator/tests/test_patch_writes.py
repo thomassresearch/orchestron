@@ -203,3 +203,19 @@ def test_asset_backed_native_template_preserves_references_on_same_server(librar
     edited = patch_cli(*command, "--apply", token)["patch"]
     assert edited["graph"]["ui_layout"]["gen_nodes"]["table"] == gen
     assert library.get("/api/sessions").json() == []
+
+
+def test_generated_port_profile_and_live_catalog(patch_cli, library, tmp_path):
+    from tools.sync_skill_contracts import generator_ports
+
+    assert (Path(pc.__file__).parent / "opcode_ports.py").read_bytes() == generator_ports()
+    file = tmp_path / "layers.json"
+    file.write_text(json.dumps({"layers": [{"opcode": name} for name in sorted(pc.SOURCE_OPCODES)] * 2,
+                                "instrument_type": "percussion",
+                                "effects": [{"opcode": name} for name in pc.MONO_EFFECT_OUTPUTS]}))
+    offline = patch_cli("spec", "validate", file)
+    online = patch_cli("spec", "validate", file, "--online")
+    assert online == {**offline, "server_compiled": True}
+    assert online["offline_port_profile"] == pc.PORT_PROFILE
+    assert library.get("/api/patches").json() == []
+    assert patch_cli("patch", "create", file)["patch"]["instrument_type"] == "percussion"
