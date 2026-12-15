@@ -286,6 +286,49 @@ async function instrumentSave(page) {
   await design.reload();
   await expect(button(design, clone.name)).toBeVisible();
   console.log("Compiled instrument create, update and recovery with catalog unavailable passed.");
+  await design.close();
+}
+
+async function analysisFile() {
+  const state = await recovery();
+  const tab = state.instrumentTabs.find(t => t.id === state.activeInstrumentTabId);
+  tab.patch = { ...quietPatch, instrument_type: "melody", is_template: true, name: "Sine analysis",
+    graph: {
+      nodes: [{ id: "tone", opcode: "adsyn", params: {}, position: { x: 250, y: 180 } }],
+      connections: [], ui_layout: {}
+    } };
+  await json(api.put("/api/app-state", { data: { state } }));
+  const page = await open();
+  const configure = button(page, "adsyn analysis file for tone");
+  const catalogIcon = page.locator('img[src*="/static/icons/"]').first();
+  await expect.poll(() => catalogIcon.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  await configure.click();
+  const editor = page.getByRole("dialog", { name: "adsyn analysis file for tone" });
+  const release = Promise.withResolvers();
+  await page.route("**/api/assets/gen-audio", async route => {
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await editor.locator('input[type="file"]').setInputFiles("../backend/tests/fixtures/analysis/decaying-sine.het");
+    await expect(button(editor, "Uploading...")).toBeVisible();
+    await expect(button(editor, "Save")).toBeDisabled();
+  } finally {
+    release.resolve();
+  }
+  const chosen = editor.getByText("Uploaded asset: decaying-sine.het", { exact: true });
+  await expect(chosen).toBeVisible();
+  await expect(button(editor, "Save")).toBeEnabled();
+  await screenshot(editor.locator(":scope > section"), "instrument-analysis-upload");
+  await button(editor, "Save").click();
+  await expect.poll(async () =>
+    (await recovery()).instrumentTabs.find(t => t.id === tab.id).patch.graph.ui_layout.adsyn_nodes?.tone?.sampleAsset?.original_name
+  ).toBe("decaying-sine.het");
+  await page.reload();
+  await configure.click();
+  await expect(chosen).toBeVisible();
+  await page.close();
+  console.log("Analysis upload, Save guard and recovery passed.");
 }
 
 async function importDuringPlayback(page, patch) {
@@ -347,6 +390,7 @@ try {
   await pendingWrites(live, record);
   await recoveryPending(live, record);
   await instrumentSave(live);
+  await analysisFile();
   assert.deepEqual(pageErrors, []);
 } finally {
   await context.close();

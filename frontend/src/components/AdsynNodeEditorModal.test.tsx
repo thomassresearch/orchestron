@@ -22,7 +22,7 @@ describe("adsyn analysis upload", () => {
     const file = new File(["analysis"], "tone.het");
     fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } });
     await waitFor(() => expect(screen.getByText("Uploaded asset: tone.het")).toBeTruthy());
-    expect(api.uploadGenAudioAsset).toHaveBeenCalledWith(file);
+    expect(api.uploadGenAudioAsset).toHaveBeenCalledWith(file, expect.any(AbortSignal));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenLastCalledWith({ sampleAsset: asset, samplePath: "" });
     fireEvent.click(screen.getByRole("button", { name: "Clear Asset" }));

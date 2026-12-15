@@ -164,9 +164,10 @@ export const api = {
       method: "POST", headers: { "X-Import-Token": token }, body: JSON.stringify({ patches, reusedPatches, checkNames: true, performance: choices })
     });
   },
-  uploadGenAudioAsset: async (file: File) => {
+  uploadGenAudioAsset: async (file: File, signal?: AbortSignal) => {
     const response = await fetch(`${API_BASE}/assets/gen-audio`, {
       method: "POST",
+      signal,
       headers: {
         "X-File-Name": file.name,
         "Content-Type": file.type && file.type.trim().length > 0 ? file.type : "application/octet-stream"

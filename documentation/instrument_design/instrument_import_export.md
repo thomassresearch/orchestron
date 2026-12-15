@@ -22,6 +22,14 @@ Orchestron chooses the format automatically:
 - JSON export when no referenced uploaded GEN01, `sfload`, or `adsyn` assets are present
 - ZIP export when the instrument references uploaded GEN01 audio assets or `sfload` SoundFont assets or `adsyn` analysis files (so audio dependencies can be included)
 
+#### Attaching a File
+
+Open the node editor and upload a recording in GEN01, a SoundFont in `sfload` or a hetro analysis file in `adsyn`. Wait for the filename to appear. The editor disables **Save** during upload. If a replacement fails, you can retry without losing the file you had selected.
+
+![The adsyn editor showing decaying-sine.het ready to save](../../screenshots/instrument-analysis-upload.png)
+
+Choose **Save GEN** in GEN01 or **Save** in `sfload` or `adsyn` to attach the file. Save the instrument to keep the change in the library. To share the instrument and its files, choose **File** → **Export**.
+
 ### 2. Csound CSD Export (`Export CSD` button)
 
 The `Export CSD` button compiles the patch and downloads a `.csd` file.

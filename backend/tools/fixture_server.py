@@ -1,6 +1,7 @@
 """Run the real API with an isolated fixture library and mock audio on a loopback socket."""
 
 from contextlib import contextmanager
+from pathlib import Path
 import shutil
 import socket
 import threading
@@ -16,6 +17,8 @@ def fixture_server(root, *, host_midi_token=None, frontend_dist=None):
     app = _client(root, host_midi_token=host_midi_token).app
     if frontend_dist is not None:
         shutil.copytree(frontend_dist, root / "frontend_dist", dirs_exist_ok=True)
+        icons = Path(__file__).resolve().parents[1] / "app" / "static" / "icons"
+        shutil.copytree(icons, root / "static" / "icons", dirs_exist_ok=True)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         host, port = listener.getsockname()
