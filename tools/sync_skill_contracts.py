@@ -22,6 +22,7 @@ COPIES = (
     (APP / "services/sequencer_timing_migration.py", PERFORMANCE / "timing_migration.py"),
     (APP / "models/clip_transposition_validation.py", PERFORMANCE / "clip_transposition.py"),
     (APP / "models/authored_formats.py", PERFORMANCE / "authored_formats.py"),
+    (APP / "models/markov_presets.py", PERFORMANCE / "markov_presets.py"),
     (APP / "models/rack_bindings.py", PERFORMANCE / "rack_bindings.py"),
     (APP / "models/instrument_type.py", PERFORMANCE / "instrument_type.py"),
 )
@@ -63,6 +64,12 @@ def synchronize(*, check):
     differences = []
     files = {target: source.read_bytes() for source, target in COPIES}
     files[PATCH / "cli/opcode_ports.py"] = generator_ports()
+    # Node's type stripping runs the same solver and pattern writer as the browser.
+    for name in ("markov", "markovActivity", "markovWrite", "scoreTiming"):
+        source = (ROOT / "frontend/src/lib" / f"{name}.ts").read_text(encoding="utf-8")
+        for dependency in ("markovActivity", "scoreTiming"):
+            source = source.replace(f'from "./{dependency}"', f'from "./{dependency}.mts"')
+        files[PERFORMANCE / f"{name}.mts"] = source.encode()
     for target, data in files.items():
         if target.exists() and target.read_bytes() == data:
             continue

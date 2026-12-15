@@ -2,11 +2,9 @@ import type { ScoreNoteState, ScorePadState, ScoreTrackState, SequencerState, Se
 import { defaultSequencerTrack, normalizeSequencerTrackWithTiming } from "../store/appStoreModel";
 import { compileArrangerTransportSequence } from "./arrangerTransport";
 
-export const SCORE_TICKS_PER_QUARTER = 20160;
-export const SCORE_MAX_BEATS = 8192;
-export const SCORE_MAX_PAD_NOTES = 10000;
-export const SCORE_MAX_TOTAL_NOTES = 50000;
-export const scoreBeatTicks = (timing: SequencerTimingConfig) => SCORE_TICKS_PER_QUARTER * 4 / timing.meterDenominator;
+import { SCORE_MAX_BEATS, SCORE_MAX_PAD_NOTES, SCORE_MAX_TOTAL_NOTES, SCORE_TICKS_PER_QUARTER, scoreBeatTicks } from "./scoreTiming";
+export { SCORE_MAX_BEATS, SCORE_MAX_PAD_NOTES, SCORE_MAX_TOTAL_NOTES, SCORE_TICKS_PER_QUARTER, scoreBeatTicks } from "./scoreTiming";
+
 export const scoreLengthTicks = (pad: ScorePadState, timing: SequencerTimingConfig) => pad.lengthBeats * scoreBeatTicks(timing);
 export const scoreHasContent = (pad: ScorePadState, timing: SequencerTimingConfig) => pad.notes.some(n => n.velocity > 0 && n.startTicks < scoreLengthTicks(pad, timing));
 

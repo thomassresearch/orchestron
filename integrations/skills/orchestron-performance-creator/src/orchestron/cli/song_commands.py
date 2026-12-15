@@ -80,6 +80,7 @@ def capabilities(args, ctx):
                     "audition",
                     "transport",
                     "device",
+                    "markov",
                     "export",
                     "render",
                     "folders",
@@ -342,6 +343,8 @@ def register(root, edit):
     register_rack(edit)
     from ..live_devices import register as register_devices
     register_devices(edit)
+    from ..song_markov import register as register_markov
+    register_markov(edit)
 
     from ..song_export import register as register_export
 
