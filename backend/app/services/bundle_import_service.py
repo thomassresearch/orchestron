@@ -136,8 +136,8 @@ def _embed_destination_patches(db, plan):
         config["patchDefinitions"] = list(selected.values())
 
 
-def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: object, *, ids_only=False) -> dict:
-    definitions = {d.source_patch_id: d for d in import_definitions(payload)}
+def apply_import_plan(container: AppContainer, plan: BundleImportPlan, definitions: dict[str, ExportedPatchDefinition],
+                      *, ids_only=False) -> dict:
     settings = container.settings
     with container.database.session() as db:
         _check_choices(db, plan)
@@ -168,7 +168,9 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
             definition = definitions.get(operation.sourcePatchId)
             if definition is None:
                 raise ValueError(f"Unknown import source '{operation.sourcePatchId}'.")
-            data = definition.model_dump(exclude={"source_patch_id"})
+            # Keep the validated graph object. The destination request still checks metadata.
+            data = dict(definition)
+            data.pop("source_patch_id")
             data["name"] = operation.name
             if operation.type == "create":
                 if patches.get(operation.id) is not None:
@@ -188,7 +190,7 @@ def apply_import_plan(container: AppContainer, plan: BundleImportPlan, payload: 
             else:
                 if not operation.performanceId:
                     raise ValueError("An update requires a performance ID.")
-                update = operation.payload.model_dump()
+                update = dict(operation.payload)
                 update["expected_updated_at"] = operation.expected_updated_at
                 if "folder" not in operation.payload.model_fields_set:
                     update.pop("folder")

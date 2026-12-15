@@ -153,8 +153,9 @@ def normalize_master_bundle(payload: dict, lookup=lambda _: None) -> dict:
     normalized = migrate_sequencer_timing(migrate_arpeggiators(normalize_master_config(config, lambda key: by_id.get(key) or lookup(key))))
     if normalized is config:
         return payload
-    result = deepcopy(payload)
-    result["performance"]["config"] = normalized
+    # Migration already owns a new config. Avoid copying it and every graph just to replace both.
+    result = {**payload, "performance": {**payload["performance"], "config": normalized}}
+    result.pop("patchDefinitions", None)
     old_ids = {b.get("patchId") for b in config.get("instruments", [])}
     used_ids = {b.get("patchId") for b in rack_bindings(normalized)}
     removed = old_ids - used_ids

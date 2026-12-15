@@ -13220,7 +13220,17 @@ def test_instrument_controller_requires_only_its_owners_channel(tmp_path):
         assert client.put(url, json={"config": config}).status_code == 422
 
 
-def test_staged_native_import_remaps_without_resending_config(tmp_path):
+def test_staged_native_import_remaps_without_resending_config(tmp_path, monkeypatch):
+    from backend.app.models.export import ExportedPatchDefinition
+
+    validated = []
+    validate = ExportedPatchDefinition.model_validate
+
+    def counted(raw, **kwargs):
+        validated.append(raw["sourcePatchId"])
+        return validate(raw, **kwargs)
+
+    monkeypatch.setattr(ExportedPatchDefinition, "model_validate", staticmethod(counted))
     patch = {**_minimal_patch_payload(name="Lead"), "sourcePatchId": "original"}
     config = {"instruments": [{"id": "lead", "patchId": "original", "patchName": "Lead"}],
               "parts": ["𝄞" * 12000] * 30}
@@ -13231,6 +13241,7 @@ def test_staged_native_import_remaps_without_resending_config(tmp_path):
         assert exported.status_code == 200, exported.text[:200]
         stage = client.post("/api/bundles/import/stage", content=exported.content)
         assert stage.status_code == 200 and len(stage.content) < 1024
+        assert validated == ["original", "original"]  # One export and one preview.
         preview = stage.json()["preview"]
         assert preview["performance"]["config"]["instruments"][0]["patchId"] == "original"
         assert not client.get("/api/patches").json()
@@ -13240,6 +13251,7 @@ def test_staged_native_import_remaps_without_resending_config(tmp_path):
         url = "/api/bundles/import/stage/commit"
         result = client.post(url, headers=headers, json=plan)
         assert result.status_code == 200 and len(result.content) < 256, result.text[:200]
+        assert validated == ["original"] * 3  # Commit rereads the staged file once.
         assert client.post(url, headers=headers, json=plan).status_code == 410
         saved = client.get("/api/performances/" + result.json()["performance"]["id"]).json()
         assert saved["config"]["parts"] == config["parts"]
