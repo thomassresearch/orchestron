@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Awaitable, Callable
+from io import BytesIO
 from typing import Any
 
 from backend.app.core.config import Settings
@@ -32,31 +33,32 @@ class PersistedJsonRequestLimitMiddleware:
             await self._send_too_large(send=send, max_size=max_size)
             return
 
-        body = bytearray()
-        while True:
-            message = await receive()
-            if message["type"] != "http.request":
-                await self.app(scope, _single_message_receive(message), send)
-                return
-
-            chunk = message.get("body", b"")
-            next_size = len(body) + len(chunk)
-            if next_size > max_size:
-                await self._send_too_large(send=send, max_size=max_size)
-                return
-            body.extend(chunk)
-
-            if not message.get("more_body", False):
-                break
-
-        replayed = False
+        # BytesIO can transfer its contiguous backing buffer to immutable bytes.
+        # Close before dispatch so the parser only retains the completed body.
+        with BytesIO() as buffer:
+            while True:
+                message = await receive()
+                if message["type"] != "http.request":
+                    await self.app(scope, _single_message_receive(message), send)
+                    return
+                chunk = message.get("body", b"")
+                if buffer.tell() + len(chunk) > max_size:
+                    await self._send_too_large(send=send, max_size=max_size)
+                    return
+                if not message.get("more_body", False):
+                    if not buffer.tell():
+                        body = chunk
+                    else:
+                        buffer.write(chunk)
+                        body = buffer.getvalue()
+                    break
+                buffer.write(chunk)
+        del message, chunk
 
         async def replay_receive() -> dict[str, Any]:
-            nonlocal replayed
-            if replayed:
-                return {"type": "http.request", "body": b"", "more_body": False}
-            replayed = True
-            return {"type": "http.request", "body": bytes(body), "more_body": False}
+            nonlocal body
+            payload, body = body, b""
+            return {"type": "http.request", "body": payload, "more_body": False}
 
         await self.app(scope, replay_receive, send)
 

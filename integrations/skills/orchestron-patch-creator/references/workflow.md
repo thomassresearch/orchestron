@@ -87,3 +87,11 @@ For a completed playable instrument, render a representative MIDI audition, incl
 As the last test, generate and open both Mel and log-frequency STFT images using [audio validation](audio_validation.md). Inspect harmonic/pitch evolution, modulation, channel balance, attacks and effect tails against the intended sound. Use identical analysis settings and matching MIDI timings/render durations for comparisons. Fix unexpected behavior and repeat the checks after the final sound change.
 
 Generating PNGs is not visual inspection. Report separately what was rendered, numerically checked, visually inspected and actually listened to; spectrograms cannot establish subjective sound quality. An intentionally incomplete template does not need a playable audition.
+
+## Move an instrument with its assets
+
+Use `orchestron_patch_cli --json patch export ID --out tone.orch.instrument.zip` to bundle the graph and managed files.
+The report includes the archive members, size and SHA-256 digest. Use a new path.
+The standalone JSON from `patch get ID --out tone.orch.instrument.json` refers to existing files on the same backend.
+To restore a portable ZIP on another backend, use the app's instrument import dialog or
+Performance Creator's `orchestron_cli --json patches import tone.orch.instrument.zip --on-conflict rename`.

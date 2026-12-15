@@ -1,11 +1,9 @@
 """Native and MIDI/SCORE exports use the backend's existing bounded exporter."""
 
 from copy import deepcopy
-from hashlib import sha256
-from io import BytesIO
 from pathlib import Path
-from zipfile import is_zipfile, ZipFile, ZIP_DEFLATED
 
+from .transfers import save_download
 from .song_model import fail
 from .patch_transfer import collect_definitions
 
@@ -46,27 +44,13 @@ def command(args, ctx):
             "eventSource": "midiFile" if args.mode == "midi" else "score",
             "midiControllers": config.get("sequencer", {}).get("midiControllers", []),
         }
-    content = client.download(route, payload)
-    if args.mode == "native" and path.suffix.lower() == ".zip" and not is_zipfile(BytesIO(content)):
-        archive_bytes = BytesIO()
-        with ZipFile(archive_bytes, "w", compression=ZIP_DEFLATED) as archive:
-            archive.writestr("performance.orch.json", content)
-        content = archive_bytes.getvalue()
-    members = []
-    if is_zipfile(BytesIO(content)):
-        with ZipFile(BytesIO(content)) as archive:
-            members = archive.namelist()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("xb") as stream:
-        stream.write(content)
+    artifact = save_download(path, lambda output: client.download(route, payload, output),
+                             native_member="performance.orch.json" if args.mode == "native" else None)
     cli.print_payload(
         {
             "operation": "export",
             "mode": args.mode,
-            "path": str(path),
-            "bytes": len(content),
-            "sha256": sha256(content).hexdigest(),
-            "members": members,
+            **artifact,
             "authoredStateChanged": False,
             "source": "staged",
             "rendered": False,

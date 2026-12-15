@@ -16,6 +16,7 @@ from urllib import error, parse, request
 from orchestron_patch.cli.errors import PatchCliError
 from orchestron_patch.cli.generator import check_sections, check_sockets, number, opcode_params, stem
 from orchestron_patch.cli.opcode_ports import INPUTS, PORT_PROFILE
+from orchestron_patch.cli.transfers import copy_response, json_body, save_download
 from orchestron_patch.cli.native_graph import (
     change_plan, check_graph_structure, check_metadata, editable_patch, exact_fields, native_definition, native_patch,
 )
@@ -123,9 +124,16 @@ class ApiClient:
             url = f"{url}?{parse.urlencode(query)}"
         return url
 
-    def _open(self, req: request.Request, *, operation: str) -> Any:
+    def export(self, patch, output):
+        with json_body(native_definition(patch)) as (data, headers):
+            req = request.Request(self._url("/bundles/export/patch"), data=data, method="POST", headers=headers)
+            return self._open(req, operation="export instrument", output=output)
+
+    def _open(self, req: request.Request, *, operation: str, output=None) -> Any:
         try:
             with request.urlopen(req, timeout=self.timeout) as response:
+                if output is not None:
+                    return copy_response(response, output)
                 if response.status == 204:
                     return None
                 body = response.read().decode("utf-8")
@@ -1005,6 +1013,17 @@ def command_patch_get(args: argparse.Namespace, ctx: CliContext) -> None:
     print_payload({"path": args.out, "sourcePatchId": patch["id"], "updated_at": patch["updated_at"]}, ctx)
 
 
+def command_patch_export(args: argparse.Namespace, ctx: CliContext) -> None:
+    client = ApiClient(ctx.api_url, timeout=ctx.timeout)
+    patch = client.get("/patches/" + parse.quote(args.patch_id, safe=""))
+    try:
+        artifact = save_download(Path(args.out).expanduser(), lambda stream: client.export(patch, stream),
+                                 native_member="instrument.orch.instrument.json")
+    except (ValueError, OSError) as exc:
+        raise PatchCliError("export_failed", str(exc), path=args.out) from exc
+    print_payload({**artifact, "sourcePatchId": patch["id"]}, ctx)
+
+
 def command_patch_create(args: argparse.Namespace, ctx: CliContext) -> None:
     spec = load_spec(Path(args.spec))
     payload = build_patch_payload(
@@ -1211,6 +1230,10 @@ def build_parser() -> argparse.ArgumentParser:
     patch_get.add_argument("patch_id", help="Patch ID.")
     patch_get.add_argument("--out", help="Write a fresh native JSON definition. Referenced assets stay on this server.")
     patch_get.set_defaults(func=command_patch_get)
+    export = patch_sub.add_parser("export", help="Download a portable native instrument including referenced assets.")
+    export.add_argument("patch_id")
+    export.add_argument("--out", required=True, help="Use .orch.instrument.zip to carry companion files.")
+    export.set_defaults(func=command_patch_export)
     native = patch_sub.add_parser("import", help="Create an instrument from a native definition or API document.")
     native.add_argument("file")
     native.add_argument("--name")

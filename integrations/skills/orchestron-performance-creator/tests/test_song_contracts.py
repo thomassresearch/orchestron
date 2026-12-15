@@ -30,9 +30,9 @@ def test_native_export_zip_suffix_produces_importable_archive(tmp_path, monkeypa
     draft = tmp_path / "draft.json"
     cli.save_edit_session(draft, {"name": "Test", "config": config})
     class Client:
-        def download(self, path, payload):
+        def download(self, path, payload, output):
             assert path == "/bundles/export/performance"
-            return json.dumps(payload).encode()
+            output.write(json.dumps(payload).encode())
     monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
     output = tmp_path / "test.orch.zip"
@@ -64,14 +64,19 @@ def test_csd_export_omits_history_without_changing_staged_or_native_config(tmp_p
     captured = []
 
     class Client:
-        def download(self, path, payload):
+        def download(self, path, payload, output):
             captured.append((path, payload))
-            return json.dumps(payload).encode()
+            if mode == "native":
+                output.write(json.dumps(payload).encode())
+            else:
+                from zipfile import ZipFile
+                with ZipFile(output, "w") as archive:
+                    archive.writestr("performance.csd", "instrument")
 
     monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
     monkeypatch.setattr(cli, "load_edit_session", lambda _: session)
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
-    export_command(SimpleNamespace(output=str(tmp_path / "export.json"), mode=mode),
+    export_command(SimpleNamespace(output=str(tmp_path / ("export.json" if mode == "native" else "export.zip")), mode=mode),
                    cli.CliContext(api_url="test", timeout=1, json_output=True, debug=False, session_file=draft))
 
     route, payload = captured[0]

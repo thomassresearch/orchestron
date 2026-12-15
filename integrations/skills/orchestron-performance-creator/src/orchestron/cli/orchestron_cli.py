@@ -23,6 +23,7 @@ from contextlib import nullcontext
 
 from orchestron import changes, mixer_midi, sample_player
 from orchestron.patch_transfer import collect_definitions
+from orchestron.transfers import copy_response, json_body
 from orchestron.authored_formats import PERFORMANCE_FORMATS, requirements
 
 if __name__ == "__main__":
@@ -241,16 +242,18 @@ class ApiClient:
 
     def upload_sample(self, path: Path) -> Any:
         try:
-            with path.open("rb") as source:
-                body = source.read(sample_player.MAX_FILE_BYTES + 1)
+            source = path.open("rb")
         except OSError as exc:
             raise OrchestronCliError("sample_read_failed", str(exc)) from exc
-        if not body or len(body) > sample_player.MAX_FILE_BYTES:
-            raise OrchestronCliError("sample_size", "Choose a non-empty sample no larger than 64 MiB.")
-        req = request.Request(self._url("/assets/samples"), data=body, method="POST", headers={
-            "Content-Type": "application/octet-stream", "X-File-Name": parse.quote(path.name, safe=""),
-        })
-        return self._open(req, operation="upload sample")
+        with source:
+            size = os.fstat(source.fileno()).st_size
+            if not 0 < size <= sample_player.MAX_FILE_BYTES:
+                raise OrchestronCliError("sample_size", "Choose a non-empty sample no larger than 64 MiB.")
+            req = request.Request(self._url("/assets/samples"), data=source, method="POST", headers={
+                "Content-Length": str(size), "Content-Type": "application/octet-stream",
+                "X-File-Name": parse.quote(path.name, safe=""),
+            })
+            return self._open(req, operation="upload sample")
 
     def stage_bundle(self, path: Path):
         with path.open("rb") as source:
@@ -282,23 +285,20 @@ class ApiClient:
             path = "/" + path
         return self.api_url + path
 
-    def download(self, path: str, payload: Any) -> bytes:
-        req = request.Request(self._url(path), data=json.dumps(payload).encode("utf-8"), method="POST",
-                              headers={"Content-Type": "application/json", "Accept": "application/octet-stream"})
-        return self._open(req, operation=f"POST {path}", binary=True)
+    def download(self, path, payload, output):
+        with json_body(payload) as (data, headers):
+            req = request.Request(self._url(path), data=data, method="POST", headers=headers)
+            return self._open(req, operation=f"POST {path}", output=output)
 
-    def _open(self, req: request.Request, *, operation: str, binary: bool = False, output=None) -> Any:
+    def _open(self, req: request.Request, *, operation: str, output=None) -> Any:
         operation_name = changes.write_operation(req, self.api_url)
         try:
             with request.urlopen(req, timeout=self.timeout) as response:
                 if operation_name:
                     changes.recorded(operation_name)
                 if output is not None:
-                    shutil.copyfileobj(response, output)
-                    return
+                    return copy_response(response, output)
                 raw = response.read()
-                if binary:
-                    return raw
                 if not raw:
                     return None
                 text = raw.decode("utf-8")

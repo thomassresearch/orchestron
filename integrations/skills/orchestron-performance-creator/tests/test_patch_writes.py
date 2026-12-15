@@ -202,6 +202,14 @@ def test_asset_backed_native_template_preserves_references_on_same_server(librar
     token = patch_cli(*command)["applyToken"]
     edited = patch_cli(*command, "--apply", token)["patch"]
     assert edited["graph"]["ui_layout"]["gen_nodes"]["table"] == gen
+    from zipfile import ZipFile
+    archive = tmp_path / "keys.orch.instrument.zip"
+    report = patch_cli("patch", "export", saved["id"], "--out", archive)
+    with ZipFile(archive) as bundle:
+        assert bundle.namelist() == report["members"]
+        assert bundle.read("audio/" + uploaded["stored_name"]) == b"RIFFdemoWAVEfmt "
+        assert json.loads(bundle.read("instrument.orch.instrument.json"))["graph"] == edited["graph"]
+    patch_cli("patch", "export", saved["id"], "--out", archive, error="export_failed")
     assert library.get("/api/sessions").json() == []
 
 

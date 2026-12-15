@@ -2,11 +2,10 @@
 
 from pathlib import Path
 from urllib.parse import quote, urlencode
-import os
-import tempfile
 import unicodedata
 
 from . import orchestron_cli as cli
+from ..transfers import save_download
 
 
 def performance_list_path(folder):
@@ -47,11 +46,8 @@ def library(args, ctx):
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
             raise cli.OrchestronCliError("output_exists", f"File already exists: {path}")
-        with tempfile.NamedTemporaryFile(dir=path.parent) as output:
-            client.download_project(project["id"], output)
-            output.flush()
-            os.link(output.name, path)
-        result = {"performanceId": project["id"], "path": str(path), "bytes": path.stat().st_size}
+        result = {"performanceId": project["id"],
+                  **save_download(path, lambda output: client.download_project(project["id"], output))}
     cli.print_payload(result, ctx)
 
 
