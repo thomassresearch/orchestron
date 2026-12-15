@@ -23,7 +23,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - [x] **S9 · Performance Creator** — Handle last-lane removal and runtime ownership. Explicitly clear or reject the update. Offer safe cleanup for CLI-owned sessions.
 - [ ] **I6 · Validation** — Validate controller values during performance preflight. Reuse the compiler’s definition and range checks. Identify the exact owner and node.
 - [x] **I9 · Browser loads** — Check whether a load is still current before writes. Make stale loads side-effect-free. Plan hydration and recheck identity before commit.
-- [ ] **I7 · Audio** — Handle 32-bit PCM counter rollover. Use wrap-safe ring indexing. Verify every sample and event across the boundary at multiple rates.
+- [x] **I7 · Audio** — Handle 32-bit PCM counter rollover. Use wrap-safe ring indexing. Verify every sample and event across the boundary at multiple rates.
 - [ ] **R1 · Audio** — Send controller deltas on the render response path. Publish touched nodes with revisions and gap recovery. Keep full snapshots for resynchronization.
 - [x] **R2 · Recovery** — Debounce the expensive snapshot build. Build once per burst. Preserve explicit flushes and the newest edit after failures.
 - [ ] **R3 · Backend** — Reuse distinct patches within a request. Resolve each ID once. Keep per-instance routes, samples and controls separate.
@@ -41,7 +41,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 
 - [x] **D1 · Maintenance** — Remove verified private leftovers in small groups. Start with private wrappers and duplicated graph helpers. Recheck builds, public bindings and tests.
 - [x] **R6 · Format handling** — Derive required versions in one history pass. Compute feature needs once and test versions required only by Undo history.
-- [ ] **R7 · Browser rendering** — Keep a stable visual animation loop. Scope the loop to playback and visibility. Update timing data without restarting for position alone.
+- [x] **R7 · Browser rendering** — Keep a stable visual animation loop. Scope the loop to playback and visibility. Update timing data without restarting for position alone.
 - [x] **D4 · Shared logic** — Synchronize standalone skill copies. Generate shared pure code or enforce parity fixtures, retaining independent plugin operation.
 
 ## Verification
@@ -60,3 +60,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **S3, S9** — Locked begin, explicit replacement with recovery, server checks and runtime ownership cover corrupt drafts, parallel commands, failed writes and quota cleanup. The CLI and real API tests check empty note, controller and arpeggiator pushes before mixer changes. Arpeggiator inputs avoid targets and duplicates. All 454 Performance Creator tests passed.
 
 - **I5** — The running engine tracks rack dependencies in stable order. Catalog changes elsewhere keep sends, incoming CCs and session reuse live. A changed dependency requests an explicit restart, with edits seeded into the new engine and no replay of stale revisions. Checked both renderer choices, delayed responses and workspace replacement in 372 focused tests with a clean TypeScript check.
+
+- **I7, R7** — Power-of-two PCM capacity preserves a six-second minimum and uses 4 MiB at 48 kHz. The real worker and worklet transfer distinct stereo samples, transport and events across wrap at 44.1, 48 and 96 kHz. The visual clock retains one frame request through 60 position updates and suspends while hidden. The 93 focused tests, TypeScript and targeted lint passed.

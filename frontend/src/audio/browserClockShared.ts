@@ -1,5 +1,12 @@
 import type { AudibleBrowserClockTransportEvent } from "./browserClockWorkerProtocol";
 
+// The producer and consumer address frames by counter % capacity. Capacity must
+// divide 2**32 so the next frame has the same address when a Uint32 wraps.
+export function pcmRingCapacity(sampleRate: number): number {
+  const minimumFrames = Math.max(16_384, Math.ceil(sampleRate * 6));
+  return 2 ** Math.ceil(Math.log2(minimumFrames));
+}
+
 export function unsignedCounterDistance(current: number, previous: number): number {
   return (current - previous) >>> 0;
 }

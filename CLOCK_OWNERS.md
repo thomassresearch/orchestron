@@ -8,7 +8,7 @@ differ by all the audio already rendered and waiting in the browser queue.
 
 | Owner | Unit or clock | What advances or uses it |
 | --- | --- | --- |
-| AudioContext / AudioWorklet | Output frames at the browser sample rate | The worklet consumes the shared PCM ring after startup buffering. Its read cursor determines when transport markers become audible. |
+| AudioContext / AudioWorklet | Output frames at the browser sample rate | The worklet consumes the shared PCM ring after startup buffering. Its power-of-two frame capacity covers at least six seconds, keeping addresses continuous across unsigned 32-bit rollover. Its read cursor determines when transport markers become audible. |
 | Dedicated browser worker | Queued and pending output frames | The worker requests refills, writes PCM and associates timeline segments, events and meters with output frames. React reads visual updates independently. |
 | Browser input and host MIDI helper | Browser performance timestamps or helper-local monotonic timestamps | Capture when a user played a note or changed a controller. |
 | Session service | Backend monotonic nanoseconds | Clock sync and timing reports map input timestamps to engine samples using queued and pending audio. With no fresh mapping, browser events target the current render cursor. |

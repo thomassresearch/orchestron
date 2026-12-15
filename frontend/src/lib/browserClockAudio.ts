@@ -1,3 +1,4 @@
+import { pcmRingCapacity } from "../audio/browserClockShared";
 import { withLaneOutput } from "./laneOutput";
 import type { LiveInputAction } from "../audio/browserPlaybackPolicy";
 import { publishMeters, releaseMixerTransport, setMixerTransport } from "./mixerRuntime";
@@ -42,7 +43,6 @@ type PendingSequencerRequest = {
 
 const WORKLET_MODULE_URL = new URL("../audio/browserClockProcessor.js", import.meta.url).href;
 const CHANNELS = 2;
-const RING_BUFFER_DURATION_SECONDS = 6;
 const SEQUENCER_REQUEST_TIMEOUT_MS = 5_000;
 const AUDIO_UNLOCK_MESSAGE = "Tap anywhere to enable browser audio.";
 
@@ -326,7 +326,7 @@ export class BrowserClockAudioClient {
       await context.close();
       throw new Error("Browser audio preparation cancelled.");
     }
-    const capacityFrames = Math.max(16_384, Math.round(context.sampleRate * RING_BUFFER_DURATION_SECONDS));
+    const capacityFrames = pcmRingCapacity(context.sampleRate);
     const sampleSab = new SharedArrayBuffer(capacityFrames * CHANNELS * Float32Array.BYTES_PER_ELEMENT);
     const stateSab = new SharedArrayBuffer(BROWSER_CLOCK_STATE_LENGTH * Uint32Array.BYTES_PER_ELEMENT);
     const stateBuffer = new Uint32Array(stateSab);
