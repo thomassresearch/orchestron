@@ -10585,8 +10585,14 @@ def test_performance_controller_midi_assignment_api_and_revisions(tmp_path):
         for invalid in [0, 51, 1.5, True, "21"]:
             assert client.patch(endpoint, json={"midi_ccs": {"setting": invalid}, "revisions": snapshot["revisions"]}).status_code == 422
         assert client.patch(endpoint, json={"midi_ccs": {"unknown": 1}}).status_code == 422
-        changed = client.patch(endpoint, json={"midi_ccs": {"setting": 21}, "revisions": snapshot["revisions"]})
-        assert changed.status_code == 200, changed.text
+        with client.websocket_connect(f"/ws/sessions/{session}") as observer:
+            changed = client.patch(endpoint, json={"midi_ccs": {"setting": 21}, "revisions": snapshot["revisions"]})
+            assert changed.status_code == 200, changed.text
+            event = observer.receive_json()
+            assert event["sequence"] == 1 and event["type"] == "performance_controllers"
+            assert event["payload"]["one"]["revisions"] == {"setting": snapshot["revisions"]["setting"] + 1}
+            assert event["payload"]["one"]["midi_ccs"] == {"setting": 21}
+            assert set(changed.json()["revisions"]) == set(snapshot["revisions"])
         assert changed.json()["midi_ccs"] == {"setting": 21}
         assert client.patch(endpoint, json={"values": {"setting": .3}, "revisions": snapshot["revisions"]}).status_code == 409
         assert client.put(endpoint, json={"values": {"setting": .7}}).json() == {"values": {"setting": .7}}

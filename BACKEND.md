@@ -788,7 +788,12 @@ PATCH accepts partial values/bindings and their expected revisions; binding revi
 remain stable during MIDI input so ongoing automation cannot prevent reassignment; null resets a value or
 removes a mapping. A stale revision returns 409 with `detail.snapshot`. Legacy PUT
 still replaces the numeric value map, preserving bindings. Session events named
-`performance_controllers` carry coalesced snapshots; reconnect fetches current state.
+`performance_controllers` carry coalesced per-instance changes. Within an instance,
+only nodes listed in `revisions` change. For each such node, replace the value
+and MIDI mapping from the event. An absent value or mapping clears that field.
+Deltas also list cleared keys in `removed_values` and `removed_midi_ccs`. Ignore
+older revisions. Compilation publishes a full snapshot outside the PCM refill path.
+Fetch a full GET snapshot on connection and after a sequence gap.
 Frontend sessions retain their workspace generation. Loading/importing a performance
 invalidates the old session even when rack IDs match; the next start creates a fresh
 session. Notifications from an older workspace or compiled patch are ignored.
@@ -1081,11 +1086,15 @@ The following envelope and heartbeat apply to the session event connection. The 
 
 ### Server-to-client message shape
 
-Every outbound event uses the `SessionEvent` envelope:
+Every outbound event uses the `SessionEvent` envelope. Each observer's `sequence`
+starts at 1 and counts all events, including entries dropped from its bounded
+queue. Reconnecting starts a new sequence. Reconcile controller values from a
+fresh GET if any event arrives out of sequence, even a status message.
 
 ```json
 {
   "session_id": "session-uuid",
+  "sequence": 1,
   "ts": "2026-03-15T12:34:56.000000Z",
   "type": "started",
   "payload": {
@@ -1128,7 +1137,7 @@ If the last frontend disconnects normally, the backend waits `FRONTEND_DISCONNEC
 | `sequencer_pad_queued` | After queueing a pad change | `track_id`, `pad_index` |
 | `sequencer_cycle_rewound` | After transport rewind | `cycle`, `step`, `running` |
 | `sequencer_cycle_forwarded` | After transport forward | `cycle`, `step`, `running` |
-| `performance_controllers` | After controller values or mappings change | Coalesced instance snapshots |
+| `performance_controllers` | After controller values or mappings change | Changed nodes and per-node revisions |
 | `renderer_failed` | After a fatal parallel render failure | Failure detail |
 
 In render-driven sessions the normal step and pad-switch updates travel as frame-timed

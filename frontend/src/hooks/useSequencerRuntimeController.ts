@@ -806,12 +806,33 @@ export function useSequencerRuntimeController({
       closeSocket();
       const nextSocket = new WebSocket(url);
       socket = nextSocket;
+      let lastSequence = 0;
+      let needsSnapshot = false, refreshing = false;
+      async function refreshControllers() {
+        needsSnapshot = true;
+        if (refreshing) return;
+        refreshing = true;
+        try {
+          while (needsSnapshot && !disposed && socket === nextSocket) {
+            needsSnapshot = false;
+            await useAppStore.getState().refreshPerformanceControllers(sessionId);
+          }
+        } catch {
+          // Keep the observer connected and retry with its next heartbeat.
+          needsSnapshot = true;
+        } finally {
+          refreshing = false;
+        }
+      }
 
       nextSocket.onopen = () => {
         reconnectAttempts = 0;
-        void useAppStore.getState().refreshPerformanceControllers(sessionId).catch(() => undefined);
+        void refreshControllers();
         sendHeartbeat();
-        heartbeatTimer = window.setInterval(sendHeartbeat, 2000);
+        heartbeatTimer = window.setInterval(() => {
+          sendHeartbeat();
+          if (needsSnapshot) void refreshControllers();
+        }, 2000);
         if (effectiveAudioOutputModeRef.current !== "browser_clock" && sequencerRef.current.isPlaying) {
           void syncSequencerStatusFromServerRef.current(sessionId, { silentError: true });
         }
@@ -827,7 +848,12 @@ export function useSequencerRuntimeController({
 
       nextSocket.onmessage = (message) => {
         try {
+          if (disposed || socket !== nextSocket) return;
           const parsed = JSON.parse(message.data) as SessionEvent;
+          if (parsed.sequence !== undefined) {
+            if (parsed.sequence !== lastSequence + 1) void refreshControllers();
+            lastSequence = parsed.sequence;
+          }
           if (parsed.type === "performance_controllers") {
             useAppStore.getState().receivePerformanceControllers(sessionId, parsed.payload as unknown as Record<string, import("../types").PerformanceControllerSnapshot>);
             return;

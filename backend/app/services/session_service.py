@@ -476,7 +476,7 @@ class SessionService:
             if runtime.state != SessionState.RUNNING:
                 runtime.compile_artifact = None
                 runtime.state = SessionState.IDLE
-            await self._publish(runtime.session_id, "performance_controllers", {assignment_id: result})
+            await self._publish_controller_changes(runtime)
             return result
 
     async def update_performance_controllers(self, session_id: str, assignment_id: str, values: dict[str, float]) -> dict:
@@ -517,7 +517,13 @@ class SessionService:
         if runtime.state != SessionState.RUNNING:
             state.configure(runtime.instruments, {**state.bindings, assignment_id: controller_bindings(target, assignment_id, definitions=definitions)})
         state.update(assignment_id, normalized, replace=True)
+        await self._publish_controller_changes(runtime)
         return {"values": normalized}
+
+    async def _publish_controller_changes(self, runtime: RuntimeSession) -> None:
+        changes = runtime.worker.performance_controllers.drain()
+        if changes:
+            await self._publish(runtime.session_id, "performance_controllers", changes)
 
     async def update_fm6_preview(self, session_id, assignment_id, node_id, values):
         runtime = await self._get_session(session_id)
@@ -581,6 +587,9 @@ class SessionService:
         runtime.state = SessionState.COMPILED
 
         await self._publish(runtime.session_id, "compiled", {"diagnostics": len(artifact.diagnostics)})
+        controllers = runtime.worker.performance_controllers
+        if any(controllers.bindings.values()):
+            await self._publish(runtime.session_id, "performance_controllers", controllers.snapshot())
 
         return CompileResponse(
             session_id=runtime.session_id,
@@ -1066,9 +1075,7 @@ class SessionService:
         if current_lease is not lease:
             raise HTTPException(status_code=409, detail="Browser-clock controller changed during rendering.")
         render_completed_ns = time.perf_counter_ns()
-        controller_changes = runtime.worker.performance_controllers.drain()
-        if controller_changes is not None:
-            await self._publish(runtime.session_id, "performance_controllers", controller_changes)
+        await self._publish_controller_changes(runtime)
         final_transport_subunit, _final_running = sequencer.render_transport_state()
         transport_events = sequencer.drain_render_transport_events(
             engine_sample_start=render.engine_sample_start,

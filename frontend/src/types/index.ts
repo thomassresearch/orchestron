@@ -1480,6 +1480,7 @@ export interface MidiInputRef {
 }
 
 export interface SessionEvent {
+  sequence?: number;
   session_id: string;
   ts: string;
   type: string;

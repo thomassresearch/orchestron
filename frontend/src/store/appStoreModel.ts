@@ -1,3 +1,4 @@
+import { sameControllerSetup } from "./controllerValues";
 import { authoredFormatVersions, checkAuthoredVersion, checkClipVersion } from "./authoredFormats";
 import { readBanks } from "../lib/markovPresets";
 import { readAutomationTarget } from "../lib/clipArranger/automation";
@@ -2598,9 +2599,8 @@ export function shouldDeferSequencerPersistence(
   if (previous === null || !isPlaying || current.sequencer.clipHistory !== previous.sequencer.clipHistory) return false;
   // Incoming automation CCs update rack values on every render. Do not turn
   // those updates into full-workspace autosaves while the song is playing.
-  const withoutValues = (key: string, value: unknown) => key === "performanceControllerValues" ? undefined : value;
   const valuesOnly = current.sequencerInstruments !== previous.sequencerInstruments &&
-    JSON.stringify(current.sequencerInstruments, withoutValues) === JSON.stringify(previous.sequencerInstruments, withoutValues);
+    sameControllerSetup(current.sequencerInstruments, previous.sequencerInstruments);
   return (current.sequencer !== previous.sequencer || current.arrangerHistory !== previous.arrangerHistory || valuesOnly) &&
     !hasPersistableStateChange({ ...current, sequencer: previous.sequencer, arrangerHistory: previous.arrangerHistory,
       sequencerInstruments: valuesOnly ? previous.sequencerInstruments : current.sequencerInstruments }, previous);

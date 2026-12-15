@@ -85,8 +85,7 @@ async def session_events(websocket: WebSocket, session_id: str) -> None:
 
     async def send_loop() -> None:
         while True:
-            event = await queue.get()
-            await websocket.send_json(event.model_dump(mode="json"))
+            await websocket.send_json(await queue.next_message())
 
     async def receive_loop() -> None:
         while True:

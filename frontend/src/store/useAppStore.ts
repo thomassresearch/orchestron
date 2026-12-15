@@ -1,3 +1,4 @@
+import { sameControllerSetup } from "./controllerValues";
 import { checkAuthoredVersion } from "./authoredFormats";
 import { librarySaveCopy } from "../lib/librarySaveCopy";
 import { readBanks } from "../lib/markovPresets";
@@ -1309,7 +1310,7 @@ useStructureDraft.subscribe(({ draft }, previous) => {
 
 // Channel/patch/rack changes derive bound routing without re-enabling suspended sources.
 useAppStore.subscribe((state, previous) => {
-  if (state !== useAppStore.getState() || state.sequencer === previous.sequencer && state.sequencerInstruments === previous.sequencerInstruments && state.patches === previous.patches) return;
+  if (state !== useAppStore.getState() || state.sequencer === previous.sequencer && sameControllerSetup(state.sequencerInstruments, previous.sequencerInstruments) && state.patches === previous.patches) return;
   if (state.patches !== previous.patches || state.sequencerInstruments !== previous.sequencerInstruments) {
     const changedControls = state.sequencer.controllerSequencers.some(t => {
       if (!t.automationTarget) return false;
@@ -1345,7 +1346,7 @@ useAppStore.subscribe((state, previous) => {
 
 reconcileLaneOutput(useAppStore.getState().sequencer, false, useAppStore.getState().sequencerInstruments);
 useAppStore.subscribe((state, previous) => {
-  if (state.sequencer !== previous.sequencer || state.sequencerInstruments !== previous.sequencerInstruments || state.performanceWorkspaceGeneration !== previous.performanceWorkspaceGeneration) {
+  if (state.sequencer !== previous.sequencer || !sameControllerSetup(state.sequencerInstruments, previous.sequencerInstruments) || state.performanceWorkspaceGeneration !== previous.performanceWorkspaceGeneration) {
     reconcileLaneOutput(state.sequencer, state.performanceWorkspaceGeneration !== previous.performanceWorkspaceGeneration, state.sequencerInstruments);
   }
 });

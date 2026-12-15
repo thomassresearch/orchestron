@@ -337,3 +337,50 @@ def test_rendered_controller_ownership_across_voices_and_release(tmp_path, monke
     for seconds, left, right in samples:
         np.testing.assert_allclose(pcm[round(seconds * rate)], [.5*left, .5*right], atol=1e-5,
                                    err_msg=f"{mode}, time {seconds}")
+
+def test_observer_work_scales_with_changed_controls_and_reset_is_explicit():
+    manifest, assignments = {}, []
+    for index in range(16):
+        owner = f"owner-{index}"
+        nodes = {f"ctrl{k}": {"node_id": f"ctrl{k}", "channel": f"{owner}:{k}"} for k in range(64)}
+        manifest[owner] = nodes
+        assignments.append(SessionInstrumentAssignment(
+            id=owner, patch_id="p", midi_channel=index + 1, performance_controller_midi_ccs={"ctrl0": 1},
+            performance_controller_values=dict.fromkeys(nodes, .5)))
+    batches = []
+    state = PerformanceControllers(batches.append)
+    state.configure(assignments, manifest)
+    original = assignments[0].performance_controller_values
+    assert state.drain() is None
+    state.deliver([cc(value, number=1) for value in (0, 127, 127)])
+    assert batches == [{"owner-0:0": 1}]
+    assert original["ctrl0"] == .5
+    delta = state.drain()
+    assert delta == {"owner-0": {"values": {"ctrl0": 1}, "midi_ccs": {"ctrl0": 1},
+                                 "revisions": {"ctrl0": 4}, "midi_revisions": {"ctrl0": 1}}}
+    assert len(json.dumps(delta, separators=(",", ":"))) < 150
+    assert state.drain() is None
+    state.update("owner-0", {"ctrl0": None}, {"ctrl0": None})
+    reset = state.drain()["owner-0"]
+    assert reset["removed_values"] == reset["removed_midi_ccs"] == ["ctrl0"]
+    assert reset["values"] == reset["midi_ccs"] == {}
+    assert len(state.snapshot("owner-0")["values"]) == 63
+    assert state.snapshot("owner-1")["values"]["ctrl0"] == .5
+
+
+def test_slow_observer_detects_eviction_even_if_no_other_controllers_change():
+    import asyncio
+    from backend.app.models.session import SessionEvent
+    from backend.app.services.event_bus import SessionEventBus
+
+    async def run():
+        bus = SessionEventBus(max_subscriptions_total=2, max_subscriptions_per_session=2)
+        fast, slow = await bus.subscribe("session"), await bus.subscribe("session")
+        for n in range(slow.maxsize + 1):
+            await bus.publish(SessionEvent(session_id="session", type="status" if n else "performance_controllers"))
+            assert (await fast.next_message())["sequence"] == n + 1
+        event = await slow.next_message()
+        assert event["sequence"] == 2 and event["type"] == "status"
+        assert (await slow.next_message())["sequence"] == 3
+
+    asyncio.run(run())

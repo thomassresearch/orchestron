@@ -718,3 +718,33 @@ it.each([false, true])("retains a pending clip audition across stopped-session r
   expect(api.configureSessionSequencer).toHaveBeenCalledWith("replacement", expect.anything());
   expect(audition).toHaveBeenCalledExactlyOnceWith("replacement", expect.objectContaining({ action: "workspace_start" }));
 });
+
+it("resynchronizes on an observer gap, retries a failed baseline and resets on reconnect", async () => {
+  const sockets: Observer[] = [];
+  class Observer {
+    static OPEN = 1;
+    readyState = 1;
+    send = vi.fn();
+    close = vi.fn();
+    onopen!: () => void;
+    onmessage!: (event: { data: string }) => void;
+    onclose!: () => void;
+    constructor() { sockets.push(this); }
+    event(sequence: number) { this.onmessage({ data: JSON.stringify({ sequence, type: "status", payload: {} }) }); }
+  }
+  vi.stubGlobal("WebSocket", Observer);
+  const refresh = vi.fn().mockResolvedValue(undefined).mockRejectedValueOnce(new Error("offline"));
+  useAppStore.setState({ refreshPerformanceControllers: refresh });
+  setup(false);
+  const first = sockets[0];
+  await act(async () => first.onopen());
+  expect(refresh).toHaveBeenCalledExactlyOnceWith("session");
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  await act(async () => { first.event(1); first.event(2); first.event(4); first.event(5); });
+  expect(refresh).toHaveBeenCalledTimes(3);
+  act(() => first.onclose());
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  await act(async () => { sockets[1].onopen(); sockets[1].event(1); first.event(8); });
+  expect(refresh).toHaveBeenCalledTimes(4);
+});

@@ -25,7 +25,7 @@ class PerformanceControllers:
         self._revisions = {}
         self._midi_revisions = {}
         self._routes = {}
-        self._dirty = False
+        self._touched: dict[str, set[str]] = {}
 
     @property
     def configured(self):
@@ -47,7 +47,7 @@ class PerformanceControllers:
             self._midi_revisions = {identity: {node: self._midi_revisions.get(identity, {}).get(node, 0) + 1
                 for node in bindings} for identity, bindings in manifest.items()}
             self._rebuild_routes()
-            self._dirty = True
+            self._touched.clear()
 
     def _rebuild_routes(self):
         routes = {}
@@ -69,11 +69,25 @@ class PerformanceControllers:
                     "midi_revisions": dict(self._midi_revisions.get(identity, {}))}
 
     def drain(self):
+        """Coalesce changes for observers. GET and compilation own full snapshots."""
         with self._lock:
-            if not self._dirty:
+            if not self._touched:
                 return None
-            self._dirty = False
-            return self.snapshot()
+            result = {}
+            for identity, nodes in self._touched.items():
+                assignment = self._assignments[identity]
+                changes = {
+                    "revisions": {node: self._revisions[identity][node] for node in nodes},
+                    "midi_revisions": {node: self._midi_revisions[identity][node] for node in nodes},
+                }
+                for key, source in (("values", assignment.performance_controller_values),
+                                    ("midi_ccs", assignment.performance_controller_midi_ccs)):
+                    changes[key] = {node: source[node] for node in nodes if node in source}
+                    if len(changes[key]) < len(nodes):
+                        changes[f"removed_{key}"] = sorted(nodes - changes[key].keys())
+                result[identity] = changes
+            self._touched.clear()
+            return result
 
     def update(self, identity, values, midi_ccs=None, revisions=None, *, replace=False, midi_revisions=None):
         with self._lock:
@@ -111,7 +125,8 @@ class PerformanceControllers:
                 for node in midi_ccs:
                     self._midi_revisions[identity][node] += 1
                 self._rebuild_routes()
-            self._dirty = True
+            if touched:
+                self._touched.setdefault(identity, set()).update(touched)
             return self.snapshot(identity)
 
     def deliver(self, events):
@@ -121,17 +136,20 @@ class PerformanceControllers:
             return
         with self._lock:
             controls = {}
+            overrides = {}
             for event in events:
                 status, cc, raw_value = event.message
                 if status & 0xF0 != 0xB0:
                     continue
                 for identity, node, definition in self._routes.get(((status & 15) + 1, cc), ()):
-                    assignment = self._assignments[identity]
                     value = controller_midi_value(raw_value, definition)
                     # Even an unchanged CC invalidates a GUI edit based on older input.
                     self._revisions[identity][node] += 1
-                    assignment.performance_controller_values = {**assignment.performance_controller_values, node: value}
+                    overrides.setdefault(identity, {})[node] = value
                     controls[self._bindings[identity][node]["channel"]] = value
-                    self._dirty = True
+            for identity, values in overrides.items():
+                assignment = self._assignments[identity]
+                assignment.performance_controller_values = {**assignment.performance_controller_values, **values}
+                self._touched.setdefault(identity, set()).update(values)
             if controls:
                 self._queue_controls(controls)
