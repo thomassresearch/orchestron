@@ -78,6 +78,7 @@ def capabilities(args, ctx):
                     "audition",
                     "transport",
                     "export",
+                    "render",
                     "folders",
                     "versions",
                     "export-tree",
@@ -322,6 +323,9 @@ def register(root, edit):
     from ..song_export import register as register_export
 
     register_export(edit)
+    from ..song_render import register as register_render
+
+    register_render(root, edit)
     from ..song_runtime import register as register_runtime
 
     register_runtime(edit)

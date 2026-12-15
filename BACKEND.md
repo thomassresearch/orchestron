@@ -1542,7 +1542,7 @@ The audio renderer runs on macOS and Linux with the packaged native Rust worker,
 | GET `/render-jobs/capabilities` | Supported formats, maximum duration, workers, queueSize, clientLimit and retentionSeconds |
 | POST `/render-jobs` | Send the performance CSD export JSON, an opaque `X-Render-Client` identifier and query parameters `format`, `sampleRate`, `bits`, `bitrate` and `normalize`. Returns HTTP 202 with an ID and secret token. |
 | GET `/render-jobs/{id}` | Poll status and renew the active job lease. Timing fields are in seconds. |
-| POST `/render-jobs/{id}/continue?normalize=true` | Resolve a pending peak warning. Use false to accept possible clipping. |
+| POST `/render-jobs/{id}/continue?normalize=true` | Resolve a pending peak warning once. Use false to accept possible clipping. A second decision returns 409. |
 | DELETE `/render-jobs/{id}` | Request cancellation. Continue polling until cleanup is confirmed. |
 | GET `/render-jobs/{id}/download` | Stream the verified file during the retention period. |
 

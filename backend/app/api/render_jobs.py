@@ -70,11 +70,7 @@ def cancel(key: str, x_render_token: str = Header(), jobs=Depends(manager)):
 def decide(key: str, normalize: bool, x_render_token: str = Header(), jobs=Depends(manager)):
     with jobs.lock:
         job = jobs.get(key, x_render_token)
-        if job.state["status"] != "awaiting_confirmation":
-            raise HTTPException(409, "No pending decision")
-        temp = job.directory / "decision.tmp"
-        temp.write_text("normalize" if normalize else "continue")
-        os.replace(temp, job.directory / "decision")
+        job.decide(normalize)
 
 
 @router.get("/{key}/download")

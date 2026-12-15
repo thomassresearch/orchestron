@@ -384,3 +384,28 @@ def test_interrupted_result_removal_preserves_marker_for_next_sweep(tmp_path, mo
         assert job.result.exists()
     jobs.clean_abandoned()
     assert not directory.exists()
+
+
+def test_render_decision_cannot_be_overwritten_by_late_worker_status(tmp_path):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+    from backend.app.services.render_jobs import Job
+
+    job = Job(tmp_path, "user", "wav")
+    try:
+        job.process = SimpleNamespace(poll=lambda: None)
+        job.state = {"status": "awaiting_confirmation", "peak": 1.2}
+        (tmp_path / "state.json").write_text('{"status": "awaiting_confirmation", "peak": 1.2}')
+        job.decide(True)
+        job.poll()
+        assert job.state == {"status": "encoding", "peak": 1.2}
+        with pytest.raises(HTTPException) as error:
+            job.decide(False)
+        assert error.value.status_code == 409
+        assert (tmp_path / "decision").read_text() == "normalize"
+        (tmp_path / "state.json").write_text('{"status": "finalizing"}')
+        job.poll()
+        assert job.state == {"status": "finalizing"}
+    finally:
+        job.lease.close()

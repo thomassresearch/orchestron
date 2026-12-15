@@ -13286,6 +13286,8 @@ def test_render_clipping_decision(tmp_path):
             assert state["status"] == target, state
             if target == "awaiting_confirmation":
                 assert client.post(path + "/continue?normalize=true", headers=headers).status_code == 200
+                assert client.get(path, headers=headers).json()["status"] != "awaiting_confirmation"
+                assert client.post(path + "/continue?normalize=false", headers=headers).status_code == 409
 
 
 def test_five_background_exports_share_client_but_cancel_independently(tmp_path):

@@ -158,6 +158,7 @@ class Job:
     owner: str
     fmt: str
     reserved: int = 0
+    decided: bool = False
     lease: DirectoryLease = field(init=False)
     pending_finish: dict | None = None
     retry_at: float = 0
@@ -174,6 +175,16 @@ class Job:
     @property
     def result(self):
         return self.directory / ("audio." + self.fmt)
+
+    def decide(self, normalize: bool):
+        if self.state["status"] != "awaiting_confirmation" or self.decided:
+            raise HTTPException(409, "No pending decision")
+        temp = self.directory / "decision.tmp"
+        temp.write_text("normalize" if normalize else "continue")
+        os.replace(temp, self.directory / "decision")
+        # The supervisor polls this file. A second request must not overwrite the accepted choice.
+        self.decided = True
+        self.state = {**self.state, "status": "encoding"}
 
     def cancel(self):
         if self.finished or self.state["status"] == "cancelling":
@@ -202,6 +213,8 @@ class Job:
         if self.process.poll() is None:
             if path.exists() and self.state["status"] != "cancelling":
                 current = json.loads(path.read_text())
+                if self.decided and current["status"] == "awaiting_confirmation":
+                    return
                 if current["status"] not in TERMINAL:
                     self.state = current
             return

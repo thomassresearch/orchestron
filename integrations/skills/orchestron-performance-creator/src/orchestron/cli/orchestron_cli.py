@@ -268,6 +268,17 @@ class ApiClient:
     def discard_bundle(self, token):
         self._request("DELETE", "/bundles/import/stage", token=token)
 
+    def submit_render(self, payload, options, owner):
+        url = self._url("/render-jobs?" + parse.urlencode(options))
+        with json_body(payload) as (data, headers):
+            req = request.Request(url, data=data, method="POST", headers={**headers, "X-Render-Client": owner})
+            return self._open(req, operation="submit render")
+
+    def render_request(self, handle, method="GET", suffix="", output=None):
+        path = "/render-jobs/" + parse.quote(handle["id"], safe="") + suffix
+        req = request.Request(self._url(path), method=method, headers={"X-Render-Token": handle["token"]})
+        return self._open(req, operation=f"{method} {path}", output=output)
+
     def _request(self, method: str, path: str, payload: Any | None = None, *, token=None) -> Any:
         data = None
         headers = {"Accept": "application/json"}
