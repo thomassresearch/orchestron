@@ -7,7 +7,8 @@ Use YAML or JSON. YAML is easier for authoring; JSON works without PyYAML. The C
 - `name`: Patch name used when creating a patch unless `--name` overrides it.
 - `description`: Patch description.
 - `family`: One of `simple_osc`, `subtractive`, `fm_pad`, `noise_texture`.
-- Legacy `engine` values are ignored. Set project synthesis timing in **Audio settings** and save the performance.
+- `instrument_type` accepts `melody`, `percussion`, `bass` and `effects_noise`. For a Continuous source or processor use [native graph editing](workflow.md#edit-an-existing-instrument). Set synthesis timing on the performance in **Audio settings**.
+- A generator spec needs a family, source layers or nonempty performance controller definitions. A saved native graph, raw graph or empty object is invalid here.
 - `envelope`: Main `madsr` envelope.
 - `layers`: Source layers. Omit to use family defaults.
 - `effects`: Optional mono effect chain.

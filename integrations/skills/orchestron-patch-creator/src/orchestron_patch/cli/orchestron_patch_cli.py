@@ -13,6 +13,10 @@ import sys
 from typing import Any
 from urllib import error, parse, request
 
+from orchestron_patch.cli.errors import PatchCliError
+from orchestron_patch.cli.native_graph import (
+    change_plan, check_graph_structure, check_metadata, editable_patch, exact_fields, native_definition, native_patch,
+)
 from orchestron_patch.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, offline_binding_rates, parse_formula
 
 try:
@@ -103,44 +107,6 @@ OPCODE_PARAM_ALIASES = {
     "reverb2": {"time": "krvt", "damping": "khf", "skip_init": "iskip"},
 }
 PASSTHROUGH_KEYS = {"params", "id", "opcode", "gain", "name", "description"}
-
-
-class PatchCliError(Exception):
-    def __init__(
-        self,
-        code: str,
-        message: str,
-        *,
-        retry: list[str] | None = None,
-        path: str | None = None,
-        data: dict[str, Any] | None = None,
-        backend: Any | None = None,
-    ) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.retry = retry or []
-        self.path = path
-        self.data = data or {}
-        self.backend = backend
-
-    def to_json(self, *, debug: bool = False) -> dict[str, Any]:
-        payload: dict[str, Any] = {
-            "ok": False,
-            "error": {
-                "code": self.code,
-                "message": self.message,
-            },
-        }
-        if self.path:
-            payload["error"]["path"] = self.path
-        if self.retry:
-            payload["error"]["retry"] = self.retry
-        if self.data:
-            payload["error"].update(self.data)
-        if debug and self.backend is not None:
-            payload["error"]["backend"] = self.backend
-        return payload
 
 
 @dataclass
@@ -366,6 +332,7 @@ def normalize_formula_specs(raw_formulas: Any) -> list[dict[str, Any]]:
             if isinstance(raw_config, str):
                 normalized.append({"target": str(target), "expression": raw_config, "inputs": []})
             elif isinstance(raw_config, dict):
+                exact_fields(raw_config, {"expression", "inputs"}, f"formulas.{target}")
                 normalized.append({"target": str(target), **raw_config})
             else:
                 raise PatchCliError("invalid_formulas", "Formula map values must be strings or mappings.", path=f"formulas.{target}")
@@ -497,10 +464,19 @@ def apply_input_formulas(graph: dict[str, Any], raw_formulas: Any) -> dict[str, 
         for node in next_graph.get("nodes", [])
         if isinstance(node, dict) and isinstance(node.get("id"), str)
     }
-    formula_map: dict[str, dict[str, Any]] = {}
+    previous = next_graph["ui_layout"].get(INPUT_FORMULAS_LAYOUT_KEY, {})
+    if not isinstance(previous, dict):
+        raise PatchCliError("invalid_formulas", "Existing input_formulas must be a map.")
+    formula_map = dict(previous)
+    seen_targets = set()
     for index, formula in enumerate(formulas):
         field = f"formulas[{index}]"
+        exact_fields(formula, {"target", "expression", "inputs"}, field)
         target_node_id, target_port_id = parse_port_ref(formula.get("target"), field=f"{field}.target")
+        target = formula_target_key(target_node_id, target_port_id)
+        if target in seen_targets:
+            raise PatchCliError("invalid_formulas", f"Duplicate formula for '{target}'.", path=field)
+        seen_targets.add(target)
         target_node = nodes_by_id.get(target_node_id)
         if not target_node:
             raise PatchCliError(
@@ -529,7 +505,7 @@ def apply_input_formulas(graph: dict[str, Any], raw_formulas: Any) -> dict[str, 
             field=f"{field}.inputs",
         )
         validate_formula_expression(expression, bindings, field=f"{field}.expression")
-        formula_map[formula_target_key(target_node_id, target_port_id)] = {
+        formula_map[target] = {
             "expression": expression.strip(),
             "inputs": bindings,
         }
@@ -576,8 +552,17 @@ def default_layers_for_family(family: str) -> list[dict[str, Any]]:
 
 
 def validate_spec(spec: dict[str, Any]) -> dict[str, Any]:
-    family = str(spec.get("family", "simple_osc")).strip() or "simple_osc"
-    if family not in SUPPORTED_FAMILIES:
+    if not isinstance(spec, dict) or set(spec) & {"sourcePatchId", "graph", "nodes", "connections", "instrumentType"}:
+        raise PatchCliError("wrong_patch_format", "Generator input cannot contain a native graph. Use patch import or patch update --native.")
+    exact_fields(spec, {"name", "description", "family", "is_template", "instrument_type", "schema_version",
+                        "envelope", "layers", "effects", "output", "formulas", "performance_controllers"}, "spec")
+    if not (spec.get("family") or spec.get("layers") or spec.get("performance_controllers")):
+        raise PatchCliError("empty_spec", "Specify a generator family, source layers or performance controllers.")
+    check_metadata({"name": "Agent Patch", **spec})
+    if spec.get("instrument_type") == "continuous":
+        raise PatchCliError("invalid_activation", "The MIDI generator requires note activation. Use a native graph for Continuous.")
+    family = spec.get("family", "simple_osc")
+    if not isinstance(family, str) or family not in SUPPORTED_FAMILIES:
         raise PatchCliError(
             "unsupported_family",
             f"Unsupported patch family '{family}'.",
@@ -719,9 +704,12 @@ def build_patch_payload(
         "name": name or str(spec.get("name") or "Agent Patch"),
         "description": description if description is not None else str(spec.get("description") or ""),
         "is_template": _as_bool(is_template, default=_as_bool(spec.get("is_template"), default=False)) if is_template is not None else _as_bool(spec.get("is_template"), default=False),
-        "schema_version": int(spec.get("schema_version", 1)),
+        "schema_version": spec.get("schema_version", 1),
+        **({"instrument_type": spec["instrument_type"], "always_on": False} if "instrument_type" in spec else {}),
         "graph": graph,
     }
+    check_metadata(payload)
+    check_graph_structure(payload["graph"])
     validate_graph_invariants(payload["graph"])
     return payload
 
@@ -1059,7 +1047,17 @@ def command_patch_list(args: argparse.Namespace, ctx: CliContext) -> None:
 
 
 def command_patch_get(args: argparse.Namespace, ctx: CliContext) -> None:
-    print_payload(ApiClient(ctx.api_url, timeout=ctx.timeout).get(f"/patches/{parse.quote(args.patch_id)}"), ctx)
+    patch = ApiClient(ctx.api_url, timeout=ctx.timeout).get("/patches/" + parse.quote(args.patch_id, safe=""))
+    if not args.out:
+        print_payload(patch, ctx)
+        return
+    try:
+        with Path(args.out).open("x", encoding="utf-8") as stream:
+            json.dump(native_definition(patch), stream, ensure_ascii=False, indent=2, allow_nan=False)
+            stream.write("\n")
+    except OSError as exc:
+        raise PatchCliError("write_failed", str(exc), path=args.out) from exc
+    print_payload({"path": args.out, "sourcePatchId": patch["id"], "updated_at": patch["updated_at"]}, ctx)
 
 
 def command_patch_create(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -1072,13 +1070,6 @@ def command_patch_create(args: argparse.Namespace, ctx: CliContext) -> None:
     )
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     save_patch(client, payload, ctx, check_template=args.compile)
-
-
-PATCH_FIELDS = ("name", "description", "schema_version", "graph", "is_template", "always_on", "instrument_type")
-
-
-def editable_patch(patch: dict[str, Any]) -> dict[str, Any]:
-    return {key: patch[key] for key in PATCH_FIELDS if key in patch}
 
 
 def save_patch(client: ApiClient, payload: dict[str, Any], ctx: CliContext, *,
@@ -1094,19 +1085,90 @@ def save_patch(client: ApiClient, payload: dict[str, Any], ctx: CliContext, *,
         saved = client.put("/patches/" + parse.quote(existing["id"], safe=""), {
             **payload, "expected_updated_at": existing["updated_at"],
         })
-    print_payload({"patch": saved, "compile": checked}, ctx)
+    print_payload({"patch": saved, "compile": checked, "stateChanged": True}, ctx)
+
+
+def preview_or_apply(args, ctx, client, existing, proposed):
+    proposed["schema_version"] = max(existing["schema_version"], proposed.get("schema_version", 1))
+    check_metadata(proposed)
+    check_graph_structure(proposed["graph"])
+    plan = change_plan(existing, proposed)
+    if args.apply is None:
+        if args.compile or not proposed.get("is_template"):
+            compile_payload_preflight(client, proposed)
+        print_payload({"stateChanged": False, **plan}, ctx)
+        return
+    if args.apply != plan["applyToken"]:
+        raise PatchCliError("patch_plan_changed", "The proposed graph or saved instrument changed. Preview this update again.")
+    save_patch(client, proposed, ctx, existing=existing, check_template=args.compile)
 
 
 def command_patch_update(args: argparse.Namespace, ctx: CliContext) -> None:
     spec = load_spec(Path(args.spec))
-    payload = build_patch_payload(spec, name=args.name, description=args.description, is_template=args.template)
+    if args.native:
+        payload = native_patch(spec)
+        for key in ("name", "description", "is_template"):
+            override = getattr(args, "template" if key == "is_template" else key)
+            if override is not None:
+                payload[key] = override
+    else:
+        payload = build_patch_payload(spec, name=args.name, description=args.description, is_template=args.template)
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     existing = client.get("/patches/" + parse.quote(args.patch_id, safe=""))
-    changes = {key: payload[key] for key in ("graph", "schema_version")}
-    for key, override in (("name", args.name), ("description", args.description), ("is_template", args.template)):
-        if override is not None or key in spec:
-            changes[key] = payload[key]
-    save_patch(client, {**editable_patch(existing), **changes}, ctx, existing=existing, check_template=args.compile)
+    if args.native:
+        if spec.get("id") == existing["id"] and spec.get("updated_at") and spec["updated_at"] != existing["updated_at"]:
+            raise PatchCliError("stale_native_patch", "The original revision changed. Fetch the instrument again.")
+        proposed = payload
+    else:
+        if existing.get("always_on"):
+            raise PatchCliError("invalid_activation", "Use a native graph for a Continuous instrument.")
+        proposed = editable_patch(existing)
+        proposed.update(graph=payload["graph"], schema_version=payload["schema_version"])
+        for key, override in (("name", args.name), ("description", args.description),
+                              ("is_template", args.template), ("instrument_type", None)):
+            if override is not None or key in spec:
+                proposed[key] = payload[key]
+    preview_or_apply(args, ctx, client, existing, proposed)
+
+
+def command_patch_import(args: argparse.Namespace, ctx: CliContext) -> None:
+    payload = native_patch(load_spec(Path(args.file)))
+    if args.name is not None:
+        payload["name"] = args.name
+        check_metadata(payload)
+    save_patch(ApiClient(ctx.api_url, timeout=ctx.timeout), payload, ctx, check_template=args.compile)
+
+
+def command_patch_edit(args: argparse.Namespace, ctx: CliContext) -> None:
+    if not args.assignments and not args.formulas and args.name is None and args.description is None:
+        raise PatchCliError("empty_edit", "Provide --set, --formulas, --name or --description.")
+    client = ApiClient(ctx.api_url, timeout=ctx.timeout)
+    existing = client.get("/patches/" + parse.quote(args.patch_id, safe=""))
+    proposed = native_patch(existing)
+    for key in ("name", "description"):
+        if getattr(args, key) is not None:
+            proposed[key] = getattr(args, key)
+    graph = proposed["graph"]
+    nodes = {node["id"]: node for node in graph["nodes"]}
+    changed = set()
+    for assignment in args.assignments:
+        ref, _, raw = assignment.partition("=")
+        node, key = parse_port_ref(ref, field="--set")
+        if (node, key) in changed or key not in nodes.get(node, {}).get("params", {}):
+            raise PatchCliError("invalid_edit", f"Choose a single existing parameter for '{ref}'.")
+        if inbound_connections_for_target(graph, node, key) or formula_target_key(node, key) in graph.get("ui_layout", {}).get(INPUT_FORMULAS_LAYOUT_KEY, {}):
+            raise PatchCliError("invalid_edit", f"'{ref}' is controlled by a connection or formula.")
+        try:
+            value = json.loads(raw)
+        except ValueError as exc:
+            raise PatchCliError("invalid_edit", "Use NODE.PARAM=JSON_VALUE, including quotes for strings.") from exc
+        if not isinstance(value, (str, int, float)) or isinstance(value, float) and not math.isfinite(value):
+            raise PatchCliError("invalid_edit", "Use a string, boolean or finite number.")
+        nodes[node]["params"][key] = value
+        changed.add((node, key))
+    if args.formulas:
+        proposed["graph"] = apply_input_formulas(graph, load_spec(Path(args.formulas)))
+    preview_or_apply(args, ctx, client, existing, proposed)
 
 
 def command_patch_compile(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -1201,7 +1263,22 @@ def build_parser() -> argparse.ArgumentParser:
     patch_list.set_defaults(func=command_patch_list)
     patch_get = patch_sub.add_parser("get", help="Fetch a backend patch.")
     patch_get.add_argument("patch_id", help="Patch ID.")
+    patch_get.add_argument("--out", help="Write a fresh native JSON definition. Referenced assets stay on this server.")
     patch_get.set_defaults(func=command_patch_get)
+    native = patch_sub.add_parser("import", help="Create an instrument from a native definition or API document.")
+    native.add_argument("file")
+    native.add_argument("--name")
+    native.add_argument("--compile", action="store_true", help="Check even when saving a template.")
+    native.set_defaults(func=command_patch_import)
+    edit = patch_sub.add_parser("edit", help="Preview a targeted edit while preserving the existing graph.")
+    edit.add_argument("patch_id")
+    edit.add_argument("--set", action="append", dest="assignments", default=[], metavar="NODE.PARAM=JSON_VALUE")
+    edit.add_argument("--formulas", help="Merge a NODE.PORT to formula map, preserving other formulas.")
+    edit.add_argument("--name")
+    edit.add_argument("--description")
+    edit.add_argument("--compile", action="store_true", help="Check even when saving a template.")
+    edit.add_argument("--apply", metavar="TOKEN", help="Apply the exact reviewed change using the preview's applyToken.")
+    edit.set_defaults(func=command_patch_edit)
     patch_create = patch_sub.add_parser("create", help="Create a backend patch from a spec.")
     add_spec_options(patch_create)
     patch_create.add_argument("--compile", action="store_true", help="Also compile when saving a template. Playable patches always compile.")
@@ -1209,6 +1286,8 @@ def build_parser() -> argparse.ArgumentParser:
     patch_update = patch_sub.add_parser("update", help="Update an existing backend patch from a spec.")
     patch_update.add_argument("patch_id", help="Patch ID to update.")
     add_spec_options(patch_update)
+    patch_update.add_argument("--native", action="store_true", help="Use a native definition instead of a generator spec.")
+    patch_update.add_argument("--apply", metavar="TOKEN", help="Apply the reviewed replacement using the preview's applyToken.")
     patch_update.add_argument("--compile", action="store_true", help="Also compile when saving a template. Playable patches always compile.")
     patch_update.set_defaults(func=command_patch_update)
     patch_compile = patch_sub.add_parser("compile", help="Compile a saved instrument without creating a session.")

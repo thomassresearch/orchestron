@@ -74,7 +74,7 @@ For an existing full graph, add or edit an ordinary node:
 }
 ```
 
-Connect `attack.iout` to the intended I-rate input, replacing that input's old connection. The node has no connectable inputs. Preserve the rest of the graph, including control-flow ownership, audio mappings, and layout. The high-level patch-spec command regenerates its graph; for custom graphs, use a targeted backend graph update with compile preflight instead of replacing the patch with a new generated spec.
+Connect `attack.iout` to the intended I-rate input, replacing that input's old connection. The node has no connectable inputs. Preserve the rest of the graph, including control-flow ownership, audio mappings, and layout. The high-level patch-spec command regenerates its graph; for custom graphs, use [targeted edits or native updates](workflow.md#edit-an-existing-instrument).
 
 ## Identity, defaults, and performance handoff
 

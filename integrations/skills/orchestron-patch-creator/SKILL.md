@@ -37,6 +37,13 @@ uv run --locked --project integrations/skills/orchestron-patch-creator \
 
 Use `--json` for agent-readable output and retry hints. If the backend is not running, ask for the correct `--api-url` or whether to start it with `make run` from an available Orchestron repository checkout. The plugin contains the client tools, not the backend application.
 
+## Choose the input
+
+- Use `patch create` for a new MIDI generator spec. A native graph is a separate format.
+- Use `patch import FILE` to create a copy from a native JSON definition or API document. Keep asset-backed JSON on its original server. Transfer assets between servers with intact native ZIP bundles.
+- Use `patch edit ID --set NODE.PARAM=JSON_VALUE` for an existing literal or `--formulas FILE` for a formula map. Existing wiring, groups, case ownership and other formulas stay intact.
+- `patch update ID FILE` regenerates the graph from a spec. Add `--native` to replace it with an entire native graph. Both edit and update preview changes first. Inspect the controller IDs and apply only the intended diff with `--apply TOKEN`. See [native graph editing](references/workflow.md#edit-an-existing-instrument).
+
 ## Workflow
 
 1. Read `references/workflow.md` for the end-to-end creation process.
@@ -66,6 +73,7 @@ uv run --locked orchestron_patch_cli --json graph render patch.yaml --out patch.
 uv run --locked orchestron_patch_cli --json patch list
 uv run --locked orchestron_patch_cli --json patch create patch.yaml --name "Evolving FM Pad" --compile
 uv run --locked orchestron_patch_cli --json patch update PATCH_ID patch.yaml --compile
+uv run --locked orchestron_patch_cli --json patch update PATCH_ID patch.yaml --apply TOKEN
 uv run --locked orchestron_patch_cli --json patch compile PATCH_ID
 ```
 

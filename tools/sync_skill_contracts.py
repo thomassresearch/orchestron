@@ -9,6 +9,7 @@ SKILLS = ROOT / "integrations/skills"
 PATCH = SKILLS / "orchestron-patch-creator/src/orchestron_patch"
 PERFORMANCE = SKILLS / "orchestron-performance-creator/src/orchestron"
 COPIES = (
+    (APP / "models/instrument_type.py", PATCH / "cli/instrument_type.py"),
     (APP / "services/formula_language.py", PATCH / "cli/formula_language.py"),
     (APP / "services/formula_language.py", PERFORMANCE / "cli/formula_language.py"),
     (APP / "services/sequencer_timing_migration.py", PERFORMANCE / "timing_migration.py"),

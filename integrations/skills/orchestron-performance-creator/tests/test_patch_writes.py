@@ -88,3 +88,118 @@ def test_template_preflight_is_optional_and_never_allocates_a_session(patch_cli,
     checked = patch_cli("patch", "create", file, "--name", "Checked", "--compile")
     assert checked["compile"]["state"] == "compiled"
     assert library.get("/api/sessions").json() == []
+
+
+def test_generator_rejects_native_raw_empty_and_ambiguous_replacements(library, synth, patch_cli, tmp_path):
+    from orchestron_patch.cli.native_graph import native_definition
+
+    path = "/api/patches/" + synth["id"]
+    before = library.get(path).content
+    file = tmp_path / "input.json"
+    for document, error in (
+        (native_definition(synth), "wrong_patch_format"), (synth, "wrong_patch_format"),
+        (synth["graph"], "wrong_patch_format"), ({}, "empty_spec"), ({"name": "Oops"}, "empty_spec"),
+        ({"family": "simple_osc", "graph": synth["graph"]}, "wrong_patch_format"),
+        ({"family": "simple_osc", "typo": 1}, "unknown_field"),
+    ):
+        file.write_text(json.dumps(document))
+        patch_cli("patch", "update", synth["id"], file, "--compile", error=error)
+        assert library.get(path).content == before
+    assert len(library.get("/api/patches").json()) == 1
+
+
+def test_native_round_trip_and_targeted_edit_preserve_branch_and_formula_layout(library, patch_cli, tmp_path):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from orchestron_patch.cli.native_graph import native_definition
+
+    patch = load_patch_fixture("velocity_if").model_dump(mode="json", by_alias=True)
+    patch["instrument_type"] = "percussion"
+    native = native_definition(patch)
+    file = tmp_path / "input.orch.instrument.json"
+    file.write_text(json.dumps(native))
+    saved = patch_cli("patch", "import", file)["patch"]
+    assert saved["graph"] == patch["graph"] and saved["schema_version"] == 2
+    assert saved["instrument_type"] == "percussion"
+    path = "/api/patches/" + saved["id"]
+    exported = tmp_path / "copy.orch.instrument.json"
+    patch_cli("patch", "get", saved["id"], "--out", exported)
+    assert json.loads(exported.read_text()) == {**native, "sourcePatchId": saved["id"]}
+    patch_cli("patch", "get", saved["id"], "--out", exported, error="write_failed")
+    original = library.get(path).content
+    command = ("patch", "edit", saved["id"], "--set", "branch.rhs=0.75")
+    plan = patch_cli(*command)
+    assert plan["nodes"]["changed"] == ["branch"] and not plan["stateChanged"]
+    assert library.get(path).content == original
+    edited = patch_cli(*command, "--apply", plan["applyToken"])["patch"]
+    before = saved["graph"]
+    next(n for n in before["nodes"] if n["id"] == "branch")["params"]["rhs"] = .75
+    assert edited["graph"] == before
+    restore = ("patch", "update", saved["id"], exported, "--native")
+    token = patch_cli(*restore)["applyToken"]
+    assert patch_cli(*restore, "--apply", token)["patch"]["graph"] == patch["graph"]
+
+
+def test_edit_merges_formulas_and_keeps_rack_override_and_stereo_layout(library, synth, patch_cli, tmp_path):
+    path = "/api/patches/" + synth["id"]
+    command = ("patch", "edit", synth["id"])
+    for target in ("amp_madsr.iatt", "amp_madsr.idec"):
+        file = tmp_path / "formula.json"
+        file.write_text(json.dumps({target: {"expression": "in1 * 0.5"}}))
+        edit = (*command, "--formulas", file)
+        plan = patch_cli(*edit)
+        assert plan["formulas"] == [target.replace(".", "::")]
+        patch_cli(*edit, "--apply", plan["applyToken"])
+    saved = library.get(path).json()
+    assert len(saved["graph"]["ui_layout"]["input_formulas"]) == 2
+    edit = (*command, "--set", "attack.default=0.4")
+    plan = patch_cli(*edit)
+    assert plan["controllers"] == {"added": [], "changed": ["attack"], "removed": []}
+    changed = patch_cli(*edit, "--apply", plan["applyToken"])["patch"]
+    expected = saved["graph"]
+    next(n for n in expected["nodes"] if n["id"] == "attack")["params"]["default"] = .4
+    assert changed["graph"] == expected
+    rack = library.post("/api/sessions/validate-instruments", json={"instruments": [
+        {"id": "part", "patch_id": synth["id"], "midi_channel": 1, "performance_controller_values": {"attack": .8}}
+    ]})
+    assert rack.json()["instruments"][0]["performance_controller_values"] == {"attack": .8}
+
+
+def test_graph_regeneration_requires_the_exact_reviewed_revision(library, synth, patch_cli, tmp_path):
+    path = "/api/patches/" + synth["id"]
+    file = tmp_path / "new.json"
+    file.write_text(json.dumps({"family": "simple_osc", "instrument_type": "percussion"}))
+    replace = ("patch", "update", synth["id"], file)
+    plan = patch_cli(*replace)
+    assert plan["controllers"]["removed"] == ["attack"] and plan["connections"]["removed"]
+    assert library.get(path).json() == synth
+    library.put(path, json={"name": "Concurrent change"}).raise_for_status()
+    patch_cli(*replace, "--apply", plan["applyToken"], error="patch_plan_changed")
+    assert library.get(path).json()["graph"] == synth["graph"]
+    fresh = patch_cli(*replace)
+    file.write_text(json.dumps({"family": "fm_pad"}))
+    patch_cli(*replace, "--apply", fresh["applyToken"], error="patch_plan_changed")
+    file.write_text(json.dumps({"family": "simple_osc", "instrument_type": "percussion"}))
+    saved = patch_cli(*replace, "--apply", fresh["applyToken"])["patch"]
+    assert saved["instrument_type"] == "percussion" and saved["name"] == "Concurrent change"
+    assert not saved["performance_controllers"]
+
+
+def test_asset_backed_native_template_preserves_references_on_same_server(library, patch_cli, tmp_path):
+    uploaded = library.post("/api/assets/gen-audio", content=b"RIFFdemoWAVEfmt ",
+        headers={"X-File-Name": "keys.wav", "Content-Type": "audio/wav"}).json()
+    gen = {"mode": "ftgen", "tableNumber": 5, "startTime": 0, "tableSize": 0,
+           "routineNumber": 1, "normalize": True, "sampleAsset": uploaded}
+    content = {"sourcePatchId": "original", "name": "Incomplete", "isTemplate": True, "instrumentType": "continuous",
+               "alwaysOn": True, "graph": {"nodes": [{"id": "table", "opcode": "GEN"}], "connections": [],
+               "ui_layout": {"gen_nodes": {"table": gen}}}}
+    file = tmp_path / "template.orch.instrument.json"
+    file.write_text(json.dumps(content))
+    result = patch_cli("patch", "import", file)
+    assert result["compile"] is None
+    saved = result["patch"]
+    assert saved["is_template"] and saved["always_on"] and saved["instrument_type"] == "continuous"
+    command = ("patch", "edit", saved["id"], "--name", "Keys")
+    token = patch_cli(*command)["applyToken"]
+    edited = patch_cli(*command, "--apply", token)["patch"]
+    assert edited["graph"]["ui_layout"]["gen_nodes"]["table"] == gen
+    assert library.get("/api/sessions").json() == []

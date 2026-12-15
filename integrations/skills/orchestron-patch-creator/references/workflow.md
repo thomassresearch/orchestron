@@ -60,6 +60,22 @@ The generated Stereo Output exposes `left` and `right` ports. In Perform, route 
 
 For shared output gain, apply the formula to `output_pan2.asig` before the stereo split. On Csound 6.18, applying matching scaling formulas directly to both outlet inputs can silence the right channel at runtime even though compilation succeeds. Verify both channels when using per-outlet formulas.
 
+### Edit an existing instrument
+
+Use `patch get ID --out FILE` to write a new native JSON file. The file includes asset references. It works on the same server. To move audio to another server, keep the ZIP from Instrument Design intact and use its import workflow or Performance Creator’s bundle import.
+
+```bash
+uv run --locked orchestron_patch_cli --json patch get PATCH_ID --out saved.orch.instrument.json
+uv run --locked orchestron_patch_cli --json patch import saved.orch.instrument.json --name "Instrument copy"
+uv run --locked orchestron_patch_cli --json patch edit PATCH_ID --set env_attack_const.value=0.04
+uv run --locked orchestron_patch_cli --json patch edit PATCH_ID --set env_attack_const.value=0.04 --apply TOKEN
+uv run --locked orchestron_patch_cli --json patch update PATCH_ID revised.orch.instrument.json --native
+```
+
+Use an actual ID and parameter from the fetched graph. For strings, preserve the JSON quotes, for example `--set 'attack.label="Rise"'`. A wired input needs an edit to its source or a formula. A file for `--formulas` is a map from `NODE.PORT` to an expression and its input bindings. Only keys in the file are replaced. Use Performance Creator’s `patches formulas clear` to remove one.
+
+Edit and update return a read-only preview with the changed IDs, connections, formulas and graph sections. Check for controller deletions, changed case membership, audio interface or layout changes. Review any affected rack overrides before replacing a graph. Run the same command with `--apply` and the returned `data.applyToken` for the exact reviewed change. A different revision or proposed graph requires a new preview. Targeted edits preserve all unrelated graph data. Updating from a spec intentionally rebuilds the graph. Native updates retain the supplied original IDs and preserve the higher supported graph schema.
+
 ## 7. Iterate
 
 If compile succeeds but the sound is not close enough, change source ratios, envelope times, filter cutoff/resonance, gain balance, and effects first. Change template family only when the source family is clearly wrong.

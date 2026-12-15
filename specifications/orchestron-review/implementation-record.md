@@ -7,7 +7,7 @@ Each item records the behavior to verify. See the test suites for reproducible c
 
 - [x] **I1 · Browser saves** — Protect another writer’s changes. Send the loaded revision. A stale save returns 409 and preserves both drafts.
 - [x] **I2 · Browser saves** — Flush current recovery on explicit Save. Reload must restore the confirmed music or show a distinct recovery-pending warning.
-- [ ] **S1 · Patch Creator** — Reject native graphs at the generator boundary. Reject the wrong input format before writing. Support a lossless native graph path.
+- [x] **S1 · Patch Creator** — Reject native graphs at the generator boundary. Reject the wrong input format before writing. Support a lossless native graph path.
 - [ ] **S2 · Performance Creator** — Make ordinary imports atomic and folder-aware. Resolve IDs, folder and conflicts up front. Commit one staged plan. Roll back all writes on error.
 - [x] **S3 · Performance Creator** — Protect the existing edit session. Refuse replacement unless explicitly requested. Keep the old draft recoverable.
 - [ ] **S7 · Performance Creator** — Transfer types and Undo dependencies. Move active and historical definitions together and remap every binding in a fresh library.
@@ -68,3 +68,5 @@ Each item records the behavior to verify. See the test suites for reproducible c
 - **R4** — Patch lists use a revision index and fetch changed documents in the same database snapshot. Cached projections expire with the application’s opcode profile. The browser merges the saved document locally. The original 128 × 64-node workload went from 128 graph decodes to zero on warm reads, with a 0.39 ms median service call over seven repetitions here. Tests cover a separate writer, template conversion, metadata, deletion and addition. All 17 backend cases passed with native permissions and 351 store tests passed.
 
 - **S4** — Browser and both CLIs compile drafts through a bounded endpoint without allocating a patch or a session. Revision-checked updates preserve the winning document. Tests cover a 128-character name, engine settings, no SQL writes or temporary runtimes, header-only formulas, valid formula set/clear, template bypass and a writer racing compilation. Passed 90 focused skill tests, 62 frontend tests, 3 API cases, TypeScript and Ruff.
+
+- **S1** — Split generator, native import, targeted edit and full replacement paths. Preview tokens cover the target ID, revision and proposed content. Added merge semantics for formula maps and preserved native stereo groups, control flow, layout, types, asset references and stable IDs. The 35 focused skill tests and 56 subtests cover rejected inputs, concurrent edits, rack overrides, a schema-2 branch and a Continuous template with GEN audio.
