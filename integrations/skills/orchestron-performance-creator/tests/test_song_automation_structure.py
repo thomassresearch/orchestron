@@ -251,3 +251,32 @@ def test_edit_nested_tail_placements(kind):
     assert [w["length"] for w in lane["clips"]] == [12*QUARTER, 8*QUARTER, 4*QUARTER]
     assert len({w["windowGroupId"] for w in lane["clips"]}) == 1
     validate(c)
+
+
+def test_lane_copy_remaps_owned_forward_references_without_rewriting_data():
+    from orchestron.song_automation import clone_lane
+
+    source = {
+        "id": "lane",
+        "name": "pattern",
+        "clips": [{"id": "clip", "children": [{"id": "occurrence", "definitionId": "pattern"}],
+                   "transposePlacements": [{"path": ["occurrence"]}]}],
+        "definitions": [{"id": "pattern", "transposeProfileId": "profile",
+                         "payload": {"rowId": "occurrence", "instrumentId": "lane",
+                                     "keypoints": [{"id": "point", "value": 89}]}}],
+        "transposeProfiles": [{"id": "profile"}],
+    }
+    before = copy.deepcopy(source)
+    lane = clone_lane(source, "new")
+    [clip] = lane["clips"]
+    [pattern] = lane["definitions"]
+    [child] = clip["children"]
+    assert lane["id"] == "new" and lane["name"] == "pattern"
+    assert child["definitionId"] == pattern["id"] != "pattern"
+    assert clip["transposePlacements"][0]["path"] == [child["id"]] != ["occurrence"]
+    assert pattern["transposeProfileId"] == lane["transposeProfiles"][0]["id"] != "profile"
+    payload = pattern["payload"]
+    assert payload["instrumentId"] == "lane" and payload["rowId"] == "occurrence"
+    assert payload["keypoints"][0]["id"] != "point"
+    payload["keypoints"][0]["value"] = 11
+    assert source == before

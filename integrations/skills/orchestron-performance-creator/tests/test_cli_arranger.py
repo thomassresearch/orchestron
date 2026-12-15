@@ -214,3 +214,20 @@ def test_map_generate_edit_and_reconcile_an_instrument_curve(edit, library, run_
     [updated] = arrangement(draft)["lanes"]
     assert updated["definitions"][0]["payload"]["curveDurationTicks"] == 3 * QUARTER
     assert updated["clips"][0]["length"] == 8 * QUARTER
+
+
+def test_score_adapter_keeps_drum_row_links_local_to_each_handoff(edit, draft):
+    score = {"version": 2, "tracks": [{"type": "drummer", "groove": "backbeat", "name": "Drums"}]}
+    for take in ("verse", "chorus"):
+        edit("adapt-score", score, "--id", take)
+    config = cli.load_edit_session(draft)["config"]
+    tracks = {row["id"]: row for row in config["sequencer"]["drummerTracks"]}
+    assert len(tracks) == 2
+    used = set()
+    for lane in model(config)["lanes"]:
+        expected = {row["id"] for row in tracks[lane["id"]]["rows"]}
+        assert expected and used.isdisjoint(expected)
+        used.update(expected)
+        [pattern] = lane["definitions"]
+        assert {row["rowId"] for row in pattern["payload"]["rows"]} == expected
+        assert lane["clips"][0]["children"][0]["definitionId"] == pattern["id"]

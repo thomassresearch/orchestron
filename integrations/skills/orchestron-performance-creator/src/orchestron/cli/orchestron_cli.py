@@ -3152,6 +3152,15 @@ def has_melodic_material(spec: dict[str, Any]) -> bool:
     return any(key in spec for key in ("steps", "events", "progression", "grid_pattern", "gridPattern"))
 
 
+def score_material(spec: dict[str, Any]) -> str:
+    """Resolve melodic inputs in the same order for both notes and expression."""
+    if isinstance(spec.get("steps"), (str, list)):
+        return "steps"
+    if isinstance(spec.get("events"), list):
+        return "events"
+    return "progression" if isinstance(spec.get("progression"), list) else "grid"
+
+
 def melodic_pad_definition_from_score(
     spec: dict[str, Any],
     *,
@@ -3180,19 +3189,16 @@ def melodic_pad_definition_from_score(
     scale_root = str(spec.get("scale_root", local_key))
     scale_type = str(spec.get("scale_type", default_scale_type))
     velocity = clamp_int(spec.get("velocity", default_velocity), 1, 127, field=f"{field}.velocity")
-    steps_value = spec.get("steps")
+    material = score_material(spec)
     steps_pattern: str | None = None
     grid_pattern: str | None = None
-    if isinstance(steps_value, str):
-        steps_pattern = steps_value
-    elif isinstance(steps_value, list):
-        steps_pattern = " ".join(str(item) for item in steps_value)
+    if material == "steps":
+        steps = spec["steps"]
+        steps_pattern = steps if isinstance(steps, str) else " ".join(str(item) for item in steps)
     else:
-        events = spec.get("events")
-        progression = spec.get("progression")
         step_tokens = []
-        if isinstance(events, list):
-            for event_index, entry in enumerate(events):
+        if material == "events":
+            for event_index, entry in enumerate(spec["events"]):
                 if not isinstance(entry, dict):
                     raise OrchestronCliError("invalid_score_spec", "event entries must be objects.", path=f"{field}.events[{event_index}]")
                 note = entry.get("root")
@@ -3202,9 +3208,9 @@ def melodic_pad_definition_from_score(
                 at = clamp_int(entry.get("at_step", 0), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.events[{event_index}].at_step")
                 duration = clamp_int(entry.get("duration_steps", 1), 1, MAX_STEPS_PER_PAD, field=f"{field}.events[{event_index}].duration_steps")
                 step_tokens.append(f"s{at}={note}:{chord}/{duration}s")
-        elif isinstance(progression, list):
+        elif material == "progression":
             cursor = 0
-            for prog_index, entry in enumerate(progression):
+            for prog_index, entry in enumerate(spec["progression"]):
                 if isinstance(entry, str):
                     roman = entry
                     duration = length_beats
@@ -3219,7 +3225,7 @@ def melodic_pad_definition_from_score(
                 root = midi_to_note_name(note, prefer_flats=key_pitch_class(local_key)[1])
                 step_tokens.append(f"s{at}={root}:{chord}/{duration}s")
                 cursor = at + duration
-        if step_tokens or isinstance(events, list):
+        if step_tokens or material == "events":
             steps_pattern = " ".join(step_tokens)
         else:
             raw_grid = first_mapping_value(spec, "grid_pattern", "gridPattern")
@@ -3360,41 +3366,85 @@ def score_track_timing(spec: dict[str, Any], inherited: dict[str, Any], *, field
     return timing
 
 
-def apply_score_event_dynamics(track: dict[str, Any], spec: dict[str, Any], *, field: str, strict: bool) -> None:
-    for definition, pad_index, source in score_pad_sources(spec, field=field):
-        if "timing" in definition and definition is not spec:
-            raise OrchestronCliError("invalid_score_timing", "Timing belongs to a track, not an individual pad.", path=f"{source}.timing")
-        selected = None if isinstance(definition.get("steps"), (str, list)) else "events" if isinstance(definition.get("events"), list) else "progression"
-        pad = track["pads"][pad_index]
-        occupied: set[int] = set()
-        for collection in ("events", "progression"):
-            cursor = 0
-            material = definition.get(collection)
-            for index, entry in enumerate(material if isinstance(material, list) else []):
-                path = f"{source}.{collection}[{index}]"
-                obj = entry if isinstance(entry, dict) else {}
-                at = obj.get("at_step", cursor if collection == "progression" else 0)
-                duration = obj.get("duration_steps", definition.get("length_beats", spec.get("length_beats", 4)) if collection == "progression" else 1)
-                if "velocity" in obj and selected != collection:
+STRUM_FIELDS = frozenset({"strum_direction", "strum_spread_percent"})
+EVENT_EXPRESSION = {"at_step", "duration_steps", "velocity", "timing_offset_percent"} | STRUM_FIELDS
+EVENT_FIELDS = {"progression": EVENT_EXPRESSION | {"roman"}, "events": EVENT_EXPRESSION | {"root", "chord"}}
+StepAssignment = tuple[int, dict[str, Any], str]
+
+
+def explicit_assignments(definition, pad_index, source, name):
+    entries = definition.get(name, [])
+    if not isinstance(entries, list):
+        raise OrchestronCliError(f"invalid_{name}", f"{name} must be a list.", path=f"{source}.{name}")
+    return ((pad_index, entry, f"{source}.{name}[{index}]") for index, entry in enumerate(entries))
+
+
+def inline_score_events(definition, source, default_length, step_count, *, strict):
+    """Yield each event at its generated step and reject hidden expression."""
+    selected = score_material(definition)
+    occupied: set[int] = set()
+    for collection in ("events", "progression"):
+        cursor = 0
+        material = definition.get(collection)
+        if not isinstance(material, list):
+            continue
+        progression = collection == "progression"
+        default_duration = definition.get("length_beats", default_length) if progression else 1
+        for index, entry in enumerate(material):
+            path = f"{source}.{collection}[{index}]"
+            obj = entry if isinstance(entry, dict) else {}
+            if selected != collection:
+                if "timing_offset_percent" in obj:
+                    raise OrchestronCliError("unused_event_timing", "Timing is attached to unused musical material.", path=path)
+                if "velocity" in obj:
                     raise OrchestronCliError("unused_event_velocity", "Velocity is attached to unused musical material.", path=path)
-                if selected == collection:
-                    if strict:
-                        allowed = {"at_step", "duration_steps", "velocity", "timing_offset_percent", "strum_direction", "strum_spread_percent"}
-                        allowed |= {"root", "chord"} if collection == "events" else {"roman"}
-                        if set(obj) - allowed:
-                            raise OrchestronCliError("invalid_score_spec", "Unknown event fields; use separate tracks for independent voices.", path=path)
-                        at = score_integer(at, 0, pad["stepCount"] - 1, field=f"{path}.at_step")
-                        duration = score_integer(duration, 1, pad["stepCount"] - at, field=f"{path}.duration_steps")
-                        cells = set(range(at, at + duration))
-                        if cells & occupied:
-                            raise OrchestronCliError("overlapping_score_events", "Events overlap in one voice; use separate melodic tracks.", path=path)
-                        occupied.update(cells)
-                    if "velocity" in obj:
-                        velocity = score_integer(obj["velocity"], 1, 127, field=f"{path}.velocity")
-                        at = score_integer(at, 0, pad["stepCount"] - 1, field=f"{path}.at_step")
-                        pad["steps"][at]["velocity"] = velocity
-                if collection == "progression":
-                    cursor = at + duration
+                if STRUM_FIELDS & obj.keys():
+                    raise OrchestronCliError("unused_event_strum", "Strumming is attached to unused musical material.", path=path)
+                continue
+            at = obj.get("at_step", cursor)
+            duration = obj.get("duration_steps", default_duration)
+            if strict:
+                if not obj.keys() <= EVENT_FIELDS[collection]:
+                    raise OrchestronCliError("invalid_score_spec", "Unknown event fields. Use separate tracks for independent voices.", path=path)
+                at = score_integer(at, 0, step_count - 1, field=f"{path}.at_step")
+                duration = score_integer(duration, 1, step_count - at, field=f"{path}.duration_steps")
+                cells = set(range(at, at + duration))
+                if cells & occupied:
+                    raise OrchestronCliError("overlapping_score_events", "Events overlap in one voice. Use separate melodic tracks.", path=path)
+                occupied.update(cells)
+            yield at, obj, path
+            if progression:
+                cursor = clamp_int(at, 0, MAX_STEPS_PER_PAD - 1, field=source) + clamp_int(
+                    duration, 1, MAX_STEPS_PER_PAD, field=source
+                )
+
+
+def apply_score_expression(track, kind, spec, sources, *, strict: bool) -> None:
+    """Resolve timing, velocity and strum against one cursor per staged pad."""
+    timing: list[StepAssignment] = []
+    strum: list[StepAssignment] = []
+    for definition, pad_index, source in sources:
+        timing.extend(explicit_assignments(definition, pad_index, source, "step_timing"))
+        if kind != "melodic":
+            continue
+        strum.extend(explicit_assignments(definition, pad_index, source, "step_strum"))
+        if "timing" in definition and definition is not spec:
+            raise OrchestronCliError("invalid_score_timing", "Timing belongs to the track.", path=f"{source}.timing")
+        pad = track["pads"][pad_index]
+        events = inline_score_events(definition, source, spec.get("length_beats", 4), pad["stepCount"], strict=strict)
+        for at, obj, path in events:
+            if "velocity" in obj:
+                velocity = score_integer(obj["velocity"], 1, 127, field=f"{path}.velocity")
+                at = score_integer(at, 0, pad["stepCount"] - 1, field=f"{path}.at_step")
+                pad["steps"][at]["velocity"] = velocity
+            if "timing_offset_percent" in obj:
+                timing.append((pad_index, {"at_step": at, "timing_offset_percent": obj["timing_offset_percent"]}, path))
+            if STRUM_FIELDS & obj.keys():
+                values = {name: obj[name] for name in STRUM_FIELDS if name in obj}
+                strum.append((pad_index, {"at_step": at, **values}, path))
+    apply_score_step_timing(track, kind, timing)
+    if strum:
+        apply_score_step_strum(track, strum)
 
 
 def apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) -> list[dict[str, Any]]:
@@ -3425,8 +3475,9 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
         if not isinstance(track_spec, dict):
             raise OrchestronCliError("invalid_score_spec", "track entries must be objects.", path=f"tracks[{index}]")
         track_type = str(track_spec.get("type", "melodic"))
-        for definition, _, source in score_pad_sources(track_spec, field=f"tracks[{index}]"):
-            for name in ("strum_direction", "strum_spread_percent"):
+        sources = score_pad_sources(track_spec, field=f"tracks[{index}]")
+        for definition, _, source in sources:
+            for name in STRUM_FIELDS:
                 if name in definition:
                     raise OrchestronCliError("invalid_step_strum", "Use step_strum for track/pad strumming assignments.",
                                              path=f"{source}.{name}")
@@ -3437,11 +3488,10 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
                 for collection in ("events", "progression"):
                     material = definition.get(collection)
                     for entry_index, entry in enumerate(material if isinstance(material, list) else []):
-                        if isinstance(entry, dict) and {"strum_direction", "strum_spread_percent"} & entry.keys():
+                        if isinstance(entry, dict) and STRUM_FIELDS & entry.keys():
                             raise OrchestronCliError("unsupported_strum_track", "Strumming requires a melodic track.",
                                                      path=f"{source}.{collection}[{entry_index}]")
-        if track_type != "drummer":
-            for definition, _, source in score_pad_sources(track_spec, field=f"tracks[{index}]"):
+            if track_type != "drummer":
                 if "hits" in definition:
                     raise OrchestronCliError("unsupported_drum_hits", "hits requires a drummer track.", path=f"{source}.hits")
                 if "step_ratchets" in definition:
@@ -3539,12 +3589,9 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
         else:
             raise OrchestronCliError("unsupported_score_track", f"Unsupported track type '{track_type}'.", path=f"tracks[{index}].type")
         if track_type in ("melodic", "drummer"):
-            apply_score_step_timing(created[-1], track_type, track_spec, field=f"tracks[{index}]")
+            apply_score_expression(created[-1], track_type, track_spec, sources, strict=spec.get("version", 1) == 2)
         if track_type == "drummer":
             apply_score_step_ratchets(created[-1], track_spec, field=f"tracks[{index}]")
-        if track_type == "melodic":
-            apply_score_event_dynamics(created[-1], track_spec, field=f"tracks[{index}]", strict=spec.get("version", 1) == 2)
-            apply_score_step_strum(created[-1], track_spec, field=f"tracks[{index}]")
     return created
 
 
@@ -3660,45 +3707,21 @@ def score_pad_sources(spec: dict[str, Any], *, field: str) -> list[tuple[dict[st
     ]
 
 
-def apply_score_step_timing(track: dict[str, Any], kind: str, spec: dict[str, Any], *, field: str) -> None:
-    """Resolve all timing after material generation, then apply without changing that material."""
+def apply_score_step_timing(track: dict[str, Any], kind: str, assignments: list[StepAssignment]) -> None:
     changes = []
     seen = set()
-    for definition, pad_index, source in score_pad_sources(spec, field=field):
-        assignments = []
-        entries = definition.get("step_timing", [])
-        if not isinstance(entries, list):
-            raise OrchestronCliError("invalid_step_timing", "step_timing must be a list.", path=f"{source}.step_timing")
-        assignments.extend((entry, f"{source}.step_timing[{index}]") for index, entry in enumerate(entries))
-        if kind == "melodic":
-            # Match the existing material precedence; do not silently accept timing on unused events.
-            selected = None if isinstance(definition.get("steps"), (str, list)) else "events" if isinstance(definition.get("events"), list) else "progression"
-            for collection in ("events", "progression"):
-                cursor = 0
-                material = definition.get(collection)
-                for index, entry in enumerate(material if isinstance(material, list) else []):
-                    default_duration = definition.get("length_beats", spec.get("length_beats", 4))
-                    at = entry.get("at_step", cursor if collection == "progression" else 0) if isinstance(entry, dict) else cursor
-                    duration = entry.get("duration_steps", default_duration) if isinstance(entry, dict) else default_duration
-                    if isinstance(entry, dict) and "timing_offset_percent" in entry:
-                        path = f"{source}.{collection}[{index}]"
-                        if selected != collection:
-                            raise OrchestronCliError("unused_event_timing", "Timing is attached to unused musical material.", path=path)
-                        assignments.append(({"at_step": at, "timing_offset_percent": entry["timing_offset_percent"]}, path))
-                    if collection == "progression":
-                        cursor = clamp_int(at, 0, MAX_STEPS_PER_PAD - 1, field=source) + clamp_int(duration, 1, MAX_STEPS_PER_PAD, field=source)
-        for entry, path in assignments:
-            if not isinstance(entry, dict):
-                raise OrchestronCliError("invalid_step_timing", "Timing entries must be objects.", path=path)
-            at = timing_integer(entry.get("at_step"), 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step")
-            percent = timing_integer(entry.get("timing_offset_percent"), -50, 50, field=f"{path}.timing_offset_percent")
-            key = timing_integer(entry["key"], 0, 127, field=f"{path}.key") if "key" in entry else None
-            targets = step_timing_targets(track, kind, pad_index, [at], key=key, editing=True, field=path)
-            identity = (pad_index, targets[0][0].get("rowId"), at)
-            if identity in seen:
-                raise OrchestronCliError("duplicate_step_timing", "Timing is assigned more than once to the same step/hit.", path=path)
-            seen.add(identity)
-            changes.append((targets, percent))
+    for pad_index, entry, path in assignments:
+        if not isinstance(entry, dict):
+            raise OrchestronCliError("invalid_step_timing", "Timing entries must be objects.", path=path)
+        at = timing_integer(entry.get("at_step"), 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step")
+        percent = timing_integer(entry.get("timing_offset_percent"), -50, 50, field=f"{path}.timing_offset_percent")
+        key = timing_integer(entry["key"], 0, 127, field=f"{path}.key") if "key" in entry else None
+        targets = step_timing_targets(track, kind, pad_index, [at], key=key, editing=True, field=path)
+        identity = (pad_index, targets[0][0].get("rowId"), at)
+        if identity in seen:
+            raise OrchestronCliError("duplicate_step_timing", "Timing is assigned more than once to the same step/hit.", path=path)
+        seen.add(identity)
+        changes.append((targets, percent))
     for targets, percent in changes:
         set_step_timing_targets(track, kind, targets, percent)
 
@@ -3740,47 +3763,25 @@ def step_strum_result(config: dict[str, Any], track: dict[str, Any], targets: li
     return result
 
 
-def apply_score_step_strum(track: dict[str, Any], spec: dict[str, Any], *, field: str) -> None:
-    """Resolve explicit and inline assignments before changing generated notes."""
+def apply_score_step_strum(track: dict[str, Any], assignments: list[StepAssignment]) -> None:
     changes = []
     seen = set()
-    names = {"strum_direction", "strum_spread_percent"}
-    for definition, pad_index, source in score_pad_sources(spec, field=field):
-        entries = definition.get("step_strum", [])
-        if not isinstance(entries, list):
-            raise OrchestronCliError("invalid_step_strum", "step_strum must be a list.", path=f"{source}.step_strum")
-        assignments = [(entry, f"{source}.step_strum[{index}]") for index, entry in enumerate(entries)]
-        selected = None if isinstance(definition.get("steps"), (str, list)) else "events" if isinstance(definition.get("events"), list) else "progression"
-        for collection in ("events", "progression"):
-            cursor = 0
-            material = definition.get(collection)
-            for index, entry in enumerate(material if isinstance(material, list) else []):
-                default_duration = definition.get("length_beats", spec.get("length_beats", 4))
-                at = entry.get("at_step", cursor if collection == "progression" else 0) if isinstance(entry, dict) else cursor
-                duration = entry.get("duration_steps", default_duration) if isinstance(entry, dict) else default_duration
-                if isinstance(entry, dict) and names & entry.keys():
-                    path = f"{source}.{collection}[{index}]"
-                    if selected != collection:
-                        raise OrchestronCliError("unused_event_strum", "Strumming is attached to unused musical material.", path=path)
-                    assignments.append(({"at_step": at, **{name: entry[name] for name in names if name in entry}}, path))
-                if collection == "progression":
-                    cursor = clamp_int(at, 0, MAX_STEPS_PER_PAD - 1, field=source) + clamp_int(duration, 1, MAX_STEPS_PER_PAD, field=source)
-        for entry, path in assignments:
-            if not isinstance(entry, dict) or set(entry) - (names | {"at_step"}) or not names & entry.keys():
-                raise OrchestronCliError("invalid_step_strum",
-                                         "Strum entries require at_step and strum_direction and/or strum_spread_percent.", path=path)
-            at = strum_integer(entry.get("at_step"), 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step")
-            values = {}
-            if "strum_direction" in entry:
-                values["strumDirection"] = strum_direction(entry["strum_direction"], field=f"{path}.strum_direction")
-            if "strum_spread_percent" in entry:
-                values["strumSpreadPercent"] = strum_integer(entry["strum_spread_percent"], 0, 100, field=f"{path}.strum_spread_percent")
-            targets = step_timing_targets(track, "melodic", pad_index, [at], editing=True, field=path)
-            identity = (pad_index, at)
-            if identity in seen:
-                raise OrchestronCliError("duplicate_step_strum", "Strumming is assigned more than once to the same step.", path=path)
-            seen.add(identity)
-            changes.append((targets, values))
+    for pad_index, entry, path in assignments:
+        if not isinstance(entry, dict) or set(entry) - (STRUM_FIELDS | {"at_step"}) or not STRUM_FIELDS & entry.keys():
+            raise OrchestronCliError("invalid_step_strum",
+                                     "Strum entries require at_step and strum_direction and/or strum_spread_percent.", path=path)
+        at = strum_integer(entry.get("at_step"), 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step")
+        values = {}
+        if "strum_direction" in entry:
+            values["strumDirection"] = strum_direction(entry["strum_direction"], field=f"{path}.strum_direction")
+        if "strum_spread_percent" in entry:
+            values["strumSpreadPercent"] = strum_integer(entry["strum_spread_percent"], 0, 100, field=f"{path}.strum_spread_percent")
+        targets = step_timing_targets(track, "melodic", pad_index, [at], editing=True, field=path)
+        identity = (pad_index, at)
+        if identity in seen:
+            raise OrchestronCliError("duplicate_step_strum", "Strumming is assigned more than once to the same step.", path=path)
+        seen.add(identity)
+        changes.append((targets, values))
     for targets, values in changes:
         set_step_strum_targets(track, targets, values)
 

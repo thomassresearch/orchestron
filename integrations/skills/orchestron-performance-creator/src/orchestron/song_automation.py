@@ -3,7 +3,7 @@
 from copy import deepcopy
 import math
 
-from .song_model import fail, fields, find, integer, lane_for, model, source_for, ticks, uid, upgrade
+from .song_model import copy_with_new_ids, fail, fields, find, integer, lane_for, model, source_for, ticks, uid, upgrade
 from .song_authoring import put_lane, put_definition, put_clip, stable_id
 
 
@@ -81,32 +81,10 @@ def route(track, config, patches):
 
 def clone_lane(lane, new_id):
     # Payload-local IDs (notes/curve points) are independent too, but drum row keys are retained.
-    mapping = {lane["id"]: new_id}
-
-    def collect(value):
-        if isinstance(value, dict):
-            if "id" in value:
-                mapping.setdefault(value["id"], uid())
-            for v in value.values():
-                collect(v)
-        elif isinstance(value, list):
-            for v in value:
-                collect(v)
-
-    collect(lane)
-
-    def remap(value, key=None):
-        if isinstance(value, dict):
-            return {k: remap(v, k) for k, v in value.items()}
-        if isinstance(value, list):
-            return [remap(v, key) for v in value]
-        return (
-            mapping.get(value, value)
-            if isinstance(value, str) and key in ("id", "definitionId", "transposeProfileId", "path")
-            else value
-        )
-
-    return remap(lane)
+    return copy_with_new_ids(
+        lane, lambda key: new_id if key == lane["id"] else uid(),
+        references={"definitionId", "transposeProfileId", "path"},
+    )
 
 
 def musical_identity(track, lane):

@@ -53,6 +53,36 @@ def uid():
     return str(uuid4())
 
 
+def copy_with_new_ids(tree, allocate, *, references):
+    """Give each owned ID one replacement, including forward references.
+
+    Part names, external rack IDs and other string data retain their meaning.
+    Each caller specifies which fields refer to objects owned by the copy.
+    """
+    mapping = {}
+    pending = [tree]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            key = value.get("id")
+            if isinstance(key, str) and key not in mapping:
+                mapping[key] = allocate(key)
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+
+    def replace(value, field=None):
+        if isinstance(value, dict):
+            return {key: replace(item, key) for key, item in value.items()}
+        if isinstance(value, list):
+            return [replace(item, field) for item in value]
+        if isinstance(value, str) and (field == "id" or field in references):
+            return mapping.get(value, value)
+        return value
+
+    return replace(tree)
+
+
 def fingerprint(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
 
