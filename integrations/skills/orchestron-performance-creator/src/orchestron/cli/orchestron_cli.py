@@ -23,6 +23,7 @@ from contextlib import nullcontext
 
 from orchestron import changes, mixer_midi, sample_player
 from orchestron.audio_ports import patch_audio_port_names, patch_output_ports, stereo_ports
+from orchestron.insert_routing import route_identity
 from orchestron.patch_transfer import collect_definitions
 from orchestron.render_audio import RenderClient, RenderError
 from orchestron.transfers import copy_response, json_body
@@ -1643,12 +1644,6 @@ def mixer_gain(value: Any, *, maximum: float) -> float | None:
     if value is None or value == "silence":
         return None
     return mixer_number(value, field="gainDb", minimum=-60, maximum=maximum)
-
-
-def route_identity(route: dict[str, Any]) -> tuple:
-    return tuple(route.get(key) for key in (
-        "sourceId", "sourcePort", "targetId", "targetPort", "kind", "sourceStage", "targetStage",
-    ))
 
 
 def normalize_effect_route_rows(value: Any) -> list[dict[str, str]]:
@@ -4103,7 +4098,10 @@ def canonical_runtime_assignments(assignments: Any) -> list[dict[str, Any]]:
 
 
 def runtime_assignments_match(config: dict[str, Any], session_info: dict[str, Any]) -> bool:
-    return canonical_runtime_assignments(session_assignments_from_config(config)) == canonical_runtime_assignments(
+    from orchestron.rack import engine_matches
+    return engine_matches(config, session_info) and canonical_runtime_assignments(
+        session_assignments_from_config(config)
+    ) == canonical_runtime_assignments(
         session_info.get("instruments")
     ) and ("audioGraph" not in config or config["audioGraph"] == session_info.get("audio_graph"))
 
@@ -4441,8 +4439,11 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
                    "name": session["name"], **(previous or {})}, ctx)
 
 
-def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
+def update_session_config(ctx: CliContext, mutator, *, topology=False) -> dict[str, Any]:
     session = load_edit_session(ctx.session_file)
+    if topology:
+        from orchestron.rack import require_stopped
+        require_stopped(session, ApiClient(ctx.api_url, timeout=ctx.timeout))
     config = session.get("config")
     if not isinstance(config, dict):
         raise OrchestronCliError("invalid_edit_session", "Edit session has no valid config.")
@@ -4837,6 +4838,8 @@ def command_edit_samples(args: argparse.Namespace, ctx: CliContext) -> None:
 def command_edit_add_instrument(args: argparse.Namespace, ctx: CliContext) -> None:
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     patch_ref = find_by_id_or_name(client.get("/patches"), args.patch, kind="patch")
+    if patch_ref.get("is_template"):
+        raise OrchestronCliError("template_instrument", "Complete the template before adding it to a performance.")
     is_always_on = patch_is_always_on(patch_ref)
 
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
@@ -4857,6 +4860,10 @@ def command_edit_add_instrument(args: argparse.Namespace, ctx: CliContext) -> No
                 f"MIDI channel {channel} already has an instrument assignment.",
                 retry=["Use a different --channel or remove the existing assignment first."],
             )
+        if len(instruments) >= 64:
+            raise OrchestronCliError("audio_graph_limit", "The rack holds at most 64 instruments.")
+        if channel and any(a.get("inputChannel") == channel for a in config["sequencer"].get("arpeggiators", [])):
+            raise OrchestronCliError("duplicate_midi_channel", "This channel is an arpeggiator input.")
         used_ids = {str(item.get("id")) for item in instruments if isinstance(item, dict) and isinstance(item.get("id"), str)}
         id_seed = (
             args.binding_id.strip()
@@ -4891,7 +4898,7 @@ def command_edit_add_instrument(args: argparse.Namespace, ctx: CliContext) -> No
         config.setdefault("mixer", {"strips": {}, "sends": {}})["strips"][binding_id] = {"gainDb": 20 * math.log10(clamp_int(args.level, 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False}
         return binding
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def command_edit_add_standard_effects(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -4908,7 +4915,7 @@ def command_edit_add_standard_effects(args: argparse.Namespace, ctx: CliContext)
             merge=args.merge,
         )
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def command_edit_routes_list(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -4975,7 +4982,7 @@ def command_edit_routes_add(args: argparse.Namespace, ctx: CliContext) -> None:
         )
         return {**route, "targetId": args.target, "targetInlet": target_inlet}
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def command_edit_routes_remove(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -5004,7 +5011,7 @@ def command_edit_routes_remove(args: argparse.Namespace, ctx: CliContext) -> Non
             "targetId": args.target,
         }
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def command_edit_routes_clear(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -5012,7 +5019,7 @@ def command_edit_routes_clear(args: argparse.Namespace, ctx: CliContext) -> None
         removed = clear_effect_routes_for_target(config, target_id=args.target)
         return {"targetId": args.target, "removed": removed}
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def pad_loop_args(args: argparse.Namespace) -> tuple[dict[str, Any] | None, bool | None, bool]:
@@ -5396,7 +5403,7 @@ def command_edit_push_runtime(args: argparse.Namespace, ctx: CliContext) -> None
     if not runtime_assignments_match(config, session_info):
         raise OrchestronCliError(
             "runtime_instruments_changed",
-            "The staged rack assignments or effect routes differ from the attached runtime session.",
+            "The staged rack, routing or engine settings differ from the attached runtime session.",
             retry=[
                 "Run `orchestron_cli edit rebuild-runtime --start` for a CLI-owned session.",
                 "Run `orchestron_cli edit create-runtime --start` to leave an external session untouched.",

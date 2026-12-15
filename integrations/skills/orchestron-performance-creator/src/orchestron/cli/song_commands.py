@@ -73,6 +73,8 @@ def capabilities(args, ctx):
                     "schema",
                     "automation",
                     "mixer",
+                    "rack",
+                    "insert",
                     "structure",
                     "sections",
                     "audition",
@@ -308,6 +310,21 @@ def command(args, ctx):
             session["patchCatalog"] = patches
             return original_mutate(config, session)
 
+    if name in ("undo", "redo", "batch"):
+        apply_edit = mutate
+
+        def mutate(config, session):
+            from ..rack import require_stopped
+
+            before = deepcopy(config["instruments"])
+            result = apply_edit(config, session)
+            if config["instruments"] != before:
+                client = cli().ApiClient(ctx.api_url, timeout=ctx.timeout)
+                require_stopped(session, client)
+                if not args.offline:
+                    result["validation"] = client.post("/performances/validate", {"config": config})["validation"]
+            return result
+
     result = transaction(
         ctx.session_file,
         name,
@@ -320,6 +337,9 @@ def command(args, ctx):
 
 
 def register(root, edit):
+    from ..rack import register as register_rack
+    register_rack(edit)
+
     from ..song_export import register as register_export
 
     register_export(edit)

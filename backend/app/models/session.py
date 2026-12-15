@@ -193,6 +193,7 @@ class RendererDiagnostics(BaseModel):
 
 
 class SessionInfo(BaseModel):
+    engine_config: EngineConfig = Field(default_factory=EngineConfig)
     audio_graph: AudioGraph | None = None
     mixer: MixerState = Field(default_factory=MixerState)
     mixer_revision: int = 0

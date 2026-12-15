@@ -78,6 +78,14 @@ def test_commit_native_and_version_transfer(tmp_path, monkeypatch, run_cli, draf
         assert list(history_bindings(config)) == [{**binding, "patchId": patches["Undo only"]["id"]}]
         assert {p["sourcePatchId"] for p in config["patchDefinitions"]} == {p["id"] for p in patches.values()}
         assert not client.app.state.container.staged_imports._entries
+        run_cli("edit", "begin", "--replace", "--performance", result["id"])
+        restore, remove = ("undo", "redo") if edit == "instrumentDeletion" else ("redo", "undo")
+        run_cli("edit", restore)
+        restored = cli.load_edit_session(draft)["config"]["instruments"]
+        assert restored[0] == {**binding, "patchId": patches["Undo only"]["id"]}
+        assert restored[1]["id"] == "current"
+        run_cli("edit", remove)
+        assert [b["id"] for b in cli.load_edit_session(draft)["config"]["instruments"]] == ["current"]
 
 
 def native_file(tmp_path, names, *, title="Preview"):

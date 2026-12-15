@@ -1,7 +1,8 @@
 """Arranger history v2: the same reversible field/tail diffs as the GUI."""
 
 from copy import deepcopy
-from .song_model import KEYS, fail, model, validate, validate_source
+from . import rack_history
+from .song_model import KEYS, fail, identity, integer, model, validate, validate_source
 
 MISSING = object()
 
@@ -83,6 +84,10 @@ def prepare_instrument_lanes(config):
         return
     owners = {b["id"]: b["midiChannel"] for b in config.get("instruments", []) if b.get("id") and b.get("midiChannel")}
     arps = {a["id"]: a for a in sequencer.get("arpeggiators", []) if a.get("id")}
+    for track in sequencer.get("controllerSequencers", []):
+        owner = (track.get("automationTarget") or {}).get("instrumentId")
+        if owner in owners:
+            track["targetChannels"] = [owners[owner]]
     arp_inputs = {arp.get("inputChannel") for arp in arps.values()}
     groups = {}
     inferred = {}
@@ -120,7 +125,9 @@ def prepare_instrument_lanes(config):
             if lane["id"] in inferred and "arpeggiatorId" not in lane:
                 lane.setdefault("instrumentId", inferred[lane["id"]])
 
-    history, _ = read(config)
+    history, warning = read(config)
+    if warning:
+        fail(warning, code="history_conflict")
     entries = history["entries"]
     if entries:
         cursor = history["cursor"]
@@ -143,20 +150,25 @@ def prepare_instrument_lanes(config):
 
 def apply_device_change(sequencer, change, forward):
     source = change["source"]
-    if source not in ("sequencer", "score", "drummer", "arpeggiator") or change["action"] not in ("add", "delete"):
+    if source not in KEYS or change["action"] not in ("add", "delete"):
         raise ValueError("Invalid lane history.")
     device = change["device"]
     validate_source(device, source)
+    limit = {"arpeggiator": 8, "controller": 72}.get(source, 16)
+    integer(change["index"], 0, limit - 1)
+    if not isinstance(change["syncIds"], list) or (source in ("arpeggiator", "controller") and change["syncIds"]):
+        raise ValueError("Invalid sync relationships.")
     devices = sequencer[KEYS[source]]
     adding = (change["action"] == "add") == forward
     idx = next((i for i, t in enumerate(devices) if t["id"] == device["id"]), None)
     if adding:
-        if idx is not None or not 0 <= change["index"] <= len(devices) < (8 if source == "arpeggiator" else 16):
+        if idx is not None or not 0 <= change["index"] <= len(devices) < limit:
             raise ValueError("Lane history conflicts with the current devices.")
         devices.insert(change["index"], deepcopy(device))
     else:
         if idx is None:
             raise ValueError("Missing lane history device.")
+        change["index"] = idx
         change["device"] = devices.pop(idx)
         change["syncIds"] = [t["id"] for t in sequencer.get("tracks", []) if t.get("syncToTrackId") == device["id"]]
     for track in sequencer.get("tracks", []):
@@ -165,6 +177,84 @@ def apply_device_change(sequencer, change, forward):
                 track["syncToTrackId"] = device["id"]
             elif not adding and track.get("syncToTrackId") == device["id"]:
                 track["syncToTrackId"] = None
+
+
+def _devices(entry):
+    if sum(k in entry for k in ("instrumentDeletion", "material", "deviceChange")) > 1:
+        raise ValueError("Ambiguous device history.")
+    if "instrumentDeletion" in entry:
+        edit = entry["instrumentDeletion"]
+        owner = identity(edit["ownerId"])
+        devices = edit["devices"]
+        if ("rack" not in edit and not devices or not isinstance(devices, list) or len(devices) > 72
+                or any(d["action"] != "delete" or d["source"] == "arpeggiator" for d in devices)):
+            raise ValueError("Invalid instrument deletion.")
+        if "rack" in edit:
+            rack_history.validate_rack(owner, edit["rack"])
+        return devices
+    if "material" in entry:
+        edit = entry["material"]
+        devices = edit["devices"]
+        if (not isinstance(edit["racks"], list) or len(edit["racks"]) > 64 or not isinstance(devices, list)
+                or len(devices) > 128 or not isinstance(edit["presets"], list)
+                or any(d["action"] != "add" for d in devices)):
+            raise ValueError("Invalid song material history.")
+        for rack in edit["racks"]:
+            rack_history.validate_rack(rack["ownerId"], rack)
+        return devices
+    return [entry["deviceChange"]] if "deviceChange" in entry else []
+
+
+def _apply_devices(seq, entry, forward, before, after):
+    devices = _devices(entry)
+    expected = {(lane["id"], lane["source"]) for lane in before["lanes"]}
+    if "material" in entry:
+        ids = {d["device"]["id"] for d in devices}
+        if not forward and any(t.get("syncToTrackId") in ids and t["id"] not in ids for t in seq.get("tracks", [])):
+            raise ValueError("Other tracks are synchronized to this material.")
+        added = entry["material"]["presets"]
+        if added:
+            preset_ids = {identity(p["id"]) for p in added}
+            existing = seq.setdefault("arpeggiatorPresets", [])
+            matches = [p for p in existing if p["id"] in preset_ids]
+            if len(preset_ids) != len(added) or (matches if forward else len(matches) != len(added)):
+                raise ValueError("Song material preset conflict.")
+            if forward:
+                existing.extend(deepcopy(added))
+            else:
+                entry["material"]["presets"] = matches
+                seq["arpeggiatorPresets"] = [p for p in existing if p["id"] not in preset_ids]
+    for change in devices if forward else reversed(devices):
+        if "deviceChange" in entry and max(before["version"], after["version"]) < (
+                11 if change["source"] == "arpeggiator" else 7):
+            raise ValueError("Lane history requires instrument lanes.")
+        adding = (change["action"] == "add") == forward
+        key = (change["device"]["id"], change["source"])
+        lane = next((lane for lane in (after if adding else before)["lanes"]
+                     if (lane["id"], lane["source"]) == key), None)
+        if lane is None:
+            raise ValueError("Missing history lane.")
+        if "instrumentDeletion" in entry:
+            owner = entry["instrumentDeletion"]["ownerId"]
+            target = (change["device"].get("automationTarget") or {}).get("instrumentId", lane.get("instrumentId"))
+            if (change["source"] == "controller" and target != owner) or lane.get("instrumentId", owner) != owner:
+                raise ValueError("Historical lane belongs to a different instrument.")
+        apply_device_change(seq, change, forward)
+        if adding:
+            expected.add(key)
+        else:
+            expected.remove(key)
+    if {(lane["id"], lane["source"]) for lane in after["lanes"]} != expected:
+        raise ValueError("Source topology changed.")
+    route = entry.get("nextChannel" if forward else "previousChannel")
+    if route is not None:
+        lane_id, channel = identity(route["laneId"]), integer(route["channel"], 1, 16)
+        lane = next((row for row in after["lanes"] if row["id"] == lane_id), None)
+        if lane and lane["source"] in ("sequencer", "score", "drummer") and not (
+                lane.get("instrumentId") or lane.get("arpeggiatorId")):
+            for track in seq[KEYS[lane["source"]]]:
+                if track["id"] == lane_id:
+                    track["midiChannel"] = channel
 
 
 def read(config):
@@ -199,35 +289,26 @@ def read(config):
                 before = model(candidate)
                 entry = h["entries"][i]
                 state = apply_entry(before, entry, forward)
-                expected = {(l["id"], l["source"]) for l in before["lanes"]}
-                if change := entry.get("deviceChange"):
-                    if max(before["version"], state["version"]) < (11 if change["source"] == "arpeggiator" else 7):
-                        raise ValueError("Lane history requires instrument lanes.")
-                    apply_device_change(candidate["sequencer"], deepcopy(change), forward)
-                    key = (change["device"]["id"], change["source"])
-                    if (change["action"] == "add") == forward:
-                        expected.add(key)
-                    else:
-                        expected.remove(key)
-                if {(l["id"], l["source"]) for l in state["lanes"]} != expected:
-                    raise ValueError("Source topology changed")
+                _apply_devices(candidate["sequencer"], deepcopy(entry), forward, before, state)
                 candidate["sequencer"]["clipArrangement"] = state
                 validate(candidate)
         return h, None
-    except (ValueError, KeyError, TypeError, IndexError) as exc:
-        return empty(), f"Discarded incompatible history: {exc}"
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        return empty(), f"Incompatible history: {exc}"
 
 
-def record(config, before, label, prior_config=None):
+def record(config, before, label, prior_config=None, *, deletion=None):
     after = model(config)
     if before == after:
         return None
 
-    prior = {l["id"]: l for l in before["lanes"]}
-    current = {l["id"]: l for l in after["lanes"]}
+    prior = {lane["id"]: lane for lane in before["lanes"]}
+    current = {lane["id"]: lane for lane in after["lanes"]}
     entry = {"label": label[:256], "changes": diff(before, after)}
     changed = prior.keys() ^ current.keys()
-    if changed:
+    if deletion:
+        entry["instrumentDeletion"] = deletion
+    elif changed:
         lane_id = next(iter(changed))
         adding = lane_id in current
         lane = (current if adding else prior)[lane_id]
@@ -242,6 +323,8 @@ def record(config, before, label, prior_config=None):
             "syncIds": [t["id"] for t in seq.get("tracks", []) if t.get("syncToTrackId") == lane_id]}
     old = prior_config or {**config, "sequencer": {**config["sequencer"], "clipArrangement": before}}
     h, warning = read(old)
+    if warning:
+        fail(warning, code="history_conflict")
     entries = h["entries"][: h["cursor"]] + [entry]
     config["sequencer"]["clipHistory"] = {
         "version": 2,
@@ -259,21 +342,22 @@ def replay(config, forward):
     index = h["cursor"] if forward else h["cursor"] - 1
     if not 0 <= index < len(h["entries"]):
         return {"summary": "Nothing to redo." if forward else "Nothing to undo."}
-    state = apply_entry(model(config), h["entries"][index], forward)
-    if change := h["entries"][index].get("deviceChange"):
-        apply_device_change(config["sequencer"], change, forward)
-    previous = h["entries"][index].get("previousChannel")
-    if not forward and previous is not None:
-        if not isinstance(previous, dict) or type(previous.get("channel")) is not int or not 1 <= previous["channel"] <= 16:
-            fail("Invalid previous channel.", code="history_conflict")
-        lane = next((l for l in state["lanes"] if l["id"] == previous.get("laneId")), None)
-        if lane and lane["source"] in ("sequencer", "score") and not (lane.get("instrumentId") or lane.get("arpeggiatorId")):
-            for track in config["sequencer"][KEYS[lane["source"]]]:
-                if track["id"] == lane["id"]:
-                    track["midiChannel"] = previous["channel"]
-    config["sequencer"]["clipArrangement"] = state
+    entry = h["entries"][index]
+    candidate = deepcopy(config)
+    before = model(candidate)
+    state = apply_entry(before, entry, forward)
+    rack_history.replay_racks(candidate, entry, forward)
+    _apply_devices(candidate["sequencer"], entry, forward, before, state)
+    channels = {b["midiChannel"] for b in candidate["instruments"]}
+    if any(arp["inputChannel"] in channels for arp in candidate["sequencer"].get("arpeggiators", [])):
+        fail("The ARP input channel is already occupied.", code="history_conflict")
+    candidate["sequencer"]["clipArrangement"] = state
     h["basis"], h["cursor"] = deepcopy(state), h["cursor"] + (1 if forward else -1)
-    config["sequencer"]["clipHistory"] = h
-    prepare_instrument_lanes(config)
-    validate(config)
+    candidate["sequencer"]["clipHistory"] = h
+    from .cli.orchestron_cli import set_authored_version
+    set_authored_version(candidate)
+    prepare_instrument_lanes(candidate)
+    validate(candidate)
+    config.clear()
+    config.update(candidate)
     return {"summary": ("Redid " if forward else "Undid ") + h["entries"][index]["label"], "cursor": h["cursor"]}

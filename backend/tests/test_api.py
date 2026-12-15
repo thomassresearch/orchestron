@@ -7336,6 +7336,13 @@ def test_multi_instrument_compile_uses_project_engine_config(tmp_path: Path) -> 
         compile_response = client.post(f"/api/sessions/{session_id}/compile")
         assert compile_response.status_code == 200
 
+        live = client.get(f"/api/sessions/{session_id}").json()["engine_config"]
+        proposal = client.post("/api/performances/validate", json={"config": {
+            "version": 22, "instruments": [], "engineConfig": {"sr": 32000, "control_rate": 2000}
+        }})
+        assert proposal.status_code == 200, proposal.text
+        assert proposal.json()["engine_config"] == live
+        assert live["sr"] == 32_000 and live["ksmps"] == 16
         compiled_orc = compile_response.json()["orc"]
         assert "sr = 32000" in compiled_orc
         assert "ksmps = 16" in compiled_orc

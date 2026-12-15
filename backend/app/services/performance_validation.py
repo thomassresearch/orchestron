@@ -39,6 +39,7 @@ def validate_performance(container, body: dict) -> dict:
         return {
             "valid": True,
             "config_version": config.get("version"),
+            "engine_config": config.get("engineConfig"),
             "validation": {"authored": "passed", "routing": "passed", "preparation": "not_run"},
             "instrument_count": len(instruments),
             "resolved_route_count": len(routing["resolved_routes"]),

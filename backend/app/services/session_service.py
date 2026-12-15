@@ -2113,6 +2113,7 @@ class SessionService:
     @staticmethod
     def _session_info(runtime: RuntimeSession) -> SessionInfo:
         return SessionInfo(
+            engine_config=runtime.engine_config,
             session_id=runtime.session_id,
             patch_id=runtime.patch_id,
             instruments=runtime.instruments,

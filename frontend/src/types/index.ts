@@ -1223,6 +1223,7 @@ export interface RendererDiagnostics {
 }
 
 export interface SessionInfo {
+  engine_config?: EngineConfig;
   renderer?: RendererDiagnostics | null;
   audio_graph?: AudioGraph;
   mixer?: MixerState;
