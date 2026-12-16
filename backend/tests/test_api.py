@@ -9705,6 +9705,108 @@ def test_csd_export_sequences_repeated_notes_and_gates_only_when_safe_and_smalle
     assert "f 0 18" in score
 
 
+def test_csd_removes_only_unused_score_branches_and_preserves_drum_audio(tmp_path):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.tests.test_control_flow import sound, samples
+    import numpy as np
+
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = "score"
+    patch = load_patch_fixture("analog_drumkit_cymbals")
+    exported = payload["performanceExport"]
+    exported["patch_definitions"] = [{**patch.model_dump(mode="json"), "sourcePatchId": "kit"}]
+    exported["performance"]["config"] = {
+        "version": 22,
+        "instruments": [{"id": "drums", "patchId": "kit", "midiChannel": 1,
+                         "performanceControllerValues": {"hihat_tuning": 1, "snare_tuning": 1},
+                         "performanceControllerMidiCCs": {"hihat_tuning": 21, "snare_tuning": 22}}],
+        "audioGraph": {"routes": [dict(id=side, sourceId="drums", sourcePort=side,
+                                       targetId="$output", targetPort=side) for side in ("left", "right")]},
+    }
+    sequencer = payload["sequencerConfig"]
+    sequencer.update(playback_end_step=256, controller_tracks=[])
+    track = sequencer["tracks"][0]
+    track["gate_ratio"] = 0.02
+    track["pads"][0]["steps"] = [{"note": key, "velocity": 96} for key in (35, 38, 35, 38)]
+
+    with _client(tmp_path) as client:
+        def export(**options):
+            response = client.post("/api/bundles/export/performance-csd", json={**payload, **options})
+            assert response.status_code == 200, response.text
+            with zipfile.ZipFile(BytesIO(response.content)) as archive:
+                return archive.read("Offline_Export/Offline_Export.csd").decode()
+
+        full = export()
+        assert export(removeUnusedBranches=False) == full
+        trimmed = export(removeUnusedBranches=True)
+        midi = export(eventSource="midiFile", removeUnusedBranches=True)
+        assert midi == export(eventSource="midiFile")
+        assert client.post("/api/bundles/export/performance-csd",
+                           json={**payload, "removeUnusedBranches": "false"}).status_code == 422
+
+    assert full.count("; case:") == midi.count("; case:") == 18
+    assert "; Optimized for exported score" not in full + midi
+    assert "; Optimized for exported score" in trimmed
+    assert "Retained 2 of 17" in trimmed and trimmed.count("; case:") == 3
+    assert "; MIDI notes: 35 (Bass drum), 38 (Snare)" in trimmed
+    assert "; Other MIDI notes select Default Silence" in trimmed
+    assert "hihat_tuning" not in trimmed and "snare_tuning" in trimmed
+    assert len(trimmed) < len(full)
+    assert "; Pattern " in trimmed
+    assert full.split("<CsScore>")[1] == trimmed.split("<CsScore>")[1]
+
+    def render(csd):
+        orc = csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]
+        score = csd.split("<CsScore>")[1].split("</CsScore>")[0]
+        with sound(orc, score) as cs:
+            return samples(cs, 24000)
+
+    reference = render(full)
+    assert np.max(np.abs(reference)) > 0.01
+    np.testing.assert_array_equal(render(trimmed), reference)
+
+
+def test_score_branch_assets_follow_all_instances_of_the_same_patch(tmp_path):
+    from copy import deepcopy
+    from backend.tests.test_control_flow import branch_patch
+
+    payload = _performance_csd_export_payload()
+    payload.update(eventSource="score", removeUnusedBranches=True)
+    exported = payload["performanceExport"]
+    graph = branch_patch(kind="if").graph.model_dump(mode="json")
+    graph["nodes"].append({"id": "table", "opcode": "GEN"})
+    graph["control_flow"]["branch"]["cases"][0]["node_ids"].append("table")
+    asset = "drum.wav"
+    graph["ui_layout"]["gen_nodes"] = {"table": {
+        "mode": "ftgen", "tableNumber": 0, "tableSize": 1024, "routineNumber": 1,
+        "sampleAsset": {"asset_id": "drum", "original_name": asset, "stored_name": asset,
+                        "content_type": "audio/wav", "size_bytes": 4},
+    }}
+    exported["patch_definitions"][0].update(graph=graph, schema_version=2)
+    exported["performance"]["config"]["instruments"] = [
+        {"id": f"kit-{channel}", "patchId": "patch-1", "midiChannel": channel} for channel in (1, 2)]
+    tracks = payload["sequencerConfig"]["tracks"]
+    tracks.append({**deepcopy(tracks[0]), "track_id": "voice-2", "midi_channel": 2})
+    tracks[1]["pads"][0]["steps"][0]["note"] = 36
+    with _client(tmp_path) as client:
+        def export():
+            response = client.post("/api/bundles/export/performance-csd", json=payload)
+            assert response.status_code == 200, response.text
+            with zipfile.ZipFile(BytesIO(response.content)) as archive:
+                return archive.read("Offline_Export/Offline_Export.csd").decode(), archive.namelist()
+
+        (tmp_path / "gen_audio_assets" / asset).write_bytes(b"RIFF")
+        csd, files = export()
+        assert "Offline_Export/assets/drum.wav" in files
+        assert csd.count("ftgen ") == 1
+        assert csd.count("Retained False") == 1
+        tracks[1]["pads"][0]["steps"][0]["note"] = 42
+        csd, files = export()
+        assert "Offline_Export/assets/drum.wav" not in files
+        assert "drum.wav" not in csd and "ftgen " not in csd
+        assert csd.count("Retained False") == 2
+
+
 def test_csd_pattern_usage_ends_at_export_cutoff_before_release_tail(tmp_path):
     payload = _performance_csd_export_payload()
     payload["eventSource"] = "score"

@@ -53,6 +53,7 @@ class PatchInstrumentTarget:
     performance_controller_values: dict[str, float] = field(default_factory=dict)
     performance_controller_midi_ccs: dict[str, int] = field(default_factory=dict)
     offline_live_controllers: set[str] = field(default_factory=set, kw_only=True)
+    score_branch_comments: tuple[str, ...] = field(default=(), kw_only=True)
     effect_source_ids: tuple[str, ...] = field(default_factory=tuple)
     effect_routes: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     samples: dict[int, SamplePlayback] = field(default_factory=dict)

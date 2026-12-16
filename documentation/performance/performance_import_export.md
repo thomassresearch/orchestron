@@ -162,13 +162,28 @@ The folder choice also applies to Sample Player audio, GEN01 samples, SoundFonts
 The CSD resolves these files relative to its extracted folder. A Sample Player note triggered just
 before the end of the range can play to completion before the effect tail ends.
 
+### Remove unused instrument branches
+
+In **Project → Export… → Csound**, choose **SCORE (.csd)** and check **Remove unused instrument branches** to make a smaller file for this arrangement. Leave it unchecked (the default) if you plan to edit the CSD to play other notes or velocities later. This option affects only the exported copy.
+
+For example, if the [Analog Drumkit](../supplied/analog_drumkit.md) plays only bass drum and snare, the export can leave out the other 15 drum voices. Look above the instrument in `<CsInstruments>` to see what remains.
+
+```csound
+; Optimized for exported score
+; Switch kit | Retained 2 of 17 explicit cases
+; MIDI notes: 35 (Bass drum), 38 (Snare)
+; Other MIDI notes select Default Silence
+```
+
+Orchestron checks each rack instance against the notes in the exported range, including transposed notes and arpeggios. It can remove unused [If and Switch](../instrument_design/control_flow.md) branches selected by note number, simple velocity comparisons or fixed values. It keeps uncertain branches, including those selected by changing controls or formulas. Shared controls and files stay in the package when another part still needs them.
+
+![SCORE export with Remove unused instrument branches unchecked, controller accuracy and companion-file location](../../screenshots/performance-csound-export.png)
+
 ## Controller accuracy
 
 Both exports include [Gate Mode](controller_sequencers.md#gate-mode) pulses, HOLD extensions and automatic resets. Curve approximation does not change gate timing.
 
 SCORE export preserves eligible original controller curves. Where a curve needs approximation, **Maximum deviation** accepts **1–10 CC units**, default **1**, on the 0–127 MIDI scale. A larger allowance can reduce data at the cost of accuracy. Changing the allowance may have no effect when original curves can be used directly. Step patterns and abrupt resets retain their events.
-
-![Csound export with SCORE selected, maximum deviation and companion-file location](../../screenshots/performance-csound-export.png)
 
 Any actual curve approximation is described in the exported warnings. MIDI export retains the captured MIDI events.
 

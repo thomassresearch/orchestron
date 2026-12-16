@@ -32,6 +32,7 @@ from backend.app.services.performance_export_selection import resolve_export_lan
 from backend.app.services.performance_controller_service import controller_definitions, controller_midi_value
 from backend.app.services.master_migration import normalize_master_bundle
 from backend.app.services.performance_export_compaction import compact_score_macros, controller_note_filters
+from backend.app.services.performance_export_branches import remove_unused_branches
 from backend.app.services.performance_export_patterns import sequence_score_patterns
 from backend.app.services.offline_performance_controls import (
     OfflineControlRoutes, OfflineMidiExportBudgetExceededError, OfflineMidiExportTimeoutError, capture_controls,
@@ -242,9 +243,10 @@ class PerformanceExportService:
         if not request.samples_in_subfolder:
             reserved_names.update({csd_file_name, midi_file_name, output_wave_name, "README.txt", "WARNINGS.txt"})
         bundle_index = _AssetBundleIndex(self._gen_asset_service, asset_directory, reserved_names)
-        patch_definitions = self._rewrite_patch_definitions_for_export(
-            request.performance_export.patch_definitions, bundle_index
-        )
+        trim_branches = request.event_source == "score" and request.remove_unused_branches
+        patch_definitions = request.performance_export.patch_definitions
+        if not trim_branches:
+            patch_definitions = self._rewrite_patch_definitions_for_export(patch_definitions, bundle_index)
         targets = self._build_compile_targets(
             performance_export=request.performance_export,
             patch_definitions=patch_definitions, sample_filecodes=sample_filecodes,
@@ -279,6 +281,12 @@ class PerformanceExportService:
             **({"spline_capture": spline_capture} if spline_capture is not None else {}),
             **({"sample_cancels": sample_cancels} if sampler_export else {}),
         )
+        if trim_branches:
+            # Each rack instance has its own graph copy and its own captured notes.
+            # Resolve assets only after removing unreachable branch-local nodes.
+            remove_unused_branches(targets, captured_events, self._compiler_service._opcode_service)
+            for target in targets:
+                self._rewrite_graph_asset_paths(target.patch.graph, bundle_index)
         mapped_targets = [
             (target.instance_id(index), target) for index, target in enumerate(targets, start=1)
             if target.performance_controller_midi_ccs

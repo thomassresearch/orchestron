@@ -176,6 +176,8 @@ class PerformanceCsdExportRequest(BaseModel):
     performance_export: PerformanceExportPayload = Field(alias="performanceExport")
     sequencer_config: SessionSequencerConfigRequest = Field(alias="sequencerConfig")
     event_source: Literal["midiFile", "score"] = Field(default="midiFile", alias="eventSource")
+    remove_unused_branches: bool = Field(default=False, alias="removeUnusedBranches", strict=True,
+                                         description="Omit provably unused instrument branches in SCORE exports.")
     samples_in_subfolder: bool = Field(
         default=True, alias="samplesInSubfolder", strict=True,
         description="Place instrument .udo files, samples and other companion files in assets/. Set false for a flat layout.",

@@ -4,6 +4,8 @@ import type { GuiLanguage } from "../types";
 
 const COPY = {
   english: {
+    branches: "Remove unused instrument branches",
+    branchesHelp: "Omit sounds the score never triggers to reduce file size. Leave unchecked if you plan to add notes to the CSD later.",
     companionLocation: "Place companion files in the assets/ subfolder",
     companionHelp: "Clear to place instrument opcodes (.udo), samples and other companion files beside the CSD.",
     label: "Maximum deviation", accurate: "More accurate", smaller: "Smaller file",
@@ -11,6 +13,8 @@ const COPY = {
     cancel: "Cancel", export: "Export CSD"
   },
   german: {
+    branches: "Ungenutzte Instrumentenzweige entfernen",
+    branchesHelp: "Spart Platz, indem Klänge entfallen, die der Score nie auslöst. Deaktiviert lassen, wenn du später Noten in der CSD-Datei hinzufügen möchtest.",
     companionLocation: "Begleitdateien im Unterordner assets/ ablegen",
     companionHelp: "Ohne Häkchen liegen Instrumenten-Opcodes (.udo), Samples und andere Begleitdateien neben der CSD-Datei.",
     label: "Maximale Abweichung", accurate: "Genauer", smaller: "Kleinere Datei",
@@ -18,6 +22,8 @@ const COPY = {
     cancel: "Abbrechen", export: "CSD exportieren"
   },
   french: {
+    branches: "Supprimer les branches inutilisées des instruments",
+    branchesHelp: "Réduit la taille du fichier en omettant les sons que la partition ne déclenche jamais. Laissez cette case décochée si vous prévoyez d’ajouter des notes au fichier CSD.",
     companionLocation: "Placer les fichiers associés dans le sous-dossier assets/",
     companionHelp: "Décochez pour placer les opcodes d’instruments (.udo), les échantillons et les autres fichiers associés à côté du CSD.",
     label: "Écart maximal", accurate: "Plus précis", smaller: "Fichier plus petit",
@@ -25,6 +31,8 @@ const COPY = {
     cancel: "Annuler", export: "Exporter CSD"
   },
   spanish: {
+    branches: "Eliminar las ramas de instrumento no utilizadas",
+    branchesHelp: "Reduce el tamaño del archivo al omitir los sonidos que la partitura nunca activa. Deja la casilla sin marcar si quieres añadir notas al CSD más adelante.",
     companionLocation: "Guardar los archivos asociados en la subcarpeta assets/",
     companionHelp: "Desmarca la casilla para guardar los opcodes de instrumentos (.udo), las muestras y los demás archivos asociados junto al CSD.",
     label: "Desviación máxima", accurate: "Más preciso", smaller: "Archivo más pequeño",
@@ -33,8 +41,9 @@ const COPY = {
   }
 } satisfies Record<GuiLanguage, Record<string, string>>;
 
-export function CsdExportOptionsDialog({ guiLanguage, showCurveAccuracy, onClose }: {
+export function CsdExportOptionsDialog({ guiLanguage, score, showCurveAccuracy, onClose }: {
   guiLanguage: GuiLanguage;
+  score: boolean;
   showCurveAccuracy: boolean;
   onClose: (options: CsdExportOptions | null) => void;
 }) {
@@ -43,6 +52,7 @@ export function CsdExportOptionsDialog({ guiLanguage, showCurveAccuracy, onClose
   const [tolerance, setTolerance] = useState(1);
   const form = useRef<HTMLFormElement>(null);
   const [samplesInSubfolder, setSamplesInSubfolder] = useState(true);
+  const [removeUnusedBranches, setRemoveUnusedBranches] = useState(false);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     form.current?.querySelector("input")?.focus();
@@ -53,6 +63,7 @@ export function CsdExportOptionsDialog({ guiLanguage, showCurveAccuracy, onClose
       event.preventDefault();
       onClose({
         ...(showCurveAccuracy && { controllerCurveTolerance: tolerance }),
+        ...(score && removeUnusedBranches && { removeUnusedBranches }),
         samplesInSubfolder
       });
     }}>
@@ -69,7 +80,15 @@ export function CsdExportOptionsDialog({ guiLanguage, showCurveAccuracy, onClose
         </div>
         <p id={`${id}-help`} className="mt-5 text-sm leading-relaxed text-slate-300">{copy.help}</p>
       </>}
-      <div className={showCurveAccuracy ? "mt-4 border-t border-slate-700 pt-4" : undefined}>
+      {score && <div className={showCurveAccuracy ? "mt-4 border-t border-slate-700 pt-4" : undefined}>
+        <label className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+          <input type="checkbox" checked={removeUnusedBranches} aria-describedby={`${id}-branches`}
+            onChange={event => setRemoveUnusedBranches(event.target.checked)} className="accent-cyan-400" />
+          {copy.branches}
+        </label>
+        <p id={`${id}-branches`} className="mt-1 text-sm leading-relaxed text-slate-300">{copy.branchesHelp}</p>
+      </div>}
+      <div className={score ? "mt-4 border-t border-slate-700 pt-4" : undefined}>
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-100">
           <input type="checkbox" checked={samplesInSubfolder} aria-describedby={`${id}-companions`}
             onChange={event => setSamplesInSubfolder(event.target.checked)} className="accent-cyan-400" />

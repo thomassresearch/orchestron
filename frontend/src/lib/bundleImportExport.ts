@@ -62,6 +62,7 @@ export interface PerformanceCsdExportRequestPayload {
   approximateControllerCurves?: boolean;
   useOriginalControllerCurves?: boolean;
   controllerCurveTolerance?: number;
+  removeUnusedBranches?: boolean;
   samplesInSubfolder?: boolean;
   midiControllers?: Array<{
     controllerNumber: number;
@@ -114,7 +115,9 @@ export type PerformanceImportOperation =
       payload: PerformanceWritePayload;
     };
 
-export type CsdExportOptions = Pick<PerformanceCsdExportRequestPayload, "controllerCurveTolerance" | "samplesInSubfolder">;
+export type CsdExportOptions = Pick<
+  PerformanceCsdExportRequestPayload, "controllerCurveTolerance" | "samplesInSubfolder" | "removeUnusedBranches"
+>;
 
 export function exportedPatchDefinitionName(definition: ExportedPatchDefinition): string {
   return definition.name.trim().length > 0 ? definition.name.trim() : DEFAULT_IMPORTED_PATCH_NAME;

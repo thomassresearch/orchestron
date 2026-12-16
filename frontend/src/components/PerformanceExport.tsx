@@ -258,6 +258,7 @@ function CsoundOptions({ language, controllers, submit, close }: Pick<Props, "la
       </label>
       <CsdExportOptionsDialog
         guiLanguage={language}
+        score={source === "score"}
         showCurveAccuracy={source === "score" && controllers}
         onClose={(options) => (options ? void submit(source, options) : close())}
       />

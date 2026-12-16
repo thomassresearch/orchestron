@@ -38,4 +38,6 @@ Continuous switching, nested blocks, numeric results, raw jumps, crossfades, MID
 
 Save the instrument to retain its branches, case sizes and formulas. Native export/import and performance exports preserve the selected synthesis behavior.
 
+For a smaller Csound SCORE file, [Remove unused instrument branches](../performance/performance_import_export.md#remove-unused-instrument-branches) can omit cases the exported notes never select. Leave this option off to keep the full instrument available for later score edits.
+
 **Navigation:** [Up](editor_constructs.md) | [Previous](gen_table_editor.md) | [Next](runtime_panel_and_compilation.md)

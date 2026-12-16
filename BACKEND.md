@@ -449,6 +449,17 @@ disable the player. Definitions hold at most 100 rows and the player queues
 at most 8,192 events. Remaining rows stay inline. The exporter compares both
 versions after macro compaction and includes the player only for a smaller CSD.
 
+`PerformanceCsdExportRequest.removeUnusedBranches` defaults to `false` and applies
+only to SCORE. After MIDI capture, `performance_export_branches.py` selects cases
+on each private rack graph using its channel's positive-velocity attacks. Direct
+`notnum`, table-free `ampmidi` with an exact fixed scale, and literal or wired
+constants can resolve If/Switch inputs. Comparisons must agree in both single
+and double precision. Unknown selectors keep their cases. Required arms with
+unused synthesis become Silence. Only exclusive, side-effect-free upstream nodes
+are eligible for cleanup. A change in surviving root order or controller latching
+keeps the original graph. Resolve assets and plan controller writes from the
+surviving graphs. Instrument comments describe each specialization.
+
 `PerformanceCsdExportRequest.useOriginalControllerCurves` defaults to `true`.
 For SCORE exports, `performance_export_splines.py` observes pad/phase/rest changes
 inside the existing offline capture runtime and shares normalized Catmull–Rom
