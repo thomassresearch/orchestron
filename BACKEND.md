@@ -435,6 +435,12 @@ notes and setters. Absolute transport ticks must round back to the original
 six-decimal onset. Durations and values come from the score, with legato sequence
 numbers supplied separately at each placement.
 
+Definition comments identify the shared `p4` address and destination. Consecutive
+placements share one range, using absolute master measure numbers and elapsed
+MM:SS from the export start through the boundary after the last bar. Times are
+clipped to the playback range, excluding release tails. Only queued placements
+contribute to the ranges, and the size comparison includes the comments.
+
 Player numbers follow destination order, and simultaneous notes retain Csound's
 duration ordering. A higher-numbered explicit attack keeps earlier attacks on
 that sample explicit. Startup CC writes, samples, mapped setters and curve helpers

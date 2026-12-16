@@ -96,13 +96,42 @@ def _group_bars(bars: dict[int, list[_Event]], explicit: set[int]):
     return groups
 
 
+def _usage_ranges(
+    bases: list[int], *, origin: int, width: int, ticks_per_second: int, export_end: int | None,
+) -> list[str]:
+    """Group adjacent placements by master bar, clipping only the elapsed times."""
+    def timestamp(tick: int) -> str:
+        if export_end is not None:
+            tick = min(tick, export_end)
+        minutes, seconds = divmod(max(0, tick) // ticks_per_second, 60)
+        return f"{minutes:02d}:{seconds:02d}"
+
+    # Each end is the boundary after the final bar, even for a sparse pattern.
+    runs: list[tuple[int, int]] = []
+    for base in sorted(bases):
+        if runs and runs[-1][1] == base:
+            runs[-1] = (runs[-1][0], base + width)
+        else:
+            runs.append((base, base + width))
+
+    comments = []
+    for start, end in runs:
+        first = (origin + start) // width + 1
+        last = (origin + end) // width
+        measures = f"Measure {first}" if first == last else f"Measures {first}-{last}"
+        comments.append(f";   {measures} | {timestamp(start)}-{timestamp(end)}")
+    return comments
+
+
 def sequence_score_patterns(
     lines: list[str], *, timing: SessionSequencerTimingConfig, playback_start_step: int, rate: int,
+    playback_end_step: int | None = None,
 ) -> tuple[str, list[str]]:
     """Return an optional orchestra suffix and score, keeping unmatched rows inline."""
     ticks_per_second = timing.tempo_bpm * (TRANSPORT_SUBUNITS_PER_BEAT // 60)
     width = timing.meter_numerator * TRANSPORT_SUBUNITS_PER_BEAT
     origin = playback_start_step * TRANSPORT_SUBUNITS_PER_STEP
+    export_end = None if playback_end_step is None else playback_end_step * TRANSPORT_SUBUNITS_PER_STEP - origin
     lanes = defaultdict(lambda: defaultdict(list))
     explicit = set()
     previous_sample = previous_tick = None
@@ -152,8 +181,12 @@ def sequence_score_patterns(
     # Csound initializes static score notes before queued ones on a shared
     # sample. Work backwards so a higher-numbered explicit note always keeps
     # the earlier notes on that sample explicit too.
-    for (instrument, _), bars in sorted(lanes.items(), reverse=True):
+    for (instrument, cc_index), bars in sorted(lanes.items(), reverse=True):
         player = player_numbers[instrument]
+        destination = f"Instrument {instrument}"
+        if instrument == _CC:
+            midi_channel, controller = divmod(int(cc_index), 128)
+            destination = f"Channel {midi_channel + 1}, CC {controller}"
         for (channel, body), repeats in _group_bars(bars, explicit).items():
             capacity = (_MAX_QUEUED - len(removed)) // len(body)
             if min(capacity, len(repeats)) < 2:
@@ -164,7 +197,13 @@ def sequence_score_patterns(
                 repeats = repeats[:capacity]
 
             data = " ".join(str(value) for row in body for value in row)
-            definition = f"i {_DEFINE} 0 0 {size} {instrument} {channel or 0} {len(body)} {data}"
+            definition = [
+                "",
+                f"; Pattern {size} | {destination}",
+                *_usage_ranges([base for base, _ in repeats], origin=origin, width=width,
+                               ticks_per_second=ticks_per_second, export_end=export_end),
+                f"i {_DEFINE} 0 0 {size} {instrument} {channel or 0} {len(body)} {data}",
+            ]
             launches = {}
             for base, rows in repeats:
                 # Legato collectors use the original per-attack sequence to
@@ -172,11 +211,11 @@ def sequence_score_patterns(
                 serials = "".join(f" {row.sequence}" for row in rows if row.sequence)
                 launches[rows[0].line] = f"i {player} 0 0 {size} {base}{serials}"
             indices = [row.line for _, rows in repeats for row in rows]
-            cost = len(definition) + 1 + sum(len(s) + 1 for s in launches.values())
+            cost = sum(len(s) + 1 for s in definition) + sum(len(s) + 1 for s in launches.values())
             if cost >= sum(len(lines[i]) + 1 for i in indices):
                 explicit.update(row.sample for _, rows in repeats for row in rows)
                 continue
-            definitions.append(definition)
+            definitions.extend(definition)
             players.add(player)
             placements.update(launches)
             removed.update(indices)
@@ -184,7 +223,7 @@ def sequence_score_patterns(
 
     if not definitions:
         return "", lines
-    result = [*definitions]
+    result = [*definitions, ""]
     for index, line in enumerate(lines):
         if index in placements:
             result.append(placements[index])

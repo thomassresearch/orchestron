@@ -9654,7 +9654,7 @@ def test_controller_step_csd_exports_compact_score_only_and_preserve_resets(tmp_
                 ]
 
 
-@pytest.mark.parametrize("mode", ["score", "short", "initc7", "midiFile"])
+@pytest.mark.parametrize("mode", ["score", "interrupted", "short", "initc7", "midiFile"])
 def test_csd_export_sequences_repeated_notes_and_gates_only_when_safe_and_smaller(tmp_path, mode):
     payload = _performance_csd_export_payload()
     payload["eventSource"] = "midiFile" if mode == "midiFile" else "score"
@@ -9664,7 +9664,13 @@ def test_csd_export_sequences_repeated_notes_and_gates_only_when_safe_and_smalle
         nodes.append({"id": "write", "opcode": "initc7", "params": {"ichan": 1, "ictlno": 10, "ivalue": 1}})
     config = payload["sequencerConfig"]
     config["playback_end_step"] = 96 if mode == "short" else 256
-    config["tracks"][0]["pads"][0]["steps"] = [{"note": key, "velocity": 90} for key in (60, 64, 67, 64)]
+    track = config["tracks"][0]
+    track["pads"][0]["steps"] = [{"note": key, "velocity": 90} for key in (60, 64, 67, 64)]
+    if mode == "interrupted":
+        # Only the melody changes in measure 4. The controller continues uninterrupted.
+        track.update(pad_loop_enabled=True, pad_loop_sequence=[0] * 12 + [1] * 4 + [0] * 16)
+        track["pads"].append({"pad_index": 1, "length_beats": 1,
+                              "steps": [{"note": key, "velocity": 90} for key in (72, 71, 69, 67)]})
     config["controller_tracks"][0].update(controller_number=10, controller_mode="step", reset_value=0,
         target_channels=[1], pads=[{"pad_index": 0, "length_beats": 1, "steps": [127, 0, 127, 0]}])
     with _client(tmp_path) as client:
@@ -9673,19 +9679,49 @@ def test_csd_export_sequences_repeated_notes_and_gates_only_when_safe_and_smalle
     with zipfile.ZipFile(BytesIO(response.content)) as archive:
         csd = archive.read("Offline_Export/Offline_Export.csd").decode()
     score = csd.split("<CsScore>")[1]
-    if mode != "score":
+    if mode not in ("score", "interrupted"):
         assert "gi_vcs_patterns" not in csd
+        assert "; Pattern " not in score
         if mode != "midiFile":
             assert "i 9000 2 0.000021 10 127" in score
         return
     assert "event_i" in csd
     definitions = [line.split() for line in score.splitlines() if line.startswith("i 8965 ")]
-    assert {fields[5] for fields in definitions} == {"1", "9000"}
+    addresses = {fields[5]: fields[4] for fields in definitions}
+    assert addresses.keys() == {"1", "9000"}
+    assert score.count("; Pattern ") == len(definitions) == 2
+    assert (f"; Pattern {addresses['9000']} | Channel 1, CC 10\n"
+            ";   Measures 2-8 | 00:02-00:16\n"
+            f"i 8965 0 0 {addresses['9000']} 9000 ") in score
+    note_ranges = (";   Measures 2-3 | 00:02-00:06\n;   Measures 5-8 | 00:08-00:16"
+                   if mode == "interrupted" else ";   Measures 2-8 | 00:02-00:16")
+    assert (f"; Pattern {addresses['1']} | Instrument 1\n{note_ranges}\n"
+            f"i 8965 0 0 {addresses['1']} 1 ") in score
     assert score.count("; Measure ") == 8
-    assert score.count("i 8966 ") == score.count("i 8967 ") == 7
+    assert score.count("i 8967 ") == 7
+    assert score.count("i 8966 ") == (6 if mode == "interrupted" else 7)
     assert "i 9000 0 0.000021 10 0\ni 9000 0 0.000021 10 127" in score
     assert "i 9000 2 0.000021 10 127" not in score
     assert "f 0 18" in score
+
+
+def test_csd_pattern_usage_ends_at_export_cutoff_before_release_tail(tmp_path):
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = "score"
+    config = payload["sequencerConfig"]
+    config.update(playback_start_step=64, playback_end_step=560, controller_tracks=[])
+    # The second half of every bar is silent, so even the cropped last bar matches.
+    track = config["tracks"][0]
+    track["length_beats"] = 4
+    track["pads"][0].update(length_beats=4, steps=[{"note": n, "velocity": 95} for n in range(60, 68)] + [None] * 8)
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 200, response.text
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        csd = archive.read("Offline_Export/Offline_Export.csd").decode()
+    assert ";   Measures 3-18 | 00:00-00:31\n" in csd
+    assert "; Measure 18 | 00:30\n" in csd
+    assert "f 0 33\n" in csd
 
 
 def test_controller_step_score_export_preserves_double_speed_gate(tmp_path: Path) -> None:

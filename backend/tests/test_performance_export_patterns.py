@@ -37,7 +37,8 @@ def test_native_pattern_render_preserves_voices_order_controllers_and_releases()
     assert len(player) + len("\n".join(packed)) < len("\n".join(lines))
     assert sum(line.startswith("i 8965 ") for line in packed) == 3
     assert sum(line.startswith("i 4 ") for line in packed) == 1
-    assert [line for line in packed if line.startswith(";")] == [line for line in lines if line.startswith(";")]
+    assert [line for line in packed if line.startswith("; Measure ")] == [
+        line for line in lines if line.startswith("; Measure ")]
     assert packed[-1] == lines[-1]
     # Make init order audible. Observe controller writes independently on the right.
     orc = "\n".join(["sr=48000", "ksmps=1", "nchnls=2", "0dbfs=1",
@@ -69,8 +70,36 @@ def test_pattern_fallback_keeps_one_off_off_grid_and_non_note_rows_verbatim():
     player, packed = sequence_score_patterns(lines, timing=SessionSequencerTimingConfig(),
                                             playback_start_step=0, rate=48000)
     assert player
-    assert [s for s in packed if not s.startswith(("i 8965 ", "i 8966 "))] == [
+    timeline = packed[packed.index(lines[0]):]
+    assert [s for s in timeline if not s.startswith("i 8966 ")] == [
         *lines[:5], *lines[5:21], *lines[-4:]]
+
+
+def test_usage_ranges_keep_song_measures_and_clip_times_to_the_export():
+    # Start one beat into measure 3 and stop two beats into measure 33.
+    timing = SessionSequencerTimingConfig(tempo_bpm=80, meter_numerator=3)
+    start = 2 * 24 + 8
+    end = 32 * 24 + 16
+    lines = [f"i 9000 {(bar * 24 + step - start) * 60 / 80 / 8} 0.000021 1994 {step}"
+             for bar in (2, 3, 5, 32) for step in range(9, 16)]
+    player, packed = sequence_score_patterns(lines, timing=timing, playback_start_step=start,
+                                             playback_end_step=end, rate=48000)
+    assert player
+    assert [line for line in packed if line.startswith(";")] == [
+        "; Pattern 0 | Channel 16, CC 74",
+        ";   Measures 3-4 | 00:00-00:03",
+        ";   Measure 6 | 00:06-00:08",
+        ";   Measure 33 | 01:06-01:08",
+    ]
+
+
+def test_pattern_usage_comments_count_towards_the_space_saving():
+    # Two sparse repeats save a few bytes before accounting for the usage summary.
+    lines = [f"i 2 {bar * 2 + step / 8:g} 0.12 42 80" for bar in range(2) for step in range(4)]
+    player, packed = sequence_score_patterns(lines, timing=SessionSequencerTimingConfig(),
+                                             playback_start_step=0, rate=48000)
+    assert not player
+    assert packed == lines
 
 
 def test_unique_and_oversized_bars_remain_explicit():
@@ -89,6 +118,7 @@ def test_queue_limit_only_moves_complete_repetitions(monkeypatch):
                                             playback_start_step=0, rate=48000)
     assert player
     assert sum(line.startswith("i 8966 ") for line in packed) == 3
+    assert ";   Measures 1-3 | 00:00-00:06" in packed
     assert [line for line in packed if line.startswith("i 2 ")] == lines[48:]
 
 

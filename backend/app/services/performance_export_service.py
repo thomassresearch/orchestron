@@ -404,7 +404,8 @@ class PerformanceExportService:
             if known_starts and not note_writes_cc:
                 player, sequenced = sequence_score_patterns(
                     score_lines, timing=request.sequencer_config.timing,
-                    playback_start_step=request.sequencer_config.playback_start_step, rate=rate,
+                    playback_start_step=request.sequencer_config.playback_start_step,
+                    playback_end_step=request.sequencer_config.playback_end_step, rate=rate,
                 )
                 if player:
                     # Account for the entire player and any lost opportunities
@@ -1584,6 +1585,7 @@ class PerformanceExportService:
                 f"1. Extract the ZIP and change into the bundled '{bundle_directory_name}/' directory.",
                 "2. Render with Csound using the inline score embedded in the CSD.",
                 "Score comments mark master measures and their start times (MM:SS, elapsed from the export start).",
+                "Each shared pattern lists its instrument or MIDI controller and a separate time range for each run of measures.",
                 "",
                 "Exact command line:",
                 f"csound -d -W -f -o {output_wave_name} {csd_file_name}",

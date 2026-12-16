@@ -142,6 +142,16 @@ The packages render at **48 kHz**, `ksmps=1`, with **32-bit float WAV** output a
 
 **SCORE** can store a repeated bar of notes or controller changes once and play it at several measure positions. Orchestron uses this automatically when it reduces the CSD size and preserves the exact timing and event order. A variation, such as a shorter final chord, can still appear as individual events alongside the repeated bars. If you edit the CSD, changing a shared pattern affects every measure that uses it.
 
+In `<CsScore>`, the comment above each shared pattern identifies the instrument or gives the MIDI channel and controller number. Each uninterrupted run has its own line. Here, instrument 1 plays the pattern in measures 2 and 3, skips measure 4 and returns to the pattern in measure 5.
+
+```csound
+; Pattern 67 | Instrument 1
+;   Measures 2-3 | 00:02-00:06
+;   Measures 5-8 | 00:08-00:16
+```
+
+Measure numbers follow the arranger. Times count minutes and whole seconds from the start of the export. Each range ends at the end of its last measure or at the export cutoff, whichever comes first. Release tails are excluded. To find the individual calls, look under each measure heading for the pattern number in the fourth field after `i` (`p4`).
+
 Live playback and both exports use the same Csound synthesis code for **fm_dx7**. For a sample-by-sample comparison, set the live performance to 48 kHz and `ksmps=1` and use the same preset, note and controller timings, and mix. A different live control interval changes when the DX7 envelopes update.
 
 Audio file and both CSD exports start from the mixer and rack’s initial settings and follow sequenced changes to **Live** controls while a note sounds. If a Step or Gate track has [No startup reset](controller_sequencers.md#step-editor-and-reset-value) enabled, empty opening steps leave the receiver at its starting value. SCORE shares CC automation across consumers and stores constant rack controls at initialization. Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
