@@ -18015,9 +18015,9 @@
   {
     "name": "fm_dx7",
     "category": "fm",
-    "description": "Play and edit six-operator DX7 voices with 32 presets, 32 algorithms and SysEx import.",
+    "description": "Play and edit six-operator DX7 voices with 32 presets, 32 algorithms, a bank library and SysEx import and export.",
     "documentation_url": "https://csound.com/docs/manual/opcode.html",
-    "documentation_markdown": "### FM DX7\n\nConnect MIDI key and normalized velocity. Click DX7 to choose one of 32 presets, recall Custom or import a SysEx program. Select an operator to shape its four-rate, four-level envelope. Choose Bank and Preset in Perform → Instrument controls. Preset 0 plays the saved editor voice. Presets 1–32 select a sound from that bank at note start. Bank 0 contains the factory sounds. In Perform, each instance can import a 32-voice Yamaha SysEx cartridge in each of slots 1–16. Cancel restores the opening selection and custom voice. Both CSD exports include the original cartridges and embed their voices. Set Max release (s) to 0 for the native envelope or 1–120 seconds to limit the tail. Under voice pressure the quietest released note fades as the new note starts.",
+    "documentation_markdown": "### FM DX7\n\nConnect MIDI key and normalized velocity. Click DX7 to choose one of 32 presets, recall Custom or import a SysEx program. Export the current voice or use Manage banks to build, save and export 32-voice cartridges. Select an operator to shape its four-rate, four-level envelope. Choose Bank and Preset in Perform → Instrument controls. Preset 0 plays the saved editor voice. Presets 1–32 select a sound from that bank at note start. Bank 0 contains the factory sounds. In Perform, each instance can import single voices and 32-voice Yamaha SysEx cartridges in slots 1–16. Edit voice previews changes on new notes. Stop instruments to store a copy on that instance. Cancel restores the opening selection and custom voice. Both CSD exports include the original cartridges and embed their voices. Set Max release (s) to 0 for the native envelope or 1–120 seconds to limit the tail. Under voice pressure the quietest released note fades as the new note starts.",
     "inputs": [
       {
         "id": "ikey",

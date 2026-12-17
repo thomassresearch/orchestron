@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.api import app_state, assets, bundles, gen, midi, opcodes, patches, performances, runtime, sessions, ws
+from backend.app.api import app_state, assets, bundles, dx7, gen, midi, opcodes, patches, performances, runtime, sessions, ws
 from backend.app.api.persisted_json_request_limits import PersistedJsonRequestLimitMiddleware
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.container import AppContainer
@@ -202,6 +202,7 @@ def create_app(*, renderer_options=None) -> FastAPI:
     app.include_router(render_jobs.router, prefix=settings.api_prefix)
     app.include_router(song_materials.router, prefix=settings.api_prefix)
     app.include_router(opcodes.router, prefix=settings.api_prefix)
+    app.include_router(dx7.router, prefix=settings.api_prefix)
     app.include_router(assets.router, prefix=settings.api_prefix)
     app.include_router(gen.router, prefix=settings.api_prefix)
     app.include_router(bundles.router, prefix=settings.api_prefix)

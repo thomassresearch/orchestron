@@ -61,6 +61,17 @@ async def preview_session(request_body: PreviewSessionRequest, request: Request,
         isolated=request_body.isolated, preview_patches={p.id: p for p in request_body.patches})
 
 
+class Dx7PreviewUpdate(BaseModel):
+    voice: str | None = Field(min_length=208, max_length=208)
+
+
+@router.patch("/{session_id}/instruments/{assignment_id}/dx7-preview", status_code=204)
+async def update_dx7_preview(session_id: str, assignment_id: str, body: Dx7PreviewUpdate,
+                             container: AppContainer = Depends(get_container)):
+    await container.session_service.update_dx7_preview(session_id, assignment_id, body.voice)
+    return Response(status_code=204)
+
+
 class Fm6PreviewUpdate(BaseModel):
     node_id: str
     values: dict[str, FiniteFloat] = Field(min_length=1, max_length=max(len(DX7_PREVIEW_KEYS), len(FM6_KEYS) + len(FM6_INPUT_RANGES)))

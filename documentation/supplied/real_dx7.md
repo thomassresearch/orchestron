@@ -16,6 +16,8 @@ Choose the sound for each rack instance in Perform under **Instrument controls â
 
 ![Real DX7 bank and preset selectors with Tine Keys selected](../../screenshots/supplied/real_dx7_controls.png)
 
+To make a variation for this performance, click **Edit voice**. Change the feedback while playing a phrase. New notes take the change. Stop the instruments and choose **Store in instance** to keep the variation in a cartridge, then save the performance. The original Tine Keys voice remains available at preset **00**. You can also [save a reusable bank](../instrument_design/dx7_voice.md#export-a-voice-or-build-a-bank).
+
 ## Edit the saved voice
 
 Open the instrument in Instrument Design and click **DX7**. [Import a SysEx program](../instrument_design/dx7_voice.md#import-a-yamaha-dx7-sysex-program) or adjust the operators and audition the result. Choose **Apply to draft**, save the instrument and select **00** in Perform to hear the edited voice.

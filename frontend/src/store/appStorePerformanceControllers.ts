@@ -145,7 +145,10 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
         const id = state.activeSessionId, epoch = state.performanceWorkspaceGeneration;
         if (!id || state.activeSessionWorkspaceGeneration !== epoch) return;
         if (!sessionIsCurrent(state)) {
-          if (pending.size) set({ performanceControllerSyncError: audioCopy(state.guiLanguage)("rebuildSession") });
+          // A stopped session will be rebuilt from the authored rack at Start.
+          if (pending.size && state.activeSessionState === "running") {
+            set({ performanceControllerSyncError: audioCopy(state.guiLanguage)("rebuildSession") });
+          }
           return;
         }
         const byId = activeBindings(state);

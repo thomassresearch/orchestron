@@ -174,7 +174,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | crossfmpmi | Csound | 9 (k, k, k, k, k, i, i, i, i) | 2 (a, a) | Interpolating crossed frequency/phase-modulation oscillator pair. |
 | crosspmi | Csound | 9 (k, k, k, k, k, i, i, i, i) | 2 (a, a) | Interpolating crossed phase-modulation oscillator pair. |
 | [fm6_voice](fm6_voice.md) | Orchestron | 10 (k, i, i, i, i, i, i, i, i, i) | 1 (a) | Dry six-operator voice, eight algorithms and preset editor. |
-| [fm_dx7](dx7_voice.md) | Orchestron | 6 (i, i, k, i, i, i) | 1 (a) | Play the editor voice or a factory preset with native release (0) or a release limit of 1–120 seconds. |
+| [fm_dx7](dx7_voice.md) | Orchestron | 6 (i, i, k, i, i, i) | 1 (a) | Edit and play a DX7 voice or SysEx bank with native release (0) or a release limit of 1–120 seconds. |
 | fmb3 | Csound | 10 (k, k, k, k, k, i, i, i, i, i) | 1 (a) | B3 organ FM model. |
 | fmbell | Csound | 12 (k, k, k, k, k, k, i, i, i, i, i, i) | 1 (a) | Bell FM model. |
 | fmmetal | Csound | 11 (k, k, k, k, k, k, i, i, i, i, i) | 1 (a) | Metallic FM model. |

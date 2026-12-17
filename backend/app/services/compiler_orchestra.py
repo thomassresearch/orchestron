@@ -75,6 +75,7 @@ class OrchestraEmitter:
         private_table_limit: int | None = None,
         sampler_mapped: bool = False,
         dx7_banks: Dx7Banks | None = None,
+        dx7_rack_preview: bool = False,
         preallocate_dx7: bool = False,
         fm6_preview: dict | None = None,
     ) -> CompiledInstrumentLines:
@@ -240,7 +241,7 @@ class OrchestraEmitter:
 
             if compiled.spec.name == "fm_dx7":
                 instrument_lines.extend(dx7_node_lines(compiled.node, env, (fm6_preview or {}).get(node_id),
-                                                       instance_id, global_header_lines, dx7_banks, performance_controllers))
+                                                       instance_id, global_header_lines, dx7_banks, performance_controllers, dx7_rack_preview))
                 if dx7_retire:
                     instrument_lines.append(f"k_vcs_dx7_sounding += 1 - k_{env['aout']}_done")
                 continue

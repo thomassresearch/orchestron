@@ -71,7 +71,8 @@ from backend.app.models.session import (
     SessionResolvedEffectRoute,
     SessionState,
 )
-from backend.app.services.compiler_fm6 import preview_values, preview_writes
+from backend.app.models.dx7 import DX7_PREVIEW_KEYS, node_voice
+from backend.app.services.compiler_fm6 import preview_channel, preview_values, preview_writes
 from backend.app.services.compiler_common import CompilationError
 from backend.app.services.compiler_service import CompilerService
 from backend.app.services.event_bus import SessionEventBus
@@ -530,6 +531,24 @@ class SessionService:
         if changes:
             await self._publish(runtime.session_id, "performance_controllers", changes)
 
+    async def update_dx7_preview(self, session_id: str, assignment_id: str, voice: str | None):
+        runtime = await self._get_session(session_id)
+        async with runtime.lifecycle_lock:
+            self._assert_session_open(runtime)
+            if runtime.state != SessionState.RUNNING:
+                raise HTTPException(409, "Start the instruments to preview a DX7 voice.")
+            if assignment_id not in runtime.compile_artifact.manifest.get("dx7Preview", ()):
+                raise HTTPException(404, "Unknown DX7 rack instrument.")
+            try:
+                data = node_voice({"voice": voice}) if voice is not None else None
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+            writes = {preview_channel(assignment_id, "", "dx7_active"): float(data is not None)}
+            if data is not None:
+                writes.update({preview_channel(assignment_id, "", key): float(data[i])
+                               for i, key in enumerate(DX7_PREVIEW_KEYS)})
+            runtime.worker.queue_control_channels(writes)
+
     async def update_fm6_preview(self, session_id, assignment_id, node_id, values):
         runtime = await self._get_session(session_id)
         async with runtime.lifecycle_lock:
@@ -560,9 +579,13 @@ class SessionService:
             resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
             assets = self._verify_sample_assets(runtime.instruments, runtime.sample_assets)
             targets = [resolver.compile_target(assignment, assets) for assignment in runtime.instruments]
+            rack_dx7 = []
             for target in targets:
                 if target.patch.id in runtime.preview_patches:
                     target.fm6_preview = preview_values(target.patch)
+                elif any(node.opcode == "fm_dx7" for node in target.patch.graph.nodes):
+                    target.dx7_rack_preview = True
+                    rack_dx7.append(target.assignment_id)
             artifact = self._compiler_service.compile_patch_bundle(
                 targets=targets,
                 engine_config=runtime.engine_config,
@@ -576,6 +599,8 @@ class SessionService:
                 artifact.manifest["fm6Preview"] = fm6
             if runtime.renderer_controller is not None:
                 runtime.renderer_controller.prepare(self._compiler_service, targets, runtime.audio_graph, runtime.mixer, artifact, engine_config=runtime.engine_config)
+            if rack_dx7:
+                artifact.manifest["dx7Preview"] = rack_dx7
             return artifact
 
         try:

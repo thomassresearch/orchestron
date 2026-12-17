@@ -269,6 +269,7 @@ Authored data lives in SQLite and the asset directory. Each running session belo
 
 | Storage | Backing implementation | Contents |
 | --- | --- | --- |
+| SQLite table `dx7_banks` | DX7 library | Named 32-program Yamaha dumps with independent revisions. Rack cartridges are snapshots. |
 | SQLite table `patches` | `PatchRepository` | Saved instrument graphs. |
 | SQLite table `performances` | `PerformanceRepository` | Saved performance configs. |
 | SQLite table `performance_versions` | Project History | Immutable musical snapshots with editable labels, parent IDs and references to retained assets. The working copy stays in `performances`. |
@@ -618,6 +619,10 @@ Each `PortSpec` includes `id`, `name`, `signal_type`, `accepted_signal_types`, `
 
 | Method | Path | Request body | Response | Notes |
 | --- | --- | --- | --- | --- |
+| `POST` | `/api/opcodes/fm_dx7/voices` | Raw SysEx | Decodes one voice or a complete cartridge into named base64 VCED voices. |
+| `POST` | `/api/opcodes/fm_dx7/sysex` | `voices` (one or 32 base64 VCED strings), optional `channel` (0–15) | Returns 163 or 4,104 bytes of validated SysEx. |
+| `GET`, `POST` | `/api/opcodes/fm_dx7/banks` | Create with `name` and base64 `data` | List metadata or create a named cartridge. Names are case-insensitive. |
+| `GET`, `PUT`, `DELETE` | `/api/opcodes/fm_dx7/banks/{id}` | Mutations require a `revision` query parameter | Read, replace or delete a library bank. A revision conflict returns 409. |
 | `POST` | `/api/assets/gen-audio` | raw binary body | `201` `GenAudioAssetUploadResponse` | Optional `X-File-Name` header sets the original filename. `Content-Type` is preserved in the response. Returns `400` for invalid input and `413` for size or storage limits. |
 | `GET` | `/api/assets/gen-audio/{stored_name}/waveform` | `channel` (0 for all, otherwise one-based) | `duration`, `channels`, `buckets` | Resolves an existing asset. Returns up to 2048 min/max pairs. Decoded preview must be under 64 MiB. |
 | `POST` | `/api/gen/verify` | `config` (numeric GEN settings), `resolution` (1–2048) | `length`, `minimum`, `maximum`, `buckets`, `diagnostics` | Silent five-second child process for GEN02/07/08/10/11/17/19/20. Both preview routes share two slots per process. Busy returns 429. |
@@ -869,6 +874,7 @@ edits and explicit capture update authored values. Changing a mapping clears its
 | Method | Path | Request body | Response | Notes |
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/sessions` | `SessionCreateRequest` | `201` `SessionCreateResponse` | Creates a new in-memory session. |
+| `PATCH` | `/api/sessions/{session_id}/instruments/{assignment_id}/dx7-preview` | `voice` (base64 VCED or null) | Temporarily override an instance’s program at note-on or restore its selection. The renderer applies all 145 parameters and activation together at a block boundary. |
 | `POST` | `/api/sessions/preview` | Session configuration and draft patch documents | `201` `SessionCreateResponse` | Creates an isolated session using the supplied draft definitions. |
 | `POST` | `/api/sessions/validate-instruments` | `SessionInstrumentValidationRequest` | `SessionInstrumentValidationResponse` | Validates the rack and routing. |
 | `GET` | `/api/sessions` | none | `list[SessionInfo]` | Lists active in-memory sessions only. |

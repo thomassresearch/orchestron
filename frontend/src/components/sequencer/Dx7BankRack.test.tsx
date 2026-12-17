@@ -5,6 +5,9 @@ import { api } from "../../api/client";
 import { toPatchListItem } from "../../lib/patchCatalog";
 import { useAppStore } from "../../store/useAppStore";
 import type { Patch, SequencerInstrumentBinding } from "../../types";
+import { sessionAudioSignature } from "../../store/sessionSignature";
+import { factoryBank, initVoice } from "../../lib/dx7Files";
+import { dx7Voice } from "../../lib/dx7";
 import { Dx7BankRack } from "./Dx7BankRack";
 
 const initial = useAppStore.getState();
@@ -130,4 +133,72 @@ it("debounces searches across banks and applies a result during playback", async
   await screen.findByText("No matching presets.");
   fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
   expect(screen.queryByRole("searchbox")).toBeNull();
+});
+
+it("opens the current rack preset and serializes cancellation after an in-flight live edit", async () => {
+  let resolve!: () => void;
+  const pending = new Promise<void>(done => { resolve = done; });
+  const preview = vi.spyOn(api, "previewDx7").mockImplementationOnce(() => pending).mockResolvedValue(undefined);
+  const first = { ...binding, performanceControllerValues: { __dx7_program: 5 } };
+  const second = { ...binding, id: "second", midiChannel: 2 };
+  useAppStore.setState({ sequencerInstruments: [first, second], activeSessionId: "live", activeSessionState: "running" });
+  useAppStore.setState({ activeSessionAudioSignature: sessionAudioSignature(useAppStore.getState()),
+    activeSessionWorkspaceGeneration: useAppStore.getState().performanceWorkspaceGeneration });
+  render(<Rack running />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit voice" }));
+  const algorithm = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Algorithm" });
+  const before = dx7Voice({ voice: factoryBank()[4] })[134];
+  expect(Number(algorithm.value)).toBe(before);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Store in instance" }).disabled).toBe(true);
+  fireEvent.change(algorithm, { target: { value: String((before + 1) % 32) } });
+  fireEvent.change(algorithm, { target: { value: String((before + 2) % 32) } });
+  expect(preview).toHaveBeenCalledExactlyOnceWith("live", "rack", expect.any(String));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  resolve();
+  await waitFor(() => expect(preview).toHaveBeenLastCalledWith("live", "rack", null));
+  expect(preview).toHaveBeenCalledTimes(2);
+  expect(useAppStore.getState().sequencerInstruments).toEqual([first, second]);
+});
+
+it("ends a library preview by returning to rack program selection before closing the editor", async () => {
+  const preview = vi.spyOn(api, "previewDx7").mockResolvedValue(undefined);
+  vi.spyOn(api, "listDx7Banks").mockResolvedValue([]);
+  useAppStore.setState({ activeSessionId: "live", activeSessionState: "running" });
+  useAppStore.setState({ activeSessionAudioSignature: sessionAudioSignature(useAppStore.getState()),
+    activeSessionWorkspaceGeneration: useAppStore.getState().performanceWorkspaceGeneration });
+  render(<Rack running />);
+  fireEvent.click(screen.getByText("Manage banks"));
+  fireEvent.click(screen.getByRole("button", { name: "Open library" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Copy factory bank" }));
+  fireEvent.click(screen.getByRole("button", { name: "Preview program" }));
+  await waitFor(() => expect(preview).toHaveBeenCalledWith("live", "rack", factoryBank()[0]));
+  fireEvent.click(screen.getByRole("button", { name: "End preview" }));
+  await waitFor(() => expect(preview).toHaveBeenLastCalledWith("live", "rack", null));
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Load into slot" }).disabled).toBe(true);
+});
+
+it("places a single SysEx voice into a chosen cartridge without changing another instance", async () => {
+  const voice = factoryBank()[3];
+  vi.spyOn(api, "dx7Voices").mockResolvedValue([{ voice, algorithm: 5, name: "Voice" }]);
+  const raw = new Uint8Array(4104);
+  const file = new Blob([raw]);
+  Object.defineProperty(file, "arrayBuffer", { value: async () => raw.buffer });
+  const encode = vi.spyOn(api, "dx7Sysex").mockResolvedValue(file);
+  const other = { ...binding, id: "other", midiChannel: 2 };
+  useAppStore.setState({ sequencerInstruments: [binding, other], activeSessionState: "idle", activeSessionId: "old" });
+  const view = render(<Rack />);
+  fireEvent.click(screen.getByText("Manage banks"));
+  fireEvent.change(view.container.querySelector('input[type="file"]')!,
+    { target: { files: [new File([new Uint8Array(163)], "voice.syx")] } });
+  const program = await screen.findByRole("combobox", { name: "Program" });
+  fireEvent.change(program, { target: { value: "32" } });
+  fireEvent.click(screen.getByRole("button", { name: "Store in instance" }));
+  await screen.findByRole("button", { name: "Save" });
+  expect(encode.mock.calls[0][0]).toEqual([...Array(31).fill(initVoice), voice]);
+  const [changed, untouched] = useAppStore.getState().sequencerInstruments;
+  expect(untouched).toBe(other);
+  expect(changed.dx7Banks?.[1].data).toHaveLength(5472);
+  expect(changed.performanceControllerValues).toMatchObject({ __dx7_bank: 1, __dx7_program: 32 });
+  await useAppStore.getState().flushPerformanceControllers();
+  expect(useAppStore.getState().performanceControllerSyncError).toBeNull();
 });

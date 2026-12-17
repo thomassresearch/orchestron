@@ -16,6 +16,18 @@ class Base(DeclarativeBase):
     pass
 
 
+class Dx7BankRecord(Base):
+    __tablename__ = "dx7_banks"
+
+    id = Column(String(64), primary_key=True)
+    name = Column(String(255), nullable=False)
+    name_key = Column(String, nullable=False, unique=True)
+    data = Column(Text, nullable=False)
+    revision = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
+
+
 class SongMaterialRecord(Base):
     __tablename__ = "song_materials"
 

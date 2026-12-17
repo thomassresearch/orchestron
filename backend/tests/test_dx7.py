@@ -500,6 +500,8 @@ def test_instance_bank_and_program_latch_per_note():
 
 @pytest.mark.parametrize("with_cartridges", [True, False])
 def test_parallel_workers_own_their_dx7_banks_and_voice_reserves(with_cartridges):
+    from backend.app.models.dx7 import DX7_PREVIEW_KEYS
+    from backend.app.services.compiler_fm6 import preview_channel
     from backend.app.models.audio import AudioGraph, MixerState
     from backend.app.models.dx7 import Dx7Cartridge
     from backend.app.models.render_protocol import RendererPolicy
@@ -516,7 +518,7 @@ def test_parallel_workers_own_their_dx7_banks_and_voice_reserves(with_cartridges
             bank(read_sysex((FIXTURES / (voice + ".syx")).read_bytes()) * 32)).decode())
         identity = f"source{i}"
         targets.append(PatchInstrumentTarget(patch(), i + 1, identity,
-            dx7_banks={"1": cartridge} if with_cartridges else {},
+            dx7_banks={"1": cartridge} if with_cartridges else {}, dx7_rack_preview=True,
             performance_controller_values={"__dx7_bank": int(with_cartridges), "__dx7_program": 1}))
         routes.extend(dict(id=identity+side, sourceId=identity, sourcePort=side, targetId="$master", targetPort=side)
                       for side in ("left", "right"))
@@ -535,8 +537,14 @@ def test_parallel_workers_own_their_dx7_banks_and_voice_reserves(with_cartridges
         for target in targets:
             if with_cartridges:
                 assert (target.dx7_banks["1"].digest in program.csd) == ("patch:" + target.assignment_id in program.stages)
-    result = compare_sequential(compiled, plan, frames=6144, events=[(0, [144, 60, 100]), (256, [145, 72, 100])],
-                                module=load_ctcsound_module())
+            channel = preview_channel(target.assignment_id, "", "dx7_active")
+            assert (channel in program.controls) == ("patch:" + target.assignment_id in program.stages)
+    edited, = read_sysex((FIXTURES / "iron_bell.syx").read_bytes())
+    controls = [(128, preview_channel("source1", "", key), edited[i]) for i, key in enumerate(DX7_PREVIEW_KEYS)]
+    controls.append((128, preview_channel("source1", "", "dx7_active"), 1))
+    result = compare_sequential(compiled, plan, frames=6144,
+                                events=[(0, [144, 60, 100]), (256, [145, 72, 100])],
+                                controls=controls, module=load_ctcsound_module())
     assert np.max(abs(result.canonical)) > .001
     np.testing.assert_array_equal(result.partitioned, result.canonical)
 
@@ -568,3 +576,48 @@ def test_dx7_planner_weights_follow_synthesis_bytes_across_program_sources():
     target.fm6_preview.clear()
     target.patch = patch()  # unprofiled custom sound
     assert work() - custom == 413 - 257
+
+
+def test_encode_dx7_matches_independent_dumps_and_rejects_bad_lengths():
+    from backend.app.models.dx7 import VOICE_MAX, write_sysex
+
+    voices = [read_sysex(path.read_bytes())[0] for path in sorted(FIXTURES.glob("*.syx"))]
+    for voice in voices:
+        raw = write_sysex([voice])
+        assert len(raw) == 163 and read_sysex(raw) == [voice]
+        assert raw[6:-2] == voice
+    programs = [*voices, bytes(VOICE_MAX)] + [INIT_VOICE] * (31 - len(voices))
+    assert write_sysex(programs, channel=15) == bank(programs)
+    assert read_sysex(write_sysex(programs)) == programs
+    for invalid in [[], [INIT_VOICE] * 31, [INIT_VOICE] * 33, [bytes(155) + b"x"], [bytes([127]) * 155]]:
+        with pytest.raises(ValueError):
+            write_sysex(invalid)
+
+
+@pytest.mark.parametrize("program", [0, 7])
+def test_live_dx7_edit_overrides_selected_program_until_cancel_for_new_notes_only(program):
+    from backend.app.models.dx7 import DX7_PREVIEW_KEYS
+    from backend.app.services.compiler_fm6 import preview_channel
+    from backend.app.services.compiler_common import PatchInstrumentTarget
+    from backend.app.services.compiler_service import CompilerService
+    from backend.app.models.audio import AudioGraph, AudioRoute
+
+    edit = read_sysex((FIXTURES / "loop_brass.syx").read_bytes())[0]
+    source = patch()
+    initial = {"__dx7_program": program}
+    target = PatchInstrumentTarget(source, 1, "rack", performance_controller_values=initial, dx7_rack_preview=True)
+    routes = [AudioRoute(id=s, sourceId="rack", sourcePort=s, targetId="$output", targetPort=s)
+              for s in ("left", "right")]
+    compiled = CompilerService(OpcodeService("/static/icons")).compile_patch_bundle(
+        [target], midi_input="0", rtmidi_module="none", audio_graph=AudioGraph(routes=routes))
+    notes = [(0, 60, 96, .32), (.096, 68, 102, .28), (.192, 72, 96, .15)]
+    toggle = preview_channel("rack", "", "dx7_active")
+    changes = [(.064, preview_channel("rack", "", key), edit[i]) for i, key in enumerate(DX7_PREVIEW_KEYS)]
+    changes.extend([(.064, toggle, 1), (.16, toggle, 0)])
+    actual, _ = render(compiled, [target], note_events(notes), .5, mode="host", controller_updates=changes)
+    expected = np.zeros_like(actual)
+    for instrument, events, settings in [(source, [notes[0], notes[2]], initial), (patch(edit), [notes[1]], {})]:
+        baseline, parts = compile_guitars([instrument], mode="host", settings=[settings], ksmps=source.graph.engine_config.ksmps)
+        expected += render(baseline, parts, note_events(events), .5, mode="host")[0]
+    assert np.max(abs(expected)) > .001
+    np.testing.assert_allclose(actual, expected, atol=1e-10)

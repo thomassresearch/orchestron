@@ -14152,3 +14152,65 @@ def test_mixer_song_pause_stop_and_delayed_send(tmp_path, monkeypatch):
         assert positions() == []
         command("play", position_step=0, config=config)
         assert positions() == []
+
+
+def test_dx7_sysex_and_library_roundtrip(tmp_path):
+    from base64 import b64encode
+    from backend.app.models.dx7 import INIT_VOICE, VOICE_MAX, read_sysex
+
+    url = "/api/opcodes/fm_dx7"
+    banks = url + "/banks"
+    with _client(tmp_path) as client:
+        programs = [INIT_VOICE] * 31 + [bytes(VOICE_MAX)]
+        voices = [b64encode(v).decode() for v in programs]
+        single = client.post(url + "/sysex", json={"voices": voices[-1:]})
+        assert read_sysex(single.content) == programs[-1:]
+        for invalid in [[], voices[:2], ["!" * 208], voices + voices]:
+            assert client.post(url + "/sysex", json={"voices": invalid}).status_code == 422
+        raw = client.post(url + "/sysex", json={"voices": voices}).content
+        assert read_sysex(raw) == programs
+        payload = {"name": "My Keys", "data": b64encode(raw).decode()}
+        for bad in [dict(name=" "), dict(name="../voices"), dict(data=b64encode(single.content).decode())]:
+            assert client.post(banks, json=payload | bad).status_code == 422
+        saved = client.post(banks, json=payload)
+        assert saved.status_code == 201, saved.text
+        path = banks + "/" + saved.json()["id"]
+        assert client.post(banks, json=payload | {"name": "MY KEYS"}).status_code == 409
+        assert client.get(path).json()["data"] == payload["data"]
+        renamed = client.put(path + "?revision=1", json=payload | {"name": "Stage"})
+        assert renamed.json()["revision"] == 2
+        assert client.put(path + "?revision=1", json=payload).status_code == 409
+        assert client.delete(path + "?revision=1").status_code == 409
+        [summary] = client.get(banks).json()
+        assert summary["name"] == "Stage" and "data" not in summary
+        assert client.delete(path + "?revision=2").status_code == 204
+        assert client.get(path).status_code == 404
+
+
+def test_dx7_rack_preview_is_scoped_and_reversible(tmp_path, monkeypatch):
+    from base64 import b64encode
+    from backend.app.models.dx7 import INIT_VOICE
+    from backend.app.services.compiler_fm6 import preview_channel
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    with _client(tmp_path) as client:
+        patch = load_patch_fixture("dx7")
+        saved = client.post("/api/patches", json={"name": patch.name, "graph": patch.graph.model_dump(mode="json")}).json()
+        rack = [{"id": key, "patch_id": saved["id"], "midi_channel": channel} for channel, key in enumerate(("a", "b"), 1)]
+        identity = client.post("/api/sessions", json={"instruments": rack}).json()["session_id"]
+        base = "/api/sessions/" + identity
+        url = base + "/instruments/a/dx7-preview"
+        assert client.patch(url, json={"voice": None}).status_code == 409
+        assert client.post(base + "/start").status_code == 200
+        writes = []
+        worker = client.app.state.container.session_service._sessions[identity].worker
+        monkeypatch.setattr(worker, "queue_control_channels", writes.append)
+        assert client.patch(url, json={"voice": "!" * 208}).status_code == 422
+        assert client.patch(base + "/instruments/other/dx7-preview", json={"voice": None}).status_code == 404
+        assert client.patch(url, json={"voice": b64encode(INIT_VOICE).decode()}).status_code == 204
+        flag = preview_channel("a", "", "dx7_active")
+        assert len(writes) == 1 and len(writes[0]) == 146 and writes[0][flag] == 1
+        assert preview_channel("b", "", "dx7_active") not in writes[0]
+        assert client.patch(url, json={"voice": None}).status_code == 204
+        assert writes[-1] == {flag: 0}
+        assert client.get("/api/patches/" + saved["id"]).json()["graph"] == saved["graph"]

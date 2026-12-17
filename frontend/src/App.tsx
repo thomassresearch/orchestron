@@ -1776,7 +1776,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
         {activePage === "sequencer" && (
           <Suspense fallback={<DeferredPageFallback />}>
-            <ScoreTransportContext.Provider value={{ previewNote: previewScoreNote, play: transportDevice, queue: async (id, pad) => { const session = resolveSequencerSessionId(); if (!session) throw new Error(appCopy.errors.noActiveSessionForPadSwitching); await queueSequencerPadRuntime(session, id, pad); } }}><PerformanceAuditionContext.Provider value={auditionDevice}><LazySequencerPage
+            <ScoreTransportContext.Provider value={{ startInstruments: onStartInstrumentEngine, stopInstruments: onStopInstrumentEngine, previewNote: previewScoreNote, play: transportDevice, queue: async (id, pad) => { const session = resolveSequencerSessionId(); if (!session) throw new Error(appCopy.errors.noActiveSessionForPadSwitching); await queueSequencerPadRuntime(session, id, pad); } }}><PerformanceAuditionContext.Provider value={auditionDevice}><LazySequencerPage
               performWorkspace={performWorkspace}
               editorStore={performanceEditors.store}
               collapsedPanels={collapsedPanels}

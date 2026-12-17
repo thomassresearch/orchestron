@@ -60,6 +60,7 @@ class PatchInstrumentTarget:
     sample_filecodes: dict[str, int] = field(default_factory=dict)
     fm6_preview: dict[str, dict[str, float]] = field(default_factory=dict)
     dx7_banks: Dx7Banks = field(default_factory=dict)
+    dx7_rack_preview: bool = False
 
     def instance_id(self, index: int) -> str:
         """Legacy assignments use their one-based position in the compiled bundle."""

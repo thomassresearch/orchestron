@@ -720,6 +720,7 @@ def lower_mixer_bundle(
                 legato_identity=identity if identity in legato_refs else None,
                 private_table_limit=(private_table_limits or {}).get(stage),
                 dx7_banks=target.dx7_banks,
+                dx7_rack_preview=target.dx7_rack_preview,
                 preallocate_dx7=live_mixer,
                 sampler_mapped=bool(target.samples),
                 fm6_preview=target.fm6_preview,

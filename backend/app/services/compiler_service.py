@@ -188,6 +188,7 @@ class CompilerService:
                 live_controllers=profile == CompilationProfile.LIVE,
                 offline_live_controllers=target.offline_live_controllers,
                 dx7_banks=target.dx7_banks,
+                dx7_rack_preview=target.dx7_rack_preview,
                 preallocate_dx7=profile == CompilationProfile.LIVE,
                 sampler_mapped=bool(target.samples),
                 fm6_preview=target.fm6_preview,

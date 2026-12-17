@@ -125,8 +125,25 @@ async function requestBlob(path: string, init?: RequestInit): Promise<{ blob: Bl
 
 export type Dx7Voice = { name: string; algorithm: number; voice: string };
 
+export type Dx7BankInfo = { id: string; name: string; revision: number; created_at: string; updated_at: string };
+export type Dx7BankDocument = Dx7BankInfo & { data: string };
+const dx7Banks = "/opcodes/fm_dx7/banks";
+
 export const api = {
-  dx7Voices: (file: File) => request<Dx7Voice[]>("/opcodes/fm_dx7/voices", {
+  dx7Sysex: (voices: string[], channel = 0) => requestBlob("/opcodes/fm_dx7/sysex", {
+    method: "POST", body: JSON.stringify({ voices, channel })
+  }).then(result => result.blob),
+  listDx7Banks: () => request<Dx7BankInfo[]>(dx7Banks),
+  getDx7Bank: (id: string) => request<Dx7BankDocument>(dx7Banks + "/" + encodeURIComponent(id)),
+  saveDx7Bank: (name: string, data: string, original?: Dx7BankInfo) => request<Dx7BankDocument>(
+    original ? dx7Banks + "/" + encodeURIComponent(original.id) + "?revision=" + original.revision : dx7Banks,
+    { method: original ? "PUT" : "POST", body: JSON.stringify({ name, data }) }),
+  deleteDx7Bank: (bank: Dx7BankInfo) => request<void>(dx7Banks + "/" + encodeURIComponent(bank.id) + "?revision=" + bank.revision,
+    { method: "DELETE" }),
+  previewDx7: (session: string, assignment: string, voice: string | null) =>
+    request<void>(`/sessions/${encodeURIComponent(session)}/instruments/${encodeURIComponent(assignment)}/dx7-preview`,
+      { method: "PATCH", body: JSON.stringify({ voice }) }),
+  dx7Voices: (file: Blob) => request<Dx7Voice[]>("/opcodes/fm_dx7/voices", {
     method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
   }),
   repairPerformanceMaster: (config: SequencerConfigSnapshot) => request<SequencerConfigSnapshot>("/performances/repair-master", { method: "POST", body: JSON.stringify({ config }) }),

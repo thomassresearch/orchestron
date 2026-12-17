@@ -20,6 +20,7 @@ from backend.app.models.render_plan import (
 )
 from backend.app.services.compiler_common import CompilationError
 from backend.app.services.compiler_formula import lookup_input_formula_config, resolve_input_expression
+from backend.app.models.dx7 import DX7_PREVIEW_KEYS
 from backend.app.services.compiler_fm6 import preview_channel
 from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES
 from backend.app.services.compiler_graph import compile_graph_context
@@ -170,6 +171,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
         stage, patch = "patch:" + identity, target.patch
         first_resource = len(accesses)
         node_weights = {}
+        register_dx7_preview = target.dx7_rack_preview
         validate_legato(patch)
         if has_legato(patch) and target.always_on:
             raise CompilationError(["midi_legato cannot be assigned as a continuous instrument."])
@@ -292,6 +294,10 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
                              (sample.frame_count + 2) * sample.channels * 8)
             elif name == "fm_dx7":
                 node_weights[node.id] = dx7_startup_work(node, target, controllers)
+                if register_dx7_preview:
+                    for key in (*DX7_PREVIEW_KEYS, "dx7_active"):
+                        resource("channel:" + preview_channel(identity, "", key), node, "host", "read")
+                    register_dx7_preview = False
                 # The live UDO pool is shared within one Csound process. Admission
                 # deduplicates matching resource keys per partition. Allow for
                 # native instance data and audio-rate buffers (see tools/dx7).

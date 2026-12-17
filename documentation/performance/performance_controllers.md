@@ -15,10 +15,24 @@ Bank **00 · Factory** contains the 32 built-in presets. In any bank, **00 · Ed
 
 Click the magnifying glass beside the display and type at least two characters. After a short pause, the list shows matching bank and preset names across the factory bank and all cartridges loaded for this instrument. Choose a row to set both selectors, or press **Escape** to close the search.
 
-To manage a rack instance’s cartridges, stop the instruments and open **Manage banks** to the right of the selectors.
+### Edit a voice during playback
 
-1. Choose a **Cartridge slot** from 01 to 16 and click **Import .syx**. Select a Yamaha DX7 32-voice cartridge. It becomes available in the **Bank** menu.
-2. To update an occupied slot, choose **Replace .syx** or **Remove**. Removing the selected bank returns the selector to the factory bank.
+Click **Edit voice** to open the [DX7 voice editor](../instrument_design/dx7_voice.md) with the selected sound. While the instruments are running, use the keyboard or listen to the part in your song. New notes use the edits, including changes of algorithm. Held notes keep their original sound through release. **Cancel** restores the rack selection. The saved instrument and other instances stay unchanged.
+
+![Live DX7 voice edits with the audition keyboard and locked cartridge destination](../../screenshots/dx7_live_editor.png)
+
+To keep the sound while playback continues, choose **Export voice .syx** or [save it to a library bank](../instrument_design/dx7_voice.md#export-a-voice-or-build-a-bank). To use it on the instance, click **Stop instruments** in the editor, choose a **Cartridge slot** and **Program**, then **Store in instance**. An empty slot starts with 32 initialized programs. Confirm any replacement and click **Save** in the rack.
+
+If an instrument has several DX7 nodes, **Source node** chooses the starting voice for preset 00. A numbered program or live edit plays the same voice on all DX7 nodes in that instance. Returning to preset 00 restores each node’s saved sound.
+
+### Load a saved bank or SysEx file
+
+Open **Manage banks** beside the selectors. Stop the instruments before changing cartridges. With **Open library**, select a saved bank and highlight the program you want to play. **Load into slot** copies the whole bank into the destination and selects that program. Repeat to refresh the copy after editing the library. To collect a cartridge from a performance, choose its slot, open the library, give the copy a unique name and click **Save bank**.
+
+![DX7 rack with the Stage Collection cartridge, Edit voice and Open library](../../screenshots/dx7_instance_banks.png)
+
+1. Choose a **Cartridge slot** from 01 to 16 and click **Import .syx**. Select a Yamaha DX7 32-voice cartridge to add it to the **Bank** menu. A single-voice file opens the editor so you can choose a destination program before storing it.
+2. Use **Export bank .syx** to download a copy. To update an occupied slot, choose **Replace .syx** or **Remove**. Removing the selected bank returns the selector to the factory bank.
 3. Click **Save** to keep your changes in the performance. It appears after a cartridge change and disappears after a successful save. You can edit several slots and save once. Use the main **Save Performance** command to keep changes to the bank and preset selections alone.
 
 Save the performance to keep the imported cartridges with this rack instrument. Both CSD export modes include the selected sound and cartridges. If an imported envelope rate or level exceeds 99, it plays at 99.

@@ -77,6 +77,36 @@ def validate_max_release(value: str | int | float | bool) -> None:
         raise ValueError("DX7 imaxrelease must be 0 (native) or 1–120 seconds.")
 
 
+def _pack(voice: bytes) -> bytes:
+    """Convert validated VCED parameters to one 128-byte VMEM program."""
+    data = bytearray()
+    for offset in range(0, 126, 21):
+        op = voice[offset:offset + 21]
+        data.extend(op[:11])
+        data.extend((
+            op[11] | op[12] << 2, op[13] | op[20] << 3, op[14] | op[15] << 2,
+            op[16], op[17] | op[18] << 1, op[19],
+        ))
+    data.extend(voice[126:135])
+    data.append(voice[135] | voice[136] << 3)
+    data.extend(voice[137:141])
+    data.append(voice[141] | voice[142] << 1 | voice[143] << 4)
+    data.extend(voice[144:])
+    return bytes(data)
+
+
+def write_sysex(voices: list[bytes], *, channel: int = 0) -> bytes:
+    """Write a single Yamaha DX7 voice or a complete cartridge."""
+    if len(voices) not in (1, 32) or not 0 <= channel <= 15:
+        raise ValueError("Expected one or 32 voices and a MIDI channel index in 0–15.")
+    for slot, voice in enumerate(voices, 1):
+        validate_voice(voice, slot=slot)
+    single = len(voices) == 1
+    header = bytes((240, 67, channel)) + (bytes((0, 1, 27)) if single else bytes((9, 32, 0)))
+    data = voices[0] if single else b"".join(_pack(voice) for voice in voices)
+    return header + data + bytes((-sum(data) % 128, 247))
+
+
 def _unpack(data: bytes) -> bytes:
     voice = bytearray()
     for offset in range(0, 102, 17):
