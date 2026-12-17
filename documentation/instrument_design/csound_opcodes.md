@@ -30,6 +30,12 @@ A **native Csound opcode** is an operation that Csound provides directly. Most c
 
 The catalog’s `adsr` mapping is easy to miss because Csound also has an opcode named `adsr`. Choose the `madsr` node to access its additional inputs.
 
+## Binaural positioning
+
+In **mixer**, connect a mono signal to [`hrtfmove2`](https://csound.com/docs/manual/hrtfmove2.html). Set azimuth and elevation in degrees. Route the left and right ear signals to the matching stereo outputs. Try [Autopanner](autopanner.md) for a moving source with distance controls.
+
+Orchestron selects the 44.1 or 48 kHz files supplied with Csound. They use [KEMAR measurements](https://sound.media.mit.edu/resources/KEMAR.html) by Bill Gardner and Keith Martin, © 1994 MIT Media Lab. Other rates produce the same mono signal at both outputs and a compile warning.
+
 ## Read the examples
 
 The letters on ports tell you when a value can change. An **i** input takes a value at initialization, **k** follows control updates and **a** carries individual audio samples. Open **?** on the node to check the rates it accepts.

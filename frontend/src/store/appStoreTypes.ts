@@ -121,6 +121,7 @@ export interface AppStore {
   performanceControllerSyncError: string | null;
   setPerformanceControllerValue: (bindingId: string, nodeId: string, value: number | null) => void;
   flushPerformanceControllers: () => Promise<void>;
+  setPerformanceControllerChannel: (bindingId: string, choice: import("../types").ControllerMidiChannel) => void;
   setPerformanceControllerMidiCC: (bindingId: string, nodeId: string, cc: number | null) => void;
   receivePerformanceControllers: (sessionId: string, snapshots: Record<string, import("../types").PerformanceControllerSnapshot>) => void;
   refreshPerformanceControllers: (sessionId: string) => Promise<void>;

@@ -27,6 +27,8 @@ class PerformanceControllers:
         self._initial_revisions = {}
         self._live = {}
         self._routes = {}
+        self._effect_inputs = set()
+        self._channel_revisions = {}
         self._touched: dict[str, set[str]] = {}
 
     @property
@@ -49,18 +51,64 @@ class PerformanceControllers:
             self._midi_revisions = {identity: {node: self._midi_revisions.get(identity, {}).get(node, 0) + 1
                 for node in bindings} for identity, bindings in manifest.items()}
             self._initial_revisions = {key: dict(revisions) for key, revisions in self._revisions.items()}
+            self._channel_revisions = {i: self._channel_revisions.get(i, 0) + 1 for i in self._assignments}
             self._live = {identity: {} for identity in manifest}
             self._rebuild_routes()
             self._touched.clear()
 
     def _rebuild_routes(self):
         routes = {}
+        effect_inputs = set()
         for identity, assignment in self._assignments.items():
             definitions = self._definitions.get(identity, {})
-            validate_controller_midi_ccs(definitions.values(), assignment.performance_controller_midi_ccs, assignment.midi_channel)
+            channel = assignment.controller_channel
+            validate_controller_midi_ccs(definitions.values(), assignment.performance_controller_midi_ccs,
+                                         channel, continuous=not assignment.midi_channel)
+            if not channel:
+                continue
             for node, cc in assignment.performance_controller_midi_ccs.items():
-                routes.setdefault((assignment.midi_channel, cc), []).append((identity, node, definitions[node]))
+                if not assignment.midi_channel:
+                    effect_inputs.add((channel - 1) * 128 + cc)
+                routes.setdefault((channel, cc), []).append((identity, node, definitions[node]))
         self._routes = routes
+        self._effect_inputs = effect_inputs
+
+    def receives_cc(self, index):
+        return index in self.mixer.routes or index in self._effect_inputs
+
+    def _routing_snapshot(self, identity):
+        assignment = self._assignments[identity]
+        if assignment.midi_channel:
+            return {}
+        return {"controller_midi_channel": assignment.controller_midi_channel,
+                "resolved_controller_channel": assignment.controller_channel,
+                "channel_revision": self._channel_revisions[identity]}
+
+    def follow_mixer(self, automatic):
+        with self._lock:
+            for identity, number in automatic.items():
+                assignment = self._assignments[identity]
+                if assignment._automatic_channel != number:
+                    previous = assignment.controller_channel
+                    assignment._automatic_channel = number
+                    if previous != assignment.controller_channel:
+                        self._reset_channel(identity)
+            self._rebuild_routes()
+
+    def _reset_channel(self, identity):
+        assignment = self._assignments[identity]
+        self._channel_revisions[identity] += 1
+        touched = self._touched.setdefault(identity, set())
+        writes = {}
+        for node in assignment.performance_controller_midi_ccs:
+            self._midi_revisions[identity][node] += 1
+            self._revisions[identity][node] += 1
+            touched.add(node)
+            self._live[identity].pop(node, None)
+            writes[self._bindings[identity][node]["channel"]] = assignment.performance_controller_values.get(
+                node, self._definitions[identity][node].default)
+        if writes:
+            self._queue_controls(writes)
 
     def snapshot(self, identity=None):
         with self._lock:
@@ -69,7 +117,7 @@ class PerformanceControllers:
             assignment = self._assignments[identity]
             initial = dict(assignment.performance_controller_values)
             live = self._live[identity]
-            return {"values": {**initial, **{node: v for node, (v, _) in live.items()}},
+            return {**self._routing_snapshot(identity), "values": {**initial, **{node: v for node, (v, _) in live.items()}},
                     "initial_values": initial,
                     "initial_revisions": dict(self._initial_revisions[identity]),
                     "live_nodes": list(live),
@@ -87,6 +135,7 @@ class PerformanceControllers:
                 assignment = self._assignments[identity]
                 live = self._live[identity]
                 changes = {
+                    **self._routing_snapshot(identity),
                     "initial_values": {node: assignment.performance_controller_values[node] for node in nodes
                                        if node in assignment.performance_controller_values},
                     "initial_revisions": {node: self._initial_revisions[identity][node] for node in nodes},
@@ -105,7 +154,8 @@ class PerformanceControllers:
             self._touched.clear()
             return result
 
-    def update(self, identity, values, midi_ccs=None, revisions=None, *, replace=False, midi_revisions=None, initial_revisions=None):
+    def update(self, identity, values, midi_ccs=None, revisions=None, *, replace=False, midi_revisions=None, initial_revisions=None,
+               controller_midi_channel=None, channel_revision=None):
         with self._lock:
             assignment = self._assignments[identity]
             definitions = self._definitions.get(identity, {})
@@ -132,7 +182,16 @@ class PerformanceControllers:
                     else:
                         target[node] = value
             validate_controller_values(definitions.values(), next_values)
-            validate_controller_midi_ccs(definitions.values(), next_ccs, assignment.midi_channel)
+            validate_controller_midi_ccs(definitions.values(), next_ccs, assignment.controller_channel,
+                                         continuous=not assignment.midi_channel)
+            if controller_midi_channel is not None:
+                if assignment.midi_channel:
+                    raise ValueError("Only Continuous instruments have a separate controller channel.")
+                if channel_revision is not None and channel_revision != self._channel_revisions[identity]:
+                    raise ControllerRevisionConflict()
+                if controller_midi_channel != assignment.controller_midi_channel:
+                    assignment.controller_midi_channel = controller_midi_channel
+                    self._reset_channel(identity)
             remapped = {node for node in midi_ccs if assignment.performance_controller_midi_ccs.get(node) != next_ccs.get(node)}
             assignment.performance_controller_values = next_values
             assignment.performance_controller_midi_ccs = next_ccs
@@ -144,7 +203,7 @@ class PerformanceControllers:
                 self._live[identity].pop(node, None)
             self._queue_controls({self._bindings[identity][node]["channel"]: next_values.get(node, definitions[node].default)
                 for node in manual})
-            if midi_ccs:
+            if midi_ccs or controller_midi_channel is not None:
                 for node in midi_ccs:
                     self._midi_revisions[identity][node] += 1
                 self._rebuild_routes()

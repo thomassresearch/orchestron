@@ -6,7 +6,7 @@ backend dependency so the installed CLI uses the same compact schedule protocol.
 from copy import deepcopy
 from fractions import Fraction
 
-from .authored_formats import PERFORMANCE_FORMATS, requirements
+from .authored_formats import PERFORMANCE_FORMATS, controller_channel, requirements
 from .mixer_midi import check_mixer
 from .clip_groups import validate_clip_groups, window_parts
 from .clip_transposition import occurrence_loop_path
@@ -132,7 +132,7 @@ def project_clips(config):
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
     version = model.get("version")
-    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 40):
+    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 41):
         raise ValueError("Unsupported clip arrangement version.")
     minimum = requirements(config, check_mixer).minimum(version)
     if config["version"] < minimum:
@@ -204,8 +204,8 @@ def project_clips(config):
             binding = next((b for b in result.get("instruments", []) if b.get("id") == target["instrumentId"]), None)
             mappings = binding.get("performanceControllerMidiCCs", {}) if binding else {}
             ccs = {mappings[node] for node in target["controllerNodeIds"] if node in mappings}
-            if not track.get("automationSuspended") and binding and binding.get("midiChannel", 0) in range(1, 17) and len(ccs) == 1 and all(node in mappings for node in nodes):
-                track["targetChannels"] = [binding["midiChannel"]]
+            if not track.get("automationSuspended") and binding and controller_channel(binding, result) in range(1, 17) and len(ccs) == 1 and all(node in mappings for node in nodes):
+                track["targetChannels"] = [controller_channel(binding, result)]
                 track["controllerNumber"] = next(iter(ccs))
             else:
                 track["enabled"] = False

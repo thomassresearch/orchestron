@@ -1,3 +1,4 @@
+import { instrumentRows } from "../lib/clipArranger/instrumentLanes";
 import { arrangementHistoryStep, saveArrangementEdits } from "./arrangementEdits";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
@@ -390,4 +391,47 @@ it("retains music and mapping after a stale coordinated write without retrying o
   expect(useAppStore.getState().sequencer).toBe(state.sequencer);
   expect(useAppStore.getState().sequencerInstruments[0].performanceControllerMidiCCs).toEqual(fixture.mappings);
   expect(useAppStore.getState().performanceControllerSyncError).toContain("409");
+});
+
+it("keeps shared CC lanes independent, follows inserts and restores effect automation after Off", async () => {
+  const current = () => useAppStore.getState();
+  const s = current(), source = s.sequencerInstruments[0];
+  const patch = { ...s.patches[0], id: "fx", always_on: true,
+    performance_controllers: s.patches[0].performance_controllers!.map(d => ({ ...d, update_mode: "live" as const })) };
+  const fx = { ...source, id: "filter", midiChannel: 0, patchId: "fx", performanceControllerMidiCCs: { cutoff: 21 } };
+  const audioGraph = { ...s.audioGraph, insertOwners: { filter: source.id } };
+  useAppStore.setState({ patches: [...s.patches, patch], sequencerInstruments: [source, fx], audioGraph });
+  const lane = current().sequencer.clipArrangement!.lanes[0];
+  expect(automationCandidates(current().sequencer, lane.id, current().sequencerInstruments, current().patches, current()).map(b => b.id)).toEqual(["rack", "filter"]);
+  addControllerLanes(source.id, { ccs: [21] }, false);
+  generateAutomation(lane.id, lane.clips[0].id, fx.id, { ccs: [21] });
+  const routes = () => current().sequencer.controllerSequencers.filter(t => t.automationTarget);
+  const target = () => routes().find(t => t.automationTarget!.instrumentId === fx.id)!;
+  expect(routes().map(t => t.targetChannels)).toEqual([[3], [3]]);
+  expect(instrumentRows(current().sequencer.clipArrangement!.lanes, current().sequencer, current().sequencerInstruments, audioGraph.insertOwners)
+    .filter(row => row.ownerId).map(row => [row.instrument?.id, row.automation.length])).toEqual([["rack", 1], ["filter", 1]]);
+  const original = target().id, history = current().sequencer.clipHistory;
+  async function choose(choice: "auto" | "off" | number) {
+    current().setPerformanceControllerChannel(fx.id, choice);
+    await current().flushPerformanceControllers();
+    expect(target().id).toBe(original);
+    expect(current().sequencer.clipHistory).toBe(history);
+    expect(routes()[0].targetChannels).toEqual([3]);
+    expect(current().sequencerInstruments[1].midiChannel).toBe(0);
+  }
+  await choose(9);
+  expect(target().targetChannels).toEqual([9]);
+  await choose("off");
+  expect(target().automationSuspended).toBe(true);
+  const snapshot = buildSequencerConfigSnapshot(current().sequencer, current().sequencerInstruments);
+  expect(snapshot.version).toBe(40);
+  expect(snapshot.instruments[1]).toMatchObject({ controllerMidiChannel: "off", performanceControllerMidiCCs: { cutoff: 21 } });
+  expect(buildPersistedAppStateSnapshot(current()).version).toBe(22);
+  expect(() => parseSequencerConfigSnapshot({ ...snapshot, version: 39 }, current().patches, null)).toThrow(/version 40/);
+  await choose("auto");
+  expect(target()).toMatchObject({ targetChannels: [3], automationSuspended: false });
+  current().setAudioGraph({ ...audioGraph, insertOwners: {} });
+  expect(target().targetChannels).toEqual([16]);
+  current().setMixerMidiChannel(12);
+  expect(target().targetChannels).toEqual([12]);
 });

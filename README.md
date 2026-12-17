@@ -59,6 +59,8 @@ Open **?** in the **Song Materials** or **Scratchpad** header for help in Englis
 
 In **Mix → Rack**, [adjust each instrument](documentation/performance/performance_controllers.md#tune-a-rack-instrument) with knobs, steppers and switches. Read their values side by side in the bottom row. Give each [Trance Gate](documentation/instrument_design/trance_gate.md) its own rhythm. Choose separate MIDI channels and CC numbers for direct gating and LFO sweeps, or share a controller across several gates. Switch either input on or off during playback.
 
+Use [Autopanner](documentation/instrument_design/autopanner.md) for a Classic stereo sweep or switch on **3D Binaural** with headphones at 44.1 or 48 kHz. Set separate cycles for direction, height and distance to make a sound circle, rise and drift away.
+
 [MIDI automation](documentation/performance/audio_mixer_and_routing.md#automate-a-fader-pan-or-send) moves mixer and instrument controls as you play. A fixed mark shows where a knob or fader starts. Save during a sweep and the original mix is ready for the next take. To keep a sound you hear, open **⋯** and choose **Use current value as initial value**.
 
 At the start of the song, the pad and Master meters are already moving while the percussion is still silent. Each strip has its own gain, stereo balance and sends. Bring up the flute’s reverb send to move it further into the room, or assign it a MIDI CC and draw the move on a controller sequencer. Master and independent effects share a configurable mixer channel (default 16).
@@ -117,6 +119,10 @@ Choose **+ Add track…** below the arrangement to pick a track type and destina
 A **Melodic** sequencer programs steps, chords and strums. **Score** places notes at a resolution of 20,160 ticks per quarter note. **Drummer** adds velocity and ratchets per hit. **Controller** sends stepped MIDI CC values, interpolated curves or [rhythmic gates](documentation/performance/controller_sequencers.md#gate-mode). Set the pulse length once and use **HOLD** to join steps. An **Arpeggiator** turns held chords into rhythmic notes. Choose its input and target instrument once in the ARP header. **Controllers** beside **OUT** adjusts the sound for all its chord lanes. Use **Add chord lane** for a Melodic or Score part, or select the ARP as an existing lane’s destination.
 
 ![Arpeggiator on CH05 with Melodic and Score chord lanes driving a synth on CH06](screenshots/arranger-arp-routing.png)
+
+Automate a Continuous effect from a MIDI controller or draw curves in [Arrange](documentation/performance/instrument_automation.md). In **Mix → Rack**, assign CCs to **Live** controls. **Automatic** follows the insert’s instrument or the mixer channel. Change channels during playback or select **Off** to pause the curves. Audio and both CSD exports include the saved movements.
+
+![Three Autopanner automation lanes beneath Tidal Glass](screenshots/effect_midi_automation.png)
 
 In Arrange, **Apply** keeps pending edits together and **Cancel** discards them. An asterisk beside the performance name marks unsaved changes. **Save Performance** writes the song, rack and mix to the library and leaves pending drafts open. [Saving a performance](documentation/performance/performance.md)
 

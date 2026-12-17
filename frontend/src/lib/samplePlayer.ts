@@ -61,7 +61,7 @@ export function sampleManifest(bindings: SequencerInstrumentBinding[]): SampleAs
   return Object.fromEntries([...assets].sort(([a], [b]) => a.localeCompare(b)));
 }
 
-export const hasSampleMaps = (bindings: SequencerInstrumentBinding[]) => bindings.some(b => b.sampleMap !== undefined);
+export const hasSampleMaps = (bindings: Partial<SequencerInstrumentBinding>[]) => bindings.some(b => b.sampleMap !== undefined);
 
 export function wireSampleMap(map: SampleMap | undefined) {
   return map ? { version: 1 as const, entries: map.entries.map(entry => ({ note: entry.note, asset_id: entry.assetId })) } : undefined;

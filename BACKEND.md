@@ -826,8 +826,23 @@ assignment/node-ID based; grouping does not change orchestra emission or values.
 
 Performance config v22 adds `instruments[].performanceControllerMidiCCs`, a node-ID
 map of strict integers 1–50. Session assignments use `performance_controller_midi_ccs`.
-The assignment MIDI channel is authoritative; continuous/channel-0 instances reject
-bindings. Missing maps mean Off. The mapping belongs to each rack instance.
+Each rack instance owns its mapping. Missing maps mean Off. Note instruments
+receive on their note channel. Continuous instruments keep note channel 0 and
+accept mappings only for controls with derived update mode `live`.
+
+Performance v40 and recovery v22 add `controllerMidiChannel` for Continuous
+instances. Omitted or `"auto"` follows a playable insert owner’s note channel,
+falling back to the mixer channel (default 16). An integer 1–16 pins the channel.
+`"off"` suspends bound tracks and keeps mappings. The session field is
+`controller_midi_channel`. Snapshots also expose `resolved_controller_channel`
+(0 while Off) and `channel_revision`. PATCH the choice with that revision and,
+for bound automation, a `sequencer_config` with `expected_generation`. A mixer
+channel change retargets following effects in the current prepared music.
+The response includes `configuration_generation` when preparation was needed.
+Apply the routes and music together at the render boundary, clearing temporary
+overrides. A channel and CC shared by several instances reaches all of them.
+Each instance keeps its own lane identities. Offline rendering keeps changing
+Continuous controls active across the entire render, including gaps and tails.
 
 `GET /api/sessions/{id}/performance-controllers` returns per-assignment snapshots;
 `GET /api/sessions/{id}/instruments/{assignment}/performance-controllers` returns one snapshot.
@@ -1260,13 +1275,14 @@ Optional top-level `markovPresets` is editor metadata like arranger history. Per
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–39 and recovery readers
-accept v1–21. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–40 and recovery readers
+accept v1–22. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Continuous CC mappings or a nondefault effect channel, including reversible history | 40 | 22 |
 | Controller startup reset suppressed, including reversible history | 39 | 21 |
 | Mixer MIDI assignments or a nondefault mixer MIDI channel | 38 | 20 |
 | Controller Gate Mode, retained gate cells or gate duration | 37 | 19 |

@@ -1,7 +1,7 @@
 """Validate derived routing against the actual rack, for live and offline playback."""
 
 
-def validate_automation_routing(config, instruments, proposed_mappings=None, *, patch_ccs=None):
+def validate_automation_routing(config, instruments, proposed_mappings=None, *, patch_ccs=None, channels=None):
     assignments = {item.id: item for item in instruments}
     seen = set()
     for track in config.controller_tracks:
@@ -16,12 +16,14 @@ def validate_automation_routing(config, instruments, proposed_mappings=None, *, 
                       else getattr(assignment, "_static_ccs", {}))
             mappings = {**mappings, **static}
         ccs = {mappings[node] for node in target.controller_node_ids if node in mappings}
-        if not assignment or not 1 <= assignment.midi_channel <= 16 or len(ccs) != 1 or any(node not in mappings for node in target.controller_node_ids):
+        channel = (channels.get(target.instrument_id, 0) if channels is not None else
+                   getattr(assignment, "controller_channel", getattr(assignment, "midi_channel", 0)))
+        if not assignment or not 1 <= channel <= 16 or len(ccs) != 1 or any(node not in mappings for node in target.controller_node_ids):
             if track.enabled:
                 raise ValueError("Unmapped instrument automation must be suspended.")
             continue
         cc = next(iter(ccs))
-        if track.controller_number != cc or track.target_channels != [assignment.midi_channel]:
+        if track.controller_number != cc or track.target_channels != [channel]:
             raise ValueError("Automation MIDI CC and channel must match the owning rack instrument.")
         key = (target.instrument_id, cc)
         if key in seen:

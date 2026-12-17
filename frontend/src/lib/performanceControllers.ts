@@ -64,7 +64,7 @@ export function reconcileControllerValues(binding: SequencerInstrumentBinding, d
     const definition = byId.get(id);
     return definition ? [[id, definition.error ? value : normalizeControllerValue(value, definition)]] : [];
   }));
-  const midiCCs = Object.fromEntries(Object.entries(previousCCs).filter(([id]) => binding.midiChannel > 0 && byId.has(id)));
+  const midiCCs = Object.fromEntries(Object.entries(previousCCs).filter(([id]) => binding.midiChannel > 0 ? byId.has(id) : byId.get(id)?.update_mode === "live" && !byId.get(id)?.error));
   const changed = JSON.stringify(values) !== JSON.stringify(previous) || JSON.stringify(midiCCs) !== JSON.stringify(previousCCs);
   return { ...binding, performanceControllerValues: values, ...(binding.performanceControllerMidiCCs ? { performanceControllerMidiCCs: midiCCs } : {}), performanceControllerNotice: changed || binding.performanceControllerNotice };
 }

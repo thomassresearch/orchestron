@@ -33,7 +33,7 @@ Patch audition can supply temporary values. Commit and runtime push are separate
 | Owner | Input and routing |
 | --- | --- |
 | Non-Continuous rack instance | Optional CC 1–50 on the instance channel. A delivered CC follows the update mode above. Editing a knob does not emit MIDI. |
-| Continuous source, insert or effect | No instance CC mapping. A wired `perf_controller` can still be live. An audio processor needs named inlets. An inlet-free generator can run continuously. |
+| Continuous source, insert or effect | CC 1–50 for Live controls. Use `controllerMidiChannel` with `"auto"` (playable insert owner or mixer), 1–16, or `"off"`. Keep note channel 0. An audio processor needs named inlets. An inlet-free generator can run continuously. |
 | Mixer gain, balance and send gain | CC 0–119. Playable strips and sends follow the owning instrument. Other strips and Master use the mixer MIDI channel, initially 16. Inspect effective channels and shared CCs before assigning. |
 | Stereo Output | Two `outleta` nodes, normally `left` and `right`. Preserve exact named ports and the group mapping. Route to `$master` for normal playback. |
 | Direct Audio Output | `outs` bypasses Master and retains strip controls unless an explicit main route captures its direct ports. A send alone leaves direct playback in place. Quote dollar-prefixed IDs in the shell. |

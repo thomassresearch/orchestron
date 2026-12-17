@@ -4,13 +4,13 @@ from fractions import Fraction
 from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
 from backend.app.models.clip_groups import validate_clip_groups
 from backend.app.models.markov_presets import validate_markov_presets
-from backend.app.models.authored_formats import PERFORMANCE_FORMATS, RECOVERY_FORMATS, requirements, uses_gate
+from backend.app.models.authored_formats import PERFORMANCE_FORMATS, RECOVERY_FORMATS, controller_channel, requirements, uses_gate
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
 
 
 def latest_document_version(recovery: bool) -> int:
-    return 21 if recovery else 39
+    return 22 if recovery else 40
 
 
 def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
@@ -52,7 +52,9 @@ def validate_authored_clips(document, *, recovery=False):
             raise ValueError("Controller sequencers must be a list.")
         needs = requirements(document, _check_mixer, _check_gate)
         version = document.get("version")
-        if needs.no_startup_reset and (type(version) is not int or version != latest_document_version(recovery)):
+        if needs.effect_midi and (type(version) is not int or version != latest_document_version(recovery)):
+            raise ValueError("Continuous MIDI requires performance v40 or recovery v22.")
+        if needs.no_startup_reset and (type(version) is not int or not (21 if recovery else 39) <= version <= latest_document_version(recovery)):
             raise ValueError("No startup reset requires performance v39 or recovery v21.")
         if needs.mixer_midi and (type(version) is not int or version < (20 if recovery else 38)):
             raise ValueError("Mixer MIDI requires performance v38 or recovery v20.")
@@ -141,9 +143,10 @@ def validate_authored_clips(document, *, recovery=False):
             if owner:
                 mappings = owner.get("performanceControllerMidiCCs", {})
                 ccs = {mappings[n] for n in target["controllerNodeIds"] if n in mappings}
-                if len(ccs) == 1 and 1 <= owner.get("midiChannel", 0) <= 16:
+                channel = controller_channel(owner, document)
+                if len(ccs) == 1 and 1 <= channel <= 16:
                     cc = next(iter(ccs))
-                    if track.get("controllerNumber") != cc or track.get("targetChannels") != [owner["midiChannel"]]:
+                    if track.get("controllerNumber") != cc or track.get("targetChannels") != [channel]:
                         raise ValueError("Automation routing must match its rack instance.")
                     route = (target["instrumentId"], cc)
                     if route in bound_routes:

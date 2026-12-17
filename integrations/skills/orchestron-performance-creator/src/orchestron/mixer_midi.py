@@ -2,6 +2,8 @@
 
 from collections import defaultdict
 
+from .authored_formats import controller_channel
+
 DEFAULT_CHANNEL = 16
 VERSION = 38
 CC_FIELDS = {"strips": ("gainCC", "balanceCC"), "sends": ("gainCC",)}
@@ -45,9 +47,10 @@ def describe(config):
     for binding in config["instruments"]:
         owner = binding["id"]
         strips[owner] = binding["midiChannel"] or channel
+        receiver = controller_channel(binding, config)
         for node, cc in binding.get("performanceControllerMidiCCs", {}).items():
-            if cc is not None and binding["midiChannel"]:
-                targets[strips[owner], cc].append({"instrumentId": owner, "nodeId": node})
+            if cc is not None and receiver:
+                targets[receiver, cc].append({"instrumentId": owner, "nodeId": node})
     sends = {r["id"]: strips[r["sourceId"]] for r in config["audioGraph"]["routes"] if r["kind"] == "send"}
     channels = {"strips": strips, "sends": sends}
     for section, fields in CC_FIELDS.items():

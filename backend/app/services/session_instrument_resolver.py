@@ -59,7 +59,7 @@ class SessionInstrumentResolver:
                     validate_controller_values(controls, assignment.performance_controller_values)
                     validate_controller_midi_ccs(
                         controls, assignment.performance_controller_midi_ccs,
-                        0 if patch.always_on else assignment.midi_channel,
+                        assignment.controller_channel, continuous=patch.always_on,
                     )
                 except CompilationError as error:
                     raise HTTPException(status_code=422, detail={
@@ -89,6 +89,7 @@ class SessionInstrumentResolver:
                         dx7_banks=assignment.dx7_banks,
                         sample_map=assignment.sample_map,
                         midi_channel=0,
+                        controller_midi_channel=assignment.controller_midi_channel,
                         effect_source_ids=source_ids,
                         effect_routes=effect_routes,
                     )
@@ -100,6 +101,8 @@ class SessionInstrumentResolver:
                     status_code=422,
                     detail=f"Patch '{patch.name}' is not always-on and cannot receive effect routes.",
                 )
+            if assignment.controller_midi_channel != "auto":
+                raise HTTPException(status_code=422, detail="Only Continuous instruments have a separate controller channel.")
             midi_channel = int(assignment.midi_channel)
             if midi_channel < 1 or midi_channel > 16:
                 raise HTTPException(
@@ -139,6 +142,7 @@ class SessionInstrumentResolver:
         target = PatchInstrumentTarget(
             patch=patch,
             midi_channel=0 if patch.always_on else assignment.midi_channel,
+            effect_controller_channel=assignment.controller_channel,
             assignment_id=assignment.id,
             performance_controller_values=assignment.performance_controller_values,
             performance_controller_midi_ccs=assignment.performance_controller_midi_ccs,

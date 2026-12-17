@@ -408,3 +408,87 @@ def test_initial_revision_survives_midi_and_stop_restores_defaults():
     event.controller_origin = "cleanup"
     state.deliver([event])
     assert state.snapshot("one")["values"] == {"setting": .25}
+
+
+def test_effect_channel_dispatch_and_live_remapping():
+    from backend.app.models.performance_controller import automatic_channels
+    from backend.app.models.audio import MixerState
+    from backend.tools.stereo_delay_audio import insert_graph
+
+    effect = load_patch_fixture('autopanner')
+    mapping = dict(ap_3d=20, ap_orbit=21, ap_dist_center=22)
+    synth = SessionInstrumentAssignment(id='source', patch_id='synth', midi_channel=3)
+    insert = SessionInstrumentAssignment(id='delay', patch_id=effect.id, midi_channel=0,
+                                         performance_controller_midi_ccs=mapping)
+    send = insert.model_copy(update={'id': 'return'}, deep=True)
+    rack = [synth, insert, send]
+    automatic = automatic_channels(rack, insert_graph(), MixerState())
+    assert automatic == {'delay': 3, 'return': 16}
+    insert._automatic_channel = 3
+    state = PerformanceControllers(lambda values: None)
+    bindings = controller_bindings(PatchInstrumentTarget(effect, 0, always_on=True), 'delay')
+    state.configure(rack, {'source': {}, 'delay': bindings, 'return': bindings})
+    state.deliver([cc(64, 3, 20), cc(0, 3), cc(127, 3, 22)])
+    before = state.snapshot('delay')
+    assert before['values'] == {'ap_3d': 1, 'ap_orbit': -1, 'ap_dist_center': 8}
+    assert not state.snapshot('return')['values']
+    state.update('delay', {}, controller_midi_channel=16, channel_revision=before['channel_revision'])
+    assert not state.snapshot('delay')['values']
+    state.deliver([cc(64, 16)])
+    assert all(state.snapshot(i)['values']['ap_orbit'] == 0 for i in ('delay', 'return'))
+    state.follow_mixer({'delay': 3, 'return': 11})
+    assert state.snapshot('return')['resolved_controller_channel'] == 11
+    assert not state.snapshot('return')['values']
+    assert state.snapshot('delay')['resolved_controller_channel'] == 16
+    with pytest.raises(ControllerRevisionConflict):
+        state.update('delay', {}, controller_midi_channel='auto', channel_revision=before['channel_revision'])
+    state.update('delay', {}, controller_midi_channel='off')
+    state.deliver([cc(127, 16)])
+    assert not state.snapshot('delay')['values']
+    assert state.snapshot('delay')['midi_ccs'] == mapping
+    state.update('delay', {}, controller_midi_channel='auto')
+    assert state.snapshot('delay')['resolved_controller_channel'] == 3
+    assert insert.midi_channel == send.midi_channel == 0
+
+
+@pytest.mark.parametrize('mode,rate', [('audio', 44100), ('audio', 48000), ('midiFile', 48000), ('score', 48000)])
+@pytest.mark.parametrize('choice,channel', [('auto', 16), (12, 12), ('off', 16)])
+def test_continuous_cc_renders_in_absence_of_notes(tmp_path, monkeypatch, mode, rate, choice, channel):
+    from backend.app.models.export import ExportedPatchDefinition, PerformanceCsdExportRequest
+    from backend.app.services.gen_asset_service import GenAssetService
+    from backend.tools.stereo_delay_audio import insert_graph, probe_source
+
+    if not shutil.which('csound'):
+        pytest.skip('Native Csound unavailable')
+    payload = _performance_csd_export_payload()
+    payload['eventSource'] = 'score' if mode == 'score' else 'midiFile'
+    track = payload['sequencerConfig']['controller_tracks'][0]
+    track.update(controller_number=21, target_channels=[channel], controller_mode='step')
+    if choice == 12:
+        from backend.tests.test_instrument_automation import Q, automation_wire
+        track.update(clip_schedule=automation_wire(Q)['controller_tracks'][0]['clip_schedule'],
+                     pad_loop_enabled=True, pad_loop_repeat=False, pad_loop_sequence=[])
+        track['automation_target'] = {'instrument_id': 'delay', 'controller_node_ids': ['ap_3d']}
+    track['pads'][0]['steps'] = [0, 127, 0, None]
+    source, effect = probe_source(), load_patch_fixture('autopanner')
+    # Opposite polarities survive Classic and cancel in the spatial mono feed.
+    for node in source.graph.nodes:
+        if node.opcode == 'const_a':
+            node.params['value'] = .125 if node.id == 'probe_left' else -.125
+    exported = payload['performanceExport']
+    exported['patch_definitions'] = [
+        ExportedPatchDefinition(sourcePatchId=p.id, **p.model_dump(exclude={'id'})).model_dump(mode='json', by_alias=True)
+        for p in (source, effect)
+    ]
+    exported['performance']['config'] = dict(version=40, instruments=[
+        dict(id='source', patchId=source.id, midiChannel=0),
+        dict(id='delay', patchId=effect.id, midiChannel=0, performanceControllerValues={'ap_depth': 0},
+             controllerMidiChannel=choice, performanceControllerMidiCCs={'ap_3d': 21}),
+    ], audioGraph=insert_graph().model_dump(mode='json', by_alias=True))
+    request = PerformanceCsdExportRequest.model_validate(payload)
+    service = PerformanceExportService(CompilerService(OpcodeService('/icons')), GenAssetService(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    samples = render_export(tmp_path, service, request, mode, rate=rate)
+    np.testing.assert_array_equal(samples[round(.06 * rate)], [.125, -.125])
+    np.testing.assert_array_equal(samples[round(.20 * rate)], [.125, -.125] if choice == 'off' else [0, 0])
+    np.testing.assert_array_equal(samples[round(.35 * rate)], [.125, -.125])

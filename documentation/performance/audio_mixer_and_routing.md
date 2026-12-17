@@ -26,6 +26,8 @@ Leave **Samples** open and start a preview. Use the kit’s **Mute** to silence 
 
 Select a strip name and open **Instrument controls** to adjust the instrument and its insert effects together. Shift-click another strip name or compact rack entry to add it to the selection. Shift-click it again to remove it. A plain click selects a single instrument. The Inspector and **Samples** follow the most recently selected instance. Its patch number and MIDI channel distinguish two copies of the same sound.
 
+To automate an effect, assign a CC to a **Live** control in **Mix → Rack**. Its [Effect MIDI channel](performance_controllers.md#receive-midi-cc-in-a-performance) follows the insert owner or mixer automatically. Choosing a fixed channel changes only that effect’s control input. The strip’s gain, balance and send assignments keep their own routing.
+
 ![Compact knobs for Ambient Wavetable Cloud, its Stereo Chorus insert and Ambient Rounded Sub in the expanded dock](../../screenshots/perform-mix-instrument-controls.png)
 
 When **Instrument controls** leaves less room above the editor, the gain faders turn horizontal. The cyan fill runs from silence at the left edge to the knob. Read or enter the exact gain in the dB field beside it.

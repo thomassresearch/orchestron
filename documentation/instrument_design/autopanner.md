@@ -2,61 +2,62 @@
 
 **Navigation:** [Up](../supplied/categories/movement.md) | [Previous](stereo_flanger.md) | [Next](trance_gate.md) | [Effects A–Z](../supplied/effect_index.md)
 
-[Download Autopanner](../../examples/instruments/Autopanner.orch.instrument.json)
-and import it with **Instrument Design → Import**. This Continuous stereo effect
-uses a smooth sine wave to move the balance between left and right. Each input
-stays in its original channel; the effect never sums or cross-feeds them.
+Try a bright repeating pluck. **Classic** sweeps across stereo. **3D Binaural** moves the sound around your head.
 
-## Use as an insert
+## Set up the insert
 
-1. With instruments stopped, open **Perform → Mix → Routing**.
-2. Click **＋ Add insert** on a source strip or Master and choose **Autopanner**.
-3. Enter your performance's tempo and the number of quarter-note beats per full cycle.
-4. Start the instruments. Controls marked **Live** respond during playback. Restart the rack for settings marked **Requires restart**.
-5. Save Performance to retain that instance's values.
+1. [Download Autopanner](../../examples/instruments/Autopanner.orch.instrument.json) and choose **Instrument Design → File → Import**. Give the new copy a different name if you want to keep the three-control version.
+2. Stop the instruments. In **Perform → Mix → Routing**, click **＋ Add insert** on the source strip or Master and select **Autopanner**. A parallel send weakens the movement by mixing the original sound back in.
+3. Enter **Tempo (BPM)** in **Mix → Rack** and start the instruments. All controls are live. Save the performance to keep your settings.
 
-Use an insert for the full sweep. A parallel send leaves the original signal
-audible alongside the panned return and reduces the apparent movement.
-The grouped Stereo Input and Stereo Output both expose `left` and `right`.
-The instrument needs routed audio, not MIDI notes.
+## Hear the difference
 
-## Controls
+**Classic** starts in the center and moves right. At 120 BPM, four beats take two seconds. **Depth 0** passes both channels through unchanged. At **Depth 1**, each side fades to silence in turn. A left-only input stays on the left.
 
-| Controller | Range | Default | Scale |
+Put on stereo headphones and enable **3D Binaural**. Listen for a clockwise orbit every six seconds. The source rises and falls every four seconds and travels between 1 and 3 metres every twelve seconds.
+
+![Autopanner with 3D Binaural enabled and three MIDI assignments on channel 3](../../screenshots/autopanner_controls.png)
+
+<!-- pagebreak -->
+
+## Shape the path
+
+Each low-frequency oscillator (LFO) takes `60 × Beats per cycle / Tempo` seconds per cycle. Beats are quarter notes and can be fractional. The three LFOs start with the effect and keep running through mode changes. Switching modes briefly crossfades the outputs. Arranger tempo changes and seeks leave the motion alone.
+
+| Group | Control | Range | Default |
 | --- | --- | --- | --- |
-| Tempo (BPM) | 40–180 | 120 | Linear |
-| Beats per cycle | 0.125–16 | 4 | Linear |
-| Depth | 0–1 | 1 | Linear |
+| Motion | Tempo (BPM) | 40–180 | 120 |
+| Motion | 3D Binaural | Off / On | Off (Classic) |
+| Classic | Beats per cycle | 0.125–16 | 4 |
+| Classic | Depth | 0–1 | 1 |
+| Azimuth | Orbit | −1, 0, +1 | +1 |
+| Azimuth | Center / Sweep depth | −180° to 180° / 0–180° | 0° / 90° |
+| Elevation | Center / Depth | −40° to 90° / 0–65° | 15° / 35° |
+| Distance | Center / Depth | 1–8 m / 0–4 m | 2 m / 1 m |
+| Distance | Air absorption | 0–1 | 0 |
+| Each 3D axis | Beats per cycle | 2–64 | 12 azimuth, 8 elevation, 24 distance |
+| Each 3D axis | Phase | 0–360° | 0° |
 
-One complete cycle lasts `60 × Beats per cycle / Tempo` seconds. At 120 BPM,
-four beats take two seconds; one beat takes half a second. Fractional beats are
-supported. Beats count quarter notes regardless of the sequencer's meter.
-The full range is approximately 0.0417–24 seconds per cycle.
+**Use a 44.1 or 48 kHz engine for 3D.** At other rates the effect stays in Classic and compilation reports a warning. Binaural mode averages the left and right inputs into one moving source, so opposite-polarity signals can cancel.
 
-**Tempo is manual.** The effect does not read performance tempo, follow arranger
-position, or align to its bars. Starting the effect resets its phase to the
-center, moving toward the right first. Arranger seeks do not reset this cycle.
+**Azimuth** sets the horizontal direction. Front is 0°, right is +90°, behind is 180° and left is −90°. **Orbit +1** turns clockwise as seen from above. **−1** reverses it. Center sets the starting direction at zero phase. Choose **0** to sweep either side of Center by the selected Sweep depth. A full orbit ignores Sweep depth.
 
-**Depth 0** passes both channels through unchanged. **Depth 1** alternately
-attenuates each channel to silence. At the center of a full-depth sweep, each
-channel has gain 0.5 (about −6 dB). Each channel's gain stays between zero and one;
-the effect adds no gain, latency, feedback or tail. A signal present only on the
-left stays on the left and fades in and out; it is not transferred to the right.
-For identical left/right input, the summed amplitude stays constant throughout
-the sweep at a fixed Depth, although perceived loudness can vary.
+**Elevation** moves above and below ear level (0°). **Distance** halves the level each time the distance doubles. Raise **Air absorption** to soften high frequencies as the source recedes. Motion stops at the limits of −40° and 90° or 1 and 8 m until the wave returns within range. Leave room on both sides of Center for a smooth sine wave.
 
-![Autopanner per-instance controls in Perform](../../screenshots/autopanner_controls.png)
+**Try a fixed position.** Set Orbit to 0 and all three 3D depths to 0. Set the centers to +90°, 0° and 1 m to put the sound beside your right ear. Then set Azimuth Center to 0°, Sweep depth to 90° and Phase to 90°. The sweep now starts on the right when you restart the effect.
+
+Try moving Elevation Center by hand while the azimuth LFO turns. To repeat the movement, assign **MIDI CC** 22 to Elevation Center and draw a curve in [Arrange](../performance/instrument_automation.md). The example above also maps Sweep depth to CC 21 and Distance Center to CC 23. [Automatic](../performance/performance_controllers.md#receive-midi-cc-in-a-performance) follows the host instrument on channel 3. Set Orbit to 0 to hear Sweep depth.
 
 <!-- pagebreak -->
 
 ## Editable graph and exports
 
-Try a sustained chord with the same sound on both channels. Set **Tempo** to 120 and **Beats per cycle** to 4. Start at **Depth 0**, then try **0.5** for a gentle sway and **1** for a full sweep. Listen for the chord to return to the center moving right every two seconds.
+In **Instrument Design**, follow the upper path from Stereo Input. The Classic oscillator (`poscil3`) and Depth control set separate gains for left and right. The lower path averages the input, applies distance gain and optional low-pass filtering, then sends the result to [Csound’s hrtfmove2](csound_opcodes.md#binaural-positioning). Three `phasor` nodes drive the independent cycles. The two crossfades on the right select what reaches Stereo Output.
 
-Open the effect in **Instrument Design** to follow the two signal paths. The native Csound opcode `poscil3` generates the slow wave that turns one side down as the other rises. Another native Csound opcode, `upsamp`, brings the Depth control to audio rate.
+![Autopanner graph with the Classic path above the three motion oscillators and binaural renderer](../../screenshots/autopanner_graph.png)
 
-Native bundles and both CSD export modes retain each instance’s settings.
+A head-related transfer function (HRTF) describes how sound from a given direction reaches each ear. The supplied measurements represent one model head. Height and front–back cues can vary from listener to listener. The binaural path adds a short processing delay. Distance is a level and tone effect, with no simulated room or Doppler shift.
 
-![Autopanner graph in Instrument Design](../../screenshots/autopanner_graph.png)
+Native bundles retain the graph and per-instance settings. Both [performance CSD exports](../performance/performance_import_export.md) include the matching pair of HRTF files. Keep them with the extracted project even if the effect starts in Classic.
 
 **Navigation:** [Up](../supplied/categories/movement.md) | [Previous](stereo_flanger.md) | [Next](trance_gate.md) | [Effects A–Z](../supplied/effect_index.md)

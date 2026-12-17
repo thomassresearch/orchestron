@@ -25,6 +25,7 @@ from backend.app.models.sample_player import SampleAssets
 from backend.app.models.audio import AudioGraph, MixerState, MixerUpdate, MixerStrip, MixerSend
 from backend.app.services.audio_routing_service import ResolvedAudioRoute, resolve_audio_routes
 from backend.app.services.compiler_mixer import ResolvedMixerGraph, mixer_control_values, audio_graph_from_routes, normalize_audio_inputs
+from backend.app.models.performance_controller import automatic_channels
 from backend.app.services.performance_controller_service import controller_definitions, validate_controller_values, controller_bindings, controller_manifest_for_targets
 from backend.app.engine.performance_controllers import ControllerRevisionConflict
 from backend.app.models.session import (
@@ -256,6 +257,10 @@ class SessionService:
             assets = self._verify_sample_assets(instruments, request.sample_assets)
             targets = [resolver.compile_target(i, assets) for i in instruments]
             graph, mixer = normalize_audio_inputs(targets, request.audio_graph, request.mixer, [i.level for i in assignments])
+            automatic = automatic_channels(instruments, graph, mixer)
+            for instrument in instruments:
+                if instrument.id in automatic:
+                    instrument._automatic_channel = automatic[instrument.id]
             if graph is None:
                 return _ResolvedRack(instruments, assets, None, mixer, None, resolve_audio_routes(targets))
             # normalize_audio_inputs rejects mixed inputs before converting legacy
@@ -368,15 +373,78 @@ class SessionService:
             state = MixerState(strips=strips, sends=sends, midiChannel=midi_channel)
             self._validate_mixer_keys(manifest, state)
             had_mappings = runtime.mixer.has_cc_assignments
-            runtime.mixer = state
-            runtime.mixer_revision += 1
-            if had_mappings or state.has_cc_assignments:
-                runtime.worker.performance_controllers.mixer.configure(
-                    manifest, state, touched={(t.id, t.parameter) for t in update.touched})
+            automatic = automatic_channels(runtime.instruments, runtime.audio_graph, state)
+            changed = {i.id: automatic[i.id] for i in runtime.instruments
+                       if i.id in automatic and i.controller_midi_channel == "auto"
+                       and i.controller_channel != automatic[i.id]}
+            controllers = runtime.worker.performance_controllers
+            if automatic and midi_channel != runtime.mixer.midi_channel:
+                controllers = await self._ensure_performance_controllers(runtime)
+
+            def apply_mixer():
+                if midi_channel != runtime.mixer.midi_channel and automatic:
+                    controllers.follow_mixer(automatic)
+                runtime.mixer = state
+                runtime.mixer_revision += 1
+                if had_mappings or state.has_cc_assignments:
+                    controllers.mixer.configure(manifest, state, touched={(t.id, t.parameter) for t in update.touched})
+                else:
+                    runtime.worker.queue_mixer_controls(mixer_control_values(manifest, state))
+                return {}
+
+            coordinated = {}
+            # Capture music and generation together so a concurrent edit cannot be overwritten.
+            with runtime.configuration_lock:
+                current = runtime.sequencer_request
+                revision = runtime.configuration_revision
+            if changed and current and any(t.automation_target and t.automation_target.instrument_id in changed
+                                           for t in current.controller_tracks):
+                # Retarget the playing configuration, preserving even in-progress previews.
+                request = current.model_copy(update={"expected_generation": revision,
+                    "controller_tracks": [
+                        t.model_copy(update={"target_channels": [changed[t.automation_target.instrument_id]]})
+                        if t.automation_target and t.automation_target.instrument_id in changed else t
+                        for t in current.controller_tracks]})
+                proposed = [i.model_copy() for i in runtime.instruments]
+                for item in proposed:
+                    if item.id in changed:
+                        item._automatic_channel = changed[item.id]
+                coordinated = await self._apply_controller_routing(runtime, request, proposed, apply_mixer)
+            elif changed and runtime.state == SessionState.RUNNING:
+                await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply_mixer)
             else:
-                runtime.worker.queue_mixer_controls(mixer_control_values(manifest, state))
+                apply_mixer()
         await self._publish_controller_changes(runtime)
-        return await self.get_mixer(session_id)
+        return {**await self.get_mixer(session_id), **coordinated}
+
+    async def _apply_controller_routing(self, runtime, request, proposed, commit, mappings=None):
+        """Prepare away from audio, then switch CC receivers and their lanes at the same boundary."""
+        with runtime.configuration_lock:
+            self._check_configuration_revision(runtime, request)
+            generation = runtime.configuration_generation, runtime.arpeggiator_generation
+        validate_automation_routing(request, proposed, mappings)
+        prepared = await self._preparation.prepare(
+            request, self._performance_runtime.controller_default_channels(runtime),
+            self._ensure_sequencer(runtime).transposition_pairs())
+        snapshot = await asyncio.to_thread(request.model_copy, deep=True)
+
+        def apply():
+            with runtime.configuration_lock:
+                self._check_configuration_revision(runtime, request)
+                if generation != (runtime.configuration_generation, runtime.arpeggiator_generation):
+                    raise HTTPException(status_code=409, detail="Configuration changed during controller routing.")
+                validate_automation_routing(request, proposed, mappings)
+                result = commit()
+                runtime.configuration_generation += 1
+                self._configure_lane_output(runtime, request)
+                self._ensure_sequencer(runtime).apply_prepared(prepared)
+                runtime.sequencer_request = snapshot
+                self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm,
+                                                           prepared=prepared.prepared_arpeggiators)
+                runtime.configuration_revision += 1
+                return {**result, "configuration_generation": runtime.configuration_revision}
+
+        return await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply)
 
     async def _ensure_performance_controllers(self, runtime, resolver=None):
         state = runtime.worker.performance_controllers
@@ -432,42 +500,37 @@ class SessionService:
                         for key in ("controller_type", "min", "max", "default", "scale", "update_mode")) for d in definitions):
                     raise HTTPException(status_code=409, detail="Controller definitions changed; restart the rack.")
             try:
+                def apply_controls():
+                    return state.update(assignment_id, update.values, update.midi_ccs, update.revisions,
+                                        midi_revisions=update.midi_revisions, initial_revisions=update.initial_revisions,
+                                        controller_midi_channel=update.controller_midi_channel,
+                                        channel_revision=update.channel_revision)
                 if update.sequencer_config is not None:
                     request = SessionSequencerConfigRequest.model_validate(update.sequencer_config)
                     assignment = next((item for item in runtime.instruments if item.id == assignment_id), None)
                     if assignment is None:
                         raise KeyError(assignment_id)
+                    proposed = [i.model_copy(update={"controller_midi_channel": update.controller_midi_channel})
+                                if i.id == assignment_id and update.controller_midi_channel is not None else i
+                                for i in runtime.instruments]
                     mappings = {**assignment.performance_controller_midi_ccs}
                     for node, cc in update.midi_ccs.items():
                         if cc is None:
                             mappings.pop(node, None)
                         else:
                             mappings[node] = cc
-                    with runtime.configuration_lock:
-                        self._check_configuration_revision(runtime, request)
-                        generation = runtime.configuration_generation, runtime.arpeggiator_generation
-                    validate_automation_routing(request, runtime.instruments, {assignment_id: mappings})
-                    prepared = await self._preparation.prepare(request, self._performance_runtime.controller_default_channels(runtime), self._ensure_sequencer(runtime).transposition_pairs())
-                    snapshot = await asyncio.to_thread(request.model_copy, deep=True)
-                    def apply_automation():
-                        with runtime.configuration_lock:
-                            self._check_configuration_revision(runtime, request)
-                            if generation != (runtime.configuration_generation, runtime.arpeggiator_generation):
-                                raise ControllerRevisionConflict()
-                            validate_automation_routing(request, runtime.instruments, {assignment_id: mappings})
-                            result = state.update(assignment_id, update.values, update.midi_ccs, update.revisions, midi_revisions=update.midi_revisions, initial_revisions=update.initial_revisions)
-                            runtime.configuration_generation += 1
-                            self._configure_lane_output(runtime, request)
-                            self._ensure_sequencer(runtime).apply_prepared(prepared)
-                            runtime.sequencer_request = snapshot
-                            self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm, prepared=prepared.prepared_arpeggiators)
-                            runtime.configuration_revision += 1
-                            return {**result, "configuration_generation": runtime.configuration_revision}
-                    result = await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply_automation)
+                    result = await self._apply_controller_routing(
+                        runtime, request, proposed, apply_controls, {assignment_id: mappings})
+
                 else:
-                    if update.midi_ccs and runtime.sequencer and runtime.sequencer.has_automation_mapping(assignment_id, set(update.midi_ccs)):
+                    mapped = set(update.midi_ccs)
+                    if update.controller_midi_channel is not None:
+                        mapped.update(state.bindings.get(assignment_id, {}))
+                    if mapped and runtime.sequencer and runtime.sequencer.has_automation_mapping(assignment_id, mapped):
                         raise ValueError("Changing an automated mapping requires the coordinated sequencer configuration.")
-                    result = state.update(assignment_id, update.values, update.midi_ccs, update.revisions, midi_revisions=update.midi_revisions, initial_revisions=update.initial_revisions)
+                    result = (await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply_controls)
+                              if update.controller_midi_channel is not None and runtime.state == SessionState.RUNNING
+                              else apply_controls())
             except KeyError as error:
                 raise HTTPException(status_code=404, detail="Unknown rack instrument.") from error
             except ControllerRevisionConflict as error:

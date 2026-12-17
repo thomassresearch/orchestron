@@ -8,7 +8,7 @@ import math
 from uuid import uuid4
 
 from . import mixer_midi
-from .authored_formats import PERFORMANCE_FORMATS, requirements
+from .authored_formats import PERFORMANCE_FORMATS, controller_channel, requirements
 from .clip_arrangement import KEYS, instrument_lane_channel, track_clip_groups, validate_clip_groups
 from .clip_transposition import validate_transpositions
 
@@ -526,13 +526,13 @@ def validate_authored(config):
     if seq.get("clipArrangement") is not None:
         validate(config)
         return
-    if type(config.get("version")) is not int or config["version"] not in range(1, 40):
+    if type(config.get("version")) is not int or config["version"] not in range(1, 41):
         fail("Unsupported performance version.", "version")
     try:
         needs = requirements(config, mixer_midi.check_mixer)
     except ValueError as exc:
         fail(str(exc), "mixer")
-    if (needs.no_startup_reset or needs.mixer_midi or needs.gate) and config["version"] < needs.minimum(0):
+    if (needs.effect_midi or needs.no_startup_reset or needs.mixer_midi or needs.gate) and config["version"] < needs.minimum(0):
         fail("Unsupported mixer or controller data for this performance version.", "version")
     seen = set()
     for source, key in KEYS.items():
@@ -563,7 +563,7 @@ def validate(config):
     m = model(config)
     version = m.get("version")
     if (type(version) is not int or version not in PERFORMANCE_FORMATS
-            or config.get("version") not in range(23, 40)):
+            or config.get("version") not in range(23, 41)):
         fail("Unsupported or incompatible performance/clip version.", "version")
     try:
         needs = requirements(config, mixer_midi.check_mixer)
@@ -631,9 +631,9 @@ def validate(config):
             owner = next((i for i in config.get("instruments", []) if i.get("id") == target["instrumentId"]), None)
             mappings = owner.get("performanceControllerMidiCCs", {}) if owner else {}
             ccs = {mappings[n] for n in nodes if n in mappings}
-            if owner and len(ccs) == 1 and 1 <= owner.get("midiChannel", 0) <= 16:
+            if owner and not track.get("automationSuspended") and len(ccs) == 1 and 1 <= controller_channel(owner, config) <= 16:
                 cc = next(iter(ccs))
-                if track.get("controllerNumber") != cc or track.get("targetChannels") != [owner["midiChannel"]]:
+                if track.get("controllerNumber") != cc or track.get("targetChannels") != [controller_channel(owner, config)]:
                     fail("Automation routing must match its rack owner.", lane["id"])
                 route = (target["instrumentId"], cc)
                 if route in routes:

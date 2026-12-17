@@ -1,3 +1,4 @@
+import { controllerChannel } from "../effectMidi";
 import {
   defaultSequencerTrack,
   defaultControllerSequencer,
@@ -70,10 +71,11 @@ export function gateInputs(b: Binding, patch?: PatchListItem) {
   });
 }
 
-export function receiverInputs(binding: Binding, patch?: PatchListItem) {
+export function receiverInputs(binding: Binding, patch: PatchListItem | undefined, state: Pick<AppStore, "sequencerInstruments" | "mixer" | "audioGraph">) {
   if (!patch) return [];
   const inputs = new Set(gateInputs(binding, patch));
-  for (const { cc } of mappedControls(binding, [patch])) inputs.add(binding.midiChannel + "/" + cc);
+  const channel = controllerChannel(binding, state.sequencerInstruments, state);
+  if (channel) for (const { cc } of mappedControls(binding, [patch])) inputs.add(channel + "/" + cc);
   return [...inputs];
 }
 
@@ -233,6 +235,7 @@ function sameSound(a: Binding, b: Binding, patch?: PatchListItem) {
     [
       { ...defaults, ...a.performanceControllerValues },
       a.performanceControllerMidiCCs ?? {},
+      a.controllerMidiChannel ?? "auto",
       a.sampleMap,
       a.sampleAssets,
       a.dx7Banks,
@@ -240,6 +243,7 @@ function sameSound(a: Binding, b: Binding, patch?: PatchListItem) {
     [
       { ...defaults, ...b.performanceControllerValues },
       b.performanceControllerMidiCCs ?? {},
+      b.controllerMidiChannel ?? "auto",
       b.sampleMap,
       b.sampleAssets,
       b.dx7Banks,
@@ -456,7 +460,7 @@ export function plan(state: AppStore, m: Material, matches: Matches, at: number,
     if (target && patterns && lane.source === "controller") {
       const src = m.devices.find((d) => d.lane.id === lane.id)!.device;
       const dst = seq.controllerSequencers.find((t) => t.id === target.id)!;
-      if (dst.automationTarget && automationRouting(dst, state.sequencerInstruments, state.patches).automationSuspended)
+      if (dst.automationTarget && automationRouting(dst, state.sequencerInstruments, state.patches, state).automationSuspended)
         throw Error("Missing controller");
       if (
         "targetChannels" in src &&
@@ -519,7 +523,7 @@ export function plan(state: AppStore, m: Material, matches: Matches, at: number,
       copied.context.automation[0] = t.instrumentId;
       const binding = working.sequencerInstruments.find((b) => b.id === t.instrumentId)!;
       if (!required.has(binding.patchId)) {
-        const routed = automationRouting(device, working.sequencerInstruments, state.patches);
+        const routed = automationRouting(device, working.sequencerInstruments, state.patches, working);
         if (routed.automationSuspended) throw Error("Missing controller");
         Object.assign(device, routed);
       }

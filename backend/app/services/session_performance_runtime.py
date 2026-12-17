@@ -53,7 +53,7 @@ class SessionPerformanceRuntimeCoordinator:
     def create_midi_router(self, runtime: RuntimeSession) -> PerformanceMidiRouter:
         router = PerformanceMidiRouter(
             enqueue_timestamped_midi=runtime.worker.enqueue_timestamped_midi,
-            mixer_receives_cc=lambda index: index in runtime.worker.performance_controllers.mixer.routes,
+            mixer_receives_cc=lambda index: runtime.worker.performance_controllers.receives_cc(index),
             cancel_sample_sources=getattr(runtime.worker, "cancel_sample_sources", None) if runtime.sample_assets else None,
             current_engine_sample=lambda runtime=runtime: runtime.worker.render_sample_cursor,
             output_name="engine:internal",

@@ -56,7 +56,8 @@ export function missingNoteInstrument(id: string, state: SequencerState, binding
   return !!lane?.instrumentId && !laneInstrument(lane, state, bindings);
 }
 
-export function instrumentRows(lanes: ClipLane[], state: SequencerState, bindings: SequencerInstrumentBinding[]) {
+export function instrumentRows(lanes: ClipLane[], state: SequencerState, bindings: SequencerInstrumentBinding[],
+  insertOwners?: Record<string, string>) {
   type Row = { arp?: ArpeggiatorState; ownerId?: string; instrument?: SequencerInstrumentBinding; lanes: ClipLane[]; automation: ClipLane[] };
   const rows: Row[] = [], groups = new Map<string, Row>();
   const instruments = new Map(bindings.filter(b => b.midiChannel > 0).map(b => [b.id, b]));
@@ -93,7 +94,21 @@ export function instrumentRows(lanes: ClipLane[], state: SequencerState, binding
   // Only suppress empty headers. Notes and automation always expose their owner.
   const hidden = new Set(state.clipArrangement?.hiddenInstrumentIds);
   for (const id of instruments.keys()) if (!hidden.has(id)) group(id);
-  return rows;
+  if (!insertOwners) return rows;
+
+  // Only the arranger view exposes effect rows. Note routing and deletion still use playable groups.
+  const inserts = new Map<string, Row[]>();
+  const nested = new Set<Row>();
+  for (const b of bindings) {
+    if (b.midiChannel || (!groups.has(b.id) && !Object.keys(b.performanceControllerMidiCCs ?? {}).length)) continue;
+    const effect = group(b.id);
+    effect.instrument = b;
+    const parent = insertOwners[b.id];
+    if (!instruments.has(parent) || !groups.has(parent)) continue;
+    inserts.set(parent, [...inserts.get(parent) ?? [], effect]);
+    nested.add(effect);
+  }
+  return rows.flatMap(row => nested.has(row) ? [] : [row, ...inserts.get(row.ownerId ?? "") ?? []]);
 }
 
 /** Keep the editable device channel in sync with its rack owner, including devices restored by Undo. */

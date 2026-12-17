@@ -111,7 +111,8 @@ export interface MixerAutomation {
   revision: number;
   controls: { id: string; parameter: "gain" | "balance" | "send"; value: number | null }[];
 }
-export interface MixerResponse { mixer: MixerState; revision: number; automation?: MixerAutomation; }
+export type ControllerMidiChannel = "auto" | "off" | number;
+export interface MixerResponse { configuration_generation?: number; mixer: MixerState; revision: number; automation?: MixerAutomation; }
 export interface AudioRoutingEndpoint {
   id: string; name: string; midiChannel: number; stage: "raw" | "strip" | "input";
   ports: string[]; insertOwnerId?: string;
@@ -606,6 +607,7 @@ export interface SessionInstrumentAssignment {
   dx7_banks?: Dx7Banks;
   sample_map?: { version: 1; entries: Array<{ note: number; asset_id?: string; assetId?: string }> };
   performance_controller_values?: Record<string, number>;
+  controller_midi_channel?: ControllerMidiChannel;
   performance_controller_midi_ccs?: Record<string, number>;
   id?: string;
   patch_id: string;
@@ -637,6 +639,7 @@ export interface SequencerInstrumentBinding {
   sampleMap?: SampleMap;
   sampleAssets?: SampleAssets;
   performanceControllerValues?: Record<string, number>;
+  controllerMidiChannel?: ControllerMidiChannel;
   performanceControllerMidiCCs?: Record<string, number>;
   performanceControllerNotice?: boolean;
   id: string;
@@ -654,13 +657,14 @@ export interface SequencerConfigSnapshot {
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   instruments: Array<{
     dx7Banks?: Dx7Banks;
     sampleMap?: SampleMap;
     performanceControllerValues?: Record<string, number>;
+  controllerMidiChannel?: ControllerMidiChannel;
   performanceControllerMidiCCs?: Record<string, number>;
     id?: string;
     patchId: string;
@@ -833,7 +837,7 @@ export interface PersistedAppState {
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   activePage: AppPage;
@@ -1512,6 +1516,9 @@ export type PerformanceAuditionStatus = Record<string, { active: boolean; queued
 export interface SessionLaneOutputRequest { expected_generation?: number; revision: number; lanes: Record<string, { mute: boolean; solo: boolean }> }
 
 export interface PerformanceControllerSnapshot {
+  controller_midi_channel?: ControllerMidiChannel;
+  resolved_controller_channel?: number;
+  channel_revision?: number;
   initial_values?: Record<string, number>;
   live_nodes?: string[];
   initial_revisions?: Record<string, number>;
@@ -1522,6 +1529,8 @@ export interface PerformanceControllerSnapshot {
   midi_revisions?: Record<string, number>;
 }
 export interface PerformanceControllerDelta {
+  controller_midi_channel?: ControllerMidiChannel;
+  channel_revision?: number;
   initial_revisions?: Record<string, number>;
   sequencer_config?: SessionSequencerConfigRequest;
   values?: Record<string, number | null>;

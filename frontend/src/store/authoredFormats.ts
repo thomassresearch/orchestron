@@ -1,5 +1,6 @@
 import type { MixerState, SequencerInstrumentBinding, SequencerState } from "../types";
 import type { LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
+import { usesEffectMidi } from "../lib/effectMidi";
 import { hasMixerMidi } from "../lib/audioRouting";
 import { hasSampleMaps } from "../lib/samplePlayer";
 
@@ -12,13 +13,16 @@ function gateTrack(track: SequencerState["controllerSequencers"][number]) {
     track.pads?.some(pad => pad.gateSteps !== undefined);
 }
 
-export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[], mixer?: MixerState) {
+export function authoredFormatVersions(sequencer: SequencerState, instruments: Partial<SequencerInstrumentBinding>[], mixer?: MixerState) {
   const mixerMidi = { performance: 38, recovery: 20 } as const;
+  let effects = instruments.some(usesEffectMidi);
   let mapped = hasMixerMidi(mixer);
   let skipReset = sequencer.controllerSequencers.some(track => track.noStartupReset);
   let gate = sequencer.controllerSequencers.some(gateTrack);
   let clip: number = sequencer.clipArrangement?.version ?? 0;
   for (const entry of sequencer.clipHistory?.entries ?? []) {
+    effects ||= !!entry.instrumentDeletion?.rack?.bindings?.some(item => usesEffectMidi(item.binding)) ||
+      !!entry.material?.racks.some(rack => rack.bindings?.some(item => usesEffectMidi(item.binding)));
     mapped ||= hasMixerMidi(entry.instrumentDeletion?.rack?.mixer) ||
       !!entry.material?.racks.some(rack => hasMixerMidi(rack.mixer));
     const inspect = (change?: LaneDeviceChange) => {
@@ -46,6 +50,7 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: S
       }
     }
   }
+  if (effects) return { performance: 40, recovery: 22 } as const;
   if (skipReset) return { performance: 39, recovery: 21 } as const;
   if (mapped) return mixerMidi;
   if (gate) return { performance: 37, recovery: 19 } as const;
@@ -56,12 +61,12 @@ export function authoredFormatVersions(sequencer: SequencerState, instruments: S
 
 const features: Record<number, string> = {
   31: "Instrument lanes", 32: "Clip groups", 33: "Overlapping clip groups", 34: "Finite placements",
-  35: "ARP routing", 36: "Content mute", 37: "Gate Mode", 38: "Mixer MIDI", 39: "No startup reset"
+  35: "ARP routing", 36: "Content mute", 37: "Gate Mode", 38: "Mixer MIDI", 39: "No startup reset", 40: "Effect MIDI"
 };
 
 export function checkAuthoredVersion(kind: "performance" | "recovery", version: number,
-  sequencer: SequencerState, mixer?: MixerState) {
-  const required = authoredFormatVersions(sequencer, [], mixer);
+  sequencer: SequencerState, mixer?: MixerState, instruments: Partial<SequencerInstrumentBinding>[] = []) {
+  const required = authoredFormatVersions(sequencer, instruments, mixer);
   const feature = features[required.performance];
   if (feature && version < required[kind]) {
     throw new Error(`${feature} requires ${kind} version ${required[kind]}.`);

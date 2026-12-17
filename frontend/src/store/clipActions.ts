@@ -461,7 +461,7 @@ export async function assignInstrumentGroup(previousId: string, instrumentId: st
           : recordClipEdit(seq.clipHistory ?? emptyClipHistory(), model, assigned, "Assign instrument");
         const routed = alignInstrumentLaneChannels({ ...seq, controllerSequencers: controllers,
           clipArrangement: assigned, clipHistory }, state.sequencerInstruments);
-        const next = movingAutomation ? reconcileAutomation(routed, state.sequencerInstruments, state.patches, choices) : routed;
+        const next = movingAutomation ? reconcileAutomation(routed, state.sequencerInstruments, state.patches, choices, state) : routed;
         useAppStore.setState({ sequencer: next, sequencerEditRevision: state.sequencerEditRevision + 1 });
       });
       return;

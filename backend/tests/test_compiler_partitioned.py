@@ -65,6 +65,28 @@ def test_native_partition_audio_and_meter_parity(compiler, native_module, case, 
     assert result.event_blocks[1][0] == (511 // ksmps) * ksmps
 
 
+@pytest.mark.parametrize("rate", [44100, 48000])
+def test_autopanner_master_insert_matches_single_renderer(compiler, native_module, rate):
+    from backend.app.models.patch import EngineConfig
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    targets, graph, mixer = planner_inputs("bypass")
+    master = next(t for t in targets if t.assignment_id == "masterInsert")
+    master.patch = load_patch_fixture("autopanner")
+    master.performance_controller_values = {"ap_3d": 1}
+    engine = EngineConfig(sr=rate)
+    dependency = compiler.analyze_realtime_graph(targets, graph, engine_config=engine)
+    plan = plan_render_partitions(dependency, policy=RendererPolicy(mode="parallel", max_workers=4),
+                                  costs=synthetic_costs(dependency))
+    compiled = compiler.compile_realtime_partitions(targets, graph, mixer, plan, engine_config=engine)
+    assert len(compiled.programs) > 1
+    assert sum(f"hrtf-{rate}-left.dat" in p.csd for p in compiled.programs) == 1
+    result = compare_sequential(compiled, plan, frames=engine.ksmps * 220,
+                                events=events_for(targets), module=native_module)
+    assert np.max(np.abs(result.canonical)) > .0001
+    np.testing.assert_array_equal(result.partitioned, result.canonical)
+
+
 @pytest.mark.parametrize('case', ['two', 'shared', 'bypass', 'custom_ports', 'legato', 'midi_initialization'])
 def test_partition_artifacts_are_deterministic_and_owned(compiler, case):
     targets, graph, mixer, plan, result = prepare(compiler, case)

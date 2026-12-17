@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GuiLanguage, SequencerInstrumentBinding } from "../../types";
+import { controllerChannel } from "../../lib/effectMidi";
+import { effectMidiCopy } from "../../lib/effectMidiCopy";
 import { mappedControlGroups } from "../../lib/clipArranger/automation";
 import { useAppStore } from "../../store/useAppStore";
 import { addControllerLanes, generateAutomation } from "../../store/automationActions";
@@ -28,6 +30,11 @@ export function ControllerLaneButton(props: Props) {
 function LaneDialog({ owner, language, source, reveal, close }: Props & { close: () => void }) {
   const patches = useAppStore(s => s.patches);
   const tracks = useAppStore(s => s.sequencer.controllerSequencers);
+  const bindings = useAppStore(s => s.sequencerInstruments);
+  const routing = { audioGraph: useAppStore(s => s.audioGraph), mixer: useAppStore(s => s.mixer) };
+  const channel = controllerChannel(owner, bindings, routing);
+  const shared = new Set(bindings.flatMap(b => b.id !== owner.id && controllerChannel(b, bindings, routing) === channel
+    ? [...mappedControlGroups(b, patches).keys()] : []));
   const groups = [...mappedControlGroups(owner, patches)].sort(([a], [b]) => a - b);
   const existing = new Set(tracks.filter(t => t.automationTarget?.instrumentId === owner.id && !t.automationSuspended).map(t => t.controllerNumber));
   const c = copy[language], dialog = useRef<HTMLDialogElement>(null);
@@ -50,7 +57,7 @@ function LaneDialog({ owner, language, source, reveal, close }: Props & { close:
   return <dialog ref={dialog} aria-label={c.title} onPointerDown={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onCancel={close}
     className="m-auto max-h-[90vh] w-[34rem] max-w-[94vw] rounded-xl border border-slate-600 bg-slate-950 p-5 text-sm text-slate-100 shadow-xl backdrop:bg-black/70">
     <form className="space-y-4" onSubmit={e => { e.preventDefault(); apply(); }}>
-      <h3 className="text-lg font-semibold">{c.title} · {patches.find(p => p.id === owner.patchId)?.name}</h3>
+      <h3 className="text-lg font-semibold">{c.title} · {patches.find(p => p.id === owner.patchId)?.name} · MIDI {channel}</h3>
       <div className="flex flex-wrap gap-3">
         {(["empty", "match", "four"] as const).map(key => (key !== "match" || source) &&
           <label key={key}><input type="radio" name="mode" checked={mode === key} onChange={() => setMode(key)} /> {c[key]}</label>)}
@@ -67,6 +74,7 @@ function LaneDialog({ owner, language, source, reveal, close }: Props & { close:
             <span className="w-14 shrink-0 font-mono text-teal-300">CC {cc}</span>
             <span className="min-w-0 break-words">{controls.map(d => d.label).join(", ")}
               <small className="block text-slate-400">{[...new Set(controls.map(d => d.staticInput ? "midictrl" : c.rack))].join(" + ")}{existing.has(cc) && " · " + c.existing}</small>
+              {shared.has(cc) && <small className="block text-amber-300">{effectMidiCopy[language].shared}</small>}
             </span>
           </label>
           {controls[0].staticInput && mode !== "empty" && ccs.includes(cc) &&

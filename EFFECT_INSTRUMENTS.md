@@ -54,7 +54,11 @@ be omitted. The finite score leaves time for release tails. See
 [export selection](backend/app/services/performance_export_selection.py) and
 [the export guide](documentation/performance/performance_import_export.md).
 
-Continuous effects can read explicit MIDI channels with `ctrl7`. Granular Capture
+Continuous effects receive mapped MIDI CC 1–50 on Live performance controls.
+Their [controller channel](BACKEND.md#performance-controller-types) follows a
+playable insert owner or the mixer, with fixed-channel and Off overrides. The
+assignment stays on note channel 0. Patch-authored `ctrl7` inputs continue to
+read their explicit MIDI channels independently. Granular Capture
 uses per-instance channel/CC settings. Stereo Moog Filter initializes its shared
 CC20/21 values with `initc7`, so startup affects other receivers on the same
 channel. Trance Gate reads channel 16 CC24 and CC29 for its manual gate and

@@ -90,7 +90,7 @@ def update(config, binding, args, catalog):
             fail("Retarget existing automation before changing its controller assignments.",
                  code="automation_conflict", controllers=sorted(targets))
         if args.reset_overrides:
-            for key in ("dx7Banks", "sampleMap", "sampleAssets", "performanceControllerValues", "performanceControllerMidiCCs"):
+            for key in ("dx7Banks", "sampleMap", "sampleAssets", "performanceControllerValues", "performanceControllerMidiCCs", "controllerMidiChannel"):
                 binding.pop(key, None)
         binding.update(patchId=patch["id"], patchName=patch["name"])
     _assign_channel(config, binding, channel)

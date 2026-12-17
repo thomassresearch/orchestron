@@ -1,6 +1,6 @@
 import { rackKey, setLiveValue } from "../lib/liveAutomation";
 import { markValueChange } from "./controllerValues";
-import { AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
+import { AutomationMergeConflict, automationRouting, reconcileAutomation } from "../lib/clipArranger/automation";
 import { chooseAutomationMerge } from "../lib/clipArranger/automationMerge";
 import { automationRuntimeConfig } from "../lib/clipArranger/automationRuntime";
 import { hasChangedClipDrafts } from "../lib/clipArranger/draftResolution";
@@ -10,12 +10,12 @@ import type { StoreApi } from "zustand";
 import { api, isApiError } from "../api/client";
 import { onMixerConnected } from "../lib/mixerRuntime";
 import { normalizeControllerValue } from "../lib/performanceControllers";
-import type { PerformanceControllerSnapshot } from "../types";
+import type { ControllerMidiChannel, PerformanceControllerSnapshot } from "../types";
 import type { AppStore } from "./appStoreTypes";
 import { sessionIsCurrent } from "./sessionSignature";
 import { audioCopy } from "../lib/audioCopy";
 
-type Actions = Pick<AppStore, "setPerformanceControllerValue" | "setPerformanceControllerMidiCC" | "flushPerformanceControllers" | "receivePerformanceControllers" | "refreshPerformanceControllers">;
+type Actions = Pick<AppStore, "setPerformanceControllerChannel" | "setPerformanceControllerValue" | "setPerformanceControllerMidiCC" | "flushPerformanceControllers" | "receivePerformanceControllers" | "refreshPerformanceControllers">;
 type Edit = { value?: number | null; cc?: number | null; initialRevision?: number; revision?: number; midiRevision?: number; sequence: number };
 
 export function createPerformanceControllerActions(set: StoreApi<AppStore>["setState"], get: StoreApi<AppStore>["getState"]): Actions {
@@ -78,6 +78,12 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
       // after a newer MIDI value arrived, so project from the newest cache.
       const merged: PerformanceControllerSnapshot = known.get(bindingId) ??
         { values: {}, midi_ccs: {}, revisions: {}, midi_revisions: {} };
+      if (incoming.channel_revision !== undefined && incoming.channel_revision >= (merged.channel_revision ?? -1)) {
+        merged.channel_revision = incoming.channel_revision;
+        merged.controller_midi_channel = incoming.controller_midi_channel;
+      }
+      const choice = merged.controller_midi_channel;
+      const changedChannel = choice !== undefined && !remapping.has(bindingId) && choice !== (binding.controllerMidiChannel ?? "auto");
       const edits = pending.get(bindingId);
       let values: Record<string, number> | undefined;
       let ccs: Record<string, number> | undefined;
@@ -117,10 +123,11 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
       }
       merged.live_nodes = [...live];
       known.set(bindingId, merged);
-      if (!values && !ccs) continue;
+      if (!values && !ccs && !changedChannel) continue;
       if (bindings === state.sequencerInstruments) bindings = bindings.slice();
-      if (ccs) mappingsChanged = true;
+      if (ccs || changedChannel) mappingsChanged = true;
       bindings[index] = { ...binding,
+        ...(changedChannel ? { controllerMidiChannel: choice } : {}),
         ...(values ? { performanceControllerValues: values } : {}),
         ...(ccs ? { performanceControllerMidiCCs: ccs } : {}) };
     }
@@ -216,7 +223,7 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
     const patch = state.patches.find(item => item.id === binding?.patchId);
     const definition = patch?.performance_controllers?.find(item => item.node_id === nodeId);
     if (!binding || !definition || definition.error) return;
-    if (change.cc !== undefined && (patch?.always_on || binding.midiChannel === 0 || (change.cc !== null && (!Number.isInteger(change.cc) || change.cc < 1 || change.cc > 50)))) return;
+    if (change.cc !== undefined && ((binding.midiChannel === 0 && definition.update_mode !== "live") || (change.cc !== null && (!Number.isInteger(change.cc) || change.cc < 1 || change.cc > 50)))) return;
     if (change.value !== undefined && change.value !== null) {
       if (!Number.isFinite(change.value)) return;
       change.value = normalizeControllerValue(change.value, definition);
@@ -237,9 +244,13 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
     if (!timer) timer = setTimeout(() => { timer = undefined; void flush().catch(() => undefined); }, 34);
   }
 
-  async function remap(bindingId: string, nodeId: string, cc: number | null) {
+  type RoutingEdit = { choice: ControllerMidiChannel } | { nodeId: string; cc: number | null };
+  async function remap(bindingId: string, request: RoutingEdit) {
     let initial = context();
-    if (!initial.sequencer.controllerSequencers.some(t => t.automationTarget?.instrumentId === bindingId)) { edit(bindingId, nodeId, { cc }); return; }
+    if ("nodeId" in request && !initial.sequencer.controllerSequencers.some(t => t.automationTarget?.instrumentId === bindingId)) {
+      edit(bindingId, request.nodeId, { cc: request.cc });
+      return;
+    }
     const choices: Record<string, string> = {};
     while (true) {
       initial = context();
@@ -251,13 +262,32 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
         return;
       }
       const binding = initial.sequencerInstruments.find(b => b.id === bindingId);
-      const definition = initial.patches.find(p => p.id === binding?.patchId)?.performance_controllers?.find(d => d.node_id === nodeId);
-      if (!binding || !definition || definition.error || binding.midiChannel === 0 || cc !== null && (!Number.isInteger(cc) || cc < 1 || cc > 50)) return;
-      const mappings = { ...binding.performanceControllerMidiCCs };
-      if (cc === null) delete mappings[nodeId]; else mappings[nodeId] = cc;
-      const bindings = initial.sequencerInstruments.map(b => b.id === bindingId ? { ...b, performanceControllerMidiCCs: mappings } : b);
+      if (!binding) return;
+      let change: Partial<typeof binding>;
+      if ("choice" in request) {
+        const { choice } = request;
+        if (binding.midiChannel || choice === (binding.controllerMidiChannel ?? "auto")) return;
+        if (typeof choice === "number" && (!Number.isInteger(choice) || choice < 1 || choice > 16)) return;
+        change = { controllerMidiChannel: choice };
+      } else {
+        const { nodeId, cc } = request;
+        const definition = initial.patches.find(p => p.id === binding.patchId)?.performance_controllers?.find(d => d.node_id === nodeId);
+        if (!definition || definition.error || (!binding.midiChannel && definition.update_mode !== "live") ||
+            cc !== null && (!Number.isInteger(cc) || cc < 1 || cc > 50)) return;
+        const mappings = { ...binding.performanceControllerMidiCCs };
+        if (cc === null) delete mappings[nodeId]; else mappings[nodeId] = cc;
+        change = { performanceControllerMidiCCs: mappings };
+      }
+      const bindings = initial.sequencerInstruments.map(b => b.id === bindingId ? { ...b, ...change } : b);
       try {
-        const sequencer = reconcileAutomation(initial.sequencer, bindings, initial.patches, choices);
+        let sequencer = initial.sequencer;
+        if ("nodeId" in request) {
+          sequencer = reconcileAutomation(sequencer, bindings, initial.patches, choices, initial);
+        } else if (affected.size) {
+          // A channel change cannot split or merge lanes. Keep their order, drafts and Undo history.
+          sequencer = { ...sequencer, controllerSequencers: sequencer.controllerSequencers.map(track =>
+            affected.has(track.id) ? automationRouting(track, bindings, initial.patches, initial) : track) };
+        }
         let appliedGeneration: number | undefined;
         if (initial.activeSessionId && sessionIsCurrent(initial)) {
           await flush();
@@ -267,20 +297,30 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
           const snapshot = known.get(bindingId);
           if (!snapshot) throw new Error("Instrument controller state is unavailable.");
           remapping.add(bindingId);
-          const result = await api.patchPerformanceControllers(initial.activeSessionId, bindingId, { midi_ccs: { [nodeId]: cc }, revisions: { [nodeId]: snapshot.revisions[nodeId] },
-            midi_revisions: snapshot.midi_revisions ? { [nodeId]: snapshot.midi_revisions[nodeId] } : undefined,
-            sequencer_config: { ...automationRuntimeConfig(sequencer), expected_generation: initial.activeConfigurationGeneration } });
+          const delta = (source: PerformanceControllerSnapshot, restore = false) => {
+            if ("choice" in request) return {
+              controller_midi_channel: restore ? binding.controllerMidiChannel ?? "auto" : request.choice,
+              channel_revision: source.channel_revision, revisions: {}
+            };
+            const { nodeId, cc } = request;
+            return {
+              midi_ccs: { [nodeId]: restore ? binding.performanceControllerMidiCCs?.[nodeId] ?? null : cc },
+              revisions: { [nodeId]: source.revisions[nodeId] },
+              midi_revisions: source.midi_revisions ? { [nodeId]: source.midi_revisions[nodeId] } : undefined
+            };
+          };
+          const result = await api.patchPerformanceControllers(initial.activeSessionId, bindingId, {
+            ...delta(snapshot),
+            sequencer_config: affected.size ? { ...automationRuntimeConfig(sequencer), expected_generation: initial.activeConfigurationGeneration } : undefined });
           appliedGeneration = result.configuration_generation;
-          if (appliedGeneration === undefined) throw new Error("Missing sequencer acknowledgement. Reload the session.");
+          if (affected.size && appliedGeneration === undefined) throw new Error("Missing sequencer acknowledgement. Reload the session.");
           const current = get();
           if (current.performanceWorkspaceGeneration !== epoch || current.activeSessionId !== initial.activeSessionId) { remapping.delete(bindingId); return; }
-          if (current.sequencer !== initial.sequencer) {
+          if (affected.size && current.sequencer !== initial.sequencer) {
             // A musical edit arrived while preparing. Restore the old assignment together
             // with that newer music; never overwrite it with the prepared snapshot.
             const restored = await api.patchPerformanceControllers(initial.activeSessionId, bindingId, {
-              midi_ccs: { [nodeId]: binding.performanceControllerMidiCCs?.[nodeId] ?? null },
-              revisions: { [nodeId]: result.revisions[nodeId] },
-              midi_revisions: result.midi_revisions ? { [nodeId]: result.midi_revisions[nodeId] } : undefined,
+              ...delta(result, true),
               sequencer_config: { ...automationRuntimeConfig(current.sequencer), expected_generation: appliedGeneration }
             });
             remapping.delete(bindingId);
@@ -292,13 +332,13 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
         }
         remapping.delete(bindingId);
         const current = get();
-        if (current.performanceWorkspaceGeneration !== epoch || current.sequencer !== initial.sequencer) throw new Error("The performance changed while remapping automation. Retry the assignment.");
-        set({ sequencer, sequencerInstruments: current.sequencerInstruments.map(b => b.id === bindingId ? { ...b, performanceControllerMidiCCs: mappings } : b),
+        if (current.performanceWorkspaceGeneration !== epoch || affected.size && current.sequencer !== initial.sequencer) throw new Error("The performance changed while remapping automation. Retry the assignment.");
+        set({ sequencer: affected.size ? sequencer : current.sequencer, sequencerInstruments: current.sequencerInstruments.map(b => b.id === bindingId ? { ...b, ...change } : b),
           ...(appliedGeneration !== undefined ? {
             activeConfigurationGeneration: Math.max(current.activeConfigurationGeneration, appliedGeneration),
             coordinatedEditRevision: current.sequencerEditRevision + 1
           } : {}),
-          sequencerEditRevision: current.sequencerEditRevision + 1,
+          sequencerEditRevision: current.sequencerEditRevision + Number(affected.size > 0),
           performanceControllerSyncError: current.activeSessionId && !sessionIsCurrent(current)
             ? audioCopy(current.guiLanguage)("rebuildSession") : null });
         if (current.activeSessionId) await refresh(current.activeSessionId);
@@ -320,9 +360,12 @@ export function createPerformanceControllerActions(set: StoreApi<AppStore>["setS
 
   onMixerConnected(id => { if (get().activeSessionId === id) void refresh(id).then(flush).catch(() => undefined); });
   return { setPerformanceControllerValue: (binding, node, value) => edit(binding, node, { value }),
+    setPerformanceControllerChannel: (binding, choice) => {
+      mappingWork = (mappingWork ?? Promise.resolve()).then(() => remap(binding, { choice }));
+    },
     setPerformanceControllerMidiCC: (binding, node, cc) => {
       if (!get().sequencer.controllerSequencers.some(t => t.automationTarget?.instrumentId === binding)) edit(binding, node, { cc });
-      else mappingWork = (mappingWork ?? Promise.resolve()).then(() => remap(binding, node, cc));
+      else mappingWork = (mappingWork ?? Promise.resolve()).then(() => remap(binding, { nodeId: node, cc }));
     },
     flushPerformanceControllers: () => mappingWork ? mappingWork.then(flush) : flush(), receivePerformanceControllers: receive, refreshPerformanceControllers: refresh };
 }

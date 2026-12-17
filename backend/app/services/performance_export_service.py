@@ -25,6 +25,7 @@ from backend.app.services.compiler_service import CompilerService, PatchInstrume
 from backend.app.services.compiler_common import CompilationProfile
 from backend.app.services.compiler_orchestra import OrchestraEmitter, SCORE_CONTROLLER_ARRAY_NAME
 from backend.app.services.gen_asset_service import GenAssetService
+from backend.app.services.hrtf import hrtf_files
 from backend.app.services.adsyn_analysis import validate_adsyn_analysis
 from backend.app.services.arpeggiator_runtime import PerformanceMidiRouter
 from backend.app.services.sequencer_runtime import SessionSequencerRuntime
@@ -240,6 +241,8 @@ class PerformanceExportService:
 
         reserved_names = {PurePosixPath(file.archive_path).name for file in sample_files}
         reserved_names.update(PurePosixPath(path).name for path in bank_files)
+        if not audio_rate:
+            reserved_names.update(f"hrtf-{rate}-{side}.dat" for side in ("left", "right"))
         if not request.samples_in_subfolder:
             reserved_names.update({csd_file_name, midi_file_name, output_wave_name, "README.txt", "WARNINGS.txt"})
         bundle_index = _AssetBundleIndex(self._gen_asset_service, asset_directory, reserved_names)
@@ -277,7 +280,9 @@ class PerformanceExportService:
             rate=rate,
             request=request,
             controller_default_channels=controller_default_channels,
-            mixer_indices=frozenset(b.index for b in bindings),
+            mixer_indices=frozenset(b.index for b in bindings) | frozenset(
+                (t.controller_channel - 1) * 128 + cc for t in targets if t.always_on and t.controller_channel
+                for cc in t.performance_controller_midi_ccs.values()),
             **({"spline_capture": spline_capture} if spline_capture is not None else {}),
             **({"sample_cancels": sample_cancels} if sampler_export else {}),
         )
@@ -287,6 +292,16 @@ class PerformanceExportService:
             remove_unused_branches(targets, captured_events, self._compiler_service._opcode_service)
             for target in targets:
                 self._rewrite_graph_asset_paths(target.patch.graph, bundle_index)
+        # The native audio worker can use the installation's read-only spectra.
+        # A portable CSD needs one pair, even when several inserts use it.
+        spectra = []
+        if not audio_rate and any(
+            node.opcode == "hrtfmove2"
+            for target in targets
+            if target.assignment_id not in mixer.strips or not mixer.strips[target.assignment_id].bypass
+            for node in target.patch.graph.nodes
+        ):
+            spectra = [BundledAsset(path, str(asset_directory / path.name)) for path in hrtf_files(rate)]
         mapped_targets = [
             (target.instance_id(index), target) for index, target in enumerate(targets, start=1)
             if target.performance_controller_midi_ccs
@@ -320,6 +335,7 @@ class PerformanceExportService:
             midi_input="0",
             rtmidi_module="virtual",
             packaged_asset_paths=frozenset(asset.archive_path for asset in bundle_index.assets),
+            hrtf_directory=asset_directory if spectra else None,
             performance_input_mode="score" if request.event_source == "score" else "midi",
             profile=CompilationProfile.OFFLINE,
             external_controller_setter=True, offline_mixer=(mixer_initial, mixer_routes),
@@ -465,9 +481,15 @@ class PerformanceExportService:
                 output_wave_name=output_wave_name,
             )
 
-        if bundle_index.assets or sample_files or bank_files or udo_files:
+        if bundle_index.assets or sample_files or bank_files or udo_files or spectra:
             location = "in the assets/ subfolder" if request.samples_in_subfolder else "beside the CSD"
             readme += f"\nKeep the bundled companion files {location}.\n"
+        if spectra:
+            readme += (
+                "For binaural sound use stereo headphones. Keep the hrtfmove2 data files at 48 kHz.\n"
+                "KEMAR measurements by Bill Gardner and Keith Martin, copyright 1994 MIT Media Lab.\n"
+                "https://sound.media.mit.edu/resources/KEMAR.html\n"
+            )
         if udo_files:
             readme += "The main CSD includes each user-defined instrument opcode from its .udo file. Instruments share these files.\n"
         if sample_files:
@@ -496,7 +518,7 @@ class PerformanceExportService:
                 archive.writestr(str(bundle_root / path), source)
             for path, bank in bank_files.items():
                 archive.writestr(str(bundle_root / path), bank.raw)
-            for asset in [*bundle_index.assets, *sample_files]:
+            for asset in [*bundle_index.assets, *sample_files, *spectra]:
                 archive.write(asset.source_path, str(bundle_root / asset.archive_path))
 
         return archive_buffer.getvalue() if output is None else None
@@ -580,6 +602,7 @@ class PerformanceExportService:
     ) -> list[PatchInstrumentTarget]:
         definition_by_id = {definition.source_patch_id: definition for definition in patch_definitions}
         targets: list[PatchInstrumentTarget] = []
+        channels = performance_export.performance.config.controller_channels()
         for instrument in performance_export.performance.config.instruments:
             definition = definition_by_id.get(instrument.patch_id)
             if definition is None:
@@ -603,6 +626,7 @@ class PerformanceExportService:
                         graph=definition.graph.model_copy(deep=True),
                     ),
                     midi_channel=0 if definition.always_on else instrument.midi_channel,
+                    effect_controller_channel=channels[instrument.id] if definition.always_on else 0,
                     assignment_id=instrument.id,
                     performance_controller_values=dict(instrument.performance_controller_values),
                     performance_controller_midi_ccs=dict(instrument.performance_controller_midi_ccs),
@@ -1008,7 +1032,7 @@ class PerformanceExportService:
                 binding = bindings.get(identity, {}).get(node)
                 if binding:
                     slot = channel_indices[binding["channel"]]
-                    routes.setdefault((target.midi_channel, cc), []).append((slot, definitions[node]))
+                    routes.setdefault((target.controller_channel, cc), []).append((slot, definitions[node]))
                     # Legato voices reinitialize after their note collector runs;
                     # retain their full stream rather than infer phrase timing.
                     if note_events is not None and not target.always_on and identity not in manifest.get("legatoInstanceIds", []):
@@ -1186,7 +1210,7 @@ class PerformanceExportService:
                                 phrase_starts.add(note.start_seconds)
                             occupied_until = max(occupied_until, note.start_seconds + note.duration_seconds)
                     for node, cc in target.performance_controller_midi_ccs.items():
-                        index = (target.midi_channel - 1) * 128 + cc
+                        index = (target.controller_channel - 1) * 128 + cc
                         consumers = control_routes.by_index.get(index, ())
                         if index in used_indices or not consumers or any(c.dynamic for c in consumers):
                             continue

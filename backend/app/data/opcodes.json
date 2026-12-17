@@ -6202,6 +6202,49 @@
     "icon_filename": "midi_note.svg"
   },
   {
+    "name": "hrtfmove2",
+    "category": "mixer",
+    "description": "Position a moving mono source around the listener for stereo headphones.",
+    "documentation_markdown": "### `hrtfmove2`\n\nDynamic binaural positioning for headphones. Orchestron selects the matching left and right KEMAR data at 44.1 or 48 kHz.\n\n[Csound reference](https://csound.com/docs/manual/hrtfmove2.html)",
+    "documentation_url": "https://csound.com/docs/manual/hrtfmove2.html",
+    "inputs": [
+      {
+        "id": "asrc",
+        "name": "Mono input",
+        "signal_type": "a"
+      },
+      {
+        "id": "kaz",
+        "name": "Azimuth (degrees)",
+        "signal_type": "k",
+        "accepted_signal_types": ["i"],
+        "default": 0
+      },
+      {
+        "id": "kelev",
+        "name": "Elevation (degrees)",
+        "signal_type": "k",
+        "accepted_signal_types": ["i"],
+        "default": 0
+      }
+    ],
+    "outputs": [
+      {
+        "id": "aleft",
+        "name": "Left ear",
+        "signal_type": "a"
+      },
+      {
+        "id": "aright",
+        "name": "Right ear",
+        "signal_type": "a"
+      }
+    ],
+    "template": "{aleft}, {aright} hrtfmove2 {asrc}, {kaz}, {kelev}, {ifilel}, {ifiler}, 4, 9, sr",
+    "tags": ["binaural", "3D", "spatial", "headphones", "pan"],
+    "icon_filename": "mix2.svg"
+  },
+  {
     "name": "mix2",
     "category": "mixer",
     "description": "Mix two audio signals.",

@@ -27,12 +27,13 @@ it("offers only Off and 1–50 without repeating the instrument channel", () => 
   fireEvent.change(selectors[0], { target: { value: "" } });
   expect(setCC).toHaveBeenCalledWith("one", "gain", null);
 });
-it("disables assignments for continuous instruments", () => {
+it("disables assignments for continuous instruments without live controls", () => {
   render(<PerformanceControllerRack binding={{ ...binding, midiChannel: 0 }} patch={{ ...patch, always_on: true }} language="english" />);
+  expect(screen.queryByRole("combobox", { name: "Effect MIDI channel" })).toBeNull();
   expect(screen.getAllByRole("combobox").every(element => (element as HTMLSelectElement).disabled)).toBe(true);
 });
 
-it("labels automatic live, mixed and unused continuous controllers without changing MIDI availability", () => {
+it("offers effect MIDI only for live continuous controllers", () => {
   const modes = ["live", "mixed", "unused"] as const;
   const continuous = { ...patch, always_on: true, performance_controllers: patch.performance_controllers!.map((d, i) => ({ ...d, update_mode: modes[i] })) };
   const { rerender } = render(<PerformanceControllerRack binding={{ ...binding, midiChannel: 0 }} patch={continuous} language="english" />);
@@ -40,7 +41,8 @@ it("labels automatic live, mixed and unused continuous controllers without chang
   expect(screen.queryByText(performanceControllerCopy("english").continuous)).toBeNull();
   expect(screen.getByText("Requires restart").title).toContain("I-rate input");
   expect(screen.getByText("Not connected")).toBeTruthy();
-  expect(screen.getAllByRole("combobox").every(element => (element as HTMLSelectElement).disabled)).toBe(true);
+  expect((screen.getByRole("combobox", { name: "Effect MIDI channel" }) as HTMLSelectElement).value).toBe("auto");
+  expect(screen.getAllByRole("combobox").map(element => (element as HTMLSelectElement).disabled)).toEqual([false, false, true, true]);
   rerender(<PerformanceControllerRack binding={binding} patch={{ ...continuous, always_on: false }} language="english" />);
   expect(screen.getByText("Live")).toBeTruthy();
   expect(screen.getByText("Next note / phrase")).toBeTruthy();

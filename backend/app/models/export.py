@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.app.models.performance_controller import ControllerNumber, PerformanceMidiCC
+from backend.app.models.performance_controller import ControllerNumber, PerformanceMidiCC, ControllerMidiChannel, effective_channel
 
 from backend.app.models.dx7 import Dx7Banks
 from backend.app.models.sample_player import SampleAssets, SampleMap, validate_authored_samples
@@ -66,6 +66,8 @@ class ExportPerformanceEffectRoute(BaseModel):
 
 
 class ExportPerformanceInstrumentAssignment(BaseModel):
+    controller_midi_channel: ControllerMidiChannel = Field(default="auto", alias="controllerMidiChannel",
+                                                           exclude_if=lambda value: value == "auto")
     dx7_banks: Dx7Banks = Field(default_factory=dict, alias="dx7Banks", exclude_if=lambda banks: not banks)
     sample_map: SampleMap | None = Field(default=None, alias="sampleMap", exclude_if=lambda value: value is None)
     performance_controller_values: dict[str, ControllerNumber] = Field(default_factory=dict, alias="performanceControllerValues")
@@ -97,7 +99,14 @@ class ExportPerformanceConfig(BaseModel):
     sample_assets: SampleAssets = Field(default_factory=dict, alias="sampleAssets", exclude_if=lambda value: not value)
     audio_graph: AudioGraph | None = Field(default=None, alias="audioGraph")
     mixer: MixerState = Field(default_factory=MixerState)
-    version: int = Field(default=1, ge=1, le=39)
+    version: int = Field(default=1, ge=1, le=40)
+
+    def controller_channels(self):
+        from backend.app.models.performance_controller import automatic_channels
+        automatic = automatic_channels(self.instruments, self.audio_graph, self.mixer)
+        return {i.id: effective_channel(i.midi_channel, i.controller_midi_channel, automatic.get(i.id, 16))
+                for i in self.instruments}
+
     instruments: list[ExportPerformanceInstrumentAssignment] = Field(default_factory=list, max_length=64)
 
     @model_validator(mode="after")
@@ -198,7 +207,9 @@ class PerformanceCsdExportRequest(BaseModel):
         from backend.app.services.static_midi import midi_inputs
         patch_ccs = {patch.source_patch_id: {item.node_id: item.cc for item in midi_inputs(patch.graph)}
                      for patch in self.performance_export.patch_definitions}
-        validate_automation_routing(config, self.performance_export.performance.config.instruments, patch_ccs=patch_ccs)
+        rack = self.performance_export.performance.config
+        channels = rack.controller_channels()
+        validate_automation_routing(config, rack.instruments, patch_ccs=patch_ccs, channels=channels)
         playback_steps = config.playback_end_step - config.playback_start_step
         if playback_steps > OFFLINE_CSD_EXPORT_MAX_PLAYBACK_STEPS:
             raise ValueError(
@@ -237,9 +248,10 @@ class PerformanceCsdExportRequest(BaseModel):
             self.sequencer_config.playback_start_step + max(1, int(playback_steps))
         ) * _OFFLINE_TRANSPORT_SUBUNITS_PER_STEP
         mapped_pairs = {}
+        channels = self.performance_export.performance.config.controller_channels()
         for assignment in self.performance_export.performance.config.instruments:
             for cc in assignment.performance_controller_midi_ccs.values():
-                pair = (assignment.midi_channel, cc)
+                pair = (assignment.midi_channel or channels[assignment.id], cc)
                 mapped_pairs[pair] = mapped_pairs.get(pair, 0) + 1
         initial_pairs = {
             (channel, controller.controller_number)

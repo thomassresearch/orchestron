@@ -26,6 +26,7 @@ from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES
 from backend.app.services.compiler_graph import compile_graph_context
 from backend.app.services.compiler_render_costs import dx7_startup_work, estimate_patch_work
 from backend.app.services.compiler_legato import has_legato, validate_legato
+from backend.app.services.hrtf import HRTF_FILE_BYTES
 from backend.app.services.compiler_orchestra import OrchestraEmitter
 from backend.app.services.performance_controller_service import controller_bindings
 from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES, input_bounds, private_table_size
@@ -283,6 +284,10 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
             elif hashes[name] != AUDITED_OPCODE_HASHES[name]:
                 resource("unknown:" + name, node, "unknown", "read_write")
                 block("opcode_definition_changed", node, f"Opcode '{name}' differs from the audited semantic definition.")
+            elif name == "hrtfmove2":
+                # Each engine caches one immutable pair. STFT history stays in each voice.
+                resource("hrtf:kemar", node, "replicated", "read", 2 * HRTF_FILE_BYTES)
+                resource("voice:" + identity + ":" + node.id, node, "voice", "read_write")
             elif name == "granular_clouds":
                 # 10.5 seconds of stereo doubles at 48 kHz plus reverb and voice state.
                 resource("clouds:" + identity + ":" + node.id, node, "instance", "read_write", 10 * 1024**2)

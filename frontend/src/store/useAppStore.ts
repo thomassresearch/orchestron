@@ -376,7 +376,7 @@ export const useAppStore = create<AppStore>((set, get) => {
 
           if (persistedState && typeof persistedState === "object" && !Array.isArray(persistedState)) {
             const payload = migrateSequencerTiming(persistedState, true) as Partial<PersistedAppState>;
-            if (payload.version === 21 || payload.version === 20 || payload.version === 19 || payload.version === 18 || payload.version === 17 || payload.version === 16 || payload.version === 15 || payload.version === 14 || payload.version === 13 || payload.version === 12 || payload.version === 11 || payload.version === 10 || payload.version === 9 || payload.version === 8 || payload.version === 7 || payload.version === 6 || payload.version === 5 || payload.version === APP_STATE_VERSION || payload.version === 3 || payload.version === 2 || payload.version === 1) {
+            if (payload.version === 22 || payload.version === 21 || payload.version === 20 || payload.version === 19 || payload.version === 18 || payload.version === 17 || payload.version === 16 || payload.version === 15 || payload.version === 14 || payload.version === 13 || payload.version === 12 || payload.version === 11 || payload.version === 10 || payload.version === 9 || payload.version === 8 || payload.version === 7 || payload.version === 6 || payload.version === 5 || payload.version === APP_STATE_VERSION || payload.version === 3 || payload.version === 2 || payload.version === 1) {
               const restoredTabs = normalizePersistedInstrumentTabs(payload.instrumentTabs);
               if (restoredTabs.length > 0) {
                 instrumentTabs = restoredTabs;
@@ -399,7 +399,7 @@ export const useAppStore = create<AppStore>((set, get) => {
                 browserClockLatencySettings
               );
               sequencer = normalizeSequencerState(payload.sequencer);
-              checkAuthoredVersion("recovery", payload.version, sequencer, payload.mixer);
+              checkAuthoredVersion("recovery", payload.version, sequencer, payload.mixer, payload.sequencerInstruments);
               restoredHistory = readArrangerHistory(payload.arrangerHistory, sequencer);
 
               const availableInstrumentPatches = performablePatches(patches);
@@ -1328,7 +1328,8 @@ useStructureDraft.subscribe(({ draft }, previous) => {
 
 // Channel/patch/rack changes derive bound routing without re-enabling suspended sources.
 useAppStore.subscribe((state, previous) => {
-  if (state !== useAppStore.getState() || state.sequencer === previous.sequencer && sameControllerSetup(state.sequencerInstruments, previous.sequencerInstruments) && state.patches === previous.patches) return;
+  if (state !== useAppStore.getState() || state.sequencer === previous.sequencer && sameControllerSetup(state.sequencerInstruments, previous.sequencerInstruments) && state.patches === previous.patches &&
+      state.mixer.midiChannel === previous.mixer.midiChannel && state.audioGraph.insertOwners === previous.audioGraph.insertOwners) return;
   if (state.patches !== previous.patches || state.sequencerInstruments !== previous.sequencerInstruments) {
     const changedControls = state.sequencer.controllerSequencers.some(t => {
       if (!t.automationTarget) return false;
@@ -1340,12 +1341,12 @@ useAppStore.subscribe((state, previous) => {
     });
     if (changedControls) {
       try {
-        const sequencer = reconcileAutomation(state.sequencer, state.sequencerInstruments, state.patches);
+        const sequencer = reconcileAutomation(state.sequencer, state.sequencerInstruments, state.patches, {}, state);
         if (sequencer !== state.sequencer) { useAppStore.setState({ sequencer }); return; }
       } catch { /* Capacity may prevent a split. Retain the complete source, suspended below. */ }
     }
   }
-  const tracks = state.sequencer.controllerSequencers.map(t => automationRouting(t, state.sequencerInstruments, state.patches));
+  const tracks = state.sequencer.controllerSequencers.map(t => automationRouting(t, state.sequencerInstruments, state.patches, state));
   if (tracks.some((t, i) => t !== state.sequencer.controllerSequencers[i])) useAppStore.setState({ sequencer: { ...state.sequencer, controllerSequencers: tracks } });
 });
 

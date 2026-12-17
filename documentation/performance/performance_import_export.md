@@ -140,6 +140,8 @@ By default, the server cancels a render after 15 minutes without contact. Each s
 
 The packages render at **48 kHz**, `ksmps=1`, with **32-bit float WAV** output and effect release tails. Keep those settings when you need the documented timing and controller accuracy. Floating-point output retains headroom; check levels before converting to an integer audio format.
 
+For a routed [Autopanner](../instrument_design/autopanner.md) or another instrument using `hrtfmove2`, keep the two 48 kHz `.dat` files in the extracted package. All active instances share the pair. Native performance bundles use Orchestron’s built-in data.
+
 **SCORE** can store a repeated bar of notes or controller changes once and play it at several measure positions. Orchestron uses this automatically when it reduces the CSD size and preserves the exact timing and event order. A variation, such as a shorter final chord, can still appear as individual events alongside the repeated bars. If you edit the CSD, changing a shared pattern affects every measure that uses it.
 
 In `<CsScore>`, the comment above each shared pattern identifies the instrument or gives the MIDI channel and controller number. Each uninterrupted run has its own line. Here, instrument 1 plays the pattern in measures 2 and 3, skips measure 4 and returns to the pattern in measure 5.

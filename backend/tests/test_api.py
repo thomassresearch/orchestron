@@ -715,6 +715,19 @@ def test_analog_drumkit_cymbal_update_persists_and_compiles(tmp_path: Path) -> N
         assert len(controls) == 19
 
 
+def test_hrtfmove2_opcode_exposes_position_and_audio_ports_only(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        catalog = client.get("/api/opcodes").json()
+        node = next(item for item in catalog if item["name"] == "hrtfmove2")
+        assert client.get("/api/opcodes/hrtfmove2").json() == node
+        assert node["documentation_url"] == "https://csound.com/docs/manual/hrtfmove2.html"
+        assert node["category"] == "mixer"
+        assert [(p["id"], p["signal_type"], p["default"]) for p in node["inputs"]] == [
+            ("asrc", "a", None), ("kaz", "k", 0), ("kelev", "k", 0),
+        ]
+        assert [(p["id"], p["signal_type"]) for p in node["outputs"]] == [("aleft", "a"), ("aright", "a")]
+
+
 def test_opcodes_include_compress2_pareq_hsboscil_manual_signatures(tmp_path: Path) -> None:
     expected = {
         "compress2": ("dynamics", "ar", [
@@ -9027,8 +9040,15 @@ def test_waveguide_performance_csd_export_shares_udos(tmp_path: Path, event_sour
       "tg_lfo_time": 4, "tg_lfo_threshold": .5, "tg_stereo": 0,
       "tg_gate_enabled": 1, "tg_gate_channel": 16, "tg_gate_controller": 24,
       "tg_lfo_enabled": 1, "tg_lfo_channel": 16, "tg_lfo_controller": 29}),
-    ("autopanner", {"ap_tempo": 137, "ap_beats": 1.375, "ap_depth": .63},
-     {"ap_tempo": 120, "ap_beats": 4, "ap_depth": 1}),
+    ("autopanner",
+     dict(ap_tempo=137, ap_beats=1.375, ap_depth=.63, ap_3d=1, ap_orbit=-1,
+          ap_az_beats=10, ap_az_center=-90, ap_az_depth=80, ap_az_phase=45,
+          ap_el_beats=16, ap_el_center=-10, ap_el_depth=20, ap_el_phase=90,
+          ap_dist_beats=30, ap_dist_center=4, ap_dist_depth=2, ap_dist_phase=180, ap_air=.7),
+     dict(ap_tempo=120, ap_beats=4, ap_depth=1, ap_3d=0, ap_orbit=1,
+          ap_az_beats=12, ap_az_center=0, ap_az_depth=90, ap_az_phase=0,
+          ap_el_beats=8, ap_el_center=15, ap_el_depth=35, ap_el_phase=0,
+          ap_dist_beats=24, ap_dist_center=2, ap_dist_depth=1, ap_dist_phase=0, ap_air=0)),
     ("stereo_moog_filter", {"smf_cutoff": 2500, "smf_resonance": .75, "smf_channel": 3},
      {"smf_cutoff": 1000, "smf_resonance": .3, "smf_channel": 16}),
     ("granular_capture",
@@ -9224,8 +9244,15 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
                     ("Enable direct gate MIDI", 0, 1, 1), ("Gate MIDI channel", 1, 16, 16), ("Gate CC", 0, 127, 24),
                     ("Enable LFO MIDI", 0, 1, 1), ("LFO MIDI channel", 1, 16, 16), ("LFO CC", 0, 127, 29)]
     elif fixture == "autopanner":
-        values = dict(ap_tempo=137, ap_beats=1.375, ap_depth=.63)
-        controls = [("Tempo (BPM)", 40, 180, 120), ("Beats per cycle", .125, 16, 4), ("Depth", 0, 1, 1)]
+        values = dict(ap_tempo=137, ap_beats=1.375, ap_depth=.63, ap_3d=1, ap_orbit=-1, ap_air=.7)
+        controls = [("Tempo (BPM)", 40, 180, 120), ("3D Binaural", 0, 1, 0),
+                    ("Beats per cycle", .125, 16, 4), ("Depth", 0, 1, 1), ("Orbit (−1, 0, +1)", -1, 1, 1),
+                    ("Beats per cycle", 2, 64, 12), ("Center (°)", -180, 180, 0),
+                    ("Sweep depth (°)", 0, 180, 90), ("Phase (°)", 0, 360, 0),
+                    ("Beats per cycle", 2, 64, 8), ("Center (°)", -40, 90, 15),
+                    ("Depth (°)", 0, 65, 35), ("Phase (°)", 0, 360, 0),
+                    ("Beats per cycle", 2, 64, 24), ("Center (m)", 1, 8, 2),
+                    ("Depth (m)", 0, 4, 1), ("Phase (°)", 0, 360, 0), ("Air absorption", 0, 1, 0)]
     elif fixture == "stereo_moog_filter":
         values = dict(smf_cutoff=2500, smf_resonance=.75, smf_channel=3)
         controls = [("Cutoff (Hz)", 20, 20000, 1000), ("Resonance", 0, 1, .3),
@@ -9267,6 +9294,8 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
                     for label in ["63 Hz", "160 Hz", "400 Hz", "1 kHz", "2.5 kHz", "6.3 kHz", "16 kHz"]]
     payload = _performance_csd_export_payload()
     payload["eventSource"] = event_source
+    if fixture == "autopanner":
+        payload["samplesInSubfolder"] = event_source == "midiFile"
     if fixture == "granular_clouds":
         payload["sequencerConfig"]["timing"]["tempo_bpm"] = 137
     performance = payload["performanceExport"]
@@ -9306,6 +9335,17 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
             csd = archive.read("Offline_Export/Offline_Export.csd").decode()
             if fixture == "trance_gate":
                 gate = archive.read("Offline_Export/assets/vcs_swept_gate.udo").decode()
+            if fixture == "autopanner":
+                folder = "assets/" if payload["samplesInSubfolder"] else ""
+                files = {f"{folder}hrtf-48000-{side}.dat" for side in ("left", "right")}
+                assert {name for name in archive.namelist() if name.endswith(".dat")} == {
+                    f"Offline_Export/{name}" for name in files
+                }
+                for name in files:
+                    assert f'"{name}"' in csd
+                    assert len(archive.read(f"Offline_Export/{name}")) == 188_416
+                assert "KEMAR" in archive.read("Offline_Export/README.txt").decode()
+                assert ".udo" not in csd
         assert "ksmps = 1" in csd
         if fixture == "stereo_auto_wah_wah":
             from backend.tests.csound_test_support import orc_code_lines
@@ -9323,6 +9363,9 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
             from backend.tests.csound_test_support import orc_code_lines
             code = "\n".join(orc_code_lines(csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]))
             assert code.count(" poscil3 ") == 1
+            assert code.count(" hrtfmove2 ") == 1
+            assert code.count(" phasor ") == 3
+            assert "opcode " not in code
         elif fixture == "stereo_moog_filter":
             from backend.tests.csound_test_support import orc_code_lines
             code = "\n".join(orc_code_lines(csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]))
@@ -13897,7 +13940,7 @@ def test_performance_preflight_resolves_controller_owner_before_session_creation
                           performanceControllerValues=values, performanceControllerMidiCCs=ccs)
         first = dict(id="first", patchId=patch_id, midiChannel=0 if always_on else 1)
         graph = {"routes": [], "masterId": "$master"}
-        config = {"version": 22, "instruments": [first, instrument], "audioGraph": graph}
+        config = {"version": 40 if always_on and ccs else 22, "instruments": [first, instrument], "audioGraph": graph}
         # Saving a repairable project must still work if a patch changed in another tab.
         draft = client.post("/api/performances", json={"name": "Repair", "config": config})
         assert draft.status_code == 201, draft.text
@@ -14214,3 +14257,102 @@ def test_dx7_rack_preview_is_scoped_and_reversible(tmp_path, monkeypatch):
         assert client.patch(url, json={"voice": None}).status_code == 204
         assert writes[-1] == {flag: 0}
         assert client.get("/api/patches/" + saved["id"]).json()["graph"] == saved["graph"]
+
+
+def test_continuous_controller_channel_snapshot_and_follow_mixer(tmp_path):
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    with _client(tmp_path) as client:
+        def create(name):
+            patch = load_patch_fixture(name)
+            req = patch.model_dump(mode='json', exclude={'id', 'created_at', 'updated_at'})
+            return client.post('/api/patches', json=req).json()['id']
+
+        effect = create('autopanner')
+        payload = dict(instruments=[dict(id='fx', patch_id=effect, midi_channel=0,
+                                         performance_controller_midi_ccs={'ap_3d': 21})],
+                       audio_graph={'routes': [], 'masterId': '$master', 'insertOwners': {}})
+        session = client.post('/api/sessions', json=payload)
+        assert session.status_code == 201, session.text
+        base = '/api/sessions/' + session.json()['session_id']
+        url = base + '/instruments/fx/performance-controllers'
+        before = client.get(url).json()
+        assert before['resolved_controller_channel'] == 16
+        assert client.put(base + '/mixer', json={'midiChannel': 11}).status_code == 200
+        now = client.get(url).json()
+        assert now['resolved_controller_channel'] == 11
+        assert client.patch(url, json={'controller_midi_channel': 3, 'channel_revision': before['channel_revision']}).status_code == 409
+        for choice, expected in [(3, 3), ('off', 0), ('auto', 11)]:
+            response = client.patch(url, json={'controller_midi_channel': choice, 'channel_revision': now['channel_revision']})
+            assert response.status_code == 200, response.text
+            now = response.json()
+            assert now['resolved_controller_channel'] == expected
+            assert now['midi_ccs'] == {'ap_3d': 21}
+        for bad in [0, 17, True, 2.5, "5"]:
+            assert client.patch(url, json={'controller_midi_channel': bad}).status_code == 422
+
+        from backend.tests.test_instrument_automation import automation_wire
+
+        def music(channel, enabled=True):
+            data = automation_wire()
+            data["controller_tracks"][0].update(
+                target_channels=[channel], enabled=enabled,
+                automation_target={"instrument_id": "fx", "controller_node_ids": ["ap_3d"]},
+            )
+            return data
+
+        path = base + "/sequencer/config"
+        config = client.put(path, json=music(11))
+        assert config.status_code == 200, config.text
+        started = client.post(base + "/start")
+        assert started.status_code == 200, started.text
+        assert client.patch(url, json={"controller_midi_channel": 5}).status_code == 422
+        assert client.patch(url, json={"controller_midi_channel": 5, "sequencer_config": music(11)}).status_code == 422
+        assert client.get(url).json()["resolved_controller_channel"] == 11
+        for choice, channel in [(5, 5), ("off", 5), ("auto", 11)]:
+            snapshot = client.get(path).json()
+            update = client.patch(url, json={
+                "controller_midi_channel": choice, "channel_revision": client.get(url).json()["channel_revision"],
+                "sequencer_config": {**music(channel, choice != "off"), "expected_generation": snapshot["generation"]},
+            })
+            assert update.status_code == 200, update.text
+            assert update.json()["configuration_generation"] > snapshot["generation"]
+            assert client.get(path).json()["config"]["controller_tracks"][0]["target_channels"] == [channel]
+        moved = client.put(base + "/mixer", json={"midiChannel": 8})
+        assert moved.status_code == 200, moved.text
+        latest = client.get(path).json()
+        assert moved.json()["configuration_generation"] == latest["generation"]
+        assert latest["config"]["controller_tracks"][0]["target_channels"] == [8]
+        assert client.get(url).json()["resolved_controller_channel"] == 8
+        assert client.post(base + "/stop").status_code == 200
+
+
+@pytest.mark.parametrize("choice", ["auto", 9, "off"])
+def test_continuous_midi_storage_and_bundle_roundtrip(tmp_path, choice):
+    from backend.app.models.export import ExportedPatchDefinition
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    effect = load_patch_fixture("autopanner")
+    payload = _performance_csd_export_payload()["performanceExport"]
+    payload["patch_definitions"] = [
+        ExportedPatchDefinition(sourcePatchId=effect.id, **effect.model_dump(exclude={"id"})).model_dump(
+            mode="json", by_alias=True)]
+    binding = {"id": "fx", "patchId": effect.id, "midiChannel": 0, "performanceControllerMidiCCs": {"ap_3d": 21}}
+    if choice != "auto":
+        binding["controllerMidiChannel"] = choice
+    config = {"version": 40, "instruments": [binding], "sequencer": {}}
+    payload["performance"]["config"] = config
+    with _client(tmp_path) as client:
+        old = client.post("/api/performances", json={"name": "Old", "config": {**config, "version": 39}})
+        assert old.status_code == 422
+        saved = client.post("/api/performances", json={"name": "Orbit", "config": config})
+        assert saved.status_code == 201, saved.text
+        assert saved.json()["config"]["instruments"] == [binding]
+        exported = client.post("/api/bundles/export/performance", json=payload)
+        assert exported.status_code == 200, exported.text
+        imported = client.post("/api/bundles/import/expand", content=exported.content,
+            headers={"Content-Type": "application/octet-stream", "X-File-Name": "orbit.orch.json"})
+        assert imported.status_code == 200, imported.text
+        restored = imported.json()["performance"]["config"]
+        assert restored["version"] == 40
+        assert restored["instruments"] == [binding]

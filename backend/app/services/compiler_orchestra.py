@@ -40,6 +40,7 @@ from backend.app.models.dx7 import Dx7Banks
 from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES, can_retire_dx7_instrument, dx7_lifetime_lines, dx7_node_lines
 from backend.app.services.compiler_fm6 import fm6_node_lines
 from backend.app.services.gen_asset_service import GenAssetService
+from backend.app.services.hrtf import HRTF_RATES, hrtf_files
 from backend.app.services.adsyn_analysis import validate_adsyn_analysis
 from backend.app.services.orc_metadata import format_orc_comment_value
 from backend.app.services.compiler_legato import has_legato, midi_opcode, phrase_prefix
@@ -64,6 +65,8 @@ class OrchestraEmitter:
         instrument_name: str | None = None,
         global_scope_key: str,
         instance_id: str,
+        sample_rate: int,
+        hrtf_directory: PurePosixPath | None = None,
         packaged_asset_paths: frozenset[str] = frozenset(),
         performance_input_mode: str = "midi",
         score_midi_channel: int = 0,
@@ -436,7 +439,7 @@ class OrchestraEmitter:
 
             # These overloads require audio operands even for literal values.
             # The samphold gate itself accepts any numeric rate.
-            if compiled.spec.name in {"tanh", "limit", "min_a", "max_a", "delay1", "samphold_a"}:
+            if compiled.spec.name in {"tanh", "limit", "min_a", "max_a", "delay1", "samphold_a", "hrtfmove2"}:
                 for port in compiled.spec.inputs:
                     if port.signal_type != SignalType.AUDIO or port.id == "agate":
                         continue
@@ -448,6 +451,20 @@ class OrchestraEmitter:
                         and not re.fullmatch(r"a\s*\(.+\)", value)
                     ):
                         env[port.id] = f"a({value})"
+
+            if compiled.spec.name == "hrtfmove2":
+                if sample_rate not in HRTF_RATES:
+                    warnings.append(
+                        f"hrtfmove2 '{node_id}' requires 44.1 or 48 kHz. At {sample_rate} Hz "
+                        "both outputs carry the mono input without spatial processing."
+                    )
+                    instrument_lines.extend([self._node_comment(node_id, "hrtfmove2"),
+                                             f"{env['aleft']} = {env['asrc']}", f"{env['aright']} = {env['aleft']}"])
+                    continue
+                for key, path in zip(("ifilel", "ifiler"), hrtf_files(sample_rate), strict=True):
+                    location = path if hrtf_directory is None else hrtf_directory / path.name
+                    env[key] = self._format_literal(location.as_posix(), SignalType.STRING)
+                env["kelev"] = f"limit({env['kelev']}, -40, 90)"
 
             if compiled.spec.name == "const_s":
                 env["value"] = self._format_const_s_literal(

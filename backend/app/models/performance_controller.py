@@ -6,6 +6,24 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 ControllerNumber = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 PerformanceMidiCC = Annotated[int, Field(strict=True, ge=1, le=50)]
+ControllerMidiChannel = Literal["auto", "off"] | Annotated[int, Field(strict=True, ge=1, le=16)]
+
+
+def effective_channel(note_channel: int, choice: ControllerMidiChannel, automatic: int) -> int:
+    if note_channel:
+        return note_channel
+    if choice == "off":
+        return 0
+    return automatic if choice == "auto" else choice
+
+
+def automatic_channels(instruments, graph, mixer):
+    """Dedicated inserts follow the playable owner. All other effects follow Master."""
+    owners = graph.insert_owners if graph else {}
+    notes = {i.id: i.midi_channel for i in instruments}
+    return {i.id: notes.get(owners.get(i.id)) or mixer.midi_channel for i in instruments if not i.midi_channel}
+
+
 MAX_SAFE_INTEGER = 2**53 - 1
 
 
@@ -58,6 +76,8 @@ class PerformanceControllerUpdate(BaseModel):
 
 
 class PerformanceControllerDelta(BaseModel):
+    controller_midi_channel: ControllerMidiChannel | None = None
+    channel_revision: int | None = Field(default=None, strict=True, ge=0)
     # Validated into SessionSequencerConfigRequest by the service to avoid the
     # existing session -> performance_controller model dependency cycle.
     sequencer_config: dict | None = None

@@ -280,3 +280,29 @@ def test_lane_copy_remaps_owned_forward_references_without_rewriting_data():
     assert payload["keypoints"][0]["id"] != "point"
     payload["keypoints"][0]["value"] = 11
     assert source == before
+
+
+def test_continuous_automation_uses_the_insert_owner_and_keeps_off_mappings():
+    config, patches = fixture()
+    fx = {"id": "effect", "patchId": "fx", "midiChannel": 0}
+    config["instruments"].append(fx)
+    config["audioGraph"] = {"insertOwners": {"effect": "synth"}, "routes": []}
+    controls = copy.deepcopy(patches[0]["performance_controllers"])
+    patches.append({"id": "fx", "name": "Insert", "always_on": True, "performance_controllers": controls})
+    controls[0]["update_mode"] = "live"
+    controls[1]["update_mode"] = "mixed"
+    with pytest.raises(SongError):
+        automation(config, patches, "automation.map", {"instrumentId": "effect", "mappings": {"resonance": 1}})
+    automation(config, patches, "automation.map", {"instrumentId": "effect", "mappings": {"cutoff": 1}})
+    generate(config, patches, {"instrumentId": "effect", "laneId": "lead", "clipId": "c"})
+    validate(config)
+    assert config["version"] == 40
+    lane = config["sequencer"]["controllerSequencers"][0]
+    assert lane["targetChannels"] == [2]
+    for choice, expected in [("off", 2), (12, 12), ("auto", 2)]:
+        result = automation(config, patches, "automation.map", {
+            "instrumentId": "effect", "mappings": {}, "controllerMidiChannel": choice})
+        assert result["lanes"][0]["suspended"] == (choice == "off")
+        assert result["lanes"][0]["channel"] == [expected]
+        assert fx["performanceControllerMidiCCs"] == {"cutoff": 1}
+        validate(config)

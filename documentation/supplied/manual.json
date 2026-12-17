@@ -514,7 +514,7 @@
               },
               {
                 "path": "instrument_design/autopanner.md",
-                "summary": "Move a sound between the left and right speakers.",
+                "summary": "Sweep across stereo or orbit around the listener on headphones.",
                 "routing": "Insert",
                 "alsoIn": [
                   "spatial"

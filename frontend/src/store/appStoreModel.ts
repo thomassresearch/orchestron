@@ -1,4 +1,5 @@
 import { sameControllerSetup } from "./controllerValues";
+import { channelFields } from "../lib/effectMidi";
 import { authoredFormatVersions, checkAuthoredVersion, checkClipVersion } from "./authoredFormats";
 import { readBanks } from "../lib/markovPresets";
 import { readAutomationTarget } from "../lib/clipArranger/automation";
@@ -2385,6 +2386,7 @@ export function normalizePersistedSequencerInstruments(
         patchId: candidate.patchId,
         ...readDx7Banks(candidate.dx7Banks),
         ...readSampleBinding(candidate.sampleMap, assets),
+        ...channelFields(candidate.controllerMidiChannel, midiChannel),
         ...(Object.keys(normalizeControllerMidiCCs(candidate.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(candidate.performanceControllerMidiCCs) } : {}),
         performanceControllerValues: normalizeControllerValues(candidate.performanceControllerValues),
         midiChannel,
@@ -2917,6 +2919,7 @@ export function performanceInstruments(instruments: SequencerInstrumentBinding[]
       ...(instrument.sampleMap ? { sampleMap: structuredClone(instrument.sampleMap) } : {}),
       id: instrument.id,
       midiChannel: clampInt(instrument.midiChannel, 0, 16),
+      ...channelFields(instrument.controllerMidiChannel, instrument.midiChannel),
       ...(Object.keys(normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs) } : {}),
       performanceControllerValues: normalizeControllerValues(instrument.performanceControllerValues)
     }));
@@ -3172,7 +3175,7 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39 && payload.version !== 40
   ) {
     throw new Error("Unsupported sequencer config version.");
   }
@@ -3180,7 +3183,7 @@ export function parseSequencerConfigSnapshot(
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
   checkClipVersion(payload.version, clipVersion);
   const sequencer = normalizeSequencerState(payload.sequencer);
-  checkAuthoredVersion("performance", payload.version, sequencer, payload.mixer as MixerState);
+  checkAuthoredVersion("performance", payload.version, sequencer, payload.mixer as MixerState, Array.isArray(payload.instruments) ? payload.instruments : []);
   const instrumentsRaw = Array.isArray(payload.instruments) ? payload.instruments : [];
   if (payload.version < 29 && instrumentsRaw.some(entry => entry?.dx7Banks)) throw new Error("DX7 banks require performance version 29.");
   if (payload.version < 27 && (payload.sampleAssets !== undefined || instrumentsRaw.some(entry => entry?.sampleMap !== undefined))) {
@@ -3210,6 +3213,7 @@ export function parseSequencerConfigSnapshot(
       patchId: record.patchId,
       ...readDx7Banks(record.dx7Banks),
       ...readSampleBinding(record.sampleMap, assets),
+      ...channelFields(record.controllerMidiChannel, midiChannel),
       ...(Object.keys(normalizeControllerMidiCCs(record.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(record.performanceControllerMidiCCs) } : {}),
         performanceControllerValues: normalizeControllerValues(record.performanceControllerValues),
       midiChannel,
@@ -3273,6 +3277,7 @@ export function normalizeSessionInstrumentAssignments(
       ...(binding.dx7Banks ? {dx7_banks: binding.dx7Banks} : {}),
       ...(binding.sampleMap ? { sample_map: wireSampleMap(binding.sampleMap) } : {}),
       performance_controller_values: normalizeControllerValues(binding.performanceControllerValues),
+      ...(binding.midiChannel === 0 && binding.controllerMidiChannel ? {controller_midi_channel: binding.controllerMidiChannel} : {}),
       performance_controller_midi_ccs: normalizeControllerMidiCCs(binding.performanceControllerMidiCCs),
       midi_channel: midiChannel,
 

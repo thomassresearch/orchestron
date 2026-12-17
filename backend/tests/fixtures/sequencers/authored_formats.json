@@ -1,4 +1,6 @@
 [
+  {"name": "Restore deleted effect mapping", "performance": 40, "recovery": 22, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [], "instrumentDeletion": {"devices": [], "rack": {"bindings": [{"binding": {"midiChannel": 0, "performanceControllerMidiCCs": {"depth": 21}}}]}}}]}},
+  {"name": "Imported effect with MIDI off", "performance": 40, "recovery": 22, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [], "material": {"devices": [], "racks": [{"bindings": [{"binding": {"midiChannel": 0, "controllerMidiChannel": "off"}}]}]}}]}},
   {"name": "Restore a track without startup reset", "performance": 39, "recovery": 21, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [], "deviceChange": {"source": "controller", "device": {"controllerMode": "step", "noStartupReset": true}}}]}},
   {"name": "Undo clip v1", "performance": 23, "recovery": 5, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 1, "after": 1}]}]}},
   {"name": "Undo clip v2", "performance": 24, "recovery": 6, "history": {"version": 2, "cursor": 0, "entries": [{"changes": [{"kind": "replace", "path": ["version"], "before": 2, "after": 1}]}]}},

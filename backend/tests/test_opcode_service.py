@@ -11,7 +11,7 @@ from backend.tests.stk_test_support import STK_CONTROLLERS
 
 @pytest.mark.parametrize("name", ["compress2", "pareq", "hsboscil", "pvscale", "ctrl7", "initc7", "stereo_capture", "granular_clouds", "swept_gate", "prepiano", "adsyn", "phasor", "mirror", "linseg_a",
     "metro", "changed2", "trigger", "timeinsts", "min", "max", "min_i", "max_i",
-    "min_a", "max_a", "delay1", "samphold_a",
+    "min_a", "max_a", "delay1", "samphold_a", "hrtfmove2",
 ])
 def test_compress2_pareq_hsboscil_have_icons_and_complete_localized_help(name: str) -> None:
     root = Path(__file__).resolve().parents[2]

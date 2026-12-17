@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import PurePosixPath
 
 from backend.app.models.patch import EngineConfig, PatchDocument
 from backend.app.models.audio import AudioGraph
@@ -78,6 +79,7 @@ class CompilerService:
         *,
         engine_config: EngineConfig | None = None,
         packaged_asset_paths: frozenset[str] = frozenset(),
+        hrtf_directory: PurePosixPath | None = None,
         performance_input_mode: str = "midi",
         profile: CompilationProfile = CompilationProfile.LIVE,
         external_controller_setter: bool = False,
@@ -106,7 +108,7 @@ class CompilerService:
             from backend.app.services.compiler_mixer import compile_mixer_bundle
             artifact = compile_mixer_bundle(self, targets, audio_graph, mixer or MixerState(),
                 midi_input=midi_input, rtmidi_module=rtmidi_module,
-                packaged_asset_paths=packaged_asset_paths,
+                packaged_asset_paths=packaged_asset_paths, hrtf_directory=hrtf_directory,
                 performance_input_mode=performance_input_mode, profile=profile, engine_config=engine_config,
                 external_controller_setter=external_controller_setter, offline_mixer=offline_mixer,
                 controller_manifest=controller_manifest)
@@ -181,6 +183,7 @@ class CompilerService:
                 instrument_name=instrument_names[instrument_number - 1] if instrument_names is not None else None,
                 global_scope_key=f"{instrument_number}_{target.patch.id}",
                 instance_id=target.instance_id(instrument_number),
+                sample_rate=engine.sr, hrtf_directory=hrtf_directory,
                 packaged_asset_paths=packaged_asset_paths,
                 performance_input_mode=performance_input_mode,
                 score_midi_channel=target.midi_channel,

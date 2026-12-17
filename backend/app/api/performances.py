@@ -31,7 +31,7 @@ router = APIRouter(prefix="/performances", tags=["performances"])
 
 @router.get("/capabilities")
 def performance_capabilities() -> dict:
-    return {"protocolVersion": 1, "performanceVersions": list(range(1, 40)),
+    return {"protocolVersion": 1, "performanceVersions": list(range(1, 41)),
             "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "validation": "authored-and-routing",
             "conditionalWrites": "expected_updated_at", "preparation": "separate-runtime",
             "features": ["clips", "transposition", "fixed-repetition-references", "linked-placements", "instrument-automation", "sample-player", "mixer-midi", "named-clip-groups", "overlapping-clip-groups", "arp-chord-lanes"],

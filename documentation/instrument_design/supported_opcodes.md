@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](instrument_import_export.md) | [Next](../performance/performance.md)
 
-The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **216** building blocks. Find a name in its category below. Linked names open a guide or example.
+The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **217** building blocks. Find a name in its category below. Linked names open a guide or example.
 
 <a id="how-to-use-this-appendix"></a>
 
@@ -31,7 +31,7 @@ The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **216** build
 | fm | 19 |
 | math | 9 |
 | midi | 10 |
-| mixer | 3 |
+| mixer | 4 |
 | modulation | 15 |
 | noise | 4 |
 | oscillator | 23 |
@@ -216,6 +216,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 
 | Opcode | Origin | Inputs | Outputs | Short Description |
 | --- | --- | --- | --- | --- |
+| [hrtfmove2](autopanner.md) | Csound | 3 (a, k, k) | 2 (a, a) | Position a mono sound for stereo headphones. |
 | mix2 | Orchestron | 2 (a, a) | 1 (a) | Mix two audio signals. |
 | ntrpol | Csound | 3 (a, a, k) | 1 (a) | Linear crossfade between two audio signals. |
 | pan2 | Csound | 3 (a, k, i) | 2 (a, a) | Stereo panner. |

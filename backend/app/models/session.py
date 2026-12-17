@@ -6,7 +6,7 @@ from backend.app.models.sample_player import SampleAssets, SampleMap
 from backend.app.engine.lane_output import lane_id
 from backend.app.models.clip_arrangement import ClipSchedule, MAX_AUTHORED_CLIP_PADS, MAX_RUNTIME_CLIP_PADS
 
-from backend.app.models.performance_controller import ControllerNumber, PerformanceMidiCC
+from backend.app.models.performance_controller import ControllerNumber, PerformanceMidiCC, ControllerMidiChannel, effective_channel
 
 from backend.app.models.patch import EngineConfig
 from backend.app.models.audio import AudioGraph, MixerState, AudioDiagnostic
@@ -104,6 +104,13 @@ class SessionEffectRoute(BaseModel):
 
 
 class SessionInstrumentAssignment(BaseModel):
+    controller_midi_channel: ControllerMidiChannel = Field(default="auto", exclude_if=lambda value: value == "auto")
+    _automatic_channel: int = PrivateAttr(default=16)
+
+    @property
+    def controller_channel(self) -> int:
+        return effective_channel(self.midi_channel, self.controller_midi_channel, self._automatic_channel)
+
     _static_ccs: dict[str, int] = PrivateAttr(default_factory=dict)
     dx7_banks: Dx7Banks = Field(default_factory=dict, exclude_if=lambda banks: not banks)
     sample_map: SampleMap | None = Field(default=None, exclude_if=lambda value: value is None)

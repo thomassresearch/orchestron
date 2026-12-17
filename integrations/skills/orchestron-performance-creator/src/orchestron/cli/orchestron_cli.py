@@ -1751,7 +1751,7 @@ def normalize_performance_config(
     patches: list[dict[str, Any]],
     *, reconcile_mappings: bool = True,
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 40):
+    if config.get("version", 1) not in range(1, 41):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
@@ -1785,10 +1785,9 @@ def normalize_performance_config(
         )
         instrument["midiChannel"] = channel
         ccs = performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {}))
-        if reconcile_mappings and always_on:
-            ccs = {}
-        elif reconcile_mappings and patch is not None:
-            ids = {d["node_id"] for d in patch.get("performance_controllers", [])}
+        if reconcile_mappings and patch is not None:
+            ids = {d["node_id"] for d in patch.get("performance_controllers", [])
+                   if not always_on or (d.get("update_mode") == "live" and not d.get("error"))}
             ccs = {node: cc for node, cc in ccs.items() if node in ids}
         if ccs or "performanceControllerMidiCCs" in instrument:
             instrument["performanceControllerMidiCCs"] = ccs
@@ -2029,6 +2028,8 @@ def session_assignments_from_config(config: dict[str, Any]) -> list[dict[str, An
             "performance_controller_values": performance_controller_values(instrument.get("performanceControllerValues", {})),
             "performance_controller_midi_ccs": performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {})),
         }
+        if "controllerMidiChannel" in instrument:
+            row["controller_midi_channel"] = instrument["controllerMidiChannel"]
         if instrument.get("dx7Banks"):
             row["dx7_banks"] = instrument["dx7Banks"]
         if "sampleMap" in instrument:
@@ -4585,6 +4586,7 @@ def command_edit_instruments_list(args: argparse.Namespace, ctx: CliContext) -> 
                 **({"sampleMap": instrument["sampleMap"]} if "sampleMap" in instrument else {}),
                 "performanceControllers": patch.get("performance_controllers", []),
                 "performanceControllerValues": instrument.get("performanceControllerValues", {}),
+                **({"controllerMidiChannel": instrument.get("controllerMidiChannel", "auto")} if not instrument.get("midiChannel") else {}),
                 "performanceControllerMidiCCs": instrument.get("performanceControllerMidiCCs", {}),
                 "gainDb": config["mixer"]["strips"].get(binding_id, {}).get("gainDb", 0),
                 "audioInlets": patch_audio_port_names(patch, opcode="inleta"),

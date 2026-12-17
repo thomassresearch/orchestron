@@ -3,6 +3,7 @@
 from copy import deepcopy
 import math
 
+from .authored_formats import controller_channel, effect_midi
 from .song_model import copy_with_new_ids, fail, fields, find, integer, lane_for, model, source_for, ticks, uid, upgrade
 from .song_authoring import put_lane, put_definition, put_clip, stable_id
 
@@ -11,11 +12,12 @@ def controls(binding, patches):
     patch = next((p for p in patches if p["id"] == binding["patchId"]), None)
     if (
         not patch
-        or patch.get("always_on", patch.get("alwaysOn", False))
-        or not 1 <= binding.get("midiChannel", 0) <= 16
+        or bool(patch.get("always_on", patch.get("alwaysOn", False))) != (binding.get("midiChannel") == 0)
+        or not 0 <= binding.get("midiChannel", -1) <= 16
     ):
         return []
-    return [d for d in patch.get("performance_controllers", []) if not d.get("error")]
+    return [d for d in patch.get("performance_controllers", []) if not d.get("error")
+            and (binding["midiChannel"] or d.get("update_mode") == "live")]
 
 
 def mapped(binding, patches):
@@ -40,7 +42,7 @@ def discover(config, patches, instrument_id=None):
                     **d,
                     "effectiveValue": binding.get("performanceControllerValues", {}).get(d["node_id"], d["default"]),
                     "midiCC": binding.get("performanceControllerMidiCCs", {}).get(d["node_id"]),
-                    "channel": binding["midiChannel"],
+                    "channel": controller_channel(binding, config),
                     "ownedLaneIds": [
                         t["id"]
                         for t in config["sequencer"].get("controllerSequencers", [])
@@ -70,10 +72,11 @@ def route(track, config, patches):
     available = {d["node_id"]: d for d in mapped(owner, patches)} if owner else {}
     valid = [n for n in target["controllerNodeIds"] if n in available]
     ccs = {owner["performanceControllerMidiCCs"][n] for n in valid} if owner else set()
-    suspended = len(ccs) != 1 or len(valid) != len(target["controllerNodeIds"])
+    channel = controller_channel(owner, config) if owner else 0
+    suspended = not channel or len(ccs) != 1 or len(valid) != len(target["controllerNodeIds"])
     track["automationSuspended"] = suspended
-    if owner and 1 <= owner.get("midiChannel", 0) <= 16:
-        track["targetChannels"] = [owner["midiChannel"]]
+    if channel:
+        track["targetChannels"] = [channel]
     if not suspended:
         track["controllerNumber"] = next(iter(ccs))
     return suspended
@@ -205,7 +208,7 @@ def generate(config, patches, spec):
     fields(spec, {"instrumentId", "laneId", "clipId", "start", "length", "id"}, {"instrumentId"}, "automation")
     owner = find(config.get("instruments", []), spec["instrumentId"], "instrumentId")
     eligible = mapped(owner, patches)
-    if not eligible:
+    if not eligible or not controller_channel(owner, config):
         fail("No eligible mapped controls. Discover/map controllers on a MIDI rack instance first.", "instrumentId")
     if "laneId" in spec:
         lane = lane_for(config, spec["laneId"])
@@ -221,7 +224,9 @@ def generate(config, patches, spec):
             None,
         )
         channel = arp["targetChannel"] if arp else channel
-        if lane["source"] == "controller" or channel != owner["midiChannel"]:
+        parent = config.get("audioGraph", {}).get("insertOwners", {}).get(owner["id"])
+        receiver = next((b for b in config["instruments"] if b["id"] == parent), owner)
+        if lane["source"] == "controller" or channel != receiver["midiChannel"]:
             fail("Selected instrument does not receive this clip's notes.", "instrumentId")
         start, length = clip["start"], clip["length"]
     else:
@@ -251,7 +256,7 @@ def generate(config, patches, spec):
                     "id": lane_id,
                     "source": "controller",
                     "name": f"{owner['id']} CC {cc}",
-                    "channel": owner["midiChannel"],
+                    "channel": controller_channel(owner, config),
                     "settings": {"controllerNumber": cc},
                     "automationTarget": {
                         "instrumentId": owner["id"],
@@ -313,8 +318,10 @@ def command(config, patches, op, value):
         fields(value, {"choices"})
         return reconcile(config, patches, value.get("choices"))
     if op == "automation.map":
-        fields(value, {"instrumentId", "mappings", "choices"}, {"instrumentId", "mappings"})
+        fields(value, {"instrumentId", "mappings", "choices", "controllerMidiChannel"}, {"instrumentId", "mappings"})
         owner = find(config["instruments"], value["instrumentId"])
+        if "controllerMidiChannel" in value:
+            owner["controllerMidiChannel"] = value["controllerMidiChannel"]
         valid = {d["node_id"] for d in controls(owner, patches)}
         for node, cc in value["mappings"].items():
             if node not in valid:
@@ -324,6 +331,11 @@ def command(config, patches, op, value):
                 mappings.pop(node, None)
             else:
                 mappings[node] = integer(cc, 1, 50, node)
+        try:
+            if effect_midi(owner):
+                config["version"] = 40
+        except ValueError as error:
+            fail(str(error), "controllerMidiChannel")
         return reconcile(config, patches, value.get("choices"))
     if op == "automation.curve":
         fields(value, {"laneId", "definitionId", "points", "duration", "clipId"}, {"laneId", "definitionId"})

@@ -41,7 +41,7 @@ def apply_song(config, session, spec, *, mode="update", scope=None):
     for i, instrument in enumerate(spec.get("instruments", [])):
         fields(
             instrument,
-            {"id", "patchId", "channel", "values", "mappings"},
+            {"id", "patchId", "channel", "values", "mappings", "controllerMidiChannel"},
             {"id", "patchId", "channel"},
             f"song.instruments[{i}]",
         )
@@ -56,6 +56,8 @@ def apply_song(config, session, spec, *, mode="update", scope=None):
         binding.update(patchId=instrument["patchId"], midiChannel=integer(instrument["channel"], 0, 16))
         if "values" in instrument:
             binding["performanceControllerValues"] = deepcopy(instrument["values"])
+        if "controllerMidiChannel" in instrument:
+            binding["controllerMidiChannel"] = instrument["controllerMidiChannel"]
         if "mappings" in instrument:
             for cc in instrument["mappings"].values():
                 integer(cc, 1, 50)

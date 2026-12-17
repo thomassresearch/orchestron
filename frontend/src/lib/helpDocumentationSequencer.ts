@@ -1194,6 +1194,8 @@ const unifiedContainerHelp = {
 const instrumentAutomationHelp = {
   english: `### Instrument automation clips
 
+For Continuous effects, map a Live control in Mix → Rack. Use the FX row to add lanes. Automatic follows a playable insert owner or the mixer channel. Off keeps curves and suspends playback for that effect. Two instances on the same channel and CC respond to both lanes.
+
 Choose **Add controller lanes** in the instrument header or standalone track Inspector. Select mapped controls or fixed midictrl CCs. Start with empty lanes, four beats or a selected clip. For midictrl alone, set the initial MIDI value (0–127). Automation shows or hides existing lanes. Repeating generation preserves identical windows; other overlaps reject the whole action. Automation remains independent if the source moves or is removed.
 
 ### Edit the curve
@@ -1204,6 +1206,8 @@ Expand the lane and select a curve preview to edit inside the clip. Click adds, 
 
 Routing follows the rack and is read-only. CC splits copy complete automation. Merges combine identical lanes or ask which complete lane to keep; Cancel preserves everything. Apply or discard affected drafts before remapping. Off or missing targets retain visibly suspended lanes that send no MIDI. Bound lanes share the 72-lane total; generic controllers remain limited to 16. Requires performance v24. A mapped control marked Live follows the curve during a held note. Check its timing label to see when other controls take effect.`,
   german: `### Instrumentgebundene Automationsclips
+
+Ordne bei kontinuierlichen Effekten einem Live-Regler im Rack einen CC zu und füge Spuren in der FX-Zeile hinzu. Automatisch folgt dem Notenkanal des Instruments mit dem Insert oder dem Mixer-Kanal. Aus pausiert die Kurven und behält sie bei. Zwei Instanzen mit gleichem Kanal und CC reagieren auf beide Spuren.
 
 Wähle **Controller-Spuren hinzufügen** im Instrumentenkopf oder im Inspektor einer Einzelspur. Wähle zugeordnete Regler oder feste midictrl-CCs. Beginne mit leeren Spuren, vier Schlägen oder einem gewählten Clip. Für reine midictrl-Spuren ist der MIDI-Startwert einstellbar (0–127). Automation zeigt oder verbirgt die Spuren. Erneutes Erzeugen erhält gleiche Fenster; andere Überlappungen verhindern die gesamte Aktion. Automation bleibt beim Verschieben oder Entfernen der Quelle unabhängig.
 
@@ -1216,6 +1220,8 @@ Spur erweitern und Kurvenvorschau auswählen. Klick fügt Punkte hinzu, Ziehen v
 Routing folgt schreibgeschützt dem Rack. Getrennte CCs kopieren die vollständige Automation. Zusammenführungen kombinieren gleiche Spuren oder fragen, welche vollständige Spur erhalten bleibt; Abbrechen erhält alles. Betroffene Entwürfe vor der Zuordnung speichern/verwerfen. Ausgeschaltete oder fehlende Ziele behalten sichtbar ausgesetzte Spuren ohne MIDI-Ausgabe. Gebundene Spuren teilen die Grenze von 72; generische Controller bleiben auf 16 begrenzt. Benötigt Performance v24. Ein zugewiesener Regler mit der Kennzeichnung Live folgt der Kurve auch bei gehaltenen Noten. Bei den anderen Reglern zeigt die Beschriftung, wann die Änderung hörbar wird.`,
   french: `### Clips d’automation d’instrument
 
+Pour un effet continu, affectez un CC à un contrôle en direct dans le rack. Ajoutez des pistes sur la ligne FX. Automatique suit le canal de notes de l’instrument associé à l’insert ou le canal de la console. Désactivé suspend les courbes et les conserve. Deux instances avec le même canal et CC réagissent aux deux pistes.
+
 Choisissez **Ajouter des pistes de contrôleur** dans l’en-tête ou dans l’inspecteur d’une piste indépendante. Sélectionnez les commandes assignées ou les CC fixes de midictrl. Créez des pistes vides, des courbes de quatre temps ou adaptées au clip sélectionné. Pour midictrl seul, réglez la valeur MIDI initiale (0–127). Automation affiche ou masque les pistes. Une nouvelle génération conserve les fenêtres identiques ; tout autre chevauchement annule l’action entière. L’automation reste indépendante des déplacements et suppressions de la source.
 
 ### Modifier la courbe
@@ -1226,6 +1232,8 @@ Développez la piste et sélectionnez l’aperçu de courbe. Cliquez pour ajoute
 
 Le routage suit le rack en lecture seule. Séparer les CC copie toute l’automation. Fusionner combine les pistes identiques ou demande quelle piste complète conserver ; Annuler préserve tout. Enregistrez/abandonnez les brouillons concernés avant de réassigner. Les cibles absentes ou désactivées conservent des pistes suspendues sans MIDI. Les pistes liées partagent la limite de 72 ; les contrôleurs génériques restent limités à 16. Nécessite une performance v24. Un contrôle assigné marqué « En direct » suit la courbe pendant une note tenue. Pour les autres contrôles, le libellé indique quand le changement prend effet.`,
   spanish: `### Clips de automatización de instrumento
+
+Para un efecto continuo, asigne un CC a un control en vivo en el rack. Añada pistas desde la fila FX. Automático sigue el canal de notas del instrumento con la inserción o el canal del mezclador. Desactivado pausa las curvas y las conserva. Dos instancias con el mismo canal y CC responden a ambas pistas.
 
 Elige **Añadir pistas de controlador** en la cabecera o el inspector de una pista independiente. Selecciona controles asignados o CC fijos de midictrl. Crea pistas vacías, curvas de cuatro pulsos o ajustadas al clip seleccionado. Para midictrl solo, indica el valor MIDI inicial (0–127). Automatización muestra u oculta las pistas. Repetir la generación conserva ventanas idénticas; otros solapamientos rechazan toda la operación. La automatización permanece independiente al mover o borrar la fuente.
 

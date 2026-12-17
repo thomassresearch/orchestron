@@ -89,12 +89,17 @@ See [Supplied Instruments](../supplied/instruments.md) for more examples, or try
 
 ## Receive MIDI CC in a Performance
 
-Each controller in the Perform rack has a **MIDI CC** selector: **Off** or **1–50**.
-The assignment is saved on that rack instance in the performance. It does not change
-the instrument definition. All controls receive on the instrument’s MIDI channel,
-set once at the top of its rack slot; choose several target channels in a controller sequencer
-to control several instances together. Multiple controls can share the same CC.
-Continuous instruments and effects have no MIDI channel, so assignment is unavailable.
+In **Mix → Rack**, select **MIDI CC** 1–50 on a control or choose **Off** to remove its mapping. Save the performance to keep the mapping on that rack instance. Note instruments receive on their note channel. Several controls can share a CC.
+
+A Continuous instrument or effect can receive CCs on its **Live** controls. Open **Effect MIDI channel** above its controls. You can change this setting during playback.
+
+- **Automatic** shows the channel in use. An insert follows its host instrument’s note channel. A shared effect, Master insert, Continuous source or insert on another Continuous instrument follows the mixer channel, initially 16.
+- **1–16** keeps a fixed channel even if the host or mixer channel changes.
+- **Off** pauses the effect’s mapped controls and [automation lanes](instrument_automation.md). Your assignments and curves stay in the performance. Choose a channel again to resume.
+
+Changing the channel clears the live CC override. The control returns to its initial value until another CC arrives. The effect keeps running. Its own MIDI inputs, such as a filter wired to `ctrl7`, keep their original channels.
+
+![Autopanner following its host on channel 3 with three Live controls mapped to CCs 21–23](../../screenshots/autopanner_controls.png)
 
 The engine must be running, although the arranger may be stopped. External input
 uses the selected session MIDI input; manual MIDI controller lanes and controller

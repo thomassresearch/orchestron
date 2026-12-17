@@ -61,3 +61,75 @@ def test_silence_extremes_gain_bounds_and_no_tail(values):
     assert np.isfinite(audio).all()
     assert np.all(np.abs(audio[:len(source)]) <= np.abs(source) + 1e-12)
     np.testing.assert_array_equal(audio[len(source):], 0)
+
+
+def noise(seconds):
+    mono = np.random.default_rng(82).normal(0, .08, (round(SAMPLE_RATE * seconds), 1))
+    return np.repeat(mono, 2, axis=1).astype(np.float32)
+
+
+def fixed(**changes):
+    return dict(ap_3d=1, ap_orbit=0, ap_az_depth=0, ap_el_depth=0, ap_el_center=0,
+                ap_dist_depth=0, ap_dist_center=1) | changes
+
+
+def rms(signal):
+    return np.sqrt(np.mean(signal ** 2, axis=0))
+
+
+@pytest.mark.parametrize("ksmps,mode", [(32, "midi"), (1, "score"), (1, "midi")])
+def test_binaural_direction_downmix_and_distance(ksmps, mode):
+    source = noise(.2)
+
+    def render(samples, **changes):
+        return audition(samples, .2, ksmps=ksmps, mode=mode, values=fixed(**changes))
+
+    right = render(source, ap_az_center=90)
+    left = render(source, ap_az_center=-90)
+    assert rms(right)[1] > 3 * rms(right)[0] > 0
+    np.testing.assert_allclose(left, right[:, ::-1], atol=1e-7)
+    np.testing.assert_allclose(render(source, ap_az_center=90, ap_dist_center=2), right / 2, atol=1e-7)
+    np.testing.assert_allclose(render(source * [1, -1]), 0, atol=1e-12)
+    assert np.max(np.abs(render(source, ap_el_center=90) - render(source))) > .01
+
+
+@pytest.mark.parametrize("orbit", [-1, 1])
+def test_one_second_orbit_reverses_near_ear(orbit):
+    audio = audition(noise(1), 1, values=fixed(ap_az_beats=2, ap_orbit=orbit))
+    for t, side in [(.25, orbit), (.75, -orbit)]:
+        left, right = rms(audio[round((t-.04)*SAMPLE_RATE):round((t+.04)*SAMPLE_RATE)])
+        assert (right / left) ** side > 2
+
+
+def test_independent_sweep_phase_range_and_air_absorption():
+    source = noise(1)
+    sweep = audition(source, 1, values=fixed(ap_az_beats=2, ap_az_depth=90, ap_az_phase=90))
+    assert rms(sweep[:2400])[1] > 2 * rms(sweep[:2400])[0]
+    assert rms(sweep[24000:26400])[0] > 2 * rms(sweep[24000:26400])[1]
+    moving = audition(source, 1, values=fixed(ap_dist_beats=2, ap_dist_center=2, ap_dist_depth=2))
+    front = audition(source, 1, values=fixed())
+    np.testing.assert_allclose(moving[33000:39000], front[33000:39000], atol=1e-7)
+    np.testing.assert_allclose(rms(moving[11000:13000]), rms(front[11000:13000]) / 4, rtol=.02)
+    far = audition(source, 1, values=fixed(ap_dist_center=8, ap_air=1))
+    assert np.all(rms(far) < .8 * rms(front) / 8)
+    extreme = audition(source, 1, values=fixed(ap_el_center=90, ap_el_depth=65, ap_el_beats=2))
+    above = audition(source, 1, values=fixed(ap_el_center=90))
+    np.testing.assert_allclose(extreme[10000:18000], above[10000:18000], atol=1e-7)
+    assert not np.allclose(extreme[34000:38000], above[34000:38000])
+
+
+def test_live_switch_tracks_free_running_motion_and_returns_to_exact_classic():
+    source = noise(.4)
+    patch = load_patch_fixture("autopanner")
+    artifact = compile_probe(patch, values=dict(ap_depth=0))
+    controls = artifact.manifest["performanceControllers"]["delay"]
+    assert len(controls) == 18
+    assert {item["update_mode"] for item in controls.values()} == {"live"}
+    mode = controls["ap_3d"]["channel"]
+    audio = render_probe(artifact, source, .4, control_events=[(.1, mode, 1), (.25, mode, 0)])
+    spatial = audition(source, .4, values=dict(ap_3d=1))
+    assert np.isfinite(audio).all()
+    np.testing.assert_array_equal(audio[:4700], source[:4700])
+    np.testing.assert_allclose(audio[7200:11900], spatial[7200:11900], atol=1e-7)
+    np.testing.assert_array_equal(audio[14800:], source[14800:])
+    assert np.max(np.abs(audio[4800:4864] - source[4800:4864])) < .1

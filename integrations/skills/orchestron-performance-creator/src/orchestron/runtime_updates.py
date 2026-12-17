@@ -10,6 +10,7 @@ from .song_runtime import contains_wire
 
 def settings(config):
     controllers = {b["id"]: {"values": b.get("performanceControllerValues", {}),
+                              **({"controller_midi_channel": b.get("controllerMidiChannel", "auto")} if b.get("midiChannel") == 0 else {}),
                               "midi_ccs": b.get("performanceControllerMidiCCs", {})}
                    for b in config["instruments"]}
     mixer = runtime_update(config) if "audioGraph" in config else None
@@ -52,6 +53,11 @@ def _controllers(previous, desired, live):
                     payload["initial_revisions"] = {key: snapshot["initial_revisions"][key] for key in delta}
                 payload[field] = delta
                 payload[revisions] = {key: versions[key] for key in delta}
+        choice = values.get("controller_midi_channel")
+        if choice is not None and choice != prior.get("controller_midi_channel") and choice != snapshot.get("controller_midi_channel", "auto"):
+            if prior and prior.get("controller_midi_channel", "auto") != snapshot.get("controller_midi_channel", "auto"):
+                fail("The effect channel changed in both sessions.", owner, "runtime_control_conflict")
+            payload.update(controller_midi_channel=choice, channel_revision=snapshot.get("channel_revision"))
         if payload:
             edits[owner] = payload
     return edits
@@ -89,7 +95,7 @@ def apply(client, prefix, session, info, current, wire, *, sync=False):
     owners = desired["controllers"]
     old = baseline.get("controllers", {})
     updates = (_controllers(old, owners, client.get(prefix + "/performance-controllers")) if old != owners else {})
-    mapping = [key for key, payload in updates.items() if payload.get("midi_ccs")]
+    mapping = [key for key, payload in updates.items() if payload.get("midi_ccs") or "controller_midi_channel" in payload]
     generation = current["generation"]
     changed_music = wire is not None and not contains_wire(current["config"], wire)
     if changed_music and generation and (not same_session or session.get("runtimeGeneration") is None):
@@ -113,7 +119,8 @@ def apply(client, prefix, session, info, current, wire, *, sync=False):
         if "sequencer_config" in delta:
             generation = response["configuration_generation"]
     if mixer:
-        client.put(prefix + "/mixer", mixer)
+        response = client.put(prefix + "/mixer", mixer)
+        generation = (response or {}).get("configuration_generation", generation)
     if wire is not None and status is None:
         status = client.get(prefix + "/sequencer/status")
     session.update(runtimeGeneration=generation, runtimeSettings=desired)

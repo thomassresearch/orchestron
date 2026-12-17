@@ -59,7 +59,9 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
         if (!current()) return;
         sessionRevision = { id, revision: response.revision };
         receiveMixerAutomation(response.automation, new Set([...pendingTouches.keys()].filter(key => !touches.has(key))));
-        set({ mixerSyncError: null });
+        set({ mixerSyncError: null, ...(response.configuration_generation === undefined ? {} : {
+          activeConfigurationGeneration: Math.max(get().activeConfigurationGeneration, response.configuration_generation)
+        }) });
       } catch (e) {
         if (!current()) return;
         sessionRevision = undefined;

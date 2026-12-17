@@ -1,6 +1,6 @@
 {
   "name": "Autopanner",
-  "description": "Continuous stereo Autopanner with separate left/right paths and a smooth sine sweep. Tempo (40–180 BPM, default 120), Beats per cycle (0.125–16, default 4), Depth (0–1, default 1). One cycle lasts 60 * Beats / Tempo seconds. Depth 0 passes audio unchanged; Depth 1 alternately attenuates each channel to silence. Gains never exceed unity. Starts centered, moving right; phase resets on rack start. Set tempo manually: no arranger synchronization. Use as a mixer insert. Restart the rack after changing settings.",
+  "description": "Continuous stereo insert. Classic (default) keeps channels separate. Depth 0 is exact pass-through. Enable 3D Binaural for headphones at 44.1 or 48 kHz. The L/R average moves as a single source. Orbit +1 turns clockwise, -1 counterclockwise, 0 sweeps by the azimuth depth. Azimuth, elevation and distance each have independent sine motion, phase and beats per cycle. Tempo is manual. Air absorption adds distance-dependent high-frequency loss.",
   "is_template": false,
   "always_on": true,
   "instrument_type": "continuous",
@@ -15,11 +15,29 @@
           "min": 40,
           "max": 180,
           "default": 120,
-          "scale": "linear"
+          "scale": "linear",
+          "controller_group": "Motion"
         },
         "position": {
           "x": 0.0,
-          "y": -400.0
+          "y": 355.0
+        }
+      },
+      {
+        "id": "ap_3d",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "3D Binaural",
+          "controller_group": "Motion",
+          "default": 0,
+          "min": 0,
+          "max": 1,
+          "scale": "linear",
+          "controller_type": "bool"
+        },
+        "position": {
+          "x": 2190.0,
+          "y": -710.0
         }
       },
       {
@@ -30,11 +48,12 @@
           "min": 0.125,
           "max": 16,
           "default": 4,
-          "scale": "linear"
+          "scale": "linear",
+          "controller_group": "Classic"
         },
         "position": {
-          "x": 360.0,
-          "y": -400.0
+          "x": 365.0,
+          "y": -710.0
         }
       },
       {
@@ -45,11 +64,250 @@
           "min": 0,
           "max": 1,
           "default": 1,
-          "scale": "linear"
+          "scale": "linear",
+          "controller_group": "Classic"
         },
         "position": {
-          "x": 720.0,
-          "y": -400.0
+          "x": 730.0,
+          "y": -710.0
+        }
+      },
+      {
+        "id": "ap_orbit",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Orbit (−1, 0, +1)",
+          "controller_group": "Azimuth",
+          "default": 1,
+          "min": -1,
+          "max": 1,
+          "scale": "linear",
+          "controller_type": "integer"
+        },
+        "position": {
+          "x": 1460.0,
+          "y": 355.0
+        }
+      },
+      {
+        "id": "ap_az_beats",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Beats per cycle",
+          "controller_group": "Azimuth",
+          "default": 12,
+          "min": 2,
+          "max": 64,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 0.0,
+          "y": 710.0
+        }
+      },
+      {
+        "id": "ap_az_center",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Center (°)",
+          "controller_group": "Azimuth",
+          "default": 0,
+          "min": -180,
+          "max": 180,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 365.0,
+          "y": 1065.0
+        }
+      },
+      {
+        "id": "ap_az_depth",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Sweep depth (°)",
+          "controller_group": "Azimuth",
+          "default": 90,
+          "min": 0,
+          "max": 180,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 730.0,
+          "y": 1065.0
+        }
+      },
+      {
+        "id": "ap_az_phase",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Phase (°)",
+          "controller_group": "Azimuth",
+          "default": 0,
+          "min": 0,
+          "max": 360,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 1095.0,
+          "y": 1065.0
+        }
+      },
+      {
+        "id": "ap_el_beats",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Beats per cycle",
+          "controller_group": "Elevation",
+          "default": 8,
+          "min": 2,
+          "max": 64,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 0.0,
+          "y": 1420.0
+        }
+      },
+      {
+        "id": "ap_el_center",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Center (°)",
+          "controller_group": "Elevation",
+          "default": 15,
+          "min": -40,
+          "max": 90,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 365.0,
+          "y": 1775.0
+        }
+      },
+      {
+        "id": "ap_el_depth",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Depth (°)",
+          "controller_group": "Elevation",
+          "default": 35,
+          "min": 0,
+          "max": 65,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 730.0,
+          "y": 1775.0
+        }
+      },
+      {
+        "id": "ap_el_phase",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Phase (°)",
+          "controller_group": "Elevation",
+          "default": 0,
+          "min": 0,
+          "max": 360,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 1095.0,
+          "y": 1775.0
+        }
+      },
+      {
+        "id": "ap_dist_beats",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Beats per cycle",
+          "controller_group": "Distance",
+          "default": 24,
+          "min": 2,
+          "max": 64,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 0.0,
+          "y": 2130.0
+        }
+      },
+      {
+        "id": "ap_dist_center",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Center (m)",
+          "controller_group": "Distance",
+          "default": 2,
+          "min": 1,
+          "max": 8,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 365.0,
+          "y": 2485.0
+        }
+      },
+      {
+        "id": "ap_dist_depth",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Depth (m)",
+          "controller_group": "Distance",
+          "default": 1,
+          "min": 0,
+          "max": 4,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 730.0,
+          "y": 2485.0
+        }
+      },
+      {
+        "id": "ap_dist_phase",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Phase (°)",
+          "controller_group": "Distance",
+          "default": 0,
+          "min": 0,
+          "max": 360,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 1095.0,
+          "y": 2485.0
+        }
+      },
+      {
+        "id": "ap_air",
+        "opcode": "perf_controller",
+        "params": {
+          "label": "Air absorption",
+          "controller_group": "Distance",
+          "default": 0,
+          "min": 0,
+          "max": 1,
+          "scale": "linear",
+          "controller_type": "float"
+        },
+        "position": {
+          "x": 1825.0,
+          "y": 2485.0
         }
       },
       {
@@ -61,8 +319,8 @@
           "iphs": 0
         },
         "position": {
-          "x": 360.0,
-          "y": 0.0
+          "x": 730.0,
+          "y": -355.0
         }
       },
       {
@@ -70,8 +328,8 @@
         "opcode": "upsamp",
         "params": {},
         "position": {
-          "x": 720.0,
-          "y": 0.0
+          "x": 1095.0,
+          "y": -355.0
         }
       },
       {
@@ -81,17 +339,8 @@
           "sname": "left"
         },
         "position": {
-          "x": 0.0,
-          "y": 360.0
-        }
-      },
-      {
-        "id": "ap_gain_left",
-        "opcode": "a_mul",
-        "params": {},
-        "position": {
-          "x": 1080.0,
-          "y": 360.0
+          "x": 365.0,
+          "y": 0.0
         }
       },
       {
@@ -101,8 +350,17 @@
           "sname": "right"
         },
         "position": {
-          "x": 0.0,
-          "y": 720.0
+          "x": 365.0,
+          "y": 355.0
+        }
+      },
+      {
+        "id": "ap_gain_left",
+        "opcode": "a_mul",
+        "params": {},
+        "position": {
+          "x": 1460.0,
+          "y": -355.0
         }
       },
       {
@@ -110,8 +368,177 @@
         "opcode": "a_mul",
         "params": {},
         "position": {
-          "x": 1080.0,
-          "y": 720.0
+          "x": 1460.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "ap_mono",
+        "opcode": "ntrpol",
+        "params": {
+          "kpoint": 0.5
+        },
+        "position": {
+          "x": 1095.0,
+          "y": 355.0
+        }
+      },
+      {
+        "id": "ap_az_ramp",
+        "opcode": "phasor",
+        "params": {
+          "iphs": 0
+        },
+        "position": {
+          "x": 365.0,
+          "y": 710.0
+        }
+      },
+      {
+        "id": "ap_az_cycle",
+        "opcode": "downsamp",
+        "params": {
+          "iwlen": 1
+        },
+        "position": {
+          "x": 730.0,
+          "y": 710.0
+        }
+      },
+      {
+        "id": "ap_el_ramp",
+        "opcode": "phasor",
+        "params": {
+          "iphs": 0
+        },
+        "position": {
+          "x": 365.0,
+          "y": 1420.0
+        }
+      },
+      {
+        "id": "ap_el_cycle",
+        "opcode": "downsamp",
+        "params": {
+          "iwlen": 1
+        },
+        "position": {
+          "x": 730.0,
+          "y": 1420.0
+        }
+      },
+      {
+        "id": "ap_dist_ramp",
+        "opcode": "phasor",
+        "params": {
+          "iphs": 0
+        },
+        "position": {
+          "x": 365.0,
+          "y": 2130.0
+        }
+      },
+      {
+        "id": "ap_dist_cycle",
+        "opcode": "downsamp",
+        "params": {
+          "iwlen": 1
+        },
+        "position": {
+          "x": 730.0,
+          "y": 2130.0
+        }
+      },
+      {
+        "id": "ap_meters",
+        "opcode": "k_mul",
+        "params": {
+          "b": 1
+        },
+        "position": {
+          "x": 1460.0,
+          "y": 2130.0
+        }
+      },
+      {
+        "id": "ap_level",
+        "opcode": "k_to_a",
+        "params": {},
+        "position": {
+          "x": 1825.0,
+          "y": 2130.0
+        }
+      },
+      {
+        "id": "ap_range",
+        "opcode": "a_mul",
+        "params": {},
+        "position": {
+          "x": 2190.0,
+          "y": 1775.0
+        }
+      },
+      {
+        "id": "ap_lowpass",
+        "opcode": "butterlp",
+        "params": {
+          "iskip": 0
+        },
+        "position": {
+          "x": 2555.0,
+          "y": 2130.0
+        }
+      },
+      {
+        "id": "ap_air_mix",
+        "opcode": "ntrpol",
+        "params": {},
+        "position": {
+          "x": 2920.0,
+          "y": 1775.0
+        }
+      },
+      {
+        "id": "ap_spatial",
+        "opcode": "hrtfmove2",
+        "params": {},
+        "position": {
+          "x": 3285.0,
+          "y": 1065.0
+        }
+      },
+      {
+        "id": "ap_blend",
+        "opcode": "portk",
+        "params": {
+          "khtim": 0.003,
+          "isig": 0
+        },
+        "position": {
+          "x": 2555.0,
+          "y": -710.0
+        }
+      },
+      {
+        "id": "ap_start",
+        "opcode": "portk",
+        "params": {
+          "ksig": 1,
+          "khtim": 0.003,
+          "isig": 0
+        },
+        "position": {
+          "x": 2555.0,
+          "y": -355.0
+        }
+      },
+      {
+        "id": "ap_mix_left",
+        "opcode": "ntrpol",
+        "params": {},
+        "position": {
+          "x": 3650.0,
+          "y": 0.0
         }
       },
       {
@@ -121,8 +548,17 @@
           "sname": "left"
         },
         "position": {
-          "x": 1440.0,
-          "y": 360.0
+          "x": 4015.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "ap_mix_right",
+        "opcode": "ntrpol",
+        "params": {},
+        "position": {
+          "x": 3650.0,
+          "y": 355.0
         }
       },
       {
@@ -132,8 +568,8 @@
           "sname": "right"
         },
         "position": {
-          "x": 1440.0,
-          "y": 720.0
+          "x": 4015.0,
+          "y": 355.0
         }
       }
     ],
@@ -175,12 +611,6 @@
         "to_port_id": "b"
       },
       {
-        "from_node_id": "ap_gain_left",
-        "from_port_id": "aout",
-        "to_node_id": "ap_out_left",
-        "to_port_id": "asignal"
-      },
-      {
         "from_node_id": "ap_in_right",
         "from_port_id": "asignal",
         "to_node_id": "ap_gain_right",
@@ -199,7 +629,271 @@
         "to_port_id": "b"
       },
       {
+        "from_node_id": "ap_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "ap_mono",
+        "to_port_id": "asig1"
+      },
+      {
+        "from_node_id": "ap_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "ap_mono",
+        "to_port_id": "asig2"
+      },
+      {
+        "from_node_id": "ap_tempo",
+        "from_port_id": "iout",
+        "to_node_id": "ap_az_ramp",
+        "to_port_id": "xcps"
+      },
+      {
+        "from_node_id": "ap_az_beats",
+        "from_port_id": "iout",
+        "to_node_id": "ap_az_ramp",
+        "to_port_id": "xcps"
+      },
+      {
+        "from_node_id": "ap_az_ramp",
+        "from_port_id": "aphase",
+        "to_node_id": "ap_az_cycle",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "ap_tempo",
+        "from_port_id": "iout",
+        "to_node_id": "ap_el_ramp",
+        "to_port_id": "xcps"
+      },
+      {
+        "from_node_id": "ap_el_beats",
+        "from_port_id": "iout",
+        "to_node_id": "ap_el_ramp",
+        "to_port_id": "xcps"
+      },
+      {
+        "from_node_id": "ap_el_ramp",
+        "from_port_id": "aphase",
+        "to_node_id": "ap_el_cycle",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "ap_tempo",
+        "from_port_id": "iout",
+        "to_node_id": "ap_dist_ramp",
+        "to_port_id": "xcps"
+      },
+      {
+        "from_node_id": "ap_dist_beats",
+        "from_port_id": "iout",
+        "to_node_id": "ap_dist_ramp",
+        "to_port_id": "xcps"
+      },
+      {
+        "from_node_id": "ap_dist_ramp",
+        "from_port_id": "aphase",
+        "to_node_id": "ap_dist_cycle",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "ap_dist_center",
+        "from_port_id": "iout",
+        "to_node_id": "ap_meters",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "ap_dist_depth",
+        "from_port_id": "iout",
+        "to_node_id": "ap_meters",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "ap_dist_cycle",
+        "from_port_id": "kout",
+        "to_node_id": "ap_meters",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "ap_dist_phase",
+        "from_port_id": "iout",
+        "to_node_id": "ap_meters",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "ap_meters",
+        "from_port_id": "kout",
+        "to_node_id": "ap_level",
+        "to_port_id": "kin"
+      },
+      {
+        "from_node_id": "ap_mono",
+        "from_port_id": "aout",
+        "to_node_id": "ap_range",
+        "to_port_id": "a"
+      },
+      {
+        "from_node_id": "ap_level",
+        "from_port_id": "aout",
+        "to_node_id": "ap_range",
+        "to_port_id": "b"
+      },
+      {
+        "from_node_id": "ap_range",
+        "from_port_id": "aout",
+        "to_node_id": "ap_lowpass",
+        "to_port_id": "asig"
+      },
+      {
+        "from_node_id": "ap_meters",
+        "from_port_id": "kout",
+        "to_node_id": "ap_lowpass",
+        "to_port_id": "xfreq"
+      },
+      {
+        "from_node_id": "ap_range",
+        "from_port_id": "aout",
+        "to_node_id": "ap_air_mix",
+        "to_port_id": "asig1"
+      },
+      {
+        "from_node_id": "ap_lowpass",
+        "from_port_id": "aout",
+        "to_node_id": "ap_air_mix",
+        "to_port_id": "asig2"
+      },
+      {
+        "from_node_id": "ap_air",
+        "from_port_id": "iout",
+        "to_node_id": "ap_air_mix",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "ap_meters",
+        "from_port_id": "kout",
+        "to_node_id": "ap_air_mix",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "ap_air_mix",
+        "from_port_id": "aout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "asrc"
+      },
+      {
+        "from_node_id": "ap_orbit",
+        "from_port_id": "iout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kaz"
+      },
+      {
+        "from_node_id": "ap_az_center",
+        "from_port_id": "iout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kaz"
+      },
+      {
+        "from_node_id": "ap_az_depth",
+        "from_port_id": "iout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kaz"
+      },
+      {
+        "from_node_id": "ap_az_cycle",
+        "from_port_id": "kout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kaz"
+      },
+      {
+        "from_node_id": "ap_az_phase",
+        "from_port_id": "iout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kaz"
+      },
+      {
+        "from_node_id": "ap_el_center",
+        "from_port_id": "iout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kelev"
+      },
+      {
+        "from_node_id": "ap_el_depth",
+        "from_port_id": "iout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kelev"
+      },
+      {
+        "from_node_id": "ap_el_cycle",
+        "from_port_id": "kout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kelev"
+      },
+      {
+        "from_node_id": "ap_el_phase",
+        "from_port_id": "iout",
+        "to_node_id": "ap_spatial",
+        "to_port_id": "kelev"
+      },
+      {
+        "from_node_id": "ap_3d",
+        "from_port_id": "iout",
+        "to_node_id": "ap_blend",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "ap_gain_left",
+        "from_port_id": "aout",
+        "to_node_id": "ap_mix_left",
+        "to_port_id": "asig1"
+      },
+      {
+        "from_node_id": "ap_spatial",
+        "from_port_id": "aleft",
+        "to_node_id": "ap_mix_left",
+        "to_port_id": "asig2"
+      },
+      {
+        "from_node_id": "ap_blend",
+        "from_port_id": "kout",
+        "to_node_id": "ap_mix_left",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "ap_start",
+        "from_port_id": "kout",
+        "to_node_id": "ap_mix_left",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "ap_mix_left",
+        "from_port_id": "aout",
+        "to_node_id": "ap_out_left",
+        "to_port_id": "asignal"
+      },
+      {
         "from_node_id": "ap_gain_right",
+        "from_port_id": "aout",
+        "to_node_id": "ap_mix_right",
+        "to_port_id": "asig1"
+      },
+      {
+        "from_node_id": "ap_spatial",
+        "from_port_id": "aright",
+        "to_node_id": "ap_mix_right",
+        "to_port_id": "asig2"
+      },
+      {
+        "from_node_id": "ap_blend",
+        "from_port_id": "kout",
+        "to_node_id": "ap_mix_right",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "ap_start",
+        "from_port_id": "kout",
+        "to_node_id": "ap_mix_right",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "ap_mix_right",
         "from_port_id": "aout",
         "to_node_id": "ap_out_right",
         "to_port_id": "asignal"
@@ -249,6 +943,206 @@
               "token": "wave",
               "from_node_id": "ap_lfo",
               "from_port_id": "asig"
+            }
+          ]
+        },
+        "ap_az_ramp::xcps": {
+          "expression": "tempo / (60 * beats)",
+          "inputs": [
+            {
+              "token": "tempo",
+              "from_node_id": "ap_tempo",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "beats",
+              "from_node_id": "ap_az_beats",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "ap_el_ramp::xcps": {
+          "expression": "tempo / (60 * beats)",
+          "inputs": [
+            {
+              "token": "tempo",
+              "from_node_id": "ap_tempo",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "beats",
+              "from_node_id": "ap_el_beats",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "ap_dist_ramp::xcps": {
+          "expression": "tempo / (60 * beats)",
+          "inputs": [
+            {
+              "token": "tempo",
+              "from_node_id": "ap_tempo",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "beats",
+              "from_node_id": "ap_dist_beats",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "ap_meters::a": {
+          "expression": "limit(center + depth * sin(6.283185307179586 * (phase + offset / 360)), 1, 8)",
+          "inputs": [
+            {
+              "token": "center",
+              "from_node_id": "ap_dist_center",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "depth",
+              "from_node_id": "ap_dist_depth",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "phase",
+              "from_node_id": "ap_dist_cycle",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "offset",
+              "from_node_id": "ap_dist_phase",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "ap_level::kin": {
+          "expression": "1 / meters",
+          "inputs": [
+            {
+              "token": "meters",
+              "from_node_id": "ap_meters",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "ap_lowpass::xfreq": {
+          "expression": "0.42 * sr / (1 + 0.5 * (meters - 1))",
+          "inputs": [
+            {
+              "token": "meters",
+              "from_node_id": "ap_meters",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "ap_air_mix::kpoint": {
+          "expression": "amount * limit(meters - 1, 0, 1)",
+          "inputs": [
+            {
+              "token": "amount",
+              "from_node_id": "ap_air",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "meters",
+              "from_node_id": "ap_meters",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "ap_spatial::kaz": {
+          "expression": "(center + (orbit == 0 ? depth * sin(6.283185307179586 * (phase + offset / 360)) : orbit * (360 * phase + offset)) + 1080) % 360",
+          "inputs": [
+            {
+              "token": "orbit",
+              "from_node_id": "ap_orbit",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "center",
+              "from_node_id": "ap_az_center",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "depth",
+              "from_node_id": "ap_az_depth",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "phase",
+              "from_node_id": "ap_az_cycle",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "offset",
+              "from_node_id": "ap_az_phase",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "ap_spatial::kelev": {
+          "expression": "center + depth * sin(6.283185307179586 * (phase + offset / 360))",
+          "inputs": [
+            {
+              "token": "center",
+              "from_node_id": "ap_el_center",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "depth",
+              "from_node_id": "ap_el_depth",
+              "from_port_id": "iout"
+            },
+            {
+              "token": "phase",
+              "from_node_id": "ap_el_cycle",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "offset",
+              "from_node_id": "ap_el_phase",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "ap_blend::ksig": {
+          "expression": "(sr == 44100 || sr == 48000) ? enabled : 0",
+          "inputs": [
+            {
+              "token": "enabled",
+              "from_node_id": "ap_3d",
+              "from_port_id": "iout"
+            }
+          ]
+        },
+        "ap_mix_left::kpoint": {
+          "expression": "limit((mix / max(start, 0.00001) - 0.001) / 0.998, 0, 1)",
+          "inputs": [
+            {
+              "token": "mix",
+              "from_node_id": "ap_blend",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "start",
+              "from_node_id": "ap_start",
+              "from_port_id": "kout"
+            }
+          ]
+        },
+        "ap_mix_right::kpoint": {
+          "expression": "limit((mix / max(start, 0.00001) - 0.001) / 0.998, 0, 1)",
+          "inputs": [
+            {
+              "token": "mix",
+              "from_node_id": "ap_blend",
+              "from_port_id": "kout"
+            },
+            {
+              "token": "start",
+              "from_node_id": "ap_start",
+              "from_port_id": "kout"
             }
           ]
         }

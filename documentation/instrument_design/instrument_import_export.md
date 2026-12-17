@@ -36,6 +36,8 @@ The `Export CSD` button compiles the patch and downloads a `.csd` file.
 
 Use this when you want to run the generated instrument outside Orchestron in a Csound workflow.
 
+If the graph uses [`hrtfmove2`](csound_opcodes.md#binaural-positioning), the single CSD references the two data files on the Orchestron host. For use on another computer, choose a [performance CSD export](../performance/performance_import_export.md) to include the files and the audio routing.
+
 ## What Is In An Instrument Bundle
 
 An instrument bundle contains:

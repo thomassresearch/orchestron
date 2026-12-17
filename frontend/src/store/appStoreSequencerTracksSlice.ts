@@ -328,6 +328,7 @@ export function createSequencerTrackStoreActions(
                 sampleMap: binding.patchId === patchId ? binding.sampleMap : undefined,
                 sampleAssets: binding.patchId === patchId ? binding.sampleAssets : undefined,
                 performanceControllerValues: binding.patchId === patchId ? binding.performanceControllerValues : {},
+                controllerMidiChannel: binding.patchId === patchId ? binding.controllerMidiChannel : undefined,
                 performanceControllerMidiCCs: binding.patchId === patchId ? binding.performanceControllerMidiCCs : {},
                 performanceControllerNotice: false,
                 midiChannel:

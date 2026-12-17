@@ -16,10 +16,13 @@ class Requirements(NamedTuple):
     gate: bool
     mixer_midi: bool
     no_startup_reset: bool
+    effect_midi: bool = False
 
     def minimum(self, clip_version, *, recovery=False):
         formats = RECOVERY_FORMATS if recovery else PERFORMANCE_FORMATS
         model = max(clip_version, self.history_version, 7 if self.lane_history else 0)
+        if self.effect_midi:
+            return 22 if recovery else 40
         if self.no_startup_reset:
             return 21 if recovery else 39
         if self.mixer_midi:
@@ -41,6 +44,32 @@ def uses_gate(track):
             or any("gateSteps" in pad for pad in _objects(track.get("pads"))))
 
 
+def effect_midi(binding):
+    if not isinstance(binding, dict):
+        return False
+    value = binding.get("controllerMidiChannel", "auto")
+    if value not in ("auto", "off") and (type(value) is not int or not 1 <= value <= 16):
+        raise ValueError("Controller MIDI channel must be auto, off or 1–16.")
+    if binding.get("midiChannel") != 0:
+        if value != "auto":
+            raise ValueError("Separate controller channels require Continuous instruments.")
+        return False
+    return value != "auto" or bool(binding.get("performanceControllerMidiCCs"))
+
+
+def controller_channel(binding, document):
+    if binding.get("midiChannel"):
+        return binding["midiChannel"]
+    choice = binding.get("controllerMidiChannel", "auto")
+    if choice != "auto":
+        return 0 if choice == "off" else choice
+    owners = (document.get("audioGraph") or {}).get("insertOwners", {})
+    owner = owners.get(binding.get("id"))
+    rack = document.get("instruments", document.get("sequencerInstruments", []))
+    source = next((b.get("midiChannel") for b in _objects(rack) if owner and b.get("id") == owner), None)
+    return source or (document.get("mixer") or {}).get("midiChannel", 16)
+
+
 def requirements(document, check_mixer, check_gate=uses_gate):
     """Scan live and reversible features once. Keep validating even after finding the latest format."""
     sequencer = document.get("sequencer") or {}
@@ -57,6 +86,9 @@ def requirements(document, check_mixer, check_gate=uses_gate):
         no_startup_reset |= skip
         gate |= check_gate(track)
 
+    effects = False
+    for binding in _objects(document.get("instruments", document.get("sequencerInstruments"))):
+        effects |= effect_midi(binding)
     mixer_midi = check_mixer(document.get("mixer"))
     for track in _objects(sequencer.get("controllerSequencers")):
         controller(track)
@@ -84,7 +116,9 @@ def requirements(document, check_mixer, check_gate=uses_gate):
                 continue
             for rack in _objects([edit.get("rack")] if key == "instrumentDeletion" else edit.get("racks")):
                 mixer_midi |= check_mixer(rack.get("mixer"))
+                for item in _objects(rack.get("bindings")):
+                    effects |= effect_midi(item.get("binding"))
             for device in _objects(edit.get("devices")):
                 if device.get("source") == "controller" and isinstance(device.get("device"), dict):
                     controller(device["device"])
-    return Requirements(version, lanes, gate, mixer_midi, no_startup_reset)
+    return Requirements(version, lanes, gate, mixer_midi, no_startup_reset, effects)
