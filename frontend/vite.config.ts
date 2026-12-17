@@ -65,7 +65,12 @@ function chunkName(id: string): string | undefined {
     return "docs-shared";
   }
 
-  // Keep help documentation payloads in a deferred chunk even as the docs data is split across modules.
+  // Bundle the larger standalone sequencer references separately from the help catalog.
+  if (/\/src\/lib\/helpDocumentation(?:Arpeggiator|ClipArranger|Score)\.ts$/.test(id)) {
+    return "help-docs-sequencer-topics";
+  }
+
+  // Keep the help catalog and modal deferred until Help opens.
   if (matchesAnyPattern(id, HELP_DOCS_PATTERNS)) {
     return "help-docs";
   }
