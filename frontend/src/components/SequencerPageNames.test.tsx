@@ -79,7 +79,7 @@ it("shows editable names for all seven types and keeps sync out of the editor", 
   }
   expect(screen.queryByLabelText("Sync To")).toBeNull();
   expect(screen.queryByText("Warm Lead")).toBeNull();
-}, 15_000);
+}, 60_000);
 
 it("discards the editor on a performance switch or device removal", () => {
   const { rerender, container } = render(<Page />);

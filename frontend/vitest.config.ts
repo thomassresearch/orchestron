@@ -10,6 +10,7 @@ export default defineConfig((environment) => mergeConfig(viteConfig(environment)
     setupFiles: ["./tests/dialogSetup.ts"],
     coverage: {
       provider: "v8",
+      reportOnFailure: true,
       include: ["src/**/*.{ts,tsx,js}"],
       exclude: ["src/**/*.test.*", "src/**/*.d.ts", "src/**/scope.testHelpers.ts"],
       reportsDirectory: "../output/coverage/frontend",
