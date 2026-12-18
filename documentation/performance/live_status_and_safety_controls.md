@@ -26,6 +26,8 @@ The status bar stays visible in Arrange, Live and Mix. It shows the instrument e
 
 Parallel playback can spread instruments and voices across several CPUs. A sustained chord may bring an extra CPU into use. Shared effects can limit the benefit. **Single fallback** means Orchestron chose a single renderer for this performance or computer.
 
+You can use parallel playback with `STKSaxofony` and SoundFont instruments. Connect the `ifilhandle` output of `sfload` directly to the matching `sfinstr3` input. A typed handle number or an expression that changes it causes single fallback. A bank used on several workers needs memory on each one.
+
 To compare the two modes, play the same busy passage with each setting and watch the buffer and underrun count. Reloading the page enables parallel playback again.
 
 On Linux, parallel rendering shows the total load on the logical CPUs used for playback,

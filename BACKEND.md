@@ -31,7 +31,9 @@ See the [renderer factory](backend/app/engine/renderer_factory.py) and the
 `CompilerService.analyze_realtime_graph()` describes stage order, resource dependencies,
 controls, helpers and meters. The planner uses measured costs when supplied. Otherwise it
 counts common DSP plus the heaviest If/Switch case per voice, while checking resource
-ownership in every case. Private GEN10/20 handles and explicitly seeded granular voices
+ownership in every case. The planner supports whole-instrument STK saxophone voices and local SoundFont playback.
+See [bank ownership and memory accounting](specifications/parallel-csound-rendering/whole-instrument-partitioning.md#soundfonts-and-stk-saxophone).
+Private GEN10/20 handles and explicitly seeded granular voices
 can be partitioned when their ownership is known. A candidate plan still requires
 canonical validation, partition compilation and startup admission. See the
 [planner](backend/app/services/render_partition_plan.py), [conditional costs](specifications/parallel-csound-rendering/conditional-work-estimates.md)

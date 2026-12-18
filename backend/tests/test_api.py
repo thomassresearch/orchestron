@@ -14356,3 +14356,35 @@ def test_continuous_midi_storage_and_bundle_roundtrip(tmp_path, choice):
         restored = imported.json()["performance"]["config"]
         assert restored["version"] == 40
         assert restored["instruments"] == [binding]
+
+
+def test_parallel_soundfont_workers_load_managed_bank_and_match_single_pcm(tmp_path, monkeypatch):
+    import numpy as np
+    from backend.tests.session_parallel_support import create_session, options, unpinned_test_workers
+    from backend.tests.soundfont_support import bank_inputs, tone_bank
+
+    unpinned_test_workers(monkeypatch)
+    traces = {}
+    for mode in ("single", "parallel"):
+        with _client(tmp_path / mode, renderer_options=options(mode)) as client:
+            monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+            response = client.post("/api/assets/gen-audio", headers={"X-File-Name": "tone.sf2"}, content=tone_bank())
+            assert response.is_success, response.text
+            sid = create_session(client, inputs=bank_inputs(response.json()))
+            if mode == "parallel":
+                assert client.get(f"/api/sessions/{sid}").json()["renderer"]["selected"] == mode
+            with client.websocket_connect(f"/ws/sessions/{sid}/browser-clock") as socket:
+                socket.send_json({"type": "claim_controller", "audio_context_sample_rate": 48000,
+                    "queue_low_water_frames": 1024, "queue_high_water_frames": 2048, "max_blocks_per_request": 64})
+                assert socket.receive_json()["type"] == "stream_config"
+                frames = []
+                for channel in (1, 2):
+                    socket.send_json({"type": "manual_midi", "midi": {
+                        "type": "note_on", "channel": channel, "note": 60, "velocity": 100}})
+                    socket.send_json({"type": "request_render", "block_count": 64})
+                    assert socket.receive_json()["type"] == "render_chunk"
+                    frames.append(socket.receive_bytes())
+                traces[mode] = b"".join(frames)
+            assert client.delete(f"/api/sessions/{sid}").status_code == 204
+    assert np.max(np.abs(np.frombuffer(traces["single"], dtype="<f4"))) > .0001
+    assert traces["single"] == traces["parallel"]

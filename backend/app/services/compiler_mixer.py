@@ -40,7 +40,7 @@ from backend.app.services.compiler_fm6 import fm6_header
 from backend.app.services.insert_bypass import bypass_ports
 from backend.app.models.render_plan import RenderConnection
 from backend.app.services.compiler_stage_lowering import (
-    AlwaysOn, ControlInit, Dx7BankSetup, LoweredMixer, LoweredStage, MidiAssignment, SampleTableSetup, ScopedSetup,
+    AlwaysOn, ControlInit, Dx7BankSetup, LoweredMixer, LoweredStage, MidiAssignment, SampleTableSetup, ScopedSetup, SoundFontSetup,
     instance_connections, route_connections,
 )
 
@@ -729,7 +729,7 @@ def lower_mixer_bundle(
             )
             bodies[stage] = compiled.instrument_lines
             header.append(ScopedSetup(tuple(compiled.global_header_lines), (stage,)))
-            sfloads += compiled.sfload_global_requests
+            sfloads.extend((stage, request) for request in compiled.sfload_global_requests)
             warnings += compiled.diagnostics
         if live_mixer:
             header.extend(instance_connections(resolved, identity))
@@ -831,7 +831,8 @@ def lower_mixer_bundle(
         output.append("k_meter metro 15")
         meters(output, OUTPUT, "a_left", "a_right")
     bodies[OUTPUT] = output
-    header += emitter.render_sfload_global_requests(sfloads)
+    if sfloads:
+        header.append(SoundFontSetup(tuple(sfloads)))
     header.append("; Continuous patches and mixer stages start with alwayson; note instruments start from MIDI/score events.")
     for stage in resolved.order:
         if not stage.startswith("patch:") or resolved.by_id[stage[6:]].always_on or stage[6:] in legato_refs:

@@ -45,7 +45,8 @@ class CompilerService:
     ) -> RenderDependencyGraph:
         """Optional LIVE/MIDI analysis; never selects rendering or replaces compile validation."""
         from backend.app.services.compiler_render_graph import analyze_render_graph
-        return analyze_render_graph(targets, audio_graph, self._opcode_service, engine_config=engine_config)
+        return analyze_render_graph(targets, audio_graph, self._opcode_service, engine_config=engine_config,
+                                    gen_asset_service=self.gen_asset_service)
 
     def compile_realtime_partitions(self, targets, audio_graph, mixer, plan, *, engine_config=None, verify_voices=False):
         """Compile internal live partitions, optionally certifying voice banks for qualification."""

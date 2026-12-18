@@ -56,7 +56,7 @@ that an opcode needs its own parallel implementation.
   sequencer controllers, automation and live controls retain ordered, timestamped broadcast at
   the same engine block; event pruning by instrument MIDI channel remains forbidden.
 - Existing scoped legato collectors/panic helpers retain one owner. Unknown custom/global
-  state, SoundFont/analysis assets and unsupported helper memory remain explicit single
+  state, unassigned presets, analysis assets and unsupported helper memory remain explicit single
   fallbacks until their allocation and initialization semantics are covered. No general
   native-handle transport or arbitrary global-channel replication is claimed.
 
@@ -70,6 +70,30 @@ participate in table ownership.
 The sine convention is documented in the [Csound oscillator manual](https://csound.com/docs/manual/oscili.html).
 Csound's [random generator documentation](https://csound.com/manual/siggen/random/) explains why
 some otherwise independent instruments share random state.
+
+## SoundFonts and STK saxophone
+
+The live mixer retains the stage of each [sfload](https://csound.com/docs/manual/sfload.html)
+request until header emission. Each worker loads its own managed banks in the original
+relative order and aliases repeated filenames locally. The canonical compiler still sees
+the full ordered list. The native handle can change when earlier banks belong to other
+workers. Only a local cable or an identity formula into
+[sfinstr3](https://csound.com/docs/manual/sfinstr3.html) can use it. A numeric handle,
+arithmetic on a handle or any other consumer keeps the graph single.
+[sfplay3](https://csound.com/docs/manual/sfplay3.html) requires a previously assigned
+preset index. The compiler cannot prove that assignment from a file handle.
+
+The [allocation estimate](../../backend/app/services/compiler_soundfont.py) reads the
+managed file size and SF2 directory, including repeated instrument references in presets.
+Admission charges each distinct filename once per owning process. A worker that owns a
+bank receives the managed sample directory even when no Sample Player is present.
+A missing or unbounded bank prevents parallel startup.
+
+[STKSaxofony](https://csound.com/docs/manual/STKSaxofony.html) stays with the shared
+random-state group. Its [noise generator](https://github.com/thestk/stk/blob/master/src/Noise.cpp)
+can reseed the process random stream at note initialization. For sample comparisons,
+advance two independent sessions in matching requests within the same clock second.
+Use separate runs for throughput measurements.
 
 ## Evening at the Lake
 

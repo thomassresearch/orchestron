@@ -20,7 +20,7 @@ from backend.app.services.compiler_stage_lowering import live_audio_connections
 from backend.app.services.render_graph_order import topological_order
 
 
-def analyze_render_graph(targets, audio_graph, opcode_service, *, engine_config=None) -> RenderDependencyGraph:
+def analyze_render_graph(targets, audio_graph, opcode_service, *, engine_config=None, gen_asset_service=None) -> RenderDependencyGraph:
     if not targets:
         raise CompilationError(["At least one patch must be provided for render analysis."])
     validate_target_channels(targets)
@@ -31,7 +31,7 @@ def analyze_render_graph(targets, audio_graph, opcode_service, *, engine_config=
     engine = RenderEngineSettings(config.sr, config.ksmps, config.nchnls, config.zero_dbfs,
                                   config.software_buffer, config.hardware_buffer)
     resolved = ResolvedMixerGraph(targets, audio_graph) if audio_graph is not None else None
-    resources = analyze_render_resources(targets, opcode_service, ksmps=engine.ksmps)
+    resources = analyze_render_resources(targets, opcode_service, ksmps=engine.ksmps, gen_asset_service=gen_asset_service)
     legato = {h.stages[0]: h.instrument_reference for h in resources.helpers if h.id.startswith("legato:collector:")}
     offset = len(legato) + bool(legato)
     colocations, blockers = list(resources.colocations), list(resources.blockers)

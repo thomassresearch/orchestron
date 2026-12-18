@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 import math
 import multiprocessing
+from pathlib import Path
 from multiprocessing.connection import wait
 import selectors
 import threading
@@ -237,6 +238,13 @@ class PartitionRenderCoordinator:
                     raise ValueError("Explicit partition execution requires a coarse compilation.")
                 if len(compilation.programs) > self.policy.max_workers or plan.graph.engine.channels != 2:
                     raise ValueError("Unsupported partition worker count or output format.")
+                soundfont_stages = set()
+                for resource in plan.graph.resources:
+                    if resource.resource.startswith("soundfont:"):
+                        filename = resource.resource.removeprefix("soundfont:")
+                        if not sample_asset_dir or not (Path(sample_asset_dir) / filename).is_file():
+                            raise ValueError("SoundFont asset unavailable at partition startup.")
+                        soundfont_stages.add(resource.stage)
                 workers = len(compilation.programs)
                 certified = [p for p in compilation.programs if p.voice_kernel is not None]
                 if not 0 <= voice_helpers <= min(len(certified), min(MAX_RENDER_LANES, self.policy.max_workers) - workers):
@@ -299,7 +307,8 @@ class PartitionRenderCoordinator:
                         kwargs={"cpu_affinity": cpu,
                                 **({"voice_options": (helper_slots, self._voice_counters[program.voice_kernel.channel])}
                                    if helper_slots and program.voice_kernel else {}),
-                                **({"sample_asset_dir": sample_asset_dir} if self._sample_channels[program.id] else {}),
+                                **({"sample_asset_dir": sample_asset_dir} if self._sample_channels[program.id]
+                                   or soundfont_stages.intersection(program.stages) else {}),
                                 "predecessor_ready": tuple(fence for (pred, target), fence in self._dependency_fences.items()
                                                            if target == program.id),
                                 "successor_ready": tuple(fence for (source, target), fence in self._dependency_fences.items()

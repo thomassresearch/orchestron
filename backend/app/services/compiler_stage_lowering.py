@@ -9,12 +9,18 @@ from dataclasses import dataclass
 
 from backend.app.models.patch import EngineConfig
 from backend.app.models.render_plan import RenderConnection
+from backend.app.services.compiler_common import SfloadGlobalRequest
 
 
 @dataclass(frozen=True, slots=True)
 class ScopedSetup:
     lines: tuple[str, ...]
     stages: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SoundFontSetup:
+    requests: tuple[tuple[str, SfloadGlobalRequest], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +65,7 @@ class LoweredStage:
 
 @dataclass(frozen=True, slots=True)
 class LoweredMixer:
-    header: tuple[str | ScopedSetup | SampleTableSetup | Dx7BankSetup | MidiAssignment | AlwaysOn | ControlInit | RenderConnection, ...]
+    header: tuple[str | ScopedSetup | SoundFontSetup | SampleTableSetup | Dx7BankSetup | MidiAssignment | AlwaysOn | ControlInit | RenderConnection, ...]
     stages: tuple[LoweredStage, ...]
     diagnostics: tuple[str, ...]
     manifest: dict
@@ -77,6 +83,9 @@ def header_lines(entry, names):
     quote = OrchestraEmitter._format_csound_string
     if isinstance(entry, str):
         return [entry]
+    if isinstance(entry, SoundFontSetup):
+        # Deduplicate and alias only after selecting this engine's banks.
+        return OrchestraEmitter.render_sfload_global_requests([r for stage, r in entry.requests if stage in names])
     if isinstance(entry, (ScopedSetup, SampleTableSetup, Dx7BankSetup)):
         return list(entry.lines)
     if isinstance(entry, MidiAssignment):

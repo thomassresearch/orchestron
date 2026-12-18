@@ -265,7 +265,8 @@ class ParallelCsoundRenderer(CsoundWorker):
                         helpers = 0
                         self._admit(*candidate, helpers)
                     bindings = parse_bindings(csd)
-                    asset_options = {"sample_asset_dir": self._gen_audio_assets_dir} if bindings else {}
+                    needs_assets = bindings or any(r.resource.startswith("soundfont:") for r in candidate[1].graph.resources)
+                    asset_options = {"sample_asset_dir": self._gen_audio_assets_dir} if needs_assets else {}
                     self._coordinator.start(*candidate, cancel_event=cancel, **asset_options,
                         **({"voice_helpers": helpers} if helpers else {}))
                     self._check_start(generation)
