@@ -44,6 +44,34 @@ mapping live in the [session service](backend/app/services/session_service.py) a
 
 ## Latency and observation
 
+After priming, the worker checks playable PCM to start a refill and counts
+pending frames toward its target. Live normally requests enough to cover low
+water. As steady rendering takes a larger fraction of the audio duration,
+the worker refills earlier and aims closer to high water. Pressure rises
+immediately and recedes gradually. Full reserve allows one 20 ms poll plus
+the longer of a full request's audio duration and recent dispatch-to-ring
+turnaround. Slow delivery, Listening and underrun recovery use full reserve.
+A Live pull taking the low-water duration keeps that reserve for five seconds.
+So do two deliveries within a second that each cost half that duration.
+Only steady pulls update these estimates. Startup keeps its own target.
+
+Two consecutive costly deliveries keep Live targeting high water across
+brief lulls. Under moderate load, the poll and render allowances overlap
+during this hold. After sustained, predictable work the lead can shrink to
+half a poll. Delivery overhead can add one poll of headroom, or two
+when worker polls have also been late.
+To measure delivery cost the worker subtracts the time a request waited
+behind another render, using the server's monotonic timestamps. After a
+worklet clock slip or severe stall, renewed render pressure can briefly add
+two recovery increments. A sudden render over budget or clustered long
+deliveries can also trigger this protection. After a previous slow pull,
+two more costly deliveries under sustained pressure can raise the allowance
+to three increments. Late polls briefly lower the threshold for this check.
+The larger of this allowance and actual underrun recovery applies, subject to
+the configured boost ceiling. Only real underruns raise recovery parallelism.
+The worker lets excess audio drain and leaves the ring and socket in place. See the
+[arranger refill measurements](tools/dx7/threaded-rendering.md#arranger-refill-timing).
+
 A larger browser queue buys refill headroom and increases the delay before newly
 played notes can be heard. MIDI delivery is quantized by the Csound control period.
 Live startup reports a warning above `ksmps=32`. Browser buffering, project synthesis

@@ -33,10 +33,13 @@ import {
 
 const CHANNELS = 2;
 const REFILL_INTERVAL_MS = 20;
+// In arranger traces, 32 ms pulls costing 18–20 ms preceded stalls.
+const LIVE_RESERVE_START_RATIO = 0.55;
+const LIVE_RESERVE_FULL_RATIO = 0.625;
 const TIMING_REPORT_INTERVAL_MS = 100;
 const CLOCK_SYNC_INTERVAL_MS = 500;
 const CLOCK_SYNC_MAX_AGE_MS = 2_000;
-const UNDERRUN_RECOVERY_WINDOW_MS = 5_000;
+const REFILL_RECOVERY_WINDOW_MS = 5_000;
 const MAX_READY_VISUAL_EVENTS = 512;
 
 type RenderPriority = "steady" | "interactive";
@@ -45,6 +48,7 @@ type PendingRenderRequest = {
   estimatedFrames: number;
   priority: RenderPriority;
   requestId: string;
+  sentAt: number;
 };
 
 type PendingChunk = {
@@ -74,6 +78,149 @@ function latencyMsToFrames(sampleRate: number, milliseconds: number): number {
   return Math.round((Math.max(1, sampleRate) * Math.max(0, milliseconds)) / 1000);
 }
 
+function liveRefillReserve(renderLoad: number): number {
+  if (renderLoad <= LIVE_RESERVE_START_RATIO) return 0;
+  if (renderLoad >= LIVE_RESERVE_FULL_RATIO) return 1;
+  return (renderLoad - LIVE_RESERVE_START_RATIO) / (LIVE_RESERVE_FULL_RATIO - LIVE_RESERVE_START_RATIO);
+}
+
+// Transient Live headroom. A late timer alone says nothing about whether the
+// audio clock stopped, and a queued request alone says nothing about wire cost.
+class LiveStallGuard {
+  private lastPollMs: number | null = null;
+  private lastLatePollMs = -Infinity;
+  private latePollUntil = 0;
+  private risingCostUntil = -Infinity;
+  private lagMs = 0;
+  private clockSlipUntil = 0;
+  private slowPullUntil = 0;
+  private lastSlowPullMs = -Infinity;
+  private lastLongDeliveryMs = -Infinity;
+  private previousCostRatio = 0;
+  private pressuredAudioMs = 0;
+  private sustainedUntil = 0;
+  private deliveryReserveUntil = 0;
+  private stallReserveUntil = 0;
+  private clusterReserveUntil = 0;
+
+  observeClock(now: number, consumedMs: number, supplied: boolean): void {
+    const elapsed = this.lastPollMs === null ? 0 : now - this.lastPollMs;
+    this.lastPollMs = now;
+    // A pair of late polls is a warning even when the worklet kept up.
+    if (supplied && elapsed > REFILL_INTERVAL_MS * 4 / 3 && elapsed < 250) {
+      if (now - this.lastLatePollMs < 1_000) this.latePollUntil = now + REFILL_RECOVERY_WINDOW_MS;
+      this.lastLatePollMs = now;
+    }
+    // Compare progress over multiple ticks, allowing for drift and callback
+    // quantization. Ignore a suspended context and actual ring starvation.
+    this.lagMs = supplied ? Math.max(0, this.lagMs + elapsed * 0.9 - consumedMs) : 0;
+    if (consumedMs > 0) {
+      if (this.lagMs >= 2 * REFILL_INTERVAL_MS && this.lagMs < 250) {
+        this.clockSlipUntil = now + 15_000;
+      }
+      if (this.lagMs >= 2 * REFILL_INTERVAL_MS) this.lagMs = 0;
+    }
+  }
+
+  observeDelivery(now: number, turnaroundMs: number, chunk: BrowserClockRenderChunkMessage,
+    settings: BrowserClockLatencySettings): void {
+    const audioMs = 1000 * chunk.target_frame_count / chunk.target_sample_rate;
+    const t = chunk.telemetry;
+    // Only subtract durations on the same server clock. Waiting behind the
+    // preceding request is already covered by the turnaround estimate.
+    const waitMs = (t.server_render_started_monotonic_ns - t.server_received_monotonic_ns) / 1e6;
+    const costMs = turnaroundMs - Math.max(0, waitMs);
+    const ratio = audioMs > 0 ? costMs / audioMs : 0;
+    this.pressuredAudioMs = ratio >= LIVE_RESERVE_FULL_RATIO ? this.pressuredAudioMs + audioMs : 0;
+    const slowDelivery = audioMs >= REFILL_INTERVAL_MS && ratio >= 0.6;
+    const latePolls = now < this.latePollUntil;
+    if (slowDelivery && this.previousCostRatio >= 0.6) {
+      this.sustainedUntil = Math.max(this.sustainedUntil, now + 350);
+      if ((t.render_service_time_ms < 0.6 * audioMs || ratio >= 0.8) && costMs - t.render_service_time_ms >= 2) {
+        this.deliveryReserveUntil = now + 350;
+      }
+    }
+    // On a jittery timer, a steady cost near the middle of the adaptive
+    // range is common. Only a jump into that range needs an early refill.
+    if (latePolls && audioMs >= REFILL_INTERVAL_MS && this.previousCostRatio < LIVE_RESERVE_START_RATIO &&
+        liveRefillReserve(ratio) >= 0.5 && ratio - this.previousCostRatio >= 0.1) {
+      if (now - this.risingCostUntil > 650) this.deliveryReserveUntil = now + 350;
+      this.risingCostUntil = now + 200;
+      this.sustainedUntil = now + 650;
+    }
+
+    // Under sustained load, two pulls close to real time can precede a
+    // cluster of slow batches even with regular polls and a healthy ring.
+    // Timer jitter lowers this threshold only briefly. An isolated slow
+    // delivery must not keep renewing a large reserve throughout a song.
+    const sinceSlowPull = now - this.lastSlowPullMs;
+    const clusterRatio = latePolls && sinceSlowPull < 15_000 ? 0.75 : 0.9;
+    if (sinceSlowPull < 60_000 && this.pressuredAudioMs >= 250 &&
+        this.previousCostRatio >= clusterRatio && ratio >= clusterRatio) {
+      this.clusterReserveUntil = now + 2_000;
+    }
+    // A sudden over-budget pull can give us half a second of warning.
+    // Two long deliveries, including one that would drain low water, can
+    // recur after the normal five-second recovery window has elapsed.
+    if (this.previousCostRatio > 0 && this.previousCostRatio < LIVE_RESERVE_FULL_RATIO &&
+        audioMs >= REFILL_INTERVAL_MS && t.render_service_time_ms >= audioMs) {
+      this.stallReserveUntil = Math.max(this.stallReserveUntil, now + 650);
+    }
+    if (costMs >= settings.steadyLowWaterMs / 2) {
+      // A pair can use the whole budget even if the second request
+      // was sent too late to observe all of the first render's cost.
+      if (now - this.lastLongDeliveryMs < 1_000) {
+        this.lastSlowPullMs = now;
+        if (costMs >= settings.steadyLowWaterMs) this.stallReserveUntil = now + 2 * REFILL_RECOVERY_WINDOW_MS;
+      }
+      this.lastLongDeliveryMs = now;
+    }
+    this.previousCostRatio = audioMs >= REFILL_INTERVAL_MS ? ratio : 0;
+    if (turnaroundMs >= settings.steadyLowWaterMs) this.lastSlowPullMs = now;
+
+    // A complete window lost in transit or rendering can recur much later.
+    // Remember the risk, but only build reserve while pulls are expensive.
+    if (turnaroundMs >= settings.steadyHighWaterMs) this.slowPullUntil = now + 60_000;
+    if ((now < this.clockSlipUntil && ratio >= LIVE_RESERVE_FULL_RATIO) ||
+        (now < this.slowPullUntil && ratio >= 0.9)) {
+      this.stallReserveUntil = Math.max(this.stallReserveUntil, now + 1_000);
+    }
+  }
+
+  sustained(now: number): boolean {
+    return now < this.sustainedUntil;
+  }
+
+  // Poll jitter often persists through otherwise cheap passages. After
+  // the initial early refill, keep only a poll of lead while the extra
+  // delivery allowance drains. Let other lulls return to low water.
+  jitterLead(now: number, poll: number, requestFrames: number): number | null {
+    if (now >= this.latePollUntil) return null;
+    if (now < this.risingCostUntil) return poll + requestFrames;
+    if (this.sustained(now) && now < this.deliveryReserveUntil + 300) return poll;
+    return 0;
+  }
+
+  recovering(now: number): boolean {
+    return now - this.lastSlowPullMs < REFILL_RECOVERY_WINDOW_MS;
+  }
+
+  steadyLoad(): boolean {
+    return this.pressuredAudioMs >= 1_000;
+  }
+
+  extraMs(now: number, settings: BrowserClockLatencySettings): number {
+    const step = settings.underrunRecoveryBoostMs;
+    if (now < this.clusterReserveUntil) {
+      return Math.min(3 * step, settings.maxUnderrunBoostMs);
+    }
+    if (now < this.stallReserveUntil) return Math.min(2 * step, settings.maxUnderrunBoostMs);
+    if (now >= this.deliveryReserveUntil) return 0;
+    const polls = now < this.latePollUntil ? 2 : 1;
+    return Math.min(polls * REFILL_INTERVAL_MS, step, settings.maxUnderrunBoostMs);
+  }
+}
+
 class BrowserClockWorkerRuntime {
   private playbackPolicy = new BrowserPlaybackPolicy();
   private previousPlaybackMode: "live" | "listening" | null = null;
@@ -91,6 +238,9 @@ class BrowserClockWorkerRuntime {
   private inFlightRequests = 0;
   private inFlightInteractiveRequests = 0;
   private pendingRenderFrames = 0;
+  private refillTurnaroundMs = 0;
+  private renderLoad = 1;
+  private stallGuard = new LiveStallGuard();
   private startupPrimed = false;
   private lastUnderrunCount = 0;
   private underrunBoostFrames = 0;
@@ -237,6 +387,9 @@ class BrowserClockWorkerRuntime {
     this.inFlightRequests = 0;
     this.inFlightInteractiveRequests = 0;
     this.pendingRenderFrames = 0;
+    this.refillTurnaroundMs = 0;
+    this.renderLoad = 1;
+    this.stallGuard = new LiveStallGuard();
     this.startupPrimed = false;
     this.lastUnderrunCount = 0;
     this.underrunBoostFrames = 0;
@@ -339,6 +492,7 @@ class BrowserClockWorkerRuntime {
         const fallback: PendingRenderRequest = {
           estimatedFrames: message.target_frame_count,
           priority: "steady",
+          sentAt: performance.now(),
           requestId: message.telemetry.request_id ?? nextRequestId()
         };
         this.pendingChunk = { metadata: message, request: this.pendingRequests.shift() ?? fallback };
@@ -377,8 +531,24 @@ class BrowserClockWorkerRuntime {
     if (pending.request.priority === "interactive") {
       this.inFlightInteractiveRequests = Math.max(0, this.inFlightInteractiveRequests - 1);
     }
+    const steadyPlayback = this.startupPrimed && pending.request.priority === "steady";
     try {
       this.enqueueChunk(pending.metadata, buffer);
+      if (steadyPlayback) {
+        // React to one expensive render, then ease back on cheaper pulls.
+        const ratio = this.latestRenderTimeRatio;
+        if (ratio !== null && Number.isFinite(ratio)) {
+          const load = Math.min(1, Math.max(0, ratio));
+          this.renderLoad = Math.max(load, this.renderLoad + (load - this.renderLoad) / 4);
+        }
+        const now = performance.now();
+        const turnaroundMs = now - pending.request.sentAt;
+        this.refillTurnaroundMs = Math.max(turnaroundMs, this.refillTurnaroundMs * 0.875);
+        // A pull that would exhaust low water can precede more stalls seconds later.
+        if (this.previousPlaybackMode === "live") {
+          this.stallGuard.observeDelivery(now, turnaroundMs, pending.metadata, this.requireSettings());
+        }
+      }
       this.requestRefill();
     } catch (error) {
       this.fail(error instanceof Error ? error.message : "Failed to buffer browser-clock PCM.");
@@ -461,29 +631,54 @@ class BrowserClockWorkerRuntime {
     }
     this.observeUnderruns();
     const targets = this.queueTargets();
-    let projected = this.availableFrames() + this.pendingRenderFrames;
-    const threshold = this.startupPrimed ? targets.low : targets.high;
-    if (projected >= threshold) {
-      return;
-    }
+    const available = this.availableFrames();
+    let projected = available + this.pendingRenderFrames;
     const framesPerBlock = Math.max(
       1,
       Math.round((stream.ksmps * stream.target_sample_rate) / stream.engine_sample_rate)
     );
-    while (projected < targets.high && this.inFlightRequests < targets.parallel) {
+    const maxBlocks = Math.min(stream.max_blocks_per_request, settings.maxBlocksPerRequest);
+    const requestFrames = maxBlocks * framesPerBlock;
+    let refillTarget = targets.high;
+    if (this.startupPrimed) {
+      const turnaround = latencyMsToFrames(this.sampleRate, this.refillTurnaroundMs);
+      const now = performance.now();
+      const normalLive = this.previousPlaybackMode === "live" && targets.boost === 0 && !this.stallGuard.recovering(now);
+      const adaptive = normalLive && turnaround <= requestFrames;
+      const sustained = adaptive && this.stallGuard.sustained(now);
+      const reserve = adaptive && !sustained ? liveRefillReserve(this.renderLoad) : 1;
+      // Trigger on playable PCM. In a light Live stream, stop once the pulls
+      // already in flight cover low water instead of filling the entire window.
+      // Bridge brief lulls between costly pulls. While delivery still fits
+      // inside a chunk, overlap the poll allowance with the render lead.
+      const poll = latencyMsToFrames(this.sampleRate, REFILL_INTERVAL_MS);
+      let lead = poll + Math.max(requestFrames, turnaround);
+      if (sustained && this.renderLoad < 0.75) lead = Math.max(poll, requestFrames);
+      // Late polls can otherwise keep two pulls queued through every lull.
+      // With moderate costs, fill only to the next dispatch threshold.
+      const jitterLead = normalLive && this.renderLoad < 0.75 && turnaround < 2 * requestFrames
+        ? this.stallGuard.jitterLead(now, poll, requestFrames) : null;
+      if (jitterLead !== null) lead = jitterLead;
+      // Once a busy stream has settled, use half a polling interval (the
+      // average wait to the next tick). Still budget every pending frame.
+      if (normalLive && this.stallGuard.steadyLoad() && this.renderLoad < 0.7 && turnaround < 2 * requestFrames) {
+        lead = poll / 2;
+      }
+      if (available >= targets.low + reserve * lead) return;
+      refillTarget = jitterLead !== null ? Math.min(targets.high, targets.low + lead)
+        : targets.low + reserve * (targets.high - targets.low);
+    }
+    while (projected < refillTarget && this.inFlightRequests < targets.parallel) {
+      // Don't turn early refills into a stream of tiny partial requests.
+      if (this.startupPrimed && projected >= targets.low && targets.high - projected < requestFrames) {
+        return;
+      }
       const freeProjected = Math.max(0, this.capacityFrames - projected);
       if (freeProjected < framesPerBlock) {
         return;
       }
       const deficit = Math.max(1, Math.min(targets.high - projected, freeProjected));
-      const blocks = Math.max(
-        1,
-        Math.min(
-          stream.max_blocks_per_request,
-          settings.maxBlocksPerRequest,
-          Math.ceil(deficit / framesPerBlock)
-        )
-      );
+      const blocks = Math.max(1, Math.min(maxBlocks, Math.ceil(deficit / framesPerBlock)));
       const estimated = this.dispatchRender(blocks, "steady");
       if (estimated === null) {
         return;
@@ -529,6 +724,7 @@ class BrowserClockWorkerRuntime {
       return null;
     }
     const requestId = nextRequestId();
+    const sentAt = performance.now();
     const estimatedFrames = blockCount * Math.max(
       1,
       Math.round((stream.ksmps * stream.target_sample_rate) / stream.engine_sample_rate)
@@ -538,7 +734,7 @@ class BrowserClockWorkerRuntime {
         type: "request_render",
         block_count: blockCount,
         request_id: requestId,
-        client_perf_ms: performance.now(),
+        client_perf_ms: sentAt,
         priority
       });
     } catch (error) {
@@ -547,7 +743,7 @@ class BrowserClockWorkerRuntime {
     }
     this.inFlightRequests += 1;
     this.pendingRenderFrames += estimatedFrames;
-    this.pendingRequests.push({ estimatedFrames, priority, requestId });
+    this.pendingRequests.push({ estimatedFrames, priority, requestId, sentAt });
     return estimatedFrames;
   }
 
@@ -581,7 +777,13 @@ class BrowserClockWorkerRuntime {
     if (refillEpoch !== this.lastRefillEpoch) {
       this.lastRefillEpoch = refillEpoch;
     }
+    const previousRead = this.readFrameTotal;
     this.updateReadFrameTotal();
+    if (this.previousPlaybackMode === "live" && previousRead > 0) {
+      const consumedMs = (this.readFrameTotal - previousRead) * 1000 / this.sampleRate;
+      this.stallGuard.observeClock(performance.now(), consumedMs,
+        this.availableFrames() > 0 && this.underrunCount() === this.lastUnderrunCount);
+    }
     this.updatePlaybackTransport();
     this.drainAudibleEvents();
     if (performance.now() - this.lastMeterPost >= 1000 / 15) {
@@ -737,7 +939,7 @@ class BrowserClockWorkerRuntime {
       const perUnderrun = latencyMsToFrames(this.sampleRate, settings.underrunRecoveryBoostMs);
       const maximum = latencyMsToFrames(this.sampleRate, settings.maxUnderrunBoostMs);
       this.underrunBoostFrames = Math.min(maximum, this.underrunBoostFrames + delta * perUnderrun);
-      this.underrunRecoveryUntil = Date.now() + UNDERRUN_RECOVERY_WINDOW_MS;
+      this.underrunRecoveryUntil = Date.now() + REFILL_RECOVERY_WINDOW_MS;
       this.lastUnderrunCount = current;
       return;
     }
@@ -751,6 +953,7 @@ class BrowserClockWorkerRuntime {
     const mode = this.playbackPolicy.mode(settings, performance.now());
     if (mode !== this.previousPlaybackMode) {
       this.drainingToLive = mode === "live" && this.previousPlaybackMode === "listening";
+      this.stallGuard = new LiveStallGuard();
       this.previousPlaybackMode = mode;
     }
     return playbackLatencySettings(settings, mode);
@@ -764,11 +967,12 @@ class BrowserClockWorkerRuntime {
     return { low, high };
   }
 
-  private queueTargets(): { low: number; high: number; parallel: number } {
+  private queueTargets(): { low: number; high: number; parallel: number; boost: number } {
     const settings = this.effectiveSettings();
     if (!this.startupPrimed) {
       const startup = this.claimTargets();
       return {
+        boost: this.underrunBoostFrames,
         low: this.clampFrames(startup.low + this.underrunBoostFrames),
         high: this.clampFrames(startup.high + this.underrunBoostFrames),
         parallel: this.underrunBoostFrames > 0
@@ -776,15 +980,16 @@ class BrowserClockWorkerRuntime {
           : settings.startupMaxParallelRequests
       };
     }
-    const low = this.clampFrames(
-      latencyMsToFrames(this.sampleRate, settings.steadyLowWaterMs) + this.underrunBoostFrames
-    );
+    const extra = this.stallGuard.extraMs(performance.now(), settings);
+    const boost = Math.max(this.underrunBoostFrames, latencyMsToFrames(this.sampleRate, extra));
+    const low = this.clampFrames(latencyMsToFrames(this.sampleRate, settings.steadyLowWaterMs) + boost);
     const high = this.clampFrames(
-      Math.max(low + 1024, latencyMsToFrames(this.sampleRate, settings.steadyHighWaterMs) + this.underrunBoostFrames)
+      Math.max(low + 1024, latencyMsToFrames(this.sampleRate, settings.steadyHighWaterMs) + boost)
     );
     return {
       low,
       high,
+      boost,
       parallel: this.underrunBoostFrames > 0
         ? settings.recoveryMaxParallelRequests
         : settings.steadyMaxParallelRequests

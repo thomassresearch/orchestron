@@ -280,3 +280,346 @@ Two 80-second DX7 UDO runs used the production arranger, Chrome's Live buffer se
 With one slot, channel 6 claimed CPU 7 at 9.093 s and returned it at 29.192 s while the anchor still sounded. Channel 3 took CPU 7 at 29.581 s and returned it at 69.089 s. Channel 6 reclaimed CPU 7 at 71.921 s, during its release tail, and returned it at 77.939 s. With four slots, channels 3 and 6 could overlap. Channel 6 reclaimed CPU 7 at 49.516 s. Both runs finished on the original seven workers.
 
 All 3,840,000 native stereo frames in each run matched its combined orchestra bit for bit. Channel 6's last nonzero sample was at 77.222 s and 77.194 s respectively. The consumed browser float32 PCM also matched each reference by SHA-256. The worklet counted missing playback frames separately, including partial callbacks.
+
+### Arranger refill timing
+
+The archived nine-CPU paired replay (pass F in `scale-down-paired-replay.zip`)
+captured a dropout even though both hashes matched. The
+worker polled every 20 ms and waited for **queued plus pending** audio to fall below
+90 ms. During a burst of slow renders, two requests missed their playback
+deadlines. The helper release came later.
+
+| First frame (score s) | Playable / pending at send | Audio requested | Server wait | Render time | Longest batch | Send to ring | Helper change | Missing frames |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| 29.040 | 80 / 0 ms | 32 ms | 0.08 ms | 34.46 ms | 12.64 ms | 36.01 ms | None | 0 |
+| 29.072 | 80 / 32 ms | 32 ms | 34.67 ms | 81.58 ms | 17.59 ms | 118.65 ms | None | 256 |
+| 29.104 | 69.33 / 32 ms | 8 ms | 69.94 ms | 25.10 ms | 13.71 ms | 101.35 ms | None | 0 |
+| 29.112 | 0 / 40 ms | 32 ms | 20.43 ms | 42.60 ms | 11.53 ms | 70.01 ms | None | 1,408 |
+
+The probe joined worker sends, server telemetry and ring writes by request ID.
+Engine sample ranges associate each request with its coordination batches and
+helper changes. A dry callback's read cursor identifies the first missing frame.
+Nearby dispatch/receipt and completion/metadata pairs bound the server clock
+offset. Both misses began before channel 6 returned CPU 7 at 29.192 s. The release
+itself took 0.007 ms. The first delayed request spent 79.54 ms in six coordination
+batches. Its render completed about 1.9 ms before ring publication.
+
+The first [worker](../../frontend/src/audio/browserClockWorker.ts) change scheduled
+from playable audio with time for a poll and a complete pull. A steady pull's measured
+turnaround includes server queueing and PCM delivery. Pending frames still reserve
+space against high water. At 48 kHz and `ksmps=16`, 96 blocks span 32 ms, so a
+fast stream can request a full chunk below 142 ms (90 + 20 + 32). Slower pulls
+advance the next request when space permits. The worker keeps the same socket,
+ring, parallel limits and recovery settings.
+
+The [worker and worklet regression](../../frontend/src/audio/browserClockPlayback.test.ts)
+replays the rounded delays with the intervening interactive request. The previous
+worker starved 12 callbacks in this deterministic test. The updated worker lost
+zero frames. Run it with `npm --prefix frontend test -- src/audio/browserClockPlayback.test.ts`.
+
+#### Full-reserve verification
+
+Chrome 159 ran three consecutive 80-second trials with the arranger and keyboard
+workload above. Each used a fresh Linux container restricted to CPUs 0–8, seven
+startup processes and one helper on CPU 7. The Cython arranger, Rust workers,
+controller WebSocket and AudioWorklet ran with Live 90/180 ms watermarks, two
+steady requests, 48 kHz stereo, `ksmps=16` and 256-frame coordination.
+
+| Pass | CPU 7 ownership in score seconds | Minimum queued before publication | Longest turnaround | Full-batch p99 | Missing frames |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Ch 6 at 9.147–29.245, ch 3 at 34.499–68.976 | 34.67 ms | 131.33 ms | 5.72 ms | 0 |
+| 2 | Ch 6 at 9.152–29.251, ch 3 at 31.765–69.013 | 58.67 ms | 82.69 ms | 5.49 ms | 0 |
+| 3 | Ch 6 at 9.147–29.245 and 49.192–77.344 | 61.33 ms | 78.72 ms | 5.69 ms | 0 |
+
+Queue and turnaround measurements exclude the first second of score. Batch p99
+covers 8–64 s. In pass 1, the request at 34.472 s had 114.67 ms playable and
+32 ms pending at dispatch. Rendering took 122.98 ms. Channel 3 claimed the
+helper after the fifth batch, and the sixth batch took 71.97 ms. There was still
+34.67 ms of earlier audio in the ring when the new PCM arrived.
+
+Every pass had zero underruns and overruns. A fresh combined orchestra replayed
+each pass's sealed MIDI and controller writes. All 3,840,000 native stereo frames
+per pass matched bit for bit, and each worklet's consumed float32 SHA-256 matched
+its own reference. Live input timing varies across passes.
+
+Two additional controls used the same 2,325 recorded MIDI deliveries and 121
+control writes as pass F while the arranger ran. The original and full-reserve workers
+matched the archived native and PCM hashes and played without loss in these fresh
+runs. After the first second, median audio queued at the worklet increased from
+82.67 to 130.67 ms, and the minimum before publication rose from 16 to 64 ms.
+That additional reserve can delay live input. It does not compensate for a
+renderer that is consistently slower than real time.
+
+#### Adaptive Live headroom
+
+Slow passages often cost 19–21 ms to render 32 ms of PCM. In a pilot, smoothing
+both increases and decreases in cost missed a shorter warning. A 23.89 ms render
+followed by two faster ones left the reserve at 16.5%. At 45.216 s the next
+request had 90.67 ms playable and nothing pending. Rendering took 98.06 ms,
+including a 32.75 ms batch. Publication took 99.82 ms from dispatch. Channel 3
+kept the helper throughout. Four callbacks lost 512 frames despite exact PCM.
+
+The worker now measures steady render service time as a fraction of the returned
+audio duration. Pressure starts at 100%, rises to a more expensive measurement
+immediately and moves a quarter of the way toward each cheaper one. From 55% to
+62.5% pressure the worker progressively adds the full lead described above and
+raises its projected fill target from low to high water. Below that range it
+requests enough whole chunks to cover low water. Pending audio counts toward
+the target. Turnaround longer than a full chunk forces full reserve while the
+recent peak exceeds that duration. The peak decays by 12.5% per steady delivery.
+Interactive pulls affect neither estimate.
+
+A second pilot exposed clustered stalls. A 98.65 ms turnaround at 55.608 s
+exceeded low water. By 57.528 s the reserve had fallen to zero. The worker sent
+with 82.67 ms playable and nothing pending. The server received the request
+about 55 ms later and rendering took another 50.25 ms. At 57.664 s the worker
+had 45.33 ms playable and 64 ms pending against a 131.75 ms turnaround. Each
+late request lost 1,152 frames. Channel 6 held the helper throughout.
+
+When a steady Live pull takes at least the low-water duration, the worker now
+keeps full reserve for five seconds after delivery. The hold respects the steady
+high-water and parallel limits. Only observed underruns activate recovery parallelism.
+Startup and Listening keep their targets.
+
+The pilot with immediate response replayed the fixed-input control without losing frames.
+Both hashes matched the other controls. Median playable audio at the worklet
+was 93.33 ms, down from 130.67 ms with full reserve and 10.67 ms above the
+original worker. The minimum before publication was 10.67 ms.
+
+The live trials use the same nine-CPU allocation and 80-second keyboard workload
+as above. The queue median samples the ring after each 128-frame callback past
+the first second. The keyboard offset measures the distance from each scheduled
+ring-read position to the engine sample that accepted the note. It includes the
+browser timer and queued rendering, and excludes hardware latency. In the three
+full-reserve passes the queue median was 130.67 ms each and median keyboard
+offsets were 145.33, 148.00 and 146.67 ms.
+
+All six standard passes with this adaptive policy matched their references
+and had zero missing frames, underruns and overruns. Pooling the worklet callbacks
+gave a 101.33 ms median, with 82.67 ms outside the keyboard passages and 122.67 ms
+during them. Across 3,840 note-ons the median keyboard offset was 141.33 ms.
+Only the first pass reused CPU 7. The others released it without a second claim.
+
+To exercise release and reuse more consistently, an additional stress workload
+doubled six channel 3 chords from eight to sixteen notes at 31–34 s. This adds
+48 note-ons per run. The score, 80-second duration, CPU allocation, helper policy
+and worker build stayed the same. The first stress run matched the reference but
+lost 21,248 frames in two clusters outside the denser passage. At 14.736 s,
+dispatch to server receipt took about 217 ms. At 56.032 s, rendering took
+319.65 ms, including batches of 149.54 and 99.06 ms. Each stall alone exceeded
+the 180 ms Live high-water setting. Adaptive refill cannot guarantee continuity
+through a stall longer than the available audio.
+
+Three consecutive repeats of the same stress workload handed CPU 7 from
+channel 6 to channel 3. All had zero underruns, overruns and missing frames.
+All 3,840,000 native stereo frames per run matched the combined orchestra bit
+for bit, and the consumed float32 PCM matched each reference by SHA-256.
+
+| Repeat | Release → reclaim (score s) | Median queue | Minimum before publication | Median keyboard offset | Longest turnaround | Full-batch p99 |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 29.251 → 31.157 | 90.67 ms | 32.00 ms | 100.00 ms | 85.08 ms | 5.75 ms |
+| 2 | 29.256 → 31.157 | 88.00 ms | 32.00 ms | 102.67 ms | 77.92 ms | 5.75 ms |
+| 3 | 29.245 → 31.152 | 88.00 ms | 37.33 ms | 109.33 ms | 47.50 ms | 5.67 ms |
+
+The pooled queue median was 88.00 ms. About 35% of steady pulls used full
+reserve. None of the three repeats reached the 90 ms hold threshold. The
+[worker tests](../../frontend/src/audio/browserClockPlayback.test.ts) check
+the hold, its expiry and the separate boost after a real underrun.
+
+Two further fixed-input controls matched the original native and PCM hashes.
+The first had a 101.33 ms median and lost 2,560 frames. At 21.312 s a pull
+with 80 ms playable and none pending took 92.78 ms. The next took 123.54 ms.
+The five-second hold starts when a slow pull completes, so it cannot protect
+the first unexpected stall. On the identical-input repeat these requests took
+29.52 and 18.34 ms. The median was 90.67 ms and no frames were missing.
+
+#### Intermittent stalls during adaptive refill
+
+The failed stress and fixed-input captures showed three distinct gaps. Times
+below are in milliseconds, indexed by the first engine frame in each request.
+The two transit columns use the bounded clock mapping above. Server wait,
+render, batch and end-to-end durations each use a single clock.
+
+| Capture / score s | Playable / pending | To server | Server wait | Render | Slowest batch | Completion to ring | Total | Missing frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stress 14.736 | 74.67 / 0 | 216.68 | 0.19 | 67.18 | 29.60 | 1.58 | 285.63 | 10,240 |
+| Stress 14.768 | 58.67 / 32 | 198.59 | 67.51 | 47.07 | 12.63 | 1.27 | 314.44 | 512 |
+| Stress 14.800 | 0 / 64 | 139.47 | 114.85 | 45.59 | 21.16 | 3.25 | 303.15 | 768 |
+| Stress 56.032 | 112 / 32 | 1.77 | 11.60 | 319.65 | 149.54 | 1.14 | 334.17 | 8,960 |
+| Stress 56.064 | 106.67 / 32 | 7.40 | 285.87 | 43.60 | 18.18 | 1.20 | 338.07 | 768 |
+| Fixed 21.312 | 80 / 0 | 0.89 | 0.11 | 66.31 | 16.22 | 25.46 | 92.78 | 512 |
+| Fixed 21.344 | 37.33 / 32 | 16.61 | 10.30 | 95.91 | 56.27 | 0.71 | 123.54 | 2,048 |
+
+The first three sends arrived together. The later stress stall was inside
+rendering. CPU 7 stayed on channel 6 from 9.152 to 30.005 s and on channel 3
+from 31.147 to 69.149 s. In the fixed capture channel 6 held CPU 7 from
+9.093 to 29.192 s. No helper transition coincided with a miss.
+
+The worker now measures delivery cost from dispatch through PCM publication,
+subtracting the server's own receive-to-render wait. At 20.960 and 20.992 s in
+the fixed capture, rendering took 17.16 and 16.99 ms for 32 ms of audio.
+Delivery cost reached 19.65 and 19.32 ms. When two consecutive steady pulls
+each span at least one poll and cost at least 60% of their audio, the worker
+keeps targeting high water for 350 ms. It adds up to one poll of headroom
+for 350 ms if the second spends at least 2 ms outside rendering and server
+queueing and either service alone is below 60% or delivery cost reaches 80%.
+
+At 4.917 s in the stress capture, worklet callbacks paused for 40 and 30 ms
+while the ring still held audio. The worker compares elapsed time with the
+read cursor, allowing 10% drift. Accumulated lag of two polls or more on
+resumption flags a recent clock slip for 15 seconds. It ignores empty rings
+and lag of 250 ms or more. A slip is a warning, with no evidence that it
+caused the later stalls. A pull lasting a whole steady high-water window
+flags a risk of recurrence for one minute.
+
+Those flags normally increase headroom when steady delivery cost reaches
+62.5% of the audio after a clock slip or 90% after a severe stall. Each
+qualifying pull extends the extra reserve for one second. The allowance
+of two recovery increments raises the local default high target from 180 to
+420 ms. The worker takes the maximum of precautionary and actual recovery
+headroom, subject to Max Underrun Boost. It keeps steady parallelism until a
+real underrun. Leaving Live clears the warning history.
+
+A pilot with those protections lost 1,408 frames near 15.256 s. After a
+19.5 ms render, two 14 ms renders cleared the reserve. The next four renders
+took 25.89, 62.53, 70.81 and 36.91 ms, starting with 72 ms playable. The
+third pull had 77.33 ms playable plus 32 ms pending and took 134.55 ms.
+Channel 6 held CPU 7 throughout. Limiting the drop in pressure to one
+percentage point per pull covered this case, but three fixed-input trials
+then had median queues of 120, 101.33 and 112 ms.
+
+The next pilot used the short hold after two costly deliveries to span
+brief lulls. During this hold it allows the longer of one poll and one full
+request before low water when render load is below 75% and recent turnaround
+fits inside the request. At local defaults this puts the trigger at 122 ms.
+Higher pressure, a recent low-water stall or an active boost keeps the full
+lead. Ordinary light playback still refills toward low water.
+
+The first pilot with that short hold had 14,208 missing frames across two
+bursts. At 46.552 s, 66.67 ms was playable and none pending. Two renders
+took 71 and 48 ms. At 59.136 s there was 136 ms playable and 32 ms pending.
+Server wait reached 86 ms, rendering took 156 ms including a 132 ms batch,
+and turnaround reached 251 ms. Repeated renders slower than playback kept
+the ring empty intermittently through 59.528 s. Channel 3 retained CPU 7
+from 31.184 to 69.184 s. The worklet kept up, but the worker's 20 ms timer
+repeatedly took 27–30 ms before each burst.
+
+The next pilot checked for two polls more than a third late within one
+second while PCM was available. For five seconds, a costly pull could hold
+the steady target for a second. During that period a turnaround reaching low
+water counted as a severe stall. With both recent severe stalls and late polls,
+delivery cost of at least 75% could use three recovery increments.
+
+One of the three fixed-input trials with late-poll detection lost 14,336
+frames despite regular polls. The request at 51.648 s had 56 ms playable
+and 8 ms pending. A 160.73 ms render included a 56.46 ms batch. Channel 3
+held CPU 7 from 29.925 to 69.939 s. A 107 ms turnaround at 20.160 s and two
+consecutive near-real-time deliveries at 50.016 and 50.048 s provided warning.
+
+The worker tracks the audio duration of consecutive deliveries costing at
+least 62.5%. After a quarter second of this load, two consecutive pulls each
+costing at least 90% can use three recovery increments for two seconds if a
+turnaround exhausted the low-water budget in the past minute. For steady
+work with less than 70% render load, the worker can shorten the lead to
+half a poll after one second of sustained load. That requires turnaround
+below two chunks and no active boost or low-water hold.
+
+Two further stress trials exposed different warning intervals. Both kept
+the helper on channel 3 through the misses.
+
+| First miss (score s) | Playable / pending | Server wait | Render | Slowest batch | Total | Missing frames in burst |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 38.184 | 114.67 / 32 ms | 44.7 ms | 183.7 ms | 149.5 ms | 233.8 ms | 4,736 |
+| 44.064 | 53.33 / 32 ms | 29.4 ms | 151.6 ms | 88.3 ms | 187.1 ms | 7,168 |
+
+At 37.696 s a render took 32.6 ms for 32 ms of audio after a light pull.
+That sudden change now permits two recovery increments for 650 ms. In the
+other trial, unqueued deliveries took 62 and 101 ms at 36.848 and 37.136 s.
+The next burst followed nearly seven seconds later. When delivery costs
+reach half of low water and then all of low water within a second, the
+worker keeps two increments available for ten seconds. Concurrent allowances
+use the largest applicable amount. All extra PCM drains through playback.
+
+#### Releasing excess headroom
+
+Three stress runs and three fixed-input runs with the extended hold had
+zero missing frames and exact audio. Their queue medians were 88, 90.67 and
+112 ms under stress, and 474.67, 296 and 90.67 ms with fixed input.
+In the first fixed run, 60.72 ms of a 99.64 ms turnaround was spent waiting
+for the preceding render. At 13.696 s this single slow pull armed a minute
+of sensitivity to ordinary spikes. Repeated renewals kept 360 ms of extra
+audio queued through most of the second half of the run.
+
+The worker now reserves that minute of heightened sensitivity to single
+spikes for turnarounds that reach **high** water. Two deliveries within
+one second each costing at least half of low water count as a slow pull,
+even if neither turnaround includes the other render. That starts the
+five-second hold within the normal window.
+
+With two late polls in a second, the worker flags timer jitter for five
+seconds. With significant delivery overhead, the allowance for polling rises
+from one to two polls for 350 ms. The larger three-increment allowance
+requires sustained pressure and **two** consecutive costly pulls. For
+15 seconds after a slow pull, late polls can lower the required cost from
+90% to 75%. With local defaults, the highest temporary target is 540 ms.
+Timer jitter alone adds no headroom.
+
+An intermediate version held high water for 650 ms whenever a steady
+delivery cost at least 55% of its audio during timer jitter. In three
+stress and three fixed-input runs all 23,040,000 stereo frames matched,
+with no gaps. But the pooled queue medians were 104 and 125.33 ms
+respectively. The first stress run had 245 polls longer than 26.67 ms.
+Even 18 ms deliveries of 32 ms of audio could continually renew the hold.
+
+One fixed-input request again slowed at 21.312 s. With 101.33 ms playable
+and 32 ms pending it took 124.29 ms, including 65.91 ms waiting on the
+server and 38.91 ms rendering. The worklet still had 10.67 ms of earlier
+audio when the PCM arrived. Simply lowering the trigger throughout the
+passage lost frames in timing replay.
+
+The [worker](../../frontend/src/audio/browserClockWorker.ts) now checks for
+a jump of at least ten percentage points from below the adaptive range
+to its midpoint or higher. With recent timer jitter, it allows a poll
+and a chunk of lead for 200 ms. A rise after a lull can add two polls of
+headroom for 350 ms and keep one poll of lead while that allowance drains.
+For moderate work below 75% render load and turnaround under two chunks,
+it fills only to the dispatch threshold during jitter. A protective boost
+or the five-second low-water hold still allows the full window.
+
+#### Repeat verification on nine CPUs
+
+Six consecutive 80-second runs used the same worker build, Live settings and
+CPU allocation described above. The stress runs used 688 scheduled note-ons
+each. The fixed runs used the same archived deliveries as pass F. Each row
+shows CPU 7's first release by channel 6, its next claimant, and the steady
+worklet measurements in milliseconds.
+
+| Workload | Release → reclaim (score s) | Median queue | Minimum before publication | Longest turnaround | Batch p99 | Missing frames |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Stress 1 | 29.208 → 31.168, ch 3 | 104.00 | 37.33 | 88.72 | 6.21 | 0 |
+| Stress 2 | 29.173 → 29.189, ch 3 | 104.00 | 32.00 | 70.46 | 6.10 | 0 |
+| Stress 3 | 29.200 → 31.195, ch 3 | 93.33 | 34.67 | 126.47 | 5.49 | 0 |
+| Fixed 1 | 29.189 → 38.757, ch 3 | 88.00 | 32.00 | 55.99 | 5.34 | 0 |
+| Fixed 2 | 29.189 → 60.595, ch 6 | 98.67 | 34.67 | 51.67 | 5.49 | 0 |
+| Fixed 3 | 29.189 → 29.539, ch 3 | 96.00 | 37.33 | 65.10 | 5.13 | 0 |
+
+All six had zero underruns and overruns. All 23,040,000 native stereo frames
+matched bit for bit. Consumed float32 PCM matched by SHA-256 against each
+stress run's combined-orchestra replay or the common fixed reference.
+In Stress 3 a 108.88 ms render included a 51.40 ms batch at 77.336 s.
+The worker sent with 168 ms playable and nothing pending. After 126.47 ms
+of turnaround the ring still held 40 ms of earlier PCM.
+
+Pooling callbacks after the first second gave **96 ms** of playable audio,
+101.33 ms under stress and 93.33 ms with identical input. Outside keyboard
+passages these medians were 85.33 and 82.67 ms respectively. During those
+passages both rose to 128 ms. The median offset across 2,064 scheduled
+note-ons was 130.67 ms. The queue is only one component of live latency.
+
+Separately, the timing replay used each of the seven failed captures at
+the recorded poll times and 20 one-millisecond phase offsets. It preserved
+worklet callback spacing, transit and render durations, and recomputed
+server waiting time in request order. The earlier workers lost frames in
+all 147 cases. The final worker lost none, including in another 189 cases
+from nine successful pilots. These replays used dummy PCM. The six browser
+runs above provide the audio comparison.
