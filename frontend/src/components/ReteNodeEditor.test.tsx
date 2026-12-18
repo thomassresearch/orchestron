@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { useState } from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ReteNodeEditor } from "./ReteNodeEditor";
 import { AudioGraphEditor } from "./AudioGraphEditor";
+import { audioTemplate } from "../lib/audioTemplates";
 import type { OpcodeSpec, PatchGraph } from "../types";
 
 beforeEach(() => {
@@ -145,4 +146,40 @@ it("edits a literal on a keyboard-selected node and keeps a wired input in the f
   expect(save.disabled).toBe(false);
   fireEvent.click(save);
   expect(change.mock.lastCall![0].ui_layout.input_formulas["oscillator::freq"].expression).toBe(input.value);
+});
+
+it("reviews stereo channel edits as one transaction and invalidates a stale preview", async () => {
+  const { default: catalog } = await import("../../../backend/app/data/opcodes.json");
+  const graph = audioTemplate("instrument").graph;
+  const change = vi.fn(), selection = vi.fn();
+  const editor = (value: PatchGraph) => <AudioGraphEditor graph={value} opcodes={catalog as unknown as OpcodeSpec[]}
+    guiLanguage="english" viewportKey="stereo" onGraphChange={change} onSelectionChange={selection} onDeleteAudioGroup={vi.fn()} />;
+  const view = render(editor(graph));
+  await waitFor(() => expect(selection).toHaveBeenCalled());
+  fireEvent.click(screen.getByText(/Stereo Input \/ Stereo Output/i, { selector: "summary" }));
+  const set = (name: string, value: string) => fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+  const review = () => fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  const dialog = () => within(screen.getByRole("dialog", { name: "Review stereo changes" }));
+  set("Left", "right");
+  review();
+  expect(screen.getByRole("alert")).toBeTruthy();
+  set("Left", "dry");
+  set("Right", "wet");
+  review();
+  expect(dialog().getByText(/left \/ right → dry \/ wet/)).toBeTruthy();
+  fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
+  review();
+  const moved = { ...graph, nodes: graph.nodes.map(node => ({ ...node, position: { x: node.position.x + 5, y: 50 } })) };
+  view.rerender(editor(moved));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  review();
+  fireEvent.click(dialog().getByRole("button", { name: "Apply" }));
+  expect(change).toHaveBeenCalledTimes(1);
+  const next: PatchGraph = change.mock.lastCall![0];
+  expect(next.audio_interface!.groups[0].ports).toEqual(["dry", "wet"]);
+  expect(next.nodes.filter(n => n.opcode === "outleta").map(n => n.params.sname)).toEqual(["dry", "wet"]);
+  expect(next.nodes.map(n => n.position)).toEqual(moved.nodes.map(n => n.position));
+  expect(next.connections).toEqual(graph.connections);
+  expect(graph.audio_interface!.groups[0].ports).toEqual(["left", "right"]);
 });

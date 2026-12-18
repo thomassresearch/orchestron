@@ -23,20 +23,19 @@ def all_sources():
 
 def test_native_export_zip_suffix_produces_importable_archive(tmp_path, monkeypatch):
     import json
-    from types import SimpleNamespace
     from zipfile import ZipFile
     from orchestron.song_export import command as export_command
     config = empty_clip_config()
     draft = tmp_path / "draft.json"
     cli.save_edit_session(draft, {"name": "Test", "config": config})
     class Client:
-        def download(self, path, payload):
+        def download(self, path, payload, output):
             assert path == "/bundles/export/performance"
-            return json.dumps(payload).encode()
+            output.write(json.dumps(payload).encode())
     monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
     output = tmp_path / "test.orch.zip"
-    export_command(SimpleNamespace(output=str(output), mode="native"),
+    export_command(cli.build_parser().parse_args(["edit", "export", "--output", str(output)]),
                    cli.CliContext(api_url="test", timeout=1, json_output=True, debug=False, session_file=draft))
     with ZipFile(output) as archive:
         assert json.loads(archive.read("performance.orch.json"))["performance"]["config"] == config
@@ -45,7 +44,6 @@ def test_native_export_zip_suffix_produces_importable_archive(tmp_path, monkeypa
 @pytest.mark.parametrize("mode", ["native", "midi", "score"])
 def test_csd_export_omits_history_without_changing_staged_or_native_config(tmp_path, monkeypatch, mode):
     import json
-    from types import SimpleNamespace
     from orchestron.song_export import command as export_command
 
     config = all_sources()
@@ -64,14 +62,20 @@ def test_csd_export_omits_history_without_changing_staged_or_native_config(tmp_p
     captured = []
 
     class Client:
-        def download(self, path, payload):
+        def download(self, path, payload, output):
             captured.append((path, payload))
-            return json.dumps(payload).encode()
+            if mode == "native":
+                output.write(json.dumps(payload).encode())
+            else:
+                from zipfile import ZipFile
+                with ZipFile(output, "w") as archive:
+                    archive.writestr("performance.csd", "instrument")
 
     monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
     monkeypatch.setattr(cli, "load_edit_session", lambda _: session)
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
-    export_command(SimpleNamespace(output=str(tmp_path / "export.json"), mode=mode),
+    output = tmp_path / ("export.json" if mode == "native" else "export.zip")
+    export_command(cli.build_parser().parse_args(["edit", "export", "--mode", mode, "--output", str(output)]),
                    cli.CliContext(api_url="test", timeout=1, json_output=True, debug=False, session_file=draft))
 
     route, payload = captured[0]
@@ -142,9 +146,13 @@ def test_audition_command_revisions_and_arranger_transport_are_separate(tmp_path
     calls = []
 
     class Client:
+        generation = 1
+
         def get(self, path):
             if path.endswith("/config"):
-                return {"generation": 1, "config": cli.build_runtime_config(config)}
+                return {"generation": self.generation, "config": cli.build_runtime_config(config)}
+            if path.endswith("/status"):
+                return {"configuration_generation": self.generation}
             return {"state": "running", "instruments": []}
 
         def post(self, path, value=None):
@@ -152,9 +160,12 @@ def test_audition_command_revisions_and_arranger_transport_are_separate(tmp_path
             return {}
 
         def put(self, path, value):
-            return {}
+            assert value["expected_generation"] == self.generation
+            self.generation += 1
+            return {"configuration_generation": self.generation}
 
-    monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: Client())
+    client = Client()
+    monkeypatch.setattr(cli, "ApiClient", lambda *a, **k: client)
     monkeypatch.setattr(cli, "validate_edit_session", lambda *a: {})
     monkeypatch.setattr(cli, "runtime_assignments_match", lambda *a: True)
     ctx = cli.CliContext(api_url="test", timeout=1, json_output=True, debug=False, session_file=path)
@@ -168,7 +179,7 @@ def test_audition_command_revisions_and_arranger_transport_are_separate(tmp_path
     args.action = "stop"
     runtime_command(args, ctx)
     assert calls[-2:] == [
-        ("/sessions/runtime/sequencer/device-transport", {"action": "play", "arranger": True}),
+        ("/sessions/runtime/sequencer/device-transport", {"action": "play", "arranger": True, "expected_generation": 3}),
         ("/sessions/runtime/sequencer/device-transport", {"action": "stop", "arranger": True}),
     ]
 
@@ -251,3 +262,28 @@ def test_shared_group_edit_remaps_other_placement_and_timed_growth_consumes_rest
     assert contributions(config, target)["effective"]["chromaticSemitones"] == 12
     assert other["start"] == 8 * 20160
     assert lane["definitions"][0]["payload"]["lengthBeats"] == 2
+
+
+def test_coordinated_mapping_carries_the_draft_generation():
+    from orchestron.runtime_updates import apply
+
+    sent = []
+    class Client:
+        def get(self, path):
+            if path.endswith("capabilities"):
+                return {"coordinatedPreparation": "expected_generation"}
+            if path.endswith("status"):
+                return {"configuration_generation": 8}
+            return {"rack": {"midi_ccs": {"tone": 21}, "midi_revisions": {"tone": 1}}}
+
+        def patch(self, path, payload):
+            sent.append(payload)
+            return {"configuration_generation": 8}
+
+    config = {"instruments": [{"id": "rack", "performanceControllerMidiCCs": {"tone": 25}}]}
+    session = {"config": config, "attachedSessionId": "live", "runtimeGeneration": 7}
+    apply(Client(), "/sessions/live", session, {"session_id": "live"}, {"generation": 7, "config": {}},
+          {"step_count": 16})
+    assert sent == [{"sequencer_config": {"step_count": 16, "expected_generation": 7},
+                     "midi_ccs": {"tone": 25}, "midi_revisions": {"tone": 1}}]
+    assert session["runtimeGeneration"] == 8

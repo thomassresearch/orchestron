@@ -1,5 +1,7 @@
 import { routingCopy } from "./TrackDestination";
 import { WorkspaceDialog } from "../sequencer/WorkspaceDialog";
+import { effectMidiCopy } from "../../lib/effectMidiCopy";
+import { controllerChannel } from "../../lib/effectMidi";
 import { ControllerLaneButton, type SourceClip } from "./ControllerLaneButton";
 import { foldCopy } from "./InstrumentOverview";
 import { useContext, useState } from "react";
@@ -51,6 +53,30 @@ export function InstrumentTrackHeader({ folded, changed, onFold, laneIds, ownerI
   const [menu, setMenu] = useState<ArrangerMenuTarget | null>(null);
   const copy = deletion[language], r = routingCopy[language];
   const [channelOpen, setChannelOpen] = useState(false);
+  const channel = useAppStore(s => owner && controllerChannel(owner, s.sequencerInstruments, s));
+  const parent = useAppStore(s => s.audioGraph.insertOwners[ownerId]);
+  if (owner?.midiChannel === 0) {
+    const midi = effectMidiCopy[language];
+    return <div data-instrument-header={ownerId} role="group" aria-label={name} className="arranger-instrument-header">
+      <div className="flex min-w-0 items-center gap-1">
+        <button type="button" data-instrument-toggle aria-expanded={!folded} aria-label={name}
+          className="flex min-w-0 flex-1 items-center gap-1 text-left hover:text-cyan-200"
+          onClick={event => onFold(event.altKey, event.currentTarget)}>
+          <span aria-hidden="true">{folded ? "▸" : "▾"} {parent && "↳"}</span>
+          <strong className="truncate">{name}</strong>
+          {folded && changed && <span className="text-amber-300" title={kinds.unsaved}>✎</span>}
+        </button>
+        <span title={midi.label} className="font-mono text-xs text-cyan-200">FX · {channel ? channelLabel(channel) : midi.off}</span>
+      </div>
+      {!folded && <div className="arranger-instrument-actions">
+        {shell?.laneControllers(owner.id, "instrument")}
+        {hasAutomation && <button className="ws-lane-controllers" type="button" aria-expanded={open} onClick={toggle}>
+          <span aria-hidden="true">{open ? "▾" : "▸"}</span> {c.automation}
+        </button>}
+        {canAdd && <ControllerLaneButton owner={owner} language={language} source={sourceClip} reveal={reveal} />}
+      </div>}
+    </div>;
+  }
   const remove = () => {
     setMenu(null);
     const apply = () => {

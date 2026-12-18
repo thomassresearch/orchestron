@@ -1,10 +1,9 @@
+import { controllerChannel, type ControllerRouting } from "../effectMidi";
 import { reconcileClipGroups } from "./clipGroups";
 import type { AutomationTarget, ControllerSequencerState, PatchListItem, PerformanceControllerDefinition, SequencerInstrumentBinding, SequencerState } from "../../types";
 import { CLIP_LIMITS, ClipError, type ClipLane } from "./model";
 import { arrangementTimings, sourceKeys } from "./migration";
 import { validateArrangement } from "./model";
-
-export const AUTOMATION_POINT_LIMIT = 10;
 
 export function readAutomationTarget(raw: unknown): AutomationTarget | undefined {
   if (raw === undefined) return undefined;
@@ -30,10 +29,11 @@ type AutomationControl = PerformanceControllerDefinition & { cc: number; staticI
 
 export function mappedControls(binding: SequencerInstrumentBinding, patches: PatchListItem[]): AutomationControl[] {
   const patch = patches.find(p => p.id === binding.patchId);
-  if (!patch || patch.always_on || binding.midiChannel < 1 || binding.midiChannel > 16) return [];
-  const rack = (patch.performance_controllers ?? []).filter(d => !d.error && Number.isInteger(binding.performanceControllerMidiCCs?.[d.node_id]) &&
+  if (!patch || !!patch.always_on !== (binding.midiChannel === 0) || binding.midiChannel < 0 || binding.midiChannel > 16) return [];
+  const rack = (patch.performance_controllers ?? []).filter(d => (!patch.always_on || d.update_mode === "live") && !d.error && Number.isInteger(binding.performanceControllerMidiCCs?.[d.node_id]) &&
     binding.performanceControllerMidiCCs![d.node_id] >= 1 && binding.performanceControllerMidiCCs![d.node_id] <= 50)
     .map(d => ({ ...d, cc: binding.performanceControllerMidiCCs![d.node_id] }));
+  if (patch.always_on) return rack;
   return [...rack, ...(patch.midi_inputs ?? []).map(({ node_id, cc, label }) => ({
     node_id, cc, label: label || midiNames[cc] || "midictrl", staticInput: true,
     min: 0, max: 127, default: 0, scale: "linear" as const
@@ -49,18 +49,23 @@ export function mappedControlGroups(binding: SequencerInstrumentBinding, patches
   return groups;
 }
 
-export function automationCandidates(state: SequencerState, laneId: string, bindings: SequencerInstrumentBinding[], patches: PatchListItem[]) {
+export function automationCandidates(state: SequencerState, laneId: string, bindings: SequencerInstrumentBinding[], patches: PatchListItem[], routing?: ControllerRouting) {
+  function receivers(sources: SequencerInstrumentBinding[]) {
+    const owners = new Set(sources.map(b => b.id));
+    const inserts = bindings.filter(b => !b.midiChannel && owners.has(routing?.audioGraph?.insertOwners[b.id] ?? ""));
+    return [...sources, ...inserts].filter(b => controllerChannel(b, bindings, routing) && mappedControls(b, patches).length);
+  }
   const lane = state.clipArrangement?.lanes.find(l => l.id === laneId);
   if (!lane || lane.source === "controller") return [];
-  if (lane.instrumentId) return bindings.filter(b => b.id === lane.instrumentId && mappedControls(b, patches).length);
+  if (lane.instrumentId) return receivers(bindings.filter(b => b.id === lane.instrumentId));
   const arpLane = lane.arpeggiatorId ? state.clipArrangement?.lanes.find(l => l.id === lane.arpeggiatorId) : lane;
   if (arpLane?.targetInstrumentId !== undefined)
-    return bindings.filter(b => b.id === arpLane.targetInstrumentId && mappedControls(b, patches).length);
+    return receivers(bindings.filter(b => b.id === arpLane.targetInstrumentId));
   const track = state[sourceKeys[lane.source]].find(t => t.id === laneId);
   let channel = track && ("targetChannel" in track ? track.targetChannel : "midiChannel" in track ? track.midiChannel : null);
   const arp = state.arpeggiators.find(a => a.inputChannel === channel && a.enabled && a.processingMode !== "mute");
   if (arp) channel = arp.targetChannel;
-  return bindings.filter(b => b.midiChannel === channel && mappedControls(b, patches).length);
+  return receivers(bindings.filter(b => b.midiChannel && b.midiChannel === channel));
 }
 
 export function controllerToMidi(value: number, definition: PerformanceControllerDefinition): number {
@@ -72,15 +77,16 @@ export function controllerToMidi(value: number, definition: PerformanceControlle
 }
 
 /** Routing is derived even after loading or removing a rack instance. Never broadcast a missing target. */
-export function automationRouting(track: ControllerSequencerState, bindings: SequencerInstrumentBinding[], patches: PatchListItem[]) {
+export function automationRouting(track: ControllerSequencerState, bindings: SequencerInstrumentBinding[], patches: PatchListItem[], routing?: ControllerRouting) {
   const target = track.automationTarget;
   if (!target) return track;
   const binding = bindings.find(b => b.id === target.instrumentId);
   const controls = binding ? mappedControls(binding, patches).filter(d => target.controllerNodeIds.includes(d.node_id)) : [];
   const ccs = new Set(controls.map(d => d.cc));
-  const suspended = ccs.size !== 1 || controls.length !== target.controllerNodeIds.length;
+  const channel = binding && controllerChannel(binding, bindings, routing);
+  const suspended = !channel || ccs.size !== 1 || controls.length !== target.controllerNodeIds.length;
   const cc = suspended ? track.controllerNumber : [...ccs][0];
-  const channels = binding && binding.midiChannel > 0 ? [binding.midiChannel] : track.targetChannels.slice(0, 1);
+  const channels = channel ? [channel] : track.targetChannels.slice(0, 1);
   const patch = patches.find(p => p.id === binding?.patchId);
   const name = !suspended && patch ? `${patch.name} · CC ${cc} · ${controls.map(d => d.label).join(", ")}`.slice(0, 128) : track.name;
   if (track.name === name && track.controllerNumber === cc && track.automationSuspended === suspended && JSON.stringify(track.targetChannels) === JSON.stringify(channels)) return track;
@@ -107,12 +113,12 @@ function cloneLane(lane: ClipLane, id: string): ClipLane {
 
 function music(track: ControllerSequencerState, lane: ClipLane): string {
   const ids = new Map(lane.definitions.map((d, i) => [d.id, i]));
-  return JSON.stringify({ mode: track.controllerMode, gatePercent: track.gatePercent, reset: track.resetValue, timing: track.timing, definitions: lane.definitions,
+  return JSON.stringify({ mode: track.controllerMode, gatePercent: track.gatePercent, reset: track.resetValue, noStartupReset: !!track.noStartupReset, timing: track.timing, definitions: lane.definitions,
     clips: lane.clips, cycle: lane.cycleTicks }, (key, value) => key === "definitionId" ? ids.get(value) : ["id", "name", "revision", "color"].includes(key) ? undefined : value);
 }
 
 /** Reconcile by controller identity. Splits copy music; merges require an explicit survivor if music differs. */
-export function reconcileAutomation(state: SequencerState, bindings: SequencerInstrumentBinding[], patches: PatchListItem[], choices: Record<string, string> = {}): SequencerState {
+export function reconcileAutomation(state: SequencerState, bindings: SequencerInstrumentBinding[], patches: PatchListItem[], choices: Record<string, string> = {}, routing?: ControllerRouting): SequencerState {
   const model = state.clipArrangement;
   if (!model || !state.controllerSequencers.some(t => t.automationTarget)) return state;
   const grouped = new Map<string, AutomationEntry[]>();
@@ -133,7 +139,7 @@ export function reconcileAutomation(state: SequencerState, bindings: SequencerIn
       let id = first ? track.id : `${track.id.slice(0, 90)}:split:${cc ?? "off"}`;
       // Stable across merge-dialog retries, unique even after repeated split/merge cycles.
       if (!first) { const base = id; let suffix = 1; while (state.controllerSequencers.some(t => t.id === id)) id = `${base}:${suffix++}`; }
-      const nextTrack = automationRouting({ ...track, id, automationTarget: { ...target, controllerNodeIds: nodes } }, bindings, patches);
+      const nextTrack = automationRouting({ ...track, id, automationTarget: { ...target, controllerNodeIds: nodes } }, bindings, patches, routing);
       const nextLane = first ? lane : cloneLane(lane, id);
       const key = cc === null ? `${target.instrumentId}:off:${id}` : `${target.instrumentId}:${cc}`;
       grouped.set(key, [...grouped.get(key) ?? [], { track: nextTrack, lane: nextLane, sourceId: track.id }]);
@@ -154,7 +160,7 @@ export function reconcileAutomation(state: SequencerState, bindings: SequencerIn
     if (binding && !chosen.track.automationSuspended) for (const d of mappedControls(binding, patches)) {
       if (d.cc === chosen.track.controllerNumber && !nodes.includes(d.node_id)) nodes.push(d.node_id);
     }
-    resolved.push({ ...chosen, track: automationRouting({ ...chosen.track, automationTarget: { ...target, controllerNodeIds: nodes } }, bindings, patches) });
+    resolved.push({ ...chosen, track: automationRouting({ ...chosen.track, automationTarget: { ...target, controllerNodeIds: nodes } }, bindings, patches, routing) });
   }
   const tracks = state.controllerSequencers.flatMap(t => originals.has(t.id) ? resolved.filter(e => e.sourceId === t.id).map(e => e.track) : [t]);
   const lanes: ClipLane[] = [];

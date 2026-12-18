@@ -2,11 +2,10 @@
 
 from pathlib import Path
 from urllib.parse import quote, urlencode
-import os
-import tempfile
 import unicodedata
 
 from . import orchestron_cli as cli
+from ..transfers import save_download
 
 
 def performance_list_path(folder):
@@ -47,11 +46,8 @@ def library(args, ctx):
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
             raise cli.OrchestronCliError("output_exists", f"File already exists: {path}")
-        with tempfile.NamedTemporaryFile(dir=path.parent) as output:
-            client.download_project(project["id"], output)
-            output.flush()
-            os.link(output.name, path)
-        result = {"performanceId": project["id"], "path": str(path), "bytes": path.stat().st_size}
+        result = {"performanceId": project["id"],
+                  **save_download(path, lambda output: client.download_project(project["id"], output))}
     cli.print_payload(result, ctx)
 
 
@@ -97,6 +93,10 @@ def version(args, ctx):
             result = config["versionBase"]
         else:
             result = client.delete(path + "?" + urlencode({"mode": args.mode}), args.expected_descendants)
+            # Deleting the working copy's base changes only its parent reference.
+            # An intervening edit by another writer must still fail at commit.
+            if result.get("previous_updated_at") and session.get("baseUpdatedAt") == result["previous_updated_at"]:
+                session["baseUpdatedAt"] = result["updated_at"]
             if selected in result["removed"]:
                 if result["parent"]:
                     config["versionBase"]["id"] = result["parent"]

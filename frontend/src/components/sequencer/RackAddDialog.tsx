@@ -19,7 +19,10 @@ export function RackAddDialog({ language, playableOnly = false, onAdd, onClose }
   const running = useAppStore(s => s.activeSessionState === "running");
   const available = patches.filter(p => !p.is_template && (!playableOnly || !p.always_on));
   const [creating, setCreating] = useState(false);
-  const choose = (id: string) => { if (!running) onAdd(id); onClose(); };
+  const choose = (id: string) => {
+    if (useAppStore.getState().activeSessionState !== "running") onAdd(id);
+    onClose();
+  };
   const starter = async () => {
     const generation = useAppStore.getState().performanceWorkspaceGeneration;
     setCreating(true);
@@ -28,7 +31,9 @@ export function RackAddDialog({ language, playableOnly = false, onAdd, onClose }
       const saved = await api.createPatch({ name: audioCopy(language)("instrument"), description, is_template, always_on, instrument_type, schema_version, graph });
       useAppStore.setState(s => ({ patches: [...s.patches.filter(p => p.id !== saved.id), toPatchListItem(saved)] }));
       if (useAppStore.getState().performanceWorkspaceGeneration === generation) choose(saved.id);
-    } catch (e) { useAppStore.setState({ error: String(e) }); }
+    } catch (e) {
+      if (useAppStore.getState().performanceWorkspaceGeneration === generation) useAppStore.setState({ error: String(e) });
+    }
     finally { setCreating(false); }
   };
   const dismiss = () => { if (!creating) onClose(); };

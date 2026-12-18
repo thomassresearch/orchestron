@@ -290,6 +290,28 @@ def test_invalid_midi_edits_are_atomic(staged, args):
     assert before == path.read_bytes()
 
 
+def test_mixer_channel_only_moves_automatic_effect_lanes():
+    from orchestron.mixer_midi import retarget_automation
+
+    lanes = [{"automationTarget": {"instrumentId": owner}, "targetChannels": [channel]}
+             for owner, channel in [("send", 16), ("fixed", 7), ("insert", 2), ("off", 16), ("voice", 2)]]
+    lanes.append({"targetChannels": [16]})
+    config = {
+        "instruments": [
+            {"id": "voice", "midiChannel": 2},
+            {"id": "send", "midiChannel": 0},
+            {"id": "fixed", "midiChannel": 0, "controllerMidiChannel": 7},
+            {"id": "insert", "midiChannel": 0, "controllerMidiChannel": "auto"},
+            {"id": "off", "midiChannel": 0, "controllerMidiChannel": "off"},
+        ],
+        "audioGraph": {"insertOwners": {"insert": "voice"}},
+        "mixer": {"midiChannel": 12},
+        "sequencer": {"controllerSequencers": lanes},
+    }
+    retarget_automation(config)
+    assert [lane["targetChannels"] for lane in lanes] == [[12], [7], [2], [16], [2], [16]]
+
+
 def test_live_mixer_put_explicitly_clears_assignments(staged):
     from backend.app.models.audio import MixerUpdate
 
@@ -299,17 +321,29 @@ def test_live_mixer_put_explicitly_clears_assignments(staged):
     config = cli.load_edit_session(path)["config"]
     original = copy.deepcopy(config)
 
+    from orchestron.runtime_updates import apply
+
     class Runtime:
+        def get(self, endpoint):
+            assert endpoint == "/sessions/live/performance-controllers"
+            return {}
+
         def put(self, endpoint, payload):
             assert endpoint == "/sessions/live/mixer"
             update = MixerUpdate.model_validate(payload)
+            assert update.revision == 7
             assert "midi_channel" in update.model_fields_set and update.midi_channel == 16
             assert "gain_cc" in update.strips["lead"].model_fields_set
             assert update.strips["lead"].gain_cc is None and update.strips["lead"].balance_cc == 22
             assert "gain_cc" in update.sends["send-left"].model_fields_set
             assert update.sends["send-left"].gain_cc is None
+            calls.append(endpoint)
 
-    cli.configure_runtime_if_present(Runtime(), "live", config)
+    calls = []
+    info = {"session_id": "live", "mixer_revision": 7,
+            "mixer": {"midiChannel": 3, "strips": {"lead": {"gainCC": 1}}, "sends": {"send-left": {"gainCC": 2}}}}
+    apply(Runtime(), "/sessions/live", {"config": config}, info, {"generation": 0}, None)
+    assert calls == ["/sessions/live/mixer"]
     assert config == original
 
 
@@ -361,7 +395,7 @@ def test_mixer_automation_version_retained_for_rack_history():
     config["sequencer"]["clipHistory"] = {"entries": [
         {"material": {"racks": [{"mixer": {"sends": {"old": {"gainCC": 0}}}}]}}
     ]}
-    cli.retain_automation_version(config)
+    cli.set_authored_version(config)
     assert config["version"] == 38
 
 
@@ -376,3 +410,13 @@ def test_offline_validation_rejects_invalid_mixer_midi(mixer, version):
 
     with pytest.raises(SongError, match="mixer|Mixer"):
         validate({**empty_clip_config(), "version": version, "mixer": mixer})
+
+
+@pytest.mark.parametrize("case", json.loads(
+    (Path(__file__).resolve().parents[4] / "backend/tests/fixtures/sequencers/authored_formats.json").read_text()
+), ids=lambda case: case["name"])
+def test_undo_only_version_matches_the_app(case):
+    config = cli.empty_performance_config()
+    config["sequencer"]["clipHistory"] = case["history"]
+    cli.set_authored_version(config)
+    assert config["version"] == case["performance"]

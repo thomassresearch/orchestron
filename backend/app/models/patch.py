@@ -5,6 +5,7 @@ from backend.app.models.performance_controller import PerformanceControllerDefin
 from backend.app.models.audio import AudioInterface
 
 from datetime import datetime, timezone
+import math
 import re
 from typing import Annotated, Any, Literal
 from uuid import uuid4
@@ -12,7 +13,6 @@ from uuid import uuid4
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from backend.app.models.instrument_type import InstrumentType, infer_instrument_type
-from backend.app.models.opcode import SignalType
 from backend.app.models.source_text import reject_control_characters
 from backend.app.models.control_flow import ControlFlowBlock, validate_control_flow
 
@@ -33,11 +33,12 @@ MAX_GEN_RAW_ARGS_TEXT_LENGTH = 8_192
 MAX_GEN_RAW_ARG_TOKEN_LENGTH = 512
 
 
-def _gen_number(value: object, *, default: float | int | None) -> float | int | None:
+def gen_number(value: object, *, default: float | int | None) -> float | int | None:
+    """Parse a GEN or static controller scalar using the authored decimal grammar."""
     if isinstance(value, bool):
         return 1 if value else 0
     if isinstance(value, int | float):
-        if isinstance(value, float) and not (value == value and abs(value) != float("inf")):
+        if isinstance(value, float) and not math.isfinite(value):
             return default
         return value
     if isinstance(value, str):
@@ -48,14 +49,15 @@ def _gen_number(value: object, *, default: float | int | None) -> float | int | 
             if re.fullmatch(r"[-+]?\d+", text):
                 return int(text)
             if re.fullmatch(r"[-+]?(?:\d+\.?\d*|\.\d+)", text):
-                return float(text)
+                number = float(text)
+                return number if math.isfinite(number) else default
         except ValueError:
             return default
     return default
 
 
 def _gen_int(value: object, *, default: int) -> int:
-    number = _gen_number(value, default=None)
+    number = gen_number(value, default=None)
     if number is None:
         return default
     return int(round(number))
@@ -80,7 +82,7 @@ def _gen_number_list(value: object) -> list[int | float]:
         return []
     result: list[int | float] = []
     for entry in value:
-        number = _gen_number(entry, default=None)
+        number = gen_number(entry, default=None)
         if number is not None:
             result.append(number)
     return result
@@ -90,11 +92,6 @@ def _limited_number_list(value: object) -> list[int | float]:
     if isinstance(value, list) and len(value) > MAX_GEN_ARGUMENT_COUNT:
         raise ValueError(f"GEN argument lists cannot exceed {MAX_GEN_ARGUMENT_COUNT} entries.")
     return _gen_number_list(value)
-
-
-class NodePortRef(BaseModel):
-    id: str = Field(min_length=1)
-    signal_type: SignalType
 
 
 class NodePosition(BaseModel):
@@ -128,10 +125,17 @@ class NodeInstance(BaseModel):
 
 
 class Connection(BaseModel):
+    # Some native editors persist a cable ID. Routing still uses the four endpoint fields.
+    id: str | None = Field(default=None, min_length=1, exclude_if=lambda value: value is None)
     from_node_id: str = Field(min_length=1)
     from_port_id: str = Field(min_length=1)
     to_node_id: str = Field(min_length=1)
     to_port_id: str = Field(min_length=1)
+
+    @field_validator("id")
+    @classmethod
+    def validate_optional_id(cls, value: str | None) -> str | None:
+        return reject_control_characters(value, field_name="Connection ID") if value is not None else None
 
     @field_validator("from_node_id", "to_node_id")
     @classmethod
@@ -146,7 +150,7 @@ class GenSegmentPoint(BaseModel):
     @field_validator("length", "value", mode="before")
     @classmethod
     def coerce_number(cls, value: object) -> float | int:
-        number = _gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None:
             raise ValueError("GEN segment points require numeric length and value fields.")
         return number
@@ -159,7 +163,7 @@ class GenXYPoint(BaseModel):
     @field_validator("x", "y", mode="before")
     @classmethod
     def coerce_number(cls, value: object) -> float | int:
-        number = _gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None:
             raise ValueError("GEN x/y points require numeric fields.")
         return number
@@ -174,7 +178,7 @@ class Gen19Partial(BaseModel):
     @field_validator("partial", "strength", "phase", "offset", mode="before")
     @classmethod
     def coerce_number(cls, value: object) -> float | int:
-        number = _gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None:
             raise ValueError("GEN19 partials require finite numeric fields.")
         return number
@@ -275,7 +279,7 @@ class GenNodeConfig(BaseModel):
             "opt": 0.5,
             "sample_skip_time": 0,
         }
-        number = _gen_number(value, default=defaults[info.field_name])
+        number = gen_number(value, default=defaults[info.field_name])
         return defaults[info.field_name] if number is None else number
 
     @field_validator("normalize", mode="before")
@@ -437,8 +441,6 @@ class EngineConfig(BaseModel):
         return self
 
 
-
-
 class PatchGraph(BaseModel):
     nodes: list[NodeInstance] = Field(default_factory=list)
     connections: list[Connection] = Field(default_factory=list)
@@ -516,7 +518,14 @@ class PatchCreateRequest(PatchBase):
     pass
 
 
+class PatchCompileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    patch: PatchCreateRequest
+    engine_config: EngineConfig = Field(default_factory=EngineConfig)
+
+
 class PatchUpdateRequest(BaseModel):
+    expected_updated_at: datetime | None = None
     name: str | None = Field(default=None, min_length=1, max_length=128)
     description: str | None = Field(default=None, max_length=2_048)
     is_template: bool | None = None

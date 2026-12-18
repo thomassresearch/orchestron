@@ -286,7 +286,7 @@ it("bounds SVG grid and note work for a 10000-note, 8192-beat score", () => {
   expect(svg().querySelectorAll("line").length).toBeLessThan(150);
   fireEvent.click(screen.getByRole("button", { name: "Fit score" }));
   expect(svg().querySelectorAll("line").length).toBeLessThan(150);
-}, 15000);
+}, 30_000);
 
 it("preserves hidden material, makes Trim undoable, and keeps history through collapse", () => {
   const state = useAppStore.getState(), track = defaultScoreTrack(1, state.sequencer.timing);

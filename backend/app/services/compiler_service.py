@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import PurePosixPath
 
 from backend.app.models.patch import EngineConfig, PatchDocument
 from backend.app.models.audio import AudioGraph
@@ -18,7 +19,7 @@ from backend.app.services.compiler_graph import compile_graph_context, resolve_s
 from backend.app.services.compiler_orchestra import OrchestraEmitter, wrap_csd
 from backend.app.services.gen_asset_service import GenAssetService
 from backend.app.services.opcode_service import OpcodeService
-from backend.app.services.performance_controller_service import controller_bindings, controller_setter_lines
+from backend.app.services.performance_controller_service import controller_manifest_for_targets, controller_setter_lines
 from backend.app.services.orc_metadata import format_csd_comment_value, instrument_metadata_comments
 from backend.app.services.compiler_legato import LEGATO_OPCODES, collector_lines, has_legato, panic_listener_lines, validate_legato
 from backend.app.services.compiler_waveguide import waveguide_header
@@ -44,7 +45,8 @@ class CompilerService:
     ) -> RenderDependencyGraph:
         """Optional LIVE/MIDI analysis; never selects rendering or replaces compile validation."""
         from backend.app.services.compiler_render_graph import analyze_render_graph
-        return analyze_render_graph(targets, audio_graph, self._opcode_service, engine_config=engine_config)
+        return analyze_render_graph(targets, audio_graph, self._opcode_service, engine_config=engine_config,
+                                    gen_asset_service=self.gen_asset_service)
 
     def compile_realtime_partitions(self, targets, audio_graph, mixer, plan, *, engine_config=None, verify_voices=False):
         """Compile internal live partitions, optionally certifying voice banks for qualification."""
@@ -78,6 +80,7 @@ class CompilerService:
         *,
         engine_config: EngineConfig | None = None,
         packaged_asset_paths: frozenset[str] = frozenset(),
+        hrtf_directory: PurePosixPath | None = None,
         performance_input_mode: str = "midi",
         profile: CompilationProfile = CompilationProfile.LIVE,
         external_controller_setter: bool = False,
@@ -98,11 +101,7 @@ class CompilerService:
             if has_legato(target.patch) and target.always_on:
                 raise CompilationError(["midi_legato cannot be assigned as a continuous instrument."])
 
-        controller_manifest = {
-            target.instance_id(index): controller_bindings(target, f"instrument-{index}", self._opcode_service)
-            for index, target in enumerate(targets, start=1)
-            if target.assignment_id not in bypassed
-        }
+        controller_manifest = controller_manifest_for_targets(targets, self._opcode_service, omitted=bypassed)
         controller_manifest = {key: value for key, value in controller_manifest.items() if value}
 
         if audio_graph is not None:
@@ -110,9 +109,10 @@ class CompilerService:
             from backend.app.services.compiler_mixer import compile_mixer_bundle
             artifact = compile_mixer_bundle(self, targets, audio_graph, mixer or MixerState(),
                 midi_input=midi_input, rtmidi_module=rtmidi_module,
-                packaged_asset_paths=packaged_asset_paths,
+                packaged_asset_paths=packaged_asset_paths, hrtf_directory=hrtf_directory,
                 performance_input_mode=performance_input_mode, profile=profile, engine_config=engine_config,
-                external_controller_setter=external_controller_setter, offline_mixer=offline_mixer)
+                external_controller_setter=external_controller_setter, offline_mixer=offline_mixer,
+                controller_manifest=controller_manifest)
             if controller_manifest:
                 artifact.manifest["performanceControllers"] = controller_manifest
             return artifact
@@ -184,6 +184,7 @@ class CompilerService:
                 instrument_name=instrument_names[instrument_number - 1] if instrument_names is not None else None,
                 global_scope_key=f"{instrument_number}_{target.patch.id}",
                 instance_id=target.instance_id(instrument_number),
+                sample_rate=engine.sr, hrtf_directory=hrtf_directory,
                 packaged_asset_paths=packaged_asset_paths,
                 performance_input_mode=performance_input_mode,
                 score_midi_channel=target.midi_channel,
@@ -191,6 +192,7 @@ class CompilerService:
                 live_controllers=profile == CompilationProfile.LIVE,
                 offline_live_controllers=target.offline_live_controllers,
                 dx7_banks=target.dx7_banks,
+                dx7_rack_preview=target.dx7_rack_preview,
                 preallocate_dx7=profile == CompilationProfile.LIVE,
                 sampler_mapped=bool(target.samples),
                 fm6_preview=target.fm6_preview,

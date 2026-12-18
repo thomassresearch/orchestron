@@ -413,3 +413,55 @@ def test_gate_channel_edit_releases_departing_and_preserves_continuing_channel()
     assert values(midi, 6) == [12]
     at(runtime, 7560)
     assert values(midi, 5) == [12, 127, 12]
+
+
+@pytest.mark.parametrize("mode", ["step", "gate"])
+def test_skip_startup_waits_for_attack_and_running_seek_still_resets(mode):
+    runtime, midi, request = setup(controller_mode=mode, no_startup_reset=True)
+    pad = request.controller_tracks[0].pads[0]
+    pad.steps = [None, 80]
+    pad.gate_steps = [None, 80]
+    runtime.configure(request)
+    play(runtime)
+    assert values(midi) == []
+    at(runtime, 5040)
+    assert values(midi) == [80]
+    if mode == "gate":
+        at(runtime, 7560)
+        assert values(midi) == [80, 12]
+    runtime._seek_absolute_subunit_locked(20160)
+    assert values(midi)[-1] == 12
+    runtime.stop()
+    assert values(midi)[-2:] == [12, 12]
+
+
+def test_pause_and_resume_do_not_seed_a_step_controller():
+    runtime, midi, _ = setup(pad_loop_enabled=True, pad_loop_sequence=[0], pad_loop_repeat=True)
+    def transport(action):
+        runtime.device_transport(SessionDeviceTransportRequest(action=action, arranger=True))
+    transport("play")
+    runtime.advance_render_block(sample_rate=48000, ksmps=0)
+    at(runtime, 10080)
+    for position in (10080, 10825):
+        if position != runtime._absolute_subunit:
+            at(runtime, position)
+        before = values(midi)
+        assert before[-1] == 64
+        transport("pause")
+        transport("play")
+        assert runtime.sources.position() == position
+        runtime.advance_render_block(sample_rate=48000, ksmps=0)
+        assert values(midi) == before
+    transport("stop")
+    assert values(midi) == before + [12]
+
+
+def test_stop_while_paused_still_resets_the_raw_step_receiver():
+    runtime, midi, _ = setup(pad_loop_enabled=True, pad_loop_sequence=[0], pad_loop_repeat=True)
+    runtime.device_transport(SessionDeviceTransportRequest(action="play", arranger=True))
+    runtime.advance_render_block(sample_rate=48000, ksmps=0)
+    at(runtime, 10080)
+    runtime.device_transport(SessionDeviceTransportRequest(action="pause", arranger=True))
+    assert values(midi)[-1] == 64
+    runtime.device_transport(SessionDeviceTransportRequest(action="stop", arranger=True))
+    assert values(midi)[-1] == 12

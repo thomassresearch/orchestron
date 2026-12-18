@@ -6,8 +6,8 @@ import type { GuiLanguage, PerformanceControllerDefinition } from "../../types";
 
 const display = (value: number) => Number(value.toPrecision(5)).toString();
 
-export function PerformanceControllerKnob({ definition, value, language, onChange, onReset, editorOwner = "rack" }: {
-  definition: PerformanceControllerDefinition; value: number; language: GuiLanguage;
+export function PerformanceControllerKnob({ definition, value, initial, title, language, onChange, onReset, editorOwner = "rack" }: {
+  definition: PerformanceControllerDefinition; value: number; initial?: number; title?: string; language: GuiLanguage;
   editorOwner?: EditorOwner;
   onChange: (value: number) => void; onReset: () => void;
 }) {
@@ -26,7 +26,7 @@ export function PerformanceControllerKnob({ definition, value, language, onChang
   return <div className="rack-controller">
     <span className="line-clamp-2 h-8 w-full break-words text-center text-xs text-slate-200" title={definition.label}>{definition.label}</span>
     <button type="button" role="slider" disabled={invalid} aria-label={definition.label} aria-valuemin={definition.min} aria-valuemax={definition.max}
-      aria-valuenow={value} aria-valuetext={`${display(value)} · ${copy[definition.scale]}`} title={invalid ? copy.invalid : copy.help}
+      aria-valuenow={value} aria-valuetext={`${display(value)} · ${copy[definition.scale]}`} title={invalid ? copy.invalid : title ?? copy.help}
       className="rotary-knob h-[4.5rem] w-[4.5rem] touch-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 disabled:opacity-40"
       onDoubleClick={onReset}
       onPointerDown={(event) => {
@@ -58,6 +58,8 @@ export function PerformanceControllerKnob({ definition, value, language, onChang
           return <line key={index} x1={40 + Math.sin(a) * r} y1={40 - Math.cos(a) * r}
             x2={40 + Math.sin(a) * 37} y2={40 - Math.cos(a) * 37} stroke={tick.major ? "#a5f3fc" : "#64748b"} strokeWidth={tick.major ? 1.5 : 1} />;
         })}
+        {!invalid && initial !== undefined && <circle cx="40" cy="5" r="3" fill="#fcd34d"
+          transform={"rotate(" + (controllerPosition(initial, definition) * 270 - 135) + " 40 40)"} />}
         <circle cx="40" cy="40" r="25" fill="#0f172a" stroke="#475569" />
         <circle cx="40" cy="40" r="21" fill="#1e293b" stroke="#334155" />
         <line x1={40 + Math.sin(angle) * 12} y1={40 - Math.cos(angle) * 12}

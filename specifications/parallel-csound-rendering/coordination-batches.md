@@ -37,11 +37,17 @@ region contains a row for every original synthesis step. All bytes are included 
 and shared-memory limits before allocation. Native channel transfers bind per-step slices at
 startup. The child still calls `performKsmps()` once per original step, applies its MIDI/control
 delivery immediately before that call, and converts output to float32 on the native owner
-thread. The parent preserves meter timestamps/cadence and resamples once per complete request.
+thread. Before committing, the parent checks every rendered meter row for finite values.
+It builds channel dictionaries only for scheduled meter reports and the final snapshot,
+preserves meter timestamps and resamples once per complete request.
 
-Empty deliveries use the bootstrap-bound `RBL2`/`DBL2` compact record, now including the step
-count. Eventful batches use validated `RENDER_BATCH` records containing ordered `RENDER` steps;
-single-step eventful requests retain `RENDER`. Ownership, ranges, contiguous samples, revisions,
+Empty deliveries use the bootstrap-bound `RBL2`/`DBL2` compact record with a step count.
+MIDI-only batches at the current revision use `MBL2`/`MDL2`. The parent encodes the ordered
+MIDI deliveries once, including empty rows, and binds each partition's header to its own
+bootstrap. Each child validates the header and the exact row count, event bounds and order.
+The acknowledgement repeats the header fields. Other eventful batches use validated
+`RENDER_BATCH` records containing ordered `RENDER` steps, or `RENDER` for one step.
+Ownership, ranges, contiguous samples, revisions,
 per-step event bounds, slots and exact acknowledgements are checked. Dense batches exceeding
 the fixed mailbox capacity are split before dispatch without repeating scheduler drains or
 dropping events. A single oversized step retains the existing diagnosed failure behavior.

@@ -132,7 +132,10 @@ def test_repeat_grouping_preserves_fixed_index_schedule_and_audition():
     target = {"laneId": lane["id"], "clipId": after["id"], "path": [after["children"][0]["id"]], "pass": 0}
     wire, request = audition_wire(c, target)
     assert request["clip_context"]
-    audition = wire["score_tracks"][0]["audition_schedule"]
+    track = wire["score_tracks"][0]
+    for key in ("scale_root", "scale_type", "mode"):
+        assert track[key] == track["pads"][0][key]
+    audition = track["audition_schedule"]
     assert all(not p["repetitions"] for p in audition["transpose_plans"])
     assert model(c)["lanes"][0]["clips"][0]["mode"] == "once"
 
@@ -248,3 +251,58 @@ def test_edit_nested_tail_placements(kind):
     assert [w["length"] for w in lane["clips"]] == [12*QUARTER, 8*QUARTER, 4*QUARTER]
     assert len({w["windowGroupId"] for w in lane["clips"]}) == 1
     validate(c)
+
+
+def test_lane_copy_remaps_owned_forward_references_without_rewriting_data():
+    from orchestron.song_automation import clone_lane
+
+    source = {
+        "id": "lane",
+        "name": "pattern",
+        "clips": [{"id": "clip", "children": [{"id": "occurrence", "definitionId": "pattern"}],
+                   "transposePlacements": [{"path": ["occurrence"]}]}],
+        "definitions": [{"id": "pattern", "transposeProfileId": "profile",
+                         "payload": {"rowId": "occurrence", "instrumentId": "lane",
+                                     "keypoints": [{"id": "point", "value": 89}]}}],
+        "transposeProfiles": [{"id": "profile"}],
+    }
+    before = copy.deepcopy(source)
+    lane = clone_lane(source, "new")
+    [clip] = lane["clips"]
+    [pattern] = lane["definitions"]
+    [child] = clip["children"]
+    assert lane["id"] == "new" and lane["name"] == "pattern"
+    assert child["definitionId"] == pattern["id"] != "pattern"
+    assert clip["transposePlacements"][0]["path"] == [child["id"]] != ["occurrence"]
+    assert pattern["transposeProfileId"] == lane["transposeProfiles"][0]["id"] != "profile"
+    payload = pattern["payload"]
+    assert payload["instrumentId"] == "lane" and payload["rowId"] == "occurrence"
+    assert payload["keypoints"][0]["id"] != "point"
+    payload["keypoints"][0]["value"] = 11
+    assert source == before
+
+
+def test_continuous_automation_uses_the_insert_owner_and_keeps_off_mappings():
+    config, patches = fixture()
+    fx = {"id": "effect", "patchId": "fx", "midiChannel": 0}
+    config["instruments"].append(fx)
+    config["audioGraph"] = {"insertOwners": {"effect": "synth"}, "routes": []}
+    controls = copy.deepcopy(patches[0]["performance_controllers"])
+    patches.append({"id": "fx", "name": "Insert", "always_on": True, "performance_controllers": controls})
+    controls[0]["update_mode"] = "live"
+    controls[1]["update_mode"] = "mixed"
+    with pytest.raises(SongError):
+        automation(config, patches, "automation.map", {"instrumentId": "effect", "mappings": {"resonance": 1}})
+    automation(config, patches, "automation.map", {"instrumentId": "effect", "mappings": {"cutoff": 1}})
+    generate(config, patches, {"instrumentId": "effect", "laneId": "lead", "clipId": "c"})
+    validate(config)
+    assert config["version"] == 40
+    lane = config["sequencer"]["controllerSequencers"][0]
+    assert lane["targetChannels"] == [2]
+    for choice, expected in [("off", 2), (12, 12), ("auto", 2)]:
+        result = automation(config, patches, "automation.map", {
+            "instrumentId": "effect", "mappings": {}, "controllerMidiChannel": choice})
+        assert result["lanes"][0]["suspended"] == (choice == "off")
+        assert result["lanes"][0]["channel"] == [expected]
+        assert fx["performanceControllerMidiCCs"] == {"cutoff": 1}
+        validate(config)

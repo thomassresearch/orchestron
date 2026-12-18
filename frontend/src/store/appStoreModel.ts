@@ -1,3 +1,6 @@
+import { sameControllerSetup } from "./controllerValues";
+import { channelFields } from "../lib/effectMidi";
+import { authoredFormatVersions, checkAuthoredVersion, checkClipVersion } from "./authoredFormats";
 import { readBanks } from "../lib/markovPresets";
 import { readAutomationTarget } from "../lib/clipArranger/automation";
 import { isClipArrangerEnabled } from "../lib/clipArranger/feature";
@@ -19,7 +22,7 @@ import { normalizeControllerValues, normalizeControllerMidiCCs, performanceContr
 import { controlFlowIssues, patchSchemaVersion } from "../lib/controlFlow";
 import { normalizeStereoChannelNames } from "../lib/audioBlocks";
 import { readRoutingLayout } from "../lib/routingLayout";
-import { hasMixerMidi, snapshotMixer } from "../lib/audioRouting";
+import { snapshotMixer } from "../lib/audioRouting";
 import type { AudioGraph, MixerState, RoutingLayout } from "../types";
 import { readDx7Banks } from "../lib/dx7Banks";
 import { hasSampleMaps, parseSampleAssets, readSampleBinding, sampleManifest, wireSampleMap, sampleMapSignature } from "../lib/samplePlayer";
@@ -37,13 +40,13 @@ import { createUntitledPatch, withoutPatchEngine } from "../lib/defaultPatch";
 import { effectRouteKey, effectRouteWouldCreateLoop } from "../lib/effectRouting";
 import { normalizeGuiLanguage } from "../lib/guiLanguage";
 import {
-  findPatchByName,
-  materialBindings,
-  remapSnapshotPatchIds,
-  toPatchListItem
+  historyRackBindings,
+  remapSnapshotPatchIds
 } from "../lib/patchCatalog";
 import {
   createEmptyPadLoopPattern,
+  normalizePadIndex,
+  PAD_LOOP_PAD_COUNT,
   normalizePadLoopPatternState,
   normalizePadLoopSequenceToken
 } from "../lib/padLoopPattern";
@@ -126,40 +129,14 @@ export const OPCODE_PARAM_DEFAULTS: Record<string, Record<string, string | numbe
 
 export const ALWAYS_ON_REQUIRES_INLETA_MESSAGE = 'always on instruments require at least one "inleta" instance';
 
-export const DEFAULT_PAD_COUNT = 8;
+export const DEFAULT_PAD_COUNT = PAD_LOOP_PAD_COUNT;
 export const MAX_MIDI_CONTROLLERS = 6;
 export const MAX_ARPEGGIATORS = 8;
 export const DEFAULT_DRUMMER_ROW_KEYS = [36, 38, 42, 46] as const;
 export const APP_STATE_VERSION = 4 as const;
 
-export function authoredFormatVersions(sequencer: SequencerState, instruments: SequencerInstrumentBinding[], mixer?: MixerState) {
-  if (hasMixerMidi(mixer) || sequencer.clipHistory?.entries.some(e =>
-    hasMixerMidi(e.instrumentDeletion?.rack?.mixer) || e.material?.racks.some(r => hasMixerMidi(r.mixer)))) {
-    return { performance: 38, recovery: 20 } as const;
-  }
-  if (sequencer.clipHistory?.entries.some(e => e.material?.devices.some(d =>
-      d.source === "controller" && (d.device.controllerMode === "gate" || d.device.gatePercent !== undefined))) ||
-      sequencer.controllerSequencers.some(t => t.controllerMode === "gate" || t.gatePercent !== undefined ||
-      t.pads.some(p => p.gateSteps !== undefined))) return { performance: 37, recovery: 19 } as const;
-  const clipVersion = sequencer.clipArrangement?.version ?? 0;
-  if (clipVersion === 12 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
-    c.path.length === 1 && c.path[0] === "version" && (c.before === 12 || c.after === 12)))) return { performance: 36, recovery: 18 } as const;
-  if (clipVersion === 11 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
-    c.path.length === 1 && c.path[0] === "version" && (c.before === 11 || c.after === 11)))) return { performance: 35, recovery: 17 } as const;
-  if (clipVersion === 10 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
-    c.path.length === 1 && c.path[0] === "version" && (c.before === 10 || c.after === 10)))) return { performance: 34, recovery: 16 } as const;
-  if (clipVersion === 9 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c =>
-    c.path.length === 1 && c.path[0] === "version" && (c.before === 9 || c.after === 9)))) return { performance: 33, recovery: 15 } as const;
-  if (clipVersion === 8 || sequencer.clipHistory?.entries.some(e => e.changes?.some(c => c.path[0] === "clipGroups"))) return { performance: 32, recovery: 14 } as const;
-  if (clipVersion === 7 || sequencer.clipHistory?.entries.some(entry => entry.deviceChange || entry.material)) return { performance: 31, recovery: 13 } as const;
-  if (clipVersion === 6) return { performance: 30, recovery: 12 } as const;
-  if (instruments.some(b => b.dx7Banks)) return { performance: 29, recovery: 11 } as const;
-  if (clipVersion === 5) return { performance: 28, recovery: 10 } as const;
-  if (hasSampleMaps(instruments)) return { performance: 27, recovery: 9 } as const;
-  const performance = ([22, 23, 24, 25, 26] as const)[clipVersion];
-  const recovery = ([APP_STATE_VERSION, 5, 6, 7, 8] as const)[clipVersion];
-  return { performance, recovery };
-}
+export { authoredFormatVersions };
+
 export const APP_STATE_PERSIST_DEBOUNCE_MS = 400;
 export const AUDIO_RATE_MIN = 22000;
 export const AUDIO_RATE_MAX = 48000;
@@ -311,6 +288,7 @@ export type PersistWatchState = {
   audioGraph: AudioGraph;
   mixer: MixerState;
   currentPerformanceId: string | null;
+  currentPerformanceUpdatedAt: string | null;
   currentVersionId: string | null;
   performanceName: string;
   performanceDescription: string;
@@ -326,10 +304,6 @@ export function normalizeInstrumentLevel(value: unknown): number {
     return 10;
   }
   return clampInt(value, 1, 10);
-}
-
-export function patchGraphHasOpcode(graph: PatchGraph, opcode: string): boolean {
-  return graph.nodes.some((node) => node.opcode === opcode);
 }
 
 export function normalizeEffectSourceIds(value: unknown): string[] {
@@ -892,6 +866,7 @@ function gateSettings(track: Record<string, unknown>) {
   const mode = track.controllerMode ?? track.controller_mode;
   const percent = track.gatePercent ?? track.gate_percent;
   return {
+    ...((track.noStartupReset ?? track.no_startup_reset) === true ? { noStartupReset: true } : {}),
     controllerMode: mode === "gate" || mode === "step" ? mode : "curve",
     ...(mode === "gate" || percent !== undefined ? { gatePercent:
       typeof percent === "number" && Number.isInteger(percent) && percent >= 1 && percent <= 99 ? percent : 50 } : {})
@@ -995,9 +970,11 @@ export function defaultSequencerPads(
   }));
 }
 
-export function normalizePadIndex(value: number): number {
-  return clampInt(value, 0, DEFAULT_PAD_COUNT - 1);
+export function validPad(index: number): boolean {
+  return Number.isInteger(index) && index >= 0 && index < DEFAULT_PAD_COUNT;
 }
+
+export { normalizePadIndex };
 
 export function normalizePadLoopSequence(raw: unknown): number[] {
   if (!Array.isArray(raw)) {
@@ -1764,17 +1741,8 @@ export function performanceDeviceCount(sequencer: SequencerState): number {
   );
 }
 
-export function normalizeSequencerTrackWithTiming(
-  raw: unknown,
-  index: number,
-  timing: SequencerTimingConfig
-): SequencerTrackState {
-  const fallback = defaultSequencerTrack(index, index, timing);
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return fallback;
-  }
-
-  const track = raw as Record<string, unknown>;
+function commonTrackFields(track: Record<string, unknown>, fallback: SequencerTrackState | DrummerSequencerTrackState,
+  timing: SequencerTimingConfig) {
   const trackTiming = normalizeSequencerInstanceTiming(track, timing);
   const id =
     typeof track.id === "string" && track.id.length > 0
@@ -1785,16 +1753,9 @@ export function normalizeSequencerTrackWithTiming(
   const name = typeof track.name === "string" && track.name.trim().length > 0 ? track.name : fallback.name;
   const midiChannel =
     typeof track.midiChannel === "number" ? clampInt(track.midiChannel, 1, 16) : fallback.midiChannel;
-  const scaleRoot = normalizeSequencerScaleRoot(track.scaleRoot);
-  const scaleType = normalizeSequencerScaleType(track.scaleType);
-  const fallbackMode = defaultModeForScaleType(scaleType);
-  const mode = track.mode !== undefined ? normalizeSequencerMode(track.mode) : fallbackMode;
   const lengthBeats = normalizeSequencerPadLengthBeats(
     track.lengthBeats ?? track.length_beats ?? track.stepCount ?? track.step_count ?? fallback.lengthBeats
   );
-  const rawSyncToTrackId = track.syncToTrackId ?? track.sync_to_track_id;
-  const syncToTrackId =
-    typeof rawSyncToTrackId === "string" && rawSyncToTrackId.trim().length > 0 ? rawSyncToTrackId : null;
   const activePad = typeof track.activePad === "number" ? normalizePadIndex(track.activePad) : fallback.activePad;
   const queuedPad = typeof track.queuedPad === "number" ? normalizePadIndex(track.queuedPad) : null;
   const rawPadLoopPosition = track.padLoopPosition ?? track.pad_loop_position;
@@ -1818,6 +1779,40 @@ export function normalizeSequencerTrackWithTiming(
   const enabled = typeof track.enabled === "boolean" ? track.enabled : fallback.enabled;
   const queuedEnabled = typeof track.queuedEnabled === "boolean" ? track.queuedEnabled : null;
   const rawRuntimePadStartSubunit = track.runtimePadStartSubunit ?? track.runtime_pad_start_subunit;
+
+  return {
+    id, name, midiChannel, timing: trackTiming, lengthBeats,
+    activePad, queuedPad, padLoopPosition, padLoopEnabled, padLoopRepeat, padLoopSequence, padLoopPattern,
+    runtimeLocalStep: null,
+    runtimePadStartSubunit:
+      typeof rawRuntimePadStartSubunit === "number" && Number.isFinite(rawRuntimePadStartSubunit)
+        ? Math.max(0, Math.floor(rawRuntimePadStartSubunit))
+        : null,
+    enabled,
+    queuedEnabled
+  };
+}
+
+export function normalizeSequencerTrackWithTiming(
+  raw: unknown,
+  index: number,
+  timing: SequencerTimingConfig
+): SequencerTrackState {
+  const fallback = defaultSequencerTrack(index, index, timing);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return fallback;
+  }
+
+  const track = raw as Record<string, unknown>;
+  const common = commonTrackFields(track, fallback, timing);
+  const { activePad, lengthBeats, timing: trackTiming } = common;
+  const scaleRoot = normalizeSequencerScaleRoot(track.scaleRoot);
+  const scaleType = normalizeSequencerScaleType(track.scaleType);
+  const fallbackMode = defaultModeForScaleType(scaleType);
+  const mode = track.mode !== undefined ? normalizeSequencerMode(track.mode) : fallbackMode;
+  const rawSyncToTrackId = track.syncToTrackId ?? track.sync_to_track_id;
+  const syncToTrackId =
+    typeof rawSyncToTrackId === "string" && rawSyncToTrackId.trim().length > 0 ? rawSyncToTrackId : null;
 
   const pads = defaultSequencerPads(scaleRoot, scaleType, mode, lengthBeats, trackTiming);
   if (Array.isArray(track.pads)) {
@@ -1849,32 +1844,15 @@ export function normalizeSequencerTrackWithTiming(
     };
 
   return {
-    id,
-    name,
-    midiChannel,
-    timing: trackTiming,
+    ...common,
     lengthBeats: activePadTheory.lengthBeats,
     stepCount: normalizeTransportStepCount(activePadTheory.stepCount),
     syncToTrackId,
     scaleRoot: activePadTheory.scaleRoot,
     scaleType: activePadTheory.scaleType,
     mode: activePadTheory.mode,
-    activePad,
-    queuedPad,
-    padLoopPosition,
-    padLoopEnabled,
-    padLoopRepeat,
-    padLoopSequence,
-    padLoopPattern,
     pads,
-    steps: cloneSequencerSteps(activePadTheory.steps),
-    runtimeLocalStep: null,
-    runtimePadStartSubunit:
-      typeof rawRuntimePadStartSubunit === "number" && Number.isFinite(rawRuntimePadStartSubunit)
-        ? Math.max(0, Math.floor(rawRuntimePadStartSubunit))
-        : null,
-    enabled,
-    queuedEnabled
+    steps: cloneSequencerSteps(activePadTheory.steps)
   };
 }
 
@@ -1889,42 +1867,8 @@ export function normalizeDrummerSequencerTrack(
   }
 
   const track = raw as Record<string, unknown>;
-  const trackTiming = normalizeSequencerInstanceTiming(track, timing);
-  const id =
-    typeof track.id === "string" && track.id.length > 0
-      ? track.id
-      : typeof track.trackId === "string" && track.trackId.length > 0
-        ? track.trackId
-        : fallback.id;
-  const name = typeof track.name === "string" && track.name.trim().length > 0 ? track.name : fallback.name;
-  const midiChannel =
-    typeof track.midiChannel === "number" ? clampInt(track.midiChannel, 1, 16) : fallback.midiChannel;
-  const lengthBeats = normalizeSequencerPadLengthBeats(
-    track.lengthBeats ?? track.length_beats ?? track.stepCount ?? track.step_count ?? fallback.lengthBeats
-  );
-  const activePad = typeof track.activePad === "number" ? normalizePadIndex(track.activePad) : fallback.activePad;
-  const queuedPad = typeof track.queuedPad === "number" ? normalizePadIndex(track.queuedPad) : null;
-  const rawPadLoopPosition = track.padLoopPosition ?? track.pad_loop_position;
-  const padLoopPosition =
-    typeof rawPadLoopPosition === "number" && Number.isFinite(rawPadLoopPosition)
-      ? Math.max(0, Math.round(rawPadLoopPosition))
-      : null;
-  const padLoopEnabled =
-    track.padLoopEnabled === undefined && track.pad_loop_enabled === undefined
-      ? fallback.padLoopEnabled
-      : (track.padLoopEnabled ?? track.pad_loop_enabled) === true;
-  const padLoopRepeat =
-    track.padLoopRepeat === undefined && track.pad_loop_repeat === undefined
-      ? true
-      : (track.padLoopRepeat ?? track.pad_loop_repeat) !== false;
-  const { padLoopPattern, padLoopSequence } = normalizePadLoopPatternBundle(
-    track.padLoopPattern ?? track.pad_loop_pattern,
-    track.padLoopSequence ?? track.pad_loop_sequence,
-    padLoopEnabled ? activePad : undefined
-  );
-  const enabled = typeof track.enabled === "boolean" ? track.enabled : fallback.enabled;
-  const queuedEnabled = typeof track.queuedEnabled === "boolean" ? track.queuedEnabled : null;
-  const rawRuntimePadStartSubunit = track.runtimePadStartSubunit ?? track.runtime_pad_start_subunit;
+  const common = commonTrackFields(track, fallback, timing);
+  const { activePad, lengthBeats, timing: trackTiming } = common;
 
   const rowsFallback = cloneDrummerSequencerRows(fallback.rows);
   const parsedRows: DrummerSequencerRowState[] = [];
@@ -2005,28 +1949,11 @@ export function normalizeDrummerSequencerTrack(
     fallbackDrummerSequencerPadStateForTrack({ lengthBeats, stepCount: 0, rows }, trackTiming);
 
   return {
-    id,
-    name,
-    midiChannel,
-    timing: trackTiming,
+    ...common,
     lengthBeats: activePadState.lengthBeats,
     stepCount: normalizeTransportStepCount(activePadState.stepCount),
-    activePad,
-    queuedPad,
-    padLoopPosition,
-    padLoopEnabled,
-    padLoopRepeat,
-    padLoopSequence,
-    padLoopPattern,
     rows,
-    pads: pads.map((pad) => alignDrummerPadRowsToTrackRows(pad, rows)),
-    runtimeLocalStep: null,
-    runtimePadStartSubunit:
-      typeof rawRuntimePadStartSubunit === "number" && Number.isFinite(rawRuntimePadStartSubunit)
-        ? Math.max(0, Math.floor(rawRuntimePadStartSubunit))
-        : null,
-    enabled,
-    queuedEnabled
+    pads: pads.map((pad) => alignDrummerPadRowsToTrackRows(pad, rows))
   };
 }
 
@@ -2459,6 +2386,7 @@ export function normalizePersistedSequencerInstruments(
         patchId: candidate.patchId,
         ...readDx7Banks(candidate.dx7Banks),
         ...readSampleBinding(candidate.sampleMap, assets),
+        ...channelFields(candidate.controllerMidiChannel, midiChannel),
         ...(Object.keys(normalizeControllerMidiCCs(candidate.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(candidate.performanceControllerMidiCCs) } : {}),
         performanceControllerValues: normalizeControllerValues(candidate.performanceControllerValues),
         midiChannel,
@@ -2526,7 +2454,7 @@ export function sequencerSnapshotForPersistence(sequencer: SequencerState): Sequ
   };
 }
 
-export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppState {
+export function buildPersistedAppStateSnapshot(state: PersistWatchState): PersistedAppState {
   const sequencer = prepareInstrumentLaneGroups(state.sequencer, state.sequencerInstruments);
   return {
     ...(hasSampleMaps(state.sequencerInstruments) ? { sampleAssets: sampleManifest(state.sequencerInstruments) } : {}),
@@ -2560,6 +2488,7 @@ export function buildPersistedAppStateSnapshot(state: AppStore): PersistedAppSta
     audioGraph: state.audioGraph,
     mixer: snapshotMixer(state.mixer),
     currentPerformanceId: state.currentPerformanceId,
+    currentPerformanceUpdatedAt: state.currentPerformanceUpdatedAt,
     currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
     performanceDescription: state.performanceDescription,
@@ -2584,6 +2513,7 @@ export function capturePersistWatchState(state: AppStore): PersistWatchState {
     audioGraph: state.audioGraph,
     mixer: state.mixer,
     currentPerformanceId: state.currentPerformanceId,
+    currentPerformanceUpdatedAt: state.currentPerformanceUpdatedAt,
     currentVersionId: state.currentVersionId,
     performanceName: state.performanceName,
     performanceDescription: state.performanceDescription,
@@ -2611,6 +2541,7 @@ export function hasPersistableStateChange(current: PersistWatchState, previous: 
     current.audioGraph !== previous.audioGraph ||
     current.mixer !== previous.mixer ||
     current.currentPerformanceId !== previous.currentPerformanceId ||
+    current.currentPerformanceUpdatedAt !== previous.currentPerformanceUpdatedAt ||
     current.currentVersionId !== previous.currentVersionId ||
     current.performanceName !== previous.performanceName ||
     current.performanceDescription !== previous.performanceDescription ||
@@ -2625,14 +2556,12 @@ export function shouldDeferSequencerPersistence(
   if (previous === null || !isPlaying || current.sequencer.clipHistory !== previous.sequencer.clipHistory) return false;
   // Incoming automation CCs update rack values on every render. Do not turn
   // those updates into full-workspace autosaves while the song is playing.
-  const withoutValues = (key: string, value: unknown) => key === "performanceControllerValues" ? undefined : value;
   const valuesOnly = current.sequencerInstruments !== previous.sequencerInstruments &&
-    JSON.stringify(current.sequencerInstruments, withoutValues) === JSON.stringify(previous.sequencerInstruments, withoutValues);
+    sameControllerSetup(current.sequencerInstruments, previous.sequencerInstruments);
   return (current.sequencer !== previous.sequencer || current.arrangerHistory !== previous.arrangerHistory || valuesOnly) &&
     !hasPersistableStateChange({ ...current, sequencer: previous.sequencer, arrangerHistory: previous.arrangerHistory,
       sequencerInstruments: valuesOnly ? previous.sequencerInstruments : current.sequencerInstruments }, previous);
 }
-
 
 export function defaultParams(opcode: OpcodeSpec): Record<string, string | number | boolean> {
   if (opcode.name === "perf_controller") return { ...performanceControllerDefaults };
@@ -2717,99 +2646,30 @@ export function parseEmbeddedPerformancePatchDefinition(raw: unknown): EmbeddedP
   };
 }
 
-export function embeddedPatchDefinitionsFromSnapshot(snapshot: unknown): EmbeddedPerformancePatchDefinition[] {
-  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
-    return [];
-  }
-
-  const payload = snapshot as Record<string, unknown>;
-  const rawDefinitions =
-    Array.isArray(payload.patchDefinitions)
-      ? payload.patchDefinitions
-      : Array.isArray(payload.patch_definitions)
-        ? payload.patch_definitions
-        : [];
-
-  const definitions = rawDefinitions
-    .map((entry) => parseEmbeddedPerformancePatchDefinition(entry))
-    .filter((entry): entry is EmbeddedPerformancePatchDefinition => entry !== null);
-
-  const deduped = new Map<string, EmbeddedPerformancePatchDefinition>();
-  for (const definition of definitions) {
-    if (!deduped.has(definition.sourcePatchId)) {
-      deduped.set(definition.sourcePatchId, definition);
-    }
-  }
-  return [...deduped.values()];
-}
-
 export async function hydrateEmbeddedPerformancePatches(
   snapshot: SequencerConfigSnapshot,
-  patches: PatchListItem[]
+  patches: PatchListItem[],
+  project: { id: string; updated_at: string },
+  isCurrent: () => boolean
 ): Promise<{ snapshot: SequencerConfigSnapshot; patches: PatchListItem[] }> {
-  const definitions = embeddedPatchDefinitionsFromSnapshot(snapshot);
-  if (definitions.length === 0) {
-    return { snapshot, patches };
+  // Plan from IDs only. The server validates the original graphs and commits the
+  // entire missing set under the same project revision in one transaction.
+  const definitions = snapshot.patchDefinitions ??
+    (snapshot as { patch_definitions?: SequencerConfigSnapshot["patchDefinitions"] }).patch_definitions;
+  if (!Array.isArray(definitions) || !definitions.length) return { snapshot, patches };
+  const available = new Set(patches.map(p => p.id));
+  const missing = new Set([...snapshot.instruments, ...historyRackBindings(snapshot)]
+    .map(binding => binding.patchId).filter(id => id && !available.has(id)));
+  if (!definitions.some(d => missing.has(d?.sourcePatchId)) || !isCurrent()) return { snapshot, patches };
+  const restored = await api.restoreInstruments(project.id, project.updated_at);
+  if (!isCurrent()) return { snapshot, patches };
+  const nextPatches = await api.listPatches();
+  // Keep unresolved IDs for repair instead of choosing unrelated name matches.
+  const mapping = new Map(Object.entries(restored));
+  for (const binding of snapshot.instruments) {
+    if (!mapping.has(binding.patchId)) mapping.set(binding.patchId, binding.patchId);
   }
-
-  const referencedPatchIds = new Set(
-    [...snapshot.instruments, ...materialBindings(snapshot)].map((instrument) => instrument.patchId.trim()).filter((patchId) => patchId.length > 0)
-  );
-  const currentPatchIds = new Set(patches.map((patch) => patch.id));
-  const patchIdMap = new Map<string, string>();
-  let nextPatches = patches;
-  let createdAnyPatch = false;
-
-  for (const definition of definitions) {
-    if (!referencedPatchIds.has(definition.sourcePatchId)) {
-      continue;
-    }
-    if (currentPatchIds.has(definition.sourcePatchId)) {
-      patchIdMap.set(definition.sourcePatchId, definition.sourcePatchId);
-      continue;
-    }
-
-    const existingByName = findPatchByName(nextPatches, definition.name);
-    if (existingByName) {
-      patchIdMap.set(definition.sourcePatchId, existingByName.id);
-      continue;
-    }
-
-    const importedPatch = await api.createPatch({
-      name: definition.name,
-      description: definition.description,
-      is_template: definition.is_template,
-      always_on: definition.always_on,
-      instrument_type: definition.instrument_type,
-      schema_version: definition.schema_version,
-      graph: definition.graph
-    });
-
-    createdAnyPatch = true;
-    patchIdMap.set(definition.sourcePatchId, importedPatch.id);
-    currentPatchIds.add(importedPatch.id);
-    nextPatches = [toPatchListItem(importedPatch), ...nextPatches];
-  }
-
-  if (createdAnyPatch) {
-    nextPatches = await api.listPatches();
-  }
-
-  const patchNameById = new Map(definitions.map((definition) => [definition.sourcePatchId, definition.name]));
-  const snapshotWithPatchNames: SequencerConfigSnapshot = {
-    ...snapshot,
-    instruments: snapshot.instruments.map((instrument) => ({
-      ...instrument,
-      patchName: patchNameById.get(instrument.patchId) ?? instrument.patchName
-    }))
-  };
-
-  const remapped = remapSnapshotPatchIds(snapshotWithPatchNames, patchIdMap, nextPatches);
-
-  return {
-    snapshot: remapped,
-    patches: nextPatches
-  };
+  return { snapshot: remapSnapshotPatchIds(snapshot, mapping, nextPatches), patches: nextPatches };
 }
 
 export function performablePatches(patches: PatchListItem[]): PatchListItem[] {
@@ -3059,6 +2919,7 @@ export function performanceInstruments(instruments: SequencerInstrumentBinding[]
       ...(instrument.sampleMap ? { sampleMap: structuredClone(instrument.sampleMap) } : {}),
       id: instrument.id,
       midiChannel: clampInt(instrument.midiChannel, 0, 16),
+      ...channelFields(instrument.controllerMidiChannel, instrument.midiChannel),
       ...(Object.keys(normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(instrument.performanceControllerMidiCCs) } : {}),
       performanceControllerValues: normalizeControllerValues(instrument.performanceControllerValues)
     }));
@@ -3212,6 +3073,7 @@ export function buildSequencerConfigSnapshot(
         automationTarget: controllerSequencer.automationTarget,
         controllerMode: controllerSequencer.controllerMode,
         gatePercent: controllerSequencer.gatePercent,
+        ...(controllerSequencer.noStartupReset ? { noStartupReset: true } : {}),
         resetValue: normalizeControllerValue(controllerSequencer.resetValue),
         targetChannels: normalizeControllerTargetChannels(controllerSequencer.targetChannels),
         timing: normalizeSequencerTiming(controllerSequencer.timing),
@@ -3313,22 +3175,15 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39 && payload.version !== 40
   ) {
     throw new Error("Unsupported sequencer config version.");
   }
 
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
-  if (clipVersion && (payload.version < 23 || clipVersion === 2 && payload.version < 24 || clipVersion === 3 && payload.version < 25 || clipVersion === 4 && payload.version < 26 || clipVersion === 5 && payload.version < 28 || clipVersion === 6 && payload.version < 30 || clipVersion === 7 && payload.version < 31 || clipVersion === 8 && payload.version < 32 || clipVersion === 9 && payload.version < 33 || clipVersion === 10 && payload.version < 34)) throw new Error("This clip arrangement requires a newer performance format.");
+  checkClipVersion(payload.version, clipVersion);
   const sequencer = normalizeSequencerState(payload.sequencer);
-  if (payload.version < 38 && authoredFormatVersions(sequencer, [], payload.mixer as MixerState).performance === 38) throw Error("Mixer MIDI requires performance version 38.");
-  if (payload.version < 37 && authoredFormatVersions(sequencer, []).performance === 37) throw Error("Gate Mode requires performance version 37.");
-  if (payload.version < 36 && authoredFormatVersions(sequencer, []).performance === 36) throw Error("Content mute requires performance version 36.");
-  if (payload.version < 35 && authoredFormatVersions(sequencer, []).performance === 35) throw Error("ARP routing requires performance version 35.");
-  if (payload.version < 34 && authoredFormatVersions(sequencer, []).performance === 34) throw Error("Finite placements require performance version 34.");
-  if (payload.version < 33 && authoredFormatVersions(sequencer, []).performance === 33) throw Error("Overlapping clip groups require performance version 33.");
-  if (payload.version < 32 && authoredFormatVersions(sequencer, []).performance === 32) throw Error("Clip groups require performance version 32.");
-  if (payload.version < 31 && sequencer.clipHistory?.entries.some(entry => entry.deviceChange)) throw Error("Instrument lane history requires performance version 31.");
+  checkAuthoredVersion("performance", payload.version, sequencer, payload.mixer as MixerState, Array.isArray(payload.instruments) ? payload.instruments : []);
   const instrumentsRaw = Array.isArray(payload.instruments) ? payload.instruments : [];
   if (payload.version < 29 && instrumentsRaw.some(entry => entry?.dx7Banks)) throw new Error("DX7 banks require performance version 29.");
   if (payload.version < 27 && (payload.sampleAssets !== undefined || instrumentsRaw.some(entry => entry?.sampleMap !== undefined))) {
@@ -3358,6 +3213,7 @@ export function parseSequencerConfigSnapshot(
       patchId: record.patchId,
       ...readDx7Banks(record.dx7Banks),
       ...readSampleBinding(record.sampleMap, assets),
+      ...channelFields(record.controllerMidiChannel, midiChannel),
       ...(Object.keys(normalizeControllerMidiCCs(record.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(record.performanceControllerMidiCCs) } : {}),
         performanceControllerValues: normalizeControllerValues(record.performanceControllerValues),
       midiChannel,
@@ -3421,6 +3277,7 @@ export function normalizeSessionInstrumentAssignments(
       ...(binding.dx7Banks ? {dx7_banks: binding.dx7Banks} : {}),
       ...(binding.sampleMap ? { sample_map: wireSampleMap(binding.sampleMap) } : {}),
       performance_controller_values: normalizeControllerValues(binding.performanceControllerValues),
+      ...(binding.midiChannel === 0 && binding.controllerMidiChannel ? {controller_midi_channel: binding.controllerMidiChannel} : {}),
       performance_controller_midi_ccs: normalizeControllerMidiCCs(binding.performanceControllerMidiCCs),
       midi_channel: midiChannel,
 

@@ -27,7 +27,7 @@ from backend.app.services.audio_port_names import audio_port_names
 from backend.app.services.audio_routing_service import resolve_audio_routes
 from backend.app.services.compiler_common import CompilationError, CompilationProfile
 from backend.app.services.compiler_graph import compile_graph_context, resolve_shared_engine, validate_target_channels
-from backend.app.services.performance_controller_service import controller_bindings, controller_setter_lines
+from backend.app.services.performance_controller_service import controller_manifest_for_targets, controller_setter_lines
 from backend.app.services.compiler_sample_player import has_sample_player, setup_sample_tables
 from backend.app.services.orc_metadata import format_csd_comment_value, instrument_metadata_comments
 from backend.app.services.internal_master import MASTER, internal_master_target
@@ -40,7 +40,7 @@ from backend.app.services.compiler_fm6 import fm6_header
 from backend.app.services.insert_bypass import bypass_ports
 from backend.app.models.render_plan import RenderConnection
 from backend.app.services.compiler_stage_lowering import (
-    AlwaysOn, ControlInit, Dx7BankSetup, LoweredMixer, LoweredStage, MidiAssignment, SampleTableSetup, ScopedSetup,
+    AlwaysOn, ControlInit, Dx7BankSetup, LoweredMixer, LoweredStage, MidiAssignment, SampleTableSetup, ScopedSetup, SoundFontSetup,
     instance_connections, route_connections,
 )
 
@@ -61,6 +61,10 @@ def port(value: str) -> str:
 
 
 def legacy_audio_graph(targets) -> AudioGraph:
+    return audio_graph_from_routes(resolve_audio_routes(targets))
+
+
+def audio_graph_from_routes(routes) -> AudioGraph:
     return AudioGraph(
         routes=[
             AudioRoute(
@@ -70,7 +74,7 @@ def legacy_audio_graph(targets) -> AudioGraph:
                 targetId=r.target_assignment_id,
                 targetPort=r.target_port_name,
             )
-            for r in resolve_audio_routes(targets)
+            for r in routes
         ]
     )
 
@@ -560,12 +564,14 @@ def lower_mixer_bundle(
     midi_input,
     rtmidi_module,
     packaged_asset_paths: frozenset[str] = frozenset(),
+    hrtf_directory=None,
     performance_input_mode="midi",
     profile: CompilationProfile = CompilationProfile.LIVE,
     external_controller_setter=False,
     offline_mixer=None,
     private_table_limits=None,
     engine_config=None,
+    controller_manifest=None,
 ):
     validate_target_channels(targets)
     live_mixer = profile == CompilationProfile.LIVE
@@ -612,8 +618,10 @@ def lower_mixer_bundle(
         header.append(SampleTableSetup(tuple(sample_setup)))
     if sample_bindings:
         manifest["sampleBindings"] = sample_bindings
+    if controller_manifest is None:
+        controller_manifest = controller_manifest_for_targets(targets, service._opcode_service, omitted=omitted)
     if setter_count and not external_controller_setter:
-        header += controller_setter_lines({t.assignment_id: controller_bindings(t, t.assignment_id) for t in targets if t.assignment_id not in omitted})
+        header += controller_setter_lines(controller_manifest)
     header += waveguide_header([target for target in targets if target.assignment_id not in omitted])
     header += granular_header([target for target in targets if target.assignment_id not in omitted])
     header += swept_gate_header([target for target in targets if target.assignment_id not in omitted])
@@ -703,23 +711,25 @@ def lower_mixer_bundle(
                 instrument_name=names[stage],
                 global_scope_key=token(identity),
                 instance_id=identity,
+                sample_rate=engine.sr, hrtf_directory=hrtf_directory,
                 packaged_asset_paths=packaged_asset_paths,
                 performance_input_mode=performance_input_mode,
                 score_midi_channel=target.midi_channel,
                 direct_output_ports=resolved.direct_ports[identity],
-                performance_controllers=controller_bindings(target, identity, service._opcode_service),
+                performance_controllers=controller_manifest.get(identity, {}),
                 live_controllers=profile == CompilationProfile.LIVE,
                 offline_live_controllers=target.offline_live_controllers,
                 legato_identity=identity if identity in legato_refs else None,
                 private_table_limit=(private_table_limits or {}).get(stage),
                 dx7_banks=target.dx7_banks,
+                dx7_rack_preview=target.dx7_rack_preview,
                 preallocate_dx7=live_mixer,
                 sampler_mapped=bool(target.samples),
                 fm6_preview=target.fm6_preview,
             )
             bodies[stage] = compiled.instrument_lines
             header.append(ScopedSetup(tuple(compiled.global_header_lines), (stage,)))
-            sfloads += compiled.sfload_global_requests
+            sfloads.extend((stage, request) for request in compiled.sfload_global_requests)
             warnings += compiled.diagnostics
         if live_mixer:
             header.extend(instance_connections(resolved, identity))
@@ -821,7 +831,8 @@ def lower_mixer_bundle(
         output.append("k_meter metro 15")
         meters(output, OUTPUT, "a_left", "a_right")
     bodies[OUTPUT] = output
-    header += emitter.render_sfload_global_requests(sfloads)
+    if sfloads:
+        header.append(SoundFontSetup(tuple(sfloads)))
     header.append("; Continuous patches and mixer stages start with alwayson; note instruments start from MIDI/score events.")
     for stage in resolved.order:
         if not stage.startswith("patch:") or resolved.by_id[stage[6:]].always_on or stage[6:] in legato_refs:

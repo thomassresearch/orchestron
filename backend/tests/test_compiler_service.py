@@ -1469,3 +1469,64 @@ def test_clouds_private_state_and_live_controls(mixer):
     resources = analyze_render_resources(targets, opcodes)
     assert not resources.blockers
     assert sum(r.resource == "channel:vcs_cloud_bpm" for r in resources.accesses) == 2
+
+
+@pytest.mark.parametrize("raw,expected", [
+    (True, 1), (False, 0), (" -003 ", -3), ("+.25", .25), ("20.", 20.0), (10, 10),
+    (2.5, 2.5), ("", None), ("1e2", None), (float("inf"), None), (float("nan"), None),
+    ("9" * 400 + ".0", None),
+])
+def test_gen_and_score_controller_number_parsing_agree(raw, expected):
+    from backend.app.models.patch import GenXYPoint, gen_number
+
+    parsed = gen_number(raw, default=None)
+    assert parsed == expected
+    if expected is None:
+        with pytest.raises(ValueError):
+            GenXYPoint(x=raw, y=0)
+        assert OrchestraEmitter._score_controller_number_from_value(raw) is None
+    else:
+        assert type(parsed) is type(expected)
+        assert GenXYPoint(x=raw, y=0).x == expected
+        assert OrchestraEmitter._score_controller_number_from_value(raw) == max(0, min(127, round(expected)))
+        if isinstance(raw, str):
+            assert OrchestraEmitter._gen_parse_raw_arg(raw) == expected
+
+
+@pytest.mark.parametrize("rate", [44100, 48000, 32000])
+def test_hrtfmove2_uses_only_bundled_spectra_at_the_engine_rate(rate):
+    from backend.app.services.compiler_service import PatchInstrumentTarget
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.tools.stereo_delay_audio import insert_graph, probe_source
+
+    patch = load_patch_fixture("autopanner")
+    node = next(node for node in patch.graph.nodes if node.opcode == "hrtfmove2")
+    node.params.update(ifilel="/tmp/left.dat", ifiler="/tmp/right.dat", isr=96000)
+    compiler = CompilerService(OpcodeService("/icons"))
+    targets = [PatchInstrumentTarget(probe_source(), 0, assignment_id="source", always_on=True),
+               PatchInstrumentTarget(patch, 0, assignment_id="delay", always_on=True)]
+    engine = EngineConfig(sr=rate)
+    plan = compiler.analyze_realtime_graph(targets, insert_graph(), engine_config=engine)
+    assert not plan.blockers
+    artifact = compiler.compile_patch_bundle(targets, engine_config=engine, midi_input="0",
+                                              rtmidi_module="none", audio_graph=insert_graph())
+    assert "/tmp/left.dat" not in artifact.orc and "/tmp/right.dat" not in artifact.orc
+    if rate == 32000:
+        assert " hrtfmove2 " not in artifact.orc and ".dat" not in artifact.orc
+        assert any("both outputs carry the mono input" in message for message in artifact.diagnostics)
+    else:
+        assert artifact.orc.count(" hrtfmove2 ") == 1
+        for side in ("left", "right"):
+            assert f'hrtf-{rate}-{side}.dat"' in artifact.orc
+        assert ", 4, 9, sr" in artifact.orc
+
+
+def test_hrtfmove2_rejects_incomplete_spectra(monkeypatch, tmp_path):
+    from backend.app.services import hrtf
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    monkeypatch.setattr(hrtf, "HRTF_DIRECTORY", tmp_path)
+    (tmp_path / "hrtf-48000-left.dat").write_bytes(b"partial")
+    with pytest.raises(CompilationError) as exc:
+        CompilerService(OpcodeService("/icons")).compile_patch(load_patch_fixture("autopanner"), "0", "none")
+    assert "incomplete Csound HRTF data" in exc.value.diagnostics[0]

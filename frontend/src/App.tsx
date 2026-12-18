@@ -6,7 +6,8 @@ import { arrangementPlayback } from "./store/arrangementEdits";
 import { useStructureDraft } from "./lib/clipArranger/structureStore";
 import { DraftResolutionDialog } from "./components/clipArranger/DraftResolutionDialog";
 import { registerAutomationRuntime } from "./lib/clipArranger/automationRuntime";
-import { confirmReplacement, hasPendingClipEdits } from "./lib/clipArranger/draftResolution";
+import { librarySaveCopy } from "./lib/librarySaveCopy";
+import { canImportPerformance, matchesReplacement, confirmReplacement, hasPendingClipEdits } from "./lib/clipArranger/draftResolution";
 import { ScoreTransportContext } from "./components/sequencer/ScoreTransportContext";
 import { EngineStatusLine } from "./components/EngineStatusLine";
 import { PerformanceAuditionContext } from "./components/sequencer/PerformanceAudition";
@@ -25,7 +26,7 @@ import { api } from "./api/client";
 import { ConfirmationListDialog } from "./components/ConfirmationListDialog";
 import { exportCopy } from "./components/exportCopy";
 import { PerformanceExport } from "./components/PerformanceExport";
-import type { CsdExportOptions } from "./hooks/useCsdExportOptionsDialog";
+import type { CsdExportOptions } from "./lib/bundleImportExport";
 import { HelpIconButton } from "./components/HelpIconButton";
 import { ImportDialogs } from "./components/ImportDialogs";
 import { OpcodeCatalog } from "./components/OpcodeCatalog";
@@ -49,7 +50,7 @@ import {
   type ExportedPatchDefinition,
   type PerformanceCsdExportRequestPayload
 } from "./lib/bundleImportExport";
-import { materialBindings, findPatchByName, findPerformanceByName, performanceSaveFolder } from "./lib/patchCatalog";
+import { historyRackBindings, suggestUniqueCopyName, performanceSaveFolder } from "./lib/patchCatalog";
 import { documentationUiCopy } from "./lib/documentationUi";
 import {
   APP_COPY,
@@ -260,6 +261,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   const removeControllerSequencer = useAppStore((state) => state.removeControllerSequencer);
   const setControllerSequencerMode = useAppStore((state) => state.setControllerSequencerMode);
   const setControllerSequencerResetValue = useAppStore((state) => state.setControllerSequencerResetValue);
+  const setControllerSequencerNoStartupReset = useAppStore((state) => state.setControllerSequencerNoStartupReset);
   const setControllerSequencerGatePercent = useAppStore((state) => state.setControllerSequencerGatePercent);
   const setControllerSequencerStep = useAppStore((state) => state.setControllerSequencerStep);
   const setControllerSequencerNumber = useAppStore((state) => state.setControllerSequencerNumber);
@@ -347,8 +349,23 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   useEffect(() => { restoreAudio(); }, []);
   const [exportOpen, setExportOpen] = useState(false);
   const [projectImport, setProjectImport] = useState<ProjectArchiveImport | null>(null);
+  const importRequest = useRef(0);
+  useEffect(() => () => { importRequest.current += 1; }, [activePage]);
+  useEffect(() => {
+    if (projectImport) return () => { void api.discardImport(projectImport.token); };
+  }, [projectImport]);
   const csdExportInProgress = useRef(false);
-  const [instrumentPatchIoError, setInstrumentPatchIoError] = useState<string | null>(null);
+  const [instrumentPatchIoError, setInstrumentPatchIoError] = useState<string | { refreshing: boolean } | null>(null);
+  const retryPatchCatalog = async () => {
+    const attempt = { refreshing: true };
+    setInstrumentPatchIoError(attempt);
+    try {
+      await refreshPatches();
+      setInstrumentPatchIoError(previous => previous === attempt ? null : previous);
+    } catch {
+      setInstrumentPatchIoError(previous => previous === attempt ? { refreshing: false } : previous);
+    }
+  };
   const [newFromTemplateDialogOpen, setNewFromTemplateDialogOpen] = useState(false);
   const [selectedTemplatePatchId, setSelectedTemplatePatchId] = useState("");
   const draftGeneration = instrumentTabs.find(tab => tab.id === activeInstrumentTabId)?.viewGeneration ?? 0;
@@ -523,33 +540,11 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   }, [compileCurrentPatchWithStatus, currentPatch, currentPatchCompileSignature, activeInstrumentTabId, draftGeneration, saveCurrentPatch]);
 
   const onCloneCurrentPatch = useCallback(() => {
-    void (async () => {
-      try {
-        const baseName = currentPatch.name.trim().length > 0 ? currentPatch.name.trim() : "Untitled Patch";
-        let cloneName = `${baseName} (copy)`;
-        let cloneIndex = 2;
-        while (findPatchByName(patches, cloneName)) {
-          cloneName = `${baseName} (copy ${cloneIndex})`;
-          cloneIndex += 1;
-        }
-
-        const cloned = await api.createPatch({
-          name: cloneName,
-          description: currentPatch.description,
-          is_template: currentPatch.is_template,
-          always_on: currentPatch.always_on,
-          instrument_type: currentPatch.instrument_type,
-          schema_version: currentPatch.schema_version,
-          graph: currentPatch.graph
-        });
-        await refreshPatches();
-        await loadPatch(cloned.id);
-        setInstrumentPatchIoError(null);
-      } catch (cloneError) {
-        setInstrumentPatchIoError(cloneError instanceof Error ? cloneError.message : "Failed to clone patch.");
-      }
-    })();
-  }, [currentPatch, loadPatch, patches, refreshPatches]);
+    const base = currentPatch.name.trim() || "Untitled Patch";
+    const cloneName = suggestUniqueCopyName(base, patches, "clone");
+    setInstrumentPatchIoError(null);
+    void saveCurrentPatch({ cloneName });
+  }, [currentPatch.name, patches, saveCurrentPatch]);
 
   const onDeleteCurrentPatch = useCallback(() => {
     if (typeof currentPatch.id !== "string" || currentPatch.id.trim().length === 0) {
@@ -564,42 +559,12 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
   }, [currentPatch.graph.connections.length, currentPatch.graph.nodes.length, currentPatch.id, currentPatch.name]);
 
   const onCloneCurrentPerformance = useCallback(() => {
-    void (async () => {
-      try {
-        const state = useAppStore.getState();
-        if (state.sampleUploads) throw new Error(sampleCopy(state.guiLanguage).wait);
-        const baseName = performanceName.trim().length > 0 ? performanceName.trim() : "Untitled Performance";
-        let cloneName = `${baseName} (copy)`;
-        let cloneIndex = 2;
-        while (findPerformanceByName(performances.filter(p => (p.folder ?? "") === saveFolder), cloneName)) {
-          cloneName = `${baseName} (copy ${cloneIndex})`;
-          cloneIndex += 1;
-        }
-
-        const confirmed = await confirmReplacement(useAppStore.getState());
-        if (!confirmed) return;
-        const cloned = await api.createPerformance({
-          name: cloneName,
-          folder: saveFolder,
-          description: performanceDescription,
-          config: buildSequencerConfigSnapshot()
-        });
-        await refreshPerformances();
-        await loadPerformance(cloned.id, confirmed);
-        setSequencerError(null);
-      } catch (cloneError) {
-        setSequencerError(cloneError instanceof Error ? cloneError.message : "Failed to clone performance.");
-      }
-    })();
-  }, [
-    buildSequencerConfigSnapshot,
-    loadPerformance,
-    performanceDescription,
-    performanceName,
-    performances,
-    saveFolder,
-    refreshPerformances
-  ]);
+    const base = performanceName.trim() || "Untitled Performance";
+    const siblings = performances.filter(p => (p.folder ?? "") === saveFolder);
+    const cloneName = suggestUniqueCopyName(base, siblings, "clone");
+    setSequencerError(null);
+    void saveCurrentPerformance({ cloneName });
+  }, [performanceName, performances, saveFolder, saveCurrentPerformance]);
 
   const onDeleteCurrentPerformance = useCallback(() => {
     if (!currentPerformanceId) {
@@ -746,9 +711,16 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
   const onImportInstrumentDefinitionFile = useCallback(
     (file: File) => {
+      const request = ++importRequest.current;
+      const current = () => {
+        const state = useAppStore.getState();
+        return request === importRequest.current && state.activePage === "instrument" && !state.loading &&
+          state.activeInstrumentTabId === activeInstrumentTabId && state.currentPatch === currentPatch;
+      };
       void (async () => {
         const { token, preview: parsed } = await api.stageImport(file);
         try {
+          if (!current()) return;
           const patchDefinitions = extractImportPatchDefinitions(parsed);
 
           if (patchDefinitions.length === 0) {
@@ -759,7 +731,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           let conflictDecisions = collectPatchImportConflictItems(patchDefinitions, patchCatalog);
           if (conflictDecisions.length > 0) {
             const decision = await requestImportConflictDialog(conflictDecisions);
-            if (!decision.confirmed) {
+            if (!current() || !decision.confirmed) {
               return;
             }
             const validationError = validateImportConflictItems(decision.items, patchCatalog, performances, importDialogCopy);
@@ -773,23 +745,25 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
           const { plan } = planPatchImports(patchDefinitions, patchCatalog, patchConflictsBySourceId);
           const committed = await api.commitStaged(token, plan);
-          const firstImportedPatchId = committed.patches[0]?.id;
-
-          if (patchDefinitions.length > 0) {
+          // The library commit succeeded even if the author has moved on.
+          try {
             await refreshPatches();
+          } catch {
+            if (request === importRequest.current) setInstrumentPatchIoError({ refreshing: false });
+            return;
           }
-          if (firstImportedPatchId) {
-            await loadPatch(firstImportedPatchId);
-          }
+          if (!current()) return;
           setInstrumentPatchIoError(null);
+          const firstImportedPatchId = committed.patches[0]?.id;
+          if (firstImportedPatchId) await loadPatch(firstImportedPatchId);
         } finally {
           void api.discardImport(token);
         }
       })().catch((error) => {
-        setInstrumentPatchIoError(error instanceof Error ? error.message : "Failed to import instrument definition.");
+        if (current()) setInstrumentPatchIoError(error instanceof Error ? error.message : "Failed to import instrument definition.");
       });
     },
-    [importDialogCopy, loadPatch, patches, performances, refreshPatches, requestImportConflictDialog]
+    [activeInstrumentTabId, currentPatch, importDialogCopy, loadPatch, patches, performances, refreshPatches, requestImportConflictDialog]
   );
 
   useEffect(() => {
@@ -1024,9 +998,9 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     // CSD export validates routing after the backend selects device/routing
     // instruments. Native exports still validate the complete saved rack.
     if (purpose === "native") {
-      await api.validateAudio(snapshot.instruments.map((b) => ({ id: b.id, patch_id: b.patchId, midi_channel: b.midiChannel, performance_controller_values: b.performanceControllerValues, performance_controller_midi_ccs: b.performanceControllerMidiCCs, dx7_banks: b.dx7Banks, sample_map: wireSampleMap(b.sampleMap) })), snapshot.audioGraph!, snapshot.mixer!, snapshot.sampleAssets);
+      await api.validateAudio(snapshot.instruments.map((b) => ({ id: b.id, patch_id: b.patchId, midi_channel: b.midiChannel, performance_controller_values: b.performanceControllerValues, performance_controller_midi_ccs: b.performanceControllerMidiCCs, controller_midi_channel: b.controllerMidiChannel, dx7_banks: b.dx7Banks, sample_map: wireSampleMap(b.sampleMap) })), snapshot.audioGraph!, snapshot.mixer!, snapshot.sampleAssets);
     }
-    const historyBindings = purpose === "native" ? materialBindings(snapshot) : [];
+    const historyBindings = purpose === "native" ? historyRackBindings(snapshot) : [];
     const patchIds = [...new Set([...snapshot.instruments,...historyBindings].map((instrument) => instrument.patchId.trim()).filter(Boolean))];
     const selectedPatches = await Promise.all(patchIds.map((patchId) => api.getPatch(patchId)));
     return { exportState, ...buildPerformanceExportPayload({
@@ -1106,12 +1080,17 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
   const onImportSequencerConfig = useCallback(
     (file: File) => {
+      const request = ++importRequest.current;
+      const current = () => request === importRequest.current &&
+        canImportPerformance(useAppStore.getState(), workspaceGeneration);
       void (async () => {
         const { token, preview: parsed } = await api.stageImport(file);
         let handedOff = false;
         try {
+          if (!current()) return;
           if (isProjectArchivePreview(parsed)) {
             const folders = await api.listProjectFolders();
+            if (!current()) return;
             handedOff = true;
             setProjectImport({ file, token, preview: parsed, folders, initialFolder: folders.includes(saveFolder) ? saveFolder : "" });
             return;
@@ -1120,19 +1099,21 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
           if (!exported) {
             const expanded = await api.expandStaged(token);
-            if (!await confirmReplacement(useAppStore.getState())) return;
+            if (!current()) return;
+            const confirmed = await confirmReplacement(useAppStore.getState());
+            if (!confirmed || !current() || !matchesReplacement(useAppStore.getState(), confirmed)) return;
             applySequencerConfigSnapshot(expanded);
             setSequencerError(null);
             return;
           }
 
           const selection = await requestImportSelectionDialog(exported.patch_definitions.length > 0);
-          if (!selection.confirmed || (!selection.importPerformance && !selection.importPatchDefinitions)) {
+          if (!current() || !selection.confirmed || (!selection.importPerformance && !selection.importPatchDefinitions)) {
             return;
           }
 
           let patchCatalog = [...patches];
-          let performanceCatalog = performances.filter(p => (p.folder ?? "") === saveFolder);
+          const performanceCatalog = performances.filter(p => (p.folder ?? "") === saveFolder);
           const conflictItems = [
             ...(selection.importPatchDefinitions
               ? collectPatchImportConflictItems(exported.patch_definitions, patchCatalog)
@@ -1145,7 +1126,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           let conflictDecisions = conflictItems;
           if (conflictItems.length > 0) {
             const decision = await requestImportConflictDialog(conflictItems);
-            if (!decision.confirmed) {
+            if (!current() || !decision.confirmed) {
               return;
             }
             const validationError = validateImportConflictItems(
@@ -1162,7 +1143,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
           const { patchConflictsBySourceId, performanceConflict } = partitionImportConflictItems(conflictDecisions);
           const { plan, catalog, patchIdMap } = planPatchImports(
-            selection.importPatchDefinitions ? exported.patch_definitions : [], patchCatalog, patchConflictsBySourceId
+            exported.patch_definitions, patchCatalog, patchConflictsBySourceId, selection.importPatchDefinitions,
+            selection.importPerformance ? exported : undefined
           );
           patchCatalog = catalog;
 
@@ -1174,7 +1156,6 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
               );
             }
 
-            performanceCatalog = (await refreshPerformances()).filter(p => (p.folder ?? "") === saveFolder);
             const operation = resolvePerformanceImportOperation(
               exported,
               performanceCatalog,
@@ -1185,23 +1166,29 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
             plan.performance = operation;
           }
 
+          if (!current()) return;
           const confirmed = selection.importPerformance ? await confirmReplacement(useAppStore.getState()) : undefined;
-          if (confirmed === null) return;
+          if (!current() || confirmed === null || (confirmed && !matchesReplacement(useAppStore.getState(), confirmed))) return;
           const committed = await api.commitStaged(token, plan);
-          await refreshPatches();
-          await refreshPerformances();
-          if (committed.performance) await loadPerformance(committed.performance.id, confirmed);
-
+          try {
+            await Promise.all([refreshPatches(), refreshPerformances()]);
+          } catch {
+            if (current()) setSequencerError(librarySaveCopy(useAppStore.getState().guiLanguage).refresh);
+            return;
+          }
+          if (!current()) return;
           setSequencerError(null);
+          if (committed.performance) await loadPerformance(committed.performance.id, confirmed);
         } finally {
           if (!handedOff) void api.discardImport(token);
         }
       })().catch((error) => {
-        setSequencerError(error instanceof Error ? error.message : appCopy.errors.failedToLoadSequencerConfig);
+        if (current()) setSequencerError(error instanceof Error ? error.message : appCopy.errors.failedToLoadSequencerConfig);
       });
     },
     [
       appCopy.errors.failedToLoadSequencerConfig,
+      workspaceGeneration,
       applySequencerConfigSnapshot,
       importDialogCopy,
       loadPerformance,
@@ -1502,6 +1489,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     onControllerSequencerEnabledChange,
     onControllerSequencerModeChange: setControllerSequencerMode,
     onControllerSequencerResetValueChange: setControllerSequencerResetValue,
+    onControllerSequencerNoStartupResetChange: setControllerSequencerNoStartupReset,
     onControllerSequencerGatePercentChange: setControllerSequencerGatePercent,
     onControllerSequencerStepChange: setControllerSequencerStep,
     onControllerSequencerNumberChange: setControllerSequencerNumber,
@@ -1633,8 +1621,14 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
           </div>
         )}
         {activePage === "instrument" && instrumentPatchIoError && (
-          <div className="rounded-xl border border-rose-500/60 bg-rose-950/50 px-3 py-2 font-mono text-xs text-rose-200">
-            {instrumentPatchIoError}
+          <div role="alert" className="flex items-center gap-3 rounded-xl border border-rose-500/60 bg-rose-950/50 px-3 py-2 font-mono text-xs text-rose-200">
+            {typeof instrumentPatchIoError === "string" ? instrumentPatchIoError : <>
+              <span>{librarySaveCopy(guiLanguage).imported}</span>
+              <button type="button" onClick={() => void retryPatchCatalog()} disabled={instrumentPatchIoError.refreshing || loading}
+                className="rounded border border-rose-300/50 px-2 py-1 hover:border-rose-100 disabled:opacity-50">
+                {librarySaveCopy(guiLanguage).retry}
+              </button>
+            </>}
           </div>
         )}
 
@@ -1782,7 +1776,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
         {activePage === "sequencer" && (
           <Suspense fallback={<DeferredPageFallback />}>
-            <ScoreTransportContext.Provider value={{ previewNote: previewScoreNote, play: transportDevice, queue: async (id, pad) => { const session = resolveSequencerSessionId(); if (!session) throw new Error(appCopy.errors.noActiveSessionForPadSwitching); await queueSequencerPadRuntime(session, id, pad); } }}><PerformanceAuditionContext.Provider value={auditionDevice}><LazySequencerPage
+            <ScoreTransportContext.Provider value={{ startInstruments: onStartInstrumentEngine, stopInstruments: onStopInstrumentEngine, previewNote: previewScoreNote, play: transportDevice, queue: async (id, pad) => { const session = resolveSequencerSessionId(); if (!session) throw new Error(appCopy.errors.noActiveSessionForPadSwitching); await queueSequencerPadRuntime(session, id, pad); } }}><PerformanceAuditionContext.Provider value={auditionDevice}><LazySequencerPage
               performWorkspace={performWorkspace}
               editorStore={performanceEditors.store}
               collapsedPanels={collapsedPanels}
@@ -1915,7 +1909,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
 
 
 
-      {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => { void api.discardImport(projectImport.token); setProjectImport(null); }} report={setSequencerError} />}
+      {projectImport && <ProjectArchiveImportDialog archive={projectImport} close={() => setProjectImport(null)} report={setSequencerError} />}
 
       <ImportDialogs
         importDialogCopy={importDialogCopy}

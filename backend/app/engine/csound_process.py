@@ -16,7 +16,7 @@ import numpy as np
 from backend.app.engine.ctcsound_loader import load_ctcsound_module
 from backend.app.engine.sample_voices import LocalSampleCommands
 from backend.app.engine.partition_native import NativeCsoundPartition
-from backend.app.engine.render_block_codec import RENDER_MAGIC, SteadyBlockCodec
+from backend.app.engine.render_block_codec import MIDI_MAGIC, RENDER_MAGIC, SteadyBlockCodec
 from backend.app.engine.render_cpu_placement import apply_worker_cpu
 from backend.app.engine.render_ipc import (
     FINAL_BUS, FINAL_PCM_BUS, FINAL_F32_MODE_BUS, MESSAGE, Region, SharedArena, decode_audio, expected_done, validate_envelope, validate_render,
@@ -146,7 +146,8 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
             helper_slots, counters = voice_options
             batch_loop = VoiceWorkers(owners, verified, build, batch_blocks, engine.ksmps,
                 batch_blocks * engine.ksmps * 1e9 / engine.sample_rate, None,
-                helper_slots=helper_slots, counters=counters, trace=False)
+                helper_slots=helper_slots, counters=counters[kernel.channel],
+                peers=tuple(c for channel, c in counters.items() if channel != kernel.channel), trace=False)
         else:
             if native_factory is None:
                 instance = NativeCsoundPartition(load_ctcsound_module(), program.csd, engine, config["sample_bytes"],
@@ -186,6 +187,11 @@ def _serve(name, size, bootstrap, digest, command_ready, reply_ready, *, native_
                 next_revision, block_count = codec.validate(data, sequence=sequence, sample=sample,
                                                             revision=revision, max_blocks=batch_blocks)
                 deliveries = None
+                completion = codec.done(data)
+            elif data.startswith(MIDI_MAGIC):
+                deliveries = codec.decode_midi(data, sequence=sequence, sample=sample, revision=revision,
+                                               frames=engine.ksmps, max_blocks=batch_blocks)
+                next_revision, block_count = revision, len(deliveries)
                 completion = codec.done(data)
             else:
                 message = MESSAGE.validate_json(data)

@@ -86,10 +86,6 @@ class GenAssetService:
     def gc_min_age_seconds(self) -> float:
         return self._gc_min_age_seconds
 
-    def storage_stats(self) -> GenAudioAssetStorageStats:
-        with self._quota_lock:
-            return self._storage_stats_unlocked()
-
     def assert_upload_can_fit_declared_size(self, size: int) -> None:
         if size <= 0:
             return
@@ -108,35 +104,6 @@ class GenAssetService:
             return
         with self._quota_lock:
             self._raise_if_new_assets_exceed_quota_unlocked(asset_count, total_bytes, action=action)
-
-    def store_audio_bytes(
-        self,
-        *,
-        filename: str | None,
-        content_type: str | None,
-        payload: bytes,
-    ) -> StoredGenAudioAsset:
-        size = len(payload)
-        if size <= 0:
-            raise ValueError("Audio upload is empty.")
-        self._raise_if_upload_exceeds_max(size)
-
-        original_name = self._sanitize_original_name(filename or "upload.bin")
-        extension = self._safe_extension(original_name)
-        asset_id = str(uuid4())
-        stored_name = f"{asset_id}{extension}"
-        target_path = self._audio_dir / stored_name
-        with self._quota_lock:
-            self._raise_if_new_assets_exceed_quota_unlocked(1, size, action="Audio upload")
-            target_path.write_bytes(payload)
-
-        return StoredGenAudioAsset(
-            asset_id=asset_id,
-            original_name=original_name,
-            stored_name=stored_name,
-            content_type=self._normalize_content_type(content_type),
-            size_bytes=size,
-        )
 
     async def store_audio_stream(
         self,
@@ -222,46 +189,6 @@ class GenAssetService:
                 for path in new_paths:
                     path.unlink(missing_ok=True)
                 raise
-
-    def import_audio_bytes_with_stored_name(
-        self,
-        *,
-        stored_name: str,
-        payload: bytes,
-        content_type: str | None = None,
-        original_name: str | None = None,
-    ) -> StoredGenAudioAsset:
-        size = len(payload)
-        if size <= 0:
-            raise ValueError("Audio import payload is empty.")
-        if size > self._max_audio_asset_bytes:
-            raise ValueError(
-                f"Audio import payload exceeds maximum size ({self._max_audio_asset_bytes} bytes)."
-            )
-
-        validated_stored_name = self._validate_stored_name(stored_name)
-        target_path = self._audio_dir / validated_stored_name
-        with self._quota_lock:
-            if target_path.exists():
-                existing = target_path.read_bytes()
-                if existing != payload:
-                    raise ValueError(
-                        f"Audio asset '{validated_stored_name}' already exists with different content."
-                    )
-            else:
-                self._raise_if_new_assets_exceed_quota_unlocked(1, size, action="Audio import")
-                target_path.write_bytes(payload)
-
-        normalized_content_type = (content_type or "application/octet-stream").strip() or "application/octet-stream"
-        normalized_original_name = self._sanitize_original_name(original_name or validated_stored_name)
-        inferred_asset_id = Path(validated_stored_name).stem or str(uuid4())
-        return StoredGenAudioAsset(
-            asset_id=inferred_asset_id,
-            original_name=normalized_original_name,
-            stored_name=validated_stored_name,
-            content_type=normalized_content_type,
-            size_bytes=size,
-        )
 
     def import_audio_chunks_with_stored_name(
         self,

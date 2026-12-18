@@ -36,7 +36,7 @@ Adjust **Rate 1–4** and **Level 1–4** to reshape the envelope on the card an
 
 Expand **Pitch and modulation** for the voice-wide pitch envelope and LFO. Use **Pitch bend** on the node to change pitch in semitones while a note sounds.
 
-![A built-in DX7 preset with its selected operator, four envelope stages and audition keyboard](../../screenshots/dx7_voice_editor.png)
+![Tine Keys with its selected operator, four envelope stages and audition keyboard](../../screenshots/dx7_voice_editor.png)
 
 ## Import a Yamaha DX7 SysEx program
 
@@ -47,6 +47,23 @@ To load a Yamaha DX7 **.syx** file, choose **Import SysEx** in the voice editor.
 ## Audition and save a voice
 
 Click **Audition** and play the keyboard in the editor. The next note uses the current editor settings, including a changed algorithm or imported program. **Apply to draft** keeps the edits. **Cancel**, **Close** or Escape restores the voice you opened, including its name. Save the instrument to keep the voice for later or include it in a CSD export.
+
+## Export a voice or build a bank
+
+**Export voice .syx** downloads the sound currently in the editor, including unsaved edits. **Voice name** holds up to ten printable ASCII characters. You can import the file in another instrument or [store it on a rack instance](../performance/performance_controllers.md#dx7-banks).
+
+Open **Manage banks** in either voice editor. The library is shared by instruments and performances on this Orchestron server.
+
+1. Choose **New bank** for 32 initialized programs, **Copy factory bank** for a starting collection, or **Duplicate** to work on a copy of the open bank. Give it a **Bank name**.
+2. Select a program, then click **Store current voice**. The highlighted number is the destination. Confirm before replacing an existing sound.
+3. Click **Save bank** to keep the collection in the library. **Export bank .syx** downloads all 32 programs, including unused positions. Bank names are separate from voice names.
+4. To revise a sound, select its program and click **Edit voice**. Change its name or sound, reopen **Manage banks**, store the voice in the desired position and save the bank again.
+
+![Stage Collection with program 01 selected for preview and Tine Keys still in the editor](../../screenshots/dx7_bank_editor.png)
+
+**Preview program** lets you compare programs with the keyboard. Start **Audition** in Instrument Design or **Start instruments** in Perform, then click a program and play a note. **End preview** returns to your current voice. Select **To program** and use **Copy**, **Move** or **Swap** to arrange the bank. **Clear** restores an initialized voice.
+
+**Import voice or bank** puts a single voice in the selected position or opens a whole cartridge as a new bank. To rename a saved bank, change **Bank name** and save it. **Delete bank** removes the library entry. Performance copies and downloaded files stay intact. Canceling an instrument edit leaves previously saved library changes in place.
 
 ## Set release time and voice limits
 

@@ -6,6 +6,7 @@ from backend.app.services.sequencer_runtime_constants import TRANSPORT_SUBUNITS_
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
 import time
@@ -20,9 +21,12 @@ from backend.app.engine.render_release import RenderRelease
 from backend.app.models.engine_stats import EngineStats
 from backend.app.engine.render_capacity import PROCESS_RENDER_ADMISSION
 from backend.app.engine.session_runtime import RuntimeSession
-from backend.app.models.audio import MixerState, MixerUpdate, MixerStrip, MixerSend
-from backend.app.services.compiler_mixer import ResolvedMixerGraph, mixer_control_values, legacy_audio_graph, normalize_audio_inputs
-from backend.app.services.performance_controller_service import controller_definitions, validate_controller_values, controller_bindings
+from backend.app.models.sample_player import SampleAssets
+from backend.app.models.audio import AudioGraph, MixerState, MixerUpdate, MixerStrip, MixerSend
+from backend.app.services.audio_routing_service import ResolvedAudioRoute, resolve_audio_routes
+from backend.app.services.compiler_mixer import ResolvedMixerGraph, mixer_control_values, audio_graph_from_routes, normalize_audio_inputs
+from backend.app.models.performance_controller import automatic_channels
+from backend.app.services.performance_controller_service import controller_definitions, validate_controller_values, controller_bindings, controller_manifest_for_targets
 from backend.app.engine.performance_controllers import ControllerRevisionConflict
 from backend.app.models.session import (
     BrowserClockClaimControllerRequest,
@@ -37,7 +41,7 @@ from backend.app.models.session import (
     CompileResponse,
     HostMidiClockSyncRequest,
     HostMidiDeviceInventoryRequest,
-    HostMidiDeviceRef,
+    HostMidiOverflowRequest,
     HostMidiEventsRequest,
     HostMidiRegisterRequest,
     MidiInputRef,
@@ -62,12 +66,14 @@ from backend.app.models.session import (
     SessionCreateResponse,
     SessionEvent,
     SessionInfo,
+    SessionInstrumentAssignment,
     SessionInstrumentValidationRequest,
     SessionInstrumentValidationResponse,
     SessionResolvedEffectRoute,
     SessionState,
 )
-from backend.app.services.compiler_fm6 import preview_values, preview_writes
+from backend.app.models.dx7 import DX7_PREVIEW_KEYS, node_voice
+from backend.app.services.compiler_fm6 import preview_channel, preview_values, preview_writes
 from backend.app.services.compiler_common import CompilationError
 from backend.app.services.compiler_service import CompilerService
 from backend.app.services.event_bus import SessionEventBus
@@ -100,6 +106,32 @@ from backend.app.services.session_performance_runtime import SessionPerformanceR
 logger = logging.getLogger(__name__)
 
 
+@dataclass(slots=True)
+class _ResolvedRack:
+    instruments: list[SessionInstrumentAssignment]
+    assets: SampleAssets
+    graph: AudioGraph | None
+    mixer: MixerState
+    resolved: ResolvedMixerGraph | None
+    legacy_routes: list[ResolvedAudioRoute]
+
+    def validation(self) -> SessionInstrumentValidationResponse:
+        if self.resolved is None:
+            return SessionInstrumentValidationResponse(
+                instruments=self.instruments, audio_graph=audio_graph_from_routes(self.legacy_routes),
+                resolved_routes=[SessionResolvedEffectRoute(
+                    source_id=r.source_assignment_id, source_outlet=r.source_port_name,
+                    target_id=r.target_assignment_id, target_inlet=r.target_port_name,
+                ) for r in self.legacy_routes],
+            )
+        return SessionInstrumentValidationResponse(
+            instruments=self.instruments, audio_graph=self.graph, diagnostics=self.resolved.diagnostics,
+            resolved_routes=[SessionResolvedEffectRoute(
+                source_id=r.source_id, source_outlet=r.source_port, target_id=r.target_id, target_inlet=r.target_port,
+            ) for r in self.resolved.routes],
+        )
+
+
 class SessionService:
     def __init__(
         self,
@@ -116,7 +148,7 @@ class SessionService:
         self._render_release = RenderRelease(settings)
         self._render_admission = renderer_options.admission if renderer_options is not None else PROCESS_RENDER_ADMISSION
         self._compiler_service = compiler_service
-        self._instrument_resolver = SessionInstrumentResolver(patch_service)
+        self._patch_service = patch_service
         self._midi_service = midi_service
         self._event_bus = event_bus
         self._admission = SessionAdmissionController(settings)
@@ -148,31 +180,7 @@ class SessionService:
         committed = False
 
         def build_runtime(request: SessionCreateRequest) -> RuntimeSession:
-            instruments = self._instrument_resolver.resolve_request(request)
-            if isolated and any(i.patch_id not in (preview_patches or {}) for i in instruments):
-                raise HTTPException(status_code=422, detail="Missing private preview patch")
-            resolver = self._resolver_for_patches(preview_patches or {})
-            levels = [i.level for i in instruments]
-            instruments = resolver.normalize(instruments)
-            try:
-                assets = self._verify_sample_assets(instruments, request.sample_assets)
-                graph, mixer = normalize_audio_inputs([resolver.compile_target(i, assets) for i in instruments], request.audio_graph, request.mixer, levels)
-                request = request.model_copy(update={"audio_graph": graph, "mixer": mixer})
-                if graph is not None:
-                    instruments = [i.model_copy(update={"effect_routes": [], "effect_source_ids": []}) for i in instruments]
-            except CompilationError as exc:
-                raise HTTPException(status_code=422, detail=exc.detail()) from exc
-            if request.audio_graph is not None:
-                if any(i.effect_routes or i.effect_source_ids for i in instruments):
-                    raise HTTPException(status_code=422, detail="Do not combine legacy and explicit audio routing.")
-                try:
-                    resolved = ResolvedMixerGraph([resolver.compile_target(i) for i in instruments], request.audio_graph)
-                    self._validate_mixer_keys(resolved.manifest(), request.mixer)
-                except CompilationError as exc:
-                    raise HTTPException(status_code=422, detail=exc.detail()) from exc
-            else:
-                resolver.resolve_audio_routes(instruments)
-
+            rack = self._resolve_rack(request, preview_patches=preview_patches, isolated=isolated)
             default_midi = INTERNAL_LOOPBACK_ID if isolated else self._resolve_default_midi_input_id()
 
             renderer_options = self._renderer_options
@@ -182,10 +190,10 @@ class SessionService:
             runtime = RuntimeSession(
                 session_id=str(uuid4()),
                 engine_config=request.engine_config,
-                instruments=instruments,
-                sample_assets=assets,
-                audio_graph=request.audio_graph,
-                mixer=request.mixer,
+                instruments=rack.instruments,
+                sample_assets=rack.assets,
+                audio_graph=rack.graph,
+                mixer=rack.mixer,
                 preview_patches=preview_patches or {},
                 midi_input=default_midi,
                 worker=create_realtime_renderer(
@@ -234,41 +242,36 @@ class SessionService:
     def _validate_session_instruments(
         self, request: SessionInstrumentValidationRequest
     ) -> SessionInstrumentValidationResponse:
-        instruments = self._instrument_resolver.normalize(list(request.instruments))
+        return self._resolve_rack(request).validation()
+
+    def _resolve_rack(
+        self, request: SessionCreateRequest | SessionInstrumentValidationRequest, *,
+        preview_patches: dict | None = None, isolated: bool = False,
+    ) -> _ResolvedRack:
+        resolver = SessionInstrumentResolver(self._patch_service, preview_patches)
+        assignments = resolver.resolve_request(request) if isinstance(request, SessionCreateRequest) else request.instruments
+        if isolated and any(i.patch_id not in (preview_patches or {}) for i in assignments):
+            raise HTTPException(status_code=422, detail="Missing private preview patch")
+        instruments = resolver.normalize(assignments)
         try:
             assets = self._verify_sample_assets(instruments, request.sample_assets)
-            graph, mixer = normalize_audio_inputs([self._instrument_resolver.compile_target(i, assets) for i in instruments], request.audio_graph, request.mixer, [i.level for i in request.instruments])
-            request = request.model_copy(update={"audio_graph": graph, "mixer": mixer})
-            if graph is not None:
+            targets = [resolver.compile_target(i, assets) for i in instruments]
+            graph, mixer = normalize_audio_inputs(targets, request.audio_graph, request.mixer, [i.level for i in assignments])
+            automatic = automatic_channels(instruments, graph, mixer)
+            for instrument in instruments:
+                if instrument.id in automatic:
+                    instrument._automatic_channel = automatic[instrument.id]
+            if graph is None:
+                return _ResolvedRack(instruments, assets, None, mixer, None, resolve_audio_routes(targets))
+            # normalize_audio_inputs rejects mixed inputs before converting legacy
+            # Level and routes. Only the explicit graph should survive conversion.
+            if request.audio_graph is None:
                 instruments = [i.model_copy(update={"effect_routes": [], "effect_source_ids": []}) for i in instruments]
+            resolved = ResolvedMixerGraph(targets, graph)
+            self._validate_mixer_keys(resolved.manifest(), mixer)
+            return _ResolvedRack(instruments, assets, graph, mixer, resolved, [])
         except CompilationError as exc:
             raise HTTPException(status_code=422, detail=exc.detail()) from exc
-        if request.audio_graph is not None:
-            if any(i.effect_routes or i.effect_source_ids for i in instruments):
-                raise HTTPException(status_code=422, detail="Do not combine legacy and explicit audio routing.")
-            try:
-                resolved = ResolvedMixerGraph([self._instrument_resolver.compile_target(i) for i in instruments], request.audio_graph)
-                self._validate_mixer_keys(resolved.manifest(), request.mixer)
-            except CompilationError as exc:
-                raise HTTPException(status_code=422, detail=exc.detail()) from exc
-            return SessionInstrumentValidationResponse(instruments=instruments,
-                audio_graph=request.audio_graph, diagnostics=resolved.diagnostics,
-                resolved_routes=[SessionResolvedEffectRoute(source_id=r.source_id, source_outlet=r.source_port,
-                    target_id=r.target_id, target_inlet=r.target_port) for r in resolved.routes])
-        resolved_routes = self._instrument_resolver.resolve_audio_routes(instruments)
-        return SessionInstrumentValidationResponse(
-            audio_graph=legacy_audio_graph([self._instrument_resolver.compile_target(i) for i in instruments]),
-            instruments=instruments,
-            resolved_routes=[
-                SessionResolvedEffectRoute(
-                    source_id=route.source_assignment_id,
-                    source_outlet=route.source_port_name,
-                    target_id=route.target_assignment_id,
-                    target_inlet=route.target_port_name,
-                )
-                for route in resolved_routes
-            ],
-        )
 
     def _verify_sample_assets(self, instruments, assets):
         from backend.app.models.sample_player import resolve_sample_manifest
@@ -329,16 +332,6 @@ class SessionService:
         self._remember_running_loop()
         await self._drop_frontend_connection(session_id, connection_id, immediate_stop=False, reason="disconnect")
 
-    def _resolver_for_patches(self, patches: dict):
-        if not patches:
-            return self._instrument_resolver
-        from backend.app.services.session_instrument_resolver import SessionInstrumentResolver
-        parent = self._instrument_resolver._patch_service
-        class PreviewLookup:
-            def get_patch_document(self, patch_id):
-                return patches[patch_id] if patch_id in patches else parent.get_patch_document(patch_id)
-        return SessionInstrumentResolver(PreviewLookup())
-
     @staticmethod
     def _validate_mixer_keys(manifest, mixer):
         from backend.app.services.compiler_mixer import validate_mixer_assignments
@@ -349,7 +342,8 @@ class SessionService:
 
     async def get_mixer(self, session_id: str) -> dict:
         runtime = await self._get_session(session_id)
-        return {"mixer": runtime.mixer.model_dump(by_alias=True), "revision": runtime.mixer_revision}
+        return {"mixer": runtime.mixer.model_dump(by_alias=True), "revision": runtime.mixer_revision,
+                "automation": runtime.worker.performance_controllers.mixer.snapshot()}
 
     async def update_mixer(self, session_id: str, update: MixerUpdate) -> dict:
         runtime = await self._get_session(session_id)
@@ -360,7 +354,7 @@ class SessionService:
             if runtime.compile_artifact:
                 manifest = runtime.compile_artifact.manifest
             else:
-                resolver = self._resolver_for_patches(runtime.preview_patches)
+                resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
                 def resolve():
                     targets = [resolver.compile_target(i) for i in runtime.instruments]
                     return ResolvedMixerGraph(targets, runtime.audio_graph).manifest()
@@ -379,22 +373,85 @@ class SessionService:
             state = MixerState(strips=strips, sends=sends, midiChannel=midi_channel)
             self._validate_mixer_keys(manifest, state)
             had_mappings = runtime.mixer.has_cc_assignments
-            runtime.mixer = state
-            runtime.mixer_revision += 1
-            if had_mappings or state.has_cc_assignments:
-                runtime.worker.performance_controllers.mixer.configure(
-                    manifest, state, touched={(t.id, t.parameter) for t in update.touched})
-            else:
-                runtime.worker.queue_mixer_controls(mixer_control_values(manifest, state))
-        return await self.get_mixer(session_id)
+            automatic = automatic_channels(runtime.instruments, runtime.audio_graph, state)
+            changed = {i.id: automatic[i.id] for i in runtime.instruments
+                       if i.id in automatic and i.controller_midi_channel == "auto"
+                       and i.controller_channel != automatic[i.id]}
+            controllers = runtime.worker.performance_controllers
+            if automatic and midi_channel != runtime.mixer.midi_channel:
+                controllers = await self._ensure_performance_controllers(runtime)
 
-    async def _ensure_performance_controllers(self, runtime):
+            def apply_mixer():
+                if midi_channel != runtime.mixer.midi_channel and automatic:
+                    controllers.follow_mixer(automatic)
+                runtime.mixer = state
+                runtime.mixer_revision += 1
+                if had_mappings or state.has_cc_assignments:
+                    controllers.mixer.configure(manifest, state, touched={(t.id, t.parameter) for t in update.touched})
+                else:
+                    runtime.worker.queue_mixer_controls(mixer_control_values(manifest, state))
+                return {}
+
+            coordinated = {}
+            # Capture music and generation together so a concurrent edit cannot be overwritten.
+            with runtime.configuration_lock:
+                current = runtime.sequencer_request
+                revision = runtime.configuration_revision
+            if changed and current and any(t.automation_target and t.automation_target.instrument_id in changed
+                                           for t in current.controller_tracks):
+                # Retarget the playing configuration, preserving even in-progress previews.
+                request = current.model_copy(update={"expected_generation": revision,
+                    "controller_tracks": [
+                        t.model_copy(update={"target_channels": [changed[t.automation_target.instrument_id]]})
+                        if t.automation_target and t.automation_target.instrument_id in changed else t
+                        for t in current.controller_tracks]})
+                proposed = [i.model_copy() for i in runtime.instruments]
+                for item in proposed:
+                    if item.id in changed:
+                        item._automatic_channel = changed[item.id]
+                coordinated = await self._apply_controller_routing(runtime, request, proposed, apply_mixer)
+            elif changed and runtime.state == SessionState.RUNNING:
+                await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply_mixer)
+            else:
+                apply_mixer()
+        await self._publish_controller_changes(runtime)
+        return {**await self.get_mixer(session_id), **coordinated}
+
+    async def _apply_controller_routing(self, runtime, request, proposed, commit, mappings=None):
+        """Prepare away from audio, then switch CC receivers and their lanes at the same boundary."""
+        with runtime.configuration_lock:
+            self._check_configuration_revision(runtime, request)
+            generation = runtime.configuration_generation, runtime.arpeggiator_generation
+        validate_automation_routing(request, proposed, mappings)
+        prepared = await self._preparation.prepare(
+            request, self._performance_runtime.controller_default_channels(runtime),
+            self._ensure_sequencer(runtime).transposition_pairs())
+        snapshot = await asyncio.to_thread(request.model_copy, deep=True)
+
+        def apply():
+            with runtime.configuration_lock:
+                self._check_configuration_revision(runtime, request)
+                if generation != (runtime.configuration_generation, runtime.arpeggiator_generation):
+                    raise HTTPException(status_code=409, detail="Configuration changed during controller routing.")
+                suspended = validate_automation_routing(request, proposed, mappings)
+                result = commit()
+                runtime.configuration_generation += 1
+                self._configure_lane_output(runtime, request)
+                self._ensure_sequencer(runtime).apply_prepared(prepared, suspended_automation=suspended)
+                runtime.sequencer_request = snapshot
+                self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm,
+                                                           prepared=prepared.prepared_arpeggiators)
+                runtime.configuration_revision += 1
+                return {**result, "configuration_generation": runtime.configuration_revision}
+
+        return await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply)
+
+    async def _ensure_performance_controllers(self, runtime, resolver=None):
         state = runtime.worker.performance_controllers
         if not state.configured:
-            resolver = self._resolver_for_patches(runtime.preview_patches)
+            resolver = resolver or SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
             def resolve():
-                return {assignment.id: controller_bindings(resolver.compile_target(assignment), assignment.id)
-                        for assignment in runtime.instruments}
+                return controller_manifest_for_targets([resolver.compile_target(i) for i in runtime.instruments])
             try:
                 manifest = await asyncio.to_thread(resolve)
                 state.configure(runtime.instruments, manifest)
@@ -411,16 +468,31 @@ class SessionService:
             except KeyError as error:
                 raise HTTPException(status_code=404, detail="Unknown rack instrument.") from error
 
+    @staticmethod
+    def _check_configuration_revision(runtime, request):
+        # Caller holds configuration_lock. A pending or failed preparation must
+        # never expose its token alongside an older committed snapshot.
+        if request.expected_generation is not None and request.expected_generation != runtime.configuration_revision:
+            raise HTTPException(status_code=409, detail="Sequencer configuration changed. Refresh the runtime snapshot.")
+
+    @staticmethod
+    def _configure_lane_output(runtime, request):
+        gate = runtime.worker.lane_output
+        gate.configure(request)
+        if request.lane_output is not None and request.lane_output.revision > gate.revision:
+            gate.apply(request.lane_output.revision, {key: value.model_dump() for key, value in request.lane_output.lanes.items()})
+
     async def patch_performance_controllers(self, session_id, assignment_id, update):
         runtime = await self._get_session(session_id)
         async with runtime.lifecycle_lock:
             self._assert_session_open(runtime)
-            state = await self._ensure_performance_controllers(runtime)
+            resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
+            state = await self._ensure_performance_controllers(runtime, resolver)
             if runtime.state == SessionState.RUNNING:
                 assignment = next((item for item in runtime.instruments if item.id == assignment_id), None)
                 if assignment is None:
                     raise HTTPException(status_code=404, detail="Unknown rack instrument.")
-                target = await asyncio.to_thread(self._resolver_for_patches(runtime.preview_patches).compile_target, assignment)
+                target = await asyncio.to_thread(resolver.compile_target, assignment)
                 definitions = controller_definitions(target.patch.graph, strict=False)
                 bindings = state.bindings.get(assignment_id, {})
                 if set(bindings) != {d.node_id for d in definitions} or any(d.error or any(
@@ -428,42 +500,37 @@ class SessionService:
                         for key in ("controller_type", "min", "max", "default", "scale", "update_mode")) for d in definitions):
                     raise HTTPException(status_code=409, detail="Controller definitions changed; restart the rack.")
             try:
+                def apply_controls():
+                    return state.update(assignment_id, update.values, update.midi_ccs, update.revisions,
+                                        midi_revisions=update.midi_revisions, initial_revisions=update.initial_revisions,
+                                        controller_midi_channel=update.controller_midi_channel,
+                                        channel_revision=update.channel_revision)
                 if update.sequencer_config is not None:
                     request = SessionSequencerConfigRequest.model_validate(update.sequencer_config)
                     assignment = next((item for item in runtime.instruments if item.id == assignment_id), None)
                     if assignment is None:
                         raise KeyError(assignment_id)
+                    proposed = [i.model_copy(update={"controller_midi_channel": update.controller_midi_channel})
+                                if i.id == assignment_id and update.controller_midi_channel is not None else i
+                                for i in runtime.instruments]
                     mappings = {**assignment.performance_controller_midi_ccs}
                     for node, cc in update.midi_ccs.items():
                         if cc is None:
                             mappings.pop(node, None)
                         else:
                             mappings[node] = cc
-                    validate_automation_routing(request, runtime.instruments, {assignment_id: mappings})
-                    with runtime.configuration_lock:
-                        generation = runtime.configuration_generation
-                    prepared = await self._preparation.prepare(request, self._performance_runtime.controller_default_channels(runtime), self._ensure_sequencer(runtime).transposition_pairs())
-                    snapshot = await asyncio.to_thread(request.model_copy, deep=True)
-                    def apply_automation():
-                        with runtime.configuration_lock:
-                            if generation != runtime.configuration_generation:
-                                raise ControllerRevisionConflict()
-                            validate_automation_routing(request, runtime.instruments, {assignment_id: mappings})
-                            result = state.update(assignment_id, update.values, update.midi_ccs, update.revisions, midi_revisions=update.midi_revisions)
-                            runtime.configuration_generation += 1
-                            gate = runtime.worker.lane_output
-                            gate.configure(request)
-                            if request.lane_output is not None and request.lane_output.revision > gate.revision:
-                                gate.apply(request.lane_output.revision, {key: value.model_dump() for key, value in request.lane_output.lanes.items()})
-                            self._ensure_sequencer(runtime).apply_prepared(prepared)
-                            runtime.sequencer_request = snapshot
-                            self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm, prepared=prepared.prepared_arpeggiators)
-                            return result
-                    result = await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply_automation)
+                    result = await self._apply_controller_routing(
+                        runtime, request, proposed, apply_controls, {assignment_id: mappings})
+
                 else:
-                    if update.midi_ccs and runtime.sequencer and runtime.sequencer.has_automation_mapping(assignment_id, set(update.midi_ccs)):
+                    mapped = set(update.midi_ccs)
+                    if update.controller_midi_channel is not None:
+                        mapped.update(state.bindings.get(assignment_id, {}))
+                    if mapped and runtime.sequencer and runtime.sequencer.has_automation_mapping(assignment_id, mapped):
                         raise ValueError("Changing an automated mapping requires the coordinated sequencer configuration.")
-                    result = state.update(assignment_id, update.values, update.midi_ccs, update.revisions, midi_revisions=update.midi_revisions)
+                    result = (await asyncio.to_thread(runtime.worker.run_at_render_boundary, apply_controls)
+                              if update.controller_midi_channel is not None and runtime.state == SessionState.RUNNING
+                              else apply_controls())
             except KeyError as error:
                 raise HTTPException(status_code=404, detail="Unknown rack instrument.") from error
             except ControllerRevisionConflict as error:
@@ -475,7 +542,7 @@ class SessionService:
             if runtime.state != SessionState.RUNNING:
                 runtime.compile_artifact = None
                 runtime.state = SessionState.IDLE
-            await self._publish(runtime.session_id, "performance_controllers", {assignment_id: result})
+            await self._publish_controller_changes(runtime)
             return result
 
     async def update_performance_controllers(self, session_id: str, assignment_id: str, values: dict[str, float]) -> dict:
@@ -488,7 +555,7 @@ class SessionService:
         assignment = next((item for item in runtime.instruments if item.id == assignment_id), None)
         if assignment is None:
             raise HTTPException(status_code=404, detail="Unknown rack instrument.")
-        resolver = self._resolver_for_patches(runtime.preview_patches)
+        resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
         target = await asyncio.to_thread(resolver.compile_target, assignment)
         try:
             definitions = controller_definitions(target.patch.graph)
@@ -502,7 +569,8 @@ class SessionService:
                 for d in definitions for key in ("controller_type", "min", "max", "default", "scale", "update_mode")
             ):
                 raise HTTPException(status_code=409, detail="Controller definitions changed; restart the rack.")
-        if assignment.performance_controller_values == normalized:
+        state = await self._ensure_performance_controllers(runtime, resolver)
+        if assignment.performance_controller_values == normalized and not state.snapshot(assignment_id)["live_nodes"]:
             return {"values": normalized}
         if runtime.state == SessionState.RUNNING:
             runtime.worker.queue_control_channels({
@@ -512,11 +580,37 @@ class SessionService:
         else:
             runtime.compile_artifact = None
             runtime.state = SessionState.IDLE
-        state = await self._ensure_performance_controllers(runtime)
         if runtime.state != SessionState.RUNNING:
-            state.configure(runtime.instruments, {**state.bindings, assignment_id: controller_bindings(target, assignment_id)})
+            state.configure(runtime.instruments, {**state.bindings, assignment_id: controller_bindings(target, assignment_id, definitions=definitions)})
         state.update(assignment_id, normalized, replace=True)
+        await self._publish_controller_changes(runtime)
         return {"values": normalized}
+
+    async def _publish_controller_changes(self, runtime: RuntimeSession) -> None:
+        mixer = runtime.worker.performance_controllers.mixer.snapshot(drain=True)
+        if mixer:
+            await self._publish(runtime.session_id, "mixer_automation", {**mixer, "mixer_revision": runtime.mixer_revision})
+        changes = runtime.worker.performance_controllers.drain()
+        if changes:
+            await self._publish(runtime.session_id, "performance_controllers", changes)
+
+    async def update_dx7_preview(self, session_id: str, assignment_id: str, voice: str | None):
+        runtime = await self._get_session(session_id)
+        async with runtime.lifecycle_lock:
+            self._assert_session_open(runtime)
+            if runtime.state != SessionState.RUNNING:
+                raise HTTPException(409, "Start the instruments to preview a DX7 voice.")
+            if assignment_id not in runtime.compile_artifact.manifest.get("dx7Preview", ()):
+                raise HTTPException(404, "Unknown DX7 rack instrument.")
+            try:
+                data = node_voice({"voice": voice}) if voice is not None else None
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+            writes = {preview_channel(assignment_id, "", "dx7_active"): float(data is not None)}
+            if data is not None:
+                writes.update({preview_channel(assignment_id, "", key): float(data[i])
+                               for i, key in enumerate(DX7_PREVIEW_KEYS)})
+            runtime.worker.queue_control_channels(writes)
 
     async def update_fm6_preview(self, session_id, assignment_id, node_id, values):
         runtime = await self._get_session(session_id)
@@ -545,12 +639,16 @@ class SessionService:
     async def _compile_runtime(self, runtime: RuntimeSession) -> CompileResponse:
         generation = runtime.lifecycle_generation
         def compile_artifact():
-            resolver = self._resolver_for_patches(runtime.preview_patches)
+            resolver = SessionInstrumentResolver(self._patch_service, runtime.preview_patches)
             assets = self._verify_sample_assets(runtime.instruments, runtime.sample_assets)
             targets = [resolver.compile_target(assignment, assets) for assignment in runtime.instruments]
+            rack_dx7 = []
             for target in targets:
                 if target.patch.id in runtime.preview_patches:
                     target.fm6_preview = preview_values(target.patch)
+                elif any(node.opcode == "fm_dx7" for node in target.patch.graph.nodes):
+                    target.dx7_rack_preview = True
+                    rack_dx7.append(target.assignment_id)
             artifact = self._compiler_service.compile_patch_bundle(
                 targets=targets,
                 engine_config=runtime.engine_config,
@@ -564,6 +662,8 @@ class SessionService:
                 artifact.manifest["fm6Preview"] = fm6
             if runtime.renderer_controller is not None:
                 runtime.renderer_controller.prepare(self._compiler_service, targets, runtime.audio_graph, runtime.mixer, artifact, engine_config=runtime.engine_config)
+            if rack_dx7:
+                artifact.manifest["dx7Preview"] = rack_dx7
             return artifact
 
         try:
@@ -580,6 +680,9 @@ class SessionService:
         runtime.state = SessionState.COMPILED
 
         await self._publish(runtime.session_id, "compiled", {"diagnostics": len(artifact.diagnostics)})
+        controllers = runtime.worker.performance_controllers
+        if any(controllers.bindings.values()):
+            await self._publish(runtime.session_id, "performance_controllers", controllers.snapshot())
 
         return CompileResponse(
             session_id=runtime.session_id,
@@ -685,6 +788,11 @@ class SessionService:
                         else self._connections.has_frontend(session_id))
                     if connected:
                         return SessionActionResponse(session_id=session_id, state=runtime.state, detail="Reconnected")
+                    # A reload drops two sockets. The first expiry can finish
+                    # stopping the engine while the other waits for this lock.
+                    if not runtime.worker.is_running:
+                        return SessionActionResponse(session_id=session_id, state=runtime.state, detail="Already stopped")
+                    logger.info("Auto-stopping session '%s' after frontend loss (%s)", session_id, only_if_disconnected)
                     runtime.stop_requests += 1
                     runtime.stopping = True
                     self._cancel_runtime_operations(runtime)
@@ -725,6 +833,8 @@ class SessionService:
         if runtime.midi_router is not None:
             runtime.midi_router.shutdown()
         detail = await self._stop_worker(runtime)
+        runtime.worker.performance_controllers.restore(all_sources=True)
+        await self._publish_controller_changes(runtime)
         runtime.state = SessionState.COMPILED if runtime.compile_artifact else SessionState.IDLE
 
         await self._publish(runtime.session_id, "stopped", {"detail": detail})
@@ -1065,9 +1175,7 @@ class SessionService:
         if current_lease is not lease:
             raise HTTPException(status_code=409, detail="Browser-clock controller changed during rendering.")
         render_completed_ns = time.perf_counter_ns()
-        controller_changes = runtime.worker.performance_controllers.drain()
-        if controller_changes is not None:
-            await self._publish(runtime.session_id, "performance_controllers", controller_changes)
+        await self._publish_controller_changes(runtime)
         final_transport_subunit, _final_running = sequencer.render_transport_state()
         transport_events = sequencer.drain_render_transport_events(
             engine_sample_start=render.engine_sample_start,
@@ -1204,17 +1312,9 @@ class SessionService:
     ) -> dict[str, object]:
         self._remember_running_loop()
         lease = await self._require_host_midi_bridge(connection_id)
-        devices = [
-            HostMidiDeviceRef(
-                id=device.id,
-                name=device.name,
-                backend="host_bridge",
-                selector=device.selector,
-                host_id=lease.host_id,
-                timestamp_quality=device.timestamp_quality,
-            )
-            for device in request.devices
-        ]
+        devices = request.devices
+        if any(device.host_id != lease.host_id for device in devices):
+            raise HTTPException(422, "Inventory host ID does not match the registered host.")
         self._midi_service.replace_host_inputs(host_id=lease.host_id, devices=devices)
         lease.device_ids = {device.id for device in devices}
         for runtime in list(self._sessions.values()):
@@ -1226,6 +1326,11 @@ class SessionService:
             "host_id": lease.host_id,
             "device_count": len(devices),
         }
+
+    async def host_midi_overflow(self, connection_id: str, request: HostMidiOverflowRequest) -> dict[str, object]:
+        lease = await self._require_host_midi_bridge(connection_id)
+        await self._reset_host_live_input(lease.host_id, source=lease.source)
+        return {"type": "host_input_reset", "host_id": lease.host_id, "dropped_events": request.dropped_events}
 
     async def host_midi_events(
         self,
@@ -1304,12 +1409,12 @@ class SessionService:
                 # Notification failure must not interrupt MIDI delivery or host cleanup.
                 logger.debug("Browser live-input notification failed for %s", runtime.session_id, exc_info=True)
 
-    async def _reset_host_live_input(self, host_id: str) -> None:
+    async def _reset_host_live_input(self, host_id: str, *, source: str | None = None) -> None:
         previous = [(r, r.live_midi_activity.source) for r in self._sessions.values()
-                    if r.live_midi_activity.host_id == host_id]
-        for runtime, source in previous:
+                    if r.live_midi_activity.host_id == host_id and (not source or r.live_midi_activity.source == source)]
+        for runtime, previous_source in previous:
             async with runtime.host_midi_lock:
-                if runtime.live_midi_activity.source == source:
+                if runtime.live_midi_activity.source == previous_source:
                     await self._release_host_input(runtime)
 
     async def _release_host_input(self, runtime: RuntimeSession) -> None:
@@ -1330,7 +1435,7 @@ class SessionService:
         if lease is None:
             return
         self._midi_service.remove_host_inputs(host_id=lease.host_id)
-        await self._reset_host_live_input(lease.host_id)
+        await self._reset_host_live_input(lease.host_id, source=lease.source)
 
     async def sample_preview(self, session_id: str, assignment_id: str, request: SamplePreviewRequest) -> None:
         runtime = await self._get_session(session_id)
@@ -1424,8 +1529,8 @@ class SessionService:
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
         with runtime.configuration_lock:
-            if request.expected_generation is not None and request.expected_generation != runtime.configuration_generation + runtime.arpeggiator_generation:
-                raise HTTPException(status_code=409, detail="Sequencer configuration changed; refresh the runtime snapshot.")
+            self._check_configuration_revision(runtime, request)
+            arpeggiator_generation = runtime.arpeggiator_generation
             runtime.configuration_generation += 1
             generation = runtime.configuration_generation
         sequencer = self._ensure_sequencer(runtime)
@@ -1436,7 +1541,10 @@ class SessionService:
                 with runtime.configuration_lock:
                     if generation != runtime.configuration_generation:
                         raise SupersededConfigurationError()
-                    if request.expected_generation is not None and arpeggiator_generation != runtime.arpeggiator_generation:
+                    if request.expected_generation is not None and (
+                        arpeggiator_generation != runtime.arpeggiator_generation or
+                        request.expected_generation != runtime.configuration_revision
+                    ):
                         raise SupersededConfigurationError()
                     if device_generation and not self._device_command_current(runtime, device_generation):
                         raise SupersededConfigurationError()
@@ -1446,19 +1554,20 @@ class SessionService:
                     if start and arranger_active:
                         sequencer.clear_auditions()
                         self._ensure_midi_router(runtime).clear_auditions()
-                    validate_automation_routing(request, runtime.instruments)
-                    gate = runtime.worker.lane_output
-                    gate.configure(request)
-                    if request.lane_output is not None and request.lane_output.revision > gate.revision:
-                        gate.apply(request.lane_output.revision, {key: value.model_dump() for key, value in request.lane_output.lanes.items()})
+                    suspended = validate_automation_routing(request, runtime.instruments)
+                    self._configure_lane_output(runtime, request)
                     status = sequencer.apply_prepared(prepared, position_step=position if seek else None,
-                                                     device_command=device_command is not None)
+                                                     device_command=device_command is not None,
+                                                     suspended_automation=suspended)
                     runtime.sequencer_request = snapshot if arpeggiator_generation == runtime.arpeggiator_generation else None
                     if arpeggiator_generation == runtime.arpeggiator_generation:
                         self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm, prepared=prepared.prepared_arpeggiators)
+                    runtime.configuration_revision += 1
                     if device_command:
                         return self._apply_device_transport(runtime, device_command)
                     if start:
+                        if not sequencer._running:
+                            runtime.worker.performance_controllers.restore()
                         status = sequencer.start(position)
                     if (start or seek) and not sequencer.sources.active:
                         router = self._ensure_midi_router(runtime)
@@ -1468,7 +1577,6 @@ class SessionService:
                     return self._status_with_arpeggiators(runtime, status)
             return await asyncio.to_thread(runtime.worker.run_at_render_boundary, at_boundary)
 
-        arpeggiator_generation = runtime.arpeggiator_generation
         self._render_admission.register_preparer(self._preparation)
         try:
             return await self._preparation.submit(
@@ -1506,7 +1614,7 @@ class SessionService:
         self,
         session_id: str,
         request: SessionArpeggiatorConfigRequest,
-    ) -> list[SessionArpeggiatorStatus]:
+    ) -> tuple[int, list[SessionArpeggiatorStatus]]:
         self._remember_running_loop()
         runtime = await self._get_session(session_id)
 
@@ -1523,7 +1631,8 @@ class SessionService:
                     router = self._ensure_midi_router(runtime)
                     router.configure(request.arpeggiators, tempo_bpm=request.tempo_bpm, prepared=prepared_arpeggiators)
                     runtime.sequencer_request = None
-                    return router.status()
+                    runtime.configuration_revision += 1
+                    return runtime.configuration_revision, router.status()
             status = await asyncio.to_thread(runtime.worker.run_at_render_boundary, configure_at_boundary)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -1587,6 +1696,8 @@ class SessionService:
                     if request.arranger_active:
                         self._ensure_sequencer(runtime).clear_auditions()
                         self._ensure_midi_router(runtime).clear_auditions()
+                    if not self._ensure_sequencer(runtime)._running:
+                        runtime.worker.performance_controllers.restore()
                     status = self._ensure_sequencer(runtime).start(request.position_step)
                     self._ensure_midi_router(runtime).set_transport(beat=status.transport_subunit / TRANSPORT_SUBUNITS_PER_BEAT,
                         running=request.arranger_active, bar_beats=status.timing.meter_numerator)
@@ -1628,7 +1739,12 @@ class SessionService:
                               sequencer.sources.is_arrangement(track)]
                 runtime.worker.cancel_sample_sources({f"lane:{key}" for key in identities})
             self._ensure_midi_router(runtime).cancel_arrangement_samples()
-        status = sequencer.stop()
+        def stop_at_boundary():
+            status = sequencer.stop()
+            runtime.worker.performance_controllers.restore()
+            return status
+        status = await asyncio.to_thread(runtime.worker.run_at_render_boundary, stop_at_boundary)
+        await self._publish_controller_changes(runtime)
         self._ensure_midi_router(runtime).clear_auditions(stop=True)
         self._ensure_midi_router(runtime).stop_source_transport()
         self._ensure_midi_router(runtime).set_transport(beat=status.transport_subunit / TRANSPORT_SUBUNITS_PER_BEAT, running=False)
@@ -1675,6 +1791,8 @@ class SessionService:
                 if state.config.playback_mode == "arranger" and state.config.pad_loop_enabled})
         runtime.worker.release_lane_events(identities)
         router.discard_future_lane_inputs(identities)
+        if request.arranger and (request.action == "stop" or request.action == "play" and not sequencer.sources.resumes(request)):
+            runtime.worker.performance_controllers.restore()
         status = sequencer.device_transport(request)
         return self._status_with_arpeggiators(runtime, status)
 
@@ -1688,6 +1806,7 @@ class SessionService:
         from backend.app.engine.lane_output import lane_id
         key = "$arranger" if request.arranger else request.arpeggiator_id or lane_id(request.track_ids[0])
         with runtime.configuration_lock:
+            self._check_configuration_revision(runtime, request.config or request)
             if request.arranger:
                 runtime.device_transport_epoch += 1
             elif request.action == "stop":
@@ -1702,14 +1821,19 @@ class SessionService:
         if not self._device_command_current(runtime, token):
             raise HTTPException(status_code=409, detail="Device command superseded.")
         if request.config is not None:
-            return await self._prepare_session_configuration(runtime, request.config, device_command=request, device_generation=token)
+            result = await self._prepare_session_configuration(runtime, request.config, device_command=request, device_generation=token)
+            await self._publish_controller_changes(runtime)
+            return result
         def at_boundary():
             with runtime.configuration_lock:
                 if not self._device_command_current(runtime, token):
                     raise HTTPException(status_code=409, detail="Device command superseded.")
+                self._check_configuration_revision(runtime, request)
                 return self._apply_device_transport(runtime, request)
         try:
-            return await asyncio.to_thread(runtime.worker.run_at_render_boundary, at_boundary)
+            result = await asyncio.to_thread(runtime.worker.run_at_render_boundary, at_boundary)
+            await self._publish_controller_changes(runtime)
+            return result
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -1722,6 +1846,11 @@ class SessionService:
     async def set_lane_output(self, session_id: str, request: SessionLaneOutputRequest) -> SessionSequencerStatus:
         runtime = await self._get_session(session_id)
         def at_boundary():
+            with runtime.configuration_lock:
+                self._check_configuration_revision(runtime, request)
+                return apply()
+
+        def apply():
             gate = runtime.worker.lane_output
             previously_blocked = gate.blocked
             gate.apply(request.revision, {key: value.model_dump() for key, value in request.lanes.items()})
@@ -1751,6 +1880,11 @@ class SessionService:
     async def audition_session(self, session_id: str, request: SessionAuditionRequest) -> SessionSequencerStatus:
         runtime = await self._get_session(session_id)
         def at_boundary():
+            with runtime.configuration_lock:
+                self._check_configuration_revision(runtime, request)
+                return apply()
+
+        def apply():
             sequencer = self._ensure_sequencer(runtime)
             router = self._ensure_midi_router(runtime)
             before = router.audition_status() if request.arpeggiator_id else sequencer.audition_status()
@@ -1865,7 +1999,7 @@ class SessionService:
     async def get_session_sequencer_configuration(self, session_id: str) -> dict:
         runtime = await self._get_session(session_id)
         with runtime.configuration_lock:
-            generation = runtime.configuration_generation + runtime.arpeggiator_generation
+            generation = runtime.configuration_revision
             snapshot = runtime.sequencer_request
         config = await asyncio.to_thread(snapshot.model_dump, mode="json", exclude={"expected_generation"}) if snapshot is not None else None
         return {"generation": generation, "config": config}
@@ -2107,6 +2241,7 @@ class SessionService:
     @staticmethod
     def _session_info(runtime: RuntimeSession) -> SessionInfo:
         return SessionInfo(
+            engine_config=runtime.engine_config,
             session_id=runtime.session_id,
             patch_id=runtime.patch_id,
             instruments=runtime.instruments,
@@ -2198,9 +2333,6 @@ class SessionService:
     def _ensure_midi_router(self, runtime: RuntimeSession) -> PerformanceMidiRouter:
         return self._performance_runtime.ensure_midi_router(runtime)
 
-    def _create_midi_router(self, runtime: RuntimeSession) -> PerformanceMidiRouter:
-        return self._performance_runtime.create_midi_router(runtime)
-
     def _browser_clock_manual_midi_max_future_samples(self, runtime: RuntimeSession) -> int:
         return self._performance_runtime.manual_midi_max_future_samples(runtime)
 
@@ -2210,13 +2342,13 @@ class SessionService:
         status: SessionSequencerStatus,
     ) -> SessionSequencerStatus:
         status = self._performance_runtime.status_with_arpeggiators(runtime, status)
-        status.auditions.update(self._ensure_midi_router(runtime).audition_status())
+        router = self._ensure_midi_router(runtime)
+        status.auditions.update(router.audition_status())
+        status.workspace_revisions.update(router.workspace_revisions())
         status.lane_output = runtime.worker.lane_output.status()
+        status.configuration_generation = runtime.configuration_revision
         return status
 
-    @staticmethod
-    def _controller_default_channels_for_runtime(runtime: RuntimeSession) -> tuple[int, ...]:
-        return SessionPerformanceRuntimeCoordinator.controller_default_channels(runtime)
     def _resolve_default_midi_input_id(self, midi_inputs: list[MidiInputRef] | None = None) -> str:
         inputs = midi_inputs if midi_inputs is not None else self._midi_service.list_inputs()
         if not inputs:
@@ -2228,30 +2360,6 @@ class SessionService:
 
     def _resolve_runtime_midi_backend_selector(self, runtime: RuntimeSession) -> str:
         return INTERNAL_LOOPBACK_SELECTOR
-
-    def _map_browser_clock_perf_ms_to_server_ns(
-        self,
-        lease: BrowserClockControllerLease | None,
-        perf_ms: float | None,
-        *,
-        now_server_ns: int,
-    ) -> tuple[int | None, bool]:
-        return self._browser_clock_runtime.map_perf_ms_to_server_ns(
-            lease,
-            perf_ms,
-            now_server_ns=now_server_ns,
-        )
-
-    @staticmethod
-    def _browser_timing_report_is_stale(
-        lease: BrowserClockControllerLease | None,
-        *,
-        now_server_ns: int,
-    ) -> bool:
-        return BrowserClockRuntimeCoordinator.timing_report_is_stale(
-            lease,
-            now_server_ns=now_server_ns,
-        )
 
     def _target_engine_sample_for_mapped_event(
         self,
@@ -2495,7 +2603,6 @@ class SessionService:
         if not runtime.worker.is_running:
             return
 
-        logger.info("Auto-stopping session '%s' after frontend loss (%s)", session_id, reason)
         try:
             await self.stop_session(session_id, only_if_disconnected=reason)
         except HTTPException as exc:

@@ -29,6 +29,7 @@ from backend.app.models.session import (
     HostMidiClockSyncRequest,
     HostMidiDeviceInventoryRequest,
     HostMidiEventsRequest,
+    HostMidiOverflowRequest,
     HostMidiRegisterRequest,
 )
 from backend.app.services.event_bus import SessionEventSubscriptionLimitExceededError
@@ -84,8 +85,7 @@ async def session_events(websocket: WebSocket, session_id: str) -> None:
 
     async def send_loop() -> None:
         while True:
-            event = await queue.get()
-            await websocket.send_json(event.model_dump(mode="json"))
+            await websocket.send_json(await queue.next_message())
 
     async def receive_loop() -> None:
         while True:
@@ -522,6 +522,12 @@ async def host_midi_bridge(websocket: WebSocket) -> None:
                             HostMidiDeviceInventoryRequest.model_validate(payload),
                         )
                     )
+                    continue
+
+                if message_type == "input_overflow":
+                    await send_json(await container.session_service.host_midi_overflow(
+                        connection_id, HostMidiOverflowRequest.model_validate(payload)
+                    ))
                     continue
 
                 if message_type == "midi_events":

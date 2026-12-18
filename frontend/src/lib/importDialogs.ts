@@ -1,5 +1,3 @@
-import type { PatchListItem, PerformanceListItem } from "../types";
-
 import { normalizeNameKey } from "./patchCatalog";
 
 export interface ImportSelectionDialogState {
@@ -48,6 +46,7 @@ export interface ImportDialogCopy {
   conflictPatchLabel: (name: string) => string;
   conflictPerformanceLabel: (name: string) => string;
   validation: {
+    ambiguousName: (name: string) => string;
     nameRequired: (kindLabel: string, originalName: string) => string;
     patchNameExists: (name: string) => string;
     patchNameDuplicate: (name: string) => string;
@@ -58,12 +57,20 @@ export interface ImportDialogCopy {
 
 export function validateImportConflictItems(
   items: ImportConflictDialogItem[],
-  patches: PatchListItem[],
-  performances: PerformanceListItem[],
+  patches: readonly { name: string }[],
+  performances: readonly { name: string }[],
   copy: ImportDialogCopy
 ): string | null {
-  const existingPatchNames = new Set(patches.map((patch) => normalizeNameKey(patch.name)));
-  const existingPerformanceNames = new Set(performances.map((performance) => normalizeNameKey(performance.name)));
+  function nameCounts(items: readonly { name: string }[]) {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      const key = normalizeNameKey(item.name);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }
+  const existingPatchNames = nameCounts(patches);
+  const existingPerformanceNames = nameCounts(performances);
   const plannedPatchNames = new Set<string>();
   const plannedPerformanceNames = new Set<string>();
 
@@ -72,6 +79,10 @@ export function validateImportConflictItems(
       continue;
     }
     if (item.overwrite) {
+      const names = item.kind === "patch" ? existingPatchNames : existingPerformanceNames;
+      if ((names.get(normalizeNameKey(item.originalName)) ?? 0) > 1) {
+        return copy.validation.ambiguousName(item.originalName);
+      }
       continue;
     }
 

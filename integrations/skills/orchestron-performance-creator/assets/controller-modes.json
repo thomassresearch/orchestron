@@ -1,0 +1,25 @@
+{
+  "schema": "orchestron-song",
+  "version": 1,
+  "id": "controller-modes",
+  "lanes": [
+    {
+      "id": "swell", "source": "controller", "channel": 2,
+      "settings": {"controllerNumber": 22, "controllerMode": "curve"},
+      "definitions": [{"id": "ramp", "music": {"lengthBeats": 1, "curve": "0:0,1:127"}}],
+      "clips": [{"id": "swell-clip", "start": "0b", "repeat": 4, "children": ["ramp"]}]
+    },
+    {
+      "id": "levels", "source": "controller", "channel": 2,
+      "settings": {"controllerNumber": 23, "controllerMode": "step", "resetValue": 12},
+      "definitions": [{"id": "rise", "music": {"lengthBeats": 1, "steps": [0, 64, 64, null]}}],
+      "clips": [{"id": "level-clip", "start": "0b", "repeat": 4, "children": ["rise"]}]
+    },
+    {
+      "id": "pulses", "source": "controller", "channel": 2,
+      "settings": {"controllerNumber": 24, "controllerMode": "gate", "gatePercent": 40, "resetValue": 7},
+      "definitions": [{"id": "pulse", "music": {"lengthBeats": 1, "gateSteps": [127, "hold", null, 0]}}],
+      "clips": [{"id": "pulse-clip", "start": "0b", "repeat": 4, "children": ["pulse"]}]
+    }
+  ]
+}

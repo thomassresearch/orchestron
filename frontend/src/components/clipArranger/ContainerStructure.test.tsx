@@ -1,9 +1,10 @@
+import { arrangementHistoryStep } from "../../store/arrangementEdits";
 import { chooseStructureScope } from './scope.testHelpers';
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
-import { clipHistoryStep, openClipEditor, updateClipDraft } from '../../store/clipActions';
+import { openClipEditor, updateClipDraft } from '../../store/clipActions';
 import { migrateClipArrangement } from '../../lib/clipArranger/migration';
 import { useStructureDraft } from '../../lib/clipArranger/structureStore';
 import { definitionAt } from '../../lib/clipArranger/operations';
@@ -68,7 +69,7 @@ it.each(['group','supergroup'].flatMap(kind=>(['local','all'] as const).map(scop
  const count=(id:string)=>{const d=definitionAt(lane,{laneId:lane.id,clipId:id,pass:0,path:[lane.clips.find(c=>c.id===id)!.children[0].id]});return d.kind==='pattern'?0:d.children.length;};
  expect(count('first')).toBe(kind==='group'?3:2);expect(count('linked')).toBe(scope==='all'?count('first'):kind==='group'?2:1);
  expect(first.length/20160).toBe(scope==='all'?24:12);expect(linked.length/20160).toBe(scope==='all'?24:16);
- act(()=>clipHistoryStep(false));expect(model().lanes[0].clips[0].length/20160).toBe(16);act(()=>clipHistoryStep(true));expect(model()).toEqual(saved);
+ act(()=>arrangementHistoryStep(false));expect(model().lanes[0].clips[0].length/20160).toBe(16);act(()=>arrangementHistoryStep(true));expect(model()).toEqual(saved);
 });
 
 it('rejects inspector growth atomically and retains its draft when another clip blocks it',async()=>{

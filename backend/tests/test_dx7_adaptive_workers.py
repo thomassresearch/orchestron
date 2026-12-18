@@ -321,6 +321,25 @@ def test_allocator_stalls_and_thread_descheduling_cannot_alone_activate_a_voice_
     assert worker.stats["trigger"] == "two high bank CPU p95 windows"
 
 
+def test_voice_pressure_interpolates_the_inclusive_95th_percentile():
+    from collections import deque
+    from backend.app.engine.voice_workers import VoiceWorkers
+
+    worker = VoiceWorkers.__new__(VoiceWorkers)
+    worker.budget, worker.debt, worker.high = 100, 0, 0
+    worker.stats = {"activation_batch": None}
+    worker.window = deque(maxlen=adaptive.WINDOW)
+    worker.batch = 0
+    # At 24 samples the linear p95 lies 85% of the way from row 22 to 23.
+    # Two peaks at 55 yield 54.25, two at 56 yield 55.1.
+    for peak, high in [(55, 0), (56, 1), (56, 2)]:
+        for load in [50] * (adaptive.WINDOW - 2) + [peak, peak]:
+            worker.batch += 1
+            worker.observe(load, 25, load - 25)
+        assert worker.high == high
+    assert worker.stats["activation_batch"] == 3 * adaptive.WINDOW
+
+
 def test_certified_partitions_release_and_reuse_only_extra_slots_after_sustained_low_load(monkeypatch):
     from threading import BoundedSemaphore
     from types import SimpleNamespace
@@ -376,4 +395,22 @@ def test_certified_partitions_release_and_reuse_only_extra_slots_after_sustained
         owner.render(0, 10, None)
         assert waiting.permit is slots[0][1] and waiting.counters.activation_sample == 4350
         assert owner.permit is None and owner.counters.activation_sample == 100
+        assert other.permit is slots[1][1]
+
+        # A 20% tail normally retains the slot. A stale failed claim cannot
+        # evict it, but persistent demand from another partition can.
+        assert waiting.counters.waiting_until == 0
+        owner, waiting = waiting, owner
+        owner.peers = (waiting.counters,)
+        for _ in range(10):
+            window(0.20)
+        assert owner.permit is slots[0][1] and owner.low_frames == 0
+        for i in range(8):
+            waiting.frames = owner.frames
+            waiting._claim_helper()
+            assert waiting.counters.waiting_until > owner.frames + 250
+            assert owner.permit is slots[0][1]
+            window(0.20)
+        assert owner.permit is None
+        assert owner.counters.release_sample == 4350 + 18 * 250
         assert other.permit is slots[1][1]

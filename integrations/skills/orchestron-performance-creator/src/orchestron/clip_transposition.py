@@ -7,6 +7,9 @@ MAX_REPEAT_INDEX = 40320000000
 
 
 def validate_plan(value):
+    if (not isinstance(value, dict) or set(value) != {"base", "repetitions"}
+            or not isinstance(value["repetitions"], list) or len(value["repetitions"]) > MAX_PLAN_ENTRIES):
+        raise ValueError("Invalid or oversized transposition plan.")
     previous = -1
     pairs = [value["base"]]
     for entry in value["repetitions"]:
@@ -40,17 +43,6 @@ def validate_transpositions(model, identity):
         def plan(value):
             nonlocal entries
             feature()
-            if (
-                not isinstance(value, dict)
-                or set(value) != {"base", "repetitions"}
-                or not isinstance(value["repetitions"], list)
-                or len(value["repetitions"]) > MAX_PLAN_ENTRIES
-            ):
-                raise ValueError("Invalid or oversized transposition plan.")
-            # Authored JSON uses camelCase exclusively; runtime accepts snake_case too.
-            for pair in [value["base"], *(e.get("offset") for e in value["repetitions"] if isinstance(e, dict))]:
-                if not isinstance(pair, dict) or set(pair) != {"diatonicSteps", "chromaticSemitones"}:
-                    raise ValueError("Invalid transposition offset fields.")
             validate_plan(value)
             entries += len(value["repetitions"])
             if entries > MAX_TOTAL_ENTRIES:

@@ -17,6 +17,27 @@ class SessionEventBusStats:
     subscriptions_by_session: dict[str, int]
 
 
+class SessionEventQueue(asyncio.Queue[SessionEvent]):
+    """Per-observer sequence accounts for messages evicted before delivery."""
+
+    sequence = 0
+
+    def publish(self, event: SessionEvent) -> None:
+        # Producers and consumers share the event loop. Do not wait for a slow
+        # observer or modify the event object shared by all subscribers.
+        if self.full():
+            self.get_nowait()
+            self.task_done()
+            self.sequence += 1
+        self.put_nowait(event)
+
+    async def next_message(self) -> dict:
+        event = await self.get()
+        self.task_done()
+        self.sequence += 1
+        return {**event.model_dump(mode="json"), "sequence": self.sequence}
+
+
 class SessionEventBus:
     def __init__(
         self,
@@ -24,12 +45,12 @@ class SessionEventBus:
         max_subscriptions_total: int,
         max_subscriptions_per_session: int,
     ) -> None:
-        self._queues: dict[str, set[asyncio.Queue[SessionEvent]]] = {}
+        self._queues: dict[str, set[SessionEventQueue]] = {}
         self._max_subscriptions_total = max(1, int(max_subscriptions_total))
         self._max_subscriptions_per_session = max(1, int(max_subscriptions_per_session))
         self._lock = asyncio.Lock()
 
-    async def subscribe(self, session_id: str) -> asyncio.Queue[SessionEvent]:
+    async def subscribe(self, session_id: str) -> SessionEventQueue:
         async with self._lock:
             queues = self._queues.get(session_id)
             session_subscription_count = len(queues) if queues is not None else 0
@@ -42,14 +63,14 @@ class SessionEventBus:
                     "Session event WebSocket subscription capacity reached."
                 )
 
-            queue: asyncio.Queue[SessionEvent] = asyncio.Queue(maxsize=100)
+            queue = SessionEventQueue(maxsize=100)
             if queues is None:
                 queues = set()
                 self._queues[session_id] = queues
             queues.add(queue)
         return queue
 
-    async def unsubscribe(self, session_id: str, queue: asyncio.Queue[SessionEvent]) -> None:
+    async def unsubscribe(self, session_id: str, queue: SessionEventQueue) -> None:
         async with self._lock:
             queues = self._queues.get(session_id)
             if not queues:
@@ -63,12 +84,7 @@ class SessionEventBus:
             queues = list(self._queues.get(event.session_id, set()))
 
         for queue in queues:
-            if queue.full():
-                try:
-                    queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
-            await queue.put(event)
+            queue.publish(event)
 
     async def stats(self) -> SessionEventBusStats:
         async with self._lock:

@@ -1,4 +1,6 @@
-import type { JsonObject, JsonValue } from "../types";
+import { isRecord } from "./isRecord";
+import { parseSampleAsset } from "./audioAsset";
+import type { GenAudioAssetRef, JsonObject, JsonValue } from "../types";
 
 export const GEN_NODES_LAYOUT_KEY = "gen_nodes";
 export const MAX_GEN_TABLE_SIZE = 4194304;
@@ -7,14 +9,6 @@ export const MAX_GEN19_PARTIAL_COUNT = MAX_GEN_ARGUMENT_COUNT / 4;
 export const MAX_GEN_RAW_ARGS_TEXT_LENGTH = 8192;
 
 export type GenNodeMode = "ftgen" | "ftgenonce";
-
-export interface GenAudioAssetRef {
-  asset_id: string;
-  original_name: string;
-  stored_name: string;
-  content_type: string;
-  size_bytes: number;
-}
 
 export interface GenSegmentPoint {
   length: number;
@@ -137,10 +131,6 @@ export const GEN_ROUTINE_OPTIONS: GenRoutineOption[] = [
   }
 ];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function toNumber(value: unknown, fallback: number): number {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
@@ -240,25 +230,6 @@ function parseXYPointList(value: unknown, fallback: GenXYPoint[]): GenXYPoint[] 
   return result.length > 0 ? result : fallback.map((entry) => ({ ...entry }));
 }
 
-function parseSampleAsset(value: unknown): GenAudioAssetRef | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-  const assetId = typeof value.asset_id === "string" ? value.asset_id.trim() : "";
-  const originalName = typeof value.original_name === "string" ? value.original_name.trim() : "";
-  const storedName = typeof value.stored_name === "string" ? value.stored_name.trim() : "";
-  if (!assetId || !originalName || !storedName) {
-    return null;
-  }
-  return {
-    asset_id: assetId,
-    original_name: originalName,
-    stored_name: storedName,
-    content_type: typeof value.content_type === "string" ? value.content_type : "application/octet-stream",
-    size_bytes: Math.max(1, toInt(value.size_bytes, 1))
-  };
-}
-
 function normalizeRoutineName(value: unknown): string {
   if (typeof value !== "string") {
     return "";
@@ -350,7 +321,7 @@ export function normalizeGenNodeConfig(raw: unknown): GenNodeConfig {
     gen20WindowType: Math.max(1, toInt(raw.gen20WindowType, defaults.gen20WindowType)),
     gen20Max: toNumber(raw.gen20Max, defaults.gen20Max),
     gen20Opt: toNumber(raw.gen20Opt, defaults.gen20Opt),
-    sampleAsset: parseSampleAsset(raw.sampleAsset),
+    sampleAsset: parseSampleAsset(raw.sampleAsset, "gen"),
     samplePath: typeof raw.samplePath === "string" ? raw.samplePath : "",
     sampleSkipTime: toNumber(raw.sampleSkipTime, defaults.sampleSkipTime),
     sampleFormat: toInt(raw.sampleFormat, defaults.sampleFormat),
@@ -429,15 +400,7 @@ function genNodeConfigToJson(config: GenNodeConfig): JsonValue {
     gen20WindowType: config.gen20WindowType,
     gen20Max: config.gen20Max,
     gen20Opt: config.gen20Opt,
-    sampleAsset: config.sampleAsset
-      ? {
-          asset_id: config.sampleAsset.asset_id,
-          original_name: config.sampleAsset.original_name,
-          stored_name: config.sampleAsset.stored_name,
-          content_type: config.sampleAsset.content_type,
-          size_bytes: config.sampleAsset.size_bytes
-        }
-      : null,
+    sampleAsset: config.sampleAsset ? { ...config.sampleAsset } : null,
     samplePath: config.samplePath,
     sampleSkipTime: config.sampleSkipTime,
     sampleFormat: config.sampleFormat,
@@ -458,22 +421,16 @@ function parseRawArgsText(rawArgsText: string): string[] {
     .filter((token) => token.length > 0);
 }
 
-function previewArgsForConfig(config: GenNodeConfig): string[] {
-  if (config.routineName.trim()) {
-    const rawTokens = parseRawArgsText(config.rawArgsText);
-    return rawTokens.map((token) => {
-      const isQuoted =
-        (token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"));
-      if (isQuoted || token.startsWith("expr:")) {
-        return token;
-      }
-      if (/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(token) || /^[-+]?\d+$/.test(token)) {
-        return token;
-      }
-      return `expr:${token}`;
-    });
-  }
+function rawPreviewArgs(text: string): string[] {
+  return parseRawArgsText(text).map(token => {
+    const quoted = (token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"));
+    return quoted || token.startsWith("expr:") || /^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(token)
+      ? token : `expr:${token}`;
+  });
+}
 
+function previewArgsForConfig(config: GenNodeConfig): string[] {
+  if (config.routineName.trim()) return rawPreviewArgs(config.rawArgsText);
   const routineNumber = Math.abs(Math.round(config.routineNumber)) || 10;
   if (routineNumber === 10) {
     return (config.harmonicAmplitudes.length > 0 ? config.harmonicAmplitudes : [1]).map(String);
@@ -527,18 +484,7 @@ function previewArgsForConfig(config: GenNodeConfig): string[] {
       String(config.sampleChannel)
     ];
   }
-  const rawTokens = parseRawArgsText(config.rawArgsText);
-  return rawTokens.map((token) => {
-    const isQuoted =
-      (token.startsWith('"') && token.endsWith('"')) || (token.startsWith("'") && token.endsWith("'"));
-    if (isQuoted || token.startsWith("expr:")) {
-      return token;
-    }
-    if (/^[-+]?(?:\d+\.?\d*|\.\d+)$/.test(token) || /^[-+]?\d+$/.test(token)) {
-      return token;
-    }
-    return `expr:${token}`;
-  });
+  return rawPreviewArgs(config.rawArgsText);
 }
 
 export function buildGenNodePreview(config: GenNodeConfig): GenNodePreview {

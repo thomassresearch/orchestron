@@ -3,7 +3,7 @@ import { equalContent } from "../lib/clipArranger/comparison";
 import { defaultStrip, snapshotMixer } from "../lib/audioRouting";
 import { performanceSaveFolder } from "../lib/patchCatalog";
 import { sampleManifest } from "../lib/samplePlayer";
-import { api } from "../api/client";
+import type { Performance } from "../types";
 import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot, performanceInstruments, performablePatches } from "./appStoreModel";
 import type { AppStore } from "./appStoreTypes";
 
@@ -25,15 +25,13 @@ export function loadedBaseline(item: Pick<PerformanceBaseline, "name" | "descrip
     sequencer, sequencerInstruments: instruments, markovPresets, engineConfig, audioGraph, mixer, routingLayout };
 }
 
-// Recovery and checkpoints may differ from the library. Read without importing
-// any embedded patches or replacing the user's current workspace.
-export async function libraryBaseline(id: string, patches: AppStore["patches"]) {
+// Compare without importing embedded patches or replacing the current workspace.
+export function libraryBaseline(saved: Performance, patches: AppStore["patches"]) {
   try {
-    const saved = await api.getPerformance(id);
     const available = performablePatches(patches);
     return loadedBaseline(saved, parseSequencerConfigSnapshot(saved.config, available, available[0]?.id ?? null));
   } catch {
-    // An unavailable working copy must not prevent recovery or disable saving.
+    // A damaged working copy must not prevent recovery of a valid checkpoint.
     return null;
   }
 }

@@ -76,7 +76,12 @@ If you hear underruns after connect or after transport restarts, start by increa
 - `Underrun Recovery Boost` adds extra queue headroom after an underrun is detected.
 - `Max Underrun Boost` limits how large that temporary recovery buffer may grow.
 
-These controls help the browser recover cleanly from brief dropouts without forcing a permanently larger steady-state latency.
+Live can also buffer ahead when audio repeatedly arrives late. If playback has
+recently paused or a refill took an entire queue window, a demanding passage
+can temporarily add up to three recovery increments. The same maximum applies.
+You may notice slower keyboard response until the extra audio plays out.
+Setting either boost control to zero disables this extra buffering and the
+boost after an underrun.
 
 ### Render Request Size And Parallelism
 

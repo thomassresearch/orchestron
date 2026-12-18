@@ -1,5 +1,7 @@
 # Examples
 
+These are complete generator specs. Each FM layer has its own carrier and modulator. Use a [native graph](capabilities.md#native-graphs) for interacting operators.
+
 ## Final Spectrogram Check
 
 After creating an instrument from any example below, render a representative audition with its complete release/effect tail and complete the numerical audio checks. From the skill directory, run:

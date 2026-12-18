@@ -169,6 +169,7 @@ export interface SequencerPageMidiControllerActions {
 export interface SequencerPageControllerSequencerActions {
   onControllerSequencerModeChange?: (id: string, mode: ControllerSequencerMode) => void;
   onControllerSequencerResetValueChange?: (id: string, value: number) => void;
+  onControllerSequencerNoStartupResetChange?: (id: string, value: boolean) => void;
   onControllerSequencerGatePercentChange?: (id: string, value: number) => void;
   onControllerSequencerStepChange?: (id: string, step: number, value: GateCell) => void;
   onAddControllerSequencer: () => void;

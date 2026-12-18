@@ -30,7 +30,7 @@ Usage note: Generated patches use `const_i` nodes for fixed init-rate values. Ke
 
 Purpose: Expose an instrument setting as a rack knob, independently configurable per performance instance. Examples: attack/release times, sustain, distortion gain.
 
-Inputs: none. Fixed node parameters: `min=0`, `max=1`, `default=0.5`, `scale="linear"`, `label="Parameter"`, optional `controller_group=""`. Group names are trimmed, case-sensitive display metadata of at most 128 characters. `scale` also accepts `"logarithmic"`, which requires a positive minimum. Require finite numbers, `min < max`, and default within range.
+No inputs. Set `controller_type` to `float`, `integer` or `bool`. See [typed settings](performance_controllers.md#controller-types). Float defaults are `min=0`, `max=1`, `default=0.5`, `scale="linear"`, `label="Parameter"`, optional `controller_group=""`. Group names are trimmed, case-sensitive display metadata of at most 128 characters. `scale` also accepts `"logarithmic"`, which requires a positive minimum. Require finite numbers, `min < max`, and default within range.
 
 Output: `iout`. The saved socket accepts the same wiring. Controls wired exclusively to K-rate-compatible inputs follow rack edits and mapped MIDI CC during sustained notes and releases. An I-rate destination latches the entire control at note or phrase start, or on restart for a Continuous instrument. Offline renderers specialize controls using the captured arrangement.
 

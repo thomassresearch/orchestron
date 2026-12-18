@@ -25,6 +25,7 @@ from backend.app.services.compiler_service import CompilerService, PatchInstrume
 from backend.app.services.compiler_common import CompilationProfile
 from backend.app.services.compiler_orchestra import OrchestraEmitter, SCORE_CONTROLLER_ARRAY_NAME
 from backend.app.services.gen_asset_service import GenAssetService
+from backend.app.services.hrtf import hrtf_files
 from backend.app.services.adsyn_analysis import validate_adsyn_analysis
 from backend.app.services.arpeggiator_runtime import PerformanceMidiRouter
 from backend.app.services.sequencer_runtime import SessionSequencerRuntime
@@ -32,6 +33,8 @@ from backend.app.services.performance_export_selection import resolve_export_lan
 from backend.app.services.performance_controller_service import controller_definitions, controller_midi_value
 from backend.app.services.master_migration import normalize_master_bundle
 from backend.app.services.performance_export_compaction import compact_score_macros, controller_note_filters
+from backend.app.services.performance_export_branches import remove_unused_branches
+from backend.app.services.performance_export_patterns import sequence_score_patterns
 from backend.app.services.offline_performance_controls import (
     OfflineControlRoutes, OfflineMidiExportBudgetExceededError, OfflineMidiExportTimeoutError, capture_controls,
 )
@@ -238,12 +241,15 @@ class PerformanceExportService:
 
         reserved_names = {PurePosixPath(file.archive_path).name for file in sample_files}
         reserved_names.update(PurePosixPath(path).name for path in bank_files)
+        if not audio_rate:
+            reserved_names.update(f"hrtf-{rate}-{side}.dat" for side in ("left", "right"))
         if not request.samples_in_subfolder:
             reserved_names.update({csd_file_name, midi_file_name, output_wave_name, "README.txt", "WARNINGS.txt"})
         bundle_index = _AssetBundleIndex(self._gen_asset_service, asset_directory, reserved_names)
-        patch_definitions = self._rewrite_patch_definitions_for_export(
-            request.performance_export.patch_definitions, bundle_index
-        )
+        trim_branches = request.event_source == "score" and request.remove_unused_branches
+        patch_definitions = request.performance_export.patch_definitions
+        if not trim_branches:
+            patch_definitions = self._rewrite_patch_definitions_for_export(patch_definitions, bundle_index)
         targets = self._build_compile_targets(
             performance_export=request.performance_export,
             patch_definitions=patch_definitions, sample_filecodes=sample_filecodes,
@@ -274,10 +280,28 @@ class PerformanceExportService:
             rate=rate,
             request=request,
             controller_default_channels=controller_default_channels,
-            mixer_indices=frozenset(b.index for b in bindings),
+            mixer_indices=frozenset(b.index for b in bindings) | frozenset(
+                (t.controller_channel - 1) * 128 + cc for t in targets if t.always_on and t.controller_channel
+                for cc in t.performance_controller_midi_ccs.values()),
             **({"spline_capture": spline_capture} if spline_capture is not None else {}),
             **({"sample_cancels": sample_cancels} if sampler_export else {}),
         )
+        if trim_branches:
+            # Each rack instance has its own graph copy and its own captured notes.
+            # Resolve assets only after removing unreachable branch-local nodes.
+            remove_unused_branches(targets, captured_events, self._compiler_service._opcode_service)
+            for target in targets:
+                self._rewrite_graph_asset_paths(target.patch.graph, bundle_index)
+        # The native audio worker can use the installation's read-only spectra.
+        # A portable CSD needs one pair, even when several inserts use it.
+        spectra = []
+        if not audio_rate and any(
+            node.opcode == "hrtfmove2"
+            for target in targets
+            if target.assignment_id not in mixer.strips or not mixer.strips[target.assignment_id].bypass
+            for node in target.patch.graph.nodes
+        ):
+            spectra = [BundledAsset(path, str(asset_directory / path.name)) for path in hrtf_files(rate)]
         mapped_targets = [
             (target.instance_id(index), target) for index, target in enumerate(targets, start=1)
             if target.performance_controller_midi_ccs
@@ -311,6 +335,7 @@ class PerformanceExportService:
             midi_input="0",
             rtmidi_module="virtual",
             packaged_asset_paths=frozenset(asset.archive_path for asset in bundle_index.assets),
+            hrtf_directory=asset_directory if spectra else None,
             performance_input_mode="score" if request.event_source == "score" else "midi",
             profile=CompilationProfile.OFFLINE,
             external_controller_setter=True, offline_mixer=(mixer_initial, mixer_routes),
@@ -352,11 +377,12 @@ class PerformanceExportService:
             orchestra += "\n" + control_routes.setter(request.event_source == "score")
         if request.event_source == "score":
             spline_export = None
-            if spline_capture is not None and not any(
+            known_starts = self._known_mapped_note_starts(compile_artifact.orc, targets)
+            note_writes_cc = any(
                 not target.always_on and any(node.opcode == "initc7" for node in target.patch.graph.nodes)
                 for target in targets
-            ):
-                known_starts = self._known_mapped_note_starts(compile_artifact.orc, targets)
+            )
+            if spline_capture is not None and not note_writes_cc:
                 legato = compile_artifact.manifest.get("legatoInstanceIds", ())
                 excluded = {index for index, group in routes.items() for identity, _, _, dynamic in group
                             if not dynamic and (not known_starts or identity in legato)}
@@ -398,13 +424,27 @@ class PerformanceExportService:
             return PreparedAudio(csd, captured_events, render_end, [*bundle_index.assets, *sample_files],
                                  udo_files, warnings, config.engine_config.zero_dbfs)
         if request.event_source == "score":
+            compact = compact_score_macros(score_lines)
+            if known_starts and not note_writes_cc:
+                player, sequenced = sequence_score_patterns(
+                    score_lines, timing=request.sequencer_config.timing,
+                    playback_start_step=request.sequencer_config.playback_start_step,
+                    playback_end_step=request.sequencer_config.playback_end_step, rate=rate,
+                )
+                if player:
+                    # Account for the entire player and any lost opportunities
+                    # to share p-fields in the original score.
+                    sequenced = compact_score_macros(sequenced)
+                    if len(player) + 1 + sum(len(s) + 1 for s in sequenced) < sum(len(s) + 1 for s in compact):
+                        orchestra += "\n" + player
+                        compact = sequenced
             csd = self._build_offline_score_csd(
                 orc=orchestra,
                 performance_title=request.performance_export.performance.name,
                 performance_description=request.performance_export.performance.description,
                 created_at=request.performance_export.exported_at,
                 output_wave_name=output_wave_name,
-                score_lines=score_lines,
+                score_lines=compact,
                 sample_directory=str(asset_directory) if sample_files else None,
                 score_controller_initializer_lines=self._score_controller_initializer_lines(captured_events),
             )
@@ -441,9 +481,15 @@ class PerformanceExportService:
                 output_wave_name=output_wave_name,
             )
 
-        if bundle_index.assets or sample_files or bank_files or udo_files:
+        if bundle_index.assets or sample_files or bank_files or udo_files or spectra:
             location = "in the assets/ subfolder" if request.samples_in_subfolder else "beside the CSD"
             readme += f"\nKeep the bundled companion files {location}.\n"
+        if spectra:
+            readme += (
+                "For binaural sound use stereo headphones. Keep the hrtfmove2 data files at 48 kHz.\n"
+                "KEMAR measurements by Bill Gardner and Keith Martin, copyright 1994 MIT Media Lab.\n"
+                "https://sound.media.mit.edu/resources/KEMAR.html\n"
+            )
         if udo_files:
             readme += "The main CSD includes each user-defined instrument opcode from its .udo file. Instruments share these files.\n"
         if sample_files:
@@ -472,7 +518,7 @@ class PerformanceExportService:
                 archive.writestr(str(bundle_root / path), source)
             for path, bank in bank_files.items():
                 archive.writestr(str(bundle_root / path), bank.raw)
-            for asset in [*bundle_index.assets, *sample_files]:
+            for asset in [*bundle_index.assets, *sample_files, *spectra]:
                 archive.write(asset.source_path, str(bundle_root / asset.archive_path))
 
         return archive_buffer.getvalue() if output is None else None
@@ -556,6 +602,7 @@ class PerformanceExportService:
     ) -> list[PatchInstrumentTarget]:
         definition_by_id = {definition.source_patch_id: definition for definition in patch_definitions}
         targets: list[PatchInstrumentTarget] = []
+        channels = performance_export.performance.config.controller_channels()
         for instrument in performance_export.performance.config.instruments:
             definition = definition_by_id.get(instrument.patch_id)
             if definition is None:
@@ -579,6 +626,7 @@ class PerformanceExportService:
                         graph=definition.graph.model_copy(deep=True),
                     ),
                     midi_channel=0 if definition.always_on else instrument.midi_channel,
+                    effect_controller_channel=channels[instrument.id] if definition.always_on else 0,
                     assignment_id=instrument.id,
                     performance_controller_values=dict(instrument.performance_controller_values),
                     performance_controller_midi_ccs=dict(instrument.performance_controller_midi_ccs),
@@ -795,7 +843,7 @@ class PerformanceExportService:
                 *(score_controller_initializer_lines or []),
                 "</CsInstruments>",
                 "<CsScore>",
-                *compact_score_macros(score_lines),
+                *score_lines,
                 "</CsScore>",
                 "</CsoundSynthesizer>",
             ]
@@ -836,24 +884,6 @@ class PerformanceExportService:
             ]
         )
 
-    def _build_midi_file(
-        self,
-        *,
-        request: PerformanceCsdExportRequest,
-        controller_default_channels: tuple[int, ...],
-        track_name: str,
-    ) -> bytes:
-        captured_events = self._capture_offline_midi_events(
-            request=request,
-            controller_default_channels=controller_default_channels,
-        )
-        self._raise_if_no_note_on_events(captured_events)
-        return self._encode_midi_file(
-            tempo_bpm=request.sequencer_config.timing.tempo_bpm,
-            track_name=track_name,
-            events=captured_events,
-        )
-
     def _capture_offline_midi_events(
         self,
         *,
@@ -878,6 +908,7 @@ class PerformanceExportService:
         )
         runtime = SessionSequencerRuntime(
             session_id="performance-export",
+            clock_mode="offline",
             clock=lambda: capture.current_time_seconds,
             midi_service=router,  # type: ignore[arg-type]
             midi_input_selector="offline-export",
@@ -894,8 +925,8 @@ class PerformanceExportService:
                              bar_beats=request.sequencer_config.timing.meter_numerator)
         scheduled_time = 0.0
         deadline = _monotonic_seconds() + OFFLINE_CSD_EXPORT_MAX_WALL_SECONDS
-        with runtime._lock:
-            runtime._running = True
+        observe = spline_capture.observe if spline_capture else None
+        runtime.start()
 
         try:
             while True:
@@ -904,23 +935,13 @@ class PerformanceExportService:
                         "Offline performance CSD export MIDI generation exceeded "
                         f"{OFFLINE_CSD_EXPORT_MAX_WALL_SECONDS:.1f} seconds."
                     )
-                with runtime._lock:
-                    if not runtime._running:
-                        break
-                    config = runtime._config
-                    current_subunit = runtime._absolute_subunit
-                if config is None:
-                    break
                 capture.current_time_seconds = scheduled_time
                 capture.current_sample = int(round(scheduled_time * rate))
                 block_start_sample = capture.current_sample
-                if spline_capture is not None:
-                    spline_capture.observe(runtime, config, current_subunit, scheduled_time)
-                scheduled_time += runtime._perform_subunit_event(
-                    config,
-                    current_subunit,
-                    scheduled_time=scheduled_time,
-                )
+                duration = runtime.step_offline(scheduled_time, observe)
+                if duration is None:
+                    break
+                scheduled_time += duration
                 block_end_sample = int(round(scheduled_time * rate))
                 router.advance_render_block(
                     block_start_sample=block_start_sample,
@@ -937,23 +958,10 @@ class PerformanceExportService:
         if spline_capture is not None:
             spline_capture.finish(capture.current_sample)
 
-        with runtime._lock:
-            config = runtime._config
-            if config is not None:
-                consumed_channels = {arp.input_channel for arp in request.sequencer_config.arpeggiators}
-                for track_id, active_notes in runtime._active_notes.items():
-                    if not active_notes:
-                        continue
-                    track = config.tracks.get(track_id)
-                    if track is None or track.midi_channel in consumed_channels:
-                        continue
-                    for note in sorted(active_notes):
-                        capture._append_event(
-                            time_seconds=scheduled_time,
-                            message=runtime._note_off_message(track.midi_channel, note),
-                            source=f"lane:{track_id}",
-                        )
-                        capture.raise_if_event_budget_exceeded()
+        consumed_channels = {arp.input_channel for arp in request.sequencer_config.arpeggiators}
+        for source, message in runtime.finish_offline(consumed_channels):
+            capture._append_event(time_seconds=scheduled_time, message=message, source=source)
+            capture.raise_if_event_budget_exceeded()
 
         # Live delivery retains a shared pitch until its last lane releases it.
         # Scheduled attacks and releases can arrive from different producers out of time order.
@@ -1024,7 +1032,7 @@ class PerformanceExportService:
                 binding = bindings.get(identity, {}).get(node)
                 if binding:
                     slot = channel_indices[binding["channel"]]
-                    routes.setdefault((target.midi_channel, cc), []).append((slot, definitions[node]))
+                    routes.setdefault((target.controller_channel, cc), []).append((slot, definitions[node]))
                     # Legato voices reinitialize after their note collector runs;
                     # retain their full stream rather than infer phrase timing.
                     if note_events is not None and not target.always_on and identity not in manifest.get("legatoInstanceIds", []):
@@ -1202,7 +1210,7 @@ class PerformanceExportService:
                                 phrase_starts.add(note.start_seconds)
                             occupied_until = max(occupied_until, note.start_seconds + note.duration_seconds)
                     for node, cc in target.performance_controller_midi_ccs.items():
-                        index = (target.midi_channel - 1) * 128 + cc
+                        index = (target.controller_channel - 1) * 128 + cc
                         consumers = control_routes.by_index.get(index, ())
                         if index in used_indices or not consumers or any(c.dynamic for c in consumers):
                             continue
@@ -1609,6 +1617,7 @@ class PerformanceExportService:
                 f"1. Extract the ZIP and change into the bundled '{bundle_directory_name}/' directory.",
                 "2. Render with Csound using the inline score embedded in the CSD.",
                 "Score comments mark master measures and their start times (MM:SS, elapsed from the export start).",
+                "Each shared pattern lists its instrument or MIDI controller and a separate time range for each run of measures.",
                 "",
                 "Exact command line:",
                 f"csound -d -W -f -o {output_wave_name} {csd_file_name}",

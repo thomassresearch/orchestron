@@ -6,7 +6,7 @@
 }
 
 .dx7-rack {
-  box-sizing: border-box; width: 29rem; max-width: 100%; min-width: 0;
+  box-sizing: border-box; width: 36rem; max-width: 100%; min-width: 0;
   margin: .65rem 0 0; padding-top: .25rem; container-type: inline-size;
 }
 .dx7-panel {
@@ -33,7 +33,7 @@
 }
 .dx7-selectors { grid-area: selectors; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .3rem .4rem; }
 .dx7-stepper { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) 1.5rem; gap: .2rem; }
-@container (max-width: 24rem) {
+@container (max-width: 31rem) {
   /* Give the longest localized editor-voice label the full LCD width. */
   .dx7-panel { grid-template: "readout readout" auto "selectors manager" 1fr / minmax(0, 5fr) minmax(0, 3fr); }
 }
@@ -54,10 +54,10 @@
 .dx7-cartridges summary { display: flex; align-items: center; gap: .28rem; min-height: 1.6rem; cursor: pointer; width: fit-content; }
 .dx7-cartridges summary svg { flex: none; }
 .dx7-cartridges summary::-webkit-details-marker { display: none; }
-.dx7-cartridges[open] summary svg { transform: rotate(90deg); }
+.dx7-cartridges details[open] summary svg { transform: rotate(90deg); }
 .dx7-bank-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .3rem; margin-top: .25rem; }
 .dx7-bank-actions label { flex: 0 0 100%; }
-.dx7-rack .dx7-save { color: #a5f3fc; border-color: #0e7490; }
+.dx7-rack .dx7-save { margin-inline-start: .35rem; color: #a5f3fc; border-color: #0e7490; }
 .dx7-cartridges p { margin: .5rem 0 0; overflow-wrap: anywhere; color: #a5e5e7; }
 .dx7-cartridges [role=alert] { color: #ffc4c4; }
 .dx7-search { display: grid; gap: .3rem; margin-top: .45rem; }

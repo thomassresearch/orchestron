@@ -140,14 +140,6 @@ export function placeArrangementItems(pattern: PadLoopPatternState, items: PadLo
   return next;
 }
 
-export function moveArrangementItems(pattern: PadLoopPatternState, indexes: number[], position: number, padBeats: number[]): PadLoopPatternState {
-  const sorted = [...new Set(indexes)].sort((a, b) => a - b);
-  if (!sorted.length || sorted.some((value, i) => i > 0 && value !== sorted[i - 1] + 1)) throw new Error("Move a contiguous block.");
-  const items = sorted.map(index => pattern.rootSequence[index]);
-  const beatsFor = (item: PadLoopPatternItem) => compileDefinition(pattern, item).reduce((n, token) => n + (token < 0 ? -token : padBeats[token] ?? 4), 0);
-  return placeArrangementItems(removeArrangementItems(pattern, sorted, beatsFor), items, position, padBeats);
-}
-
 export function contiguousArrangementSelection(indexes: number[]): boolean {
   const sorted = [...new Set(indexes)].sort((a, b) => a - b);
   return sorted.length > 0 && sorted.every((value, i) => i === 0 || value === sorted[i - 1] + 1);

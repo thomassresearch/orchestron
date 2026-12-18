@@ -1,6 +1,6 @@
 import { sessionAudioSignature } from "./sessionSignature";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import { useAppStore } from "./useAppStore";
 import type { Patch, SessionCreateResponse } from "../types";
 import { buildPersistedAppStateSnapshot, normalizeSessionInstrumentAssignments } from "./appStoreModel";
@@ -171,7 +171,7 @@ it("creates a fresh session for a loaded performance even when its rack IDs matc
   const state = useAppStore.getState();
   useAppStore.setState({ sequencerInstruments: instruments, activeSessionId: "previous", activeSessionState: "compiled",
     activeSessionInstruments: assignments, performanceWorkspaceGeneration: 1,
-    activeSessionAudioSignature: sessionAudioSignature(state) });
+    activeSessionAudioSignature: sessionAudioSignature({ ...state, sequencerInstruments: instruments }) });
   vi.spyOn(api, "stopSession").mockResolvedValue({ session_id: "previous", state: "compiled", detail: "stopped" });
   const remove = vi.spyOn(api, "deleteSession").mockResolvedValue(undefined);
   const create = vi.spyOn(api, "createSession").mockResolvedValue({ session_id: "fresh", instruments: assignments, state: "idle", patch_id: "patch" });
@@ -300,4 +300,131 @@ it("keeps engine settings with the project across instrument edits, recovery and
   delete snapshot.engineConfig;
   state.applySequencerConfigSnapshot(snapshot);
   expect(useAppStore.getState().engineConfig).toEqual(defaults);
+});
+
+it("uses the saved patch immediately and retains the ID after an independent refresh fails", async () => {
+  const patch = savedPatch();
+  vi.mocked(api.listPatches).mockRejectedValueOnce(new Error("offline"));
+  const create = vi.spyOn(api, "createPatch").mockResolvedValue(patch);
+  const update = vi.spyOn(api, "updatePatch").mockResolvedValue(patch);
+  await useAppStore.getState().saveCurrentPatch();
+  expect(useAppStore.getState().currentPatch.id).toBe(patch.id);
+  expect(useAppStore.getState().patches[0].id).toBe(patch.id);
+  expect(api.listPatches).not.toHaveBeenCalled();
+  expect(useAppStore.getState().error).toBeNull();
+  await expect(useAppStore.getState().refreshPatches()).rejects.toThrow("offline");
+  await useAppStore.getState().saveCurrentPatch();
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledWith(patch.id, expect.objectContaining({ name: patch.name }));
+});
+
+it.each(["another load", "engine start", "workspace replacement"].flatMap(reason =>
+  [undefined, "historic"].map(version => ({ reason, version }))))(
+  "skips embedded patch recovery after $reason (checkpoint $version)", async ({ reason, version }) => {
+  const state = useAppStore.getState;
+  await state().newPerformanceWorkspace();
+  const config = state().buildSequencerConfigSnapshot();
+  const patch = savedPatch();
+  const current = { ...patch, id: "latest", name: "Latest", folder: "", config };
+  const pending = deferred<Awaited<ReturnType<typeof api.getPerformance>>>();
+  const fetch = vi.spyOn(api, "getPerformance").mockReturnValueOnce(pending.promise).mockResolvedValue(current);
+  const create = vi.spyOn(api, "createPatch").mockResolvedValue(patch);
+  const restore = vi.spyOn(api, "restoreInstruments").mockResolvedValue({});
+  const checkpoint = vi.spyOn(api, "loadVersion").mockResolvedValue(current);
+  const first = state().loadPerformance("older", undefined, version);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).toHaveBeenCalledWith("older");
+  if (reason === "another load") await state().loadPerformance("latest");
+  else if (reason === "engine start") useAppStore.setState({ activeSessionState: "running" });
+  else await state().newPerformanceWorkspace();
+  pending.resolve({ ...current, id: "older", config: {
+    ...config, instruments: [{ id: "one", patchId: "missing", midiChannel: 1, level: 10, effectRoutes: [], effectSourceIds: [] }],
+    patchDefinitions: [{ ...patch, sourcePatchId: "missing", isTemplate: false, alwaysOn: false }]
+  } });
+  await first;
+  expect(state().currentPerformanceId).toBe(reason === "another load" ? "latest" : null);
+  expect(create).not.toHaveBeenCalled();
+  expect(restore).not.toHaveBeenCalled();
+  expect(checkpoint).not.toHaveBeenCalled();
+});
+
+it("restores missing instruments in one request and uses its IDs instead of names", async () => {
+  const state = useAppStore.getState;
+  await state().newPerformanceWorkspace();
+  const patch = savedPatch("201");
+  const ids = ["old", "other"];
+  const config = {
+    ...state().buildSequencerConfigSnapshot(),
+    instruments: ids.map(id => ({ id, patchId: id, patchName: patch.name, midiChannel: 1, level: 10, effectRoutes: [], effectSourceIds: [] })),
+    patchDefinitions: ids.map(sourcePatchId => ({ ...patch, sourcePatchId }))
+  };
+  vi.spyOn(api, "getPerformance").mockResolvedValue({ ...patch, id: "song", folder: "", config });
+  const restore = vi.spyOn(api, "restoreInstruments").mockResolvedValue({ old: "201", other: "202" });
+  const { toPatchListItem } = await import("../lib/patchCatalog");
+  const unrelated = toPatchListItem(savedPatch("unrelated"));
+  useAppStore.setState({ patches: [unrelated] });
+  vi.mocked(api.listPatches).mockResolvedValue([unrelated, toPatchListItem(patch), toPatchListItem(savedPatch("202"))]);
+  await state().loadPerformance("song");
+  expect(restore).toHaveBeenCalledExactlyOnceWith("song", patch.updated_at);
+  expect(state().sequencerInstruments.map(row => row.patchId)).toEqual(["201", "202"]);
+});
+
+it("compiles the open graph and engine settings without touching sessions or the library", async () => {
+  const state = useAppStore.getState;
+  const name = "a".repeat(128);
+  state().setCurrentPatchMeta(name, "Draft");
+  const draft = vi.spyOn(api, "compileDraft").mockResolvedValue({ orc: "orc", csd: "csd", diagnostics: [] });
+  const create = vi.spyOn(api, "createPatch");
+  const session = vi.spyOn(api, "createSession");
+  expect(await state().compileSession()).toMatchObject({ orc: "orc" });
+  expect(draft).toHaveBeenCalledWith(expect.objectContaining({ name, graph: state().currentPatch.graph }), state().engineConfig);
+  draft.mockRejectedValueOnce(new Error("Cannot compile"));
+  expect(await state().compileSession()).toBeNull();
+  expect(state().error).toMatch(/Cannot compile/);
+  expect(create).not.toHaveBeenCalled();
+  expect(session).not.toHaveBeenCalled();
+});
+
+it("guards an instrument edit with its tab revision even after the library refreshes", async () => {
+  const state = useAppStore.getState;
+  const patch = savedPatch();
+  vi.spyOn(api, "getPatch").mockResolvedValue(patch);
+  await state().loadPatch(patch.id);
+  state().setCurrentPatchMeta("Unsaved", "Keep");
+  vi.mocked(api.listPatches).mockResolvedValue([{ ...patch, audio_inlet_names: [], audio_outlet_names: [], updated_at: "newer" }]);
+  await state().refreshPatches();
+  const write = vi.spyOn(api, "updatePatch").mockRejectedValue(new ApiError(409, "Conflict", ""));
+  await state().saveCurrentPatch();
+  expect(write).toHaveBeenCalledWith(patch.id, expect.objectContaining({ expected_updated_at: patch.updated_at }));
+  expect(state().error).toMatch(/Clone/);
+  expect(state().currentPatch).toMatchObject({ name: "Unsaved", description: "Keep", updated_at: patch.updated_at });
+});
+
+it("keeps an unsaved replacement draft separate from a delayed instrument create", async () => {
+  const pending = deferred<Patch>();
+  vi.spyOn(api, "createPatch").mockReturnValue(pending.promise);
+  const state = useAppStore.getState;
+  const saving = state().saveCurrentPatch();
+  state().newPatch();
+  state().setCurrentPatchMeta("Never saved", "");
+  pending.resolve(savedPatch());
+  await saving;
+  expect(state().currentPatch.id).toBeUndefined();
+  expect(state().currentPatch.name).toBe("Never saved");
+  expect(state().patches[0].id).toBe("saved");
+});
+
+it("adopts a clone revision even from an unversioned source and keeps in-flight changes", async () => {
+  const state = useAppStore.getState;
+  const pending = deferred<Patch>();
+  const create = vi.spyOn(api, "createPatch").mockReturnValue(pending.promise);
+  useAppStore.setState({ currentPatch: { ...savedPatch("source"), updated_at: undefined } });
+  const cloneName = "Saved (copy)";
+  const saving = state().saveCurrentPatch({ cloneName });
+  state().setCurrentPatchMeta("Saved", "later edit");
+  pending.resolve({ ...savedPatch("copy"), name: cloneName });
+  await saving;
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: cloneName }));
+  expect(api.listPatches).not.toHaveBeenCalled();
+  expect(state().currentPatch).toMatchObject({ id: "copy", name: cloneName, description: "later edit", updated_at: "2026-01-02" });
 });

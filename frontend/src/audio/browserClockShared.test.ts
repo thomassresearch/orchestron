@@ -4,7 +4,6 @@ import type { AudibleBrowserClockTransportEvent } from "./browserClockWorkerProt
 import {
   availableRingFrames,
   coalesceAudibleTransportEvents,
-  mapSourceSampleToTargetFrame,
   translateEpochTimestampToPerformanceTime,
   unsignedCounterDistance
 } from "./browserClockShared";
@@ -17,11 +16,6 @@ describe("browser clock shared math", () => {
 
   it("rejects impossible ring occupancy", () => {
     expect(availableRingFrames(10, 1000, 128)).toBe(0);
-  });
-
-  it("maps engine samples into resampled target-frame offsets", () => {
-    expect(mapSourceSampleToTargetFrame(150, 100, 200, 200)).toBe(100);
-    expect(mapSourceSampleToTargetFrame(250, 100, 200, 200)).toBe(200);
   });
 
   it("translates a window event timestamp into the worker performance clock domain", () => {

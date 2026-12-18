@@ -1,4 +1,8 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { Dx7BankEditor } from "./Dx7BankEditor";
+import { dx7BankCopy } from "../lib/dx7BankCopy";
+import { exportVoice, type Cartridge } from "../lib/dx7Files";
+import { confirmDelete } from "../lib/confirmDelete";
 import bank from "../../../backend/app/data/dx7-presets.json";
 import type { GuiLanguage, NodeInstance } from "../types";
 import { dx7Algorithms, dx7Frequency, dx7Name, dx7Offset, dx7OperatorMax, dx7Voice, encodeDx7 } from "../lib/dx7";
@@ -15,11 +19,25 @@ const button = "rounded border border-slate-600 px-3 py-1.5 text-xs text-slate-2
 const group = "rounded-lg border border-slate-700 bg-slate-800/40 p-3";
 const heading = "mb-2 text-sm font-semibold text-slate-100";
 
-export function Dx7VoiceEditor({ node, language, onChange, onClose }: {
+export type Dx7RackEditor = {
+  keyboard: ReactNode; destination: (banks: boolean) => ReactNode; locked: boolean; running: boolean;
+  store: (voice: string) => void; load: (bank: Cartridge, index: number) => void;
+  bank?: { name: string; voices: string[]; original: Cartridge }; index: number; openBanks: boolean;
+};
+
+export function Dx7VoiceEditor({ node, language, onChange, onClose, rack }: {
+  rack?: Dx7RackEditor;
   node: NodeInstance; language: GuiLanguage;
   onChange: (voice: NodeInstance["params"]["voice"] | undefined, customVoice?: string) => void; onClose: () => void;
 }) {
   const copy = dx7Copy(language), fm = fm6Copy(language);
+  const t = dx7BankCopy(language);
+  const [banks, showBanks] = useState(rack?.openBanks ?? false);
+  const [visited, setVisited] = useState(banks);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const previewing = useRef(false);
   const opening = useRef({ voice: node.params.voice, custom: typeof node.params.custom_voice === "string" ? node.params.custom_voice : undefined });
   const [savedCustom, setSavedCustom] = useState(opening.current.custom);
   const [voice, setVoice] = useState(() => dx7Voice(node.params));
@@ -47,7 +65,31 @@ export function Dx7VoiceEditor({ node, language, onChange, onClose }: {
   const update = (index: number, value: number) => {
     const next = [...voice]; next[index] = value; publish(next);
   };
-  const cancel = () => { if (edited.current) onChange(opening.current.voice, opening.current.custom); onClose(); };
+  const finish = (action: () => void) => {
+    if (busy) return;
+    if (dirty) confirmDelete(t.discard, undefined, action, t.unsaved);
+    else action();
+  };
+  const cancel = () => finish(() => {
+    if (edited.current || previewing.current) onChange(opening.current.voice, opening.current.custom);
+    onClose();
+  });
+  const useVoice = (value: string) => {
+    const next = dx7Voice({ voice: value });
+    previewing.current = false;
+    setName(dx7Name(next)); publish(next); showBanks(false);
+  };
+  const restore = () => {
+    if (edited.current) onChange(encoded, savedCustom);
+    else if (rack) onChange(undefined);
+    else onChange(opening.current.voice, opening.current.custom);
+  };
+  const back = () => {
+    if (busy) return;
+    if (previewing.current) restore();
+    previewing.current = false;
+    showBanks(false);
+  };
   const range = (index: number, label: string, max: number, shift = 0) =>
     <label key={index} className="block min-w-0 text-xs text-slate-300">
       <span className="flex items-baseline justify-between gap-2"><span>{label}</span>
@@ -76,14 +118,27 @@ export function Dx7VoiceEditor({ node, language, onChange, onClose }: {
     if (window.matchMedia?.("(max-width: 639px)").matches) requestAnimationFrame(() => inspector.current?.scrollIntoView({ block: "nearest" }));
   };
   const footer = <div className="flex w-full flex-wrap items-center justify-between gap-2">
-    <span className="flex-1 text-xs text-slate-400">{copy.next}</span><div className="flex gap-2">
-      <button className={button} onClick={cancel}>{fm.cancel}</button>
-      <button className="rounded bg-cyan-300 px-3 py-1.5 text-sm font-semibold text-slate-950" onClick={onClose}>{fm.apply}</button>
+    {rack?.destination(banks)}
+    <span className="min-w-44 flex-1 text-xs text-slate-400">{rack ? rack.running ? t.live : t.instance : copy.next}</span>
+    <div className="flex flex-wrap gap-2">
+      <button className={button} disabled={busy} onClick={cancel}>{fm.cancel}</button>
+      {banks ? <button className={button} disabled={busy} onClick={back}>{t.back}</button> :
+        <button className="rounded bg-cyan-300 px-3 py-1.5 text-sm font-semibold text-slate-950 disabled:opacity-40"
+          disabled={busy || rack?.locked} onClick={() => finish(() => rack ? rack.store(encoded) : onClose())}>
+          {rack ? t.saveVoice : fm.apply}</button>}
     </div></div>;
-  return <><NodeEditorModalFrame ariaLabel={copy.title} title={copy.title} nodeId={node.id} nodeLabel={fm.node}
-    closeLabel={fm.close} onClose={cancel} closeOnEscape maxWidthClassName="max-w-6xl" maxHeightClassName="max-h-[95dvh]" footer={footer}>
-    <div className="space-y-3 text-slate-100">
-      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1.25fr_.7fr_1fr_auto]">
+  return <><NodeEditorModalFrame ariaLabel={banks ? t.library : copy.title} title={banks ? t.library : copy.title} nodeId={node.id} nodeLabel={fm.node}
+    closeLabel={fm.close} onClose={banks ? back : cancel} closeOnEscape maxWidthClassName="max-w-6xl" maxHeightClassName="max-h-[95dvh]" footer={footer}>
+    {visited && <div className={banks ? "mb-3" : "hidden"}>
+      <Dx7BankEditor language={language} current={encoded} initial={rack?.bank} initialIndex={rack?.index ?? 0}
+        active={banks} onDirty={setDirty} onBusy={setBusy} onEdit={useVoice} locked={rack?.locked} onLoad={rack?.load}
+        onPreview={value => {
+          previewing.current = !!value;
+          if (value) onChange(value); else restore();
+        }} />
+    </div>}
+    {!banks && <div className="space-y-3 text-slate-100">
+      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1.25fr_.7fr_1fr]">
         <label className="text-xs text-slate-300">{fm.preset}
           <select className={field} aria-label={fm.preset} value={preset?.id ?? 0} onChange={e => selectPreset(Number(e.target.value))}>
             <option value={0}>0 · {fm.custom}</option>
@@ -100,7 +155,15 @@ export function Dx7VoiceEditor({ node, language, onChange, onClose }: {
           }} /></label>
         {choice(134, fm.algorithm, dx7Algorithms.map((_, i) => String(i + 1)))}
         {range(135, copy.feedback, 7)}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         <button className={button} onClick={() => setImporting(true)}>{copy.import}</button>
+        <button className={button} onClick={() => {
+          setFailed(false); void exportVoice(encoded).catch(() => setFailed(true));
+        }}>{t.exportVoice}</button>
+        <button className={button + " text-cyan-200"} onClick={() => { setVisited(true); showBanks(true); }}>
+          {t.banks}{dirty && <span aria-hidden="true"> •</span>}</button>
+        {failed && <span role="alert" className="text-sm text-rose-300">{t.failed}</span>}
       </div>
       <FmAlgorithmCanvas algorithm={route} label={`${fm.algorithm} ${voice[134] + 1}`} copy={fm} selected={selected}
         onSelect={selectOperator} feedbackFrom={route.feedback[0]} feedbackTo={route.feedback[1]} feedbackOn={voice[135] > 0}
@@ -125,7 +188,9 @@ export function Dx7VoiceEditor({ node, language, onChange, onClose }: {
             }
           };
         }} />
-      <InstrumentAuditionKeyboard withControls />
+    </div>}
+    <div className="my-3">{rack ? rack.keyboard : <InstrumentAuditionKeyboard withControls />}</div>
+    {!banks && <div className="space-y-3 text-slate-100">
       {selected === null ? <p className="text-xs text-slate-300">{copy.select}</p> :
         <section ref={inspector} className={group} aria-label={`${fm.operator} ${selected}`}>
           <header className="mb-3 flex items-center justify-between">
@@ -154,9 +219,9 @@ export function Dx7VoiceEditor({ node, language, onChange, onClose }: {
           {range(140, copy.amd, 99)}{range(143, copy.pms, 7)}{toggle(136, copy.oscSync)}{toggle(141, copy.lfoSync)}
         </div></div>
       </details>
-    </div>
+    </div>}
   </NodeEditorModalFrame>
   {importing && <Dx7VoiceImport node={{ ...node, params: { ...node.params, voice: encodeDx7(voice) } }} language={language}
-    onClose={() => setImporting(false)} onSelect={value => { const next = dx7Voice({ voice: value }); setName(dx7Name(next)); publish(next); }} />}
+    onClose={() => setImporting(false)} onSelect={useVoice} />}
   </>;
 }

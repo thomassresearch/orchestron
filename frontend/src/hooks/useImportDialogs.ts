@@ -35,6 +35,10 @@ export function useImportDialogs(): UseImportDialogsResult {
   const [importConflictDialog, setImportConflictDialog] = useState<ImportConflictDialogState | null>(null);
 
   const requestImportSelectionDialog = useCallback((patchDefinitionsAvailable: boolean) => {
+    // Never replace an unresolved caller. It still owns a staged server upload.
+    if (importSelectionDialogResolverRef.current || importConflictDialogResolverRef.current) {
+      return Promise.resolve({ confirmed: false, importPerformance: false, importPatchDefinitions: false });
+    }
     return new Promise<ImportSelectionDialogResult>((resolve) => {
       importSelectionDialogResolverRef.current = resolve;
       setImportSelectionDialog({
@@ -74,6 +78,9 @@ export function useImportDialogs(): UseImportDialogsResult {
   );
 
   const requestImportConflictDialog = useCallback((items: ImportConflictDialogItem[]) => {
+    if (importSelectionDialogResolverRef.current || importConflictDialogResolverRef.current) {
+      return Promise.resolve({ confirmed: false, items: [] });
+    }
     return new Promise<ImportConflictDialogResult>((resolve) => {
       importConflictDialogResolverRef.current = resolve;
       setImportConflictDialog({ items });

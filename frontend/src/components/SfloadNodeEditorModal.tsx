@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { api } from "../api/client";
+import { useNodeAssetUpload } from "../hooks/useNodeAssetUpload";
 import { AssetUploadCard } from "./AssetUploadCard";
 import { NodeEditorModalFrame } from "./NodeEditorModalFrame";
-import type { GenAudioAssetRef } from "../lib/genNodeConfig";
 import { normalizeSfloadNodeConfig, type SfloadNodeConfig } from "../lib/sfloadNodeConfig";
 import type { GuiLanguage } from "../types";
 
@@ -29,7 +28,7 @@ const SFLOAD_EDITOR_COPY: Record<GuiLanguage, SfloadEditorCopy> = {
     uploading: "Uploading...",
     clearAsset: "Clear Asset",
     persistedAsset: "Uploaded asset",
-    note: "sfload requires an uploaded SF2 asset. The backend compiler resolves it to contained asset storage.",
+    note: "Choose an SF2 SoundFont. Wait for its name to appear, then save.",
     close: "Close",
     save: "Save",
     uploadFailed: "Failed to upload SF2 file.",
@@ -42,7 +41,7 @@ const SFLOAD_EDITOR_COPY: Record<GuiLanguage, SfloadEditorCopy> = {
     uploading: "Lade hoch...",
     clearAsset: "Asset entfernen",
     persistedAsset: "Hochgeladenes Asset",
-    note: "sfload erfordert ein hochgeladenes SF2-Asset. Der Backend-Compiler loest es in den geschuetzten Asset-Speicher auf.",
+    note: "Wähle eine SF2-SoundFont-Datei. Warte, bis der Dateiname erscheint, und speichere dann.",
     close: "Schliessen",
     save: "Speichern",
     uploadFailed: "SF2-Datei konnte nicht hochgeladen werden.",
@@ -55,7 +54,7 @@ const SFLOAD_EDITOR_COPY: Record<GuiLanguage, SfloadEditorCopy> = {
     uploading: "Televersement...",
     clearAsset: "Retirer l'asset",
     persistedAsset: "Asset televerse",
-    note: "sfload requiert un asset SF2 televerse. Le compilateur backend le resout vers le stockage d'assets protege.",
+    note: "Choisissez une banque de sons SF2. Attendez que son nom apparaisse, puis enregistrez.",
     close: "Fermer",
     save: "Enregistrer",
     uploadFailed: "Echec du televersement du fichier SF2.",
@@ -68,7 +67,7 @@ const SFLOAD_EDITOR_COPY: Record<GuiLanguage, SfloadEditorCopy> = {
     uploading: "Subiendo...",
     clearAsset: "Quitar asset",
     persistedAsset: "Asset subido",
-    note: "sfload requiere un asset SF2 subido. El compilador backend lo resuelve al almacenamiento de assets protegido.",
+    note: "Elige un banco de sonido SF2. Espera a que aparezca el nombre del archivo y guarda los cambios.",
     close: "Cerrar",
     save: "Guardar",
     uploadFailed: "No se pudo subir el archivo SF2.",
@@ -130,34 +129,12 @@ export function SfloadNodeEditorModal({
 }: SfloadNodeEditorModalProps) {
   const copy = opcode === "adsyn" ? adsynEditorCopy(guiLanguage) : SFLOAD_EDITOR_COPY[guiLanguage];
   const [draft, setDraft] = useState<SfloadNodeConfig>(() => normalizeSfloadNodeConfig(initialConfig));
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const { uploading, uploadError, clearAsset, handleUploadFile } =
+    useNodeAssetUpload(nodeId, initialConfig, setDraft, copy.uploadFailed);
 
   useEffect(() => {
     setDraft(normalizeSfloadNodeConfig(initialConfig));
-    setUploadError(null);
-  }, [initialConfig]);
-
-  function setSampleAsset(asset: GenAudioAssetRef | null): void {
-    setDraft((current) => ({ ...current, sampleAsset: asset }));
-  }
-
-  async function handleUploadFile(file: File): Promise<void> {
-    setUploadError(null);
-    setUploading(true);
-    try {
-      const uploaded = await api.uploadGenAudioAsset(file);
-      setDraft((current) => ({
-        ...current,
-        sampleAsset: uploaded,
-        samplePath: ""
-      }));
-    } catch (error) {
-      setUploadError(error instanceof Error ? error.message : copy.uploadFailed);
-    } finally {
-      setUploading(false);
-    }
-  }
+  }, [nodeId, initialConfig]);
 
   const footer = (
     <>
@@ -170,8 +147,9 @@ export function SfloadNodeEditorModal({
       </button>
       <button
         type="button"
+        disabled={uploading}
         onClick={() => onSave(normalizeSfloadNodeConfig(draft))}
-        className="rounded-lg border border-cyan-500/60 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-cyan-200 transition hover:bg-cyan-500/20"
+        className="rounded-lg border border-cyan-500/60 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-cyan-200 transition hover:bg-cyan-500/20 disabled:opacity-50"
       >
         {copy.save}
       </button>
@@ -203,7 +181,7 @@ export function SfloadNodeEditorModal({
                 uploadingLabel={copy.uploading}
                 clearLabel={copy.clearAsset}
                 persistedAssetLabel={copy.persistedAsset}
-                onClearAsset={() => setSampleAsset(null)}
+                onClearAsset={clearAsset}
                 onUploadFile={handleUploadFile}
               />
             </div>

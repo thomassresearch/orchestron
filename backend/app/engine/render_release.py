@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from backend.app.engine.render_capacity import MAX_RENDER_LANES
 from backend.app.engine.render_qualification import QualificationEvidence
 from backend.app.engine.session_renderer_options import SessionRendererOptions
-from backend.app.models.render_plan import RenderCostProfile, RenderStageCost
 from backend.app.models.render_protocol import Digest, RendererPolicy
 
 MAX_CATALOG_BYTES = 1024 * 1024
@@ -39,10 +38,6 @@ class CostProfileRecord(BaseModel):
     dispatch_microseconds: int | float = Field(ge=0)
     copy_microseconds_per_sample: int | float = Field(ge=0)
     minimum_reduction: int | float = Field(default=.2, ge=0, lt=1)
-
-    def to_profile(self):
-        return RenderCostProfile(self.provenance, tuple(RenderStageCost(s.stage, s.microseconds) for s in self.stages),
-            self.dispatch_microseconds, self.copy_microseconds_per_sample, self.minimum_reduction)
 
 
 class ReleaseProfile(BaseModel):

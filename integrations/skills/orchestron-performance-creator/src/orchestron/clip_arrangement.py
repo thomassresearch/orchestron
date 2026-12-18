@@ -6,13 +6,12 @@ backend dependency so the installed CLI uses the same compact schedule protocol.
 from copy import deepcopy
 from fractions import Fraction
 
+from .authored_formats import PERFORMANCE_FORMATS, controller_channel, requirements
+from .mixer_midi import check_mixer
+from .clip_groups import validate_clip_groups, window_parts
 from .clip_transposition import occurrence_loop_path
 
 KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
-
-
-PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34, 11: 35, 12: 36}
-
 
 def _continuous_source(left, right, duration):
     offset = left["offset"] + left["length"]
@@ -35,43 +34,6 @@ def instrument_lane_channel(lane, version, instruments):
             or not isinstance(owner, str) or not 1 <= len(owner) <= 128):
         raise ValueError("Invalid instrument lane binding.")
     return next((b["midiChannel"] for b in instruments if b.get("id") == owner), 0)
-
-
-def clip_group_history_version(document):
-    history = document.get("sequencer", {}).get("clipHistory")
-    entries = history.get("entries") if isinstance(history, dict) else None
-    version = 0
-    for entry in entries if isinstance(entries, list) else ():
-        if not isinstance(entry, dict):
-            continue
-        if history.get("version") == 1:
-            for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11, 12):
-                    version = max(version, snapshot["version"])
-        if not isinstance(entry.get("changes"), list):
-            continue
-        for change in entry["changes"]:
-            if not isinstance(change, dict):
-                continue
-            path = change.get("path")
-            if path == ["version"]:
-                for value in (change.get("before"), change.get("after")):
-                    if value in (9, 10, 11, 12):
-                        version = max(version, value)
-            if isinstance(path, list) and path[:1] == ["clipGroups"]:
-                version = max(version, 8)
-    return version
-
-
-def window_parts(model):
-    """Yield (visible window ID, source part ID) pairs for every lane."""
-    for lane in model["lanes"]:
-        end, join = None, None
-        for clip in sorted(lane["clips"], key=lambda c: c["start"]):
-            if not join or join != clip.get("windowGroupId") or end != clip["start"]:
-                window = clip["id"]
-            yield window, clip["id"]
-            end, join = clip["start"] + clip["length"], clip.get("windowGroupId")
 
 
 def _version_without_groups(sequencer):
@@ -165,44 +127,14 @@ def track_clip_groups(config):
     return finish
 
 
-def validate_clip_groups(model, identity):
-    if "clipGroups" not in model:
-        return
-    groups = model["clipGroups"]
-    if model["version"] < 8 or not isinstance(groups, list):
-        raise ValueError("Invalid clip groups.")
-    available = {window for window, _ in window_parts(model)}
-    for group in groups:
-        if not isinstance(group, dict):
-            raise ValueError("Invalid clip group.")
-        identity(group.get("id"))
-        label, members = group.get("label"), group.get("memberIds")
-        if (not isinstance(label, str) or not label.strip() or len(label) > 128
-                or not isinstance(members, list) or len(members) < 2):
-            raise ValueError("A clip group needs a label and at least two windows.")
-        within_group = set()
-        for member in members:
-            if not isinstance(member, str) or member not in available or member in within_group:
-                raise ValueError("Clip group members must identify distinct visible windows valid for this format.")
-            within_group.add(member)
-        if model["version"] < 9:
-            available.difference_update(within_group)
-
-
-def has_lane_history(config):
-    history = config.get("sequencer", {}).get("clipHistory")
-    entries = history.get("entries") if isinstance(history, dict) else None
-    return isinstance(entries, list) and any(isinstance(entry, dict) and "deviceChange" in entry for entry in entries)
-
-
 def project_clips(config):
     result = deepcopy(config)
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
     version = model.get("version")
-    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 39):
+    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 41):
         raise ValueError("Unsupported clip arrangement version.")
-    minimum = PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]
+    minimum = requirements(config, check_mixer).minimum(version)
     if config["version"] < minimum:
         raise ValueError(f"Clip arrangement or its history requires performance v{minimum}.")
     if sum(not t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])) > 16:
@@ -272,8 +204,8 @@ def project_clips(config):
             binding = next((b for b in result.get("instruments", []) if b.get("id") == target["instrumentId"]), None)
             mappings = binding.get("performanceControllerMidiCCs", {}) if binding else {}
             ccs = {mappings[node] for node in target["controllerNodeIds"] if node in mappings}
-            if not track.get("automationSuspended") and binding and binding.get("midiChannel", 0) in range(1, 17) and len(ccs) == 1 and all(node in mappings for node in nodes):
-                track["targetChannels"] = [binding["midiChannel"]]
+            if not track.get("automationSuspended") and binding and controller_channel(binding, result) in range(1, 17) and len(ccs) == 1 and all(node in mappings for node in nodes):
+                track["targetChannels"] = [controller_channel(binding, result)]
                 track["controllerNumber"] = next(iter(ccs))
             else:
                 track["enabled"] = False

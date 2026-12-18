@@ -2,72 +2,15 @@
 from fractions import Fraction
 
 from backend.app.models.clip_arrangement import MAX_CLIP_TICKS
+from backend.app.models.clip_groups import validate_clip_groups
 from backend.app.models.markov_presets import validate_markov_presets
+from backend.app.models.authored_formats import PERFORMANCE_FORMATS, RECOVERY_FORMATS, controller_channel, requirements, uses_gate
 
 SOURCE_KEYS = {"sequencer": "tracks", "score": "scoreTracks", "drummer": "drummerTracks", "controller": "controllerSequencers", "arpeggiator": "arpeggiators"}
-# Indexed by authored clip version, starting at v1.
-PERFORMANCE_FORMATS = (23, 24, 25, 26, 28, 30, 31, 32, 33, 34, 35, 36)
-RECOVERY_FORMATS = (5, 6, 7, 8, 10, 12, 13, 14, 15, 16, 17, 18)
 
 
 def latest_document_version(recovery: bool) -> int:
-    return 20 if recovery else 38
-
-
-def clip_group_history_version(document):
-    history = document.get("sequencer", {}).get("clipHistory")
-    entries = history.get("entries") if isinstance(history, dict) else None
-    version = 0
-    for entry in entries if isinstance(entries, list) else ():
-        if not isinstance(entry, dict):
-            continue
-        if history.get("version") == 1:
-            for snapshot in (entry.get("before"), entry.get("after")):
-                if isinstance(snapshot, dict) and snapshot.get("version") in (8, 9, 10, 11, 12):
-                    version = max(version, snapshot["version"])
-        if not isinstance(entry.get("changes"), list):
-            continue
-        for change in entry["changes"]:
-            if not isinstance(change, dict):
-                continue
-            path = change.get("path")
-            if path == ["version"]:
-                for value in (change.get("before"), change.get("after")):
-                    if value in (9, 10, 11, 12):
-                        version = max(version, value)
-            if isinstance(path, list) and path[:1] == ["clipGroups"]:
-                version = max(version, 8)
-    return version
-
-
-def validate_clip_groups(model, identity):
-    if "clipGroups" not in model:
-        return
-    groups = model["clipGroups"]
-    if model["version"] < 8 or not isinstance(groups, list):
-        raise ValueError("Invalid clip groups.")
-    available = set()
-    for lane in model["lanes"]:
-        end, join = None, None
-        for clip in sorted(lane["clips"], key=lambda c: c["start"]):
-            if not join or join != clip.get("windowGroupId") or end != clip["start"]:
-                available.add(clip["id"])
-            end, join = clip["start"] + clip["length"], clip.get("windowGroupId")
-    for group in groups:
-        if not isinstance(group, dict):
-            raise ValueError("Invalid clip group.")
-        identity(group.get("id"))
-        label, members = group.get("label"), group.get("memberIds")
-        if (not isinstance(label, str) or not label.strip() or len(label) > 128
-                or not isinstance(members, list) or len(members) < 2):
-            raise ValueError("A clip group needs a label and at least two windows.")
-        within_group = set()
-        for member in members:
-            if not isinstance(member, str) or member not in available or member in within_group:
-                raise ValueError("Clip group members must identify distinct visible windows valid for this format.")
-            within_group.add(member)
-        if model["version"] < 9:
-            available.difference_update(within_group)
+    return 22 if recovery else 40
 
 
 def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
@@ -76,51 +19,28 @@ def _integer(value, minimum=0, maximum=MAX_CLIP_TICKS):
     return value
 
 
-def _validate_controller_gates(sequencer, version, recovery):
-    tracks = sequencer.get("controllerSequencers", [])
-    if not isinstance(tracks, list):
-        raise ValueError("Controller sequencers must be a list.")
-    for track in tracks:
-        if not isinstance(track, dict):
-            continue
-        pads = track.get("pads", [])
-        if not isinstance(pads, list):
-            raise ValueError("Controller pads must be a list.")
-        if not (track.get("controllerMode") == "gate" or "gatePercent" in track
-                or any(isinstance(p, dict) and "gateSteps" in p for p in pads)):
-            continue
-        if type(version) is not int or not (19 if recovery else 37) <= version <= latest_document_version(recovery):
-            raise ValueError("Gate Mode requires performance v37 or recovery v19.")
-        _integer(track.get("gatePercent", 50), 1, 99)
-        _integer(track.get("resetValue", 0), 0, 127)
-        for pad in pads:
-            if isinstance(pad, dict) and "gateSteps" in pad:
-                from backend.app.models.session import SessionControllerSequencerPadConfig
-                SessionControllerSequencerPadConfig(pad_index=0, gate_steps=pad["gateSteps"])
+def _check_gate(track):
+    pads = track.get("pads", [])
+    if not isinstance(pads, list):
+        raise ValueError("Controller pads must be a list.")
+    if not uses_gate(track):
+        return False
+    _integer(track.get("gatePercent", 50), 1, 99)
+    _integer(track.get("resetValue", 0), 0, 127)
+    for pad in pads:
+        if isinstance(pad, dict) and "gateSteps" in pad:
+            from backend.app.models.session import SessionControllerSequencerPadConfig
+            SessionControllerSequencerPadConfig(pad_index=0, gate_steps=pad["gateSteps"])
+    return True
 
 
-def _validate_mixer_version(document, sequencer, recovery):
+def _check_mixer(raw):
     from backend.app.models.audio import MixerState
 
-    version = document.get("version")
-    minimum = 20 if recovery else 38
-    mixers = [document.get("mixer")]
-    history = sequencer.get("clipHistory")
-    entries = history.get("entries") if isinstance(history, dict) else None
-    for entry in entries if isinstance(entries, list) else ():
-        if not isinstance(entry, dict):
-            continue
-        deletion, material = entry.get("instrumentDeletion"), entry.get("material")
-        racks = material.get("racks") if isinstance(material, dict) else None
-        if isinstance(racks, list):
-            mixers.extend(r.get("mixer") for r in racks if isinstance(r, dict))
-        if isinstance(deletion, dict) and isinstance(deletion.get("rack"), dict):
-            mixers.append(deletion["rack"].get("mixer"))
-    for raw in mixers:
-        if isinstance(raw, dict):
-            state = MixerState.model_validate(raw)
-            if (state.midi_channel != 16 or state.has_cc_assignments) and (type(version) is not int or version < minimum):
-                raise ValueError("Mixer MIDI requires performance v38 or recovery v20.")
+    if not isinstance(raw, dict):
+        return False
+    state = MixerState.model_validate(raw)
+    return state.midi_channel != 16 or state.has_cc_assignments
 
 
 def validate_authored_clips(document, *, recovery=False):
@@ -128,8 +48,18 @@ def validate_authored_clips(document, *, recovery=False):
         validate_markov_presets(document["markovPresets"])
     sequencer = document.get("sequencer", {}) if isinstance(document, dict) else {}
     if isinstance(document, dict) and isinstance(sequencer, dict):
-        _validate_mixer_version(document, sequencer, recovery)
-        _validate_controller_gates(sequencer, document.get("version"), recovery)
+        if not isinstance(sequencer.get("controllerSequencers", []), list):
+            raise ValueError("Controller sequencers must be a list.")
+        needs = requirements(document, _check_mixer, _check_gate)
+        version = document.get("version")
+        if needs.effect_midi and (type(version) is not int or version != latest_document_version(recovery)):
+            raise ValueError("Continuous MIDI requires performance v40 or recovery v22.")
+        if needs.no_startup_reset and (type(version) is not int or not (21 if recovery else 39) <= version <= latest_document_version(recovery)):
+            raise ValueError("No startup reset requires performance v39 or recovery v21.")
+        if needs.mixer_midi and (type(version) is not int or version < (20 if recovery else 38)):
+            raise ValueError("Mixer MIDI requires performance v38 or recovery v20.")
+        if needs.gate and (type(version) is not int or not (19 if recovery else 37) <= version <= latest_document_version(recovery)):
+            raise ValueError("Gate Mode requires performance v37 or recovery v19.")
     if not isinstance(sequencer, dict) or "clipArrangement" not in sequencer:
         if isinstance(sequencer, dict) and any(isinstance(t, dict) and t.get("automationTarget") for t in sequencer.get("controllerSequencers", [])):
             raise ValueError("Instrument automation requires a clip arrangement.")
@@ -141,16 +71,12 @@ def validate_authored_clips(document, *, recovery=False):
     clip_version = model.get("version") if isinstance(model, dict) else None
     if type(clip_version) is not int or not 1 <= clip_version <= len(formats):
         raise ValueError("Unsupported clip arrangement version.")
-    if type(version) is not int or not formats[clip_version - 1] <= version <= maximum:
+    if type(version) is not int or not formats[clip_version] <= version <= maximum:
         kind = "app state" if recovery else "performance"
-        raise ValueError(f"Clip arrangement v{clip_version} requires {kind} v{formats[clip_version - 1]}–{maximum}.")
-    history = sequencer.get("clipHistory")
-    entries = history.get("entries") if isinstance(history, dict) else None
-    lane_history = isinstance(entries, list) and any(isinstance(e, dict) and "deviceChange" in e for e in entries)
-    group_version = clip_group_history_version(document)
-    if group_version and version < formats[group_version - 1]:
+        raise ValueError(f"Clip arrangement v{clip_version} requires {kind} v{formats[clip_version]}–{maximum}.")
+    if needs.history_version and version < formats[needs.history_version]:
         raise ValueError("Clip group history requires a newer saved format.")
-    if lane_history and version < formats[6]:
+    if needs.lane_history and version < formats[7]:
         raise ValueError("Instrument lanes require performance v31 or app state v13.")
     _integer(model.get("revision"))
     end = _integer(model.get("end"), 1)
@@ -217,9 +143,10 @@ def validate_authored_clips(document, *, recovery=False):
             if owner:
                 mappings = owner.get("performanceControllerMidiCCs", {})
                 ccs = {mappings[n] for n in target["controllerNodeIds"] if n in mappings}
-                if len(ccs) == 1 and 1 <= owner.get("midiChannel", 0) <= 16:
+                channel = controller_channel(owner, document)
+                if len(ccs) == 1 and 1 <= channel <= 16:
                     cc = next(iter(ccs))
-                    if track.get("controllerNumber") != cc or track.get("targetChannels") != [owner["midiChannel"]]:
+                    if track.get("controllerNumber") != cc or track.get("targetChannels") != [channel]:
                         raise ValueError("Automation routing must match its rack instance.")
                     route = (target["instrumentId"], cc)
                     if route in bound_routes:

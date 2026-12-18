@@ -72,6 +72,30 @@ def test_bundle_conversion_omits_only_obsolete_master_definition():
     assert converted["performance"]["config"]["audioGraph"]["masterId"] == "$master"
 
 
+def test_staged_import_never_exposes_or_accepts_a_retired_master(tmp_path):
+    from backend.tests.api_test_support import _client
+
+    patch = legacy_patch()
+    patch["sourcePatchId"] = patch.pop("id")
+    bundle = {"format": "orchestron.performance", "version": 1, "patchDefinitions": [patch],
+              "performance": {"name": "Song", "config": legacy_config()}}
+    original = deepcopy(bundle)
+    converted = normalize_master_bundle(bundle)
+    assert bundle == original
+    assert converted["patch_definitions"] == []
+    assert "patchDefinitions" not in converted
+    with _client(tmp_path) as client:
+        stage = client.post("/api/bundles/import/stage", json=bundle)
+        assert stage.status_code == 200, stage.text
+        assert stage.json()["preview"]["patch_definitions"] == []
+        response = client.post("/api/bundles/import/stage/commit",
+                               headers={"X-Import-Token": stage.json()["token"]},
+                               json={"patches": [{"type": "create", "id": "master", "name": "Retired",
+                                                  "sourcePatchId": patch["sourcePatchId"]}]})
+        assert response.status_code == 400
+        assert client.get("/api/patches").json() == []
+
+
 @pytest.mark.parametrize("ksmps", [1, 32])
 def test_internal_master_matches_legacy_audio_and_live_gain(ksmps):
     config = legacy_config()

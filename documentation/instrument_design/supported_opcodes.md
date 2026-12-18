@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](instrument_import_export.md) | [Next](../performance/performance.md)
 
-The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **216** building blocks. Find a name in its category below. Linked names open a guide or example.
+The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **217** building blocks. Find a name in its category below. Linked names open a guide or example.
 
 <a id="how-to-use-this-appendix"></a>
 
@@ -31,7 +31,7 @@ The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **216** build
 | fm | 19 |
 | math | 9 |
 | midi | 10 |
-| mixer | 3 |
+| mixer | 4 |
 | modulation | 15 |
 | noise | 4 |
 | oscillator | 23 |
@@ -174,7 +174,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | crossfmpmi | Csound | 9 (k, k, k, k, k, i, i, i, i) | 2 (a, a) | Interpolating crossed frequency/phase-modulation oscillator pair. |
 | crosspmi | Csound | 9 (k, k, k, k, k, i, i, i, i) | 2 (a, a) | Interpolating crossed phase-modulation oscillator pair. |
 | [fm6_voice](fm6_voice.md) | Orchestron | 10 (k, i, i, i, i, i, i, i, i, i) | 1 (a) | Dry six-operator voice, eight algorithms and preset editor. |
-| [fm_dx7](dx7_voice.md) | Orchestron | 6 (i, i, k, i, i, i) | 1 (a) | Play the editor voice or a factory preset with native release (0) or a release limit of 1–120 seconds. |
+| [fm_dx7](dx7_voice.md) | Orchestron | 6 (i, i, k, i, i, i) | 1 (a) | Edit and play a DX7 voice or SysEx bank with native release (0) or a release limit of 1–120 seconds. |
 | fmb3 | Csound | 10 (k, k, k, k, k, i, i, i, i, i) | 1 (a) | B3 organ FM model. |
 | fmbell | Csound | 12 (k, k, k, k, k, k, i, i, i, i, i, i) | 1 (a) | Bell FM model. |
 | fmmetal | Csound | 11 (k, k, k, k, k, k, i, i, i, i, i) | 1 (a) | Metallic FM model. |
@@ -216,6 +216,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 
 | Opcode | Origin | Inputs | Outputs | Short Description |
 | --- | --- | --- | --- | --- |
+| [hrtfmove2](autopanner.md) | Csound | 3 (a, k, k) | 2 (a, a) | Position a mono sound for stereo headphones. |
 | mix2 | Orchestron | 2 (a, a) | 1 (a) | Mix two audio signals. |
 | ntrpol | Csound | 3 (a, a, k) | 1 (a) | Linear crossfade between two audio signals. |
 | pan2 | Csound | 3 (a, k, i) | 2 (a, a) | Stereo panner. |

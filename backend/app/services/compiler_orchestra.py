@@ -13,6 +13,7 @@ from backend.app.models.patch import (
     Connection,
     MAX_GEN_ARGUMENT_COUNT,
     GenNodeConfig,
+    gen_number,
     NodeInstance,
     PatchDocument,
     validate_gen_node_layout_config,
@@ -39,6 +40,7 @@ from backend.app.models.dx7 import Dx7Banks
 from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES, can_retire_dx7_instrument, dx7_lifetime_lines, dx7_node_lines
 from backend.app.services.compiler_fm6 import fm6_node_lines
 from backend.app.services.gen_asset_service import GenAssetService
+from backend.app.services.hrtf import HRTF_RATES, hrtf_files
 from backend.app.services.adsyn_analysis import validate_adsyn_analysis
 from backend.app.services.orc_metadata import format_orc_comment_value
 from backend.app.services.compiler_legato import has_legato, midi_opcode, phrase_prefix
@@ -63,6 +65,8 @@ class OrchestraEmitter:
         instrument_name: str | None = None,
         global_scope_key: str,
         instance_id: str,
+        sample_rate: int,
+        hrtf_directory: PurePosixPath | None = None,
         packaged_asset_paths: frozenset[str] = frozenset(),
         performance_input_mode: str = "midi",
         score_midi_channel: int = 0,
@@ -74,6 +78,7 @@ class OrchestraEmitter:
         private_table_limit: int | None = None,
         sampler_mapped: bool = False,
         dx7_banks: Dx7Banks | None = None,
+        dx7_rack_preview: bool = False,
         preallocate_dx7: bool = False,
         fm6_preview: dict | None = None,
     ) -> CompiledInstrumentLines:
@@ -239,7 +244,7 @@ class OrchestraEmitter:
 
             if compiled.spec.name == "fm_dx7":
                 instrument_lines.extend(dx7_node_lines(compiled.node, env, (fm6_preview or {}).get(node_id),
-                                                       instance_id, global_header_lines, dx7_banks, performance_controllers))
+                                                       instance_id, global_header_lines, dx7_banks, performance_controllers, dx7_rack_preview))
                 if dx7_retire:
                     instrument_lines.append(f"k_vcs_dx7_sounding += 1 - k_{env['aout']}_done")
                 continue
@@ -434,7 +439,7 @@ class OrchestraEmitter:
 
             # These overloads require audio operands even for literal values.
             # The samphold gate itself accepts any numeric rate.
-            if compiled.spec.name in {"tanh", "limit", "min_a", "max_a", "delay1", "samphold_a"}:
+            if compiled.spec.name in {"tanh", "limit", "min_a", "max_a", "delay1", "samphold_a", "hrtfmove2"}:
                 for port in compiled.spec.inputs:
                     if port.signal_type != SignalType.AUDIO or port.id == "agate":
                         continue
@@ -446,6 +451,20 @@ class OrchestraEmitter:
                         and not re.fullmatch(r"a\s*\(.+\)", value)
                     ):
                         env[port.id] = f"a({value})"
+
+            if compiled.spec.name == "hrtfmove2":
+                if sample_rate not in HRTF_RATES:
+                    warnings.append(
+                        f"hrtfmove2 '{node_id}' requires 44.1 or 48 kHz. At {sample_rate} Hz "
+                        "both outputs carry the mono input without spatial processing."
+                    )
+                    instrument_lines.extend([self._node_comment(node_id, "hrtfmove2"),
+                                             f"{env['aleft']} = {env['asrc']}", f"{env['aright']} = {env['aleft']}"])
+                    continue
+                for key, path in zip(("ifilel", "ifiler"), hrtf_files(sample_rate), strict=True):
+                    location = path if hrtf_directory is None else hrtf_directory / path.name
+                    env[key] = self._format_literal(location.as_posix(), SignalType.STRING)
+                env["kelev"] = f"limit({env['kelev']}, -40, 90)"
 
             if compiled.spec.name == "const_s":
                 env["value"] = self._format_const_s_literal(
@@ -704,7 +723,7 @@ class OrchestraEmitter:
 
     @staticmethod
     def _score_controller_number_from_value(value: object) -> int | None:
-        number = OrchestraEmitter._gen_number(value, default=None)
+        number = gen_number(value, default=None)
         if number is None:
             return None
         return max(0, min(127, int(round(number))))
@@ -1088,73 +1107,6 @@ class OrchestraEmitter:
             raise CompilationError([f"Invalid GEN node config for '{node_id}': {err}"]) from err
 
     @staticmethod
-    def _gen_mode(value: object) -> str:
-        if isinstance(value, str) and value.strip().lower() == "ftgenonce":
-            return "ftgenonce"
-        return "ftgen"
-
-    @staticmethod
-    def _gen_bool(value: object, *, default: bool) -> bool:
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, (int, float)):
-            return value != 0
-        if isinstance(value, str):
-            normalized = value.strip().lower()
-            if normalized in {"1", "true", "yes", "on"}:
-                return True
-            if normalized in {"0", "false", "no", "off"}:
-                return False
-        return default
-
-    @staticmethod
-    def _gen_int(value: object, *, default: int) -> int:
-        number = OrchestraEmitter._gen_number(value, default=None)
-        if number is None:
-            return default
-        return int(round(number))
-
-    @staticmethod
-    def _gen_number(value: object, *, default: float | int | None) -> float | int | None:
-        if isinstance(value, bool):
-            return 1 if value else 0
-        if isinstance(value, (int, float)):
-            if isinstance(value, float) and not (value == value and abs(value) != float("inf")):
-                return default
-            return value
-        if isinstance(value, str):
-            text = value.strip()
-            if not text:
-                return default
-            try:
-                if re.fullmatch(r"[-+]?\d+", text):
-                    return int(text)
-                if re.fullmatch(r"[-+]?(?:\d+\.?\d*|\.\d+)", text):
-                    return float(text)
-            except ValueError:
-                return default
-        return default
-
-    @staticmethod
-    def _gen_number_list(value: object) -> list[int | float]:
-        if not isinstance(value, list):
-            return []
-        result: list[int | float] = []
-        for entry in value:
-            number = OrchestraEmitter._gen_number(entry, default=None)
-            if number is None:
-                continue
-            result.append(number)
-        return result
-
-    @staticmethod
-    def _gen_routine_name(value: object) -> str | None:
-        if not isinstance(value, str):
-            return None
-        normalized = value.strip().lower()
-        return normalized or None
-
-    @staticmethod
     def _gen_parse_raw_arg(value: object) -> str | int | float | bool:
         if isinstance(value, (bool, int, float)):
             return value
@@ -1170,7 +1122,7 @@ class OrchestraEmitter:
         if (token.startswith('"') and token.endswith('"')) or (token.startswith("'") and token.endswith("'")):
             return token[1:-1]
 
-        number = OrchestraEmitter._gen_number(token, default=None)
+        number = gen_number(token, default=None)
         if number is not None:
             return number
 

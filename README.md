@@ -21,9 +21,11 @@ The plucked notes in *Evening at the Lake* come from this 18-node patch. Follow 
 
 ![Prism FM Pluck in Instrument Design, with C, E and G held above the wired oscillator, filters and stereo panner](screenshots/instrument-design-prism-fm-pluck.png)
 
-Open **Real DX7** to play a velocity-sensitive electric piano. Its **DX7** editor includes 32 presets for synth-pop, darkwave and new wave, alongside a Custom slot and SysEx import. Pick a sound, click an operator and audition its four-stage envelope on the next note. In Perform, each DX7 instance has **Bank** and **Preset** selectors and a single-line dot-matrix display with the sound name in larger type after the bank and preset numbers. Step through available banks and presets with the arrows beside each selector. Click the magnifying glass to search factory and loaded cartridge sounds by bank or preset name. Preset **00** plays the voice saved in the instrument editor. Open **Manage banks** beside the selectors to import up to 16 Yamaha SysEx cartridges, then click **Save**. Imported operator envelope rates and levels above 99 are preserved and play at 99. Each new note takes the selected preset. Both CSD modes include the cartridges and the same Csound voice code used for live playback. Set **Max release (s)** to **0** for the native tail or **1–120** to limit it. At the voice limit, a new note can take over a fading voice. [Sample instrument](examples/instruments/Real_DX7.orch.instrument.json) · [DX7 voice editor](documentation/instrument_design/dx7_voice.md) · [Perform bank and preset controls](documentation/performance/performance_controllers.md#dx7-banks)
+Open **Real DX7** to play a velocity-sensitive electric piano. Its **DX7** editor includes 32 presets for synth-pop, darkwave and new wave, alongside a Custom slot and [a shared library of 32-voice banks](documentation/instrument_design/dx7_voice.md#export-a-voice-or-build-a-bank). Import or export single voices and complete banks as Yamaha SysEx files. Pick a sound, click an operator and audition its four-stage envelope on the next note. In Perform, each DX7 instance has **Bank** and **Preset** selectors and a single-line dot-matrix display with the sound name in larger type after the bank and preset numbers. Step through available banks and presets with the arrows beside each selector. Click the magnifying glass to search factory and loaded cartridge sounds by bank or preset name. Preset **00** plays the voice saved in the instrument editor. Click **Edit voice** to shape the sound while playing. Stop the instruments to store a variation on just that instance or load a library bank into one of 16 cartridge slots, then click **Save**. Imported operator envelope rates and levels above 99 are preserved and play at 99. Each new note takes the selected preset. Both CSD modes include the cartridges and the same Csound voice code used for live playback. Set **Max release (s)** to **0** for the native tail or **1–120** to limit it. At the voice limit, a new note can take over a fading voice. [Sample instrument](examples/instruments/Real_DX7.orch.instrument.json) · [DX7 voice editor](documentation/instrument_design/dx7_voice.md) · [Perform bank and preset controls](documentation/performance/performance_controllers.md#dx7-banks)
 
 Open the [GEN Table Editor](documentation/instrument_design/gen_table_editor.md) from a GEN node to draw an envelope, shape a waveform or edit harmonic levels. Drag points for precise changes or sketch over part of a curve. **Verify with Csound** overlays the generated table on the preview.
+
+For samples, SoundFonts and `adsyn` analysis files, [attach the file in the node editor](documentation/instrument_design/instrument_import_export.md#attaching-a-file) and wait for the filename before saving. If a replacement fails, the previous file stays attached.
 
 ### Perform · Arranger
 
@@ -57,6 +59,10 @@ Open **?** in the **Song Materials** or **Scratchpad** header for help in Englis
 
 In **Mix → Rack**, [adjust each instrument](documentation/performance/performance_controllers.md#tune-a-rack-instrument) with knobs, steppers and switches. Read their values side by side in the bottom row. Give each [Trance Gate](documentation/instrument_design/trance_gate.md) its own rhythm. Choose separate MIDI channels and CC numbers for direct gating and LFO sweeps, or share a controller across several gates. Switch either input on or off during playback.
 
+Use [Autopanner](documentation/instrument_design/autopanner.md) for a Classic stereo sweep or switch on **3D Binaural** with headphones at 44.1 or 48 kHz. Set separate cycles for direction, height and distance to make a sound circle, rise and drift away.
+
+[MIDI automation](documentation/performance/audio_mixer_and_routing.md#automate-a-fader-pan-or-send) moves mixer and instrument controls as you play. A fixed mark shows where a knob or fader starts. Save during a sweep and the original mix is ready for the next take. To keep a sound you hear, open **⋯** and choose **Use current value as initial value**.
+
 At the start of the song, the pad and Master meters are already moving while the percussion is still silent. Each strip has its own gain, stereo balance and sends. Bring up the flute’s reverb send to move it further into the room, or assign it a MIDI CC and draw the move on a controller sequencer. Master and independent effects share a configurable mixer channel (default 16).
 
 ![Live mixer for Evening at the Lake, with stereo meters, instrument faders, individual reverb sends and a pinned Master strip](screenshots/perform-mixer-evening-at-the-lake.png)
@@ -82,7 +88,11 @@ docker run --rm --pull=always -p 127.0.0.1:8000:8000 -v orchestron_data:/app/bac
 
 Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument Design**, choose **New instrument → Playable instrument → Create**, click **Audition**, then press **C4** on the on-screen keyboard. Switch on **Autochord** and press C4 again to hear the triad.
 
+To play a hardware keyboard or send notes and controllers from a DAW, connect the [host MIDI helper](host-midi-helper/README.md) and [select its input](documentation/configuration/midi_setup_and_inputs.md).
+
 To explore the arrangement pictured above, download the [Evening at the Lake performance](examples/performances/Evening_at_the_Lake.orch.json) with GitHub’s **Download raw file** button. Stop the audition, open **Perform → Project → Import**, select the file, import the performance and its patches, then press **Play**. In **Project**, choose a **Save folder** or create a nested folder such as `Live/November`. To reopen the song, choose its **Load folder** and then **Load Performance**. Open **Project → History** to save a named version, load an earlier take and branch from it. Click the pencil beside a version to rename it. Use its trash button to delete it and choose whether to keep its branches. **Save Performance** updates your working copy. **Export with history** downloads that copy and every branch together. Open the ZIP with **Project → Import** and choose its destination folder. [Version history guide](documentation/performance/performance.md#save-versions-and-branch)
+
+If several instruments or performances have the same name in the destination, [import under a new name](documentation/instrument_design/instrument_import_export.md#conflict-resolution-patch-name-already-exists) to keep the existing copies. Editing the current instrument or switching tabs during upload cancels a pending import. If the library already accepted it, your newer draft stays open. Choose **Refresh list** if the imported instrument has not appeared after a connection failure.
 
 Orchestron processes native imports and exports in chunks. Performance bundles can contain up to 128 MiB of JSON by default, including instrument definitions. See [import and export limits](documentation/performance/performance_import_export.md#assets-and-export-limits).
 
@@ -110,7 +120,17 @@ A **Melodic** sequencer programs steps, chords and strums. **Score** places note
 
 ![Arpeggiator on CH05 with Melodic and Score chord lanes driving a synth on CH06](screenshots/arranger-arp-routing.png)
 
+Automate a Continuous effect from a MIDI controller or draw curves in [Arrange](documentation/performance/instrument_automation.md). In **Mix → Rack**, assign CCs to **Live** controls. **Automatic** follows the insert’s instrument or the mixer channel. Change channels during playback or select **Off** to pause the curves. Audio and both CSD exports include the saved movements.
+
+![Three Autopanner automation lanes beneath Tidal Glass](screenshots/effect_midi_automation.png)
+
 In Arrange, **Apply** keeps pending edits together and **Cancel** discards them. An asterisk beside the performance name marks unsaved changes. **Save Performance** writes the song, rack and mix to the library and leaves pending drafts open. [Saving a performance](documentation/performance/performance.md)
+
+The instrument editor checks your graph without creating library entries or playback sessions. If another tab saved the instrument first, use **Clone** to preserve your draft.
+
+If another tab saved the performance first, your edits stay open. Choose **Clone** to save them separately or reload the newer performance. See [saving and workspace recovery](documentation/configuration/persistence_and_defaults.md).
+
+Refreshing the library keeps live controls connected. If you revise an instrument in the current rack, [restart the engine](documentation/performance/live_status_and_safety_controls.md#editing-during-playback) to hear the changes.
 
 Right-click a pattern, group or supergroup in Arrange and choose **Mute** to hear the song without it. Grey diagonal stripes keep the notes visible. Choose **Unmute** to bring it back at the same beat.
 
@@ -130,6 +150,8 @@ Each guitar in *Sunlit Strings* has its own random sequence for pluck variation.
 
 Python coordinates the workers and schedules events. Inside each worker, a Rust loop delivers MIDI and control changes at the synthesis step, calls Csound’s `performKsmps()` and transfers audio through shared memory. For polyphonic instruments with verified independent voices, a sustained chord can activate a helper on a spare CPU while held notes continue sounding. Perform selects a single renderer when the graph or host cannot support a parallel split. [Guitar duet bundle](examples/performances/Sunlit_Strings_Independent_Plucks.orch.json) · [Graph partitioning](specifications/parallel-csound-rendering/whole-instrument-partitioning.md) · [Rust render loop](backend/app/engine/rust_worker/README.md)
 
+Parallel playback also supports the STK saxophone and SoundFont instruments that connect `sfload` directly to `sfinstr3`. For small ensembles, compare both modes before choosing one. Coordinating workers can take longer than rendering the instruments together.
+
 The Perform footer uses the available space for worker CPU readings, with **Playback buffer** next to **Parallel playback** on the right. Independent voices can use an extra CPU during heavy chords and return it for another instrument after sustained low load. [Live status and troubleshooting](documentation/performance/live_status_and_safety_controls.md#footer-status-bar)
 
 ### Export a performance or render audio
@@ -140,6 +162,8 @@ Choose **Perform → Project → Export…** to save an editable performance, re
 
 ### Export the song as Csound
 
-Open **Perform → Project → Export… → Csound** and export a standard Csound `.csd` you can read, edit and render outside Orchestron. The default **SCORE (.csd)** option puts notes and controller events in the Csound score. **MIDI** pairs the orchestra with a separate MIDI file. Both packages include each instrument’s user-defined opcodes in shared `.udo` files. The export dialog lets you place these files and other assets in `assets/` or beside the CSD. Each package includes a command to render a 48 kHz, 32-bit float WAV with the effect tails intact. [CSD export guide](documentation/performance/performance_import_export.md#render-with-csound)
+Open **Perform → Project → Export… → Csound** and export a standard Csound `.csd` you can read, edit and render outside Orchestron. The default **SCORE (.csd)** option embeds notes and controller events in the score. It automatically reuses repeated bars when this saves space and preserves playback exactly. Comments above each shared pattern identify the instrument or MIDI controller and list the measures and times where it plays. **MIDI** pairs the orchestra with a separate MIDI file. Both packages include each instrument’s user-defined opcodes in shared `.udo` files. The export dialog lets you place these files and other assets in `assets/` or beside the CSD. Each package includes a command to render a 48 kHz, 32-bit float WAV with the effect tails intact. [CSD export guide](documentation/performance/performance_import_export.md#render-with-csound)
+
+For a smaller **SCORE** export, select [Remove unused instrument branches](documentation/performance/performance_import_export.md#remove-unused-instrument-branches). A drumkit playing only kick and snare can leave out the other drum voices. Keep the option off if you plan to add more sounds by editing the score.
 
 Hear what those exports sound like and open their Csound source in the Web IDE. [Evening at the Lake](https://ide.csound.com/editor/cY2vOMFTGj823JGQSe3u) · [Sunlit Strings — A Guitar Duet](https://ide.csound.com/editor/YI93mfrDDAFyDtk7ZyIn) · [Grain of Salt](https://ide.csound.com/editor/QDGRs0r2DmBLGqXYKFmk) · [More Orchestron songs by Thomassresearch](https://ide.csound.com/profile/Thomassresearch)

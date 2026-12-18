@@ -1,5 +1,6 @@
 """Portable authored clip model. Times are exact transport ticks, never rounded floats."""
 
+from copy import deepcopy
 from fractions import Fraction
 from hashlib import sha256
 import json
@@ -7,7 +8,8 @@ import math
 from uuid import uuid4
 
 from . import mixer_midi
-from .clip_arrangement import KEYS, PERFORMANCE_FORMATS, clip_group_history_version, has_lane_history, instrument_lane_channel, track_clip_groups, validate_clip_groups
+from .authored_formats import PERFORMANCE_FORMATS, controller_channel, requirements
+from .clip_arrangement import KEYS, instrument_lane_channel, track_clip_groups, validate_clip_groups
 from .clip_transposition import validate_transpositions
 
 QUARTER = 20160
@@ -49,6 +51,36 @@ def identity(value, path="$"):
 
 def uid():
     return str(uuid4())
+
+
+def copy_with_new_ids(tree, allocate, *, references):
+    """Give each owned ID one replacement, including forward references.
+
+    Part names, external rack IDs and other string data retain their meaning.
+    Each caller specifies which fields refer to objects owned by the copy.
+    """
+    mapping = {}
+    pending = [tree]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            key = value.get("id")
+            if isinstance(key, str) and key not in mapping:
+                mapping[key] = allocate(key)
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+
+    def replace(value, field=None):
+        if isinstance(value, dict):
+            return {key: replace(item, key) for key, item in value.items()}
+        if isinstance(value, list):
+            return [replace(item, field) for item in value]
+        if isinstance(value, str) and (field == "id" or field in references):
+            return mapping.get(value, value)
+        return value
+
+    return replace(tree)
 
 
 def fingerprint(value):
@@ -160,6 +192,12 @@ def leaves(config, lane, children, level=3, path=()):
         result.extend({**span, "start": span["start"] + cursor} for span in spans)
         cursor = integer(cursor + sum(s["length"] for s in spans), 1)
     return result
+
+
+def clip_extent(lanes, *, minimum=1):
+    """Latest clip end in ticks, including the caller's minimum empty span."""
+    ends = (clip["start"] + clip["length"] for lane in lanes for clip in lane["clips"])
+    return max(minimum, max(ends, default=0))
 
 
 def content_length(config, lane, children):
@@ -283,6 +321,8 @@ def validate_payload(source, p, target, path):
         rows = p.get("rows", []) if source == "drummer" else [{"steps": p.get("steps")}]
         if not isinstance(rows, list) or len(rows) > 128:
             fail("Invalid drummer rows.", path)
+        if any(not isinstance(row, dict) for row in rows):
+            fail("Expected a row object.", path)
         if source == "drummer" and len({r.get("rowId") for r in rows}) != len(rows):
             fail("Duplicate drummer row ID.", path)
         for r, row in enumerate(rows):
@@ -298,6 +338,8 @@ def validate_payload(source, p, target, path):
         seen = set()
         for i, n in enumerate(notes):
             where = f"{path}.notes[{i}]"
+            if not isinstance(n, dict):
+                fail("Expected a score note.", where)
             identity(n.get("id"), where)
             if n["id"] in seen:
                 fail("Duplicate note ID.", where)
@@ -326,6 +368,8 @@ def validate_payload(source, p, target, path):
                 integer(gate, 0, 127, path + ".gateSteps")
         positions, ids = [], set()
         for point in points:
+            if not isinstance(point, dict):
+                fail("Expected a controller point.", path)
             position = point.get("position")
             if type(position) not in (int, float) or not math.isfinite(position) or not 0 <= position <= 1:
                 fail("Curve positions are finite numbers from zero to one.", path)
@@ -389,9 +433,18 @@ def validate_payload(source, p, target, path):
                     fail("Invalid arpeggiator step value.", where + "." + key)
 
 
+def validate_controller_settings(track, path):
+    if track.get("controllerMode", "curve") not in ("curve", "step", "gate"):
+        fail("Controller mode must be curve, step or gate.", path + ".controllerMode")
+    integer(track.get("resetValue", 0), 0, 127, path + ".resetValue")
+    integer(track.get("gatePercent", 50), 1, 99, path + ".gatePercent")
+
+
 def validate_source(track, source):
     path = track["id"]
     timing = track.get("timing", {})
+    if not isinstance(timing, dict):
+        fail("Expected a device clock.", path + ".timing")
     integer(timing.get("tempoBPM", 120), 30, 300, path + ".timing.tempoBPM")
     for key, default, choices in [
         ("meterNumerator", 4, (2, 3, 4, 5, 6, 7, 8, 9)),
@@ -420,15 +473,14 @@ def validate_source(track, source):
         integer(track.get("midiChannel"), 1, 16, path + ".midiChannel")
     if source == "controller":
         integer(track.get("controllerNumber"), 0, 127, path + ".controllerNumber")
-        if track.get("controllerMode") not in ("curve", "step", "gate", "steps"):
-            fail("Controller mode must be curve, step or gate.", path + ".controllerMode")
-        integer(track.get("resetValue", 0), 0, 127, path + ".resetValue")
-        integer(track.get("gatePercent", 50), 1, 99, path + ".gatePercent")
+        validate_controller_settings(track, path)
         channels = track.get("targetChannels", [])
-        if not isinstance(channels, list) or len(set(channels)) != len(channels):
-            fail("Target channels must be a unique list.", path + ".targetChannels")
+        if not isinstance(channels, list):
+            fail("Target channels must be a list.", path + ".targetChannels")
         for channel in channels:
             integer(channel, 1, 16, path + ".targetChannels")
+        if len(set(channels)) != len(channels):
+            fail("Target channels must be unique.", path + ".targetChannels")
     if source == "arpeggiator":
         integer(track.get("inputChannel"), 1, 16, path + ".inputChannel")
         integer(track.get("targetChannel"), 1, 16, path + ".targetChannel")
@@ -443,25 +495,91 @@ def validate_source(track, source):
                 fail("Invalid arpeggiator source setting.", path + "." + key)
 
 
+def validate_arp_routes(arps):
+    inputs = set()
+    ids = set()
+    for index, arp in enumerate(arps):
+        path = f"sequencer.arpeggiators[{index}]"
+        if not isinstance(arp, dict) or "id" not in arp:
+            fail("An arpeggiator must have an ID.", path)
+        key = identity(arp["id"], path + ".id")
+        if key in ids:
+            fail("Duplicate arpeggiator ID.", path + ".id", "duplicate_id")
+        ids.add(key)
+        channel = integer(arp.get("inputChannel", 3), 1, 16, path + ".inputChannel")
+        if channel in inputs:
+            fail("Arpeggiator inputs must be unique.", path + ".inputChannel")
+        inputs.add(channel)
+    for index, arp in enumerate(arps):
+        path = f"sequencer.arpeggiators[{index}].targetChannel"
+        if integer(arp.get("targetChannel", 1), 1, 16, path) in inputs:
+            fail("An arpeggiator cannot target an arpeggiator input.", path)
+
+
+def validate_authored(config):
+    """Validate either arrangement without resolving instruments or contacting a server."""
+    from .cli.orchestron_cli import build_runtime_config, validate_pad_loop_library
+
+    if not isinstance(config, dict) or not isinstance(config.get("sequencer"), dict):
+        fail("Expected a staged performance with a sequencer.", "config")
+    seq = config["sequencer"]
+    if seq.get("clipArrangement") is not None:
+        validate(config)
+        return
+    if type(config.get("version")) is not int or config["version"] not in range(1, 41):
+        fail("Unsupported performance version.", "version")
+    try:
+        needs = requirements(config, mixer_midi.check_mixer)
+    except ValueError as exc:
+        fail(str(exc), "mixer")
+    if (needs.effect_midi or needs.no_startup_reset or needs.mixer_midi or needs.gate) and config["version"] < needs.minimum(0):
+        fail("Unsupported mixer or controller data for this performance version.", "version")
+    seen = set()
+    for source, key in KEYS.items():
+        tracks = seq.get(key, [])
+        if not isinstance(tracks, list):
+            fail("Expected a device list.", key)
+        for index, track in enumerate(tracks):
+            path = f"{key}[{index}]"
+            if not isinstance(track, dict):
+                fail("Expected a device.", path)
+            device = identity(track.get("id"), path + ".id")
+            if device in seen:
+                fail("Duplicate device ID.", path + ".id")
+            seen.add(device)
+            validate_source(track, source)
+            pads = track.get("pads", [])
+            if not isinstance(pads, list) or len(pads) > 8:
+                fail("Expected at most eight pads.", path + ".pads")
+            for slot, pad in enumerate(pads):
+                validate_payload(source, pad, track.get("automationTarget"), f"{path}.pads[{slot}]")
+            if "padLoopPattern" in track:
+                validate_pad_loop_library(track["padLoopPattern"])
+    # Normalize a copy when checking the legacy timing and runtime conversion.
+    build_runtime_config(deepcopy(config))
+
+
 def validate(config):
     m = model(config)
     version = m.get("version")
     if (type(version) is not int or version not in PERFORMANCE_FORMATS
-            or config.get("version") not in range(23, 39)
-            or config["version"] < PERFORMANCE_FORMATS[max(version, clip_group_history_version(config))]):
+            or config.get("version") not in range(23, 41)):
         fail("Unsupported or incompatible performance/clip version.", "version")
     try:
-        needs_mixer_midi = mixer_midi.requires_v38(config)
+        needs = requirements(config, mixer_midi.check_mixer)
     except ValueError as exc:
         fail(str(exc), "mixer")
-    if needs_mixer_midi and config["version"] < mixer_midi.VERSION:
+    if needs.mixer_midi and config["version"] < mixer_midi.VERSION:
         fail("Mixer MIDI requires performance v38.", "version")
-    if config["version"] < 31 and has_lane_history(config):
+    if config["version"] < 31 and needs.lane_history:
         fail("Instrument lane history requires performance v31.", "version")
+    if config["version"] < needs.minimum(version):
+        fail("Unsupported or incompatible performance/clip version.", "version")
     integer(m.get("revision"))
     integer(m.get("end"), 1)
     if not isinstance(m.get("lanes"), list) or len(m["lanes"]) > 72:
         fail("At most 72 lanes are allowed.", "lanes", "limit")
+    validate_arp_routes(config["sequencer"].get("arpeggiators", []))
     seen, routes, score_notes = set(), set(), 0
 
     def unique(value):
@@ -513,9 +631,9 @@ def validate(config):
             owner = next((i for i in config.get("instruments", []) if i.get("id") == target["instrumentId"]), None)
             mappings = owner.get("performanceControllerMidiCCs", {}) if owner else {}
             ccs = {mappings[n] for n in nodes if n in mappings}
-            if owner and len(ccs) == 1 and 1 <= owner.get("midiChannel", 0) <= 16:
+            if owner and not track.get("automationSuspended") and len(ccs) == 1 and 1 <= controller_channel(owner, config) <= 16:
                 cc = next(iter(ccs))
-                if track.get("controllerNumber") != cc or track.get("targetChannels") != [owner["midiChannel"]]:
+                if track.get("controllerNumber") != cc or track.get("targetChannels") != [controller_channel(owner, config)]:
                     fail("Automation routing must match its rack owner.", lane["id"])
                 route = (target["instrumentId"], cc)
                 if route in routes:

@@ -2,7 +2,9 @@
 
 Use patch input formulas when a patch graph already has opcode connections and an input needs scaling or combination without inserting helper opcodes such as `a_mul` or `k_mul`.
 
-The CLI writes the same metadata as the GUI:
+Setting or clearing a formula changes the shared instrument. Playable instruments compile before the edit is written. Templates can keep incomplete graphs. A stale instrument revision returns HTTP 409. Fetch it again and verify the target and connections before reapplying the change. Header-only inputs such as `maxalloc.icount` require literal values.
+
+The CLI writes the same metadata as the GUI.
 
 ```text
 graph.ui_layout.input_formulas["TARGET_NODE::TARGET_PORT"]

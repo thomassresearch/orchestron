@@ -49,10 +49,6 @@ export function normalizeControllerMidiCCs(raw: unknown): Record<string, number>
   return Object.fromEntries(Object.entries(normalizeControllerValues(raw)).filter(([, value]) => Number.isInteger(value) && value >= 1 && value <= 50));
 }
 
-export function controllerMidiValue(value: number, definition: PerformanceControllerDefinition): number {
-  return normalizeControllerValue(controllerValue(Math.min(127, Math.max(0, value)) / 127, definition), definition);
-}
-
 export function normalizeControllerValue(value: number, definition: PerformanceControllerDefinition): number {
   if (definition.controller_type === "bool") return value < 0.5 ? 0 : 1;
   const clamped = Math.min(definition.max, Math.max(definition.min, value));
@@ -68,7 +64,7 @@ export function reconcileControllerValues(binding: SequencerInstrumentBinding, d
     const definition = byId.get(id);
     return definition ? [[id, definition.error ? value : normalizeControllerValue(value, definition)]] : [];
   }));
-  const midiCCs = Object.fromEntries(Object.entries(previousCCs).filter(([id]) => binding.midiChannel > 0 && byId.has(id)));
+  const midiCCs = Object.fromEntries(Object.entries(previousCCs).filter(([id]) => binding.midiChannel > 0 ? byId.has(id) : byId.get(id)?.update_mode === "live" && !byId.get(id)?.error));
   const changed = JSON.stringify(values) !== JSON.stringify(previous) || JSON.stringify(midiCCs) !== JSON.stringify(previousCCs);
   return { ...binding, performanceControllerValues: values, ...(binding.performanceControllerMidiCCs ? { performanceControllerMidiCCs: midiCCs } : {}), performanceControllerNotice: changed || binding.performanceControllerNotice };
 }

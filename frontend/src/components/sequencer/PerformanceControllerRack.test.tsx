@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { clearLiveAutomation, rackKey, setLiveValue } from "../../lib/liveAutomation";
 import { PerformanceControllerRack } from "./PerformanceControllerRack";
 import { performanceControllerCopy } from "../../lib/performanceControllerCopy";
 import { useAppStore } from "../../store/useAppStore";
@@ -12,7 +13,7 @@ const patch = { id: "patch", performance_controllers: [
   { node_id: "enabled", controller_type: "bool", min: 0, max: 1, default: 0, scale: "linear", label: "Enabled" }
 ] } as PatchListItem;
 beforeEach(() => vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); clearLiveAutomation(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it("offers only Off and 1–50 without repeating the instrument channel", () => {
   const setCC = vi.spyOn(useAppStore.getState(), "setPerformanceControllerMidiCC");
   render(<PerformanceControllerRack binding={binding} patch={patch} language="english" />);
@@ -26,12 +27,13 @@ it("offers only Off and 1–50 without repeating the instrument channel", () => 
   fireEvent.change(selectors[0], { target: { value: "" } });
   expect(setCC).toHaveBeenCalledWith("one", "gain", null);
 });
-it("disables assignments for continuous instruments", () => {
+it("disables assignments for continuous instruments without live controls", () => {
   render(<PerformanceControllerRack binding={{ ...binding, midiChannel: 0 }} patch={{ ...patch, always_on: true }} language="english" />);
+  expect(screen.queryByRole("combobox", { name: "Effect MIDI channel" })).toBeNull();
   expect(screen.getAllByRole("combobox").every(element => (element as HTMLSelectElement).disabled)).toBe(true);
 });
 
-it("labels automatic live, mixed and unused continuous controllers without changing MIDI availability", () => {
+it("offers effect MIDI only for live continuous controllers", () => {
   const modes = ["live", "mixed", "unused"] as const;
   const continuous = { ...patch, always_on: true, performance_controllers: patch.performance_controllers!.map((d, i) => ({ ...d, update_mode: modes[i] })) };
   const { rerender } = render(<PerformanceControllerRack binding={{ ...binding, midiChannel: 0 }} patch={continuous} language="english" />);
@@ -39,7 +41,8 @@ it("labels automatic live, mixed and unused continuous controllers without chang
   expect(screen.queryByText(performanceControllerCopy("english").continuous)).toBeNull();
   expect(screen.getByText("Requires restart").title).toContain("I-rate input");
   expect(screen.getByText("Not connected")).toBeTruthy();
-  expect(screen.getAllByRole("combobox").every(element => (element as HTMLSelectElement).disabled)).toBe(true);
+  expect((screen.getByRole("combobox", { name: "Effect MIDI channel" }) as HTMLSelectElement).value).toBe("auto");
+  expect(screen.getAllByRole("combobox").map(element => (element as HTMLSelectElement).disabled)).toEqual([false, false, true, true]);
   rerender(<PerformanceControllerRack binding={binding} patch={{ ...continuous, always_on: false }} language="english" />);
   expect(screen.getByText("Live")).toBeTruthy();
   expect(screen.getByText("Next note / phrase")).toBeTruthy();
@@ -107,4 +110,26 @@ it("reflows on ResizeObserver and window resize without remounting focused draft
   expect((input as HTMLInputElement).value).toBe("0.1234");
   expect([...container.querySelectorAll("[data-controller-group]")].map(group => group.getAttribute("data-controller-group"))).toEqual(names);
   expect([...container.querySelectorAll("[data-performance-controller]")].map(tile => tile.getAttribute("data-performance-controller"))).toEqual(definitions.map(definition => definition.node_id));
+});
+
+it("displays live continuous and discrete values while retaining the initial knob position", () => {
+  const set = vi.spyOn(useAppStore.getState(), "setPerformanceControllerValue");
+  render(<PerformanceControllerRack binding={{ ...binding, performanceControllerMidiCCs: { gain: 21, count: 22, enabled: 23 } }}
+    patch={patch} language="english" running />);
+  const knob = screen.getByRole("slider");
+  const marker = knob.querySelector('circle[fill="#fcd34d"]')!;
+  const angle = marker.getAttribute("transform");
+  act(() => {
+    setLiveValue(rackKey("one", "gain"), .75);
+    setLiveValue(rackKey("one", "count"), 4);
+    setLiveValue(rackKey("one", "enabled"), 1);
+  });
+  expect(knob.getAttribute("aria-valuenow")).toBe("0.75");
+  expect(marker.getAttribute("transform")).toBe(angle);
+  expect((screen.getByRole("spinbutton", { name: "Count" }) as HTMLInputElement).value).toBe("4");
+  expect(screen.getByRole("switch").getAttribute("aria-checked")).toBe("true");
+  expect(set).not.toHaveBeenCalled();
+  fireEvent.contextMenu(knob);
+  fireEvent.click(screen.getByRole("menuitem"));
+  expect(set).toHaveBeenCalledWith("one", "gain", .75);
 });

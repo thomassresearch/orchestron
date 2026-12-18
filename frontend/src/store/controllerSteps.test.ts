@@ -142,3 +142,21 @@ it("keeps gate, step and curve edits independent across copy, clear, bundles and
   expect(loaded.pads[1].gateSteps?.slice(0, 3)).toEqual([0, "hold", null]);
   expect(loaded.pads[1].gateSteps?.[15]).toBe(127);
 });
+
+it("persists no startup reset only when selected and retains it across mode changes", () => {
+  const s = useAppStore.getState(), id = track().id;
+  s.setControllerSequencerMode(id, "step");
+  s.setControllerSequencerNoStartupReset(id, true);
+  const snapshot = s.buildSequencerConfigSnapshot();
+  expect(snapshot.version).toBe(39);
+  const bundle = buildPerformanceExportPayload({ snapshot, selectedPatches: [], performanceName: "Fade", performanceDescription: "" });
+  const restored = parsePerformanceExportPayload(JSON.parse(JSON.stringify(bundle.payload)))!;
+  s.applySequencerConfigSnapshot(restored.performance.config);
+  s.setControllerSequencerMode(id, "curve");
+  expect(track().noStartupReset).toBe(true);
+  const saved = buildPersistedAppStateSnapshot(useAppStore.getState());
+  expect(saved.version).toBe(21);
+  expect(normalizeSequencerState(saved.sequencer).controllerSequencers[0].noStartupReset).toBe(true);
+  s.setControllerSequencerNoStartupReset(id, false);
+  expect(s.buildSequencerConfigSnapshot().version).toBe(22);
+});

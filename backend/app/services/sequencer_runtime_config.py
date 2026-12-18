@@ -406,6 +406,7 @@ def compile_sequencer_runtime_config(
             automation_target=track_request.automation_target,
             controller_mode=track_request.controller_mode,
             reset_value=track_request.reset_value,
+            no_startup_reset=track_request.no_startup_reset,
             target_channels=_normalize_controller_target_channels(
                 track_request.target_channels,
                 controller_default_channels,

@@ -14,11 +14,12 @@ def _instrument_lane_routes(request: PerformanceCsdExportRequest):
     if not arrangement:
         return {}
     channels = {binding.id: binding.midi_channel for binding in config.instruments}
+    controls = config.controller_channels()
     inputs = {a.arpeggiator_id: a.input_channel for a in request.sequencer_config.arpeggiators}
     routes = {}
     for lane in arrangement["lanes"]:
         if "instrumentId" in lane:
-            routes[lane["id"]] = channels.get(lane["instrumentId"])
+            routes[lane["id"]] = (controls if lane.get("source") == "controller" else channels).get(lane["instrumentId"])
         elif "arpeggiatorId" in lane:
             routes[lane["id"]] = inputs.get(lane["arpeggiatorId"])
         elif "targetInstrumentId" in lane:

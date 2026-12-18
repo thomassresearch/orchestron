@@ -1,14 +1,34 @@
 """Validate new authored fields without normalizing away hidden entries or identities."""
 
-from backend.app.models.clip_transposition import (
-    MAX_PLAN_ENTRIES,
-    MAX_PROFILES,
-    MAX_PLACEMENTS,
-    MAX_TOTAL_ENTRIES,
-    MAX_TOTAL_PLACEMENTS,
-    MAX_REPEAT_INDEX,
-    OffsetPlan,
-)
+MAX_PLAN_ENTRIES = 4096
+MAX_PROFILES = MAX_PLACEMENTS = 1024
+MAX_TOTAL_ENTRIES = MAX_TOTAL_PLACEMENTS = 65536
+MAX_REPEAT_INDEX = 40320000000
+
+
+def validate_plan(value):
+    if (not isinstance(value, dict) or set(value) != {"base", "repetitions"}
+            or not isinstance(value["repetitions"], list) or len(value["repetitions"]) > MAX_PLAN_ENTRIES):
+        raise ValueError("Invalid or oversized transposition plan.")
+    previous = -1
+    pairs = [value["base"]]
+    for entry in value["repetitions"]:
+        if (
+            not isinstance(entry, dict)
+            or set(entry) != {"index", "offset"}
+            or type(entry["index"]) is not int
+            or not previous < entry["index"] <= MAX_REPEAT_INDEX
+        ):
+            raise ValueError("Transpose repetition indices must be bounded, unique and sorted.")
+        previous = entry["index"]
+        pairs.append(entry["offset"])
+    for pair in pairs:
+        if (
+            not isinstance(pair, dict)
+            or set(pair) != {"diatonicSteps", "chromaticSemitones"}
+            or any(type(v) is not int or not -127 <= v <= 127 for v in pair.values())
+        ):
+            raise ValueError("Invalid transposition amounts.")
 
 
 def validate_transpositions(model, identity):
@@ -23,18 +43,7 @@ def validate_transpositions(model, identity):
         def plan(value):
             nonlocal entries
             feature()
-            if (
-                not isinstance(value, dict)
-                or set(value) != {"base", "repetitions"}
-                or not isinstance(value["repetitions"], list)
-                or len(value["repetitions"]) > MAX_PLAN_ENTRIES
-            ):
-                raise ValueError("Invalid or oversized transposition plan.")
-            # Authored JSON uses camelCase exclusively; runtime accepts snake_case too.
-            for pair in [value["base"], *(e.get("offset") for e in value["repetitions"] if isinstance(e, dict))]:
-                if not isinstance(pair, dict) or set(pair) != {"diatonicSteps", "chromaticSemitones"}:
-                    raise ValueError("Invalid transposition offset fields.")
-            OffsetPlan.model_validate(value)
+            validate_plan(value)
             entries += len(value["repetitions"])
             if entries > MAX_TOTAL_ENTRIES:
                 raise ValueError("Performance transposition entry limit exceeded.")

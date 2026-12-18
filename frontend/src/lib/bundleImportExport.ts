@@ -1,3 +1,4 @@
+import { isRecord } from "./isRecord";
 import { withoutPatchEngine } from "./defaultPatch";
 import { instrumentMetadata } from "./instrumentTypes";
 import { patchSchemaVersion, controlFlowIssues } from "./controlFlow";
@@ -14,8 +15,8 @@ import type {
 import type { ImportConflictDialogItem } from "./importDialogs";
 import {
   toPatchListItem,
-  findPatchByName,
-  findPerformanceByName,
+  findCatalogItem,
+  patchReferenceLookup,
   remapSnapshotPatchIds,
   suggestUniqueCopyName
 } from "./patchCatalog";
@@ -50,6 +51,8 @@ export interface PerformanceExportPayload {
   exported_at: string;
   performance: ExportedPerformanceDocument;
   patch_definitions: ExportedPatchDefinition[];
+  /** Compact references supplied only by staged import previews. */
+  historyBindings?: Array<{ patchId: string; patchName?: string }>;
 }
 
 export interface PerformanceCsdExportRequestPayload {
@@ -59,6 +62,7 @@ export interface PerformanceCsdExportRequestPayload {
   approximateControllerCurves?: boolean;
   useOriginalControllerCurves?: boolean;
   controllerCurveTolerance?: number;
+  removeUnusedBranches?: boolean;
   samplesInSubfolder?: boolean;
   midiControllers?: Array<{
     controllerNumber: number;
@@ -107,29 +111,13 @@ export type PerformanceImportOperation =
   | {
       type: "update";
       performanceId: string;
+      expected_updated_at: string;
       payload: PerformanceWritePayload;
     };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-const instrumentUdoNodes = new Set(["waveguide_string", "stereo_capture", "granular_clouds", "swept_gate", "fm6_voice", "fm_dx7", "midi_legato"]);
-
-export function performanceHasCsdCompanionFiles(payload: PerformanceExportPayload): boolean {
-  if (payload.performance.config.instruments.some(instrument =>
-    Object.keys(instrument.dx7Banks ?? {}).length > 0 || instrument.sampleMap?.entries.length)) return true;
-  return payload.patch_definitions.some(({ graph }) =>
-    graph.nodes.some(node => instrumentUdoNodes.has(node.opcode)) ||
-    ["gen_nodes", "sfload_nodes", "adsyn_nodes"].some(key => {
-      const configs = graph.ui_layout[key];
-      return isRecord(configs) && Object.values(configs).some(config =>
-        isRecord(config) && isRecord(config.sampleAsset) && typeof config.sampleAsset.stored_name === "string"
-        && config.sampleAsset.stored_name.trim().length > 0
-      );
-    })
-  );
-}
+export type CsdExportOptions = Pick<
+  PerformanceCsdExportRequestPayload, "controllerCurveTolerance" | "samplesInSubfolder" | "removeUnusedBranches"
+>;
 
 export function exportedPatchDefinitionName(definition: ExportedPatchDefinition): string {
   return definition.name.trim().length > 0 ? definition.name.trim() : DEFAULT_IMPORTED_PATCH_NAME;
@@ -216,6 +204,12 @@ export function parsePerformanceExportPayload(raw: unknown): PerformanceExportPa
       description: performanceDescription,
       config: raw.performance.config as SequencerConfigSnapshot
     },
+    ...(Array.isArray(raw.historyBindings) ? {
+      historyBindings: raw.historyBindings.flatMap(item =>
+        isRecord(item) && typeof item.patchId === "string"
+          ? [{ patchId: item.patchId, patchName: typeof item.patchName === "string" ? item.patchName : undefined }]
+          : [])
+    } : {}),
     patch_definitions: parsedPatchDefinitions
   };
 }
@@ -290,7 +284,7 @@ export function collectPatchImportConflictItems(
 ): ImportConflictDialogItem[] {
   return patchDefinitions.flatMap((definition) => {
     const incomingName = exportedPatchDefinitionName(definition);
-    const existing = findPatchByName(patches, incomingName);
+    const existing = findCatalogItem(patches, incomingName);
     if (!existing) {
       return [];
     }
@@ -302,7 +296,7 @@ export function collectPatchImportConflictItems(
         sourcePatchId: definition.sourcePatchId,
         originalName: incomingName,
         overwrite: true,
-        targetName: suggestUniqueCopyName(incomingName, (candidate) => findPatchByName(patches, candidate) !== null),
+        targetName: suggestUniqueCopyName(incomingName, patches),
         skip: false
       }
     ];
@@ -314,7 +308,7 @@ export function collectPerformanceImportConflictItems(
   performances: PerformanceListItem[]
 ): ImportConflictDialogItem[] {
   const incomingName = exportedPerformanceName(exported);
-  const existingPerformance = findPerformanceByName(performances, incomingName);
+  const existingPerformance = findCatalogItem(performances, incomingName);
   if (!existingPerformance) {
     return [];
   }
@@ -325,10 +319,7 @@ export function collectPerformanceImportConflictItems(
       kind: "performance",
       originalName: incomingName,
       overwrite: true,
-      targetName: suggestUniqueCopyName(
-        incomingName,
-        (candidate) => findPerformanceByName(performances, candidate) !== null
-      ),
+      targetName: suggestUniqueCopyName(incomingName, performances),
       skip: false
     }
   ];
@@ -368,7 +359,7 @@ export function resolvePatchImportOperation(
   }
 
   const incomingName = exportedPatchDefinitionName(definition);
-  const existingPatch = findPatchByName(patches, incomingName);
+  const existingPatch = findCatalogItem(patches, incomingName);
   const payload: PatchWritePayload = {
     name: incomingName,
     description: definition.description,
@@ -403,28 +394,50 @@ export function resolvePatchImportOperation(
 }
 
 export interface BundleImportPlan {
-  patches: Array<{ id: string; sourcePatchId: string; name: string; type: "create" | "update" }>;
+  patches: Array<{ id: string; sourcePatchId: string; name: string; type: "create" | "update"; expected_updated_at?: string }>;
+  reusedPatches?: Array<{ id: string; sourcePatchId: string; expected_updated_at: string }>;
   performance?: PerformanceImportOperation;
 }
 
 export function planPatchImports(
-  definitions: ExportedPatchDefinition[], patches: PatchListItem[], conflicts: Map<string, ImportConflictDialogItem>
+  definitions: ExportedPatchDefinition[], patches: PatchListItem[], conflicts: Map<string, ImportConflictDialogItem>,
+  includeDefinitions = true,
+  preview?: PerformanceExportPayload
 ): { plan: BundleImportPlan; catalog: PatchListItem[]; patchIdMap: Map<string, string> } {
   const plan: BundleImportPlan = { patches: [] };
   let catalog = [...patches];
   const patchIdMap = new Map<string, string>();
+  const lookup = patchReferenceLookup(patches);
+  function reuse(source: string, name?: string) {
+    if (!source || patchIdMap.has(source)) return;
+    const existing = lookup(source, name);
+    if (!existing) return;
+    patchIdMap.set(source, existing.id);
+    (plan.reusedPatches ??= []).push({ sourcePatchId: source, id: existing.id,
+      expected_updated_at: existing.updated_at });
+  }
   for (const definition of definitions) {
     const operation = resolvePatchImportOperation(definition, catalog, conflicts);
-    if (operation.type === "skip") continue;
+    if (!includeDefinitions || operation.type === "skip") {
+      reuse(definition.sourcePatchId, exportedPatchDefinitionName(definition));
+      continue;
+    }
     const id = operation.type === "update" ? operation.patchId : crypto.randomUUID();
     if (plan.patches.some(patch => patch.id === id)) {
       throw new Error("Two imported instruments target the same library entry. Choose distinct names.");
     }
-    plan.patches.push({ id, sourcePatchId: definition.sourcePatchId, name: operation.payload.name, type: operation.type });
+    const revision = operation.type === "update" ? patches.find(p => p.id === id)?.updated_at : undefined;
+    plan.patches.push({ id, sourcePatchId: definition.sourcePatchId, name: operation.payload.name,
+      type: operation.type, expected_updated_at: revision });
     patchIdMap.set(definition.sourcePatchId, id);
     const timestamp = new Date().toISOString();
     const item = toPatchListItem({ ...operation.payload, id, created_at: timestamp, updated_at: timestamp });
     catalog = [item, ...catalog.filter(patch => patch.id !== id)];
+  }
+  if (preview) {
+    for (const binding of [...preview.performance.config.instruments, ...(preview.historyBindings ?? [])]) {
+      reuse(binding.patchId, binding.patchName);
+    }
   }
   return { plan, catalog, patchIdMap };
 }
@@ -453,7 +466,7 @@ export function resolvePerformanceImportOperation(
   config: SequencerConfigSnapshot
 ): PerformanceImportOperation {
   const incomingName = exportedPerformanceName(exported);
-  const existingPerformance = findPerformanceByName(performances, incomingName);
+  const existingPerformance = findCatalogItem(performances, incomingName);
   const payload: PerformanceWritePayload = {
     name: incomingName,
     description: exported.performance.description,
@@ -464,6 +477,7 @@ export function resolvePerformanceImportOperation(
     return {
       type: "update",
       performanceId: existingPerformance.id,
+      expected_updated_at: existingPerformance.updated_at,
       payload
     };
   }

@@ -1,0 +1,144 @@
+name: Orchestron application
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: application-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  BASE: ${{ github.event.pull_request.base.sha }}
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      suites: ${{ steps.choose.outputs.suites }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          # The merge commit and both parents include the exact base of this PR.
+          fetch-depth: 2
+      - name: Check selection and coverage accounting
+        run: python3 -m unittest tools.test_review_ci
+      - name: Select affected suites
+        id: choose
+        run: |
+          suites=$(python3 tools/review_ci.py select --base "$BASE")
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+          echo "Selected suites — $suites" >> "$GITHUB_STEP_SUMMARY"
+
+  checks:
+    needs: select
+    if: needs.select.outputs.suites != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.select.outputs.suites) }}
+    runs-on: ${{ matrix.suite == 'windows-drafts' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env:
+      PYTHONFAULTHANDLER: '1'
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check offline Performance Creator locks between Windows processes
+        if: matrix.suite == 'windows-drafts'
+        shell: pwsh
+        run: |
+          $tool = Join-Path $env:RUNNER_TEMP 'uv-tool'
+          python -m venv $tool
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$tool\Scripts\python.exe" -m pip install uv==0.11.20
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$tool\Scripts\uv.exe" run --locked --project integrations/skills/orchestron-performance-creator --python 3.13 python -IB integrations/tests/test_draft_lock.py
+      - name: Select the project Node version
+        if: matrix.suite == 'frontend' || matrix.suite == 'browser' || matrix.suite == 'skills'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install frontend and cross-client test dependencies
+        if: matrix.suite == 'frontend' || matrix.suite == 'browser' || matrix.suite == 'skills'
+        run: make frontend-install
+      - name: Install Chromium
+        if: matrix.suite == 'browser'
+        working-directory: frontend
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Install native dependencies and isolated uv
+        if: matrix.suite != 'frontend' && matrix.suite != 'windows-drafts'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y csound csound-plugins libcsound64-dev libcsnd-dev libjack-jackd2-0 stk ffmpeg libsndfile1 libasound2-dev pkg-config
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+          python3 -m venv "$RUNNER_TEMP/uv-tool"
+          "$RUNNER_TEMP/uv-tool/bin/pip" install uv==0.11.20
+          echo "$RUNNER_TEMP/uv-tool/bin" >> "$GITHUB_PATH"
+      - name: Install the locked backend and keep JACK loaded during Csound plugin reloads
+        if: matrix.suite != 'frontend' && matrix.suite != 'windows-drafts'
+        run: |
+          uv sync --locked --extra dev --python 3.13
+          echo 'LD_PRELOAD=libjack.so.0' >> "$GITHUB_ENV"
+      - name: Lint and run the isolated Python sequencer suite
+        if: matrix.suite == 'backend'
+        run: make backend-check backend-coverage
+      - name: Lint, run Vitest and build the production frontend
+        if: matrix.suite == 'frontend'
+        run: |
+          npm --prefix frontend run lint
+          make frontend-coverage frontend-build
+      - name: Verify both creator skills, command references and extracted plugin
+        if: matrix.suite == 'skills'
+        run: |
+          make skill-coverage skill-parity skill-acceptance
+          test -x frontend/node_modules/.bin/jiti
+          .venv/bin/python -m unittest discover -s integrations/tests
+      - name: Exercise the production browser and disposable API
+        if: matrix.suite == 'browser'
+        run: make browser-test
+      - name: Exercise the Rust host and Python WebSocket
+        if: matrix.suite == 'host-midi'
+        run: make host-midi-test
+      - name: Report changed branch outcomes
+        if: >-
+          !cancelled() && github.event_name == 'pull_request' &&
+          (matrix.suite == 'backend' || matrix.suite == 'frontend' || matrix.suite == 'skills')
+        run: python3 tools/review_ci.py report --base "$BASE" --suite "${{ matrix.suite }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain coverage for each suite
+        if: >-
+          !cancelled() && (matrix.suite == 'backend' || matrix.suite == 'frontend' || matrix.suite == 'skills')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.suite }}-coverage
+          path: output/coverage/
+          if-no-files-found: error
+          retention-days: 14
+
+  gate:
+    name: Application checks
+    needs: [select, checks]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all selected suites
+        env:
+          SELECTION: ${{ needs.select.result }}
+          SUITES: ${{ needs.select.outputs.suites }}
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          test "$SELECTION" = success
+          if [ "$SUITES" = '[]' ]; then
+            test "$RESULT" = skipped
+          else
+            test "$RESULT" = success
+          fi

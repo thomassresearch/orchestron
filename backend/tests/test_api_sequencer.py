@@ -1478,6 +1478,7 @@ def test_session_backend_controller_sequencer_sends_control_changes_on_session_c
             source_timestamp_ns: int | None = None,
             mapped_backend_monotonic_ns: int | None = None,
             sync_stale: bool = False,
+            controller_origin: str = "live",
         ) -> bool:
             _ = (
                 source,
@@ -1487,6 +1488,8 @@ def test_session_backend_controller_sequencer_sends_control_changes_on_session_c
                 mapped_backend_monotonic_ns,
                 sync_stale,
             )
+            if message[1] == 74:
+                assert controller_origin in {"song", "cleanup"}
             captured_messages.append(list(message))
             return True
 

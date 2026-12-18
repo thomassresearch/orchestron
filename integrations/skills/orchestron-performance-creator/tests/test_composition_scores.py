@@ -121,3 +121,35 @@ def test_many_sequencers_survive_skill_load_and_runtime_round_trip(count, kind, 
     assert len(loaded["sequencer"][key]) == count
     assert loaded["sequencer"][key] == config["sequencer"][key]
     assert cli.build_runtime_config(loaded) == runtime_before
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_expression_uses_the_same_cursor_as_the_generated_progression(version):
+    spec = {"version": version, "tracks": [{"length_beats": 6, "pads": [
+        {"pad": 2, "length_beats": 3, "progression": [
+            "i", {"roman": "IV", "velocity": 74, "timing_offset_percent": -8, "strum_direction": "down"},
+            {"roman": "V", "at_step": 7, "duration_steps": 2},
+            {"roman": "i", "velocity": 84, "timing_offset_percent": 13, "strum_spread_percent": 21},
+        ]},
+    ]}]}
+    config = cli.empty_performance_config()
+    [track] = cli.apply_score_spec_to_config(config, spec)
+    steps = track["pads"][1]["steps"]
+    assert (steps[3]["velocity"], steps[3]["timingOffsetPercent"], steps[3]["strumDirection"]) == (74, -8, "down")
+    assert (steps[9]["velocity"], steps[9]["timingOffsetPercent"], steps[9]["strumSpreadPercent"]) == (84, 13, 21)
+    assert steps[4]["hold"] and steps[8]["hold"]
+
+
+@pytest.mark.parametrize(("name", "value", "error"), [
+    ("velocity", 63, "unused_event_velocity"),
+    ("timing_offset_percent", -8, "unused_event_timing"),
+    ("strum_direction", "down", "unused_event_strum"),
+])
+def test_unused_expression_in_a_shadowed_progression_is_atomic(name, value, error):
+    spec = {"version": 2, "tracks": [{"events": [{"root": "C4"}], "progression": [{"roman": "i", name: value}]}]}
+    config = cli.empty_performance_config()
+    before = copy.deepcopy(config)
+    with pytest.raises(cli.OrchestronCliError) as caught:
+        cli.apply_score_spec_to_config(config, spec)
+    assert caught.value.code == error and caught.value.path == "tracks[0].progression[0]"
+    assert config == before

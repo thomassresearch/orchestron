@@ -15,10 +15,24 @@ Bank **00 · Factory** contains the 32 built-in presets. In any bank, **00 · Ed
 
 Click the magnifying glass beside the display and type at least two characters. After a short pause, the list shows matching bank and preset names across the factory bank and all cartridges loaded for this instrument. Choose a row to set both selectors, or press **Escape** to close the search.
 
-To manage a rack instance’s cartridges, stop the instruments and open **Manage banks** to the right of the selectors.
+### Edit a voice during playback
 
-1. Choose a **Cartridge slot** from 01 to 16 and click **Import .syx**. Select a Yamaha DX7 32-voice cartridge. It becomes available in the **Bank** menu.
-2. To update an occupied slot, choose **Replace .syx** or **Remove**. Removing the selected bank returns the selector to the factory bank.
+Click **Edit voice** to open the [DX7 voice editor](../instrument_design/dx7_voice.md) with the selected sound. While the instruments are running, use the keyboard or listen to the part in your song. New notes use the edits, including changes of algorithm. Held notes keep their original sound through release. **Cancel** restores the rack selection. The saved instrument and other instances stay unchanged.
+
+![Live DX7 voice edits with the audition keyboard and locked cartridge destination](../../screenshots/dx7_live_editor.png)
+
+To keep the sound while playback continues, choose **Export voice .syx** or [save it to a library bank](../instrument_design/dx7_voice.md#export-a-voice-or-build-a-bank). To use it on the instance, click **Stop instruments** in the editor, choose a **Cartridge slot** and **Program**, then **Store in instance**. An empty slot starts with 32 initialized programs. Confirm any replacement and click **Save** in the rack.
+
+If an instrument has several DX7 nodes, **Source node** chooses the starting voice for preset 00. A numbered program or live edit plays the same voice on all DX7 nodes in that instance. Returning to preset 00 restores each node’s saved sound.
+
+### Load a saved bank or SysEx file
+
+Open **Manage banks** beside the selectors. Stop the instruments before changing cartridges. With **Open library**, select a saved bank and highlight the program you want to play. **Load into slot** copies the whole bank into the destination and selects that program. Repeat to refresh the copy after editing the library. To collect a cartridge from a performance, choose its slot, open the library, give the copy a unique name and click **Save bank**.
+
+![DX7 rack with the Stage Collection cartridge, Edit voice and Open library](../../screenshots/dx7_instance_banks.png)
+
+1. Choose a **Cartridge slot** from 01 to 16 and click **Import .syx**. Select a Yamaha DX7 32-voice cartridge to add it to the **Bank** menu. A single-voice file opens the editor so you can choose a destination program before storing it.
+2. Use **Export bank .syx** to download a copy. To update an occupied slot, choose **Replace .syx** or **Remove**. Removing the selected bank returns the selector to the factory bank.
 3. Click **Save** to keep your changes in the performance. It appears after a cartridge change and disappears after a successful save. You can edit several slots and save once. Use the main **Save Performance** command to keep changes to the bank and preset selections alone.
 
 Save the performance to keep the imported cartridges with this rack instrument. Both CSD export modes include the selected sound and cartridges. If an imported envelope rate or level exceeds 99, it plays at 99.
@@ -75,12 +89,17 @@ See [Supplied Instruments](../supplied/instruments.md) for more examples, or try
 
 ## Receive MIDI CC in a Performance
 
-Each controller in the Perform rack has a **MIDI CC** selector: **Off** or **1–50**.
-The assignment is saved on that rack instance in the performance. It does not change
-the instrument definition. All controls receive on the instrument’s MIDI channel,
-set once at the top of its rack slot; choose several target channels in a controller sequencer
-to control several instances together. Multiple controls can share the same CC.
-Continuous instruments and effects have no MIDI channel, so assignment is unavailable.
+In **Mix → Rack**, select **MIDI CC** 1–50 on a control or choose **Off** to remove its mapping. Save the performance to keep the mapping on that rack instance. Note instruments receive on their note channel. Several controls can share a CC.
+
+A Continuous instrument or effect can receive CCs on its **Live** controls. Open **Effect MIDI channel** above its controls. You can change this setting during playback.
+
+- **Automatic** shows the channel in use. An insert follows its host instrument’s note channel. A shared effect, Master insert, Continuous source or insert on another Continuous instrument follows the mixer channel, initially 16.
+- **1–16** keeps a fixed channel even if the host or mixer channel changes.
+- **Off** pauses the effect’s mapped controls and [automation lanes](instrument_automation.md). Your assignments and curves stay in the performance. Choose a channel again to resume.
+
+Changing the channel clears the live CC override. The control returns to its initial value until another CC arrives. The effect keeps running. Its own MIDI inputs, such as a filter wired to `ctrl7`, keep their original channels.
+
+![Autopanner following its host on channel 3 with three Live controls mapped to CCs 21–23](../../screenshots/autopanner_controls.png)
 
 The engine must be running, although the arranger may be stopped. External input
 uses the selected session MIDI input; manual MIDI controller lanes and controller
@@ -94,12 +113,13 @@ CC response. Muted controller lanes do not change mapped settings.
 | Bool | 0–63 is Off; 64–127 is On |
 
 Values 0 and 127 reach the exact endpoints. MIDI has 128 positions, so large integer
-ranges skip some values. Widgets follow incoming MIDI, and Save Performance stores
-the resulting values. Mouse and keyboard edits remain available; the next matching
-CC can change the value again. Repeated CC messages apply even if their raw value
-is unchanged. Assignments can change during playback without restarting the rack.
-A new assignment waits for the next delivered CC. Off keeps the current value;
-Reset to patch default keeps the assignment.
+ranges skip some values. In **Rack** and **Instrument controls**, the amber readout follows the latest delivered CC. A fixed mark shows a knob’s initial position. Hover to compare the initial and live values and see the channel and CC.
+
+![Live MIDI values on a linear knob, integer stepper, switch and logarithmic knob](../../screenshots/performance_controller_live_values.png)
+
+Manual edits set both values. The next CC takes over, even if it repeats the previous message. To keep the live position, open **⋯** (or right-click or press **Shift+F10**) and choose **Use current value as initial value**. Pausing holds song automation. Stopping restores the initial values for controls last changed by the song, as in the [mixer](audio_mixer_and_routing.md#automate-a-fader-pan-or-send). Saving during playback keeps the initial values.
+
+Changing the assignment restores the initial value and waits for the next matching CC. **Off** restores the initial value and removes the mapping. **Reset to patch default** keeps the assignment.
 
 The timing label applies equally to knob edits and MIDI delivery. Native bundles preserve the
 assignments. Both CSD export modes preserve authored CC-driven changes; external
@@ -109,7 +129,7 @@ hardware gestures are not recorded into the arrangement.
 
 ## Save, Reload, and Export
 
-Untouched controls follow the patch default. After a value changes, an explicit instance override remains until reset, including when it is subsequently set to the current default. App state retains edits immediately through the existing persistence workflow; Save Performance is required to update a saved performance. Native JSON/ZIP bundles and both CSD (MIDI) and CSD (SCORE) exports preserve instance values. The CSD contains its initial settings and runs without a controller client. Mouse edits do not send MIDI CC. Optional assignments receive CC input as described above.
+Untouched controls follow the patch default. After a manual edit, an explicit instance override remains until reset, including when it is subsequently set to the current default. App state retains edits immediately through the existing persistence workflow; Save Performance is required to update a saved performance. Native JSON/ZIP bundles and both CSD (MIDI) and CSD (SCORE) exports preserve instance values. The CSD contains its initial settings and runs without a controller client. Mouse edits do not send MIDI CC. Optional assignments receive CC input as described above.
 
 Controls are identified independently of their labels, so duplicate labels can appear. Changing the selected patch clears its overrides. Editing a patch range clamps saved values. Changing to Integer rounds overrides to the nearest integer (ties toward positive infinity) and clamps to the range. Changing to Bool maps values below `0.5` to `0` and values at least `0.5` to `1`. Deleting a controller removes its override. These adjustments show a notice in the rack; untouched defaults remain implicit. Standalone patch export uses defaults. Isolated [draft audition](../instrument_design/runtime_panel_and_compilation.md#audition-a-draft) starts from defaults and offers temporary compact controls; its values survive an audition restart for the same draft but never change a saved performance.
 

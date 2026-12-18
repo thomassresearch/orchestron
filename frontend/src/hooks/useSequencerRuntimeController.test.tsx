@@ -83,7 +83,7 @@ beforeEach(() => {
   vi.mocked(useBrowserClockAudioController).mockImplementation(params => { audioParams = params; return { ...browser, displayedSequencer: params.sequencer }; });
   vi.spyOn(api, "seekSessionSequencer").mockImplementation(async (_session, request) => status(request.position_step));
   vi.spyOn(api, "configureSessionSequencer").mockResolvedValue(status(0));
-  vi.spyOn(api, "configureSessionArpeggiators").mockResolvedValue([]);
+  vi.spyOn(api, "configureSessionArpeggiators").mockResolvedValue({ configuration_generation: 1, arpeggiators: [] });
   setError.mockClear();
   buildConfig.mockClear();
 });
@@ -370,6 +370,17 @@ it("advances workspace highlighting only from audible markers, not render-ahead 
   expect(useAppStore.getState().performanceAuditions[id]).toMatchObject({ workspace_position: 1, workspace_sequence: [0, 1] });
   emit(replacement);
   expect(useAppStore.getState().performanceAuditions[id]).toMatchObject({ workspace_position: 0, workspace_sequence: [1, 0] });
+});
+
+it.each([4, 8])("launches above released workspace revisions from status and preparation (%i)", async revision => {
+  const { result } = setup(false);
+  const id = useAppStore.getState().sequencer.tracks[0].id;
+  act(() => audioParams.applySequencerStatusRef.current({ ...status(0), workspace_revisions: { [id]: 6 } }));
+  vi.mocked(api.configureSessionSequencer).mockResolvedValueOnce({ ...status(0), workspace_revisions: { [id]: revision } });
+  await act(() => result.current.auditionDevice(id, {
+    action: "workspace_start", gestureId: LIVE_LAUNCH_GESTURE, items: [{ type: "pad", padIndex: 0 }]
+  }));
+  expect(audition).toHaveBeenCalledWith("session", expect.objectContaining({ revision: Math.max(6, revision) + 1 }));
 });
 
 it("keeps the accepted Live queue while earlier PCM plays, without preparing each pad again", async () => {
@@ -717,4 +728,51 @@ it.each([false, true])("retains a pending clip audition across stopped-session r
   await act(async () => { finish(); await play; });
   expect(api.configureSessionSequencer).toHaveBeenCalledWith("replacement", expect.anything());
   expect(audition).toHaveBeenCalledExactlyOnceWith("replacement", expect.objectContaining({ action: "workspace_start" }));
+});
+
+it("resynchronizes on an observer gap, retries a failed baseline and resets on reconnect", async () => {
+  const sockets: Observer[] = [];
+  class Observer {
+    static OPEN = 1;
+    readyState = 1;
+    send = vi.fn();
+    close = vi.fn();
+    onopen!: () => void;
+    onmessage!: (event: { data: string }) => void;
+    onclose!: () => void;
+    constructor() { sockets.push(this); }
+    event(sequence: number) { this.onmessage({ data: JSON.stringify({ sequence, type: "status", payload: {} }) }); }
+  }
+  vi.stubGlobal("WebSocket", Observer);
+  const refresh = vi.fn().mockResolvedValue(undefined).mockRejectedValueOnce(new Error("offline"));
+  vi.spyOn(api, "getMixer").mockResolvedValue({ mixer: useAppStore.getState().mixer, revision: 1,
+    automation: { revision: 1, controls: [] } });
+  useAppStore.setState({ refreshPerformanceControllers: refresh });
+  setup(false);
+  const first = sockets[0];
+  await act(async () => first.onopen());
+  expect(refresh).toHaveBeenCalledExactlyOnceWith("session");
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  await act(async () => { first.event(1); first.event(2); first.event(4); first.event(5); });
+  expect(refresh).toHaveBeenCalledTimes(3);
+  act(() => first.onclose());
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  await act(async () => { sockets[1].onopen(); sockets[1].event(1); first.event(8); });
+  expect(refresh).toHaveBeenCalledTimes(4);
+  expect(api.getMixer).toHaveBeenCalledTimes(4);
+});
+
+it("sends Pause separately and keeps a composer-started engine until Stop", async () => {
+  useAppStore.setState({ activeSessionId: null, activeSessionState: "idle" });
+  const { start, stop } = mockInstrumentLifecycle();
+  const { result } = setup(false);
+  await act(() => result.current.transportDevice(null, true));
+  await act(() => result.current.transportDevice(null, false, false));
+  expect(deviceTransport.mock.lastCall?.[1]).toMatchObject({ action: "pause", arranger: true });
+  expect(stop).not.toHaveBeenCalled();
+  await act(() => result.current.transportDevice(null, true));
+  expect(start).toHaveBeenCalledTimes(1);
+  await act(() => result.current.transportDevice(null, false, true));
+  expect(stop).toHaveBeenCalledTimes(1);
 });

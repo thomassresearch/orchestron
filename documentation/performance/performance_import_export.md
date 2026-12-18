@@ -67,7 +67,7 @@ When instruments use uploaded audio samples, SoundFonts or analysis files, Orche
 [Sample Player](sample_player.md) bundles keep every instance’s note map, including unused
 instances, and include both the original uploads and the audio prepared for playback.
 
-DX7 rack instances retain their original SysEx cartridges in native performance bundles. Both CSD exports include the original `.syx` files for every loaded slot on exported instances, including inactive slots. Identical cartridges share a file. The package README lists the assignments. The orchestra embeds the voices used for playback. The asset-folder choice also applies to DX7 cartridges.
+DX7 rack instances retain their current SysEx cartridge copies in native performance bundles. To transfer other [library banks](../instrument_design/dx7_voice.md#export-a-voice-or-build-a-bank), export each as a separate .syx file. Both CSD exports include the original `.syx` files for every loaded slot on exported instances, including inactive slots. Identical cartridges share a file. The package README lists the assignments. The orchestra embeds the voices used for playback. The asset-folder choice also applies to DX7 cartridges.
 
 ## Transfer a project with its history
 
@@ -89,7 +89,9 @@ Each import creates an independent project. If the folder already contains a per
 
 ![Choose the performance and patch definitions to import](../../screenshots/perform_import_options_dialog.png)
 
-For patch-name conflicts, choose overwrite, rename or skip. For the performance itself, choose overwrite or rename; to omit the performance, change the import options instead. Skipping patch definitions requires suitable instruments to exist in the destination library. Import validation reports unresolved instrument assignments.
+For patch-name conflicts, choose overwrite, rename or skip. For the performance itself, choose overwrite or rename. To omit the performance, change the import options. If several entries match the name in the selected folder, [choose a new name](../instrument_design/instrument_import_export.md#conflict-resolution-patch-name-already-exists).
+
+When you skip definitions or import a performance without them, Orchestron looks for the original instrument ID first. It can also reuse a uniquely named instrument. This includes instruments needed only by Undo or Redo. If a selected instrument changes during import, review the choices again. Check any unresolved assignments before playback.
 
 ![Resolve existing patch and performance names](../../screenshots/perform_import_conflict_dialog.png)
 
@@ -138,9 +140,23 @@ By default, the server cancels a render after 15 minutes without contact. Each s
 
 The packages render at **48 kHz**, `ksmps=1`, with **32-bit float WAV** output and effect release tails. Keep those settings when you need the documented timing and controller accuracy. Floating-point output retains headroom; check levels before converting to an integer audio format.
 
+For a routed [Autopanner](../instrument_design/autopanner.md) or another instrument using `hrtfmove2`, keep the two 48 kHz `.dat` files in the extracted package. All active instances share the pair. Native performance bundles use Orchestron’s built-in data.
+
+**SCORE** can store a repeated bar of notes or controller changes once and play it at several measure positions. Orchestron uses this automatically when it reduces the CSD size and preserves the exact timing and event order. A variation, such as a shorter final chord, can still appear as individual events alongside the repeated bars. If you edit the CSD, changing a shared pattern affects every measure that uses it.
+
+In `<CsScore>`, the comment above each shared pattern identifies the instrument or gives the MIDI channel and controller number. Each uninterrupted run has its own line. Here, instrument 1 plays the pattern in measures 2 and 3, skips measure 4 and returns to the pattern in measure 5.
+
+```csound
+; Pattern 67 | Instrument 1
+;   Measures 2-3 | 00:02-00:06
+;   Measures 5-8 | 00:08-00:16
+```
+
+Measure numbers follow the arranger. Times count minutes and whole seconds from the start of the export. Each range ends at the end of its last measure or at the export cutoff, whichever comes first. Release tails are excluded. To find the individual calls, look under each measure heading for the pattern number in the fourth field after `i` (`p4`).
+
 Live playback and both exports use the same Csound synthesis code for **fm_dx7**. For a sample-by-sample comparison, set the live performance to 48 kHz and `ksmps=1` and use the same preset, note and controller timings, and mix. A different live control interval changes when the DX7 envelopes update.
 
-Audio file and both CSD exports follow sequenced changes to **Live** controls while a note sounds. SCORE shares CC automation across consumers and stores constant rack controls at initialization. Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
+Audio file and both CSD exports start from the mixer and rack’s initial settings and follow sequenced changes to **Live** controls while a note sounds. If a Step or Gate track has [No startup reset](controller_sequencers.md#step-editor-and-reset-value) enabled, empty opening steps leave the receiver at its starting value. SCORE shares CC automation across consumers and stores constant rack controls at initialization. Both modes include instrument instance settings and seed enabled manual MIDI controller values on their selected channels. Live keyboard gestures are not recordings and are not added to the exported arrangement.
 
 Each user-defined instrument opcode (UDO) has its own `.udo` file, including helper opcodes. Instruments that use the same opcode share one file. To edit its implementation, follow the `#include` path in the main CSD. Keep the extracted folder structure when moving or sharing a render package.
 
@@ -148,13 +164,28 @@ The folder choice also applies to Sample Player audio, GEN01 samples, SoundFonts
 The CSD resolves these files relative to its extracted folder. A Sample Player note triggered just
 before the end of the range can play to completion before the effect tail ends.
 
+### Remove unused instrument branches
+
+In **Project → Export… → Csound**, choose **SCORE (.csd)** and check **Remove unused instrument branches** to make a smaller file for this arrangement. Leave it unchecked (the default) if you plan to edit the CSD to play other notes or velocities later. This option affects only the exported copy.
+
+For example, if the [Analog Drumkit](../supplied/analog_drumkit.md) plays only bass drum and snare, the export can leave out the other 15 drum voices. Look above the instrument in `<CsInstruments>` to see what remains.
+
+```csound
+; Optimized for exported score
+; Switch kit | Retained 2 of 17 explicit cases
+; MIDI notes: 35 (Bass drum), 38 (Snare)
+; Other MIDI notes select Default Silence
+```
+
+Orchestron checks each rack instance against the notes in the exported range, including transposed notes and arpeggios. It can remove unused [If and Switch](../instrument_design/control_flow.md) branches selected by note number, simple velocity comparisons or fixed values. It keeps uncertain branches, including those selected by changing controls or formulas. Shared controls and files stay in the package when another part still needs them.
+
+![SCORE export with Remove unused instrument branches unchecked, controller accuracy and companion-file location](../../screenshots/performance-csound-export.png)
+
 ## Controller accuracy
 
 Both exports include [Gate Mode](controller_sequencers.md#gate-mode) pulses, HOLD extensions and automatic resets. Curve approximation does not change gate timing.
 
 SCORE export preserves eligible original controller curves. Where a curve needs approximation, **Maximum deviation** accepts **1–10 CC units**, default **1**, on the 0–127 MIDI scale. A larger allowance can reduce data at the cost of accuracy. Changing the allowance may have no effect when original curves can be used directly. Step patterns and abrupt resets retain their events.
-
-![Csound export with SCORE selected, maximum deviation and companion-file location](../../screenshots/performance-csound-export.png)
 
 Any actual curve approximation is described in the exported warnings. MIDI export retains the captured MIDI events.
 

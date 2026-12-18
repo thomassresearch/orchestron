@@ -20,11 +20,14 @@ from backend.app.models.render_plan import (
 )
 from backend.app.services.compiler_common import CompilationError
 from backend.app.services.compiler_formula import lookup_input_formula_config, resolve_input_expression
+from backend.app.models.dx7 import DX7_PREVIEW_KEYS
 from backend.app.services.compiler_fm6 import preview_channel
 from backend.app.services.compiler_dx7 import DX7_LIVE_VOICES
 from backend.app.services.compiler_graph import compile_graph_context
 from backend.app.services.compiler_render_costs import dx7_startup_work, estimate_patch_work
+from backend.app.services.compiler_soundfont import local_soundfont_handle, managed_bank
 from backend.app.services.compiler_legato import has_legato, validate_legato
+from backend.app.services.hrtf import HRTF_FILE_BYTES
 from backend.app.services.compiler_orchestra import OrchestraEmitter
 from backend.app.services.performance_controller_service import controller_bindings
 from backend.app.services.compiler_private_tables import AUTO_TABLE_BASE, TABLE_CACHE_ENTRIES, input_bounds, private_table_size
@@ -36,9 +39,10 @@ CAPABILITY_VERSION = "whole-instrument-resources-v7"
 # This is compiler maintenance metadata, never a user/performance allowlist.
 AUDITED_OPCODE_HASHES = json.loads((Path(__file__).resolve().parents[1] / "data" / "render_resource_semantics.json").read_text())
 
-# These opcodes consume Csound's shared random stream (including initialization).
+# Include process-global random state as well as Csound's shared stream.
+# STK Saxofony's Noise constructor seeds the C random generator at note init.
 # Keep consumers together so splitting does not duplicate/correlate that stream.
-RANDOM_STATE_USERS = frozenset({"jitter", "random", "randomh", "randomi", "noise", "pinker", "pinkish",
+RANDOM_STATE_USERS = frozenset({"STKSaxofony", "jitter", "random", "randomh", "randomi", "noise", "pinker", "pinkish",
     "sekere", "sleighbells", "dripwater", "grain", "grain2", "granule", "vibr", "vibrato",
     "swept_gate", "pluck", "marimba", "wgclar", "wgflute", "wgbow", "wgbowedbar", "prepiano"})
 TABLE_PORTS = frozenset({"ifn", "ifn1", "ifn2", "ifn3", "ifn4", "ifna", "ifnb", "ifnenv",
@@ -156,7 +160,8 @@ def _midi_colocations(writers, readers):
     return [RenderCoLocation(stages, "midi_controller_initialization") for stages in sorted(constraints)]
 
 
-def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderResourceAnalysis:
+def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_service=None) -> RenderResourceAnalysis:
+    soundfonts = {}
     accesses, colocations, helpers, blockers = [], [], [], []
     hashes, legato_stages = {}, []
     patch_work = []
@@ -170,6 +175,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
         stage, patch = "patch:" + identity, target.patch
         first_resource = len(accesses)
         node_weights = {}
+        register_dx7_preview = target.dx7_rack_preview
         validate_legato(patch)
         if has_legato(patch) and target.always_on:
             raise CompilationError(["midi_legato cannot be assigned as a continuous instrument."])
@@ -269,7 +275,7 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
                     block("asset_memory_unknown", node, "Sample-backed table allocation needs a bounded native memory estimate.")
                 elif not _has_local_generator_state(config):
                     block("table_generator_state_unknown", node, "This table generator may read additional engine state.")
-            elif name in {"sfload", "sfplay3", "sfinstr3", "adsyn"}:
+            elif name in {"sfplay3", "adsyn"} or (name == "sfload" and gen_asset_service is None):
                 config = _node_layout(layout, f"{name}_nodes", node.id)
                 resource("asset:" + name + ":" + stable_hash(config), node, "unknown", "read_write")
                 block("asset_state_unqualified", node, "Asset identity, native handles and replicated memory require qualification.")
@@ -281,6 +287,22 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
             elif hashes[name] != AUDITED_OPCODE_HASHES[name]:
                 resource("unknown:" + name, node, "unknown", "read_write")
                 block("opcode_definition_changed", node, f"Opcode '{name}' differs from the audited semantic definition.")
+            elif name == "sfload":
+                asset = _node_layout(layout, "sfload_nodes", node.id).get("sampleAsset")
+                bank = managed_bank(asset, gen_asset_service, soundfonts)
+                if bank is None:
+                    block("asset_state_unqualified", node, "Cannot bound the managed SoundFont allocation.")
+                else:
+                    key, memory_bytes = bank
+                    resource(key, node, "replicated", "read", memory_bytes)
+            elif name == "sfinstr3":
+                if not local_soundfont_handle(node, context, layout, variables):
+                    block("soundfont_handle_unknown", node, "A direct local sfload handle is required.")
+                resource("voice:" + identity + ":" + node.id, node, "voice", "read_write")
+            elif name == "hrtfmove2":
+                # Each engine caches one immutable pair. STFT history stays in each voice.
+                resource("hrtf:kemar", node, "replicated", "read", 2 * HRTF_FILE_BYTES)
+                resource("voice:" + identity + ":" + node.id, node, "voice", "read_write")
             elif name == "granular_clouds":
                 # 10.5 seconds of stereo doubles at 48 kHz plus reverb and voice state.
                 resource("clouds:" + identity + ":" + node.id, node, "instance", "read_write", 10 * 1024**2)
@@ -292,6 +314,10 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
                              (sample.frame_count + 2) * sample.channels * 8)
             elif name == "fm_dx7":
                 node_weights[node.id] = dx7_startup_work(node, target, controllers)
+                if register_dx7_preview:
+                    for key in (*DX7_PREVIEW_KEYS, "dx7_active"):
+                        resource("channel:" + preview_channel(identity, "", key), node, "host", "read")
+                    register_dx7_preview = False
                 # The live UDO pool is shared within one Csound process. Admission
                 # deduplicates matching resource keys per partition. Allow for
                 # native instance data and audio-rate buffers (see tools/dx7).
@@ -337,6 +363,15 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None) -> RenderRe
                 seed = input_bounds(node, next(p for p in spec.inputs if p.id == "iseed"), context, layout)
                 if seed is None or not (1 <= seed[0] <= seed[1] <= 2147483646):
                     block("grain3_seed_unproven", node, "A positive bounded seed is required; clock-seeded grain3 cannot preserve parallel parity.")
+
+        # A partition may renumber local banks. No other input may observe
+        # the numeric handle, including a formula on an unrelated port.
+        for link in patch.graph.connections:
+            source = context.compiled_nodes[link.from_node_id]
+            if source.spec.name == "sfload" and (
+                link.to_port_id != "ifilhandle" or context.compiled_nodes[link.to_node_id].spec.name != "sfinstr3"
+            ):
+                block("soundfont_handle_escape", source.node, "A SoundFont handle escapes local playback.")
 
         patch_work.append((stage, estimate_patch_work(patch.graph, accesses[first_resource:], node_weights=node_weights)))
 

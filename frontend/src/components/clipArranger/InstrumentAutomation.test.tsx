@@ -1,10 +1,11 @@
+import { arrangementHistoryStep } from "../../store/arrangementEdits";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../../backend/tests/fixtures/sequencers/instrument_automation.json";
 import { useAppStore } from "../../store/useAppStore";
 import { generateAutomation } from "../../store/automationActions";
-import { openClipEditor, clipHistoryStep } from "../../store/clipActions";
+import { openClipEditor } from "../../store/clipActions";
 import { arrangementTimings, migrateClipArrangement } from "../../lib/clipArranger/migration";
 import { createClipGroup, editClipGroup } from "../../lib/clipArranger/clipGroups";
 import { workingArrangement } from "../../lib/clipArranger/editSession";
@@ -106,9 +107,9 @@ it.each(["local", "all"] as const)("edits points inside the clip, saves %s scope
   const firstId = "definitionId" in savedLane.clips[0].children[0] && savedLane.clips[0].children[0].definitionId;
   const secondId = "definitionId" in savedLane.clips[1].children[0] && savedLane.clips[1].children[0].definitionId;
   expect(firstId === secondId).toBe(scope === "all");
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual(model.lanes);
-  act(() => clipHistoryStep(true));
+  act(() => arrangementHistoryStep(true));
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual(saved.lanes);
   const currentClip = savedLane.clips[0];
   act(() => openClipEditor({ ...target, path: [currentClip.children[0].id] }, "all"));
@@ -224,4 +225,24 @@ it("merges touching and overlapping windows but keeps gaps, muted content and in
     ({ style }) => [style.left, style.width, style.opacity]);
   expect(bars("music")).toEqual([["16px", "4px", "0.35"], ["0px", "10px", "1"]]);
   expect(bars("automation")).toEqual([["4px", "20px", "1"]]);
+});
+
+it("warns about shared MIDI and allows a second rack instance to keep its own lane", () => {
+  const s = useAppStore.getState();
+  const patch = { ...s.patches[0], name: "Insert", id: "effect", always_on: true,
+    performance_controllers: s.patches[0].performance_controllers!.map(d => ({ ...d, update_mode: "live" as const })) };
+  const insert = { ...s.sequencerInstruments[0], id: "fx", patchId: patch.id, midiChannel: 0, performanceControllerMidiCCs: { cutoff: 21 } };
+  useAppStore.setState({ sequencerInstruments: [...s.sequencerInstruments, insert], patches: [...s.patches, patch],
+    audioGraph: { ...s.audioGraph, insertOwners: { fx: "rack" } } });
+  const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const header = within(view.container.querySelector<HTMLElement>('[data-instrument-header="fx"]')!);
+  expect(header.queryByRole("combobox")).toBeNull();
+  fireEvent.click(header.getByRole("button", { name: /Add controller lanes/ }));
+  const dialog = within(screen.getByRole("dialog", { name: "Add controller lanes" }));
+  expect(dialog.getByText(/Shared MIDI address/)).toBeTruthy();
+  fireEvent.click(dialog.getByText("Select all"));
+  fireEvent.click(dialog.getByRole("button", { name: /Apply/ }));
+  const lanes = useAppStore.getState().sequencer.controllerSequencers.filter(t => t.controllerNumber === 21);
+  expect(lanes.map(t => t.automationTarget?.instrumentId)).toEqual(["rack", "fx"]);
+  expect(lanes[0].targetChannels).toEqual(lanes[1].targetChannels);
 });

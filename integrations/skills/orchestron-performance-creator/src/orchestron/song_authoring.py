@@ -8,6 +8,7 @@ from .song_model import (
     KEYS,
     QUARTER,
     beat_ticks,
+    clip_extent,
     content_length,
     fail,
     fields,
@@ -23,6 +24,7 @@ from .song_model import (
     uid,
     upgrade,
     validate,
+    validate_controller_settings,
 )
 
 
@@ -153,11 +155,17 @@ def put_lane(config, spec):
                 "pads": [{"lengthBeats": 16, "notes": [], "scaleRoot": "C", "scaleType": "minor", "mode": "aeolian"}],
             }
         else:
+            used = {channel}
+            for arp in config["sequencer"].get("arpeggiators", []):
+                used.update((arp.get("inputChannel"), arp.get("targetChannel")))
+            available = next((candidate for candidate in range(1, 17) if candidate not in used), None)
+            if available is None:
+                fail("No free arpeggiator input channel.", "lane.settings.inputChannel")
             track = cli.normalize_arpeggiator(
                 {
                     "id": spec["id"],
                     "name": spec.get("name", spec["id"]),
-                    "inputChannel": 1,
+                    "inputChannel": available,
                     "targetChannel": channel,
                     "enabled": True,
                     "playbackMode": "arranger",
@@ -197,11 +205,13 @@ def put_lane(config, spec):
         "sequencer": {"syncToTrackId"},
         "score": {"launchQuantization"},
         "drummer": {"rows"},
-        "controller": {"controllerNumber", "controllerMode", "gatePercent", "resetValue", "targetChannels"},
+        "controller": {"controllerNumber", "controllerMode", "gatePercent", "noStartupReset", "resetValue", "targetChannels"},
         "arpeggiator": {"inputChannel", "playbackMode", "holdMode", "processingMode", "restartMode", "launchQuantize"},
     }[source]
     fields(settings, common | allowed, path="lane.settings")
     track.update(deepcopy(settings))
+    if source == "controller":
+        validate_controller_settings(track, "lane.settings")
     if source == "controller" and (track.get("controllerMode") == "gate" or "gatePercent" in track):
         track.setdefault("gatePercent", 50)
         config["version"] = max(37, config.get("version", 1))
@@ -224,7 +234,7 @@ def make_payload(config, lane, spec, previous=None):
         "sequencer": {"scaleRoot", "scaleType", "mode", "steps", "grid", "velocity"},
         "drummer": {"groove", "hits"},
         "score": {"scaleRoot", "scaleType", "mode", "notes"},
-        "controller": {"curve", "gateSteps"},
+        "controller": {"curve", "steps", "gateSteps"},
         "arpeggiator": set(),
     }
     fields(music, common | by_source[source], path="pattern.music")
@@ -273,8 +283,9 @@ def make_payload(config, lane, spec, previous=None):
             for field in ("steps", "gateSteps", "keypoints", "curveDurationTicks"):
                 if field in previous:
                     payload[field] = deepcopy(previous[field])
-        if "gateSteps" in music:
-            payload["gateSteps"] = deepcopy(music["gateSteps"])
+        for field in ("steps", "gateSteps"):
+            if field in music:
+                payload[field] = deepcopy(music[field])
         if "curve" in music:
             payload["keypoints"] = (
                 cli.parse_curve(music["curve"]) if isinstance(music["curve"], str) else deepcopy(music["curve"])
@@ -314,6 +325,8 @@ def edit_cells(config, lane_id, spec):
         fail("Choose definitionId for a shared edit or target for an occurrence edit.", "cells")
     if "target" in spec:
         lane, _, ancestry = target_at(config, spec["target"])
+        if lane_id is not None and lane["id"] != lane_id:
+            fail("The selector belongs to a different lane.", "target.laneId")
         definition = ancestry[-1][1]
     else:
         lane = lane_for(config, lane_id)
@@ -757,7 +770,7 @@ def migrate(config):
     model(config)["end"] = max(
         QUARTER,
         s.get("stepCount", 8) * QUARTER // 8,
-        *[c["start"] + c["length"] for lane_item in lanes for c in lane_item["clips"]],
+        clip_extent(lanes),
     )
     config["version"] = max(config.get("version", 22), 23)
     s.pop("clipHistory", None)

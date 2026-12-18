@@ -311,6 +311,7 @@ export const IMPORT_DIALOG_COPY: Record<GuiLanguage, ImportDialogCopy> = {
     conflictPatchLabel: (name) => `Instrument patch: ${name}`,
     conflictPerformanceLabel: (name) => `Performance: ${name}`,
     validation: {
+      ambiguousName: (name) => `Several entries match “${name}”. Uncheck overwrite and choose a new name.`,
       nameRequired: (kindLabel, originalName) => `A new name is required for ${kindLabel} "${originalName}".`,
       patchNameExists: (name) => `Instrument patch name "${name}" already exists.`,
       patchNameDuplicate: (name) => `Instrument patch name "${name}" is used more than once in this import.`,
@@ -334,6 +335,7 @@ export const IMPORT_DIALOG_COPY: Record<GuiLanguage, ImportDialogCopy> = {
     conflictPatchLabel: (name) => `Instrument-Patch: ${name}`,
     conflictPerformanceLabel: (name) => `Performance: ${name}`,
     validation: {
+      ambiguousName: (name) => `Mehrere Einträge heißen „${name}“. Deaktiviere Überschreiben und wähle einen neuen Namen.`,
       nameRequired: (kindLabel, originalName) =>
         `Ein neuer Name ist erforderlich für ${kindLabel} "${originalName}".`,
       patchNameExists: (name) => `Instrument-Patch-Name "${name}" existiert bereits.`,
@@ -360,6 +362,7 @@ export const IMPORT_DIALOG_COPY: Record<GuiLanguage, ImportDialogCopy> = {
     conflictPatchLabel: (name) => `Patch d'instrument : ${name}`,
     conflictPerformanceLabel: (name) => `Performance : ${name}`,
     validation: {
+      ambiguousName: (name) => `Plusieurs entrées portent le nom « ${name} ». Décochez le remplacement et choisissez un autre nom.`,
       nameRequired: (kindLabel, originalName) => `Un nouveau nom est requis pour ${kindLabel} "${originalName}".`,
       patchNameExists: (name) => `Le nom de patch d'instrument "${name}" existe déjà.`,
       patchNameDuplicate: (name) =>
@@ -384,6 +387,7 @@ export const IMPORT_DIALOG_COPY: Record<GuiLanguage, ImportDialogCopy> = {
     conflictPatchLabel: (name) => `Patch de instrumento: ${name}`,
     conflictPerformanceLabel: (name) => `Performance: ${name}`,
     validation: {
+      ambiguousName: (name) => `Hay varias entradas con el nombre «${name}». Desmarca la opción de sobrescribir y elige otro nombre.`,
       nameRequired: (kindLabel, originalName) => `Se requiere un nombre nuevo para ${kindLabel} "${originalName}".`,
       patchNameExists: (name) => `El nombre de patch de instrumento "${name}" ya existe.`,
       patchNameDuplicate: (name) =>

@@ -1762,6 +1762,48 @@
       }
     }
   },
+  "hrtfmove2": {
+    "description": {
+      "english": "Place a mono source around a headphone listener. Orchestron selects the bundled KEMAR data at 44.1 or 48 kHz. Other rates send the input to both ears with a compile warning. Apply distance gain before this node.",
+      "german": "Platziert eine Monoquelle im Raum um den Hörer mit Kopfhörern. Orchestron wählt die mitgelieferten KEMAR-Daten für 44,1 oder 48 kHz. Bei anderen Raten erhalten beide Ohren das Eingangssignal und der Compiler warnt. Entfernungsabhängige Lautstärke vor diesem Knoten einstellen.",
+      "french": "Positionne une source mono autour de la personne qui écoute au casque. Orchestron sélectionne les données KEMAR fournies à 44,1 ou 48 kHz. Aux autres fréquences, le signal arrive aux deux oreilles et la compilation émet un avertissement. Réglez le gain lié à la distance en amont.",
+      "spanish": "Sitúa una fuente mono alrededor de quien escucha con auriculares. Orchestron elige los datos KEMAR incluidos a 44,1 o 48 kHz. A otras frecuencias se envía la entrada a ambos oídos y se muestra un aviso al compilar. Ajuste la ganancia según la distancia antes de este nodo."
+    },
+    "inputs": {
+      "asrc": {
+        "english": "Mono audio source.",
+        "german": "Mono-Audiosignal.",
+        "french": "Source audio mono.",
+        "spanish": "Fuente de audio mono."
+      },
+      "kaz": {
+        "english": "Azimuth in degrees. 0° ahead, +90° right, 180° behind, −90° left.",
+        "german": "Azimut in Grad. 0° vorne, +90° rechts, 180° hinten, −90° links.",
+        "french": "Azimut en degrés. 0° devant, +90° à droite, 180° derrière, −90° à gauche.",
+        "spanish": "Azimut en grados. 0° delante, +90° a la derecha, 180° detrás, −90° a la izquierda."
+      },
+      "kelev": {
+        "english": "Elevation limited to −40° through +90°. 0° is ear level.",
+        "german": "Höhenwinkel begrenzt auf −40° bis +90°. 0° entspricht Ohrhöhe.",
+        "french": "Élévation limitée de −40° à +90°. 0° correspond à la hauteur des oreilles.",
+        "spanish": "Elevación limitada de −40° a +90°. 0° corresponde a la altura de los oídos."
+      }
+    },
+    "outputs": {
+      "aleft": {
+        "english": "Signal for the left ear.",
+        "german": "Signal für das linke Ohr.",
+        "french": "Signal pour l’oreille gauche.",
+        "spanish": "Señal para el oído izquierdo."
+      },
+      "aright": {
+        "english": "Signal for the right ear.",
+        "german": "Signal für das rechte Ohr.",
+        "french": "Signal pour l’oreille droite.",
+        "spanish": "Señal para el oído derecho."
+      }
+    }
+  },
   "mix2": {
     "description": {
       "english": "Mix two audio signals.",
@@ -9171,10 +9213,10 @@
   },
   "fm_dx7": {
     "description": {
-      "english": "Click DX7 and select an operator to edit its tuning, output level and four-stage envelope. Choose from 32 built-in presets, recall Custom or import a SysEx program. Each new audition note uses the edited voice. Cancel restores the opening voice. In Perform, choose Bank and Preset in Instrument controls. Preset 00 plays the saved editor voice. At the voice limit, the quietest released voice fades as the new note starts. If all keys are held, the oldest voice fades.",
-      "german": "Klicke auf DX7 und wähle einen Operator, um Stimmung, Ausgangspegel und vierstufige Hüllkurve zu bearbeiten. Wähle eines der 32 Presets, rufe den eigenen Klang auf oder importiere ein SysEx-Programm. Beim Vorhören übernimmt jede neue Note die Änderungen. Abbrechen stellt die ursprüngliche Stimme wieder her. Wähle in Perform unter Instrumentregler die Bank und das Preset. Preset 00 spielt die im Editor gespeicherte Stimme. Am Stimmenlimit klingt die leiseste bereits losgelassene Stimme kurz aus, sobald die neue Note beginnt. Sind alle Tasten gehalten, klingt die älteste Stimme aus.",
-      "french": "Cliquez sur DX7 et choisissez un opérateur pour régler son accordage, son niveau de sortie et son enveloppe à quatre segments. Choisissez un des 32 préréglages, rappelez votre voix personnalisée ou importez un programme SysEx. Chaque nouvelle note jouée en écoute utilise la voix modifiée. Annuler rétablit la voix initiale. Dans Perform, choisissez la banque et le préréglage dans les commandes de l’instrument. Le préréglage 00 joue la voix enregistrée dans l’éditeur. À la limite de polyphonie, la voix relâchée la plus faible s’efface au début de la nouvelle note. Si toutes les touches sont enfoncées, la voix la plus ancienne s’efface.",
-      "spanish": "Pulsa DX7 y elige un operador para ajustar su afinación, nivel de salida y envolvente de cuatro etapas. Elige uno de los 32 preajustes, recupera tu voz personalizada o importa un programa SysEx. Cada nota nueva de la escucha usa la voz editada. Cancelar restaura la voz inicial. En Perform, elige banco y preajuste en los controles del instrumento. El preajuste 00 reproduce la voz guardada en el editor. Al alcanzar el límite de voces, la voz liberada más silenciosa se atenúa al comenzar la nota nueva. Si todas las teclas siguen pulsadas, se atenúa la voz más antigua."
+      "english": "Click DX7 and select an operator to edit its tuning, output level and four-stage envelope. Choose from 32 built-in presets, recall Custom or import a SysEx program. Each new audition note uses the edited voice. Cancel restores the opening voice. In Perform, choose Bank and Preset in Instrument controls. Preset 00 plays the saved editor voice. At the voice limit, the quietest released voice fades as the new note starts. If all keys are held, the oldest voice fades. Export voice .syx saves your current edits. Manage banks builds, saves and exports 32-voice banks. In Perform, Edit voice previews changes on new notes. Stop instruments to store a copy in this instance.",
+      "german": "Klicke auf DX7 und wähle einen Operator, um Stimmung, Ausgangspegel und vierstufige Hüllkurve zu bearbeiten. Wähle eines der 32 Presets, rufe den eigenen Klang auf oder importiere ein SysEx-Programm. Beim Vorhören übernimmt jede neue Note die Änderungen. Abbrechen stellt die ursprüngliche Stimme wieder her. Wähle in Perform unter Instrumentregler die Bank und das Preset. Preset 00 spielt die im Editor gespeicherte Stimme. Am Stimmenlimit klingt die leiseste bereits losgelassene Stimme kurz aus, sobald die neue Note beginnt. Sind alle Tasten gehalten, klingt die älteste Stimme aus. Stimme als .syx exportiert die aktuellen Änderungen. Unter Bänke verwalten kannst du Bänke mit 32 Stimmen erstellen, speichern und exportieren. In Perform gilt Stimme bearbeiten für neue Noten. Stoppe die Instrumente, um eine Kopie in der Instanz abzulegen.",
+      "french": "Cliquez sur DX7 et choisissez un opérateur pour régler son accordage, son niveau de sortie et son enveloppe à quatre segments. Choisissez un des 32 préréglages, rappelez votre voix personnalisée ou importez un programme SysEx. Chaque nouvelle note jouée en écoute utilise la voix modifiée. Annuler rétablit la voix initiale. Dans Perform, choisissez la banque et le préréglage dans les commandes de l’instrument. Le préréglage 00 joue la voix enregistrée dans l’éditeur. À la limite de polyphonie, la voix relâchée la plus faible s’efface au début de la nouvelle note. Si toutes les touches sont enfoncées, la voix la plus ancienne s’efface. Exporter la voix .syx inclut les modifications en cours. Gérer les banques permet de créer, enregistrer et exporter des banques de 32 voix. Dans Perform, Modifier la voix agit sur les nouvelles notes. Arrêtez les instruments pour placer une copie dans cette instance.",
+      "spanish": "Pulsa DX7 y elige un operador para ajustar su afinación, nivel de salida y envolvente de cuatro etapas. Elige uno de los 32 preajustes, recupera tu voz personalizada o importa un programa SysEx. Cada nota nueva de la escucha usa la voz editada. Cancelar restaura la voz inicial. En Perform, elige banco y preajuste en los controles del instrumento. El preajuste 00 reproduce la voz guardada en el editor. Al alcanzar el límite de voces, la voz liberada más silenciosa se atenúa al comenzar la nota nueva. Si todas las teclas siguen pulsadas, se atenúa la voz más antigua. Exportar voz .syx incluye los cambios actuales. Gestionar bancos permite crear, guardar y exportar bancos de 32 voces. En Perform, Editar voz afecta a las notas nuevas. Detén los instrumentos para guardar una copia en esta instancia."
     },
     "inputs": {
       "ikey": {

@@ -12,23 +12,20 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
+from orchestron.rack_bindings import rack_bindings, remap_bindings  # noqa: E402
 from orchestron.cli import orchestron_cli  # noqa: E402
 from orchestron.cli.orchestron_cli import (  # noqa: E402
     CliContext,
-    DIRECT_OUT_SEND_GAIN_EXPRESSION,
     OrchestronCliError,
     add_effect_route_to_config,
     canonical_runtime_assignments,
     clear_effect_routes_for_target,
     command_edit_rebuild_runtime,
     ensure_standard_effect_matrix,
-    graph_audio_port_names,
     graph_with_input_formula,
-    graph_with_direct_outs_replaced_by_outletas,
     graph_without_input_formula,
     input_formula_rows,
     normalize_performance_config,
-    read_input_formula_map,
     remove_effect_route_from_config,
     print_table,
 )
@@ -61,7 +58,8 @@ def test_controller_values_survive_normalization_runtime_and_patch_id_remap(vers
     assert restored["version"] == 22
     assignments = orchestron_cli.session_assignments_from_config(restored)
     assert [a["performance_controller_values"] for a in assignments] == [{"attack": 0.04}, {"attack": 1.2}]
-    remapped = orchestron_cli.remap_snapshot_patch_ids(restored, {"patch": "copy"}, [{**patches[0], "id": "copy"}])
+    remapped = copy.deepcopy(restored)
+    remap_bindings(rack_bindings(remapped), {"patch": "copy"})
     assert [(a["patchId"], a["performanceControllerValues"]) for a in remapped["instruments"]] == [("copy", {"attack": 0.04}), ("copy", {"attack": 1.2})]
 
 
@@ -79,7 +77,8 @@ def test_controller_midi_assignments_round_trip_and_reconcile():
     restored = normalize_performance_config(json.loads(json.dumps(config)), patches)
     assert restored["version"] == 22
     assert [a["performance_controller_midi_ccs"] for a in orchestron_cli.session_assignments_from_config(restored)] == [{"attack": 21}, {"attack": 50}]
-    remapped = orchestron_cli.remap_snapshot_patch_ids(restored, {"patch": "copy"}, [{**patches[0], "id": "copy"}])
+    remapped = copy.deepcopy(restored)
+    remap_bindings(rack_bindings(remapped), {"patch": "copy"})
     assert remapped["instruments"][0]["performanceControllerMidiCCs"] == {"attack": 21}
     continuous = normalize_performance_config(config, [{**patches[0], "always_on": True}])
     assert all(not a["performanceControllerMidiCCs"] for a in continuous["instruments"])
@@ -117,26 +116,35 @@ def test_controller_commands_discover_set_reset_and_validate_without_losing_othe
     assert orchestron_cli.load_edit_session(ctx.session_file)["config"]["instruments"][0]["performanceControllerValues"] == {}
 
 
-def test_controller_runtime_push_keeps_topology_and_sends_complete_maps_and_resets():
+def test_controller_runtime_push_resets_only_changed_values_with_revisions():
+    from orchestron.runtime_updates import apply, settings
     config, _ = _controller_fixture()
-    active = {"instruments": orchestron_cli.session_assignments_from_config(copy.deepcopy(config)), "audio_graph": config["audioGraph"]}
+    session = {"config": config, "attachedSessionId": "runtime", "runtimeSettings": settings(config)}
+    active = {"session_id": "runtime", "instruments": orchestron_cli.session_assignments_from_config(config),
+              "audio_graph": config["audioGraph"]}
     config["instruments"][0]["performanceControllerValues"] = {}
     assert orchestron_cli.runtime_assignments_match(config, active)
     calls = []
-    client = argparse.Namespace(put=lambda path, body: calls.append((path, body)))
-    orchestron_cli.push_performance_controllers(client, "runtime", config, active)
-    assert calls == [("/sessions/runtime/instruments/bass/performance-controllers", {"values": {}})]
+    snapshots = {"bass": {"values": {"attack": 0.04}, "revisions": {"attack": 4}},
+                 "pad": {"values": {"attack": 2}, "revisions": {"attack": 9}}}
+    client = argparse.Namespace(get=lambda path: snapshots, patch=lambda path, body: calls.append((path, body)))
+    apply(client, "/sessions/runtime", session, active, {"generation": 0}, None)
+    assert calls == [("/sessions/runtime/instruments/bass/performance-controllers",
+                      {"values": {"attack": None}, "revisions": {"attack": 4}})]
 
 
 def test_controller_runtime_push_failure_keeps_latest_staged_values():
+    from orchestron.runtime_updates import apply
     config, _ = _controller_fixture()
     before = copy.deepcopy(config)
 
     def fail(path, body):
         raise OrchestronCliError("backend_error", "Temporary failure")
 
+    client = argparse.Namespace(get=lambda _: {i["id"]: {"revisions": {"attack": 1}} for i in config["instruments"]},
+                                patch=fail)
     with pytest.raises(OrchestronCliError):
-        orchestron_cli.push_performance_controllers(argparse.Namespace(put=fail), "runtime", config, {"instruments": []})
+        apply(client, "/sessions/runtime", {"config": config}, {"session_id": "runtime"}, {"generation": 0}, None)
     assert config == before
 
 
@@ -271,23 +279,6 @@ def test_graph_input_formula_auto_binds_inbound_connections_for_scaling() -> Non
     assert graph["ui_layout"]["input_formulas"]["m1::a"] == formula
 
 
-def test_direct_outs_graph_is_replaced_by_dry_and_send_outletas() -> None:
-    graph, converted = graph_with_direct_outs_replaced_by_outletas(_direct_outs_graph())
-
-    assert converted is True
-    assert "outs" not in {node["opcode"] for node in graph["nodes"]}
-    assert graph_audio_port_names(graph, opcode="outleta") == ["dryl", "dryr", "sendl", "sendr"]
-
-    outleta_by_label = {node["params"]["sname"]: node["id"] for node in graph["nodes"] if node["opcode"] == "outleta"}
-    formulas = read_input_formula_map(graph["ui_layout"])
-    for label in ("sendl", "sendr"):
-        formula = formulas[f"{outleta_by_label[label]}::asignal"]
-        assert formula["expression"] == DIRECT_OUT_SEND_GAIN_EXPRESSION
-        assert formula["inputs"][0]["token"] == "in1"
-    assert formulas[f"{outleta_by_label['sendl']}::asignal"]["inputs"][0]["from_node_id"] == "left_src"
-    assert formulas[f"{outleta_by_label['sendr']}::asignal"]["inputs"][0]["from_node_id"] == "right_src"
-
-
 def test_standard_effect_matrix_redirects_direct_outputs_without_cloning() -> None:
     patches = {
         "lead": {
@@ -337,8 +328,18 @@ def test_standard_effect_matrix_redirects_direct_outputs_without_cloning() -> No
         "sequencer": {},
     }
 
+    # Direct outputs may have multiple incoming signals and authored formulas.
+    # The mixer routes both channels without rewriting any of the patch.
+    graph = patches["lead"]["graph"]
+    graph["connections"].append({**graph["connections"][0], "from_node_id": "right_src"})
+    graph["ui_layout"]["input_formulas"] = {"outs_1::left": {"expression": "0.1 * (in1 + in2)", "inputs": [
+        {"token": token, "from_node_id": node, "from_port_id": "aout"}
+        for token, node in [("in1", "left_src"), ("in2", "right_src")]
+    ]}}
+    before_graph = copy.deepcopy(graph)
     result = ensure_standard_effect_matrix(config, FakeApiClient())
 
+    assert graph == before_graph
     assert result["convertedSources"] == []
     source, reverb, compressor = config["instruments"]
     assert source["id"] == "instrument-1"
@@ -672,8 +673,7 @@ def test_rebuild_runtime_restores_old_session_when_replacement_start_fails(
         )
 
     assert exc_info.value.code == "runtime_start_failed"
-    assert ("POST", "/sessions/old-session/start") in calls
-    assert calls[-1] == ("DELETE", "/sessions/new-session")
+    assert calls[-2:] == [("DELETE", "/sessions/new-session"), ("POST", "/sessions/old-session/start")]
     saved = json.loads(session_file.read_text(encoding="utf-8"))
     assert saved["attachedSessionId"] == "old-session"
 
@@ -751,6 +751,7 @@ def test_command_patches_formula_set_updates_patch_graph(monkeypatch, capsys) ->
     patch = {
         "id": "patch-1",
         "name": "Lead Patch",
+        "updated_at": "2026-12-15T08:00:00Z",
         "description": "",
         "schema_version": 1,
         "graph": _formula_graph(),
@@ -771,6 +772,11 @@ def test_command_patches_formula_set_updates_patch_graph(monkeypatch, capsys) ->
                 return _k_mul_spec()
             raise AssertionError(f"Unexpected GET {path}")
 
+        def post(self, path, payload):
+            assert path == "/patches/compile"
+            put_call["checked"] = payload["patch"]
+            return {}
+
         def put(self, path: str, payload: object) -> object:
             put_call["path"] = path
             put_call["payload"] = payload
@@ -787,6 +793,7 @@ def test_command_patches_formula_set_updates_patch_graph(monkeypatch, capsys) ->
     result = json.loads(capsys.readouterr().out)["result"]
     saved_payload = put_call["payload"]
     assert put_call["path"] == "/patches/patch-1"
+    assert saved_payload == {**put_call["checked"], "expected_updated_at": patch["updated_at"]}
     assert saved_payload["graph"]["ui_layout"]["input_formulas"]["m1::a"]["expression"] == "0.1 * in1"
     assert result["targetKey"] == "m1::a"
     assert result["inputs"][0] == {"token": "in1", "from_node_id": "c1", "from_port_id": "kout"}

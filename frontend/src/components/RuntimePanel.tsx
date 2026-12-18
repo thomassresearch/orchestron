@@ -1,12 +1,12 @@
 import { BROWSER_PLAYBACK_COPY } from "../lib/browserPlaybackCopy";
-import type { CompileResponse, GuiLanguage, MidiInputRef, SessionEvent } from "../types";
+import type { CompileArtifact, GuiLanguage, MidiInputRef, SessionEvent } from "../types";
 import type { BrowserClockWorkerDiagnostics } from "../audio/browserClockWorkerProtocol";
 
 interface RuntimePanelProps {
   guiLanguage: GuiLanguage;
   midiInputs: MidiInputRef[];
   selectedMidiInput?: string | null;
-  compileOutput: CompileResponse | null;
+  compileOutput: CompileArtifact | null;
   events: SessionEvent[];
   browserAudioTransport?: "off" | "browser_clock";
   browserAudioStatus?: "off" | "connecting" | "live" | "error";
@@ -140,7 +140,7 @@ export function RuntimePanel({
   onToggleCollapse
 }: RuntimePanelProps) {
   const copy = RUNTIME_PANEL_COPY[guiLanguage];
-  const recentEvents = [...events].slice(-10).reverse();
+  const recentEvents = events.slice(-10).reverse();
   const showBrowserAudio = browserAudioStatus !== "off";
   const browserAudioStatusText = (() => {
     if (browserAudioTransport === "browser_clock") {

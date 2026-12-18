@@ -39,6 +39,7 @@ it("does not advance on transport, edits or first save, and never persists the c
 it("keeps a checkpoint parent through working-copy saves and recovery, and clears it for a new performance", async () => {
   const project = { id: "song", name: "Song", description: "", config: { ...config, instruments: [] }, created_at: "2026-11-29", updated_at: "2026-11-29" };
   vi.spyOn(api, "loadVersion").mockResolvedValue(project);
+  vi.spyOn(api, "getPerformance").mockResolvedValue({ ...project, updated_at: "2026-12-01" });
   vi.spyOn(api, "listPatches").mockResolvedValue([]);
   vi.spyOn(api, "listPerformances").mockResolvedValue([]);
   const checkpoint = vi.spyOn(api, "saveVersion").mockResolvedValue({
@@ -47,6 +48,7 @@ it("keeps a checkpoint parent through working-copy saves and recovery, and clear
   const save = vi.spyOn(api, "updatePerformance").mockResolvedValue(project);
   const state = useAppStore.getState();
   await state.loadPerformance("song", undefined, "original");
+  expect(api.loadVersion).toHaveBeenCalledWith("song", "original", "2026-12-01");
   useAppStore.setState({ pendingPerformanceFolder: "Live/November" });
   expect(await state.savePerformanceVersion("Variation")).toBe(true);
   expect(checkpoint).toHaveBeenCalledWith(expect.objectContaining({ performance_id: "song", parent_id: "original" }));
@@ -55,7 +57,7 @@ it("keeps a checkpoint parent through working-copy saves and recovery, and clear
   expect(buildPersistedAppStateSnapshot(useAppStore.getState()).currentVersionId).toBe("branch");
   expect(await state.saveCurrentPerformance()).toBe(true);
   expect(save).toHaveBeenCalledWith("song", expect.objectContaining({
-    folder: "Live/November",
+    expected_updated_at: "2026-12-01", folder: "Live/November",
     config: expect.objectContaining({ versionBase: { performanceId: "song", id: "branch" } })
   }));
   await state.newPerformanceWorkspace();

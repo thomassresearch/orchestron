@@ -49,3 +49,11 @@ def test_transport_timeline_splits_at_loop_discontinuity() -> None:
             },
         }
     ]
+
+def test_timeline_maps_and_clamps_resampled_offsets_for_the_audio_worker():
+    _, events = BrowserClockRuntimeCoordinator.transport_timeline(
+        engine_sample_start=100, engine_sample_end=200, engine_sample_rate=48_000,
+        target_frame_count=200, initial_transport_subunit=0, final_transport_subunit=10,
+        transport_events=[SimpleNamespace(engine_sample=sample, kind="step", payload={}) for sample in (90, 150, 250)],
+    )
+    assert [event["target_frame_offset"] for event in events] == [0, 100, 200]

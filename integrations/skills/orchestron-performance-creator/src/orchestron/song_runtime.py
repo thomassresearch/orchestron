@@ -9,68 +9,14 @@ from .clip_arrangement import project_clips
 from .song_transpose import offset_at
 
 
-def coordinated_push(client, session_id, config):
-    from .cli.orchestron_cli import build_runtime_config
-
-    prefix = f"/sessions/{quote(session_id)}"
-    snapshots = client.get(prefix + "/performance-controllers")
-    changed = []
-    for binding in config.get("instruments", []):
-        snapshot = snapshots.get(binding["id"], {})
-        old, new = snapshot.get("midi_ccs", {}), binding.get("performanceControllerMidiCCs", {})
-        delta = {n: new.get(n) for n in old.keys() | new.keys() if old.get(n) != new.get(n)}
-        if delta:
-            changed.append((binding, snapshot, delta))
-    if len(changed) > 1:
-        fail(
-            "This backend coordinates one instrument mapping per request. Stage/push one owner at a time, or rebuild a CLI-owned runtime.",
-            "instruments",
-            "multiple_mapping_transactions",
-            instrumentIds=[i[0]["id"] for i in changed],
-        )
-    if not changed:
-        return None
-    binding, snapshot, delta = changed[0]
-    other_values = [
-        i["id"]
-        for i in config.get("instruments", [])
-        if i["id"] != binding["id"]
-        and i.get("performanceControllerValues", {}) != snapshots.get(i["id"], {}).get("values", {})
-    ]
-    if other_values:
-        fail(
-            "Push other owners' fixed values separately before coordinating this mapping change.",
-            code="multiple_mapping_transactions",
-            instrumentIds=other_values,
-        )
-    values = binding.get("performanceControllerValues", {})
-    prior = snapshot.get("values", {})
-    value_delta = {n: values.get(n) for n in values.keys() | prior.keys() if values.get(n) != prior.get(n)}
-    result = client.patch(
-        prefix + f"/instruments/{quote(binding['id'])}/performance-controllers",
-        {
-            "midi_ccs": delta,
-            "values": value_delta,
-            "revisions": snapshot.get("revisions", {}),
-            "midi_revisions": snapshot.get("midi_revisions", {}),
-            "sequencer_config": build_runtime_config(config),
-        },
-    )
-    return {
-        "instrumentId": binding["id"],
-        "controllerState": result,
-        "status": client.get(prefix + "/sequencer/status"),
-        "state": "applied_at_render_boundary",
-        "audible": "unknown",
-    }
-
-
 def audition_wire(config, target, scope="full"):
     """Freeze every contribution at its own repetition index; exact rest/crop timing."""
-    from .cli.orchestron_cli import build_runtime_config, normalize_performance_config
+    from .cli.orchestron_cli import build_runtime_config
 
-    config = normalize_performance_config(deepcopy(config), [])
-    lane, clip, ancestry = target_at(config, target)
+    # Match inspect, create-runtime and push-runtime. Filling in inferred rack IDs
+    # here would change both the occurrence fingerprint and the schedule version.
+    config = deepcopy(config)
+    lane, clip, _ = target_at(config, target)
     spans = leaves(config, lane, clip["children"])
     # Keep this source part addressable even when playback coalesces adjacent cuts.
     continuity = clip.pop("continuityId", None)
@@ -138,6 +84,33 @@ def audition_wire(config, target, scope="full"):
     }
 
 
+def checked_generation(session, session_id, current):
+    """A read of the live configuration never acknowledges another writer's edits."""
+    prior = session.get("runtimeGeneration") if session.get("attachedSessionId") == session_id else None
+    if prior is not None and prior != current:
+        fail("Runtime music has changed since attachment. Review it before attaching again.", code="runtime_changed",
+             expectedGeneration=prior, currentGeneration=current)
+    return current
+
+
+def _transport_engines(session):
+    """Remember who started the engine, including drafts from the single-session CLI."""
+    engines = session.setdefault("transportEngines", {})
+    previous = session.pop("transportSessionId", None)
+    owned = session.pop("transportStartedEngine", False)
+    if previous:
+        engines.setdefault(previous, owned)
+    return engines
+
+
+def _keeps_engine_running(session, status):
+    sources = session["config"].get("sequencer", {})
+    return sources.get("clipArrangement") is not None and (
+        status.get("auditions")
+        or any(device.get("enabled") for key in ("pianoRolls", "midiControllers") for device in sources.get(key, []))
+    )
+
+
 def command(args, ctx):
     from .cli import orchestron_cli as cli
 
@@ -152,24 +125,34 @@ def command(args, ctx):
             {"stateChanged": False, "status": client.get(prefix + "/sequencer/status"), "audible": "unknown"}, ctx
         )
         return
+    engines = _transport_engines(session)
     if args.edit_command == "transport":
         if args.action == "play":
             info = client.get(prefix)
+            status = client.get(prefix + "/sequencer/status")
+            expected = checked_generation(session, session_id, status["configuration_generation"])
             started = info.get("state") != "running"
             if started:
                 client.post(prefix + "/start")
-            result = client.post(prefix + "/sequencer/device-transport", {"action": "play", "arranger": True})
-            session["transportStartedEngine"] = started or (
-                session.get("transportSessionId") == session_id and session.get("transportStartedEngine", False)
-            )
-            session["transportSessionId"] = session_id
+            try:
+                result = client.post(prefix + "/sequencer/device-transport",
+                                     {"action": "play", "arranger": True, "expected_generation": expected})
+            except Exception:
+                if started:
+                    client.post(prefix + "/stop")
+                raise
+            engines[session_id] = started or engines.get(session_id, False)
         elif args.action == "stop":
             result = client.post(prefix + "/sequencer/device-transport", {"action": "stop", "arranger": True})
-            if session.get("transportStartedEngine") and session.get("transportSessionId") == session_id:
-                client.post(prefix + "/stop")
-            session["transportStartedEngine"] = False
+            if engines.pop(session_id, False):
+                audition = session.get("audition")
+                if audition and audition["sessionId"] == session_id and result.get("auditions"):
+                    audition["startedEngine"] = True
+                elif not _keeps_engine_running(session, result):
+                    client.post(prefix + "/stop")
         else:
             snapshot = client.get(prefix + "/sequencer/config")
+            checked_generation(session, session_id, snapshot["generation"])
             if snapshot["config"] is None:
                 fail("Push a runtime configuration before seeking.")
             result = client.post(
@@ -191,7 +174,8 @@ def command(args, ctx):
         if session.get("audition"):
             fail("Stop the existing CLI audition before starting another.", code="audition_active")
         snapshot = client.get(prefix + "/sequencer/config")
-        base = cli.build_runtime_config(cli.normalize_performance_config(deepcopy(session["config"]), []))
+        checked_generation(session, session_id, snapshot["generation"])
+        base = cli.build_runtime_config(deepcopy(session["config"]))
         if snapshot["config"] is None or not contains_wire(snapshot["config"], base):
             fail(
                 "The runtime music differs from this draft. Push the intended configuration explicitly before auditioning.",
@@ -208,13 +192,16 @@ def command(args, ctx):
                 code="audition_active",
             )
         cli.validate_edit_session(session, client)
-        client.put(prefix + "/sequencer/config", wire)
+        applied = client.put(prefix + "/sequencer/config", wire)
+        if session_id == session.get("attachedSessionId"):
+            session["runtimeGeneration"] = applied.get("configuration_generation")
         started = info.get("state") != "running"
         if started:
             client.post(prefix + "/start")
         gesture = uid()
         revision = session.get("auditionRevisions", {}).get(session_id, 0) + 1
-        request.update(action="preview_start", gesture_id=gesture, revision=revision)
+        request.update(action="preview_start", gesture_id=gesture, revision=revision,
+                       expected_generation=applied.get("configuration_generation"))
         try:
             result = client.post(prefix + "/sequencer/audition", request)
         except Exception:
@@ -225,7 +212,6 @@ def command(args, ctx):
             "request": request,
             "startedEngine": started,
             "target": target,
-            "previousRunning": previous.get("arrangement_running", False),
             "sessionId": session_id,
         }
         session.setdefault("auditionRevisions", {})[session_id] = revision
@@ -234,11 +220,19 @@ def command(args, ctx):
         if not audition or audition.get("sessionId") != session_id:
             fail("No CLI-owned audition is active on this session.", code="audition_missing")
         request = {**audition["request"], "action": "preview_end", "revision": audition["request"]["revision"] + 1}
+        # Ending this gesture cannot launch a different definition after a reconfiguration.
+        request.pop("expected_generation", None)
         result = client.post(prefix + "/sequencer/audition", request)
         session.setdefault("auditionRevisions", {})[session_id] = request["revision"]
         if audition["startedEngine"]:
-            client.post(prefix + "/stop")
+            if result.get("arrangement_running"):
+                if session_id in engines:
+                    engines[session_id] = True
+            elif not _keeps_engine_running(session, result):
+                client.post(prefix + "/stop")
         session.pop("audition", None)
+    if args.action == "seek" and session_id == session.get("attachedSessionId"):
+        session["runtimeGeneration"] = result.get("configuration_generation")
     cli.save_edit_session(ctx.session_file, session)
     cli.print_payload(
         {

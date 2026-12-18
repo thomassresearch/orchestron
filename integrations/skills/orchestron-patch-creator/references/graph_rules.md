@@ -86,4 +86,4 @@ Generated nodes include deterministic `position` values. The layout is functiona
 
 ## Compile Validation
 
-Local graph invariant validation is not a substitute for backend compile validation. Use `--compile` for create/update whenever the patch is meant to be playable.
+Normal writes always compile on the backend. Add `--compile` to check an instrument that will be saved as a template.

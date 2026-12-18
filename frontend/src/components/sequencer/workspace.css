@@ -355,7 +355,7 @@
   .ws-detail-console .ws-output .ws-meter > div > div { height: 9px; margin: 0; }
 }
 .ws-strip-area[data-short-strips] {
-  .ws-strip-main .ws-strip-assignment, .ws-strip-main .ws-meter, .ws-strip-main .ws-gain input[type=range] { display: none; }
+  .ws-strip-main .ws-strip-assignment, .ws-strip-main .ws-meter, .ws-strip-main .ws-gain-track { display: none; }
   .ws-strip-main .ws-strip-controls { grid-template-columns: auto minmax(0,1fr); align-items: center; }
   .ws-strip-main .ws-gain { display: flex; }
   .ws-strip-main .ws-compare-insert { grid-column: 1 / -1; }
@@ -577,3 +577,27 @@
 .ws-idea-play svg { color: #6dd8d4; cursor: pointer; touch-action: none; }
 .ws-ideas .ws-idea-play[aria-pressed=true] { background: #17584f; color: #e2fff5; box-shadow: inset 0 0 0 1px #65e6b4; }
 .ws-ideas .ws-idea-play[aria-pressed=true] svg { color: #a2ffcf; }
+
+/* Keep the initial position visible while the thumb follows delivered MIDI. */
+.ws-initial-mark {
+  pointer-events: none;
+  position: absolute;
+  width: 6px;
+  height: 2px;
+  right: -5px;
+  bottom: calc(6px + var(--initial) * (100% - 14px));
+  background: #fcd34d;
+}
+[data-midi-live] :is(input[type=number], .rack-controller > label) {
+  color: #fde68a;
+  border-color: #d97706;
+}
+.ws-detail-strip .ws-gain-track { display: none; }
+@container mixer-bank (max-height: 435px) {
+  .ws-strip-controls .ws-initial-mark {
+    width: 2px;
+    height: 5px;
+    left: calc(5% + 6px + var(--initial) * (90% - 14px));
+    bottom: 0;
+  }
+}

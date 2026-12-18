@@ -4,7 +4,7 @@ import { defaultSequencerPads } from '../../store/appStoreModel';
 import { type ClipArrangement, type PatternDefinition } from './model';
 import { beginDraft, saveDraft } from './operations';
 import { applyStructure, beginStructure, prepareStructure, stepStructure } from './structure';
-import { affectedDraftKeys, rebaseStructure, remapMusicalTarget, retainMusicalDrafts } from './structuralDraftResolution';
+import { affectedDraftKeys, rebaseStructure, remapMusicalTarget, draftsAfterRename } from './structuralDraftResolution';
 function fixture():ClipArrangement {
  const patterns:PatternDefinition[]=['a','b'].map(id=>({id,name:id,kind:'pattern',source:'sequencer',revision:0,payload:defaultSequencerPads()[0]}));
  return {version:1,revision:0,end:20160*40,lanes:[{id:'lane',source:'sequencer',cycleTicks:null,definitions:patterns,clips:[{id:'clip',name:'Original',start:0,length:20160*16,offset:0,mode:'loop',children:[{id:'a-use',definitionId:'a'},{id:'b-use',definitionId:'b'}]},{id:'independent',name:'Independent',start:20160*32,length:20160*8,offset:0,mode:'once',children:[{id:'other-a',definitionId:'a'}]}]}]};
@@ -24,16 +24,17 @@ it.each(['local','all'] as const)('rebases generated container identities and fu
  expect([following.start,following.length]).toEqual([20160*9,20160*8]);
  expect(committed.lanes[0].clips.find(c=>c.id==='independent')!.start).toBe(20160*32);
 });
-it('retargets an unrelated dirty draft in a later generated pass after local musical save',()=>{
+it('retargets a dirty draft in a later generated pass and keeps the renamed editor open',()=>{
  const m=fixture(),target={laneId:'lane',clipId:'clip',pass:1,path:['b-use']};
  const later=beginDraft(m,target);later.definition.name='Unsaved b';
  const first=beginDraft(m,{...target,pass:0,path:['a-use']});first.definition.name='Saved a';
  const saved=saveDraft(m,first,'local');
  const mapped=remapMusicalTarget(m,saved,target,{});
  expect(mapped.clipId).not.toBe('clip');expect(mapped.pass).toBe(1);
- const retained=retainMusicalDrafts(m,saved,{first,later},'first',{});
+ const retained=draftsAfterRename(m,saved,{first,later},'first',{});
  expect(retained.keys.get('later')).toBe(draftKey({target:mapped}));
- expect(Object.values(retained.drafts)).toEqual([{...later,target:mapped}]);
+ expect(retained.drafts[retained.keys.get('later')!]).toMatchObject({target:mapped, definition:{name:'Unsaved b'}});
+ expect(retained.drafts[retained.keys.get('first')!].definition.name).toBe('Saved a');
  expect(affectedDraftKeys(m,saved,{later})).toEqual(['later']);
 });
 

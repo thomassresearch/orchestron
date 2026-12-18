@@ -45,7 +45,7 @@ def check():
         raise RuntimeError("Render timed out")
 
 
-def signal_group(pid, sig):
+def signal_group(pid, sig, *, process=None):
     # Darwin may briefly report EPERM during teardown, before the group
     # disappears. Only ESRCH proves absence. A persistent permission failure
     # leaves the group marker for the independent API monitor to reconcile.
@@ -56,6 +56,10 @@ def signal_group(pid, sig):
         except ProcessLookupError:
             return False
         except PermissionError:
+            # The leader can exit between poll() and killpg(). Reap it on
+            # retry, but never infer that the entire group exited from poll().
+            if process is not None:
+                process.poll()
             if attempt == 20:
                 raise
             time.sleep(0.025)
@@ -65,12 +69,12 @@ def stop(process, group=None):
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGKILL):
         if sig == signal.SIGKILL and group:
             (group / "cgroup.kill").write_text("1")
-        if not signal_group(process.pid, sig):
+        if not signal_group(process.pid, sig, process=process):
             break
         until = time.monotonic() + 2
         while time.monotonic() < until:
             process.poll()
-            if not signal_group(process.pid, 0):
+            if not signal_group(process.pid, 0, process=process):
                 break
             time.sleep(0.05)
     process.wait()

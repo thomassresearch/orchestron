@@ -1,3 +1,5 @@
+import { receiveMixerAutomation } from "../lib/liveAutomation";
+import type { MixerAutomation } from "../types";
 import { arrangementPlayback } from "../store/arrangementEdits";
 import { useStructureDraft } from "../lib/clipArranger/structureStore";
 import { syncTransposeStatus } from "../lib/clipArranger/transposeStatus";
@@ -75,6 +77,16 @@ type SequencerRuntimeControllerErrors = {
 };
 
 type AuditionDefinition = { item: PadLoopPatternItem; sequence: string; request: SessionAuditionRequest; previous?: AuditionDefinition; replacing?: boolean };
+// Only responses to local writes acknowledge the draft. Polls and observer
+// events can carry another editor's revision and must not advance our token.
+function acknowledgeConfiguration(id: string, result: { configuration_generation?: number }) {
+  const state = useAppStore.getState();
+  if (state.activeSessionId === id && result.configuration_generation !== undefined &&
+      result.configuration_generation > state.activeConfigurationGeneration) {
+    useAppStore.setState({ activeConfigurationGeneration: result.configuration_generation });
+  }
+}
+
 export type PreviewGestures = Map<string, { gesture: string; generation: number; session?: string; padIndex?: number; definition?: AuditionDefinition }>;
 
 interface UseSequencerRuntimeControllerParams {
@@ -398,6 +410,10 @@ export function useSequencerRuntimeController({
       if (sourceTransport.current.session === session && revision < sourceTransport.current.revision) return;
       sourceTransport.current = { session, revision };
       acknowledgeLaneOutput(status);
+      for (const [runtimeId, revision] of Object.entries(status.workspace_revisions ?? {})) {
+        const key = `workspace:${parseDrummerRowRuntimeTrackId(runtimeId)?.drummerTrackId ?? runtimeId}`;
+        if (revision > (auditionCommandVersion.current.get(key) ?? 0)) auditionCommandVersion.current.set(key, revision);
+      }
       if (status.auditions) {
         const audible = useAppStore.getState().performanceAuditions;
         useAppStore.setState({ performanceAuditions: Object.fromEntries(Object.entries(status.auditions).map(([runtimeId, value]) => {
@@ -671,7 +687,11 @@ export function useSequencerRuntimeController({
       (sessionId, payload) => {
         const response = api.configureSessionSequencer(sessionId, payload);
         consumeSequencerEnablementCommands(useAppStore.setState, useAppStore.getState, payload);
-        return response.then(async status => { await refreshAuditions.current(sessionId); return status; });
+        return response.then(async status => {
+          acknowledgeConfiguration(sessionId, status);
+          await refreshAuditions.current(sessionId);
+          return status;
+        });
       },
       status => applySequencerStatusRef.current(status, { preserveLocalEnablement: false }),
       error => configSyncErrorRef.current(error),
@@ -723,6 +743,14 @@ export function useSequencerRuntimeController({
     }
 
     const sessionId = activeSessionId;
+    const generation = useAppStore.getState().performanceWorkspaceGeneration;
+    function receiveMixer(snapshot?: MixerAutomation) {
+      const state = useAppStore.getState();
+      if (state.activeSessionId === sessionId && state.performanceWorkspaceGeneration === generation &&
+          state.activeSessionWorkspaceGeneration === generation && state.activeSessionState === "running") {
+        receiveMixerAutomation(snapshot);
+      }
+    }
     const url = `${wsBaseUrl()}/ws/sessions/${sessionId}`;
     let socket: WebSocket | null = null;
     let heartbeatTimer: number | null = null;
@@ -792,12 +820,38 @@ export function useSequencerRuntimeController({
       closeSocket();
       const nextSocket = new WebSocket(url);
       socket = nextSocket;
+      let lastSequence = 0;
+      let needsSnapshot = false, refreshing = false;
+      async function refreshControllers() {
+        needsSnapshot = true;
+        if (refreshing) return;
+        refreshing = true;
+        try {
+          while (needsSnapshot && !disposed && socket === nextSocket) {
+            needsSnapshot = false;
+            await Promise.all([
+              useAppStore.getState().refreshPerformanceControllers(sessionId),
+              api.getMixer(sessionId).then(response => {
+                if (!disposed && socket === nextSocket) receiveMixer(response.automation);
+              })
+            ]);
+          }
+        } catch {
+          // Keep the observer connected and retry with its next heartbeat.
+          needsSnapshot = true;
+        } finally {
+          refreshing = false;
+        }
+      }
 
       nextSocket.onopen = () => {
         reconnectAttempts = 0;
-        void useAppStore.getState().refreshPerformanceControllers(sessionId).catch(() => undefined);
+        void refreshControllers();
         sendHeartbeat();
-        heartbeatTimer = window.setInterval(sendHeartbeat, 2000);
+        heartbeatTimer = window.setInterval(() => {
+          sendHeartbeat();
+          if (needsSnapshot) void refreshControllers();
+        }, 2000);
         if (effectiveAudioOutputModeRef.current !== "browser_clock" && sequencerRef.current.isPlaying) {
           void syncSequencerStatusFromServerRef.current(sessionId, { silentError: true });
         }
@@ -813,7 +867,16 @@ export function useSequencerRuntimeController({
 
       nextSocket.onmessage = (message) => {
         try {
+          if (disposed || socket !== nextSocket) return;
           const parsed = JSON.parse(message.data) as SessionEvent;
+          if (parsed.sequence !== undefined) {
+            if (parsed.sequence !== lastSequence + 1) void refreshControllers();
+            lastSequence = parsed.sequence;
+          }
+          if (parsed.type === "mixer_automation") {
+            receiveMixer(parsed.payload as unknown as MixerAutomation);
+            return;
+          }
           if (parsed.type === "performance_controllers") {
             useAppStore.getState().receivePerformanceControllers(sessionId, parsed.payload as unknown as Record<string, import("../types").PerformanceControllerSnapshot>);
             return;
@@ -886,6 +949,8 @@ export function useSequencerRuntimeController({
   );
 
   const transportDevice = useCallback((deviceId: string | null, playing: boolean, resetToStart?: boolean, liveLaunch?: boolean): Promise<void> => {
+    // Only the arranger's explicit hold-position command is Pause.
+    const pause = !deviceId && !playing && resetToStart === false;
     const key = deviceId ?? "$arranger";
     if (!deviceId) {
       for (const [id, version] of deviceCommandVersions.current) deviceCommandVersions.current.set(id, version + 1);
@@ -943,7 +1008,7 @@ export function useSequencerRuntimeController({
         if (deviceId && !device) return;
         const config = playing ? buildBackendSequencerConfig(store.sequencer, "runtime", true) : undefined;
         const request: SessionDeviceTransportRequest = {
-          action: playing ? "play" : "stop", config,
+          action: playing ? "play" : pause ? "pause" : "stop", config,
           ...(playing && liveLaunch ? { live_launch: true } : {}),
           ...(resetToStep !== undefined ? { reset_position_subunit: Math.round(resetToStep * sequencerTransportSubunitsPerStep()) } : {}),
           ...(device ? "playbackMode" in device ? { arpeggiator_id: device.id } :
@@ -956,12 +1021,13 @@ export function useSequencerRuntimeController({
         const result = effectiveAudioOutputModeRef.current === "browser_clock"
           ? await browserClockClientRef.current.deviceTransport(session, request)
           : await api.deviceTransport(session, request);
+        if (config) acknowledgeConfiguration(session, result);
         if (!current() || useAppStore.getState().activeSessionId !== session) return;
         sequencerSessionIdRef.current = session;
         applySequencerStatus(result, { preserveLocalEnablement: false });
         const inputs = useAppStore.getState();
         const retainedClipSource = inputs.sequencer.clipArrangement && (inputs.clipAuditionDraft || inputs.sequencer.pianoRolls.some(p => p.enabled) || inputs.sequencer.midiControllers.some(c => c.enabled));
-        if (!deviceId && !playing && arrangerStartedSession.current === session && !retainedClipSource) {
+        if (!deviceId && !playing && !pause && arrangerStartedSession.current === session && !retainedClipSource) {
           await useAppStore.getState().stopSession();
           arrangerStartedSession.current = null;
         }
@@ -1028,6 +1094,7 @@ export function useSequencerRuntimeController({
         const response = api.seekSessionSequencer(sessionId, { config, position_step: position });
         consumeSequencerEnablementCommands(useAppStore.setState, useAppStore.getState, config);
         const status = await response;
+        acknowledgeConfiguration(sessionId, status);
         if (version !== transportRequestVersionRef.current || useAppStore.getState().activeSessionId !== sessionId) return;
         applySequencerStatus(status);
       } catch (error) {
@@ -1138,7 +1205,7 @@ export function useSequencerRuntimeController({
       if (command.action === "workspace_start") workspaceGestures.current.set(deviceId, entry);
       else workspaceGestures.current.delete(deviceId);
       const versionKey = `workspace:${deviceId}`;
-      const version = (auditionCommandVersion.current.get(versionKey) ?? 0) + 1;
+      let version = (auditionCommandVersion.current.get(versionKey) ?? 0) + 1;
       auditionCommandVersion.current.set(versionKey, version);
       const current = () => auditionContext(deviceId) === context && useAppStore.getState().performanceWorkspaceGeneration === generation && auditionCommandVersion.current.get(versionKey) === version &&
         (command.action === "workspace_start" ? workspaceGestures.current.get(deviceId) === entry : !workspaceGestures.current.has(deviceId));
@@ -1190,8 +1257,15 @@ export function useSequencerRuntimeController({
             request.sequence = [slot];
             request.clip_context = true;
           }
-          await api.configureSessionSequencer(session, config);
+          const prepared = await api.configureSessionSequencer(session, config);
+          acknowledgeConfiguration(session, prepared);
           if (!current() || useAppStore.getState().activeSessionId !== session) return;
+          // Another client may have released this workspace since our last status.
+          for (const id of request.track_ids ?? [deviceId]) {
+            version = Math.max(version, (prepared.workspace_revisions?.[id] ?? 0) + 1);
+          }
+          auditionCommandVersion.current.set(versionKey, version);
+          request.revision = version;
           entry.preparedRevision = store.sequencerEditRevision;
         }
         const status = effectiveAudioOutputModeRef.current === "browser_clock"
@@ -1272,7 +1346,7 @@ export function useSequencerRuntimeController({
           request.sequence = [target.live_preview_pad];
         }
         if (request.arpeggiator_id) arpeggiatorSyncCancelRef.current();
-        await api.configureSessionSequencer(sessionId, config);
+        acknowledgeConfiguration(sessionId, await api.configureSessionSequencer(sessionId, config));
         if (!current()) return;
       }
       const status = effectiveAudioOutputModeRef.current === "browser_clock"
@@ -1434,6 +1508,10 @@ export function useSequencerRuntimeController({
   useEffect(() => {
     if (!sequencer.isPlaying || activeSessionState !== "running") return;
     const sessionId = resolveSequencerSessionId();
+    if (sessionId && useAppStore.getState().coordinatedEditRevision === authoredRevision) {
+      configSyncRef.current?.baseline(sessionId, authoredRevision);
+      return;
+    }
     if (sessionId && configSyncRef.current?.needsEdit(sessionId, authoredRevision)) {
       try {
         const payload = buildBackendSequencerConfig(sequencerConfig);
@@ -1485,7 +1563,8 @@ export function useSequencerRuntimeController({
       void api
         .configureSessionArpeggiators(sessionId, payload)
         .then(async (status) => {
-          if (!cancelled) { await refreshAuditions.current(sessionId); applyArpeggiatorStatus(status); }
+          acknowledgeConfiguration(sessionId, status);
+          if (!cancelled) { await refreshAuditions.current(sessionId); applyArpeggiatorStatus(status.arpeggiators); }
         })
         .catch((syncError) => {
           if (cancelled) return;

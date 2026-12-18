@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { audioTemplate } from "./audioTemplates";
+import { toPatchListItem } from "./patchCatalog";
 import { useAppStore } from "../store/useAppStore";
-import { buildPerformanceExportPayload, parsePerformanceExportPayload, performanceHasCsdCompanionFiles, planPatchImports, resolveImportedPerformanceConfig } from "./bundleImportExport";
+import { buildPerformanceExportPayload, parsePerformanceExportPayload, planPatchImports, resolveImportedPerformanceConfig } from "./bundleImportExport";
 import { buildSequencerConfigSnapshot, defaultSequencerState } from "../store/appStoreModel";
 import { migrateClipArrangement } from "./clipArranger/migration";
 import { emptyClipHistory, recordClipEdit } from "./clipArranger/history";
@@ -12,34 +13,29 @@ function bundle() {
     selectedPatches: [audioTemplate("empty")], performanceName: "Song", performanceDescription: "" }).payload;
 }
 
-it("offers companion file placement for mapped notes, cartridges and managed patch assets", () => {
-  const exported = bundle();
-  const instrument = { id: "rack", patchId: "kit", midiChannel: 1 };
-  exported.performance.config.instruments = [{ ...instrument, sampleMap: { version: 1, entries: [] } }];
-  expect(performanceHasCsdCompanionFiles(exported)).toBe(false);
-  exported.performance.config.instruments[0].sampleMap!.entries.push({ note: 60, assetId: "kick" });
-  expect(performanceHasCsdCompanionFiles(exported)).toBe(true);
-
-  exported.performance.config.instruments = [{ ...instrument, dx7Banks: { "1": { name: "voices.syx", data: "AQ==" } } }];
-  expect(performanceHasCsdCompanionFiles(exported)).toBe(true);
-  exported.performance.config.instruments = [instrument];
-  for (const key of ["gen_nodes", "sfload_nodes", "adsyn_nodes"]) {
-    const graph = exported.patch_definitions[0].graph;
-    graph.ui_layout = { [key]: { node: { sampleAsset: null } } };
-    expect(performanceHasCsdCompanionFiles(exported)).toBe(false);
-    graph.ui_layout = { [key]: { node: { sampleAsset: { stored_name: "instrument-file" } } } };
-    expect(performanceHasCsdCompanionFiles(exported)).toBe(true);
-  }
+it("passes sample maps, cartridges and managed patch references into the CSD request", () => {
+  const snapshot = useAppStore.getState().buildSequencerConfigSnapshot();
+  const patch = audioTemplate("empty");
+  const item = { id: "rack", patchId: patch.id, midiChannel: 1 };
+  snapshot.instruments = [
+    { ...item, sampleMap: { version: 1, entries: [{ note: 60, assetId: "kick" }] } },
+    { ...item, id: "synth", dx7Banks: { "1": { name: "voices.syx", data: "AQ==" } } }
+  ];
+  patch.graph.ui_layout = Object.fromEntries(["gen_nodes", "sfload_nodes", "adsyn_nodes"].map(key =>
+    [key, { node: { sampleAsset: { stored_name: key } } }]));
+  const { payload } = buildPerformanceExportPayload({ snapshot, selectedPatches: [patch],
+    performanceName: "Song", performanceDescription: "", purpose: "csd" });
+  expect(payload.performance.config.instruments).toMatchObject(snapshot.instruments);
+  expect(payload.patch_definitions[0].graph.ui_layout).toEqual(patch.graph.ui_layout);
 });
 
 it.each(["waveguide_string", "stereo_capture", "granular_clouds", "swept_gate", "fm6_voice", "fm_dx7", "midi_legato"])(
-  "offers a folder choice for a %s instrument without samples", opcode => {
-    const exported = bundle();
-    const graph = exported.patch_definitions[0].graph;
-    graph.nodes = [{ id: "voice", opcode: "oscili", params: {}, position: { x: 0, y: 0 } }];
-    expect(performanceHasCsdCompanionFiles(exported)).toBe(false);
-    graph.nodes[0].opcode = opcode;
-    expect(performanceHasCsdCompanionFiles(exported)).toBe(true);
+  "submits the %s opcode for backend companion selection", opcode => {
+    const patch = audioTemplate("empty");
+    patch.graph.nodes = [{ id: "voice", opcode, params: {}, position: { x: 0, y: 0 } }];
+    const { payload } = buildPerformanceExportPayload({ snapshot: useAppStore.getState().buildSequencerConfigSnapshot(),
+      selectedPatches: [patch], performanceName: "Song", performanceDescription: "", purpose: "csd" });
+    expect(payload.patch_definitions[0].graph.nodes).toEqual(patch.graph.nodes);
   }
 );
 
@@ -109,4 +105,39 @@ it("omits undo history only from CSD requests while preserving music, native exp
   expect(snapshot).toEqual(original);
   expect(native.performance.config.sequencer.clipHistory?.entries).toHaveLength(1);
   expect(buildPerformanceExportPayload({ ...params, purpose: "native" }).payload.performance.config).toEqual(original);
+});
+
+
+it("binds both reuse and overwrite choices to the catalog revision shown in the dialog", () => {
+  const incoming = bundle().patch_definitions[0];
+  const destination = toPatchListItem({ ...audioTemplate("empty"), id: "existing", name: incoming.name, updated_at: "revision" });
+  const replace = planPatchImports([incoming], [destination], new Map());
+  expect(replace.plan.patches[0]).toMatchObject({ id: destination.id, type: "update", expected_updated_at: "revision" });
+  const reuse = planPatchImports([incoming], [destination], new Map(), false);
+  expect(reuse.plan.patches).toEqual([]);
+  expect(reuse.plan.reusedPatches).toEqual([{ id: destination.id, sourcePatchId: incoming.sourcePatchId,
+    expected_updated_at: "revision" }]);
+  expect(reuse.patchIdMap.get(incoming.sourcePatchId)).toBe("existing");
+});
+
+it("pins revisions of matched active and Undo-only assignments even without definitions", () => {
+  const preview = parsePerformanceExportPayload({
+    format: "orchestron.performance", version: 1,
+    performance: { name: "Song", config: { version: 37, instruments: [
+      { patchId: "local", patchName: "Keys" }, { patchId: "local", patchName: "Keys" }
+    ] } },
+    historyBindings: [{ patchId: "foreign", patchName: "Kit" }, { patchId: "missing", patchName: "Keys" }]
+  })!;
+  const item = (id: string, name: string) => toPatchListItem({
+    ...audioTemplate("empty"), id, name, is_template: false, updated_at: id + "-version"
+  });
+  const library = [item("other", "Keys"), item("local", "Keys"), item("drums", "Kit")];
+  const { plan, patchIdMap } = planPatchImports([], library, new Map(), false, preview);
+  expect(plan.reusedPatches).toEqual([
+    { sourcePatchId: "local", id: "local", expected_updated_at: "local-version" },
+    { sourcePatchId: "foreign", id: "drums", expected_updated_at: "drums-version" }
+  ]);
+  expect(patchIdMap.get("foreign")).toBe("drums");
+  expect(resolveImportedPerformanceConfig(preview, patchIdMap, library).instruments.map(x => x.patchId))
+    .toEqual(["local", "local"]);
 });

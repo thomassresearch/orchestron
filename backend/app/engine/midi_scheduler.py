@@ -22,6 +22,7 @@ class EngineMidiEvent:
     sample_source: str | None = field(default=None, compare=False)
     sample_cancel: frozenset[str] | None = field(default=None, compare=False)
     sample_panic: bool = field(default=False, compare=False)
+    controller_origin: str = field(default="live", compare=False)
 
 
 class EngineMidiScheduler:
@@ -72,6 +73,7 @@ class EngineMidiScheduler:
         late: bool = False,
         sync_stale: bool = False,
         sample_source: str | None = None,
+        controller_origin: str = "live",
     ) -> tuple[bool, EngineMidiEvent | None]:
         raw = bytes(int(value) & 0xFF for value in message)
         if len(raw) != 3:
@@ -87,6 +89,7 @@ class EngineMidiScheduler:
             late=late,
             sync_stale=sync_stale,
             sample_source=sample_source,
+            controller_origin=controller_origin,
         )
 
         with self._lock:
@@ -119,6 +122,7 @@ class EngineMidiScheduler:
         source_timestamp_ns: int | None = None,
         mapped_backend_monotonic_ns: int | None = None,
         sample_source: str | None = None,
+        controller_origin: str = "live",
     ) -> tuple[bool, EngineMidiEvent | None]:
         with self._lock:
             sample_rate = self._engine_sample_rate
@@ -133,16 +137,17 @@ class EngineMidiScheduler:
             source_timestamp_ns=source_timestamp_ns,
             mapped_backend_monotonic_ns=mapped_backend_monotonic_ns,
             sample_source=sample_source,
+            controller_origin=controller_origin,
         )
 
     def drain_block(self, *, block_start_sample: int, block_end_sample: int) -> list[EngineMidiEvent]:
         drained: list[EngineMidiEvent] = []
         with self._lock:
             if self.lane_output.pending_gate_resets:
-                for (channel, cc), reset in self.lane_output.pending_gate_resets.items():
+                for (channel, cc), (reset, origin) in self.lane_output.pending_gate_resets.items():
                     self._sequence += 1
                     heapq.heappush(self._events, EngineMidiEvent(block_start_sample, -self._sequence,
-                                   "gate-release", bytes((0xb0 + channel, cc, reset))))
+                                   "gate-release", bytes((0xb0 + channel, cc, reset)), controller_origin=origin))
                 self.lane_output.pending_gate_resets.clear()
             while self._events and self._events[0].target_engine_sample < block_end_sample:
                 event = heapq.heappop(self._events)
@@ -151,7 +156,7 @@ class EngineMidiScheduler:
                     event.target_engine_sample = block_start_sample
                 if event.sample_cancel is not None or event.sample_panic:
                     drained.append(event)
-                elif self.lane_output.allows(event.source, event.message):
+                elif self.lane_output.allows(event.source, event.message, origin=event.controller_origin):
                     if event.message[0] & 0xf0 == 0xb0:
                         channel, cc, value = event.message[0] & 15, event.message[1], event.message[2]
                         if cc == 64:

@@ -40,6 +40,7 @@ from backend.tests.api_test_support import (
     _client,
     _create_running_session,
     _minimal_patch_payload,
+    _sequencer_config,
     _sequencer_timing,
 )
 from backend.tests.stk_test_support import STK_CONTROLLERS
@@ -322,6 +323,17 @@ def test_live_fader_reversal_preserves_public_pcm_and_meter_timestamps(tmp_path,
     assert moving[5:7] != stationary[5:7]
 
 
+def test_browser_clock_server_disables_websocket_deflate(monkeypatch):
+    from backend.app import main
+
+    options = {}
+    monkeypatch.setattr("sys.argv", ["orchestron", "--no-reload"])
+    monkeypatch.setattr(main, "create_app", lambda: main.app)
+    monkeypatch.setattr(main.uvicorn, "run", lambda app, **kwargs: options.update(kwargs))
+    main.run()
+    assert options["ws_per_message_deflate"] is False
+
+
 def test_parallel_manual_input_after_idle_refills_and_restart(tmp_path, monkeypatch):
     import numpy as np
     from backend.tests.session_parallel_support import options, create_session
@@ -342,10 +354,15 @@ def test_parallel_manual_input_after_idle_refills_and_restart(tmp_path, monkeypa
                     if index == 2:
                         socket.send_json({"type": "manual_midi", "midi": {
                             "type": "note_on", "channel": 1, "note": 60, "velocity": 100}})
-                    socket.send_json({"type": "request_render", "block_count": 96})
+                    request_id = f"refill-{index}"
+                    socket.send_json({"type": "request_render", "block_count": 96, "request_id": request_id})
                     metadata = socket.receive_json()
                     pcm = np.frombuffer(socket.receive_bytes(), dtype="<f4")
                     assert metadata["type"] == "render_chunk"
+                    telemetry = metadata["telemetry"]
+                    assert telemetry["request_id"] == request_id
+                    assert (telemetry["server_received_monotonic_ns"] <= telemetry["server_render_started_monotonic_ns"]
+                            <= telemetry["server_render_completed_monotonic_ns"])
                     assert (metadata["engine_sample_start"], metadata["engine_sample_end"]) == (index * 3072, (index + 1) * 3072)
                     assert metadata["target_frame_count"] == 3072 and len(pcm) == 6144
                     assert np.isfinite(pcm).all()
@@ -712,6 +729,19 @@ def test_analog_drumkit_cymbal_update_persists_and_compiles(tmp_path: Path) -> N
         controls = compiled.json()["manifest"]["performanceControllers"]["kit"]
         assert {key: controls[key]["value"] for key in values} == values
         assert len(controls) == 19
+
+
+def test_hrtfmove2_opcode_exposes_position_and_audio_ports_only(tmp_path: Path) -> None:
+    with _client(tmp_path) as client:
+        catalog = client.get("/api/opcodes").json()
+        node = next(item for item in catalog if item["name"] == "hrtfmove2")
+        assert client.get("/api/opcodes/hrtfmove2").json() == node
+        assert node["documentation_url"] == "https://csound.com/docs/manual/hrtfmove2.html"
+        assert node["category"] == "mixer"
+        assert [(p["id"], p["signal_type"], p["default"]) for p in node["inputs"]] == [
+            ("asrc", "a", None), ("kaz", "k", 0), ("kelev", "k", 0),
+        ]
+        assert [(p["id"], p["signal_type"]) for p in node["outputs"]] == [("aleft", "a"), ("aright", "a")]
 
 
 def test_opcodes_include_compress2_pareq_hsboscil_manual_signatures(tmp_path: Path) -> None:
@@ -4158,30 +4188,30 @@ def test_performance_csd_export_rejects_looping_playback_before_export_work(
     assert "does not support looping playback" in response.text
 
 
+def _archived_midi(tmp_path: Path, request: PerformanceCsdExportRequest) -> bytes:
+    from backend.app.services.compiler_service import CompilerService
+    from backend.app.services.opcode_service import OpcodeService
+
+    assets = GenAssetService(tmp_path)
+    exporter = PerformanceExportService(CompilerService(OpcodeService("/icons"), assets), assets)
+    with zipfile.ZipFile(BytesIO(exporter.build_performance_csd_archive(request))) as archive:
+        return archive.read("Offline_Export/Offline_Export.mid")
+
+
 def test_performance_csd_export_midi_generation_enforces_event_budget(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     request = PerformanceCsdExportRequest.model_validate(_performance_csd_export_payload())
-    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)  # type: ignore[arg-type]
     monkeypatch.setattr(performance_export_service, "OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS", 1)
 
     with pytest.raises(OfflineMidiExportBudgetExceededError, match="too many MIDI events"):
-        exporter._build_midi_file(
-            request=request,
-            controller_default_channels=(1,),
-            track_name="budget",
-        )
+        _archived_midi(tmp_path, request)
 
 
-def test_performance_csd_export_midi_generation_uses_offline_clock_for_event_ticks() -> None:
+def test_performance_csd_export_midi_generation_uses_offline_clock_for_event_ticks(tmp_path: Path) -> None:
     request = PerformanceCsdExportRequest.model_validate(_performance_csd_export_payload())
-    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)  # type: ignore[arg-type]
 
-    midi_bytes = exporter._build_midi_file(
-        request=request,
-        controller_default_channels=(1,),
-        track_name="clock",
-    )
+    midi_bytes = _archived_midi(tmp_path, request)
     note_events = [
         (tick, message.type, message.channel, message.note, message.velocity)
         for tick, message in _midi_messages_with_absolute_ticks(midi_bytes)
@@ -4194,8 +4224,9 @@ def test_performance_csd_export_midi_generation_uses_offline_clock_for_event_tic
     ]
 
 
-def test_performance_csd_export_midi_generation_includes_arpeggiator_output_notes() -> None:
+def test_performance_csd_export_midi_generation_includes_arpeggiator_output_notes(tmp_path: Path) -> None:
     payload = _performance_csd_export_payload()
+    payload["performanceExport"]["performance"]["config"]["instruments"][0]["midiChannel"] = 5
     sequencer_config = payload["sequencerConfig"]  # type: ignore[index]
     sequencer_config["playback_end_step"] = 16  # type: ignore[index]
     sequencer_config["controller_tracks"] = []  # type: ignore[index]
@@ -4257,13 +4288,8 @@ def test_performance_csd_export_midi_generation_includes_arpeggiator_output_note
         }
     ]
     request = PerformanceCsdExportRequest.model_validate(payload)
-    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)  # type: ignore[arg-type]
 
-    midi_bytes = exporter._build_midi_file(
-        request=request,
-        controller_default_channels=(5, 6),
-        track_name="arp",
-    )
+    midi_bytes = _archived_midi(tmp_path, request)
     note_on_events = [
         (tick, message.channel, message.note, message.velocity)
         for tick, message in _midi_messages_with_absolute_ticks(midi_bytes)
@@ -4275,19 +4301,14 @@ def test_performance_csd_export_midi_generation_includes_arpeggiator_output_note
 
 
 def test_performance_csd_export_midi_generation_enforces_wall_clock_timeout(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
     request = PerformanceCsdExportRequest.model_validate(_performance_csd_export_payload())
-    exporter = PerformanceExportService(compiler_service=None, gen_asset_service=None)  # type: ignore[arg-type]
     timer_values = iter([0.0, 10.0])
     monkeypatch.setattr(performance_export_service, "_monotonic_seconds", lambda: next(timer_values))
 
     with pytest.raises(OfflineMidiExportTimeoutError, match="exceeded"):
-        exporter._build_midi_file(
-            request=request,
-            controller_default_channels=(1,),
-            track_name="timeout",
-        )
+        _archived_midi(tmp_path, request)
 
 
 @pytest.mark.parametrize(
@@ -4824,6 +4845,46 @@ def test_gen_asset_gc_only_removes_expired_staging_files_and_derived_aliases(tmp
     assert unreferenced.read_bytes() == b"old"
     assert not alias.exists()
     assert not temp.exists()
+
+
+def test_startup_and_quota_retry_scan_references_without_rebuilding_the_library(tmp_path, monkeypatch):
+    from backend.app.storage.repositories.patch_repository import PatchRepository
+    from backend.app.storage.repositories.performance_repository import PerformanceRepository
+
+    with _client(tmp_path) as client:
+        names = set()
+
+        def definition(label):
+            asset = client.post("/api/assets/gen-audio", content=label.encode()).json()
+            names.add(asset["stored_name"])
+            row = _minimal_patch_payload(name=label)
+            row["graph"]["ui_layout"]["sfload_nodes"] = {"sample": {"sampleAsset": asset}}
+            return row
+
+        client.post("/api/patches", json=definition("patch")).raise_for_status()
+        client.post("/api/performances", json={"name": "Song", "config": {
+            "patchDefinitions": [definition("song")]}}).raise_for_status()
+        client.put("/api/app-state", json={"state": {"instrumentTabs": [
+            {"patch": definition("draft")}]}}).raise_for_status()
+
+    def unexpected(*args):
+        pytest.fail("Asset collection must not rebuild complete library documents.")
+
+    scans = []
+    collect = GenAssetService.garbage_collect_unreferenced_assets
+
+    def capture(self, **kwargs):
+        scans.append(set(kwargs["referenced_stored_names"]))
+        return collect(self, **kwargs)
+
+    monkeypatch.setattr(PatchRepository, "_to_document", unexpected)
+    monkeypatch.setattr(PerformanceRepository, "_to_document", unexpected)
+    monkeypatch.setattr(GenAssetService, "garbage_collect_unreferenced_assets", capture)
+    with _client(tmp_path, gen_audio_assets_max_count=3) as client:
+        assert scans == [names]
+        response = client.post("/api/assets/gen-audio", content=b"more")
+        assert response.status_code == 413
+        assert scans == [names, names]
 
 
 def test_primary_assets_survive_empty_database_startup_and_quota_retry(tmp_path):
@@ -7344,6 +7405,13 @@ def test_multi_instrument_compile_uses_project_engine_config(tmp_path: Path) -> 
         compile_response = client.post(f"/api/sessions/{session_id}/compile")
         assert compile_response.status_code == 200
 
+        live = client.get(f"/api/sessions/{session_id}").json()["engine_config"]
+        proposal = client.post("/api/performances/validate", json={"config": {
+            "version": 22, "instruments": [], "engineConfig": {"sr": 32000, "control_rate": 2000}
+        }})
+        assert proposal.status_code == 200, proposal.text
+        assert proposal.json()["engine_config"] == live
+        assert live["sr"] == 32_000 and live["ksmps"] == 16
         compiled_orc = compile_response.json()["orc"]
         assert "sr = 32000" in compiled_orc
         assert "ksmps = 16" in compiled_orc
@@ -8230,6 +8298,30 @@ def test_device_transport_starts_and_stops_all_drummer_rows_atomically(tmp_path)
         assert not any(t["enabled"] for t in response.json()["tracks"])
 
 
+def test_stale_runtime_device_commands_leave_the_prepared_music_alone(tmp_path):
+    from backend.tests.test_sequencer_source_transport import runtime as source_fixture
+    config = source_fixture(loop=True)[1].model_dump(mode="json")
+    with _client(tmp_path) as client:
+        session = _create_running_session(client)
+        base = f"/api/sessions/{session}/sequencer"
+        prepared = client.put(base + "/config", json=config)
+        prepared.raise_for_status()
+        generation = prepared.json()["configuration_generation"]
+        before = client.get(base + "/status").json()
+        for method, endpoint, data in [
+            (client.post, "/device-transport", {"action": "play", "track_ids": ["manual"]}),
+            (client.post, "/device-transport", {"action": "play", "arranger": True, "config": config}),
+            (client.post, "/audition", {"action": "workspace_start", "gesture_id": "live-launcher",
+                                         "revision": 1, "sequence": [1], "track_ids": ["manual"]}),
+            (client.put, "/lane-output", {"revision": 1, "lanes": {"manual": {"mute": True}}}),
+        ]:
+            response = method(base + endpoint, json={**data, "expected_generation": generation - 1})
+            assert response.status_code == 409, response.text
+        after = client.get(base + "/status").json()
+        for key in ("configuration_generation", "lane_output", "auditions", "running", "arranger_active"):
+            assert after[key] == before[key]
+
+
 def test_device_transport_http_and_browser_clock_preserve_manual_lane(tmp_path):
     from backend.tests.test_sequencer_source_transport import runtime as source_fixture
     config = source_fixture(loop=True)[1].model_dump(mode="json")
@@ -8402,6 +8494,8 @@ def test_meter_triplets_export_at_the_same_times_in_both_csd_modes(tmp_path, den
 
 
 def test_session_meter_discriminator_and_capacity_are_validated(tmp_path):
+    from backend.app.models.sequencer_constants import TRANSPORT_STEPS_PER_BEAT
+
     with _client(tmp_path) as client:
         session = _create_running_session(client, patch_name='Meter API')
         base = f'/api/sessions/{session}/sequencer/config'
@@ -8410,7 +8504,17 @@ def test_session_meter_discriminator_and_capacity_are_validated(tmp_path):
         assert legacy.status_code == 200, legacy.text
         assert legacy.json()['tracks'][0]['timing']['beat_unit'] == 'quarter'
         payload['tracks'][0]['timing']['beat_unit'] = 'meter'
-        assert client.put(base, json=payload).json()['tracks'][0]['step_count'] == 12
+        payload["timing"] = {"tempo_bpm": 137, "steps_per_beat": 2}
+        controller_timing = {"meter_denominator": 8, "meter_numerator": 5, "steps_per_beat": 6,
+                             "beat_unit": "meter", "beat_rate_numerator": 3, "beat_rate_denominator": 2}
+        payload["controller_tracks"] = [{"track_id": "filter", "controller_number": 74, "timing": controller_timing}]
+        status = client.put(base, json=payload).json()
+        assert status["tracks"][0]["step_count"] == 12
+        assert status["tracks"][0]["timing"]["beat_unit"] == "meter"
+        assert status["timing"]["tempo_bpm"] == 137
+        assert status["timing"]["steps_per_beat"] == TRANSPORT_STEPS_PER_BEAT
+        assert status["tracks"][0]["timing"]["steps_per_beat"] == 3
+        assert status["controller_tracks"][0]["timing"] == {**controller_timing, "tempo_bpm": 137}
         invalid = {'controller_tracks': [{'track_id': 'cc', 'controller_number': 74, 'length_beats': 4,
             'timing': {'steps_per_beat': 6, 'beat_unit': 'meter'}, 'pads': [{'pad_index': 1, 'length_beats': 32}]}]}
         response = client.put(base, json=invalid)
@@ -8952,8 +9056,15 @@ def test_waveguide_performance_csd_export_shares_udos(tmp_path: Path, event_sour
       "tg_lfo_time": 4, "tg_lfo_threshold": .5, "tg_stereo": 0,
       "tg_gate_enabled": 1, "tg_gate_channel": 16, "tg_gate_controller": 24,
       "tg_lfo_enabled": 1, "tg_lfo_channel": 16, "tg_lfo_controller": 29}),
-    ("autopanner", {"ap_tempo": 137, "ap_beats": 1.375, "ap_depth": .63},
-     {"ap_tempo": 120, "ap_beats": 4, "ap_depth": 1}),
+    ("autopanner",
+     dict(ap_tempo=137, ap_beats=1.375, ap_depth=.63, ap_3d=1, ap_orbit=-1,
+          ap_az_beats=10, ap_az_center=-90, ap_az_depth=80, ap_az_phase=45,
+          ap_el_beats=16, ap_el_center=-10, ap_el_depth=20, ap_el_phase=90,
+          ap_dist_beats=30, ap_dist_center=4, ap_dist_depth=2, ap_dist_phase=180, ap_air=.7),
+     dict(ap_tempo=120, ap_beats=4, ap_depth=1, ap_3d=0, ap_orbit=1,
+          ap_az_beats=12, ap_az_center=0, ap_az_depth=90, ap_az_phase=0,
+          ap_el_beats=8, ap_el_center=15, ap_el_depth=35, ap_el_phase=0,
+          ap_dist_beats=24, ap_dist_center=2, ap_dist_depth=1, ap_dist_phase=0, ap_air=0)),
     ("stereo_moog_filter", {"smf_cutoff": 2500, "smf_resonance": .75, "smf_channel": 3},
      {"smf_cutoff": 1000, "smf_resonance": .3, "smf_channel": 16}),
     ("granular_capture",
@@ -9149,8 +9260,15 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
                     ("Enable direct gate MIDI", 0, 1, 1), ("Gate MIDI channel", 1, 16, 16), ("Gate CC", 0, 127, 24),
                     ("Enable LFO MIDI", 0, 1, 1), ("LFO MIDI channel", 1, 16, 16), ("LFO CC", 0, 127, 29)]
     elif fixture == "autopanner":
-        values = dict(ap_tempo=137, ap_beats=1.375, ap_depth=.63)
-        controls = [("Tempo (BPM)", 40, 180, 120), ("Beats per cycle", .125, 16, 4), ("Depth", 0, 1, 1)]
+        values = dict(ap_tempo=137, ap_beats=1.375, ap_depth=.63, ap_3d=1, ap_orbit=-1, ap_air=.7)
+        controls = [("Tempo (BPM)", 40, 180, 120), ("3D Binaural", 0, 1, 0),
+                    ("Beats per cycle", .125, 16, 4), ("Depth", 0, 1, 1), ("Orbit (−1, 0, +1)", -1, 1, 1),
+                    ("Beats per cycle", 2, 64, 12), ("Center (°)", -180, 180, 0),
+                    ("Sweep depth (°)", 0, 180, 90), ("Phase (°)", 0, 360, 0),
+                    ("Beats per cycle", 2, 64, 8), ("Center (°)", -40, 90, 15),
+                    ("Depth (°)", 0, 65, 35), ("Phase (°)", 0, 360, 0),
+                    ("Beats per cycle", 2, 64, 24), ("Center (m)", 1, 8, 2),
+                    ("Depth (m)", 0, 4, 1), ("Phase (°)", 0, 360, 0), ("Air absorption", 0, 1, 0)]
     elif fixture == "stereo_moog_filter":
         values = dict(smf_cutoff=2500, smf_resonance=.75, smf_channel=3)
         controls = [("Cutoff (Hz)", 20, 20000, 1000), ("Resonance", 0, 1, .3),
@@ -9192,6 +9310,8 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
                     for label in ["63 Hz", "160 Hz", "400 Hz", "1 kHz", "2.5 kHz", "6.3 kHz", "16 kHz"]]
     payload = _performance_csd_export_payload()
     payload["eventSource"] = event_source
+    if fixture == "autopanner":
+        payload["samplesInSubfolder"] = event_source == "midiFile"
     if fixture == "granular_clouds":
         payload["sequencerConfig"]["timing"]["tempo_bpm"] = 137
     performance = payload["performanceExport"]
@@ -9231,6 +9351,17 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
             csd = archive.read("Offline_Export/Offline_Export.csd").decode()
             if fixture == "trance_gate":
                 gate = archive.read("Offline_Export/assets/vcs_swept_gate.udo").decode()
+            if fixture == "autopanner":
+                folder = "assets/" if payload["samplesInSubfolder"] else ""
+                files = {f"{folder}hrtf-48000-{side}.dat" for side in ("left", "right")}
+                assert {name for name in archive.namelist() if name.endswith(".dat")} == {
+                    f"Offline_Export/{name}" for name in files
+                }
+                for name in files:
+                    assert f'"{name}"' in csd
+                    assert len(archive.read(f"Offline_Export/{name}")) == 188_416
+                assert "KEMAR" in archive.read("Offline_Export/README.txt").decode()
+                assert ".udo" not in csd
         assert "ksmps = 1" in csd
         if fixture == "stereo_auto_wah_wah":
             from backend.tests.csound_test_support import orc_code_lines
@@ -9248,6 +9379,9 @@ def test_continuous_effect_create_save_and_performance_exports(tmp_path, event_s
             from backend.tests.csound_test_support import orc_code_lines
             code = "\n".join(orc_code_lines(csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]))
             assert code.count(" poscil3 ") == 1
+            assert code.count(" hrtfmove2 ") == 1
+            assert code.count(" phasor ") == 3
+            assert "opcode " not in code
         elif fixture == "stereo_moog_filter":
             from backend.tests.csound_test_support import orc_code_lines
             code = "\n".join(orc_code_lines(csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]))
@@ -9579,6 +9713,178 @@ def test_controller_step_csd_exports_compact_score_only_and_preserve_resets(tmp_
                 ]
 
 
+@pytest.mark.parametrize("mode", ["score", "interrupted", "short", "initc7", "midiFile"])
+def test_csd_export_sequences_repeated_notes_and_gates_only_when_safe_and_smaller(tmp_path, mode):
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = "midiFile" if mode == "midiFile" else "score"
+    nodes = payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"]
+    nodes.append({"id": "reader", "opcode": "midictrl", "params": {"inum": 10}})
+    if mode == "initc7":
+        nodes.append({"id": "write", "opcode": "initc7", "params": {"ichan": 1, "ictlno": 10, "ivalue": 1}})
+    config = payload["sequencerConfig"]
+    config["playback_end_step"] = 96 if mode == "short" else 256
+    track = config["tracks"][0]
+    track["pads"][0]["steps"] = [{"note": key, "velocity": 90} for key in (60, 64, 67, 64)]
+    if mode == "interrupted":
+        # Only the melody changes in measure 4. The controller continues uninterrupted.
+        track.update(pad_loop_enabled=True, pad_loop_sequence=[0] * 12 + [1] * 4 + [0] * 16)
+        track["pads"].append({"pad_index": 1, "length_beats": 1,
+                              "steps": [{"note": key, "velocity": 90} for key in (72, 71, 69, 67)]})
+    config["controller_tracks"][0].update(controller_number=10, controller_mode="step", reset_value=0,
+        target_channels=[1], pads=[{"pad_index": 0, "length_beats": 1, "steps": [127, 0, 127, 0]}])
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 200, response.text
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        csd = archive.read("Offline_Export/Offline_Export.csd").decode()
+    score = csd.split("<CsScore>")[1]
+    if mode not in ("score", "interrupted"):
+        assert "gi_vcs_patterns" not in csd
+        assert "; Pattern " not in score
+        if mode != "midiFile":
+            assert "i 9000 2 0.000021 10 127" in score
+        return
+    assert "event_i" in csd
+    definitions = [line.split() for line in score.splitlines() if line.startswith("i 8965 ")]
+    addresses = {fields[5]: fields[4] for fields in definitions}
+    assert addresses.keys() == {"1", "9000"}
+    assert score.count("; Pattern ") == len(definitions) == 2
+    assert (f"; Pattern {addresses['9000']} | Channel 1, CC 10\n"
+            ";   Measures 2-8 | 00:02-00:16\n"
+            f"i 8965 0 0 {addresses['9000']} 9000 ") in score
+    note_ranges = (";   Measures 2-3 | 00:02-00:06\n;   Measures 5-8 | 00:08-00:16"
+                   if mode == "interrupted" else ";   Measures 2-8 | 00:02-00:16")
+    assert (f"; Pattern {addresses['1']} | Instrument 1\n{note_ranges}\n"
+            f"i 8965 0 0 {addresses['1']} 1 ") in score
+    assert score.count("; Measure ") == 8
+    assert score.count("i 8967 ") == 7
+    assert score.count("i 8966 ") == (6 if mode == "interrupted" else 7)
+    assert "i 9000 0 0.000021 10 0\ni 9000 0 0.000021 10 127" in score
+    assert "i 9000 2 0.000021 10 127" not in score
+    assert "f 0 18" in score
+
+
+def test_csd_removes_only_unused_score_branches_and_preserves_drum_audio(tmp_path):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from backend.tests.test_control_flow import sound, samples
+    import numpy as np
+
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = "score"
+    patch = load_patch_fixture("analog_drumkit_cymbals")
+    exported = payload["performanceExport"]
+    exported["patch_definitions"] = [{**patch.model_dump(mode="json"), "sourcePatchId": "kit"}]
+    exported["performance"]["config"] = {
+        "version": 22,
+        "instruments": [{"id": "drums", "patchId": "kit", "midiChannel": 1,
+                         "performanceControllerValues": {"hihat_tuning": 1, "snare_tuning": 1},
+                         "performanceControllerMidiCCs": {"hihat_tuning": 21, "snare_tuning": 22}}],
+        "audioGraph": {"routes": [dict(id=side, sourceId="drums", sourcePort=side,
+                                       targetId="$output", targetPort=side) for side in ("left", "right")]},
+    }
+    sequencer = payload["sequencerConfig"]
+    sequencer.update(playback_end_step=256, controller_tracks=[])
+    track = sequencer["tracks"][0]
+    track["gate_ratio"] = 0.02
+    track["pads"][0]["steps"] = [{"note": key, "velocity": 96} for key in (35, 38, 35, 38)]
+
+    with _client(tmp_path) as client:
+        def export(**options):
+            response = client.post("/api/bundles/export/performance-csd", json={**payload, **options})
+            assert response.status_code == 200, response.text
+            with zipfile.ZipFile(BytesIO(response.content)) as archive:
+                return archive.read("Offline_Export/Offline_Export.csd").decode()
+
+        full = export()
+        assert export(removeUnusedBranches=False) == full
+        trimmed = export(removeUnusedBranches=True)
+        midi = export(eventSource="midiFile", removeUnusedBranches=True)
+        assert midi == export(eventSource="midiFile")
+        assert client.post("/api/bundles/export/performance-csd",
+                           json={**payload, "removeUnusedBranches": "false"}).status_code == 422
+
+    assert full.count("; case:") == midi.count("; case:") == 18
+    assert "; Optimized for exported score" not in full + midi
+    assert "; Optimized for exported score" in trimmed
+    assert "Retained 2 of 17" in trimmed and trimmed.count("; case:") == 3
+    assert "; MIDI notes: 35 (Bass drum), 38 (Snare)" in trimmed
+    assert "; Other MIDI notes select Default Silence" in trimmed
+    assert "hihat_tuning" not in trimmed and "snare_tuning" in trimmed
+    assert len(trimmed) < len(full)
+    assert "; Pattern " in trimmed
+    assert full.split("<CsScore>")[1] == trimmed.split("<CsScore>")[1]
+
+    def render(csd):
+        orc = csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]
+        score = csd.split("<CsScore>")[1].split("</CsScore>")[0]
+        with sound(orc, score) as cs:
+            return samples(cs, 24000)
+
+    reference = render(full)
+    assert np.max(np.abs(reference)) > 0.01
+    np.testing.assert_array_equal(render(trimmed), reference)
+
+
+def test_score_branch_assets_follow_all_instances_of_the_same_patch(tmp_path):
+    from copy import deepcopy
+    from backend.tests.test_control_flow import branch_patch
+
+    payload = _performance_csd_export_payload()
+    payload.update(eventSource="score", removeUnusedBranches=True)
+    exported = payload["performanceExport"]
+    graph = branch_patch(kind="if").graph.model_dump(mode="json")
+    graph["nodes"].append({"id": "table", "opcode": "GEN"})
+    graph["control_flow"]["branch"]["cases"][0]["node_ids"].append("table")
+    asset = "drum.wav"
+    graph["ui_layout"]["gen_nodes"] = {"table": {
+        "mode": "ftgen", "tableNumber": 0, "tableSize": 1024, "routineNumber": 1,
+        "sampleAsset": {"asset_id": "drum", "original_name": asset, "stored_name": asset,
+                        "content_type": "audio/wav", "size_bytes": 4},
+    }}
+    exported["patch_definitions"][0].update(graph=graph, schema_version=2)
+    exported["performance"]["config"]["instruments"] = [
+        {"id": f"kit-{channel}", "patchId": "patch-1", "midiChannel": channel} for channel in (1, 2)]
+    tracks = payload["sequencerConfig"]["tracks"]
+    tracks.append({**deepcopy(tracks[0]), "track_id": "voice-2", "midi_channel": 2})
+    tracks[1]["pads"][0]["steps"][0]["note"] = 36
+    with _client(tmp_path) as client:
+        def export():
+            response = client.post("/api/bundles/export/performance-csd", json=payload)
+            assert response.status_code == 200, response.text
+            with zipfile.ZipFile(BytesIO(response.content)) as archive:
+                return archive.read("Offline_Export/Offline_Export.csd").decode(), archive.namelist()
+
+        (tmp_path / "gen_audio_assets" / asset).write_bytes(b"RIFF")
+        csd, files = export()
+        assert "Offline_Export/assets/drum.wav" in files
+        assert csd.count("ftgen ") == 1
+        assert csd.count("Retained False") == 1
+        tracks[1]["pads"][0]["steps"][0]["note"] = 42
+        csd, files = export()
+        assert "Offline_Export/assets/drum.wav" not in files
+        assert "drum.wav" not in csd and "ftgen " not in csd
+        assert csd.count("Retained False") == 2
+
+
+def test_csd_pattern_usage_ends_at_export_cutoff_before_release_tail(tmp_path):
+    payload = _performance_csd_export_payload()
+    payload["eventSource"] = "score"
+    config = payload["sequencerConfig"]
+    config.update(playback_start_step=64, playback_end_step=560, controller_tracks=[])
+    # The second half of every bar is silent, so even the cropped last bar matches.
+    track = config["tracks"][0]
+    track["length_beats"] = 4
+    track["pads"][0].update(length_beats=4, steps=[{"note": n, "velocity": 95} for n in range(60, 68)] + [None] * 8)
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 200, response.text
+    with zipfile.ZipFile(BytesIO(response.content)) as archive:
+        csd = archive.read("Offline_Export/Offline_Export.csd").decode()
+    assert ";   Measures 3-18 | 00:00-00:31\n" in csd
+    assert "; Measure 18 | 00:30\n" in csd
+    assert "f 0 33\n" in csd
+
+
 def test_controller_step_score_export_preserves_double_speed_gate(tmp_path: Path) -> None:
     payload = _performance_csd_export_payload()
     payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"].append({
@@ -9594,14 +9900,31 @@ def test_controller_step_score_export_preserves_double_speed_gate(tmp_path: Path
         csd = archive.read("Offline_Export/Offline_Export.csd").decode()
     assert "p3 = max(p3, 1 / kr)" in csd
     assert "ksmps = 1" in csd
-    rows = [line.split() for line in csd.splitlines() if line.startswith("i 9000 ")]
+    # Observe actual setter initializations, including those queued by the player.
+    from backend.tests.test_control_flow import sound
+
+    orc = csd.split("<CsInstruments>")[1].split("</CsInstruments>")[0]
+    score = csd.split("<CsScore>")[1].split("</CsScore>")[0]
+    orc = orc.replace("instr 9000\n", """giWrites init 0
+instr 9000
+ chnset p2, sprintf("time%d", giWrites)
+ chnset p4, sprintf("index%d", giWrites)
+ chnset p5, sprintf("value%d", giWrites)
+ giWrites += 1
+ chnset giWrites, "count"
+""")
+    with sound(orc, score) as cs:
+        while cs.performKsmps() == 0:
+            pass
+        count = int(cs.controlChannel("count")[0])
+        writes = [[cs.controlChannel(f"{field}{n}")[0] for field in ("time", "index", "value")] for n in range(count)]
     track = config["controller_tracks"][0]
     steps = [value for pad in track["pad_loop_sequence"] for value in track["pads"][pad]["steps"]]
     expected = [(0, 0)] + [(step * 60 / 137 / 8, value) for step, value in enumerate(steps)
                           if step == 0 or steps[step - 1] != value]
-    assert [int(row[4]) for row in rows] == [1944] * len(expected)
-    assert [int(row[5]) for row in rows] == [value for _, value in expected]
-    assert [float(row[2]) for row in rows] == pytest.approx([time for time, _ in expected], abs=1e-6)
+    assert [index for _, index, _ in writes] == [1944] * len(expected)
+    assert [value for _, _, value in writes] == [value for _, value in expected]
+    assert [time for time, _, _ in writes] == pytest.approx([time for time, _ in expected], abs=1e-6)
 
 
 def test_controller_step_score_retains_repeated_writes_with_note_initc7(tmp_path: Path) -> None:
@@ -10134,7 +10457,7 @@ def test_adsyn_opcode_upload_save_compile_and_native_bundle(tmp_path):
         compiled = client.post(f"/api/sessions/{session['session_id']}/compile")
         assert compiled.status_code == 200, compiled.text
         assert f'adsyn 1, 1, 1, "{asset["stored_name"]}"' in compiled.json()["orc"]
-        assert collect_persisted_gen_audio_stored_names(patch_documents=[patch], performance_documents=[]) == {asset["stored_name"]}
+        assert collect_persisted_gen_audio_stored_names(client.app.state.container.database) == {asset["stored_name"]}
         payload = {"sourcePatchId": created.json()["id"], **patch.model_dump(mode="json", exclude={"id"})}
         exported = client.post("/api/bundles/export/patch", json=payload)
         assert exported.status_code == 200, exported.text
@@ -10584,8 +10907,14 @@ def test_performance_controller_midi_assignment_api_and_revisions(tmp_path):
         for invalid in [0, 51, 1.5, True, "21"]:
             assert client.patch(endpoint, json={"midi_ccs": {"setting": invalid}, "revisions": snapshot["revisions"]}).status_code == 422
         assert client.patch(endpoint, json={"midi_ccs": {"unknown": 1}}).status_code == 422
-        changed = client.patch(endpoint, json={"midi_ccs": {"setting": 21}, "revisions": snapshot["revisions"]})
-        assert changed.status_code == 200, changed.text
+        with client.websocket_connect(f"/ws/sessions/{session}") as observer:
+            changed = client.patch(endpoint, json={"midi_ccs": {"setting": 21}, "revisions": snapshot["revisions"]})
+            assert changed.status_code == 200, changed.text
+            event = observer.receive_json()
+            assert event["sequence"] == 1 and event["type"] == "performance_controllers"
+            assert event["payload"]["one"]["revisions"] == {"setting": snapshot["revisions"]["setting"] + 1}
+            assert event["payload"]["one"]["midi_ccs"] == {"setting": 21}
+            assert set(changed.json()["revisions"]) == set(snapshot["revisions"])
         assert changed.json()["midi_ccs"] == {"setting": 21}
         assert client.patch(endpoint, json={"values": {"setting": .3}, "revisions": snapshot["revisions"]}).status_code == 409
         assert client.put(endpoint, json={"values": {"setting": .7}}).json() == {"values": {"setting": .7}}
@@ -10996,7 +11325,7 @@ def test_instrument_automation_exports_preserve_long_curve_crop(tmp_path, event_
         assert all(0 <= time <= 16 for time, _ in events)
 
 
-@pytest.mark.parametrize("failure", ["preparation", "superseded"])
+@pytest.mark.parametrize("failure", ["preparation", "superseded", "arpeggiator"])
 def test_instrument_automation_preparation_failure_retains_mapping_and_music(tmp_path, monkeypatch, failure):
     from backend.tests.csound_test_support import load_patch_fixture
     from backend.tests.test_instrument_automation import automation_wire
@@ -11015,9 +11344,13 @@ def test_instrument_automation_preparation_failure_retains_mapping_and_music(tmp
             if failure == "preparation":
                 raise ValueError("intentional preparation failure")
             result = await prepare(*args, **kwargs)
-            runtime.configuration_generation += 1
+            if failure == "arpeggiator":
+                runtime.arpeggiator_generation += 1
+            else:
+                runtime.configuration_generation += 1
             return result
         monkeypatch.setattr(service._preparation, "prepare", fail)
+        wire["expected_generation"] = client.get(f"/api/sessions/{session}/sequencer/config").json()["generation"]
         wire["controller_tracks"][0]["controller_number"] = 22
         response = client.patch(endpoint, json={"midi_ccs": {"setting": 22}, "revisions": snapshot["revisions"], "sequencer_config": wire})
         assert response.status_code == (422 if failure == "preparation" else 409), response.text
@@ -11134,6 +11467,13 @@ def test_live_launcher_queues_saved_clip_slots_past_eight(tmp_path):
         assert queued["workspace_sequence"] == [8]
         assert queued["workspace_pending_sequence"] == [511]
         assert play(9, 3)["workspace_pending_sequence"] == [9]
+        ended = client.post(base + "/audition", json={**launch, "action": "workspace_end", "revision": 4})
+        assert ended.status_code == 200
+        status = client.get(base + "/status").json()
+        assert not status["auditions"]
+        assert status["workspace_revisions"] == {"lead": 4}
+        assert client.post(base + "/audition", json={**launch, "sequence": [8], "revision": 3}).status_code == 409
+        assert play(8, 5)["workspace_sequence"] == [8]
 
 
 def test_clip_capacity_audition_native_pcm_survives_failed_prepare(tmp_path, monkeypatch):
@@ -11611,6 +11951,56 @@ def test_parallel_sampler_preview_panic_and_replicated_table_fallback(tmp_path, 
         assert not settings.admission.leases
 
 
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_sample_upload_waiter_finishes_on_decode_or_disconnect(monkeypatch, disconnect):
+    from threading import Event
+    from types import SimpleNamespace
+    from backend.app.api import assets
+
+    listening = Event()
+    attempts = []
+    paths = []
+
+    class Upload:
+        async def stream(self):
+            yield b"sample"
+
+        async def receive(self):
+            attempts.append(True)
+            listening.set()
+            if not disconnect and len(attempts) == 1:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    # A receive inside a cancellation scope can resolve without a disconnect.
+                    return {}
+            return {"type": "http.disconnect"}
+
+        async def is_disconnected(self):
+            return (await self.receive()).get("type") == "http.disconnect"
+
+    def decode(path, name, store, *, canceled, **kwargs):
+        assert listening.wait(timeout=2)
+        assert path.read_bytes() == b"sample"
+        paths.append(path)
+        if disconnect:
+            assert canceled.wait(timeout=2)
+            raise ValueError("Upload canceled")
+        return "decoded"
+
+    monkeypatch.setattr(assets, "decode_sample", decode)
+    container = SimpleNamespace(gen_asset_service=SimpleNamespace(max_audio_asset_bytes=64))
+    upload = assets.upload_sample(Upload(), "test.wav", container)
+    if disconnect:
+        with pytest.raises(assets.HTTPException) as error:
+            asyncio.run(asyncio.wait_for(upload, timeout=5))
+        assert error.value.status_code == 400
+    else:
+        assert asyncio.run(asyncio.wait_for(upload, timeout=5)) == "decoded"
+    assert len(attempts) == 1
+    assert len(paths) == 1 and not paths[0].exists()
+
+
 def test_sample_opcode_and_audio_upload_validation(tmp_path):
     from backend.tests.test_sample_player import SAMPLES
 
@@ -11625,7 +12015,7 @@ def test_sample_opcode_and_audio_upload_validation(tmp_path):
 
 @pytest.mark.parametrize("filename", ["stereo.mp3", "stereo.m4a", "mono-alac.m4a"])
 def test_sample_map_persistence_native_commit_and_active_reachability(tmp_path, filename):
-    from backend.app.api.assets import _run_asset_gc
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
     from backend.tests.test_sample_player import SAMPLES
 
     source_store = tmp_path / "source"
@@ -11695,10 +12085,10 @@ def test_sample_map_persistence_native_commit_and_active_reachability(tmp_path, 
         session_id = session.json()["session_id"]
         assert client.delete(f"/api/performances/{commit.json()['performance']['id']}").status_code == 204
         container = client.app.state.container
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert len(list(container.gen_asset_service.audio_dir.iterdir())) == 2
         assert client.delete(f"/api/sessions/{session_id}").status_code == 204
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert len(list(container.gen_asset_service.audio_dir.iterdir())) == 2
 
 
@@ -11711,8 +12101,9 @@ def test_sample_import_checks_capacity_for_the_selected_plan(tmp_path):
     patch = {"type": "create", "id": source_id, "sourcePatchId": source_id, "name": "Sampler"}
     with _client(tmp_path / "destination", gen_audio_assets_max_count=2, gen_audio_asset_gc_min_age_seconds=0) as client:
         store = client.app.state.container.gen_asset_service
-        abandoned = store.store_audio_bytes(filename="abandoned.wav", content_type=None, payload=b"unused audio")
-        abandoned_path = store.resolve_audio_path(abandoned.stored_name)
+        abandoned = client.post("/api/assets/gen-audio", headers={"X-File-Name": "abandoned.wav"}, content=b"unused audio")
+        assert abandoned.status_code == 201
+        abandoned_path = store.resolve_audio_path(abandoned.json()["stored_name"])
         preview = client.post("/api/bundles/import/expand?preview=true", content=bundle)
         assert preview.status_code == 200, preview.text
         patch_only = client.post("/api/bundles/import/commit", files={"bundle": ("kit.zip", bundle)},
@@ -12149,8 +12540,8 @@ def test_dx7_cartridges_save_recover_and_validate(tmp_path):
         assert client.get(url).json()["config"]["instruments"] == [row]
         state = {"version": 11, "sequencerInstruments": [row]}
         assert client.put("/api/app-state", json={"state": state}).status_code == 200
-        from backend.app.api.assets import _run_asset_gc
-        _run_asset_gc(container=client.app.state.container)
+        from backend.app.services.gen_asset_references import garbage_collect_audio_assets
+        garbage_collect_audio_assets(container=client.app.state.container)
         assert client.get(url).json()["config"]["instruments"] == [row]
         assert client.get("/api/app-state").json()["state"]["sequencerInstruments"] == [row]
         native = client.post("/api/bundles/export/performance", json=exported)
@@ -12399,7 +12790,13 @@ def test_delete_version_preserves_branches_or_removes_subtree(tmp_path):
         assert remove(root["id"], "subtree", [left, right]).status_code == 409
         project_url = f"/api/performances/{owner}"
         previous = client.get(project_url).json()
-        assert remove(root["id"], "reroot", [left, right, leaf]).status_code == 200
+        result = remove(root["id"], "reroot", [left, right, leaf])
+        assert result.status_code == 200
+        assert result.json()["previous_updated_at"] == previous["updated_at"]
+        assert result.json()["updated_at"] == client.get(project_url).json()["updated_at"]
+        load = f"{history}/{left}/load"
+        assert client.post(load, params={"expected_updated_at": previous["updated_at"]}).status_code == 409
+        assert client.post(load, params={"expected_updated_at": result.json()["updated_at"]}).status_code == 200
         assert client.put(project_url, json={"config": previous["config"], "expected_updated_at": previous["updated_at"]}).status_code == 409
         tree = {v["id"]: v["parent_id"] for v in client.get(history).json()}
         assert tree == {left: None, right: None, leaf: left}
@@ -12447,7 +12844,7 @@ def test_occurrence_loop_modes_round_trip_without_changing_a_joined_neighbor(tmp
 def test_asset_gc_and_reference_commit_are_serialized(tmp_path, monkeypatch, destination):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
-    from backend.app.api.assets import _run_asset_gc
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 
     with _client(tmp_path) as client, ThreadPoolExecutor(2) as pool:
         container = client.app.state.container
@@ -12472,7 +12869,7 @@ def test_asset_gc_and_reference_commit_are_serialized(tmp_path, monkeypatch, des
             return original(**kwargs)
 
         monkeypatch.setattr(store, "garbage_collect_unreferenced_assets", paused)
-        gc = pool.submit(_run_asset_gc, container=container)
+        gc = pool.submit(garbage_collect_audio_assets, container=container)
         assert collected.wait(5)
         write_started = Event()
         protect = store.protect_references
@@ -12488,7 +12885,7 @@ def test_asset_gc_and_reference_commit_are_serialized(tmp_path, monkeypatch, des
         gc.result(timeout=5)
         assert saving.result(timeout=5).is_success
         assert path.read_bytes() == b"sample"
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert path.exists()
 
 
@@ -12866,6 +13263,27 @@ def test_controller_gate_csd_exports_pulses_and_holds(tmp_path: Path, source) ->
             assert [float(row[2]) for row in rows] == pytest.approx([0, 0, .1875, .25, .3125, .375, .4375])
 
 
+def test_no_startup_reset_formats_and_native_bundle(tmp_path):
+    payload = _performance_csd_export_payload()["performanceExport"]
+    config = payload["performance"]["config"]
+    track = {"controllerMode": "step", "noStartupReset": True, "pads": [{"steps": [None, 116]}]}
+    seq = {"controllerSequencers": [track]}
+    config.update(version=39, sequencer=seq)
+    with _client(tmp_path) as client:
+        result = client.post("/api/bundles/export/performance", json=payload)
+        assert result.status_code == 200, result.text
+        restored = result.json()["performance"]["config"]
+        assert restored["version"] == 39 and restored["sequencer"] == seq
+        for version, status in ((20, 422), (21, 200)):
+            response = client.put("/api/app-state", json={"state": {"version": version, "sequencer": seq}})
+            assert response.status_code == status, response.text
+        config["version"] = 38
+        assert client.post("/api/performances", json=payload["performance"]).status_code == 422
+        config["version"] = 39
+        track["noStartupReset"] = 1
+        assert client.post("/api/performances", json=payload["performance"]).status_code == 422
+
+
 def test_controller_gate_saved_performance_and_recovery_versions(tmp_path):
     track = {"controllerMode": "gate", "gatePercent": 40, "resetValue": 8,
              "pads": [{"gateSteps": [127, "hold", None, 0]}]}
@@ -12958,7 +13376,7 @@ def test_clouds_session_publishes_tempo_once_per_change(tmp_path, monkeypatch):
 
 def test_workspace_retains_only_preexisting_missing_soundfont_bindings(tmp_path):
     from copy import deepcopy
-    from backend.app.api.assets import _run_asset_gc
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 
     with _client(tmp_path) as client:
         asset = client.post("/api/assets/gen-audio", headers={"X-File-Name": "bank.sf2"}, content=b"sfbk").json()
@@ -12969,7 +13387,7 @@ def test_workspace_retains_only_preexisting_missing_soundfont_bindings(tmp_path)
         url = "/api/app-state?return_state=false"
         assert client.put(url, json={"state": state}).status_code == 204
         os.utime(path, (0, 0))
-        _run_asset_gc(container=client.app.state.container)
+        garbage_collect_audio_assets(container=client.app.state.container)
         assert path.read_bytes() == b"sfbk"
         path.rename(tmp_path / "offline.sf2")
         state["performanceName"] = "After"
@@ -12986,7 +13404,7 @@ def test_workspace_retains_only_preexisting_missing_soundfont_bindings(tmp_path)
 
 def test_gen01_alias_can_be_rebuilt_after_cleanup_without_losing_source(tmp_path):
     store = GenAssetService(tmp_path, gc_min_age_seconds=0)
-    asset = store.store_audio_bytes(filename="source.aiff", content_type=None, payload=b"original")
+    asset = store.import_audio_chunks_with_stored_name(stored_name="source.aiff", chunks=[b"orig", b"inal"])
     code = store.ensure_gen01_numeric_filecode_alias(asset.stored_name)
     alias = tmp_path / f"soundin.{code}"
     assert alias.read_bytes() == b"original"
@@ -13002,7 +13420,7 @@ def test_staging_names_are_reserved_and_only_expired_staging_is_removed(tmp_path
     token = "12345678-1234-1234-1234-123456789012"
     for name in [f".{token}.wav.upload", f".source.wav.{token}.import"]:
         with pytest.raises(ValueError):
-            store.import_audio_bytes_with_stored_name(stored_name=name, payload=b"original")
+            store.import_audio_chunks_with_stored_name(stored_name=name, chunks=[b"original"])
         path = tmp_path / name
         path.write_bytes(b"pending")
         assert store.garbage_collect_unreferenced_assets(referenced_stored_names=[]) == 0
@@ -13022,8 +13440,9 @@ def test_song_material_invalid_capture_is_atomic(tmp_path: Path) -> None:
         assert client.get("/api/song-materials").json() == []
 
 
-def test_song_material_preserves_history_only_samples_across_native_transfer(tmp_path):
-    from backend.app.api.assets import _run_asset_gc
+@pytest.mark.parametrize("edit", ["material", "instrumentDeletion"])
+def test_song_material_preserves_history_only_samples_across_native_transfer(tmp_path, edit):
+    from backend.app.services.gen_asset_references import garbage_collect_audio_assets
     from backend.tests.test_song_materials import fragment
 
     with _client(tmp_path / "source", gen_audio_asset_gc_min_age_seconds=0) as client:
@@ -13037,10 +13456,12 @@ def test_song_material_preserves_history_only_samples_across_native_transfer(tmp
         capture = {**fragment(), "patterns": False, "racks": [rack], "sampleAssets": binding["sampleAssets"]}
         saved = client.post("/api/song-materials", json=capture)
         assert saved.status_code == 201, saved.text
-        _run_asset_gc(container=client.app.state.container)
+        garbage_collect_audio_assets(container=client.app.state.container)
         config["version"] = 31
-        config.setdefault("sequencer", {})["clipHistory"] = {"version": 2, "cursor": 0, "entries": [
-            {"label": "Sample", "changes": [], "material": {"racks": [rack], "devices": [], "presets": []}}
+        operation = ({"racks": [rack], "devices": [], "presets": []} if edit == "material"
+                     else {"ownerId": binding["id"], "rack": rack, "devices": []})
+        config.setdefault("sequencer", {})["clipHistory"] = {"version": 2, "cursor": int(edit != "material"), "entries": [
+            {"label": "Sample", "changes": [], edit: operation}
         ]}
         response = client.post("/api/bundles/export/performance", json=exported)
         assert response.status_code == 200, response.text
@@ -13050,13 +13471,18 @@ def test_song_material_preserves_history_only_samples_across_native_transfer(tmp
                 assert "audio/" + sample["asset"][key]["stored_name"] in archive.namelist()
     with _client(tmp_path / "destination", gen_audio_asset_gc_min_age_seconds=0) as client:
         source = binding["patchId"]
-        binding["patchId"] = "restored-kit"
+        staged = client.post("/api/bundles/import/stage", content=bundle)
+        assert staged.status_code == 200, staged.text
         plan = {"patches": [{"type": "create", "id": "restored-kit", "sourcePatchId": source, "name": "Restored"}],
-                "performance": {"type": "create", "payload": exported["performance"]}}
-        imported = client.post("/api/bundles/import/commit", files={"bundle": ("kit.zip", bundle)},
-                               data={"plan": json.dumps(plan)})
+                "performance": {"type": "create", "payload": {"name": "Imported", "patchIds": []}}}
+        imported = client.post("/api/bundles/import/stage/commit", headers={"X-Import-Token": staged.json()["token"]},
+                               json=plan)
         assert imported.status_code == 200, imported.text
-        _run_asset_gc(container=client.app.state.container)
+        saved = client.get("/api/performances/" + imported.json()["performance"]["id"]).json()["config"]
+        from backend.app.models.rack_bindings import history_bindings
+        [restored] = history_bindings(saved)
+        assert restored == {**binding, "patchId": "restored-kit"}
+        garbage_collect_audio_assets(container=client.app.state.container)
         store = client.app.state.container.gen_asset_service
         for key in ("source", "playback"):
             assert store.resolve_audio_path(sample["asset"][key]["stored_name"]).is_file()
@@ -13110,7 +13536,17 @@ def test_instrument_controller_requires_only_its_owners_channel(tmp_path):
         assert client.put(url, json={"config": config}).status_code == 422
 
 
-def test_staged_native_import_remaps_without_resending_config(tmp_path):
+def test_staged_native_import_remaps_without_resending_config(tmp_path, monkeypatch):
+    from backend.app.models.export import ExportedPatchDefinition
+
+    validated = []
+    validate = ExportedPatchDefinition.model_validate
+
+    def counted(raw, **kwargs):
+        validated.append(raw["sourcePatchId"])
+        return validate(raw, **kwargs)
+
+    monkeypatch.setattr(ExportedPatchDefinition, "model_validate", staticmethod(counted))
     patch = {**_minimal_patch_payload(name="Lead"), "sourcePatchId": "original"}
     config = {"instruments": [{"id": "lead", "patchId": "original", "patchName": "Lead"}],
               "parts": ["𝄞" * 12000] * 30}
@@ -13121,6 +13557,7 @@ def test_staged_native_import_remaps_without_resending_config(tmp_path):
         assert exported.status_code == 200, exported.text[:200]
         stage = client.post("/api/bundles/import/stage", content=exported.content)
         assert stage.status_code == 200 and len(stage.content) < 1024
+        assert validated == ["original", "original"]  # One export and one preview.
         preview = stage.json()["preview"]
         assert preview["performance"]["config"]["instruments"][0]["patchId"] == "original"
         assert not client.get("/api/patches").json()
@@ -13130,11 +13567,94 @@ def test_staged_native_import_remaps_without_resending_config(tmp_path):
         url = "/api/bundles/import/stage/commit"
         result = client.post(url, headers=headers, json=plan)
         assert result.status_code == 200 and len(result.content) < 256, result.text[:200]
+        assert validated == ["original"] * 3  # Commit rereads the staged file once.
         assert client.post(url, headers=headers, json=plan).status_code == 410
         saved = client.get("/api/performances/" + result.json()["performance"]["id"]).json()
         assert saved["config"]["parts"] == config["parts"]
         assert saved["config"]["instruments"][0]["patchId"] == "target"
         assert client.get("/api/patches/target").json()["name"] == "New lead"
+
+
+def _history_import(client):
+    response = client.post("/api/patches", json={
+        **_minimal_patch_payload(name="Kit"), "instrument_type": "percussion"})
+    assert response.status_code == 201, response.text
+    hidden = response.json()
+    old = {"id": "recover", "patchName": "Old", "patchId": "old", "midiChannel": 2}
+    binding = {"id": "current", "patchId": "lead", "patchName": "Lead", "midiChannel": 1}
+    rack = {"bindings": [{"binding": old}]}
+    entries = [{"material": {"racks": [rack]}}, {"instrumentDeletion": {"rack": rack}}]
+    config = {"version": 34, "instruments": [binding], "versionBase": {"parent": "foreign"},
+              "sequencer": {"clipHistory": {"version": 2, "entries": entries}}}
+    doc = {"format": "orchestron.performance", "version": 1,
+           "patch_definitions": [dict(_minimal_patch_payload(name="Lead"), sourcePatchId="lead"),
+                                 dict(_minimal_patch_payload(name="Old"), sourcePatchId="old")],
+           "performance": {"name": "Source", "config": config}}
+    stage = client.post("/api/bundles/import/stage", json=doc)
+    assert stage.status_code == 200, stage.text
+    assert stage.json()["revisionedPlan"] == 1
+    assert stage.json()["preview"]["historyBindings"] == [{"patchName": "Old", "patchId": "old"}]
+    plan = {"requireResolved": True, "patches": [
+        {"type": "create", "name": "New lead", "id": "target", "sourcePatchId": "lead"}],
+        "reusedPatches": [{"id": hidden["id"], "sourcePatchId": "old", "expected_updated_at": hidden["updated_at"]}],
+        "performance": {"type": "create", "payload": {"name": "Song", "patchIds": ["target"]}}}
+    return {"X-Import-Token": stage.json()["token"]}, plan, hidden
+
+
+def test_revisioned_import_remaps_history_and_embeds_destination_definitions(tmp_path):
+    from backend.app.models.rack_bindings import history_bindings
+
+    with _client(tmp_path) as client:
+        headers, plan, hidden = _history_import(client)
+        result = client.post("/api/bundles/import/stage/commit", headers=headers, json=plan)
+        assert result.status_code == 200, result.text
+        saved = client.get("/api/performances/" + result.json()["performance"]["id"]).json()["config"]
+        assert "versionBase" not in saved
+        assert saved["instruments"][0]["patchName"] == "New lead"
+        assert [(b["patchName"], b["patchId"]) for b in history_bindings(saved)] == [("Kit", hidden["id"])] * 2
+        embedded = {item["sourcePatchId"]: item for item in saved["patchDefinitions"]}
+        assert set(embedded) == {"target", hidden["id"]}
+        assert embedded[hidden["id"]]["instrumentType"] == "percussion"
+
+
+@pytest.mark.parametrize(("scenario", "code"), [
+    ("stale reuse", 409), ("missing revision", 400), ("implicit reuse", 400), ("missing history", 400),
+    ("rack mismatch", 400), ("name conflict", 409), ("stale project", 409), ("stale patch", 409),
+])
+def test_revisioned_import_rejects_partial_or_stale_choices(tmp_path, scenario, code):
+    from backend.app.models.patch import PatchCreateRequest
+
+    with _client(tmp_path) as client:
+        headers, plan, hidden = _history_import(client)
+        original = client.post("/api/performances", json={"name": "Song", "config": {"version": 22}}).json()
+        project = plan["performance"]
+        if scenario != "name conflict":
+            project.update(type="update", performanceId=original["id"], expected_updated_at=original["updated_at"])
+        if scenario == "missing revision":
+            plan["reusedPatches"][0].pop("expected_updated_at")
+        if scenario == "implicit reuse":
+            # A null target must never silently pick up a matching local source ID.
+            client.app.state.container.patch_service.create_patch(
+                PatchCreateRequest.model_validate(_minimal_patch_payload(name="Local")), patch_id="lead")
+            project["payload"]["patchIds"] = [None]
+        if scenario == "missing history":
+            plan["reusedPatches"].clear()
+        if scenario == "rack mismatch":
+            project["payload"]["patchIds"] = [hidden["id"]]
+        if scenario == "stale project":
+            client.put("/api/performances/" + original["id"], json={"description": "changed"}).raise_for_status()
+        if scenario == "stale patch":
+            plan["reusedPatches"].clear()
+            plan["patches"].append({"type": "update", "sourcePatchId": "old", "id": hidden["id"],
+                                    "name": "Kit", "expected_updated_at": hidden["updated_at"]})
+        if scenario in ("stale reuse", "stale patch"):
+            client.put("/api/patches/" + hidden["id"], json={"description": "changed"}).raise_for_status()
+
+        before = [client.get("/api/" + kind).json() for kind in ("patches", "performances")]
+        result = client.post("/api/bundles/import/stage/commit", headers=headers, json=plan)
+        assert result.status_code == code, result.text
+        assert [client.get("/api/" + kind).json() for kind in ("patches", "performances")] == before
+        assert client.get("/api/patches/target").status_code == 404
 
 
 def test_staged_zip_cancel_rollback_and_commit(tmp_path):
@@ -13275,6 +13795,8 @@ def test_render_clipping_decision(tmp_path):
             assert state["status"] == target, state
             if target == "awaiting_confirmation":
                 assert client.post(path + "/continue?normalize=true", headers=headers).status_code == 200
+                assert client.get(path, headers=headers).json()["status"] != "awaiting_confirmation"
+                assert client.post(path + "/continue?normalize=false", headers=headers).status_code == 409
 
 
 def test_five_background_exports_share_client_but_cancel_independently(tmp_path):
@@ -13345,3 +13867,555 @@ def test_gen_verify_numeric_preview_is_bounded(tmp_path):
         assert response.status_code == 200
         assert response.json()["buckets"] == [[0, 2047 / 2048], [1, 4095 / 2048]]
         assert client.post("/api/gen/verify", json={"config": config, "resolution": 2049}).status_code == 422
+
+
+def test_embedded_instrument_recovery_is_atomic_revision_bound_and_idempotent(tmp_path):
+    with _client(tmp_path) as client:
+        unrelated = client.post("/api/patches", json={"name": "Kit", "graph": {}}).json()
+        existing = client.get("/api/patches").json()
+        definitions = [
+            {"sourcePatchId": "kit", "name": "Kit", "instrumentType": "percussion", "graph": {}},
+            {"sourcePatchId": "lead", "name": "Lead", "instrumentType": "invalid", "graph": {}},
+        ]
+        config = {"version": 22, "patchDefinitions": definitions,
+                  "instruments": [{"patchId": d["sourcePatchId"]} for d in definitions]}
+        saved = client.post("/api/performances", json={"name": "Restore", "config": config}).json()
+        path = "/api/performances/" + saved["id"]
+        restore = path + "/restore-instruments"
+        params = {"expected_updated_at": saved["updated_at"]}
+        assert client.post(restore, params=params).status_code == 422
+        assert client.get("/api/patches").json() == existing
+
+        definitions[1]["instrumentType"] = "melody"
+        updated = client.put(path, json={"config": config, **params}).json()
+        assert client.post(restore, params=params).status_code == 409
+        assert client.get("/api/patches").json() == existing
+        params["expected_updated_at"] = updated["updated_at"]
+        result = client.post(restore, params=params)
+        assert result.status_code == 200, result.text
+        mapping = result.json()
+        assert mapping["kit"] != unrelated["id"]
+        assert client.get("/api/patches/" + mapping["kit"]).json()["instrument_type"] == "percussion"
+        assert client.get("/api/patches/" + mapping["lead"]).json()["name"] == "Lead"
+        assert client.post(restore, params=params).json() == mapping
+        assert len(client.get("/api/patches").json()) == len(existing) + 2
+        assert client.get(path).json()["updated_at"] == updated["updated_at"]
+
+
+def test_coordinated_mapping_cannot_replace_a_newer_sequencer_or_arpeggiator(tmp_path, monkeypatch):
+    from backend.tests.csound_test_support import load_patch_fixture
+    with _client(tmp_path) as client:
+        patch = client.post("/api/patches", json=load_patch_fixture("performance_controller_midi").model_dump(mode="json")).json()
+        session = client.post("/api/sessions", json={"instruments": [
+            {"id": "one", "patch_id": patch["id"], "midi_channel": 1, "performance_controller_midi_ccs": {"setting": 21}}
+        ]}).json()["session_id"]
+        prefix = f"/api/sessions/{session}"
+        path = prefix + "/sequencer/config"
+        controller = prefix + "/instruments/one/performance-controllers"
+        def music(bpm):
+            return _sequencer_config([{"track_id": "lead", "midi_channel": 1,
+                                       "pads": [{"pad_index": 0, "steps": [60, 62, None, 65]}]}], tempo_bpm=bpm)
+        first = client.put(path, json=music(120)).json()["configuration_generation"]
+        latest = client.put(path, json=music(137)).json()["configuration_generation"]
+        before = client.get(controller).json()
+        winner = client.get(path).json()
+        assert winner["generation"] == latest
+        def remap(generation):
+            return client.patch(controller, json={"midi_ccs": {"setting": 25}, "revisions": before["revisions"],
+                                "sequencer_config": {**music(120), "expected_generation": generation}})
+        with monkeypatch.context() as guard:
+            guard.setattr(client.app.state.container.session_service._preparation, "prepare",
+                          lambda *_: pytest.fail("Stale requests must fail before preparation."))
+            assert remap(first).status_code == 409
+            assert client.get(path).json() == winner
+            arp = client.put(prefix + "/arpeggiators/config?include_generation=true",
+                             json={"arpeggiators": [], "tempo_bpm": 137}).json()
+            assert remap(latest).status_code == 409
+            assert client.get(controller).json() == before
+        changed = remap(arp["configuration_generation"])
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["configuration_generation"] == client.get(path).json()["generation"]
+        assert changed.json()["midi_ccs"] == {"setting": 25}
+
+
+@pytest.mark.parametrize(("always_on", "values", "ccs", "bad_node"), [
+    (False, {}, {}, None),
+    (False, {"tone": 0.75}, {"tone": 21}, None),
+    (False, {"missing": 0.25}, {}, "missing"),
+    (False, {"tone": 1.25}, {}, "tone"),
+    (False, {"steps": 1.5}, {}, "steps"),
+    (False, {"switch": 0.5}, {}, "switch"),
+    (False, {}, {"removed": 15}, "removed"),
+    (True, {"tone": 0.5}, {}, None),
+    (True, {}, {"tone": 12}, "tone"),
+])
+def test_performance_preflight_resolves_controller_owner_before_session_creation(
+    tmp_path, always_on, values, ccs, bad_node,
+):
+    patch = _always_on_effect_patch_payload() if always_on else _audio_source_patch_payload()
+    for key, kind in [("tone", "float"), ("steps", "integer"), ("switch", "bool")]:
+        patch["graph"]["nodes"].append({"id": key, "opcode": "perf_controller",
+            "position": {"x": 4, "y": 8}, "params": {"controller_type": kind, "min": 0,
+                "max": 4 if key == "steps" else 1, "default": 0}})
+    with _client(tmp_path) as client:
+        patch_id = client.post("/api/patches", json=patch).json()["id"]
+        instrument = dict(id="second", patchId=patch_id, midiChannel=0 if always_on else 2,
+                          performanceControllerValues=values, performanceControllerMidiCCs=ccs)
+        first = dict(id="first", patchId=patch_id, midiChannel=0 if always_on else 1)
+        graph = {"routes": [], "masterId": "$master"}
+        config = {"version": 40 if always_on and ccs else 22, "instruments": [first, instrument], "audioGraph": graph}
+        # Saving a repairable project must still work if a patch changed in another tab.
+        draft = client.post("/api/performances", json={"name": "Repair", "config": config})
+        assert draft.status_code == 201, draft.text
+        proposal = client.post("/api/performances/validate", json={"config": config})
+        runtime = {"audio_graph": graph, "instruments": [
+            dict(id=row["id"], patch_id=patch_id, midi_channel=row["midiChannel"],
+                 performance_controller_values=row.get("performanceControllerValues", {}),
+                 performance_controller_midi_ccs=row.get("performanceControllerMidiCCs", {}))
+            for row in (first, instrument)
+        ]}
+        checked = client.post("/api/sessions/validate-instruments", json=runtime)
+        created = client.post("/api/sessions", json=runtime)
+        if bad_node:
+            for response in (proposal, checked, created):
+                assert response.status_code == 422, response.text
+                detail = response.json()["detail"]
+                assert detail["assignment_id"] == "second"
+                assert detail["stateChanged"] is False
+                assert f"'{bad_node}'" in detail["diagnostics"][0]
+            assert not client.get("/api/sessions").json()
+        else:
+            assert proposal.json()["valid"], proposal.text
+            assert checked.json()["valid"], checked.text
+            assert created.status_code == 201, created.text
+            assert created.json()["instruments"][1]["performance_controller_values"] == values
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_one_patch_read_per_distinct_id_per_rack_operation(tmp_path, explicit):
+    from sqlalchemy import event
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    with _client(tmp_path) as client:
+        patch = load_patch_fixture("performance_controller_midi").model_dump(mode="json", by_alias=True)
+        patch_id = client.post("/api/patches", json=patch).json()["id"]
+        other = client.post("/api/patches", json={**patch, "name": "Second"}).json()["id"]
+        rows = [dict(id=f"part-{i}", patch_id=patch_id, midi_channel=i,
+                     performance_controller_values={"setting": i / 16},
+                     performance_controller_midi_ccs={"setting": i}) for i in range(1, 17)]
+        reads = []
+        engine = client.app.state.container.database.engine
+
+        def collect(_conn, _cursor, statement, *_rest):
+            if "FROM patches" in statement:
+                reads.append(statement)
+
+        event.listen(engine, "before_cursor_execute", collect)
+        try:
+            for count, distinct in ((1, 1), (4, 1), (16, 1), (16, 2)):
+                if distinct == 2:
+                    rows[-1]["patch_id"] = other
+                body = {"instruments": rows[:count]}
+                if explicit:
+                    body["audio_graph"] = {"routes": [], "masterId": "$master"}
+                for endpoint in ("sessions/validate-instruments", "sessions"):
+                    reads.clear()
+                    response = client.post("/api/" + endpoint, json=body)
+                    assert response.is_success, response.text
+                    assert len(reads) == distinct
+                    instruments = response.json()["instruments"]
+                    assert [item["performance_controller_values"] for item in instruments] == [
+                        row["performance_controller_values"] for row in rows[:count]]
+                    if endpoint == "sessions":
+                        path = "/api/sessions/" + response.json()["session_id"]
+                        reads.clear()
+                        controls = client.get(path + "/performance-controllers").json()
+                        assert len(reads) == distinct
+                        assert controls[f"part-{count}"]["midi_ccs"] == {"setting": count}
+                        client.delete(path)
+        finally:
+            event.remove(engine, "before_cursor_execute", collect)
+
+
+def test_catalog_decodes_only_changed_graphs_across_transactions(tmp_path, monkeypatch):
+    from backend.app.models.patch import PatchUpdateRequest
+    from backend.app.services.patch_service import PatchService
+    from backend.app.storage.repositories.patch_repository import PatchRepository
+
+    with _client(tmp_path) as client:
+        container = client.app.state.container
+        payloads = [_audio_source_patch_payload(name=f"Voice {i}") for i in range(4)]
+        ids = [client.post("/api/patches", json=body).json()["id"] for body in payloads]
+        original = PatchRepository._to_document
+        decoded = []
+
+        def count(row):
+            decoded.append(row.id)
+            return original(row)
+
+        monkeypatch.setattr(PatchRepository, "_to_document", staticmethod(count))
+        first = client.get("/api/patches").json()
+        assert sorted(decoded) == sorted(ids)
+        decoded.clear()
+        assert client.get("/api/patches").json() == first
+        assert decoded == []
+        other_writer = PatchService(PatchRepository(container.database.session), gen_asset_service=container.gen_asset_service)
+        graph = payloads[0]["graph"]
+        graph["nodes"].append({"id": "tone", "opcode": "perf_controller", "params": {"min": 0, "max": 2},
+                               "position": {"x": 5, "y": 0}})
+        saved = other_writer.update_patch(ids[0], PatchUpdateRequest(name="Revised", graph=graph, is_template=True))
+        assert client.delete("/api/patches/" + ids[-1]).status_code == 204
+        assert client.delete("/api/patches/" + ids[-1]).status_code == 404
+        assert client.get("/api/patches/" + ids[-1]).status_code == 404
+        new_id = client.post("/api/patches", json=_audio_source_patch_payload(name="New")).json()["id"]
+        decoded.clear()
+        result = client.get("/api/patches").json()
+        assert sorted(decoded) == sorted([ids[0], new_id])
+        assert [item["id"] for item in result][:2] == [new_id, ids[0]]
+        assert ids[-1] not in {item["id"] for item in result}
+        assert result[1]["performance_controllers"] == saved.model_dump(mode="json")["performance_controllers"]
+        assert result[1]["is_template"] and result[1]["name"] == "Revised"
+        assert result[1]["audio_outlet_names"] == first[-1]["audio_outlet_names"]
+        decoded.clear()
+        assert client.get("/api/patches").json() == result
+        assert decoded == []
+
+
+def test_compile_draft_does_not_allocate_library_or_runtime_and_obeys_engine(tmp_path, monkeypatch):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from sqlalchemy import event
+
+    patch = load_patch_fixture("performance_controller_midi").model_dump(mode="json", by_alias=True)
+    patch["name"] = "P" * 128
+    with _client(tmp_path) as client:
+        container = client.app.state.container
+        sql_writes = []
+
+        def collect(_conn, _cursor, statement, *_rest):
+            if statement.lstrip().upper().startswith(("INSERT", "DELETE", "UPDATE")):
+                sql_writes.append(statement)
+
+        def reject_session(*_args, **_kwargs):
+            pytest.fail("Compile must never allocate a runtime")
+
+        monkeypatch.setattr(container.session_service, "create_session", reject_session)
+        event.listen(container.database.engine, "before_cursor_execute", collect)
+        try:
+            checked = client.post("/api/patches/compile", json={
+                "patch": patch, "engine_config": {"sr": 44100, "ksmps": 49, "control_rate": 900}})
+            assert checked.status_code == 200, checked.text
+            compiled = checked.json()
+            assert "44100" in compiled["orc"] and "ksmps = 49" in compiled["orc"]
+            assert "setting" in compiled["manifest"]["performanceControllers"]["rack-1"]
+            patch["graph"]["nodes"][0]["opcode"] = "invalid_draft_opcode"
+            failed = client.post("/api/patches/compile", json={"patch": patch})
+            assert failed.status_code == 422, failed.text
+            assert "invalid_draft_opcode" in str(failed.json()["detail"])
+            assert not sql_writes
+            assert client.get("/api/patches").json() == client.get("/api/sessions").json() == []
+        finally:
+            event.remove(container.database.engine, "before_cursor_execute", collect)
+
+
+def test_conditional_patch_write_rejects_a_loser_even_after_preflight(tmp_path):
+    with _client(tmp_path) as client:
+        payload = _audio_source_patch_payload()
+        initial = client.post("/api/patches", json=payload).json()
+        url = "/api/patches/" + initial["id"]
+        assert client.post("/api/patches/compile", json={"patch": payload}).status_code == 200
+        token = {"expected_updated_at": initial["updated_at"]}
+        winner = client.put(url, json={**token, "name": "Winning edit", "instrument_type": "percussion"})
+        assert winner.status_code == 200
+        loser = client.put(url, json={**payload, **token})
+        assert loser.status_code == 409
+        assert client.get(url).json() == winner.json()
+        assert client.get("/api/patches").json()[0]["instrument_type"] == "percussion"
+        assert client.put(url, json={"description": "Older client"}).status_code == 200
+
+
+def test_host_bridge_rejects_unsupported_versions_malformed_data_and_wrong_inventory(tmp_path):
+    with _client(tmp_path, host_midi_token="bridge-test") as client:
+        with client.websocket_connect("/ws/host-midi", headers={"authorization": "Bearer bridge-test"}) as ws:
+            register = {"type": "register_host", "host_id": "here", "protocol_version": 1}
+            ws.send_json({**register, "protocol_version": 2})
+            assert ws.receive_json()["type"] == "engine_error"
+            ws.send_json(register)
+            assert ws.receive_json()["type"] == "host_registered"
+            device = {"id": "bridge:7", "name": "Keys", "selector": "port-7", "host_id": "here",
+                      "backend": "host_bridge", "timestamp_quality": "authoritative"}
+            ws.send_json({"type": "device_inventory", "devices": [device]})
+            assert ws.receive_json()["device_count"] == 1
+            for data in ([0xF8], [0x80, -1, 0], [0x90, 1, 128], [0xC0, 1, 1], [0x90, True, 1]):
+                ws.send_json({"type": "midi_events", "events": [{"device_id": "bridge:7", "midi": data}]})
+                assert ws.receive_json()["type"] == "engine_error"
+            ws.send_json({"type": "device_inventory", "devices": [{**device, "host_id": "elsewhere", "name": "Bad"}]})
+            assert ws.receive_json()["type"] == "engine_error"
+            assert [d["name"] for d in client.get("/api/midi/inputs").json() if d["id"] == "bridge:7"] == ["Keys"]
+
+
+def test_native_connection_identity_survives_patch_round_trip(tmp_path):
+    with _client(tmp_path) as client:
+        body = _audio_source_patch_payload()
+        body["graph"]["connections"][0]["id"] = "left-wire"
+        saved = client.post("/api/patches", json=body)
+        saved.raise_for_status()
+        route = "/api/patches/" + saved.json()["id"]
+        client.put(route, json={"name": "Renamed"}).raise_for_status()
+        assert client.get(route).json()["graph"]["connections"] == body["graph"]["connections"]
+        body["graph"]["connections"][0]["id"] = "invalid\nid"
+        assert client.put(route, json={"graph": body["graph"]}).status_code == 422
+
+
+def test_mixer_song_pause_stop_and_delayed_send(tmp_path, monkeypatch):
+    from backend.app.models.audio import AudioGraph, MixerSend, MixerState
+    from backend.tests.session_parallel_support import create_session
+    from backend.tests.test_mixer_audio import effect, route, source
+
+    with _client(tmp_path) as client:
+        monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+        targets = [source(direct=False, ksmps=256), effect(ksmps=256)]
+        graph = AudioGraph(routes=[route("dry", "source"), route("wet", "source", "effect", kind="send"),
+                                   route("return", "effect", target_port="right")])
+        mixer = MixerState(sends={"wet": MixerSend(gainDb=-18, gainCC=21)})
+        identity = create_session(client, ksmps=256, inputs=(targets, graph, mixer))
+        base = f"/api/sessions/{identity}"
+        runtime = client.app.state.container.session_service._sessions[identity]
+        transport = base + "/sequencer/device-transport"
+        # Two eight-bar pads. The first is empty, then the send rises to unity at bar 16.
+        config = {"timing": {"tempo_bpm": 120}, "playback_end_step": 512, "controller_tracks": [{
+            "track_id": "fade", "controller_number": 21, "controller_mode": "step", "reset_value": 0,
+            "target_channels": [16], "length_beats": 32, "no_startup_reset": True,
+            "timing": {"steps_per_beat": 1, "beat_unit": "meter"},
+            "pad_loop_enabled": True, "pad_loop_sequence": [0, 1], "pad_loop_repeat": True,
+            "pads": [{"pad_index": 0, "length_beats": 32, "steps": []},
+                     {"pad_index": 1, "length_beats": 32, "steps": list(range(88, 117))}]}]}
+
+        def command(action, **extra):
+            result = client.post(transport, json={"action": action, "arranger": True, **extra})
+            assert result.is_success, result.text
+
+        def tick(index, sample):
+            runtime.sequencer.advance_render_block(sample_rate=48000, ksmps=256, block_start_sample=sample)
+
+        def positions(blocks=2):
+            runtime.worker.render_blocks(block_count=blocks, target_sample_rate=48000, before_block=tick)
+            result = client.get(base + "/mixer").json()
+            assert result["mixer"]["sends"]["wet"]["gainDb"] == -18
+            return result["automation"]["controls"]
+
+        blocks_per_bar = 375  # 48 kHz, two seconds per bar
+        command("play", config=config)
+        for _ in range(8):
+            assert positions(blocks_per_bar) == []
+        moved = positions()
+        assert -18 < moved[0]["value"] < 0
+        command("pause")
+        assert positions() == moved
+        command("play", position_step=256, config=config)
+        assert positions() == moved
+        assert positions(7 * blocks_per_bar) == [{"id": "wet", "parameter": "send", "value": 0}]
+        command("stop", reset_position_subunit=0)
+        assert positions() == []
+        command("play", position_step=0, config=config)
+        assert positions() == []
+
+
+def test_dx7_sysex_and_library_roundtrip(tmp_path):
+    from base64 import b64encode
+    from backend.app.models.dx7 import INIT_VOICE, VOICE_MAX, read_sysex
+
+    url = "/api/opcodes/fm_dx7"
+    banks = url + "/banks"
+    with _client(tmp_path) as client:
+        programs = [INIT_VOICE] * 31 + [bytes(VOICE_MAX)]
+        voices = [b64encode(v).decode() for v in programs]
+        single = client.post(url + "/sysex", json={"voices": voices[-1:]})
+        assert read_sysex(single.content) == programs[-1:]
+        for invalid in [[], voices[:2], ["!" * 208], voices + voices]:
+            assert client.post(url + "/sysex", json={"voices": invalid}).status_code == 422
+        raw = client.post(url + "/sysex", json={"voices": voices}).content
+        assert read_sysex(raw) == programs
+        payload = {"name": "My Keys", "data": b64encode(raw).decode()}
+        for bad in [dict(name=" "), dict(name="../voices"), dict(data=b64encode(single.content).decode())]:
+            assert client.post(banks, json=payload | bad).status_code == 422
+        saved = client.post(banks, json=payload)
+        assert saved.status_code == 201, saved.text
+        path = banks + "/" + saved.json()["id"]
+        assert client.post(banks, json=payload | {"name": "MY KEYS"}).status_code == 409
+        assert client.get(path).json()["data"] == payload["data"]
+        renamed = client.put(path + "?revision=1", json=payload | {"name": "Stage"})
+        assert renamed.json()["revision"] == 2
+        assert client.put(path + "?revision=1", json=payload).status_code == 409
+        assert client.delete(path + "?revision=1").status_code == 409
+        [summary] = client.get(banks).json()
+        assert summary["name"] == "Stage" and "data" not in summary
+        assert client.delete(path + "?revision=2").status_code == 204
+        assert client.get(path).status_code == 404
+
+
+def test_dx7_rack_preview_is_scoped_and_reversible(tmp_path, monkeypatch):
+    from base64 import b64encode
+    from backend.app.models.dx7 import INIT_VOICE
+    from backend.app.services.compiler_fm6 import preview_channel
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    with _client(tmp_path) as client:
+        patch = load_patch_fixture("dx7")
+        saved = client.post("/api/patches", json={"name": patch.name, "graph": patch.graph.model_dump(mode="json")}).json()
+        rack = [{"id": key, "patch_id": saved["id"], "midi_channel": channel} for channel, key in enumerate(("a", "b"), 1)]
+        identity = client.post("/api/sessions", json={"instruments": rack}).json()["session_id"]
+        base = "/api/sessions/" + identity
+        url = base + "/instruments/a/dx7-preview"
+        assert client.patch(url, json={"voice": None}).status_code == 409
+        assert client.post(base + "/start").status_code == 200
+        writes = []
+        worker = client.app.state.container.session_service._sessions[identity].worker
+        monkeypatch.setattr(worker, "queue_control_channels", writes.append)
+        assert client.patch(url, json={"voice": "!" * 208}).status_code == 422
+        assert client.patch(base + "/instruments/other/dx7-preview", json={"voice": None}).status_code == 404
+        assert client.patch(url, json={"voice": b64encode(INIT_VOICE).decode()}).status_code == 204
+        flag = preview_channel("a", "", "dx7_active")
+        assert len(writes) == 1 and len(writes[0]) == 146 and writes[0][flag] == 1
+        assert preview_channel("b", "", "dx7_active") not in writes[0]
+        assert client.patch(url, json={"voice": None}).status_code == 204
+        assert writes[-1] == {flag: 0}
+        assert client.get("/api/patches/" + saved["id"]).json()["graph"] == saved["graph"]
+
+
+def test_continuous_controller_channel_snapshot_and_follow_mixer(tmp_path):
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    with _client(tmp_path) as client:
+        def create(name):
+            patch = load_patch_fixture(name)
+            req = patch.model_dump(mode='json', exclude={'id', 'created_at', 'updated_at'})
+            return client.post('/api/patches', json=req).json()['id']
+
+        effect = create('autopanner')
+        payload = dict(instruments=[dict(id='fx', patch_id=effect, midi_channel=0,
+                                         performance_controller_midi_ccs={'ap_3d': 21})],
+                       audio_graph={'routes': [], 'masterId': '$master', 'insertOwners': {}})
+        session = client.post('/api/sessions', json=payload)
+        assert session.status_code == 201, session.text
+        base = '/api/sessions/' + session.json()['session_id']
+        url = base + '/instruments/fx/performance-controllers'
+        before = client.get(url).json()
+        assert before['resolved_controller_channel'] == 16
+        assert client.put(base + '/mixer', json={'midiChannel': 11}).status_code == 200
+        now = client.get(url).json()
+        assert now['resolved_controller_channel'] == 11
+        assert client.patch(url, json={'controller_midi_channel': 3, 'channel_revision': before['channel_revision']}).status_code == 409
+        for choice, expected in [(3, 3), ('off', 0), ('auto', 11)]:
+            response = client.patch(url, json={'controller_midi_channel': choice, 'channel_revision': now['channel_revision']})
+            assert response.status_code == 200, response.text
+            now = response.json()
+            assert now['resolved_controller_channel'] == expected
+            assert now['midi_ccs'] == {'ap_3d': 21}
+        for bad in [0, 17, True, 2.5, "5"]:
+            assert client.patch(url, json={'controller_midi_channel': bad}).status_code == 422
+
+        from backend.tests.test_instrument_automation import automation_wire
+
+        def music(channel, enabled=True):
+            data = automation_wire()
+            data["controller_tracks"][0].update(
+                target_channels=[channel], enabled=enabled,
+                automation_target={"instrument_id": "fx", "controller_node_ids": ["ap_3d"]},
+            )
+            return data
+
+        path = base + "/sequencer/config"
+        config = client.put(path, json=music(11))
+        assert config.status_code == 200, config.text
+        started = client.post(base + "/start")
+        assert started.status_code == 200, started.text
+        assert client.patch(url, json={"controller_midi_channel": 5}).status_code == 422
+        assert client.patch(url, json={"controller_midi_channel": 5, "sequencer_config": music(11)}).status_code == 422
+        assert client.get(url).json()["resolved_controller_channel"] == 11
+        transport = base + "/sequencer/device-transport"
+        assert client.post(transport, json={"action": "play", "arranger": True}).status_code == 200
+        for choice, channel in [(5, 5), ("off", 5), ("auto", 11)]:
+            snapshot = client.get(path).json()
+            update = client.patch(url, json={
+                "controller_midi_channel": choice, "channel_revision": client.get(url).json()["channel_revision"],
+                "sequencer_config": {**music(channel, choice != "off"), "expected_generation": snapshot["generation"]},
+            })
+            assert update.status_code == 200, update.text
+            assert update.json()["configuration_generation"] > snapshot["generation"]
+            assert client.get(path).json()["config"]["controller_tracks"][0]["target_channels"] == [channel]
+            status = client.get(base + "/sequencer/status").json()
+            assert status["controller_tracks"][0]["enabled"] == (choice != "off")
+            if choice == "off":
+                client.post(transport, json={"action": "stop", "arranger": True}).raise_for_status()
+                restarted = client.post(transport, json={"action": "play", "arranger": True})
+                assert not restarted.json()["controller_tracks"][0]["enabled"]
+        moved = client.put(base + "/mixer", json={"midiChannel": 8})
+        assert moved.status_code == 200, moved.text
+        latest = client.get(path).json()
+        assert moved.json()["configuration_generation"] == latest["generation"]
+        assert latest["config"]["controller_tracks"][0]["target_channels"] == [8]
+        assert client.get(url).json()["resolved_controller_channel"] == 8
+        assert client.post(base + "/stop").status_code == 200
+
+
+@pytest.mark.parametrize("choice", ["auto", 9, "off"])
+def test_continuous_midi_storage_and_bundle_roundtrip(tmp_path, choice):
+    from backend.app.models.export import ExportedPatchDefinition
+    from backend.tests.csound_test_support import load_patch_fixture
+
+    effect = load_patch_fixture("autopanner")
+    payload = _performance_csd_export_payload()["performanceExport"]
+    payload["patch_definitions"] = [
+        ExportedPatchDefinition(sourcePatchId=effect.id, **effect.model_dump(exclude={"id"})).model_dump(
+            mode="json", by_alias=True)]
+    binding = {"id": "fx", "patchId": effect.id, "midiChannel": 0, "performanceControllerMidiCCs": {"ap_3d": 21}}
+    if choice != "auto":
+        binding["controllerMidiChannel"] = choice
+    config = {"version": 40, "instruments": [binding], "sequencer": {}}
+    payload["performance"]["config"] = config
+    with _client(tmp_path) as client:
+        old = client.post("/api/performances", json={"name": "Old", "config": {**config, "version": 39}})
+        assert old.status_code == 422
+        saved = client.post("/api/performances", json={"name": "Orbit", "config": config})
+        assert saved.status_code == 201, saved.text
+        assert saved.json()["config"]["instruments"] == [binding]
+        exported = client.post("/api/bundles/export/performance", json=payload)
+        assert exported.status_code == 200, exported.text
+        imported = client.post("/api/bundles/import/expand", content=exported.content,
+            headers={"Content-Type": "application/octet-stream", "X-File-Name": "orbit.orch.json"})
+        assert imported.status_code == 200, imported.text
+        restored = imported.json()["performance"]["config"]
+        assert restored["version"] == 40
+        assert restored["instruments"] == [binding]
+
+
+def test_parallel_soundfont_workers_load_managed_bank_and_match_single_pcm(tmp_path, monkeypatch):
+    import numpy as np
+    from backend.tests.session_parallel_support import create_session, options, unpinned_test_workers
+    from backend.tests.soundfont_support import bank_inputs, tone_bank
+
+    unpinned_test_workers(monkeypatch)
+    traces = {}
+    for mode in ("single", "parallel"):
+        with _client(tmp_path / mode, renderer_options=options(mode)) as client:
+            monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+            response = client.post("/api/assets/gen-audio", headers={"X-File-Name": "tone.sf2"}, content=tone_bank())
+            assert response.is_success, response.text
+            sid = create_session(client, inputs=bank_inputs(response.json()))
+            if mode == "parallel":
+                assert client.get(f"/api/sessions/{sid}").json()["renderer"]["selected"] == mode
+            with client.websocket_connect(f"/ws/sessions/{sid}/browser-clock") as socket:
+                socket.send_json({"type": "claim_controller", "audio_context_sample_rate": 48000,
+                    "queue_low_water_frames": 1024, "queue_high_water_frames": 2048, "max_blocks_per_request": 64})
+                assert socket.receive_json()["type"] == "stream_config"
+                frames = []
+                for channel in (1, 2):
+                    socket.send_json({"type": "manual_midi", "midi": {
+                        "type": "note_on", "channel": channel, "note": 60, "velocity": 100}})
+                    socket.send_json({"type": "request_render", "block_count": 64})
+                    assert socket.receive_json()["type"] == "render_chunk"
+                    frames.append(socket.receive_bytes())
+                traces[mode] = b"".join(frames)
+            assert client.delete(f"/api/sessions/{sid}").status_code == 204
+    assert np.max(np.abs(np.frombuffer(traces["single"], dtype="<f4"))) > .0001
+    assert traces["single"] == traces["parallel"]

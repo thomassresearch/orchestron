@@ -7,7 +7,7 @@ import { inspectArrangementOccurrence, stageOccurrenceEdit, arrangementHistorySt
 import { useArrangementEdits, workingArrangement } from "../lib/clipArranger/editSession";
 import { useStructureDraft } from "../lib/clipArranger/structureStore";
 import { arrangementTimings, migrateClipArrangement } from "../lib/clipArranger/migration";
-import { definitionAt, deleteClip, duplicateClip, resolvedWindowIds, updateClip } from "../lib/clipArranger/operations";
+import { definitionAt, editClipWindows, duplicateClip, resolvedWindowIds, updateClip } from "../lib/clipArranger/operations";
 import { prepareClipTransfer } from "../lib/clipArranger/clipboard";
 import { transposeFingerprint, readTransposePlan } from "../lib/clipArranger/transposeEdits";
 import { QUARTER_TICKS as Q, type Clip, type OccurrenceTarget } from "../lib/clipArranger/model";
@@ -81,7 +81,7 @@ it("previews one cross-track batch, cancels it, saves it, and replays the exact 
     const projected = flushArrangementEditors().model;
     stageArrangement(updateClip(projected,lead.id,copy.clip.id,{start:16*Q},timings()));
     note(target(other.id,other.clips[0]),"all",77);
-    stageArrangement(deleteClip(flushArrangementEditors().model,other.id,other.clips[0].id,timings()));
+    stageArrangement(editClipWindows(flushArrangementEditors().model, new Set([other.clips[0].id]), "delete", 0, timings()));
     return copy.clip.id;
   }
   edit();
@@ -254,4 +254,31 @@ it("applies transposition to the displayed copy in a pending structural draft", 
   expect(defs[1].name).toBe(defs[0].name + " trans -3");
   arrangementHistoryStep(false);
   expect(useStructureDraft.getState().draft?.roots).toEqual(draft.roots);
+});
+
+it.each(["local", "all"] as const)("keeps %s placement scope identical in playback, Cancel, Apply and history", async scope => {
+  const { clipRuntimeView, runtimeSchedule } = await import("../lib/clipArranger/runtime");
+  const before = authored(), lane = before.lanes[1];
+  const location = target(lane.id, lane.clips[0]);
+  const sounds = () => {
+    const seq = arrangementPlayback(state().sequencer, state().clipDrafts, null, useStructureDraft.getState().draft).state;
+    const live = clipRuntimeView(seq).tracks.find(t => t.id === lane.id)!;
+    return runtimeSchedule(seq, seq.clipArrangement!.lanes[1]).clips.map(c => live.pads[c.content[0].pad!].steps[0].note);
+  };
+  const old = sounds();
+  const expected = [87, scope === "all" ? 87 : old[1]];
+  expect(old).toHaveLength(2);
+  note(location, scope, 87);
+  expect(sounds()).toEqual(expected);
+  expect(state().buildSequencerConfigSnapshot().sequencer.clipArrangement).toEqual(before);
+  cancelArrangementEdits();
+  expect(sounds()).toEqual(old);
+  note(location, scope, 87);
+  saveArrangementEdits();
+  expect(sounds()).toEqual(expected);
+  state().applySequencerConfigSnapshot(JSON.parse(JSON.stringify(state().buildSequencerConfigSnapshot())));
+  arrangementHistoryStep(false);
+  expect(sounds()).toEqual(old);
+  arrangementHistoryStep(true);
+  expect(sounds()).toEqual(expected);
 });

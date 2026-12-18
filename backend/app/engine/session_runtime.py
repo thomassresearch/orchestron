@@ -39,6 +39,8 @@ class RuntimeSession:
     midi_router: Any = None
     sequencer: Any = None
     sequencer_request: Any = None
+    # Request counters cancel work in flight. Only committed music advances the public revision.
+    configuration_revision: int = 0
     configuration_generation: int = 0
     arpeggiator_generation: int = 0
     device_transport_epoch: int = 0

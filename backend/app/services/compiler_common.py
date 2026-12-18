@@ -52,13 +52,20 @@ class PatchInstrumentTarget:
     always_on: bool = False
     performance_controller_values: dict[str, float] = field(default_factory=dict)
     performance_controller_midi_ccs: dict[str, int] = field(default_factory=dict)
+    effect_controller_channel: int = field(default=16, kw_only=True)
     offline_live_controllers: set[str] = field(default_factory=set, kw_only=True)
+    score_branch_comments: tuple[str, ...] = field(default=(), kw_only=True)
     effect_source_ids: tuple[str, ...] = field(default_factory=tuple)
     effect_routes: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     samples: dict[int, SamplePlayback] = field(default_factory=dict)
     sample_filecodes: dict[str, int] = field(default_factory=dict)
     fm6_preview: dict[str, dict[str, float]] = field(default_factory=dict)
     dx7_banks: Dx7Banks = field(default_factory=dict)
+    dx7_rack_preview: bool = False
+
+    @property
+    def controller_channel(self) -> int:
+        return self.effect_controller_channel if self.always_on else self.midi_channel
 
     def instance_id(self, index: int) -> str:
         """Legacy assignments use their one-based position in the compiled bundle."""

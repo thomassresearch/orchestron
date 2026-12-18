@@ -75,24 +75,19 @@ export function updateClip(model: ClipArrangement, laneId: string, clipId: strin
   return finish(next, timings);
 }
 /** Called on a private lane. Fork shared ancestors and move their full-path offsets with them. */
-export function writableOccurrence(lane: ClipLane, clip: Clip, target: OccurrenceTarget, forceCopy = false) {
+export function writableOccurrence(lane: ClipLane, clip: Clip, target: OccurrenceTarget) {
   const path: string[] = [];
   let items = clip.children;
-  // A lone root owns the legacy window mode. Inside a mixed window the last
-  // branch can take over the unused time, unless an enclosing item owns it.
-  let trailing = items.length > 1 || target.path.length === 1;
   for (let depth = 0; depth < target.path.length; depth++) {
     const item = items.find(i => i.id === target.path[depth]);
     if (!item || !("definitionId" in item)) throw new ClipError("missing", "The selected occurrence changed.");
-    trailing &&= item === items[items.length - 1];
     path.push(item.id);
     if (depth === target.path.length - 1) {
-      return { item, path, trailing };
+      return { item, path };
     }
-    trailing &&= item.mode !== "loop";
     let parent = lane.definitions.find(d => d.id === item.definitionId)!;
     if (parent.kind === "pattern") throw new ClipError("missing", "The selected container changed.");
-    if (directLinks(lane, parent.id) > 1 || forceCopy) {
+    if (directLinks(lane, parent.id) > 1) {
       const copy = { ...clone(parent), id: newClipId(), revision: 0, children: freshChildren(parent.children, newClipId) };
       const ids = new Map(parent.children.map((child, index) => [child.id, copy.children[index].id]));
       for (const placement of clip.transposePlacements ?? []) {
@@ -110,50 +105,6 @@ export function writableOccurrence(lane: ClipLane, clip: Clip, target: Occurrenc
   throw new ClipError("missing", "Select a pattern, group or supergroup.");
 }
 
-/** A mode belongs to this placement. Fork shared ancestors before editing a nested reference. */
-export function setOccurrenceMode(model: ClipArrangement, target: OccurrenceTarget, mode: Clip["mode"], timings: LaneTiming) {
-  const next = clone(model), lane = laneFor(next, target.laneId), clip = clipFor(lane, target.clipId);
-  if (!target.path.length || !Number.isSafeInteger(target.pass) || target.pass < 0) {
-    throw new ClipError("missing", "Select a pattern, group or supergroup.");
-  }
-  const timing = timings[lane.id];
-  const cycle = contentLength(lane, clip.children, timing);
-  const first = clip.mode === "loop" ? Math.floor(clip.offset / cycle) : 0;
-  const last = clip.mode === "loop" ? Math.floor((clip.offset + clip.length - 1) / cycle) : 0;
-  if (target.pass < first || target.pass > last) throw new ClipError("missing", "The selected repetition changed.");
-  const { item, path, trailing } = writableOccurrence(lane, clip, target, clip.mode === "loop" && target.pass > 0);
-  item.mode = mode;
-  if (clip.mode === "loop" && trailing) {
-    const pass = target.pass;
-    const elapsed = Math.max(0, pass * cycle - clip.offset);
-    if (elapsed > 0) {
-      const original = clipFor(laneFor(model, target.laneId), clip.id);
-      const before = freshClip(original, newClipId);
-      // The earlier window must also retain the original nested definitions.
-      before.id = newClipId();
-      before.length = elapsed;
-      clip.windowGroupId ??= newClipId();
-      before.windowGroupId = clip.windowGroupId;
-      lane.clips.splice(lane.clips.indexOf(clip), 0, before);
-    }
-    clip.start += elapsed;
-    clip.length -= elapsed;
-    clip.offset = clip.offset + elapsed - pass * cycle;
-    clip.repeatIndexBase = (clip.repeatIndexBase ?? 0) + pass;
-    clip.mode = "once";
-    target = { ...target, pass: 0 };
-  }
-  if (next.version < 6) next.version = 6;
-  return { model: finish(next, timings), target: { ...target, path } };
-}
-
-export function trimClip(model: ClipArrangement, laneId: string, clipId: string, edge: "left" | "right", at: number, timings: LaneTiming = {}): ClipArrangement {
-  const clip = clipFor(laneFor(model, laneId), clipId);
-  exactTick(at);
-  return updateClip(model, laneId, clipId, edge === "right" ? { length: at - clip.start } : {
-    start: at, length: clip.start + clip.length - at, offset: clip.offset + at - clip.start
-  }, timings);
-}
 export type WindowGesture = "move" | "left" | "right" | "delete";
 
 /** Local edits can split a selected loop while pending editors are being resolved. */
@@ -225,15 +176,6 @@ export function addClip(model: ClipArrangement, laneId: string, clip: Clip, timi
   laneFor(next, laneId).clips.push(clone(clip));
   next.end = Math.max(next.end, clip.start + clip.length);
   return finish(next, timings);
-}
-export function deleteClip(model: ClipArrangement, laneId: string, clipId: string, timings: LaneTiming = {}): ClipArrangement {
-  const next = clone(model), lane = laneFor(next, laneId);
-  clipFor(lane, clipId);
-  const window = clipWindows(lane).find(w => w.parts.some(p => p.id === clipId))!;
-  const removed = new Set(window.parts.map(p => p.id));
-  lane.clips = lane.clips.filter(c => !removed.has(c.id));
-  reconcileClipGroups(model, next, undefined, timings);
-  return finish(next, timings); // preserve trailing space and all definitions
 }
 const freshChildren = (items: ContentItem[], id: IdFactory) => items.map(item => ({ ...clone(item), id: id() }));
 export function splitPlacementRange(model: ClipArrangement, lane: ClipLane, original: Clip, start: number, end: number, timings: LaneTiming, selectedId?: IdFactory) {
@@ -416,21 +358,6 @@ export function saveDraft(model: ClipArrangement, draft: DefinitionDraft, scope:
   }
   reconcileClipGroups(model, next, origins, timings);
   return finish(next, timings);
-}
-
-/** Groups are authored definitions with occurrence IDs, not a second pattern workspace. */
-export function groupChildren(lane: ClipLane, items: ContentItem[], selectedIds: string[], kind: "group" | "supergroup", name: string, id: IdFactory = newClipId): { definition: Definition; children: ContentItem[] } {
-  const indexes = selectedIds.map(selected => items.findIndex(item => item.id === selected)).sort((a, b) => a - b);
-  if (!indexes.length || indexes[0] < 0 || new Set(indexes).size !== indexes.length || indexes.some((index, i) => index !== indexes[0] + i)) throw new ClipError("invalid", "Select consecutive children to group.");
-  const chosen = items.slice(indexes[0], indexes[indexes.length - 1] + 1), defs = definitionMap(lane);
-  for (const item of chosen) if ("definitionId" in item) {
-    const def = defs.get(item.definitionId);
-    if (!def || def.kind === "supergroup" || kind === "group" && def.kind !== "pattern") throw new ClipError("invalid", "This content cannot be nested at that level.");
-  }
-  const definition: Definition = { id: id(), name, revision: 0, kind, children: freshChildren(chosen, id) };
-  const children = clone(items);
-  children.splice(indexes[0], chosen.length, { id: id(), definitionId: definition.id });
-  return { definition, children };
 }
 
 /** Explicit insert/close time is atomic across selected lanes, including cuts through clips. */

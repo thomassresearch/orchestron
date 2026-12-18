@@ -107,6 +107,7 @@ export function compileSequencerConfig(
           }
         : {}),
       controller_mode: controllerSequencer.controllerMode,
+      ...(controllerSequencer.noStartupReset ? { no_startup_reset: true } : {}),
       reset_value: controllerSequencer.resetValue,
       gate_percent: controllerSequencer.gatePercent,
       target_channels: normalizeControllerTargetChannels(controllerSequencer.targetChannels),

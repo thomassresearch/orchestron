@@ -15,7 +15,7 @@ def attacks(capture):
     return [(at, msg[2]) for at, msg in notes(capture) if msg[0] == 0x90]
 
 
-@pytest.mark.parametrize("mode", ["render_driven", "wall_clock"])
+@pytest.mark.parametrize("mode", ["render_driven", "offline"])
 @pytest.mark.parametrize("count", range(1, 9))
 def test_even_ratchets_on_shared_clock(mode, count):
     runtime, capture, _ = make_runtime([hit(count), None, None, None], mode=mode)
@@ -53,7 +53,7 @@ def test_next_cell_cuts_off_roll_and_wins_equal_time_collision():
     assert attacks(capture) == [(420, 100), (525, 100), (630, 60), (1050, 60)]
 
 
-@pytest.mark.parametrize("mode", ["render_driven", "wall_clock"])
+@pytest.mark.parametrize("mode", ["render_driven", "offline"])
 def test_early_first_roll_clamps_as_group_then_anticipates_all_strikes(mode):
     runtime, capture, _ = make_runtime([hit(offset=-50)], mode=mode)
     advance(runtime, capture, 4200)

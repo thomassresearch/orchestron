@@ -6,12 +6,16 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import os
 import re
+from statistics import quantiles
 import time
 from threading import get_native_id
 
 import numpy as np
 
 WINDOW = 24
+# Leave room for the serial output owner, dependent mix and IPC. At 48 kHz
+# the two banks can already use 3 ms of a 5.33 ms batch before those stages.
+HIGH_BANK_FRACTION = 0.55
 LOW_LOAD_FRACTION = 0.10
 LOAD_WINDOW_SECONDS = 0.25
 LOW_LOAD_SECONDS = 2
@@ -26,7 +30,7 @@ class VoiceBankCounters(ctypes.Structure):
     """Epoch-owned telemetry. Only the partition thread writes these fields."""
 
     _fields_ = [(name, ctypes.c_uint64) for name in
-                ("activation_sample", "release_sample", "overlap_batches", "helper_cpu", "helper_tid")]
+                ("activation_sample", "release_sample", "overlap_batches", "helper_cpu", "helper_tid", "waiting_until")]
 
 
 def _once(text, old, new):
@@ -164,12 +168,9 @@ def voice_programs(program, steps, block):
         else:
             prefix += globals_
         prefix = re.sub(r"^(?:connect |alwayson ).*\n", "", prefix, flags=re.M)
-        prefix = re.sub(
-            r'^prealloc "vcs_dx7_(\w+)", (\d+), 1$',
-            lambda m: f'prealloc "vcs_dx7_{m[1]}", {(int(m[2]) + 1) // 2}, 1',
-            prefix,
-            flags=re.M,
-        )
+        # Keep the compiler's full DX7 pool in each bank. Attacks overlap
+        # retiring voices and can use all 16 rows before the next reclaim.
+        # Admission already charges the full reserve for each native owner.
         # Initialize the performance-pass skip before bypassing note init on the
         # other bank. Both passes must avoid the untouched UDO instance.
         stores = (
@@ -227,7 +228,8 @@ def _pin_helper(cpu):
 
 
 class VoiceWorkers:
-    def __init__(self, stack, program, build, steps, block, budget, extra_cpu, *, helper_slots=(), counters=None, trace=True):
+    def __init__(self, stack, program, build, steps, block, budget, extra_cpu, *, helper_slots=(), counters=None,
+                 peers=(), trace=True):
         output, programs, size = voice_programs(program, steps, block)
         self.kernel = program.voice_kernel
         self.output, allocator = build(output)
@@ -257,6 +259,7 @@ class VoiceWorkers:
             self.executor = stack.enter_context(ThreadPoolExecutor(1, thread_name_prefix="csound-voice"))
             self.executor.submit(time.thread_time_ns).result()
         self.counters = counters
+        self.peers = peers
         self.frames = 0
         self.block = block
         self.steps = steps
@@ -380,8 +383,12 @@ class VoiceWorkers:
                     permit.release()
                     raise
                 self.permit = permit
+                self.counters.waiting_until = 0
                 self.counters.activation_sample = self.frames
                 return
+        # Advisory only. Cover the retry delay and two fresh promotion
+        # windows. The semaphore remains the sole authority for ownership.
+        self.counters.waiting_until = self.frames + self.load_window_frames + 2 * WINDOW * self.steps * self.block
         self._resume_serial()
 
     def _observe_split(self, frames, cpu_ns):
@@ -390,7 +397,12 @@ class VoiceWorkers:
         if self.window_frames < self.load_window_frames:
             return
         audio_ns = self.budget * self.window_frames / (self.steps * self.block)
-        if self.window_cpu_ns < LOW_LOAD_FRACTION * audio_ns:
+        # A sustained tail can keep a helper busy at 20% while a busier
+        # passage in another bank runs serially. Yield after two seconds
+        # below half the promotion threshold when another owner is waiting.
+        contested = any(peer.waiting_until > self.frames for peer in self.peers)
+        release_fraction = HIGH_BANK_FRACTION / 2 if contested else LOW_LOAD_FRACTION
+        if self.window_cpu_ns < release_fraction * audio_ns:
             self.low_frames += self.window_frames
         else:
             self.low_frames = 0
@@ -422,7 +434,10 @@ class VoiceWorkers:
         if self.debt >= self.budget:
             self.stats.update(activation_batch=self.batch, trigger="one batch of recoverable overrun")
         if len(self.window) == WINDOW:
-            self.high = self.high + 1 if np.percentile(self.window, 95) >= self.budget * 0.75 else 0
+            # Inclusive twentieths use the same linear p95 interpolation
+            # without NumPy's first-call imports on the audio thread.
+            p95 = quantiles(self.window, n=20, method="inclusive")[-1]
+            self.high = self.high + 1 if p95 / self.budget >= HIGH_BANK_FRACTION else 0
             self.window.clear()
             if self.high == 2 and self.stats["activation_batch"] is None:
                 self.stats.update(activation_batch=self.batch, trigger="two high bank CPU p95 windows")

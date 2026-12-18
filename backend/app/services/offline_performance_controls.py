@@ -141,8 +141,12 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
     routes = defaultdict(list)
     for identity, target in targets:
         controls = controller_definitions(target.patch.graph)
-        validate_controller_midi_ccs(controls, target.performance_controller_midi_ccs, target.midi_channel)
+        validate_controller_midi_ccs(controls, target.performance_controller_midi_ccs, target.controller_channel,
+                                     continuous=target.always_on)
         validate_controller_values(controls, target.performance_controller_values)
+        if not target.controller_channel:
+            target.performance_controller_midi_ccs.clear()
+            continue
         definitions = {d.node_id: d for d in controls}
         pitches = controller_note_filters(target.patch.graph) if target.patch.graph.control_flow else {}
         # Only prove a voice has ended for simple, score-gated graphs. Release
@@ -152,7 +156,7 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
         )
         for node, cc in list(target.performance_controller_midi_ccs.items()):
             definition = definitions[node]
-            index = (target.midi_channel - 1) * 128 + cc
+            index = (target.controller_channel - 1) * 128 + cc
             spans = sounding_spans(target.midi_channel, pitches.get(node))
             current = target.performance_controller_values.get(node, definition.default)
             changed = False
@@ -172,7 +176,7 @@ def capture_controls(targets, events, notes, *, independent_voices=False):
                     # six-decimal SCORE clock, even if no later CC touches the voice.
                     sounding = pos >= 0 and spans[pos][0] <= time <= spans[pos][1]
                     possible_tail = not simple and bool(spans) and time > spans[0][0]
-                    dynamic = definition.update_mode == "live" and (independent_voices or sounding or possible_tail)
+                    dynamic = definition.update_mode == "live" and (target.always_on or independent_voices or sounding or possible_tail)
                 current = value
                 if dynamic:
                     break

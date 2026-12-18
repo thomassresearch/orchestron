@@ -31,7 +31,9 @@ See the [renderer factory](backend/app/engine/renderer_factory.py) and the
 `CompilerService.analyze_realtime_graph()` describes stage order, resource dependencies,
 controls, helpers and meters. The planner uses measured costs when supplied. Otherwise it
 counts common DSP plus the heaviest If/Switch case per voice, while checking resource
-ownership in every case. Private GEN10/20 handles and explicitly seeded granular voices
+ownership in every case. The planner supports whole-instrument STK saxophone voices and local SoundFont playback.
+See [bank ownership and memory accounting](specifications/parallel-csound-rendering/whole-instrument-partitioning.md#soundfonts-and-stk-saxophone).
+Private GEN10/20 handles and explicitly seeded granular voices
 can be partitioned when their ownership is known. A candidate plan still requires
 canonical validation, partition compilation and startup admission. See the
 [planner](backend/app/services/render_partition_plan.py), [conditional costs](specifications/parallel-csound-rendering/conditional-work-estimates.md)
@@ -90,10 +92,18 @@ Startup admission reserves memory for the extra native instances and scratch tab
 existing process planner uses up to eight processes. Processes and concurrent voice helpers
 share an overall ceiling of twelve render lanes, subject to effective CPU capacity, other
 sessions and API headroom. Banks run serially until their measured CPU demand justifies
-claiming a spare CPU. While split, the partition sums owner and helper thread CPU time over
-windows of at least 250 ms of rendered audio. After two consecutive seconds below 10% of
-one CPU, the owner resumes serial rendering at a completed batch boundary and returns the
-slot to the session. A window at or above 10% resets the low-load timer. The helper thread
+claiming a spare CPU. A claim requires one batch of recoverable overrun or two consecutive
+24-batch windows with combined bank CPU p95 at least 55% of the batch duration. This leaves
+time for the ordered output, dependent mix and coordination. Both banks keep the compiler's
+full DX7 preallocation so attacks can overlap retiring notes.
+
+While split, the partition sums owner and helper thread CPU time over windows of at least
+250 ms of rendered audio. After two consecutive seconds below 10% of one CPU, the owner
+resumes serial rendering at a completed batch boundary and returns the slot to the session.
+When another bank has tried to claim a busy slot, the release threshold rises to 27.5%
+while that demand persists. The demand signal expires after the retry delay and two
+promotion windows. Each owner writes only its own signal. The semaphore controls ownership.
+A window at or above the applicable threshold resets the low-load timer. The helper thread
 parks, and both native banks retain their state. After release or contention, a partition
 waits 250 ms before collecting fresh promotion evidence. Startup processes and the session
 capacity reservation last until Stop. On admission failure the renderer retries the ordinary
@@ -269,6 +279,7 @@ Authored data lives in SQLite and the asset directory. Each running session belo
 
 | Storage | Backing implementation | Contents |
 | --- | --- | --- |
+| SQLite table `dx7_banks` | DX7 library | Named 32-program Yamaha dumps with independent revisions. Rack cartridges are snapshots. |
 | SQLite table `patches` | `PatchRepository` | Saved instrument graphs. |
 | SQLite table `performances` | `PerformanceRepository` | Saved performance configs. |
 | SQLite table `performance_versions` | Project History | Immutable musical snapshots with editable labels, parent IDs and references to retained assets. The working copy stays in `performances`. |
@@ -311,6 +322,10 @@ Important consequence: sessions are **not persisted**. Restarting the backend dr
   stop flushes the latest values, and explicit saves and other setting changes still work.
 
 ### GenAssetService
+
+Startup and quota retries use the same reference lock as saves. The scan reads
+one patch graph or performance configuration at a time and keeps the filenames
+needed by the library, versions, materials, recovery and live sessions.
 
 Startup and quota cleanup retain all primary files, including GEN01 sources,
 SoundFonts, Sample Player originals and decoded playback WAVs, even with an
@@ -423,6 +438,39 @@ Occurrences retain their instrument number, start time and ordering; expansion
 restores the exact original numeric strings, including durations and precision.
 Macro expansion does not change instrument code/comments. MIDI-file export remains unchanged.
 
+`performance_export_patterns.py` groups the final SCORE events by master bar and
+note instrument or raw CC address. Identical groups share one definition
+(`i 8965`) in a private array. The score places calls to the players (`8966`–`8982`)
+under the measure comments. They initialize at zero and use `event_i` to queue
+notes and setters. Absolute transport ticks must round back to the original
+six-decimal onset. Durations and values come from the score, with legato sequence
+numbers supplied separately at each placement.
+
+Definition comments identify the shared `p4` address and destination. Consecutive
+placements share one range, using absolute master measure numbers and elapsed
+MM:SS from the export start through the boundary after the last bar. Times are
+clipped to the playback range, excluding release tails. Only queued placements
+contribute to the ranges, and the size comparison includes the comments.
+
+Player numbers follow destination order, and simultaneous notes retain Csound's
+duration ordering. A higher-numbered explicit attack keeps earlier attacks on
+that sample explicit. Startup CC writes, samples, mapped setters and curve helpers
+stay on their existing paths. Independent scheduling and note-triggered `initc7`
+disable the player. Definitions hold at most 100 rows and the player queues
+at most 8,192 events. Remaining rows stay inline. The exporter compares both
+versions after macro compaction and includes the player only for a smaller CSD.
+
+`PerformanceCsdExportRequest.removeUnusedBranches` defaults to `false` and applies
+only to SCORE. After MIDI capture, `performance_export_branches.py` selects cases
+on each private rack graph using its channel's positive-velocity attacks. Direct
+`notnum`, table-free `ampmidi` with an exact fixed scale, and literal or wired
+constants can resolve If/Switch inputs. Comparisons must agree in both single
+and double precision. Unknown selectors keep their cases. Required arms with
+unused synthesis become Silence. Only exclusive, side-effect-free upstream nodes
+are eligible for cleanup. A change in surviving root order or controller latching
+keeps the original graph. Resolve assets and plan controller writes from the
+surviving graphs. Instrument comments describe each specialization.
+
 `PerformanceCsdExportRequest.useOriginalControllerCurves` defaults to `true`.
 For SCORE exports, `performance_export_splines.py` observes pad/phase/rest changes
 inside the existing offline capture runtime and shares normalized Catmull–Rom
@@ -504,13 +552,29 @@ their respective operations. See [lifecycle ownership](#session-lifecycle-owners
 ## API Conventions
 
 Performance Creator uses `GET /api/performances/capabilities` and bounded, read-only
-`POST /api/performances/validate` for authored/routing validation. Preparation remains
-a separate runtime operation. Performance updates may supply `expected_updated_at`;
+`POST /api/performances/validate` for authored and routing validation. Validation and
+session creation resolve each patch once per request and check rack values and MIDI
+assignments against its controller definitions. HTTP 422 diagnostics identify the
+rack assignment and controller. Saves can retain a project that needs repair after
+an instrument change. Preparation remains a separate runtime operation. Performance updates may supply `expected_updated_at`;
 a conditional SQL update rejects stale writes with 409 while preserving legacy
 unconditional clients. `GET /api/sessions/{id}/sequencer/config` returns the latest
-combined request and a generation token; `expected_generation` on configuration
-requests protects preview preparation. Separate arpeggiator configuration invalidates
-the combined snapshot. See the [Performance Creator implementation record](specifications/performance-creator-arranger/implementation-record.md)
+committed request and a generation token. Configuration writes and coordinated
+controller updates return `configuration_generation`. Pass it back as
+`expected_generation` on the next configuration, including a controller PATCH's
+nested `sequencer_config`. A stale edit returns 409 before any mapping changes.
+Sequencer status includes `workspace_revisions` keyed by runtime device ID, including
+released workspaces. Use a revision above every targeted row when launching from
+another client. Suspended automation retains transport intent and stays silent until
+its rack destination is available again.
+Device transport, audition and lane output also accept an optional
+`expected_generation` so a stale pattern index or device ID cannot act on
+newly prepared music. Lane output retains its own monotonic revision. Both session
+details and a validated performance proposal with engine settings report the
+normalized `engine_config` for comparison before live updates.
+
+Separate arpeggiator configuration invalidates the combined snapshot and advances
+the token. Use `?include_generation=true` to receive it alongside the arpeggiators. See the [Performance Creator implementation record](specifications/performance-creator-arranger/implementation-record.md)
 for CLI transactions, history, exports, verification and package identity.
 
 - REST base prefix: `/api`
@@ -569,6 +633,10 @@ Each `PortSpec` includes `id`, `name`, `signal_type`, `accepted_signal_types`, `
 
 | Method | Path | Request body | Response | Notes |
 | --- | --- | --- | --- | --- |
+| `POST` | `/api/opcodes/fm_dx7/voices` | Raw SysEx | Decodes one voice or a complete cartridge into named base64 VCED voices. |
+| `POST` | `/api/opcodes/fm_dx7/sysex` | `voices` (one or 32 base64 VCED strings), optional `channel` (0–15) | Returns 163 or 4,104 bytes of validated SysEx. |
+| `GET`, `POST` | `/api/opcodes/fm_dx7/banks` | Create with `name` and base64 `data` | List metadata or create a named cartridge. Names are case-insensitive. |
+| `GET`, `PUT`, `DELETE` | `/api/opcodes/fm_dx7/banks/{id}` | Mutations require a `revision` query parameter | Read, replace or delete a library bank. A revision conflict returns 409. |
 | `POST` | `/api/assets/gen-audio` | raw binary body | `201` `GenAudioAssetUploadResponse` | Optional `X-File-Name` header sets the original filename. `Content-Type` is preserved in the response. Returns `400` for invalid input and `413` for size or storage limits. |
 | `GET` | `/api/assets/gen-audio/{stored_name}/waveform` | `channel` (0 for all, otherwise one-based) | `duration`, `channels`, `buckets` | Resolves an existing asset. Returns up to 2048 min/max pairs. Decoded preview must be under 64 MiB. |
 | `POST` | `/api/gen/verify` | `config` (numeric GEN settings), `resolution` (1–2048) | `length`, `minimum`, `maximum`, `buckets`, `diagnostics` | Silent five-second child process for GEN02/07/08/10/11/17/19/20. Both preview routes share two slots per process. Busy returns 429. |
@@ -591,8 +659,8 @@ Each `PortSpec` includes `id`, `name`, `signal_type`, `accepted_signal_types`, `
 | `POST` | `/api/bundles/export/performance-csd` | `PerformanceCsdExportRequest` | `application/zip` | Exports an offline Csound render package. |
 | `POST` | `/api/bundles/import/expand` | raw JSON bytes or ZIP bytes | expanded JSON payload | Optional `X-File-Name` header helps ZIP detection. `?preview=true` validates without storing assets. Returns `400` for malformed imports. |
 | `POST` | `/api/bundles/import/commit` | multipart `bundle` file and JSON `plan` field | imported patches and optional performance | Commits selected definitions and assets together after confirmation. |
-| `POST` | `/api/bundles/import/stage` | raw JSON or ZIP | token and preview metadata | Retains one temporary upload while the user resolves conflicts. |
-| `POST` | `/api/bundles/import/stage/commit` | `X-Import-Token` and JSON choices | imported IDs | Uses rack-ordered `patchIds` in place of the full performance config. |
+| `POST` | `/api/bundles/import/stage` | raw JSON or ZIP | token and preview metadata | Returns `revisionedPlan: 1` and unique historical bindings alongside the active rack in the preview. Retains one temporary upload while the user resolves conflicts. |
+| `POST` | `/api/bundles/import/stage/commit` | `X-Import-Token` and JSON choices | imported IDs | Uses rack-ordered `patchIds` in place of the full performance config. With `checkNames` or `requireResolved`, every overwrite and every `reusedPatches` entry needs the destination’s `expected_updated_at`. `requireResolved` also requires explicit mappings for active and historical IDs. Stale choices return 409 and roll back the whole plan. |
 | `DELETE` | `/api/bundles/import/stage` | `X-Import-Token` | 204 | Discards a pending upload. |
 
 Bundle behavior:
@@ -647,9 +715,10 @@ Schemas:
 | Method | Path | Request body | Response | Notes |
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/patches` | `PatchCreateRequest` | `201` `PatchResponse` | Creates a new patch document. |
+| `POST` | `/api/patches/compile` | `{patch, engine_config?}` | `CompileArtifact` | Checks the proposed graph and assets. Returns ORC, CSD, manifest and diagnostics without storing a patch or allocating a runtime. |
 | `GET` | `/api/patches` | none | `list[PatchListItem]` | Ordered by `updated_at` descending. |
 | `GET` | `/api/patches/{patch_id}` | none | `PatchResponse` | `404` if the patch does not exist. |
-| `PUT` | `/api/patches/{patch_id}` | `PatchUpdateRequest` | `PatchResponse` | Partial update; omitted fields keep their previous values. |
+| `PUT` | `/api/patches/{patch_id}` | `PatchUpdateRequest` | `PatchResponse` | Omitted fields keep their previous values. Pass the loaded `expected_updated_at` for an atomic revision check. Stale updates return 409. |
 | `DELETE` | `/api/patches/{patch_id}` | none | `204` | `404` if the patch does not exist. |
 
 #### Patch schema details
@@ -704,14 +773,15 @@ Session `engine_config` fields:
 | `POST` | `/api/performances` | `PerformanceCreateRequest` | `201` `PerformanceResponse` | Creates a new saved performance. |
 | `GET` | `/api/performances` | none | `list[PerformanceListItem]` | Ordered by `updated_at` descending. |
 | `GET` | `/api/performances/{performance_id}` | none | `PerformanceResponse` | `404` if the performance does not exist. |
-| `PUT` | `/api/performances/{performance_id}` | `PerformanceUpdateRequest` | `PerformanceResponse` | Partial update. |
+| `PUT` | `/api/performances/{performance_id}` | `PerformanceUpdateRequest` | `PerformanceResponse` | With `expected_updated_at`, a changed working copy returns 409 and retains the earlier writer's changes. |
+| `POST` | `/api/performances/{performance_id}/restore-instruments?expected_updated_at=…` | none | Source ID to library ID map | Restores missing embedded instruments from one revision atomically. Existing IDs remain live and a matching name alone never selects a different instrument. |
 | `DELETE` | `/api/performances/{performance_id}` | none | `204` | Removes the working copy and its versions together. |
 | `POST` | `/api/performances/versions` | `VersionCreateRequest` | `201` `VersionSummary` | Captures the supplied config and current rack patch definitions. Omitting `performance_id` also creates the working copy in the same transaction. |
 | `GET` | `/api/performances/{performance_id}/versions` | none | `list[VersionSummary]` | Lists labels, timestamps and parent IDs in creation order. |
-| `DELETE` | `/api/performances/{performance_id}/versions/{version_id}?mode={mode}` | Expected descendant IDs as a JSON array | Removed IDs and former parent | Use `reroot` to promote children or `subtree` to remove all descendants. A changed descendant set returns 409. Both modes update the folder copy atomically. |
+| `DELETE` | `/api/performances/{performance_id}/versions/{version_id}?mode={mode}` | Expected descendant IDs as a JSON array | `VersionDeleteResult` | Returns the removed IDs, former parent, and the working copy’s `previous_updated_at` and `updated_at`. Follow the revision change only if the loaded revision equals `previous_updated_at`. Use `reroot` to promote children or `subtree` to remove all descendants. A changed descendant set returns 409. Both modes update the folder copy atomically. |
 | `PATCH` | `/api/performances/{performance_id}/versions/{version_id}` | `VersionRenameRequest` | `VersionSummary` | Renames a checkpoint in its project and volume folder. Creation and renaming enforce project-wide uniqueness after Unicode normalization, case folding and whitespace cleanup. A duplicate returns 409 and an invalid label returns 422. |
 | `GET` | `/api/performances/{performance_id}/versions/{version_id}/clips` | none | Performance version and sequencer data | Reads checkpoint material for clip copying without restoring historical rack patches. |
-| `POST` | `/api/performances/{performance_id}/versions/{version_id}/load` | none | `PerformanceResponse` | Reuses or restores matching patches and returns a config with their resolved IDs. |
+| `POST` | `/api/performances/{performance_id}/versions/{version_id}/load` | Optional `expected_updated_at` query parameter | `PerformanceResponse` | Both clients read the working revision first. A mismatch returns 409 before restoring historical patches. The returned timestamp belongs to the checkpoint. Retain the original working revision for Save. |
 
 Performances carry a volume-relative `folder` outside their musical config. Existing rows default to the library root (`""`). `GET /api/performances?folder=Live/November` lists direct members, and omitting the query returns the complete catalog. `GET /api/performances/folders` lists directories including empty ones. `POST /api/performances/folders` takes `{"folder":"Live/November"}` and creates missing directories under `projects/` alongside the catalog database.
 
@@ -770,25 +840,47 @@ assignment/node-ID based; grouping does not change orchestra emission or values.
 
 Performance config v22 adds `instruments[].performanceControllerMidiCCs`, a node-ID
 map of strict integers 1–50. Session assignments use `performance_controller_midi_ccs`.
-The assignment MIDI channel is authoritative; continuous/channel-0 instances reject
-bindings. Missing maps mean Off. The mapping belongs to each rack instance.
+Each rack instance owns its mapping. Missing maps mean Off. Note instruments
+receive on their note channel. Continuous instruments keep note channel 0 and
+accept mappings only for controls with derived update mode `live`.
+
+Performance v40 and recovery v22 add `controllerMidiChannel` for Continuous
+instances. Omitted or `"auto"` follows a playable insert owner’s note channel,
+falling back to the mixer channel (default 16). An integer 1–16 pins the channel.
+`"off"` suspends bound tracks and keeps mappings. The session field is
+`controller_midi_channel`. Snapshots also expose `resolved_controller_channel`
+(0 while Off) and `channel_revision`. PATCH the choice with that revision and,
+for bound automation, a `sequencer_config` with `expected_generation`. A mixer
+channel change retargets following effects in the current prepared music.
+The response includes `configuration_generation` when preparation was needed.
+Apply the routes and music together at the render boundary, clearing temporary
+overrides. A channel and CC shared by several instances reaches all of them.
+Each instance keeps its own lane identities. Offline rendering keeps changing
+Continuous controls active across the entire render, including gaps and tails.
 
 `GET /api/sessions/{id}/performance-controllers` returns per-assignment snapshots;
 `GET /api/sessions/{id}/instruments/{assignment}/performance-controllers` returns one snapshot.
-Snapshots contain `values`, `midi_ccs`, per-node `revisions` and `midi_revisions`.
-PATCH accepts partial values/bindings and their expected revisions; binding revisions
-remain stable during MIDI input so ongoing automation cannot prevent reassignment; null resets a value or
+Snapshots contain effective `values`, authored `initial_values`, active override IDs in
+`live_nodes`, `midi_ccs` and per-node `revisions`, `initial_revisions` and `midi_revisions`.
+PATCH accepts partial values and bindings. Use `initial_revisions` for manual edits and
+`midi_revisions` for assignments so incoming CCs cannot invalidate either edit.
+Legacy `revisions` still check the effective value. A null entry resets a value or
 removes a mapping. A stale revision returns 409 with `detail.snapshot`. Legacy PUT
 still replaces the numeric value map, preserving bindings. Session events named
-`performance_controllers` carry coalesced snapshots; reconnect fetches current state.
+`performance_controllers` carry coalesced per-instance changes. Within an instance,
+only nodes listed in `revisions` change. For each such node, replace both values, live status
+and MIDI mapping from the event. An absent value or mapping clears that field.
+Deltas also list cleared keys in `removed_values` and `removed_midi_ccs`. Ignore
+older revisions. Compilation publishes a full snapshot outside the PCM refill path.
+Fetch a full GET snapshot on connection and after a sequence gap.
 Frontend sessions retain their workspace generation. Loading/importing a performance
 invalidates the old session even when rack IDs match; the next start creates a fresh
 session. Notifications from an older workspace or compiled patch are ignored.
 
 The worker maps delivered CCs after lane gating, immediately before Csound's next
 control period. Definitions and routing are cached; only bounded state/channel writes
-occur in rendering. Incoming events update instance overrides and invalidate stale
-GUI revisions, including repeated identical CCs. Render completion publishes changes
+occur in rendering. Delivered CCs temporarily override the initial settings
+and advance effective revisions, including repeated identical CCs. Render completion publishes changes
 outside the render thread. Float uses its declared scale, Integer rounds with ties
 toward positive infinity, and Bool thresholds at 64. Compatible inputs follow changes
 on sustained voices. Mixed and initialization-only inputs latch at note or phrase start.
@@ -797,11 +889,21 @@ across voices has one instance-scoped value. Its first delivered CC supersedes t
 value independently of raw MIDI initialization. MIDI setter timestamps follow encoded
 ticks and tempo. SCORE shares a source timeline per MIDI channel and CC.
 
+#### Mixer automation
+
+GET and PUT responses for `/api/sessions/{id}/mixer` include an `automation` snapshot with its own monotonic
+`revision` and a complete list of live `controls`. Each entry uses a strip or send `id`,
+`parameter` (gain, balance or send) and effective `value` (null for silence).
+The `mixer_automation` event also carries `mixer_revision`. Refresh both mixer and
+performance controller snapshots on connection and after event gaps. Only manual
+edits and explicit capture update authored values. Changing a mapping clears its override.
+
 #### Session lifecycle endpoints
 
 | Method | Path | Request body | Response | Notes |
 | --- | --- | --- | --- | --- |
 | `POST` | `/api/sessions` | `SessionCreateRequest` | `201` `SessionCreateResponse` | Creates a new in-memory session. |
+| `PATCH` | `/api/sessions/{session_id}/instruments/{assignment_id}/dx7-preview` | `voice` (base64 VCED or null) | Temporarily override an instance’s program at note-on or restore its selection. The renderer applies all 145 parameters and activation together at a block boundary. |
 | `POST` | `/api/sessions/preview` | Session configuration and draft patch documents | `201` `SessionCreateResponse` | Creates an isolated session using the supplied draft definitions. |
 | `POST` | `/api/sessions/validate-instruments` | `SessionInstrumentValidationRequest` | `SessionInstrumentValidationResponse` | Validates the rack and routing. |
 | `GET` | `/api/sessions` | none | `list[SessionInfo]` | Lists active in-memory sessions only. |
@@ -917,6 +1019,9 @@ Direct events use the internal router independently of the external input bindin
 | `WS` | `/ws/sessions/{session_id}/browser-clock` | JSON control messages | JSON status messages and raw PCM render bytes | Only valid when the backend runs in `browser_clock` mode and the session is running. The browser claims controller ownership, requests render chunks, sends manual MIDI, starts/stops the sequencer, queues pads, and releases control. |
 
 The [WebSocket handler](backend/app/api/ws.py) dispatches clock sync, timing reports, render, mixer and transport commands.
+The packaged server and both Make launch targets disable WebSocket per-message deflate
+for all routes to keep float PCM compression off the event loop. External Uvicorn launches
+can select the same behavior with `--ws-per-message-deflate false`.
 
 - `claim_controller` opens the controller session and returns the stream configuration.
 - `request_render` asks the backend to render PCM blocks and returns JSON metadata followed by the raw PCM bytes.
@@ -1073,11 +1178,15 @@ The following envelope and heartbeat apply to the session event connection. The 
 
 ### Server-to-client message shape
 
-Every outbound event uses the `SessionEvent` envelope:
+Every outbound event uses the `SessionEvent` envelope. Each observer's `sequence`
+starts at 1 and counts all events, including entries dropped from its bounded
+queue. Reconnecting starts a new sequence. Reconcile controller values from a
+fresh GET if any event arrives out of sequence, even a status message.
 
 ```json
 {
   "session_id": "session-uuid",
+  "sequence": 1,
   "ts": "2026-03-15T12:34:56.000000Z",
   "type": "started",
   "payload": {
@@ -1120,7 +1229,8 @@ If the last frontend disconnects normally, the backend waits `FRONTEND_DISCONNEC
 | `sequencer_pad_queued` | After queueing a pad change | `track_id`, `pad_index` |
 | `sequencer_cycle_rewound` | After transport rewind | `cycle`, `step`, `running` |
 | `sequencer_cycle_forwarded` | After transport forward | `cycle`, `step`, `running` |
-| `performance_controllers` | After controller values or mappings change | Coalesced instance snapshots |
+| `performance_controllers` | After controller values or mappings change | Changed nodes and per-node revisions |
+| `mixer_automation` | After mixer automation changes | Revisioned live controls and mixer revision |
 | `renderer_failed` | After a fatal parallel render failure | Failure detail |
 
 In render-driven sessions the normal step and pad-switch updates travel as frame-timed
@@ -1133,7 +1243,12 @@ transport delta. The browser applies these at the audible cursor. See [clock own
 token. With no token configured, the bridge is disabled. The helper registers,
 publishes device inventories, synchronizes its monotonic clock and forwards batches
 of timestamped MIDI. Only running sessions bound to the source device receive its
-events. See the [bridge handlers](backend/app/api/ws.py) and [helper setup](host-midi-helper/README.md).
+events. Protocol 1 returns `host_registered` and `device_inventory_ack`. A device has `id`, `name`,
+`backend`, `selector`, `host_id` and `timestamp_quality`. A batch has at most 512 events with
+`device_id`, three `midi` bytes and an optional `timestamp_ns`. After `input_overflow` with
+a positive `dropped_events` count, the server releases the bridge's queued and delivered notes
+and sustain at a render boundary and replies `host_input_reset`. Other sources stay active.
+See the [bridge handlers](backend/app/api/ws.py) and [helper setup](host-midi-helper/README.md).
 
 ## Backend Behavior Notes
 
@@ -1177,13 +1292,15 @@ Optional top-level `markovPresets` is editor metadata like arranger history. Per
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–38 and recovery readers
-accept v1–20. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–40 and recovery readers
+accept v1–22. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| Continuous CC mappings or a nondefault effect channel, including reversible history | 40 | 22 |
+| Controller startup reset suppressed, including reversible history | 39 | 21 |
 | Mixer MIDI assignments or a nondefault mixer MIDI channel | 38 | 20 |
 | Controller Gate Mode, retained gate cells or gate duration | 37 | 19 |
 | Muted placements or their reversible history | 36 | 18 |
@@ -1246,9 +1363,9 @@ The persisted melodic `sync_to_track_id` applies only when both devices are play
 
 Optional performance/app-state `sequencer.arrangerSongLoopEnabled` defaults to false in the frontend. The frontend maps whole-song looping to the existing finite `playback_start_step`, `playback_end_step` and `playback_loop` configuration; a marked range takes precedence and loops regardless of this flag. Live toggles preserve the current song position. Storage and native bundles retain the field without a version change, and CSD exports remain finite.
 
-`device_transport` on the browser-clock WebSocket and the matching HTTP route accept `action: play|stop`, exactly one of `arranger: true`, `track_ids` (one device, all drummer rows), or `arpeggiator_id`, plus optional `config`, `pad_index` and `position_step`. Configuration preparation and the command apply atomically at a render boundary. Stop invalidates pending commands for its target; arranger commands invalidate all older device starts. Failed preparation retains the previous runtime. Clients serialize starts for different devices and ignore superseded responses.
+`device_transport` on the browser-clock WebSocket and the matching HTTP route accept `action: play|pause|stop` (pause is arranger-only), exactly one of `arranger: true`, `track_ids` (one device, all drummer rows), or `arpeggiator_id`, plus optional `config`, `pad_index` and `position_step`. Configuration preparation and the command apply atomically at a render boundary. Stop invalidates pending commands for its target; arranger commands invalidate all older device starts. Failed preparation retains the previous runtime. Clients serialize starts for different devices and ignore superseded responses.
 
-Arranger Stop accepts an optional `reset_position_subunit` on either transport. The renderer sets the stopped song cursor at the same boundary as source cancellation, so subsequent PCM markers report the reset position. Pause omits the field to hold the current cursor. Independent Manual devices keep their phase.
+Arranger Stop accepts an optional `reset_position_subunit` on either transport. The renderer sets the stopped song cursor at the same boundary as source cancellation, so subsequent PCM markers report the reset position. Pause holds the current cursor and keeps the engine and effective controller values for Resume. Open gate pulses release. Explicit Stop and fresh Play restore the controls last written by the song, including when the engine remains running. Natural endings allow release tails until fresh Play. Independent Manual devices keep their phase and their latest CCs, as do live MIDI sources.
 
 This command opts the session into a monotonic shared sequencer clock with a separate arrangement-position mapping. First independent Arrangement Play starts at the marked loop start or supplied stopped song cursor; subsequent devices join its position. Manual Play uses the explicitly selected pad. Arranger Play starts Arrangement sources and retains independent Manual pads. Arranger Stop ends song playback. Legacy arranger commands clear temporary auditions. In clip mode an editor workspace audition can span song start, stop and seek. Song seeks, loops and finite endings affect Arrangement sources only. Live arpeggiators retain their independent clock and input behavior.
 
@@ -1362,7 +1479,9 @@ Playback and export budgets share the pulse compiler. Releases require a matchin
 
 Curve and Step tracks accept `controller_mode: "curve" | "step"` (default `curve`) and `reset_value` (strict integer 0–127, default 0). Pads accept `steps`, at most 128 strict integers 0–127 or null. Missing cells are empty; only the active length is compiled. Frontend `controllerMode`/`resetValue` and 128-cell pad `steps` survive native bundles, recovery, performance saves and CLI runtime conversion. Legacy performances load as curves. Curve and step datasets coexist; clear targets only the active mode, and shorter lengths retain hidden cells.
 
-Step events use exact rational local-step offsets without interpolation, implicit zero events, or value deduplication. A runtime occurrence guard survives configuration edits and prevents replay at the current timestamp. Reset initialization precedes step and note events. Start, stop, finite endings, removals, running seeks and preview transitions reset only the chosen CC/channel pairs; stopped seeks do not send. Ordinary loops, pad changes and rests hold the last value. Independent Manual pads retain phase and state through arranger controls. Mute/solo applies through normal MIDI source tagging. Routing edits clean up departing pairs and initialize arriving pairs; unchanged pairs retain their value. Reset-value edits apply at the next reset. Both CSD modes share this scheduler and estimates include repeated values plus lifecycle resets. The compiler caches up to 512 immutable step pads in addition to its existing curve cache.
+Step events use exact rational local-step offsets without interpolation, implicit zero events, or value deduplication. A runtime occurrence guard survives configuration edits and prevents replay at the current timestamp. By default reset initialization precedes step and note events. Start, stop, finite endings, removals, running seeks and preview transitions reset only the chosen CC/channel pairs; stopped seeks do not send. Ordinary loops, pad changes and rests hold the last value. Independent Manual pads retain phase and state through arranger controls. Mute/solo applies through normal MIDI source tagging. Routing edits clean up departing pairs and initialize arriving pairs; unchanged pairs retain their value. Reset-value edits apply at the next reset. Both CSD modes share this scheduler and estimates include repeated values plus lifecycle resets. The compiler caches up to 512 immutable step pads in addition to its existing curve cache.
+
+With optional `noStartupReset: true` on a controller track (runtime `no_startup_reset`, default false), Step and Gate skip startup initialization in live playback, audio rendering and both CSD modes. Running seeks and gate releases still reset. Curve mode ignores this flag.
 
 See [controller workflow](documentation/performance/controller_sequencers.md) for editing and reset examples.
 
@@ -1520,7 +1639,7 @@ The audio renderer runs on macOS and Linux with the packaged native Rust worker,
 | GET `/render-jobs/capabilities` | Supported formats, maximum duration, workers, queueSize, clientLimit and retentionSeconds |
 | POST `/render-jobs` | Send the performance CSD export JSON, an opaque `X-Render-Client` identifier and query parameters `format`, `sampleRate`, `bits`, `bitrate` and `normalize`. Returns HTTP 202 with an ID and secret token. |
 | GET `/render-jobs/{id}` | Poll status and renew the active job lease. Timing fields are in seconds. |
-| POST `/render-jobs/{id}/continue?normalize=true` | Resolve a pending peak warning. Use false to accept possible clipping. |
+| POST `/render-jobs/{id}/continue?normalize=true` | Resolve a pending peak warning once. Use false to accept possible clipping. A second decision returns 409. |
 | DELETE `/render-jobs/{id}` | Request cancellation. Continue polling until cleanup is confirmed. |
 | GET `/render-jobs/{id}/download` | Stream the verified file during the retention period. |
 

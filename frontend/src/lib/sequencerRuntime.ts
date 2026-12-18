@@ -1,3 +1,4 @@
+import { isRecord } from "./isRecord";
 import { isApiError } from "../api/client";
 import type {
   DrummerSequencerTrackState,
@@ -101,10 +102,6 @@ export type DrummerRuntimeLocalStepUpdate = {
   localStep?: number | null;
 };
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -139,7 +136,7 @@ function parseSequencerRuntimeTrackDeltas(value: unknown): SequencerRuntimeTrack
   const tracks: SequencerRuntimeTrackDelta[] = [];
   for (const entry of value) {
     if (
-      !isObjectRecord(entry) ||
+      !isRecord(entry) ||
       typeof entry.track_id !== "string" ||
       !isOptionalFiniteNumber(entry.local_step)
     ) {
@@ -162,7 +159,7 @@ function parseControllerSequencerRuntimeDeltas(value: unknown): ControllerSequen
   const tracks: ControllerSequencerRuntimeDelta[] = [];
   for (const entry of value) {
     if (
-      !isObjectRecord(entry) ||
+      !isRecord(entry) ||
       typeof entry.track_id !== "string" ||
       !isOptionalFiniteNumber(entry.runtime_pad_start_subunit)
     ) {
@@ -213,7 +210,7 @@ export function parseSequencerStepEventPayload(event: SessionEvent): SequencerSt
 }
 
 function parseSequencerPadSwitch(value: unknown): SequencerPadSwitch | null {
-  if (!isObjectRecord(value)) {
+  if (!isRecord(value)) {
     return null;
   }
   if (
@@ -272,23 +269,6 @@ function parseSequencerRuntimeDelta(
     transport_subunit: payload.transport_subunit,
     tracks,
     controller_tracks: controllerTracks
-  };
-}
-
-export function parseSequencerPadSwitchEventPayload(event: SessionEvent): SequencerPadSwitchEventPayload | null {
-  if (event.type !== "sequencer_pad_switched") {
-    return null;
-  }
-
-  const delta = parseSequencerRuntimeDelta(event.payload);
-  const switchPayload = parseSequencerPadSwitch(event.payload);
-  if (delta === null || switchPayload === null) {
-    return null;
-  }
-
-  return {
-    ...switchPayload,
-    ...delta
   };
 }
 

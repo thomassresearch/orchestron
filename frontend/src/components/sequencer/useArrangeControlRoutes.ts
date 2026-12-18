@@ -16,7 +16,7 @@ export function useArrangeControlRoutes(active: boolean) {
     const library = new Map(patches.map(p => [p.id, p]));
     for (const binding of bindings) {
       const patch = library.get(binding.patchId);
-      if (binding.midiChannel > 0) routes.instrument.set(binding.id, { name: patch?.name ?? binding.patchId,
+      routes.instrument.set(binding.id, { name: patch?.name ?? binding.patchId,
         ids: [binding.id], enabled: !!patch?.performance_controllers?.some(control => !control.error) });
     }
     const arpOutputs = new Map(sequencer.arpeggiators.map(a => [a.inputChannel, a.targetChannel]));

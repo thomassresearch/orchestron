@@ -1,10 +1,9 @@
-import { sequencerTransportSubunitsPerStep } from "../lib/sequencer";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
 
 import { api } from "../api/client";
 import { BrowserClockAudioClient } from "../lib/browserClockAudio";
-import { sequencerTransportSubunitsPerLocalStep } from "../lib/sequencer";
+import { sequencerTransportSubunitsPerLocalStep, sequencerTransportSubunitsPerStep } from "../lib/sequencer";
 import type {
   AudibleBrowserClockTransportEvent,
   BrowserClockWorkerDiagnostics
@@ -51,6 +50,21 @@ interface UseBrowserClockAudioControllerResult {
   reportBrowserAudioConnectionError: (error: unknown) => void;
   resetBrowserAudioState: () => void;
   runtimeAudioOutputMode: SessionAudioOutputMode | null;
+}
+
+type VisualTrack = SequencerState["tracks"][number] | SequencerState["drummerTracks"][number];
+type StepClock = Pick<VisualTrack, "id" | "timing" | "activePad" | "stepCount" | "runtimePadStartSubunit"> & {
+  span: number;
+  step: number;
+};
+
+function sameClock(clock: StepClock | undefined, track: VisualTrack): boolean {
+  return !!clock && clock.id === track.id && clock.activePad === track.activePad &&
+    clock.runtimePadStartSubunit === track.runtimePadStartSubunit && clock.stepCount === track.stepCount &&
+    clock.timing.meterDenominator === track.timing.meterDenominator &&
+    clock.timing.beatRateNumerator === track.timing.beatRateNumerator &&
+    clock.timing.beatRateDenominator === track.timing.beatRateDenominator &&
+    clock.timing.stepsPerBeat === track.timing.stepsPerBeat;
 }
 
 function transportPositionFromTransportSubunit(transportSubunit: number, stepCount: number): {
@@ -189,55 +203,72 @@ export function useBrowserClockAudioController({
     };
   }, [displayedSequencerTransportSubunit, effectiveAudioOutputMode, sequencer]);
 
+  const tracking = effectiveAudioOutputMode === "browser_clock" && sequencer.isPlaying && visualUpdatesEnabled;
+  const clocks = useRef<StepClock[]>([]);
+  // A merged track can be new on every position update. Invalidate a local
+  // clock only when the inputs to its position calculation actually change.
+  useLayoutEffect(() => {
+    if (!tracking) return;
+    let index = 0;
+    const update = (track: VisualTrack) => {
+      if (!sameClock(clocks.current[index], track)) {
+        const { id, timing, activePad, stepCount, runtimePadStartSubunit } = track;
+        clocks.current[index] = { id, timing, activePad, stepCount, runtimePadStartSubunit,
+          span: Math.max(1, Math.round(sequencerTransportSubunitsPerLocalStep(timing))), step: -1 };
+      }
+      index++;
+    };
+    if (melodicVisualsVisible) sequencer.tracks.forEach(update);
+    if (drummerVisualsVisible) sequencer.drummerTracks.forEach(update);
+    clocks.current.length = index;
+  }, [tracking, sequencer.tracks, sequencer.drummerTracks, melodicVisualsVisible, drummerVisualsVisible]);
+
   useEffect(() => {
-    if (effectiveAudioOutputMode !== "browser_clock" || !sequencer.isPlaying || !visualUpdatesEnabled) {
+    if (!tracking) {
       setBrowserClockPlaybackTransportSubunit(null);
       return;
     }
 
-    let frameId = 0;
-    let previousSignature: number | null = null;
-    let cancelled = false;
-    const visualTracks = [...(melodicVisualsVisible ? sequencer.tracks : []), ...(drummerVisualsVisible ? sequencer.drummerTracks : [])].map((track) => ({
-      anchor: typeof track.runtimePadStartSubunit === "number" ? track.runtimePadStartSubunit : 0,
-      span: Math.max(1, Math.round(sequencerTransportSubunitsPerLocalStep(track.timing))),
-      stepCount: Math.max(1, track.stepCount)
-    }));
-    const visualSignature = (transportSubunit: number): number => {
-      let signature = Math.floor(transportSubunit / sequencerTransportSubunitsPerStep()) >>> 0;
-      for (let index = 0; index < visualTracks.length; index += 1) {
-        const track = visualTracks[index];
-        const localStep = Math.floor(Math.max(0, transportSubunit - track.anchor) / track.span) % track.stepCount;
-        signature = Math.imul(signature ^ localStep ^ (index + 1), 16_777_619) >>> 0;
-      }
-      return signature;
-    };
-
-    const syncPlaybackTransport = () => {
-      if (cancelled) {
-        return;
-      }
-      if (document.visibilityState !== "visible") {
-        frameId = window.requestAnimationFrame(syncPlaybackTransport);
-        return;
-      }
-      const transportSubunit = browserClockClientRef.current.getPlaybackTransportSubunit();
-      if (transportSubunit !== null && transportSubunit !== undefined) {
-        const signature = visualSignature(transportSubunit);
-        if (signature !== previousSignature) {
-          previousSignature = signature;
-          setBrowserClockPlaybackTransportSubunit(transportSubunit);
+    let frameId: number | undefined;
+    let previousStep = -1;
+    let previousPosition = -1;
+    const sync = () => {
+      frameId = undefined;
+      if (document.visibilityState !== "visible") return;
+      const position = browserClockClientRef.current.getPlaybackTransportSubunit();
+      if (position != null) {
+        const step = Math.floor(position / sequencerTransportSubunitsPerStep());
+        let changed = previousStep !== step || position < previousPosition;
+        for (const clock of clocks.current) {
+          const offset = Math.max(0, position - (clock.runtimePadStartSubunit ?? 0));
+          const local = Math.floor(offset / clock.span) % Math.max(1, clock.stepCount);
+          if (local !== clock.step) {
+            clock.step = local;
+            changed = true;
+          }
         }
+        if (changed) setBrowserClockPlaybackTransportSubunit(position);
+        previousStep = step;
+        previousPosition = position;
       }
-      frameId = window.requestAnimationFrame(syncPlaybackTransport);
+      frameId = window.requestAnimationFrame(sync);
     };
-
-    syncPlaybackTransport();
+    const cancel = () => {
+      if (frameId !== undefined) window.cancelAnimationFrame(frameId);
+      frameId = undefined;
+    };
+    const visibility = () => {
+      cancel();
+      previousStep = -1;
+      sync();
+    };
+    document.addEventListener("visibilitychange", visibility);
+    sync();
     return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(frameId);
+      document.removeEventListener("visibilitychange", visibility);
+      cancel();
     };
-  }, [effectiveAudioOutputMode, sequencer, visualUpdatesEnabled, melodicVisualsVisible, drummerVisualsVisible]);
+  }, [tracking]);
 
   const disconnectBrowserClockAudio = useCallback(() => {
     void browserClockClientRef.current.disconnect();

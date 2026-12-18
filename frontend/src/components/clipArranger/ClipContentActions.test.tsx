@@ -1,3 +1,4 @@
+import { arrangementHistoryStep } from "../../store/arrangementEdits";
 import { authoredFormatVersions, buildSequencerConfigSnapshot, parseSequencerConfigSnapshot } from "../../store/appStoreModel";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { structureSaveButton } from './scope.testHelpers';
@@ -11,7 +12,7 @@ import { clipSongPlayback, songDraftPlayback } from '../../lib/clipArranger/song
 import { workingSequencer } from "../../lib/clipArranger/editSession";
 import { runtimeSchedule } from '../../lib/clipArranger/runtime';
 import { QUARTER_TICKS as Q } from '../../lib/clipArranger/model';
-import { clipHistoryStep, openClipEditor } from '../../store/clipActions';
+import { openClipEditor } from '../../store/clipActions';
 import { ClipPerformance } from './ClipPerformance';
 
 beforeEach(()=>{
@@ -193,9 +194,9 @@ it.each(['save', 'discard'])('edits the linked notes of an unsaved duplicate and
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(useStructureDraft.getState().draft).toBeNull());
     expect(lane()).toEqual(expected);
-    act(() => clipHistoryStep(false));
+    act(() => arrangementHistoryStep(false));
     expect(lane()).toEqual(savedLane);
-    act(() => clipHistoryStep(true));
+    act(() => arrangementHistoryStep(true));
     expect(lane()).toEqual(expected);
   } else {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -227,7 +228,7 @@ it('keeps notes on the appended copy of a loop after closing its editor and movi
   expect(editor.definition.payload.steps[0].note).toBe(83);
   await save();
   expect(playback().clips[0].content).toEqual(events);
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(lane().clips[0]).toEqual(clip);
 });
 
@@ -238,7 +239,7 @@ it('hides Ungroup for a pattern and duplicates a linked occurrence through save/
   expect(patterns()).toHaveLength(2);await save();
   const saved=structuredClone(lane());expect(saved.definitions).toEqual(original.definitions);expect(saved.clips[0].length).toBe(12*Q);
   act(()=>useAppStore.getState().applySequencerConfigSnapshot(JSON.parse(JSON.stringify(useAppStore.getState().buildSequencerConfigSnapshot()))));expect(lane()).toEqual(saved);
-  act(()=>clipHistoryStep(false));expect(lane()).toEqual(original);act(()=>clipHistoryStep(true));expect(lane()).toEqual(saved);
+  act(()=>arrangementHistoryStep(false));expect(lane()).toEqual(original);act(()=>arrangementHistoryStep(true));expect(lane()).toEqual(saved);
 });
 
 it.each(['group','supergroup'] as const)('offers Ungroup and Duplicate for a %s and hides Ungroup for a mixed selection',kind=>{

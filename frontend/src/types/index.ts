@@ -73,6 +73,7 @@ export interface NodeInstance {
 }
 
 export interface Connection {
+  id?: string;
   from_node_id: string;
   from_port_id: string;
   to_node_id: string;
@@ -106,7 +107,12 @@ export interface AudioGraph { routes: AudioRoute[]; masterId: string | null; ins
 export interface MixerStrip { gainCC?: number | null; balanceCC?: number | null; gainDb: number | null; balance: number; mute: boolean; solo: boolean; bypass?: boolean; }
 export interface MixerSend { gainCC?: number | null; gainDb: number | null; tap: "pre" | "post"; }
 export interface MixerState { midiChannel?: number; strips: Record<string, MixerStrip>; sends: Record<string, MixerSend>; }
-export interface MixerResponse { mixer: MixerState; revision: number; }
+export interface MixerAutomation {
+  revision: number;
+  controls: { id: string; parameter: "gain" | "balance" | "send"; value: number | null }[];
+}
+export type ControllerMidiChannel = "auto" | "off" | number;
+export interface MixerResponse { configuration_generation?: number; mixer: MixerState; revision: number; automation?: MixerAutomation; }
 export interface AudioRoutingEndpoint {
   id: string; name: string; midiChannel: number; stage: "raw" | "strip" | "input";
   ports: string[]; insertOwnerId?: string;
@@ -487,6 +493,7 @@ export interface ControllerSequencerState {
   curveDurationTicks?: number;
   controllerMode: ControllerSequencerMode;
   gatePercent?: number;
+  noStartupReset?: boolean;
   resetValue: number;
   id: string;
   name: string;
@@ -600,6 +607,7 @@ export interface SessionInstrumentAssignment {
   dx7_banks?: Dx7Banks;
   sample_map?: { version: 1; entries: Array<{ note: number; asset_id?: string; assetId?: string }> };
   performance_controller_values?: Record<string, number>;
+  controller_midi_channel?: ControllerMidiChannel;
   performance_controller_midi_ccs?: Record<string, number>;
   id?: string;
   patch_id: string;
@@ -631,6 +639,7 @@ export interface SequencerInstrumentBinding {
   sampleMap?: SampleMap;
   sampleAssets?: SampleAssets;
   performanceControllerValues?: Record<string, number>;
+  controllerMidiChannel?: ControllerMidiChannel;
   performanceControllerMidiCCs?: Record<string, number>;
   performanceControllerNotice?: boolean;
   id: string;
@@ -648,13 +657,14 @@ export interface SequencerConfigSnapshot {
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   instruments: Array<{
     dx7Banks?: Dx7Banks;
     sampleMap?: SampleMap;
     performanceControllerValues?: Record<string, number>;
+  controllerMidiChannel?: ControllerMidiChannel;
   performanceControllerMidiCCs?: Record<string, number>;
     id?: string;
     patchId: string;
@@ -752,6 +762,7 @@ export interface SequencerConfigSnapshot {
       automationTarget?: AutomationTarget;
       controllerMode?: ControllerSequencerMode;
       gatePercent?: number;
+      noStartupReset?: boolean;
       resetValue?: number;
       id: string;
       name: string;
@@ -826,7 +837,7 @@ export interface PersistedAppState {
   sampleAssets?: SampleAssets;
   routingLayout?: RoutingLayout;
   arrangerHistory?: import("../store/arrangerHistory").ArrangerHistory;
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22;
   audioGraph?: AudioGraph;
   mixer?: MixerState;
   activePage: AppPage;
@@ -836,6 +847,7 @@ export interface PersistedAppState {
   sequencer: SequencerState;
   sequencerInstruments: Array<Pick<SequencerInstrumentBinding, "id" | "patchId" | "midiChannel"> & Partial<SequencerInstrumentBinding>>;
   currentPerformanceId: string | null;
+  currentPerformanceUpdatedAt?: string | null;
   performanceName: string;
   performanceDescription: string;
   activeMidiInput: string | null;
@@ -855,13 +867,13 @@ export interface RuntimeConfigResponse {
   browser_clock_enabled: boolean;
 }
 
-export interface GenAudioAssetUploadResponse {
+export type GenAudioAssetRef = {
   asset_id: string;
   original_name: string;
   stored_name: string;
   content_type: string;
   size_bytes: number;
-}
+};
 
 export interface Performance {
   folder?: string;
@@ -972,6 +984,7 @@ export interface SessionControllerSequencerTrackConfig {
   clip_schedule?: import("../lib/clipArranger/runtime").RuntimeClipSchedule;
   controller_mode?: ControllerSequencerMode;
   gate_percent?: number;
+  no_startup_reset?: boolean;
   reset_value?: number;
   track_id: string;
   controller_number: number;
@@ -988,6 +1001,7 @@ export interface SessionControllerSequencerTrackConfig {
 }
 
 export interface SessionSequencerConfigRequest {
+  expected_generation?: number;
   lane_output?: SessionLaneOutputRequest;
   timing: SessionSequencerTimingConfig;
   step_count: number;
@@ -1065,8 +1079,9 @@ export interface SessionSequencerStartRequest {
 }
 
 export interface SessionDeviceTransportRequest {
+  expected_generation?: number;
   live_launch?: boolean;
-  action: "play" | "stop";
+  action: "play" | "stop" | "pause";
   arranger?: boolean;
   track_ids?: string[];
   arpeggiator_id?: string;
@@ -1142,12 +1157,14 @@ export interface SessionArpeggiatorStatus {
 }
 
 export interface SessionSequencerStatus {
+  configuration_generation?: number;
   source_transport_revision?: number;
   independent_sources?: boolean;
   arrangement_running?: boolean;
   arrangement_transport_subunit?: number | null;
   lane_output?: { revision: number; lanes: Record<string, { mute: boolean; solo: boolean; suppressed: boolean }> };
   auditions?: PerformanceAuditionStatus;
+  workspace_revisions?: Record<string, number>;
   arranger_active?: boolean;
   session_id: string;
   running: boolean;
@@ -1219,6 +1236,7 @@ export interface RendererDiagnostics {
 }
 
 export interface SessionInfo {
+  engine_config?: EngineConfig;
   renderer?: RendererDiagnostics | null;
   audio_graph?: AudioGraph;
   mixer?: MixerState;
@@ -1256,13 +1274,16 @@ export interface SessionCreateResponse {
   state: SessionState;
 }
 
-export interface CompileResponse {
+export interface CompileArtifact {
   manifest?: { instrumentReferences: Record<string, string>; [key: string]: unknown };
-  session_id: string;
-  state: SessionState;
   orc: string;
   csd: string;
   diagnostics: string[];
+}
+
+export interface CompileResponse extends CompileArtifact {
+  session_id: string;
+  state: SessionState;
 }
 
 export interface SessionActionResponse {
@@ -1474,6 +1495,7 @@ export interface MidiInputRef {
 }
 
 export interface SessionEvent {
+  sequence?: number;
   session_id: string;
   ts: string;
   type: string;
@@ -1481,6 +1503,7 @@ export interface SessionEvent {
 }
 
 export interface SessionAuditionRequest {
+  expected_generation?: number;
   clip_context?: boolean;
   action: "start" | "cancel" | "stop" | "return" | "preview_start" | "preview_end" | "workspace_start" | "workspace_end";
   gesture_id?: string;
@@ -1491,15 +1514,25 @@ export interface SessionAuditionRequest {
 }
 export type PerformanceAuditionStatus = Record<string, { active: boolean; queued: SessionAuditionRequest["action"] | null; preview_gesture?: string; preview_revision?: number; preview_active?: boolean; preview_source_running?: boolean; manual_active_pad?: number; manual_queued_pad?: number | null; workspace_gesture?: string; workspace_revision?: number; workspace_active?: boolean; workspace_queued?: boolean; workspace_sequence?: number[]; workspace_pending_sequence?: number[]; workspace_position?: number | null }>;
 
-export interface SessionLaneOutputRequest { revision: number; lanes: Record<string, { mute: boolean; solo: boolean }> }
+export interface SessionLaneOutputRequest { expected_generation?: number; revision: number; lanes: Record<string, { mute: boolean; solo: boolean }> }
 
 export interface PerformanceControllerSnapshot {
+  controller_midi_channel?: ControllerMidiChannel;
+  resolved_controller_channel?: number;
+  channel_revision?: number;
+  initial_values?: Record<string, number>;
+  live_nodes?: string[];
+  initial_revisions?: Record<string, number>;
+  configuration_generation?: number;
   values: Record<string, number>;
   midi_ccs: Record<string, number>;
   revisions: Record<string, number>;
   midi_revisions?: Record<string, number>;
 }
 export interface PerformanceControllerDelta {
+  controller_midi_channel?: ControllerMidiChannel;
+  channel_revision?: number;
+  initial_revisions?: Record<string, number>;
   sequencer_config?: SessionSequencerConfigRequest;
   values?: Record<string, number | null>;
   midi_ccs?: Record<string, number | null>;

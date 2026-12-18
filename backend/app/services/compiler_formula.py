@@ -125,10 +125,6 @@ def default_multi_input_expression(source_vars: list[str]) -> str:
     return "(" + ") + (".join(source_vars) + ")"
 
 
-def render_formula_expression(expression: str, token_to_expression: dict[str, str], context_label: str) -> str:
-    return compile_formula(expression, token_to_expression, context_label, {})[0]
-
-
 def compile_formula(text: str, variables: dict[str, str], context: str, variable_rates: dict[str, str]) -> tuple[str, str]:
     bindings = {name: variable_rates.get(var, "i") for name, var in variables.items()}
     try:

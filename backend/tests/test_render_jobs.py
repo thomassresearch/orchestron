@@ -114,7 +114,7 @@ def test_cleanup_skips_owned_jobs(tmp_path, monkeypatch):
     assert not directory.exists()
 
 
-@pytest.mark.parametrize("action", ["cancel", "shutdown", "timeout"])
+@pytest.mark.parametrize("action", ["cancel", "shutdown", "timeout", "cancel_normalized", "lose_client"])
 def test_encoder_exit_is_verified(tmp_path, monkeypatch, action):
     """Hold the encoder stage open to exercise the same watchdog used by FFmpeg."""
     from backend.tests.test_api import _performance_csd_export_payload
@@ -137,20 +137,37 @@ def test_encoder_exit_is_verified(tmp_path, monkeypatch, action):
         )
     )
     try:
+        payload = _performance_csd_export_payload()
+        decision = action in ("cancel_normalized", "lose_client")
+        if decision:
+            payload["performanceExport"]["patch_definitions"][0]["graph"]["nodes"][0]["params"]["value"] = 1.25
         submitted = manager.submit(
-            PerformanceCsdExportRequest.model_validate(_performance_csd_export_payload()),
+            PerformanceCsdExportRequest.model_validate(payload),
             dict(format="mp3", bits=16, bitrate=320, sampleRate=48000, normalize=False),
             "owner",
         )
         job = manager.jobs[submitted["id"]]
+        if decision:
+            for _ in range(400):
+                if job.state["status"] == "awaiting_confirmation" or job.finished:
+                    break
+                time.sleep(0.05)
+            assert job.state["status"] == "awaiting_confirmation", job.state
+            assert not (job.directory / "encoder.pid").exists()
+            with manager.lock:
+                job.decide(normalize=True)
         for _ in range(200):
             if (job.directory / "encoder.pid").exists() or job.finished:
                 break
             time.sleep(0.05)
         pid = int((job.directory / "encoder.pid").read_text())
-        if action == "cancel":
+        if action in ("cancel", "cancel_normalized"):
             with manager.lock:
                 job.cancel()
+                job.cancel()
+        elif action == "lose_client":
+            with manager.lock:
+                job.seen -= manager.settings.render_lease + 1
         elif action == "shutdown":
             manager.close()
         for _ in range(200):
@@ -159,7 +176,8 @@ def test_encoder_exit_is_verified(tmp_path, monkeypatch, action):
             time.sleep(0.05)
         assert job.state["status"] == ("failed" if action == "timeout" else "cancelled")
         assert not render_supervisor.signal_group(pid, 0)
-        assert not job.directory.exists()
+        assert not job.directory.exists() and job.lease.closed
+        assert job.process.poll() is not None and not job.result.exists()
     finally:
         manager.close()
 
@@ -219,6 +237,38 @@ def test_group_exit_retries_transient_permission_error(monkeypatch):
     monkeypatch.setattr(render_supervisor.os, "killpg", probe)
     assert render_supervisor.signal_group(123, 0) is False
     assert calls == [(123, 0), (123, 0)]
+
+
+def test_reap_group_leader_during_permission_retry(monkeypatch):
+    from unittest.mock import Mock
+
+    proc = Mock(pid=123)
+    # First poll races the worker's exit. The group still contains a child
+    # after the leader is reaped. Only the final ESRCH confirms cleanup.
+    proc.poll.side_effect = [None, -signal.SIGINT, -signal.SIGINT]
+    probes = []
+
+    def probe(pid, sig):
+        probes.append(sig)
+        if sig == 0 and proc.poll.call_count < 2:
+            raise PermissionError()
+        if proc.poll.call_count >= 3:
+            raise ProcessLookupError()
+
+    monkeypatch.setattr(render_supervisor.os, "killpg", probe)
+    monkeypatch.setattr(render_supervisor.time, "sleep", lambda delay: None)
+    render_supervisor.stop(proc)
+    assert probes[:4] == [signal.SIGINT, 0, 0, 0]
+    proc.wait.assert_called_once_with()
+
+
+def test_group_permission_failure_is_not_success(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(render_supervisor.os, "killpg", Mock(side_effect=PermissionError))
+    monkeypatch.setattr(render_supervisor.time, "sleep", lambda delay: None)
+    with pytest.raises(PermissionError):
+        render_supervisor.signal_group(123, 0, process=Mock())
 
 
 def test_staging_reserves_client_slot_and_disk_until_failure(monkeypatch):
@@ -384,3 +434,89 @@ def test_interrupted_result_removal_preserves_marker_for_next_sweep(tmp_path, mo
         assert job.result.exists()
     jobs.clean_abandoned()
     assert not directory.exists()
+
+
+def test_render_decision_cannot_be_overwritten_by_late_worker_status(tmp_path):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+    from backend.app.services.render_jobs import Job
+
+    job = Job(tmp_path, "user", "wav")
+    try:
+        job.process = SimpleNamespace(poll=lambda: None)
+        job.state = {"status": "awaiting_confirmation", "peak": 1.2}
+        (tmp_path / "state.json").write_text('{"status": "awaiting_confirmation", "peak": 1.2}')
+        job.decide(True)
+        job.poll()
+        assert job.state == {"status": "encoding", "peak": 1.2}
+        with pytest.raises(HTTPException) as error:
+            job.decide(False)
+        assert error.value.status_code == 409
+        assert (tmp_path / "decision").read_text() == "normalize"
+        (tmp_path / "state.json").write_text('{"status": "finalizing"}')
+        job.poll()
+        assert job.state == {"status": "finalizing"}
+    finally:
+        job.lease.close()
+
+
+@pytest.mark.parametrize("corruption", [
+    {"channels": 1}, {"codec_name": "mp3"}, {"sample_rate": "44100"}, {"duration": "1.99"},
+    {"bits_per_raw_sample": "16"}, None,
+])
+def test_probe_rejects_mistyped_truncated_or_damaged_encoder_results(tmp_path, monkeypatch, corruption):
+    import json
+
+    monkeypatch.chdir(tmp_path)
+    for attr, value in {"result": "audio.flac", "options": {"format": "flac", "sampleRate": 48000, "bits": 24},
+                        "info": {"durationSeconds": 2, "peak": .5}}.items():
+        monkeypatch.setattr(render_supervisor, attr, value, raising=False)
+
+    def probe(command, *, output):
+        assert command[0] == "ffprobe" and command[-1] == "audio.flac"
+        stream = dict(codec_name="flac", channels=2, sample_rate="48000", duration="2.0", bits_per_raw_sample="24")
+        stream.update(corruption or {})
+        output.write(json.dumps({"streams": [stream]}).encode())
+
+    monkeypatch.setattr(render_supervisor, "run", probe)
+    if corruption:
+        with pytest.raises(RuntimeError, match="Invalid audio output"):
+            render_supervisor.verify()
+    else:
+        render_supervisor.verify()
+    assert json.loads((tmp_path / "state.json").read_text())["status"] == "finalizing"
+
+
+@pytest.mark.parametrize("action", ["cancel", "timeout", "normalize", "continue", "space"])
+def test_encoder_peak_wait_lifetime_and_disk_check(tmp_path, monkeypatch, action):
+    from types import SimpleNamespace
+
+    monkeypatch.chdir(tmp_path)
+    options = dict(format="wav", bits=16, sampleRate=48000, normalize=False)
+    for attr, value in {"info": {"peak": 2, "durationSeconds": 3}, "options": options,
+                        "result": "audio.wav", "deadline": 0 if action == "timeout" else float("inf")}.items():
+        monkeypatch.setattr(render_supervisor, attr, value, raising=False)
+    commands = []
+    monkeypatch.setattr(render_supervisor, "run", commands.append)
+    monkeypatch.setattr(render_supervisor.select, "select", lambda *args: ([0] if action == "cancel" else [], [], []))
+    if action == "cancel":
+        with pytest.raises(render_supervisor.Cancelled):
+            render_supervisor.encode()
+    elif action == "timeout":
+        with pytest.raises(RuntimeError, match="timed out"):
+            render_supervisor.encode()
+    else:
+        (tmp_path / "decision").write_text("normalize" if action == "normalize" else "continue")
+        if action == "space":
+            monkeypatch.setattr(render_supervisor.shutil, "disk_usage", lambda _: SimpleNamespace(free=1))
+            with pytest.raises(RuntimeError, match="Insufficient render space"):
+                render_supervisor.encode()
+        else:
+            render_supervisor.encode()
+            (command,) = commands
+            filters = command[command.index("-af") + 1]
+            assert ("volume=" in filters) == (action == "normalize")
+            assert "dither_method=triangular" in filters
+            return
+    assert not commands and not (tmp_path / "audio.wav").exists()

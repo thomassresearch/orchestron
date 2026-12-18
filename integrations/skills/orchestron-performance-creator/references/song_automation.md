@@ -4,7 +4,12 @@ For strip gain, pan, sends and Master fades, use [mixer MIDI assignments](mixer.
 
 Run `edit automation list --instrument INSTANCE_ID` after adding the instrument.
 Discovery returns eligible controller node IDs, ranges, effective values, CC
-mappings and owned lanes. Continuous instruments do not have these MIDI mappings.
+mappings and owned lanes. Continuous instruments expose Live controls. Keep their note channel at 0.
+Use `{"instrumentId":"effect","controllerMidiChannel":"auto","mappings":{"depth":21}}`
+with `edit automation map`. Automatic follows the playable insert owner or falls back to
+the mixer channel (default 16). Set a fixed channel 1–16 or use `"off"` with
+`"mappings":{}` to suspend lanes without deleting them. Matching channel and CC pairs
+on different instruments respond together even when the lanes are separate.
 Use the stable rack instance ID, not a patch name or library ID.
 
 `edit automation map --file PATH` takes

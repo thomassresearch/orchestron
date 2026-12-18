@@ -12,4 +12,6 @@ export const ScoreTransportContext = createContext<{
   play: (id: string, playing: boolean) => Promise<void>;
   queue: (id: string, pad: number | null) => Promise<void>;
   previewNote: PreviewScoreNote;
+  startInstruments?: () => void;
+  stopInstruments?: () => void;
 } | null>(null);

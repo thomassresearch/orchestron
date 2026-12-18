@@ -1,4 +1,6 @@
-from backend.app.api.assets import _run_asset_gc
+from datetime import datetime
+
+from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 from backend.app.models.performance import VersionCreateRequest
 from backend.app.services import performance_versions as versions
 from backend.tests.api_test_support import _client, _minimal_patch_payload
@@ -22,12 +24,17 @@ def test_restoring_changed_patches_reuses_exact_copies_and_retains_version_asset
         client.put(f"/api/patches/{patch_id}", json={"graph": _minimal_patch_payload()["graph"]})
         client.put(f"/api/performances/{version.performance_id}", json={"config": {"instruments": []}})
         assert container.performance_repository.version_asset_names() == {asset.name}
-        _run_asset_gc(container=container)
+        garbage_collect_audio_assets(container=container)
         assert asset.read_bytes() == b"stored test asset"
 
         catalog = client.get("/api/patches").json()
         source = versions.version_clip_source(container, version.performance_id, version.id)
         assert set(source) == {"version", "sequencer"}
+        assert client.get("/api/patches").json() == catalog
+
+        stale = client.post(f"/api/performances/{version.performance_id}/versions/{version.id}/load",
+                            params={"expected_updated_at": version.created_at.isoformat()})
+        assert stale.status_code == 409
         assert client.get("/api/patches").json() == catalog
 
         def restored_patch():
@@ -195,7 +202,10 @@ def test_delete_updates_folder_and_reparents_children(tmp_path):
         last = save("Last", owner, middle.id)
         config = {"versionBase": {"performanceId": owner, "id": middle.id}, "tempo": 135}
         assert client.put(f"/api/performances/{owner}", json={"config": config}).status_code == 200
-        versions.delete_version(container, owner, middle.id, "reroot", [last.id])
+        before = client.get(f"/api/performances/{owner}").json()
+        result = versions.delete_version(container, owner, middle.id, "reroot", [last.id])
+        assert result["previous_updated_at"] == datetime.fromisoformat(before["updated_at"])
+        assert result["updated_at"] > result["previous_updated_at"]
         assert client.get(f"/api/performances/{owner}").json()["config"]["versionBase"]["id"] == root.id
         with closing(sqlite3.connect(tmp_path / "projects" / "Stage" / FOLDER_DB)) as disk:
             assert dict(disk.execute("SELECT id,parent_id FROM performance_versions")) == {root.id: None, last.id: root.id}

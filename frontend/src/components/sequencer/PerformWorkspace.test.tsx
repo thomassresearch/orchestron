@@ -1,3 +1,4 @@
+import { saveArrangementEdits } from "../../store/arrangementEdits";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -7,7 +8,7 @@ import { QUARTER_TICKS } from "../../lib/clipArranger/model";
 import { beginStructure, applyStructure } from "../../lib/clipArranger/structure";
 import { useStructureDraft } from "../../lib/clipArranger/structureStore";
 import { useClipResolution } from "../../lib/clipArranger/draftResolution";
-import { openClipEditor, saveClipDraftWithIntent } from "../../store/clipActions";
+import { openClipEditor } from "../../store/clipActions";
 import { useAppStore } from "../../store/useAppStore";
 import { api } from "../../api/client";
 import { DraftResolutionDialog } from "../clipArranger/DraftResolutionDialog";
@@ -84,7 +85,7 @@ it("restores view-local panels and offsets and edits a Live pad independently of
   expect(button("Details").getAttribute("aria-expanded")).toBe("true");
   expect(state().clipEditingKey).toBe(key);
   expect(state().clipDrafts[key]).toBe(draft);
-  act(() => saveClipDraftWithIntent());
+  act(() => saveArrangementEdits());
   const lane = state().sequencer.clipArrangement!.lanes[0];
   expect(lane.definitions.find(d => d.id === previousDefinition.id)).toEqual(previousDefinition);
   expect(lane.definitions).toHaveLength(before.sequencer.clipArrangement!.lanes[0].definitions.length + 1);

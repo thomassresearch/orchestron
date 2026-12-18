@@ -1,5 +1,11 @@
 import type { GuiLanguage } from "../types";
 const rows = {
+  rebuildSession: [
+    "The audio setup changed. Stop and restart the engine to apply your edits.",
+    "Die Audiokonfiguration hat sich geändert. Stoppe und starte die Engine, um die Änderungen zu übernehmen.",
+    "La configuration audio a changé. Arrêtez et redémarrez le moteur pour appliquer les modifications.",
+    "La configuración de audio ha cambiado. Detén y reinicia el motor para aplicar los cambios."
+  ],
   midiAutomation: ["MIDI automation", "MIDI-Automation", "Automation MIDI", "Automatización MIDI"],
   mixerChannel: ["Mixer MIDI channel", "MIDI-Kanal des Mischpults", "Canal MIDI du mixeur", "Canal MIDI del mezclador"],
   ccOff: ["Off", "Aus", "Désactivé", "Desactivado"],

@@ -1,3 +1,4 @@
+import { arrangementHistoryStep } from "../../store/arrangementEdits";
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -5,7 +6,7 @@ import fixture from '../../../../backend/tests/fixtures/clip_transposition/perfo
 import { defaultSequencerState } from '../../store/appStoreModel';
 import { useAppStore } from '../../store/useAppStore';
 import { useStructureDraft } from '../../lib/clipArranger/structureStore';
-import { clipHistoryStep, openClipEditor, updateClipDraft } from '../../store/clipActions';
+import { openClipEditor, updateClipDraft } from '../../store/clipActions';
 import { contentLength, resolveContent, type ClipArrangement, type OccurrenceTarget } from '../../lib/clipArranger/model';
 import { runtimeSchedule } from '../../lib/clipArranger/runtime';
 import { addOffsets, offsetAt } from '../../lib/clipArranger/transposition';
@@ -88,7 +89,7 @@ it.each([true, false])('keeps both children at pitch through two Ungroups and Cr
     const expectedSteps = [1, 6];
     expect(window.content.map(span => addOffsets(span.transpose_refs!.map(ref => offsetAt(schedule.transpose_plans![ref], index)))))
       .toEqual(expectedSteps.map(diatonicSteps => ({diatonicSteps, chromaticSemitones: 2})));
-    expectedSteps.forEach((steps, i) => {
+    for (const i of expectedSteps.keys()) {
       const button = badge(target(pathAt(i), pass));
       const effective = i === 0 ? '+2 Diatonic steps' : '+13 Semitones';
       expect(button.dataset.transposeActive).toBe('true');
@@ -97,7 +98,7 @@ it.each([true, false])('keeps both children at pitch through two Ungroups and Cr
       fireEvent.click(button);
       expect(panel().getAllByText(effective).length).toBeGreaterThan(0);
       fireEvent.click(panel().getByRole('button', {name: 'Close'}));
-    });
+    }
   };
 
   checkPitches(1);
@@ -125,8 +126,8 @@ it('saves the chosen level locally, preserves linked clips and supports one undo
  expect(screen.queryByRole('dialog',{name:'Transpose in arranger'})).toBeNull();
  expect(badge(target()).getAttribute('aria-label')).toContain('+6 Diatonic steps · +12 Semitones');expect(badge(target(['bs','sg','gp'],1,'b')).getAttribute('aria-label')).toContain('+3 Diatonic steps · +12 Semitones');
  const after=useAppStore.getState().sequencer.clipArrangement!;expect(after.lanes[0].clips[1]).toEqual(before!.lanes[0].clips[1]);
- act(()=>clipHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
- act(()=>clipHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(after);
+ act(()=>arrangementHistoryStep(false));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
+ act(()=>arrangementHistoryStep(true));expect(useAppStore.getState().sequencer.clipArrangement).toEqual(after);
 });
 it.each(["offset", "left trim"])("keeps a pending transposition when changing the clip's %s", action => {
   show();
@@ -151,7 +152,7 @@ it.each(["offset", "left trim"])("keeps a pending transposition when changing th
   expect(after.lanes[0].clips[0].offset).toBe(original.offset + 5040);
   expect(after.lanes[0].transposeProfiles).toEqual(before.lanes[0].transposeProfiles);
   expect(after.lanes[0].clips[0].transposePlacements).not.toEqual(original.transposePlacements);
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(before);
 });
 it.each([{path:['as']},{path:['as','sg']}])('edits a container placement directly and keeps the linked clip independent ($path)',async({path})=>{
@@ -210,9 +211,9 @@ it('applies the pending offset from the compact badge and saves an independent p
   const leaf = resolveContent(lane, clip.children)[0];
   expect(leaf.definition?.name).toBe('Motif trans +6D +12');
   expect(badge(target(leaf.path, 0)).dataset.transposeActive).toBe('false');
-  act(() => clipHistoryStep(false));
+  act(() => arrangementHistoryStep(false));
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(original);
-  act(() => clipHistoryStep(true));
+  act(() => arrangementHistoryStep(true));
   expect(useAppStore.getState().sequencer.clipArrangement).toEqual(saved);
 });
 

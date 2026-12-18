@@ -76,7 +76,7 @@ function stable(a: AppStore, b: AppStore) {
   );
 }
 function controlInfo(state: AppStore, binding: AppStore["sequencerInstruments"][number]) {
-  return receiverInputs(binding, state.patches.find((patch) => patch.id === binding.patchId));
+  return receiverInputs(binding, state.patches.find((patch) => patch.id === binding.patchId), state);
 }
 function related(c: Capture, dry: boolean) {
   const { state, model, content, start } = c;
@@ -681,6 +681,7 @@ export function ReviewPanel({
       definition
         ? toPatchListItem({ ...definition, id: b.patchId, created_at: "", updated_at: "" })
         : s.patches.find((p) => p.id === b.patchId),
+      s,
     );
     // Stereo sends can have two route IDs for one control on the same strip.
     return [...new Set([...inputs, ...mix.filter(input => input.owner === b.id).map(input => input.pair)])];

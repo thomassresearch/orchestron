@@ -134,7 +134,7 @@ def test_composite_upload_quota_rolls_back_new_source_and_retains_existing(tmp_p
     if not shutil.which("ffmpeg"):
         pytest.skip("FFmpeg required.")
     store = GenAssetService(tmp_path, max_audio_assets_count=2)
-    existing = store.store_audio_bytes(filename="legacy.wav", content_type=None, payload=b"legacy")
+    existing = store.import_audio_chunks_with_stored_name(stored_name="legacy.wav", chunks=[b"legacy"])
     with pytest.raises(ValueError, match="quota"):
         upload(store, "mono.wav")
     assert [item.name for item in tmp_path.iterdir()] == [existing.stored_name]

@@ -110,7 +110,7 @@ it.each([false, true])("restarts the same session through HTTP mixer sync after 
   const instruments = normalizeSessionInstrumentAssignments(bindings);
   useAppStore.setState({
     patches: [], sequencerInstruments: bindings, activeSessionId: sessionId, activeSessionState: "running",
-    activeSessionInstruments: instruments, activeSessionAudioSignature: sessionAudioSignature({ ...useAppStore.getState(), audioGraph, patches: [] })
+    activeSessionInstruments: instruments, activeSessionAudioSignature: sessionAudioSignature({ ...useAppStore.getState(), audioGraph, patches: [], sequencerInstruments: bindings })
   });
   const { client } = audioClient();
   await client.connect(sessionId);

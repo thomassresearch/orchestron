@@ -1,3 +1,4 @@
+import { controllerChannel } from "../lib/effectMidi";
 import { clipWindows } from "../lib/clipArranger/model";
 import { withTrackSetup } from "./arrangementEdits";
 import { useAppStore } from "./useAppStore";
@@ -29,7 +30,7 @@ export function generateAutomation(laneId: string, clipId: string, instrumentId:
     const state = useAppStore.getState();
     const source = state.sequencer.clipArrangement?.lanes.find(l => l.id === laneId);
     const window = source && clipWindows(source).find(w => w.parts.some(c => c.id === clipId));
-    const binding = automationCandidates(state.sequencer, laneId, state.sequencerInstruments, state.patches).find(b => b.id === instrumentId);
+    const binding = automationCandidates(state.sequencer, laneId, state.sequencerInstruments, state.patches, state).find(b => b.id === instrumentId);
     if (!window || !binding) throw Error("No mapped instrument for this clip.");
     return writeAutomation(binding, { start: window.clip.start, length: window.end - window.clip.start }, selection);
   });
@@ -50,6 +51,8 @@ function writeAutomation(binding: SequencerInstrumentBinding, clip: { start: num
   if (arrangement.version < 2) arrangement.version = 2;
   arrangement.revision++;
   arrangement.end = Math.max(arrangement.end, clip.start + clip.length);
+  const channel = controllerChannel(binding, state.sequencerInstruments, state);
+  if (!channel) throw Error("Select an effect MIDI channel before adding a curve.");
   const groups = mappedControlGroups(binding, state.patches);
   const patch = state.patches.find(p => p.id === binding.patchId)!;
   let created = 0;
@@ -61,7 +64,7 @@ function writeAutomation(binding: SequencerInstrumentBinding, clip: { start: num
     let lane: ClipLane | undefined;
     if (!track) {
       track = { ...defaultControllerSequencer(next.controllerSequencers.length, next.timing), id: crypto.randomUUID(), name: `${patch.name} · ${label}`.slice(0, 128),
-        controllerNumber: cc, targetChannels: [binding.midiChannel], automationTarget: { instrumentId: binding.id, controllerNodeIds: controls.map(d => d.node_id) },
+        controllerNumber: cc, targetChannels: [channel], automationTarget: { instrumentId: binding.id, controllerNodeIds: controls.map(d => d.node_id) },
         automationSuspended: false, padLoopEnabled: true, padLoopRepeat: false, enabled: true };
       next.controllerSequencers.push(track);
       lane = { id: track.id, source: "controller", definitions: [], clips: [], cycleTicks: null };

@@ -77,6 +77,16 @@ class ControllerSequencerPadRuntime:
     curve_duration_ticks: int | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class OfflineControllerPosition:
+    active_pad: int
+    phase_offset_subunit: int
+    pad: ControllerSequencerPadRuntime | None
+    offset: int
+    target_channels: tuple[int, ...]
+    controller_number: int
+
+
 @dataclass(slots=True)
 class SequencerTrackRuntime:
     track_id: str
@@ -152,8 +162,10 @@ class ControllerSequencerTrackRuntime:
     clip_occurrence: tuple | None = None
     last_value: int | None = None
     automation_target: object | None = None
+    automation_suspended: bool = False
     controller_mode: str = "curve"
     reset_value: int = 0
+    no_startup_reset: bool = False
     # Absolute release time and occurrence identity for an emitted gate.
     open_gate: OpenGate | None = None
     step_active: bool = False

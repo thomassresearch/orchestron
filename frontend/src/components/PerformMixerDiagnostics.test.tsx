@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../api/client";
+import { beginMixerEdit, clearLiveAutomation, mixKey, receiveMixerAutomation } from "../lib/liveAutomation";
 import { emptyAudioGraph, snapshotMixer } from "../lib/audioRouting";
 import { audioTemplate } from "../lib/audioTemplates";
 import { toPatchListItem } from "../lib/patchCatalog";
@@ -26,7 +27,7 @@ function expand(label: string) {
   return details;
 }
 beforeEach(() => useAppStore.setState({ patches: [source, effect], sequencerInstruments: bindings, activeSessionState: "idle", audioGraph: emptyAudioGraph() }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); useAppStore.setState(useAppStore.getInitialState(), true); });
+afterEach(() => { cleanup(); clearLiveAutomation(); vi.restoreAllMocks(); useAppStore.setState(useAppStore.getInitialState(), true); });
 
 it.each([
   ["english", "Routing diagnostics", "Invalid insert ownership"],
@@ -682,4 +683,49 @@ it("assigns strip and Master CCs independently and changes the shared mixer chan
   expect(snapshot.strips.source).not.toHaveProperty("gainCC");
   expect(snapshot.strips.$master.gainCC).toBe(23);
   expect(snapshot.midiChannel).toBe(8);
+});
+
+it("animates absolute MIDI positions, ignores older snapshots and captures silence explicitly", () => {
+  const state = useAppStore.getState();
+  state.setMixerStrip("source", { gainCC: 0, gainDb: -18, balanceCC: 1 });
+  const initial = useAppStore.getState().mixer;
+  render(<PerformMixer onStop={() => undefined} />);
+  const strip = within(document.querySelector('[data-mixer-strip="source"]') as HTMLElement);
+  const gain = strip.getByLabelText("Gain dB") as HTMLInputElement;
+  expect(gain.value).toBe("-18");
+  act(() => receiveMixerAutomation({ revision: 5, controls: [
+    { id: "source", parameter: "gain", value: null }, { id: "source", parameter: "balance", value: 1 }
+  ] }));
+  act(() => receiveMixerAutomation({ revision: 4, controls: [] }));
+  expect(gain.value).toBe("");
+  expect(strip.getByRole("slider", { name: /Balance/ }).getAttribute("aria-valuenow")).toBe("1");
+  expect(useAppStore.getState().mixer).toBe(initial);
+  fireEvent.keyDown(gain, { key: "F10", shiftKey: true });
+  fireEvent.click(screen.getByRole("menuitem", { name: /Use current value as initial value/ }));
+  expect(useAppStore.getState().mixer.strips.source.gainDb).toBeNull();
+  act(clearLiveAutomation);
+  expect(strip.getByRole("slider", { name: /Balance/ }).getAttribute("aria-valuenow")).toBe("0");
+});
+
+it("keeps numeric entry intact and applies only the latest MIDI after a delayed mixer acknowledgment", () => {
+  useAppStore.getState().setMixerStrip("source", { gainCC: 21, gainDb: -18 });
+  render(<PerformMixer onStop={() => undefined} />);
+  const strip = within(document.querySelector('[data-mixer-strip="source"]') as HTMLElement);
+  const input = strip.getByLabelText("Gain dB") as HTMLInputElement;
+  const key = mixKey("source", "gain");
+  const update = (revision: number, value: number) => act(() =>
+    receiveMixerAutomation({ revision, controls: [{ id: "source", parameter: "gain", value }] }));
+  update(1, -8);
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: "-12" } });
+  update(2, -6);
+  expect(input.value).toBe("-12");
+  fireEvent.blur(input);
+  expect(input.value).toBe("-6");
+  act(() => beginMixerEdit(key));
+  update(4, 0);
+  expect(input.value).toBe("-12");
+  act(() => receiveMixerAutomation({ revision: 3, controls: [] }, new Set([key])));
+  expect(input.value).toBe("0");
+  expect(useAppStore.getState().mixer.strips.source.gainDb).toBe(-12);
 });

@@ -11,6 +11,7 @@ from .clip_arrangement import track_clip_groups, window_parts
 from .song_model import (
     RANK,
     beat_ticks,
+    clip_extent,
     content_length,
     duration,
     fail,
@@ -917,7 +918,7 @@ def edit(config, spec):
     finish_groups(origins)
     if kind == "duplicate" or timed and m["version"] >= 3:
         upgrade(config, 4)
-    m["end"] = max(m["end"], *[c["start"] + c["length"] for c in lane["clips"]])
+    m["end"] = clip_extent([lane], minimum=m["end"])
     return {
         "summary": f"Applied {kind} to {scope} structure.",
         "laneId": lane["id"],
@@ -960,7 +961,7 @@ def edit_time(config, lane_ids, start, length, operation):
                     clips.append(right)
         lane["clips"] = clips
     finish_groups(origins)
-    extent = max([1, *[c["start"] + c["length"] for lane_item in m["lanes"] for c in lane_item["clips"]]])
+    extent = clip_extent(m["lanes"])
     m["end"] = max(
         extent, m["end"] + length if operation == "insert" else m["end"] - min(length, max(0, m["end"] - start))
     )

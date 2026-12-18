@@ -2,35 +2,38 @@
 
 from collections import defaultdict
 
+from .authored_formats import controller_channel
+
 DEFAULT_CHANNEL = 16
 VERSION = 38
 CC_FIELDS = {"strips": ("gainCC", "balanceCC"), "sends": ("gainCC",)}
 
 
-def requires_v38(config):
-    """Check the current mixer and any recoverable rack snapshots."""
-    mixers = [config.get("mixer", {})]
-    history = config.get("sequencer", {}).get("clipHistory") or {}
-    for entry in history.get("entries", []):
-        rack = (entry.get("instrumentDeletion") or {}).get("rack") or {}
-        mixers.append(rack.get("mixer", {}))
-        mixers.extend(r.get("mixer", {}) for r in (entry.get("material") or {}).get("racks", []))
+def check_mixer(mixer):
+    """Validate one active or historical mixer and return whether it needs v38."""
+    if mixer is None:
+        return False
+    if not isinstance(mixer, dict):
+        raise ValueError("Invalid mixer.")
     required = False
-    for mixer in mixers:
-        channel = mixer.get("midiChannel", DEFAULT_CHANNEL)
-        if type(channel) is not int or not 1 <= channel <= 16:
-            raise ValueError("mixer.midiChannel must be an integer from 1 to 16.")
-        required |= channel != DEFAULT_CHANNEL
-        for section, fields in CC_FIELDS.items():
-            for identity, state in mixer.get(section, {}).items():
-                if section == "sends" and "balanceCC" in state:
-                    raise ValueError("Send routes support gainCC only.")
-                for key in fields:
-                    cc = state.get(key)
-                    if cc is not None:
-                        if type(cc) is not int or not 0 <= cc <= 119:
-                            raise ValueError(f"mixer.{section}.{identity}.{key} must be an integer from 0 to 119 or null.")
-                        required = True
+    channel = mixer.get("midiChannel", DEFAULT_CHANNEL)
+    if type(channel) is not int or not 1 <= channel <= 16:
+        raise ValueError("mixer.midiChannel must be an integer from 1 to 16.")
+    required |= channel != DEFAULT_CHANNEL
+    for section, fields in CC_FIELDS.items():
+        if not isinstance(mixer.get(section, {}), dict):
+            raise ValueError(f"Invalid mixer.{section}.")
+        for identity, state in mixer.get(section, {}).items():
+            if not isinstance(state, dict):
+                raise ValueError(f"Invalid mixer.{section}.{identity}.")
+            if section == "sends" and "balanceCC" in state:
+                raise ValueError("Send routes support gainCC only.")
+            for key in fields:
+                cc = state.get(key)
+                if cc is not None:
+                    if type(cc) is not int or not 0 <= cc <= 119:
+                        raise ValueError(f"mixer.{section}.{identity}.{key} must be an integer from 0 to 119 or null.")
+                    required = True
     return required
 
 
@@ -44,9 +47,10 @@ def describe(config):
     for binding in config["instruments"]:
         owner = binding["id"]
         strips[owner] = binding["midiChannel"] or channel
+        receiver = controller_channel(binding, config)
         for node, cc in binding.get("performanceControllerMidiCCs", {}).items():
-            if cc is not None and binding["midiChannel"]:
-                targets[strips[owner], cc].append({"instrumentId": owner, "nodeId": node})
+            if cc is not None and receiver:
+                targets[receiver, cc].append({"instrumentId": owner, "nodeId": node})
     sends = {r["id"]: strips[r["sourceId"]] for r in config["audioGraph"]["routes"] if r["kind"] == "send"}
     channels = {"strips": strips, "sends": sends}
     for section, fields in CC_FIELDS.items():
@@ -66,6 +70,16 @@ def describe(config):
         for key in sorted(targets.keys() | sources.keys())
     ]
     return {"midiChannel": channel, "effectiveChannels": channels, "ccUsage": usage}
+
+
+def retarget_automation(config):
+    """Follow the mixer channel while preserving independent and insert routing."""
+    rack = {owner["id"]: owner for owner in config["instruments"]}
+    for track in config["sequencer"].get("controllerSequencers", []):
+        target = track.get("automationTarget")
+        owner = rack.get(target["instrumentId"]) if target else None
+        if owner and not owner.get("midiChannel") and owner.get("controllerMidiChannel", "auto") == "auto":
+            track["targetChannels"] = [controller_channel(owner, config)]
 
 
 def runtime_update(config):

@@ -30,7 +30,7 @@ Use the FM editors to design voices, `midi_legato` to connect notes in a phrase 
 | Operators | 6 | 6 |
 | Algorithms | 8 | 32 |
 | Operator envelopes | Attack, decay, sustain and release | Four rates and four levels |
-| Yamaha DX7 SysEx import | No | Yes |
+| Yamaha DX7 SysEx import and export | No | Single voices and 32-program banks |
 
 Choose **FM6** to explore how one operator shapes another with familiar ADSR controls. Choose **DX7** to edit a Yamaha program or work with the full set of 32 algorithms. Both editors include 32 starter sounds.
 

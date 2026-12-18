@@ -6,7 +6,7 @@ import type {
   ArpeggiatorState,
   ArrangerLoopSelection,
   BrowserClockLatencySettings,
-  CompileResponse,
+  CompileArtifact,
   ControllerSequencerMode,
   GateCell,
   DrummerSequencerStepCount,
@@ -27,6 +27,7 @@ import type {
   SequencerScaleRoot,
   SequencerScaleType,
   SequencerState,
+  SequencerTrackPlaybackState,
   SessionEvent,
   SessionInstrumentAssignment,
   SessionState
@@ -50,6 +51,12 @@ export interface InstrumentTabState {
   viewGeneration?: number;
   id: string;
   patch: EditablePatch;
+}
+
+export interface TrackPlaybackUpdate extends SequencerTrackPlaybackState {
+  trackId: string;
+  stepCount?: number;
+  localStep?: number;
 }
 
 export interface AppStore {
@@ -103,6 +110,8 @@ export interface AppStore {
   migrationNotice: boolean;
   activeSessionAudioSignature: string;
   activeSessionWorkspaceGeneration: number;
+  activeConfigurationGeneration: number;
+  coordinatedEditRevision: number | null;
   mixerSyncError: string | null;
   setAudioGraph: (graph: AudioGraph, newSendIds?: string[]) => void;
   setMixerMidiChannel: (channel: number) => void;
@@ -112,6 +121,7 @@ export interface AppStore {
   performanceControllerSyncError: string | null;
   setPerformanceControllerValue: (bindingId: string, nodeId: string, value: number | null) => void;
   flushPerformanceControllers: () => Promise<void>;
+  setPerformanceControllerChannel: (bindingId: string, choice: import("../types").ControllerMidiChannel) => void;
   setPerformanceControllerMidiCC: (bindingId: string, nodeId: string, cc: number | null) => void;
   receivePerformanceControllers: (sessionId: string, snapshots: Record<string, import("../types").PerformanceControllerSnapshot>) => void;
   refreshPerformanceControllers: (sessionId: string) => Promise<void>;
@@ -120,6 +130,7 @@ export interface AppStore {
   /** Library working copy for session-only performance and Live pad save feedback. */
   savedPerformanceBaseline: import("./performanceChanges").PerformanceBaseline | null;
   currentPerformanceId: string | null;
+  currentPerformanceUpdatedAt: string | null;
   pendingPerformanceFolder: string | null;
   currentVersionId: string | null;
   savePerformanceVersion: (label: string) => Promise<boolean>;
@@ -132,7 +143,7 @@ export interface AppStore {
   activeSessionState: SessionState;
   activeMidiInput: string | null;
   activeSessionInstruments: SessionInstrumentAssignment[];
-  compileOutput: CompileResponse | null;
+  compileOutput: CompileArtifact | null;
 
   events: SessionEvent[];
 
@@ -157,12 +168,12 @@ export interface AppStore {
   addNodeFromOpcode: (opcode: OpcodeSpec, position?: NodePosition, target?: BranchTarget) => void;
   removeNode: (nodeId: string) => void;
   removeConnection: (connectionIndex: number) => void;
-  saveCurrentPatch: () => Promise<void>;
+  saveCurrentPatch: (copy?: { cloneName: string }) => Promise<void>;
   loadPerformance: (performanceId: string, confirmed?: import("../lib/clipArranger/draftResolution").ConfirmedReplacement, versionId?: string) => Promise<void>;
   setCurrentPerformanceMeta: (name: string, description: string) => void;
   clearCurrentPerformanceSelection: () => void;
   newPerformanceWorkspace: () => Promise<void>;
-  saveCurrentPerformance: () => Promise<boolean>;
+  saveCurrentPerformance: (copy?: { cloneName: string }) => Promise<boolean>;
 
   /** Original cartridge slots for rack instances edited since the last performance save. */
   dx7BankEdits: Record<string, import("../types").Dx7Banks>;
@@ -297,6 +308,7 @@ export interface AppStore {
   removeControllerSequencer: (controllerSequencerId: string) => void;
   setControllerSequencerEnabled: (controllerSequencerId: string, enabled: boolean) => void;
   setControllerSequencerMode: (id: string, mode: ControllerSequencerMode) => void;
+  setControllerSequencerNoStartupReset: (id: string, skip: boolean) => void;
   setControllerSequencerResetValue: (id: string, value: number) => void;
   setControllerSequencerGatePercent: (id: string, value: number) => void;
   setControllerSequencerStep: (id: string, step: number, value: GateCell) => void;
@@ -400,28 +412,8 @@ export interface AppStore {
     playhead?: number;
     cycle?: number;
     transportSubunit?: number;
-    tracks?: Array<{
-      trackId: string;
-      stepCount?: number;
-      localStep?: number;
-      runtimePadStartSubunit?: number | null;
-      activePad?: number;
-      queuedPad?: number | null;
-      padLoopPosition?: number | null;
-      enabled?: boolean;
-      queuedEnabled?: boolean | null;
-    }>;
-    drummerTracks?: Array<{
-      trackId: string;
-      stepCount?: number;
-      localStep?: number;
-      runtimePadStartSubunit?: number | null;
-      activePad?: number;
-      queuedPad?: number | null;
-      padLoopPosition?: number | null;
-      enabled?: boolean;
-      queuedEnabled?: boolean | null;
-    }>;
+    tracks?: TrackPlaybackUpdate[];
+    drummerTracks?: TrackPlaybackUpdate[];
   }) => void;
   syncSequencerTransportRuntime: (payload: SequencerTransportRuntimeSync) => void;
   setSequencerPlaying: (isPlaying: boolean) => void;
@@ -435,7 +427,7 @@ export interface AppStore {
   }) => void;
 
   ensureSession: () => Promise<string>;
-  compileSession: () => Promise<CompileResponse | null>;
+  compileSession: () => Promise<CompileArtifact | null>;
   startSession: () => Promise<void>;
   stopSession: () => Promise<void>;
   panicSession: () => Promise<void>;

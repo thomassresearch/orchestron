@@ -52,13 +52,18 @@ CHILD = {
     ]
 }
 CHILDREN = {"type": "array", "minItems": 1, "maxItems": 256, "items": CHILD}
+CC_VALUE = {"type": ["integer", "null"], "minimum": 0, "maximum": 127}
 MUSIC = object_schema(
     {
         "lengthBeats": {"type": "integer", "minimum": 1, "maximum": 8192},
         "scaleRoot": {"type": "string"},
         "scaleType": {"enum": ["major", "minor", "neutral"]},
         "mode": {"type": "string"},
-        "steps": {"type": "string"},
+        "steps": {"oneOf": [
+            {"type": "string", "description": "Melodic step expression"},
+            {"type": "array", "maxItems": 128, "items": CC_VALUE, "description": "Controller Step cells"},
+        ]},
+        "gateSteps": {"type": "array", "maxItems": 128, "items": {"anyOf": [CC_VALUE, {"const": "hold"}]}},
         "grid": {"type": "string"},
         "velocity": {"type": "integer", "minimum": 1, "maximum": 127},
         "groove": {"type": "string"},
@@ -113,7 +118,15 @@ LANE = object_schema(
         "channel": {"type": "integer", "minimum": 1, "maximum": 16},
         "instrumentId": ID,
         "timing": {"type": "object"},
-        "settings": {"type": "object"},
+        "settings": {"type": "object", "properties": {
+            "controllerMode": {"enum": ["curve", "step", "gate"]},
+            "controllerNumber": {"type": "integer", "minimum": 0, "maximum": 127},
+            "noStartupReset": {"type": "boolean"},
+            "resetValue": {"type": "integer", "minimum": 0, "maximum": 127},
+            "gatePercent": {"type": "integer", "minimum": 1, "maximum": 99},
+            "targetChannels": {"type": "array", "uniqueItems": True,
+                               "items": {"type": "integer", "minimum": 1, "maximum": 16}},
+        }},
         "automationTarget": object_schema(
             {"instrumentId": ID, "controllerNodeIds": {"type": "array", "items": {"type": "string"}, "minItems": 1}},
             ("instrumentId", "controllerNodeIds"),

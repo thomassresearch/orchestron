@@ -33,4 +33,5 @@ def instrument_metadata_comments(target: PatchInstrumentTarget, instrument_ref: 
     ]
     for index, line in enumerate(target.patch.description.splitlines()):
         lines.append(f"; {'description: ' if index == 0 else '  '}{text(line)}")
+    lines.extend(f"; {text(line)}" for line in target.score_branch_comments)
     return lines

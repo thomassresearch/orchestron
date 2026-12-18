@@ -1,3 +1,4 @@
+import { controllerChannel } from "../../lib/effectMidi";
 import { ControllerLaneButton } from "./ControllerLaneButton";
 import { useEffect, useRef, useState } from "react";
 import type { GuiLanguage } from "../../types";
@@ -12,13 +13,13 @@ import { automationCopy } from "./automationCopy";
 
 export function AutomationGenerator({ laneId, clipId, language }: { laneId: string; clipId: string; language: GuiLanguage }) {
   const state = useAppStore(), c = automationCopy(language);
-  const candidates = automationCandidates(state.sequencer, laneId, state.sequencerInstruments, state.patches);
+  const candidates = automationCandidates(state.sequencer, laneId, state.sequencerInstruments, state.patches, state);
   const [selected, setSelected] = useState("");
 
   const id = candidates.some(b => b.id === selected) ? selected : candidates[0]?.id;
   if (workingArrangement(state.sequencer)?.lanes.find(l => l.id === laneId)?.source === "controller") return null;
   return <div className="flex flex-wrap items-center gap-2">
-    {candidates.length > 1 && <select aria-label={c.instrument} className={clipInput} value={id} onChange={e => setSelected(e.target.value)}>{candidates.map((b, index) => <option key={b.id} value={b.id}>{state.patches.find(p => p.id === b.patchId)?.name} #{index + 1} · MIDI {b.midiChannel}</option>)}</select>}
+    {candidates.length > 1 && <select aria-label={c.instrument} className={clipInput} value={id} onChange={e => setSelected(e.target.value)}>{candidates.map((b, index) => <option key={b.id} value={b.id}>{state.patches.find(p => p.id === b.patchId)?.name} #{index + 1} · MIDI {controllerChannel(b, state.sequencerInstruments, state)}</option>)}</select>}
     {id ? <ControllerLaneButton owner={candidates.find(b => b.id === id)!} language={language} source={{ laneId, clipId }} />
       : <button className={clipButtonClass("add")} disabled title={c.noTargets}>{c.generate}</button>}
   </div>;

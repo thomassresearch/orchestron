@@ -1,7 +1,7 @@
 use clap::Parser;
 
 #[derive(Debug, Clone, Parser)]
-#[command(name = "host-midi-helper", about = "VisualCSound host MIDI bridge daemon")]
+#[command(name = "host-midi-helper", about = "Orchestron host MIDI bridge daemon")]
 pub struct Config {
     #[arg(
         long,
@@ -19,7 +19,7 @@ pub struct Config {
     #[arg(long, env = "VISUALCSOUND_HOST_MIDI_HOST_NAME")]
     pub host_name: Option<String>,
 
-    #[arg(long, env = "VISUALCSOUND_HOST_MIDI_PROTOCOL_VERSION", default_value_t = 1)]
+    #[arg(long, env = "VISUALCSOUND_HOST_MIDI_PROTOCOL_VERSION", default_value_t = crate::protocol::VERSION)]
     pub protocol_version: u32,
 
     #[arg(long, env = "VISUALCSOUND_HOST_MIDI_CLOCK_SYNC_INTERVAL_MS", default_value_t = 250)]

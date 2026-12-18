@@ -8,12 +8,11 @@ import re
 import sys
 import threading
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 from backend.app.models.session import HostMidiDeviceRef, MidiInputRef
 
 logger = logging.getLogger(__name__)
-MidiMessageSink = Callable[[list[int], float | None], bool]
 INTERNAL_LOOPBACK_ID = "internal:loopback"
 INTERNAL_LOOPBACK_SELECTOR = "internal-loopback"
 INTERNAL_LOOPBACK_NAME = "Internal Loopback"
@@ -240,7 +239,6 @@ class MidiService:
         self._output_ports: dict[str, Any] = {}
         self._lock = threading.Lock()
         self._warned_missing_output_backend = False
-        self._virtual_output_sinks: dict[str, dict[str, MidiMessageSink]] = {}
         self._host_inputs: dict[str, dict[str, HostMidiDeviceRef]] = {}
         self._coremidi_scheduler = self._build_coremidi_scheduler()
 
@@ -254,6 +252,9 @@ class MidiService:
                 refs = self._build_input_refs(names, backend="mido")
                 if refs:
                     discovered = refs
+            except ModuleNotFoundError as exc:
+                logger.info("Optional MIDI discovery backend %s is unavailable. Using fallback inputs.", exc.name)
+                self._backend = MidiBackendInfo(name="fallback", available=False)
             except Exception:  # pragma: no cover - runtime dependent
                 if self._is_expected_linux_alsa_missing():
                     logger.info(
@@ -282,12 +283,6 @@ class MidiService:
     def resolve_input(self, selector: str) -> str:
         return self.resolve_input_ref(selector).id
 
-    def resolve_backend_selector(self, selector: str) -> str:
-        input_ref = self.resolve_input_ref(selector)
-        if input_ref.id == INTERNAL_LOOPBACK_ID:
-            return INTERNAL_LOOPBACK_SELECTOR
-        return input_ref.selector
-
     def resolve_input_ref(self, selector: str) -> MidiInputRef:
         inputs = self.list_inputs()
 
@@ -296,9 +291,6 @@ class MidiService:
                 return midi_input
 
         raise ValueError(f"MIDI input '{selector}' is unavailable.")
-
-    def send_message(self, input_selector: str, message: list[int]) -> str:
-        return self.send_messages(input_selector, [message])
 
     def send_messages(self, input_selector: str, messages: list[list[int]]) -> str:
         return self.send_scheduled_messages(input_selector, messages, delivery_delay_seconds=None)
@@ -335,15 +327,6 @@ class MidiService:
         input_ref = self.resolve_input_ref(input_selector)
 
         if self._backend.name != "mido":
-            delivered_total = 0
-            for message in normalized_messages:
-                delivered_total += self._deliver_virtual_output(
-                    input_ref.id,
-                    message,
-                    delivery_delay_seconds=delivery_delay_seconds,
-                )
-            if delivered_total > 0:
-                return f"virtual:{delivered_total}"
             if not self._warned_missing_output_backend:
                 logger.warning(
                     "MIDI output backend unavailable; dropping MIDI messages (selector=%s). "
@@ -378,31 +361,6 @@ class MidiService:
         except Exception as exc:  # pragma: no cover - runtime dependent
             raise RuntimeError(f"Failed to send MIDI message: {exc}") from exc
 
-    def register_virtual_output_sink(
-        self,
-        *,
-        selector: str,
-        sink_id: str,
-        sink: MidiMessageSink,
-    ) -> None:
-        input_ref = self.resolve_input_ref(selector)
-        with self._lock:
-            sinks = self._virtual_output_sinks.setdefault(input_ref.id, {})
-            sinks[sink_id] = sink
-
-    def unregister_virtual_output_sink(self, *, selector: str, sink_id: str) -> None:
-        try:
-            input_ref = self.resolve_input_ref(selector)
-        except ValueError:
-            return
-        with self._lock:
-            sinks = self._virtual_output_sinks.get(input_ref.id)
-            if not sinks:
-                return
-            sinks.pop(sink_id, None)
-            if not sinks:
-                self._virtual_output_sinks.pop(input_ref.id, None)
-
     def replace_host_inputs(self, *, host_id: str, devices: list[HostMidiDeviceRef]) -> None:
         with self._lock:
             self._host_inputs[host_id] = {device.id: device for device in devices}
@@ -410,12 +368,6 @@ class MidiService:
     def remove_host_inputs(self, *, host_id: str) -> None:
         with self._lock:
             self._host_inputs.pop(host_id, None)
-
-    def is_internal_loopback(self, selector: str) -> bool:
-        try:
-            return self.resolve_input_ref(selector).id == INTERNAL_LOOPBACK_ID
-        except ValueError:
-            return False
 
     @staticmethod
     def _normalize_name(name: str) -> str:
@@ -444,25 +396,6 @@ class MidiService:
         slug = re.sub(r"[^a-z0-9]+", "-", normalized).strip("-") or "device"
         digest = hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:12]
         return f"{backend}:{slug}:{digest}"
-
-    def _deliver_virtual_output(
-        self,
-        selector_id: str,
-        message: list[int],
-        *,
-        delivery_delay_seconds: float | None,
-    ) -> int:
-        with self._lock:
-            sinks = list(self._virtual_output_sinks.get(selector_id, {}).values())
-
-        delivered = 0
-        for sink in sinks:
-            try:
-                if sink(message, delivery_delay_seconds):
-                    delivered += 1
-            except Exception:
-                logger.exception("Virtual MIDI sink delivery failed (selector=%s)", selector_id)
-        return delivered
 
     def _host_input_refs(self) -> list[MidiInputRef]:
         with self._lock:

@@ -244,6 +244,8 @@ def test_controller_cc_has_one_parent_revision_and_idle_boundary_completes(monke
         state = worker.performance_controllers.snapshot("source0")
         assert state["revisions"]["knob"] == before + 1
         assert state["values"]["knob"] == 1
+        assert worker.performance_controllers.drain() == {"source0": state}
+        assert worker.performance_controllers.drain() is None
         with pytest.raises(ValueError, match="bad edit"):
             worker.run_at_render_boundary(lambda: (_ for _ in ()).throw(ValueError("bad edit")))
         assert worker.is_running

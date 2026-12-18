@@ -74,7 +74,7 @@ def dx7_lifetime_lines(instrument_number, limit, retire_when_silent, outlets, he
             "rireturn", "VCS_DX7_END:"]
 
 
-def dx7_node_lines(node, env, preview, assignment, header, banks, controllers):
+def dx7_node_lines(node, env, preview, assignment, header, banks, controllers, rack_preview=False):
     if preview:
         # chnget:i runs once per note. The engine applies each host update as a batch.
         array = "i" + env["aout"][1:] + "_dx7"
@@ -102,7 +102,16 @@ def dx7_node_lines(node, env, preview, assignment, header, banks, controllers):
     if program is not None:
         selected = prefix + "_voice"
         index = prefix + "_index"
-        lines.extend([f"if {program} > 0 then", f" {index} = limit(round({program}), 1, 32) - 1"])
+        # Rack selection addresses every DX7 node on the instance together.
+        # Like a numbered preset, the private buffer is read only at key-down.
+        if rack_preview:
+            active = preview_channel(assignment, "", "dx7_active")
+            reads = ", ".join(f'chnget:i("{preview_channel(assignment, "", key)}")' for key in DX7_PREVIEW_KEYS)
+            lines.extend([f'{prefix}_editing chnget "{active}"', f"if {prefix}_editing > 0 then",
+                          f" {selected}[] fillarray {reads}", f"elseif {program} > 0 then"])
+        else:
+            lines.append(f"if {program} > 0 then")
+        lines.append(f" {index} = limit(round({program}), 1, 32) - 1")
         for slot, bank in sorted((banks or {}).items()):
             lines.extend([f" if {prefix}_bank == {slot} then",
                           f"  {index} += giDx7Offset_{bank.digest}", " endif"])
@@ -185,7 +194,7 @@ def dx7_header(targets, *, preallocate=False):
                 ):
                     raise CompilationError(["fm_dx7 requires a polyphonic note instrument."])
                 voices.add(_voice_data(node))
-                audition |= node.id in target.fm6_preview
+                audition |= target.dx7_rack_preview or node.id in target.fm6_preview
     if not voices:
         return []
     presets = list(DX7_PRESETS.values())

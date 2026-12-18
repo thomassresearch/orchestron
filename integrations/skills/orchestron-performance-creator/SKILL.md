@@ -8,6 +8,11 @@ description: Create, inspect, edit, validate, save and audition Orchestron perfo
 Use the skill-local `orchestron_cli`. It communicates with the FastAPI backend;
 never edit SQLite. Local song operations also work offline.
 
+Use the [capability and handoff matrix](references/capabilities.md) to choose a command,
+structured input or GUI operation. Follow the [shared contracts](references/contracts.md)
+for controller timing, MIDI routing and file versions. See the [command index](references/commands.md)
+for exact flags. Node.js 24.23.0 is used for Markov generation only.
+
 ## Run from the music directory
 
 Resolve the skill directory from this SKILL.md. Python 3.13 and uv are required.
@@ -22,6 +27,9 @@ The thin `scripts/orchestron_cli.py` wrapper is also supported. Pass
 `--session-file /absolute/path/to/work/edit.json` when needed. Default sessions
 are in `.orchestron/` under the working directory. A read-only installation can
 use `UV_PROJECT_ENVIRONMENT=/absolute/path/to/work/venv` outside the plugin.
+Use a separate global `--session-file` per song and server. `edit begin` protects
+dirty drafts, attached runtimes and unreadable files. Use `--replace` only when
+you intend to switch. The response names the recovery copy and retained runtime.
 The plugin supplies clients, not the backend. `capabilities --offline` reports
 client formats and leaves backend support unknown. Check the advertised CLI
 version to detect stale installations before relying on a new command.
@@ -47,6 +55,7 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
    or send, then write a generic controller lane on the matching channel and CC.
    Check both sides of stereo sends. Keep unrelated controls on separate CCs.
    Use the [Master fade](assets/master-fade.json) as a timing example.
+   For controller patterns, see [Curve, Step and Gate](references/step_timing.md#controller-gate-mode).
 4. Read [song workflow](references/song_workflow.md) and
    [schema/time](references/song_schema.md). Define each musical motif once,
    then use clip references and scalar repeats. Use `edit apply-song --file PATH`
@@ -77,7 +86,11 @@ validation layers and retry hints. Staged, saved and audible state are distinct.
    returned occurrence with `edit audition start --target PATH --scope full`
    (or `cropped`), inspect status, then stop. Push the intended draft first;
    audition refuses a mismatched runtime. Do not equate accepted preparation
-   with speaker output. Native and MIDI/SCORE exports use `edit export`.
+   with speaker output. Rebuild after removing the final lane. Use
+   `edit detach-runtime --delete-runtime` to release a CLI-owned session and
+   keep the draft. Native and MIDI/SCORE exports use `edit export`.
+   Use `edit render --output /work/song.wav` to render a draft or
+   [manage a background job](references/capabilities.md#render-and-export).
 
 For project folders, named versions, branches and full-tree ZIP transfer, follow the [project workflow](references/projects.md). Use `edit versions save` to checkpoint the draft and `performances export-tree` to archive the saved working copy and all branches.
 
@@ -112,7 +125,7 @@ arrangement with `edit migrate --recovery /work/original.json`.
 
 CLI and data formats:
 
-- Sample Player maps belong to rack bindings, not patches. Stop the attached engine before changing them. Use `edit samples list --binding ID`, `edit samples assign --binding ID --note NOTE --file FILE` (WAV, MP3 or M4A; add `--replace` for an occupied note), `edit samples remove --binding ID --note NOTE`, or `edit samples clear --binding ID`. Save the staged performance and rebuild its runtime. Keep v27 maps and their asset manifest together, including maps on unused instances. Native ZIP export includes both original and playback files; both CSD modes package playback audio. Use synthetic versioned fixtures for tests.
+- Sample Player maps belong to rack bindings, not patches. Stop the attached engine before changing them. Use `edit samples list --binding ID`, `edit samples assign --binding ID --note NOTE --file FILE` (WAV, MP3 or M4A; add `--replace` for an occupied note), `edit samples remove --binding ID --note NOTE`, or `edit samples clear --binding ID`. Save the staged performance and rebuild its runtime. Keep sample maps (introduced in performance v27) and their asset manifest together, including maps on unused instances. Native ZIP export includes both original and playback files; both CSD modes package playback audio. Use synthetic versioned fixtures for tests.
 
 - For melodic step/chord syntax, read `references/chord_syntax.md`.
 - For YAML/JSON score specs, read `references/score_spec.md`.

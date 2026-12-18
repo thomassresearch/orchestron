@@ -185,12 +185,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
   const bindings = useAppStore(s => s.sequencerInstruments);
   const patches = useAppStore(s => s.patches);
   const engineRunning = useAppStore(s => s.activeSessionState === "running");
-  const rows = useMemo(() => instrumentRows(displayModel.lanes, sequencer, bindings).map(row => {
+  const insertOwners = useAppStore(s => s.audioGraph.insertOwners);
+  const rows = useMemo(() => instrumentRows(displayModel.lanes, sequencer, bindings, insertOwners).map(row => {
     const owner = row.instrument;
     const patch = owner && patches.find(p => p.id === owner.patchId);
     const mapped = owner && mappedControlGroups(owner, patches);
-    return { ...row, patch, hasMappings: !!mapped?.size };
-  }), [displayModel.lanes, sequencer, bindings, patches]);
+    return { ...row, patch, hasMappings: !!mapped?.size && owner?.controllerMidiChannel !== "off" };
+  }), [displayModel.lanes, sequencer, bindings, patches, insertOwners]);
   const [automationOpen, setAutomationOpen] = usePerformanceEditorState<Record<string, boolean>>("arranger", "instrumentAutomationOpen", {});
   const [collapsedArps, setCollapsedArps] = usePerformanceEditorState<Record<string, boolean>>("arranger", "collapsedArps", {});
   const [drag, setDrag] = useState<ClipDrag | null>(null);
@@ -1182,7 +1183,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 toggle={() => setAutomationOpen(previous => ({ ...previous, [row.ownerId!]: !showAutomation }))}
                 canAdd={row.hasMappings}
                 reveal={() => setAutomationOpen(previous => ({ ...previous, [row.ownerId!]: true }))}
-                sourceClip={selectedClip && selectedLane && row.lanes.some(l => l.id === selectedLane.id)
+                sourceClip={selectedClip && selectedLane && (row.lanes.some(l => l.id === selectedLane.id) || owner && insertOwners[owner.id] === selectedRow?.ownerId && !!selectedRow?.lanes.includes(selectedLane))
                   ? { laneId: selectedLane.id, clipId: selectedClip.id } : undefined}
                 add={source => {
                   if (!owner) return;

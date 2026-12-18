@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from fastapi.responses import JSONResponse
@@ -17,6 +18,7 @@ from backend.app.models.performance import (
     PerformanceUpdateRequest,
     MasterRepairRequest,
     VersionCreateRequest,
+    VersionDeleteResult,
     VersionRenameRequest,
     VersionSummary,
 )
@@ -29,11 +31,12 @@ router = APIRouter(prefix="/performances", tags=["performances"])
 
 @router.get("/capabilities")
 def performance_capabilities() -> dict:
-    return {"protocolVersion": 1, "performanceVersions": list(range(1, 39)),
+    return {"protocolVersion": 1, "performanceVersions": list(range(1, 41)),
             "clipVersions": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "validation": "authored-and-routing",
             "conditionalWrites": "expected_updated_at", "preparation": "separate-runtime",
             "features": ["clips", "transposition", "fixed-repetition-references", "linked-placements", "instrument-automation", "sample-player", "mixer-midi", "named-clip-groups", "overlapping-clip-groups", "arp-chord-lanes"],
-            "runtimeSnapshot": "sequencer/config", "conditionalPreparation": "expected_generation"}
+            "runtimeSnapshot": "sequencer/config", "conditionalPreparation": "expected_generation",
+            "coordinatedPreparation": "expected_generation"}
 
 
 @router.post("/validate")
@@ -108,6 +111,12 @@ def get_performance(performance_id: str, container: AppContainer = Depends(get_c
     )
 
 
+@router.post("/{performance_id}/restore-instruments")
+def restore_instruments(performance_id: str, expected_updated_at: datetime,
+                        container: AppContainer = Depends(get_container)) -> dict[str, str]:
+    return performance_versions.restore_working_instruments(container, performance_id, expected_updated_at)
+
+
 @router.put("/{performance_id}", response_model=PerformanceResponse)
 def update_performance(
     performance_id: str,
@@ -148,12 +157,13 @@ def version_clips(performance_id: str, version_id: str, material: bool = False, 
 
 
 @router.post("/{performance_id}/versions/{version_id}/load", response_model=PerformanceResponse)
-def load_version(performance_id: str, version_id: str, container: AppContainer = Depends(get_container)):
-    return Response(performance_versions.load_version(container, performance_id, version_id).model_dump_json(by_alias=True),
-                    media_type="application/json")
+def load_version(performance_id: str, version_id: str, expected_updated_at: datetime | None = None,
+                 container: AppContainer = Depends(get_container)):
+    version = performance_versions.load_version(container, performance_id, version_id, expected_updated_at)
+    return Response(version.model_dump_json(by_alias=True), media_type="application/json")
 
 
-@router.delete("/{performance_id}/versions/{version_id}")
+@router.delete("/{performance_id}/versions/{version_id}", response_model=VersionDeleteResult)
 def delete_version(performance_id: str, version_id: str, mode: Literal["reroot", "subtree"],
                    expected_descendants: list[str], container: AppContainer = Depends(get_container)):
     return performance_versions.delete_version(container, performance_id, version_id, mode, expected_descendants)

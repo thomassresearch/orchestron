@@ -1,6 +1,7 @@
+import { arrangementHistoryStep, saveArrangementEdits } from "./arrangementEdits";
 import { beforeEach, expect, it } from "vitest";
 import { useAppStore } from "./useAppStore";
-import { addClipLane, clipHistoryStep, openClipEditor, removeClipLane, saveClipDraft } from "./clipActions";
+import { addClipLane, openClipEditor, removeClipLane, setClipEditIntent, renameClipPattern } from "./clipActions";
 import { migrateClipArrangement } from "../lib/clipArranger/migration";
 import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot } from "./appStoreModel";
 import { attachClipSchedules, clipAuditionState, clipRuntimeView, runtimeSchedule } from "../lib/clipArranger/runtime";
@@ -77,7 +78,9 @@ it("keeps real melodic edits out of authored data and runtime until scoped save"
   const audition = clipAuditionState(state.sequencer, draft);
   expect(clipRuntimeView(audition.state).tracks[0].pads[audition.sequence[0]].steps[0].note).toBe(77);
   expect(buildSequencerConfigSnapshot(state.sequencer, []).sequencer.clipArrangement).toEqual(before.clipArrangement);
-  saveClipDraft("local", "Variation");
+  setClipEditIntent("local");
+  renameClipPattern("Variation");
+  saveArrangementEdits();
   const next = useAppStore.getState().sequencer;
   const children = next.clipArrangement!.lanes[0].clips[0].children;
   expect(children[0]).not.toEqual(children[1]);
@@ -115,9 +118,9 @@ it("removes a source and its drafts without leaving dependent sync references", 
   expect(useAppStore.getState().sequencer.tracks[0].syncToTrackId).toBeNull();
   expect(useAppStore.getState().clipEditingKey).toBeNull();
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes.some(l => l.id === added)).toBe(false);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(useAppStore.getState().sequencer.tracks[0].syncToTrackId).toBe(added);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(useAppStore.getState().sequencer.tracks[0].syncToTrackId).toBeNull();
 });
 
@@ -167,7 +170,9 @@ it.each((["sequencer", "score", "controller", "arpeggiator"] as SourceKind[]).fl
   const audition = clipAuditionState(state.sequencer, draft);
   expect(clipRuntimeView(audition.state)[source].find(t => t.id === id)!.pads[audition.sequence[0]]).toEqual(
     draft.definition.kind === "pattern" ? draft.definition.payload : null);
-  saveClipDraft(scope, "Edited pattern");
+  setClipEditIntent(scope);
+  renameClipPattern("Edited pattern");
+  saveArrangementEdits();
   const saved = useAppStore.getState().sequencer;
   const restored = parseSequencerConfigSnapshot(buildSequencerConfigSnapshot(saved, []), [], null).sequencer;
   expect(restored.clipArrangement).toEqual(saved.clipArrangement);
@@ -220,7 +225,9 @@ it.each(["local", "all"] as const)("keeps kick/snare rows independent through cl
   expect(tracks[1].pads![pad].steps[4]).toMatchObject({ note: 38 });
   const config = attachClipSchedules(audition.state, { timing: tracks[0].timing!, step_count: 8, tracks, controller_tracks: [], score_tracks: [] });
   expect(config.tracks.every(t => t.clip_schedule?.clips.length === 1)).toBe(true);
-  saveClipDraft(scope, "Kick and snare");
+  setClipEditIntent(scope);
+  renameClipPattern("Kick and snare");
+  saveArrangementEdits();
   const saved = useAppStore.getState().sequencer;
   const restored = parseSequencerConfigSnapshot(buildSequencerConfigSnapshot(saved, []), [], null).sequencer;
   expect(restored.drummerTracks[0].rows).toEqual(view().rows);
@@ -264,7 +271,7 @@ it('attaches song and audition schedules to CLI drum rows with more than eight c
 });
 
 it("keeps a child's complete device, earlier edits and sync references through deletion, reload and Undo", async () => {
-  const { addInstrumentLane, clipHistoryStep, commitClipArrangement } = await import("./clipActions");
+  const { addInstrumentLane, commitClipArrangement } = await import("./clipActions");
   const { instrumentRows, instrumentPlaybackState } = await import("../lib/clipArranger/instrumentLanes");
   const { authoredFormatVersions } = await import("./appStoreModel");
   const state = () => useAppStore.getState();
@@ -291,16 +298,16 @@ it("keeps a child's complete device, earlier edits and sync references through d
   expect(authoredFormatVersions(state().sequencer,[binding]).recovery).toBe(13);
   const {sequencer} = parseSequencerConfigSnapshot(snapshot, [], null);
   useAppStore.setState({sequencer, activeSessionState:"running"});
-  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  expect(() => arrangementHistoryStep(false)).toThrow(/Stop/);
   expect(addInstrumentLane("drummer", binding.id)).toBeUndefined();
   useAppStore.setState({activeSessionState:"idle"});
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().sequencer.clipArrangement!.lanes.find(l=>l.id===id)?.clips).toEqual([clip]);
   expect(state().sequencer.scoreTracks.find(t=>t.id===id)).toEqual(device);
   expect(state().sequencer.tracks[0].syncToTrackId).toBe(id);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(state().sequencer.scoreTracks.some(t=>t.id===id)).toBe(false);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   state().updateSequencerInstrumentChannel(binding.id, 5);
   expect(state().sequencer.scoreTracks.find(t=>t.id===id)?.midiChannel).toBe(5);
   state().removeSequencerInstrument(binding.id);
@@ -311,11 +318,11 @@ it("keeps a child's complete device, earlier edits and sync references through d
   useAppStore.setState({sequencerInstruments:[replacement]});
   await assignInstrumentGroup(binding.id, replacement.id);
   useAppStore.setState({activeSessionState:"running"});
-  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  expect(() => arrangementHistoryStep(false)).toThrow(/Stop/);
   useAppStore.setState({activeSessionState:"idle"});
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.some(t=>t.id===id)).toBe(false);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(instrumentPlaybackState(state().sequencer,[replacement]).scoreTracks.find(t=>t.id===id)?.midiChannel).toBe(5);
 });
 
@@ -343,7 +350,7 @@ it("saves an older song's unambiguous parallel lanes with stable ownership on fi
 });
 
 it("routes Melodic and Score chords by identity, transfers them on removal and restores the ARP after reload", async () => {
-  const { addChordLane, assignNoteDestination, clipHistoryStep } = await import("./clipActions");
+  const { addChordLane, assignNoteDestination } = await import("./clipActions");
   const { buildBackendArpeggiatorConfigs } = await import("../appOrchestration");
   const state = useAppStore.getState;
   const binding = { id: "synth", patchId: "patch", midiChannel: 6, level: 10, effectRoutes: [], effectSourceIds: [] };
@@ -368,7 +375,7 @@ it("routes Melodic and Score chords by identity, transfers them on removal and r
   expect(wire()).toMatchObject({ input_channel: 7, target_channel: 8, processing_mode: "active" });
   assignNoteDestination(score, 8);
   expect(chords()).toHaveLength(1);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(chords()).toHaveLength(2);
   removeClipLane(id);
   expect(notes().map(t => t.midiChannel)).toEqual([8, 8]);
@@ -377,13 +384,13 @@ it("routes Melodic and Score chords by identity, transfers them on removal and r
   expect(snapshot.version).toBe(35);
   const restored = parseSequencerConfigSnapshot(snapshot, [], null).sequencer;
   useAppStore.setState({ sequencer: restored });
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(chords().map(l => l.clips)).toEqual(clips);
   expect(notes().map(t => t.midiChannel)).toEqual([7, 7]);
   expect(wire()).toMatchObject({ input_channel: 7, target_channel: 8 });
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(notes().map(t => t.midiChannel)).toEqual([8, 8]);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   state().removeSequencerInstrument(binding.id);
   useAppStore.setState({ sequencerInstruments: [{ ...binding, id: "replacement", midiChannel: 8 }] });
   expect(wire()?.processing_mode).toBe("mute");
@@ -392,7 +399,7 @@ it("routes Melodic and Score chords by identity, transfers them on removal and r
 });
 
 it("restores a free channel when undoing an ARP assignment after reload", async () => {
-  const { assignNoteDestination, clipHistoryStep } = await import("./clipActions");
+  const { assignNoteDestination } = await import("./clipActions");
   const state = useAppStore.getState;
   const track = () => state().sequencer.tracks[0];
   const original = track().midiChannel;
@@ -403,9 +410,9 @@ it("restores a free channel when undoing an ARP assignment after reload", async 
   expect(track().midiChannel).toBe(input);
   const snapshot = JSON.parse(JSON.stringify(state().buildSequencerConfigSnapshot()));
   useAppStore.setState({ sequencer: parseSequencerConfigSnapshot(snapshot, [], null).sequencer });
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(track().midiChannel).toBe(original);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(track().midiChannel).toBe(input);
 });
 
@@ -425,7 +432,7 @@ it("refuses occupied ARP inputs and reports exhausted channel capacity", () => {
 
 it.each(["sequencer", "score", "drummer", "controller"] as const)(
   "keeps earlier edits and restores a standalone %s track after reload", async kind => {
-    const { commitClipArrangement, clipHistoryStep } = await import("./clipActions");
+    const { commitClipArrangement } = await import("./clipActions");
     const state = useAppStore.getState;
     const actions = state();
     const create = { sequencer: actions.addSequencerTrack, score: () => addScoreTrack("Score"),
@@ -441,13 +448,13 @@ it.each(["sequencer", "score", "drummer", "controller"] as const)(
     expect(removed[key].some(t => t.id === laneId)).toBe(false);
     const snapshot = JSON.parse(JSON.stringify(buildSequencerConfigSnapshot(removed, [])));
     useAppStore.setState({ sequencer: parseSequencerConfigSnapshot(snapshot, [], null).sequencer });
-    clipHistoryStep(false);
+    arrangementHistoryStep(false);
     expect(state().sequencer.clipArrangement).toEqual(before.clipArrangement);
     expect(state().sequencer[key].map(t => t.id)).toEqual(before[key].map(t => t.id));
-    clipHistoryStep(false);
+    arrangementHistoryStep(false);
     expect(state().sequencer.clipArrangement).toEqual(initial);
-    clipHistoryStep(true);
-    clipHistoryStep(true);
+    arrangementHistoryStep(true);
+    arrangementHistoryStep(true);
     expect(state().sequencer.clipArrangement).toEqual(removed.clipArrangement);
     expect(state().sequencer[key].some(t => t.id === laneId)).toBe(false);
   }
@@ -484,14 +491,14 @@ it.each([false, true])("keeps ARP routing when deleting a shared row (populated 
   const parsed = parseSequencerConfigSnapshot(snapshot, [], null);
   useAppStore.setState({ sequencer: parsed.sequencer, sequencerInstruments: parsed.instruments });
   check(false);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   check(true);
   expect(rows().find(row => row.ownerId === binding.id)?.lanes.map(l => l.id)).toEqual(ids);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   check(false);
   assignNoteDestination(state().sequencer.tracks[0].id, 6);
   check(true);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   check(false);
 });
 
@@ -510,9 +517,9 @@ it("keeps an independent controller routed when hiding an empty instrument row",
   expect(state().sequencer.controllerSequencers.find(t => t.id === laneId)?.targetChannels).toEqual([9]);
   addInstrumentLane("sequencer", binding.id);
   expect(state().sequencer.clipArrangement!.hiddenInstrumentIds).toBeUndefined();
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().sequencer.clipArrangement!.hiddenInstrumentIds).toEqual([binding.id]);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().sequencer.clipArrangement!.hiddenInstrumentIds).toBeUndefined();
 });
 
@@ -551,13 +558,13 @@ it.each(["score", "sequencer", "drummer"] as const)("moves and detaches a %s tra
     const wire = compileSequencerConfig(state().sequencer, bindings, mode, true, () => "too many tracks");
     expect(JSON.stringify(wire)).not.toContain(id);
   }
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(lane().instrumentId).toBe("strings");
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(lane()).toEqual(original);
   expect(device().midiChannel).toBe(5);
-  clipHistoryStep(true);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(lane().instrumentId).toBe(id);
   assignNoteDestination(id, { instrumentId: "piano" });
   expect(lane()).toEqual(original);
@@ -569,15 +576,15 @@ it("keeps silent creation separate from advanced MIDI routing through redo and r
   const id = addClipLane("score", () => addScoreTrack("Score"), { unassigned: true })!.laneId;
   const lane = () => state().sequencer.clipArrangement!.lanes.find(l => l.id === id);
   expect(lane()?.instrumentId).toBe(id);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(lane()).toBeUndefined();
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   assignNoteDestination(id, { channel: 14 });
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(lane()?.instrumentId).toBe(id);
   const saved = JSON.parse(JSON.stringify(state().buildSequencerConfigSnapshot()));
   useAppStore.setState({ sequencer: parseSequencerConfigSnapshot(saved, [], null).sequencer });
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(lane()?.instrumentId).toBeUndefined();
   expect(state().sequencer.scoreTracks.find(t => t.id === id)?.midiChannel).toBe(14);
 });
@@ -624,9 +631,82 @@ it("routes a configurable CC exclusively to its rack instrument through channel 
   const snapshot = buildSequencerConfigSnapshot(state().sequencer, state().sequencerInstruments);
   const { sequencer } = parseSequencerConfigSnapshot(snapshot, [], null);
   useAppStore.setState({ sequencer });
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(track()).toMatchObject({ targetChannels: [5], controllerNumber: 24 });
   useAppStore.setState({ sequencerInstruments: [{ ...binding, id: "replacement", midiChannel: 5 }] });
   expect(wire("runtime")).toBeUndefined();
   expect(wire("export")).toBeUndefined();
+});
+
+
+it("restores a deleted rack with its destination library ID and controller overrides after transfer", async () => {
+  const { addInstrumentLane, deleteInstrumentGroup } = await import("./clipActions");
+  const { historyRackBindings, remapSnapshotPatchIds } = await import("../lib/patchCatalog");
+  const state = useAppStore.getState;
+  const binding = { id: "kit", patchId: "old-kit", midiChannel: 6, level: 10,
+    effectRoutes: [], effectSourceIds: [], performanceControllerValues: { attack: 0.12 },
+    performanceControllerMidiCCs: { attack: 20 } };
+  useAppStore.setState({ sequencerInstruments: [binding] });
+  const id = addInstrumentLane("drummer", binding.id)!;
+  deleteInstrumentGroup(binding.id, [id]);
+  expect(state().sequencerInstruments).toEqual([]);
+  const saved = state().buildSequencerConfigSnapshot();
+  const imported = remapSnapshotPatchIds(saved, new Map([["old-kit", "new-kit"]]), []);
+  expect(historyRackBindings(saved)[0].patchId).toBe("old-kit");
+  expect(historyRackBindings(imported)[0].patchId).toBe("new-kit");
+  const { sequencer } = parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(imported)), [], null);
+  useAppStore.setState({ sequencer });
+  arrangementHistoryStep(false);
+  expect(state().sequencerInstruments[0]).toMatchObject({ ...binding, patchId: "new-kit" });
+  expect(state().sequencer.drummerTracks.some(t => t.id === id)).toBe(true);
+  arrangementHistoryStep(true);
+  expect(state().sequencerInstruments).toEqual([]);
+});
+
+it("recovers the only sample owner through native import, Undo, active runtime assignments and Redo", async () => {
+  const { importedSampler } = await import("../../tests/samplePlayerFixture");
+  const sample = (await import("../../../backend/tests/fixtures/sample_player/performance.json")).default;
+  const definition = (await import("../../../backend/tests/fixtures/patches/sample_player.patch.json")).default;
+  const { addInstrumentLane, deleteInstrumentGroup } = await import("./clipActions");
+  const { historyRackBindings } = await import("../lib/patchCatalog");
+  const { buildPerformanceExportPayload, parsePerformanceExportPayload, resolveImportedPerformanceConfig,
+    extractImportPatchDefinitions, resolvePatchImportOperation, planPatchImports } = await import("../lib/bundleImportExport");
+  const { normalizeSessionInstrumentAssignments, buildPersistedAppStateSnapshot, normalizeSequencerState } = await import("./appStoreModel");
+  const state = useAppStore.getState;
+  const patch = importedSampler();
+  const original = parseSequencerConfigSnapshot(sample, [patch], null).instruments[0];
+  const binding = { ...original, midiChannel: 6 };
+  useAppStore.setState({ patches: [patch], sequencerInstruments: [binding] });
+  const lane = addInstrumentLane("drummer", binding.id)!;
+  deleteInstrumentGroup(binding.id, [lane]);
+  const assignment = () => normalizeSessionInstrumentAssignments(state().sequencerInstruments);
+  expect(assignment).toThrow(/at least one sequencer instrument/);
+  const snapshot = state().buildSequencerConfigSnapshot();
+  expect(snapshot.sampleAssets).toBeUndefined();
+  expect(historyRackBindings(snapshot)[0].sampleAssets).toEqual(binding.sampleAssets);
+  const recovery = JSON.parse(JSON.stringify(buildPersistedAppStateSnapshot(state())));
+  useAppStore.setState({ sequencer: normalizeSequencerState(recovery.sequencer) });
+  arrangementHistoryStep(false);
+  expect(state().sequencerInstruments[0].sampleAssets).toEqual(binding.sampleAssets);
+  arrangementHistoryStep(true);
+  const [source] = extractImportPatchDefinitions({ ...definition, sourcePatchId: patch.id });
+  const create = resolvePatchImportOperation(source, [], new Map());
+  if (create.type !== "create") throw Error("Expected sample player creation");
+  const selectedPatches = [{ ...create.payload, id: patch.id, created_at: "", updated_at: "" }];
+  const { payload } = buildPerformanceExportPayload({ snapshot, selectedPatches, performanceName: "Sample recovery", performanceDescription: "" });
+  const exported = parsePerformanceExportPayload(JSON.parse(JSON.stringify(payload)))!;
+  const { patchIdMap, catalog } = planPatchImports(exported.patch_definitions, [], new Map());
+  const config = resolveImportedPerformanceConfig(exported, patchIdMap, catalog);
+  const transferred = parseSequencerConfigSnapshot(config, catalog, null);
+  expect(catalog[0].id).not.toBe(patch.id);
+  useAppStore.setState({ patches: catalog, sequencer: transferred.sequencer, sequencerInstruments: transferred.instruments });
+  expect(assignment).toThrow(/at least one sequencer instrument/);
+  arrangementHistoryStep(false);
+  const [active] = assignment();
+  expect(active.patch_id).toBe(catalog[0].id);
+  expect(active.sample_map).toEqual(normalizeSessionInstrumentAssignments([binding])[0].sample_map);
+  expect(state().buildSequencerConfigSnapshot().sampleAssets).toEqual(binding.sampleAssets);
+  arrangementHistoryStep(true);
+  expect(assignment).toThrow(/at least one sequencer instrument/);
+  expect(historyRackBindings(state().buildSequencerConfigSnapshot())[0].sampleAssets).toEqual(binding.sampleAssets);
 });

@@ -1,16 +1,16 @@
 import { nativeJsonBlob } from "./nativeBundle";
 import { withLaneOutput } from "../lib/laneOutput";
-import type { EngineConfig, InstrumentType, SessionRendererRequest } from "../types";
+import type { EngineConfig, SessionRendererRequest } from "../types";
 import type { SampleAsset, SampleAssets, SessionInstrumentAssignment } from "../types";
 import type { AudioDiagnostic, AudioGraph, MixerState, MixerResponse } from "../types";
 import type {
   AppStateResponse,
+  CompileArtifact,
   CompileResponse,
-  GenAudioAssetUploadResponse,
+  GenAudioAssetRef,
   MidiInputRef,
   OpcodeSpec,
   Patch,
-  PatchGraph,
   PatchListItem,
   Performance,
   PerformanceListItem,
@@ -33,6 +33,8 @@ import type {
 } from "../types";
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? "/api";
+
+type PatchWrite = Pick<Patch, "name" | "description" | "is_template" | "always_on" | "instrument_type" | "schema_version" | "graph">;
 
 type SessionSetup = Partial<SessionRendererRequest> & {
   instruments: SessionInstrumentAssignment[];
@@ -123,8 +125,25 @@ async function requestBlob(path: string, init?: RequestInit): Promise<{ blob: Bl
 
 export type Dx7Voice = { name: string; algorithm: number; voice: string };
 
+export type Dx7BankInfo = { id: string; name: string; revision: number; created_at: string; updated_at: string };
+export type Dx7BankDocument = Dx7BankInfo & { data: string };
+const dx7Banks = "/opcodes/fm_dx7/banks";
+
 export const api = {
-  dx7Voices: (file: File) => request<Dx7Voice[]>("/opcodes/fm_dx7/voices", {
+  dx7Sysex: (voices: string[], channel = 0) => requestBlob("/opcodes/fm_dx7/sysex", {
+    method: "POST", body: JSON.stringify({ voices, channel })
+  }).then(result => result.blob),
+  listDx7Banks: () => request<Dx7BankInfo[]>(dx7Banks),
+  getDx7Bank: (id: string) => request<Dx7BankDocument>(dx7Banks + "/" + encodeURIComponent(id)),
+  saveDx7Bank: (name: string, data: string, original?: Dx7BankInfo) => request<Dx7BankDocument>(
+    original ? dx7Banks + "/" + encodeURIComponent(original.id) + "?revision=" + original.revision : dx7Banks,
+    { method: original ? "PUT" : "POST", body: JSON.stringify({ name, data }) }),
+  deleteDx7Bank: (bank: Dx7BankInfo) => request<void>(dx7Banks + "/" + encodeURIComponent(bank.id) + "?revision=" + bank.revision,
+    { method: "DELETE" }),
+  previewDx7: (session: string, assignment: string, voice: string | null) =>
+    request<void>(`/sessions/${encodeURIComponent(session)}/instruments/${encodeURIComponent(assignment)}/dx7-preview`,
+      { method: "PATCH", body: JSON.stringify({ voice }) }),
+  dx7Voices: (file: Blob) => request<Dx7Voice[]>("/opcodes/fm_dx7/voices", {
     method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
   }),
   repairPerformanceMaster: (config: SequencerConfigSnapshot) => request<SequencerConfigSnapshot>("/performances/repair-master", { method: "POST", body: JSON.stringify({ config }) }),
@@ -150,7 +169,7 @@ export const api = {
     method: "POST", headers: { "X-Import-Token": token }
   }),
   commitStaged: (token: string, plan: import("../lib/bundleImportExport").BundleImportPlan) => {
-    const { patches, performance } = plan;
+    const { patches, reusedPatches, performance } = plan;
     const choices = performance && {
       ...performance,
       payload: {
@@ -159,12 +178,13 @@ export const api = {
       }
     };
     return request<{ patches: { id: string }[]; performance: { id: string } | null }>("/bundles/import/stage/commit", {
-      method: "POST", headers: { "X-Import-Token": token }, body: JSON.stringify({ patches, performance: choices })
+      method: "POST", headers: { "X-Import-Token": token }, body: JSON.stringify({ patches, reusedPatches, checkNames: true, performance: choices })
     });
   },
-  uploadGenAudioAsset: async (file: File) => {
+  uploadGenAudioAsset: async (file: File, signal?: AbortSignal) => {
     const response = await fetch(`${API_BASE}/assets/gen-audio`, {
       method: "POST",
+      signal,
       headers: {
         "X-File-Name": file.name,
         "Content-Type": file.type && file.type.trim().length > 0 ? file.type : "application/octet-stream"
@@ -177,7 +197,7 @@ export const api = {
       throw new ApiError(response.status, response.statusText, text);
     }
 
-    return (await response.json()) as GenAudioAssetUploadResponse;
+    return (await response.json()) as GenAudioAssetRef;
   },
   getRuntimeConfig: () => request<RuntimeConfigResponse>("/runtime-config"),
   getAppState: () => request<AppStateResponse>("/app-state"),
@@ -193,10 +213,12 @@ export const api = {
   }),
   listPerformances: () => request<PerformanceListItem[]>("/performances"),
   getPatch: (patchId: string) => request<Patch>(`/patches/${patchId}`),
+  restoreInstruments: (id: string, updatedAt: string) =>
+    request<Record<string, string>>(`/performances/${encodeURIComponent(id)}/restore-instruments?expected_updated_at=${encodeURIComponent(updatedAt)}`, { method: "POST" }),
   getPerformance: (performanceId: string) => request<Performance>(`/performances/${performanceId}`),
   listVersions: (id: string) => request<PerformanceVersion[]>(`/performances/${id}/versions`),
   deleteVersion: (projectId: string, versionId: string, mode: "reroot" | "subtree", descendants: string[]) =>
-    request<{ removed: string[]; parent: string | null }>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}?mode=${mode}`, {
+    request<{ removed: string[]; parent: string | null; previous_updated_at: string; updated_at: string }>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}?mode=${mode}`, {
       method: "DELETE", body: JSON.stringify(descendants)
     }),
   renameVersion: (projectId: string, versionId: string, label: string) =>
@@ -208,36 +230,20 @@ export const api = {
     request<PerformanceVersion>("/performances/versions", { method: "POST", body: JSON.stringify(payload) }),
   versionClips: (projectId: string, versionId: string) =>
     request<Pick<SequencerConfigSnapshot, "version" | "sequencer">>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/clips`),
-  loadVersion: (projectId: string, versionId: string) =>
-    request<Performance>(`/performances/${projectId}/versions/${versionId}/load`, { method: "POST" }),
-  createPatch: (payload: {
-    name: string;
-    description: string;
-    is_template: boolean;
-    always_on: boolean;
-    instrument_type: InstrumentType;
-    schema_version: number;
-    graph: PatchGraph;
-  }) => request<Patch>("/patches", { method: "POST", body: JSON.stringify(payload) }),
+  loadVersion: (projectId: string, versionId: string, updatedAt: string) =>
+    request<Performance>(`/performances/${encodeURIComponent(projectId)}/versions/${encodeURIComponent(versionId)}/load?expected_updated_at=${encodeURIComponent(updatedAt)}`, { method: "POST" }),
+  compileDraft: (patch: PatchWrite, engine_config: EngineConfig) =>
+    request<CompileArtifact>("/patches/compile", { method: "POST", body: JSON.stringify({ patch, engine_config }) }),
+  createPatch: (payload: PatchWrite) => request<Patch>("/patches", { method: "POST", body: JSON.stringify(payload) }),
   deletePatch: (patchId: string) => request<void>(`/patches/${patchId}`, { method: "DELETE" }),
   createPerformance: (payload: { folder?: string; name: string; description: string; config: SequencerConfigSnapshot }) =>
     request<Performance>("/performances", { method: "POST", body: JSON.stringify(payload) }),
   deletePerformance: (performanceId: string) => request<void>(`/performances/${performanceId}`, { method: "DELETE" }),
-  updatePatch: (
-    patchId: string,
-    payload: {
-      name?: string;
-      description?: string;
-      is_template?: boolean;
-      always_on?: boolean;
-      instrument_type?: InstrumentType;
-      schema_version?: number;
-      graph?: PatchGraph;
-    }
-  ) => request<Patch>(`/patches/${patchId}`, { method: "PUT", body: JSON.stringify(payload) }),
+  updatePatch: (patchId: string, payload: PatchWrite & { expected_updated_at: string }) =>
+    request<Patch>("/patches/" + encodeURIComponent(patchId), { method: "PUT", body: JSON.stringify(payload) }),
   updatePerformance: (
     performanceId: string,
-    payload: { folder?: string; name?: string; description?: string; config?: SequencerConfigSnapshot }
+    payload: { folder?: string; name?: string; description?: string; config?: SequencerConfigSnapshot; expected_updated_at: string }
   ) => request<Performance>(`/performances/${performanceId}`, { method: "PUT", body: JSON.stringify(payload) }),
   uploadSample: (file: File, signal: AbortSignal) => request<{asset_id: string; asset: SampleAsset}>("/assets/samples", {
     method: "POST", headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
@@ -293,7 +299,7 @@ export const api = {
       method: "PUT", body: JSON.stringify({ active })
     }),
   configureSessionArpeggiators: (sessionId: string, payload: SessionArpeggiatorConfigRequest) =>
-    request<SessionArpeggiatorStatus[]>(`/sessions/${sessionId}/arpeggiators/config`, {
+    request<{ configuration_generation: number; arpeggiators: SessionArpeggiatorStatus[] }>(`/sessions/${sessionId}/arpeggiators/config?include_generation=true`, {
       method: "PUT",
       body: JSON.stringify(payload)
     }),

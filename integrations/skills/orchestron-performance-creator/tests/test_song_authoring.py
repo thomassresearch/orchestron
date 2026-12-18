@@ -11,7 +11,7 @@ from orchestron.cli import orchestron_cli as cli
 from orchestron.song_model import QUARTER, SongError, empty_clip_config, validate, model, lane_for
 from orchestron.song_spec import apply_song
 from orchestron.song_inspect import inspect
-from orchestron.song_authoring import put_lane, put_definition, put_clip, edit_occurrence
+from orchestron.song_authoring import put_lane, put_clip, edit_occurrence
 from orchestron.song_session import transaction, session_lock
 from orchestron.song_transpose import edit as transpose, contributions
 
@@ -135,7 +135,9 @@ def test_history_is_gui_format_and_round_trips(tmp_path):
     assert json.loads(path.read_text())["config"] == changed
 
 
-def test_subprocess_json_creation_apply_error_and_readonly_inspection(tmp_path):
+def test_subprocess_json_creation_apply_error_and_readonly_inspection(tmp_path, monkeypatch):
+    # Child interpreters launched from the root backend environment need the portable source too.
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "src"), prepend=os.pathsep)
     path, spec = tmp_path / "session.json", tmp_path / "song.json"
     spec.write_text(json.dumps(song()))
 
@@ -292,3 +294,11 @@ def test_gate_pattern_compiles_from_song_to_runtime():
     track = cli.build_runtime_config(config, clip_projection=True)["controller_tracks"][0]
     assert (track["controller_mode"], track["gate_percent"], track["reset_value"]) == ("gate", 60, 15)
     assert track["pads"][0]["gate_steps"] == [127, "hold", 0, None]
+
+
+def test_plural_controller_mode_does_not_become_curve():
+    spec = song()
+    spec["lanes"] = [{"id": "pulse", "source": "controller", "channel": 2,
+                      "settings": {"controllerMode": "steps", "controllerNumber": 74}}]
+    with pytest.raises(SongError, match="Controller mode"):
+        apply_song(empty_clip_config(), {}, spec)

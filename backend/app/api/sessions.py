@@ -13,6 +13,7 @@ from backend.app.models.performance_controller import PerformanceControllerUpdat
 from backend.app.models.patch import PatchDocument
 from pydantic import BaseModel, Field, FiniteFloat, model_validator
 from backend.app.models.session import (
+    ArpeggiatorConfigurationResult,
     BindMidiInputRequest,
     CompileResponse,
     ArpeggiatorCommand,
@@ -58,6 +59,17 @@ async def preview_session(request_body: PreviewSessionRequest, request: Request,
     return await container.session_service.create_session(request_body.session,
         client_key=request.client.host if request.client else "unknown",
         isolated=request_body.isolated, preview_patches={p.id: p for p in request_body.patches})
+
+
+class Dx7PreviewUpdate(BaseModel):
+    voice: str | None = Field(min_length=208, max_length=208)
+
+
+@router.patch("/{session_id}/instruments/{assignment_id}/dx7-preview", status_code=204)
+async def update_dx7_preview(session_id: str, assignment_id: str, body: Dx7PreviewUpdate,
+                             container: AppContainer = Depends(get_container)):
+    await container.session_service.update_dx7_preview(session_id, assignment_id, body.voice)
+    return Response(status_code=204)
 
 
 class Fm6PreviewUpdate(BaseModel):
@@ -189,13 +201,17 @@ async def sequencer_configuration(session_id: str, container: AppContainer = Dep
     return await container.session_service.get_session_sequencer_configuration(session_id)
 
 
-@router.put("/{session_id}/arpeggiators/config", response_model=list[SessionArpeggiatorStatus])
+@router.put("/{session_id}/arpeggiators/config")
 async def configure_arpeggiators(
     session_id: str,
     request: SessionArpeggiatorConfigRequest,
     container: AppContainer = Depends(get_container),
-) -> list[SessionArpeggiatorStatus]:
-    return await container.session_service.configure_session_arpeggiators(session_id, request)
+    include_generation: bool = False,
+) -> list[SessionArpeggiatorStatus] | ArpeggiatorConfigurationResult:
+    revision, status = await container.session_service.configure_session_arpeggiators(session_id, request)
+    if include_generation:
+        return ArpeggiatorConfigurationResult(configuration_generation=revision, arpeggiators=status)
+    return status
 
 
 @router.post("/{session_id}/arpeggiators/{arpeggiator_id}/command", response_model=list[SessionArpeggiatorStatus])

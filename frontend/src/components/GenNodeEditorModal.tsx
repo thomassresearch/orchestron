@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 
-import { api } from "../api/client";
+import { useNodeAssetUpload } from "../hooks/useNodeAssetUpload";
+import { parseIntegerInput, parseNumericInput } from "../lib/genNumericInput";
 import { ModalFrame } from "./ModalFrame";
 import { GenVisualizer } from "./GenVisualizer";
 import { genText } from "../lib/genLabels";
 import { breakpoints, invalidPoints } from "../lib/genDrawing";
 import "./genEditor.css";
-import { GenNodeRoutineFields } from "./GenNodeRoutineFields";
+import { GenNodeRoutineFields, type GenRoutineFieldsCopy } from "./GenNodeRoutineFields";
 import {
   GEN_ROUTINE_OPTIONS,
   MAX_GEN_TABLE_SIZE,
@@ -14,12 +15,11 @@ import {
   buildGenNodePreview,
   genRoutineKindForNumber,
   normalizeGenNodeConfig,
-  type GenAudioAssetRef,
   type GenNodeConfig
 } from "../lib/genNodeConfig";
 import type { GuiLanguage } from "../types";
 
-type GenEditorCopy = {
+type GenEditorCopy = GenRoutineFieldsCopy & {
   title: string;
   nodeLabel: string;
   close: string;
@@ -34,40 +34,6 @@ type GenEditorCopy = {
   customRoutineNoteBeforeExpr: string;
   customRoutineNoteExprPrefix: string;
   customRoutineNoteAfterExpr: string;
-  routineParameters: string;
-  add: string;
-  deleteShort: string;
-  keepAtLeastOneEntry: string;
-  removeRow: string;
-  harmonicAmplitudes: string;
-  valueList: string;
-  startValue: string;
-  segmentsLengthValue: string;
-  nh: string;
-  lh: string;
-  rMultiplier: string;
-  gen17Hint: string;
-  partialNumber: string;
-  partialStrength: string;
-  partialPhase: string;
-  partialOffset: string;
-  gen19Hint: string;
-  xyPairs: string;
-  windowType: string;
-  max: string;
-  opt: string;
-  gen20NoOpt: string;
-  uploadAudioFile: string;
-  uploading: string;
-  clearAsset: string;
-  persistedAsset: string;
-  skipTime: string;
-  format: string;
-  channel: string;
-  rawArguments: string;
-  rawArgsHelpBeforeExpr: string;
-  rawArgsHelpExprPrefix: string;
-  rawArgsHelpAfterExpr: string;
   preview: string;
   effectiveGen: string;
   flattenedArgs: string;
@@ -78,6 +44,7 @@ type GenEditorCopy = {
   ftgenonceNote: string;
   cancel: string;
   saveGen: string;
+  uploadFailed: string;
   customRoutineOption: (routineNumber: number) => string;
   configureGenNodeAria: (nodeId: string) => string;
   padsynthRoutineLabel: string;
@@ -85,7 +52,6 @@ type GenEditorCopy = {
   routineLabels: Partial<Record<number, string>>;
   routineDescriptions: Partial<Record<number, string>>;
   gen20WindowLabels: Record<number, string>;
-  customWindowOption: (value: number) => string;
 };
 
 const PADSYNTH_ROUTINE_NAME = "padsynth";
@@ -134,6 +100,7 @@ export const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     opt: "opt",
     gen20NoOpt: "This window type does not use the optional GEN20 parameter.",
     uploadAudioFile: "Upload Audio File",
+    uploadFailed: "Failed to upload audio file.",
     uploading: "Uploading...",
     clearAsset: "Clear Asset",
     persistedAsset: "Persisted asset",
@@ -246,6 +213,7 @@ export const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     opt: "opt",
     gen20NoOpt: "Dieser Fenstertyp verwendet keinen optionalen GEN20-Parameter.",
     uploadAudioFile: "Audiodatei hochladen",
+    uploadFailed: "Audiodatei konnte nicht hochgeladen werden.",
     uploading: "Lade hoch...",
     clearAsset: "Asset entfernen",
     persistedAsset: "Persistiertes Asset",
@@ -358,6 +326,7 @@ export const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     opt: "opt",
     gen20NoOpt: "Ce type de fenetre n'utilise pas le parametre optionnel GEN20.",
     uploadAudioFile: "Televerser un fichier audio",
+    uploadFailed: "Échec du téléversement du fichier audio.",
     uploading: "Televersement...",
     clearAsset: "Effacer asset",
     persistedAsset: "Asset persiste",
@@ -470,6 +439,7 @@ export const GEN_EDITOR_COPY: Record<GuiLanguage, GenEditorCopy> = {
     opt: "opt",
     gen20NoOpt: "Este tipo de ventana no usa el parametro opcional de GEN20.",
     uploadAudioFile: "Subir archivo de audio",
+    uploadFailed: "No se pudo subir el archivo de audio.",
     uploading: "Subiendo...",
     clearAsset: "Limpiar asset",
     persistedAsset: "Asset persistido",
@@ -557,19 +527,6 @@ interface GenNodeEditorModalProps {
   onSave: (config: GenNodeConfig) => void;
 }
 
-function parseNumericInput(value: string, fallback: number): number {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return fallback;
-  }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function parseIntegerInput(value: string, fallback: number): number {
-  return Math.round(parseNumericInput(value, fallback));
-}
-
 export function GenNodeEditorModal({ nodeId, guiLanguage, initialConfig, onClose, onSave }: GenNodeEditorModalProps) {
   const copy = GEN_EDITOR_COPY[guiLanguage];
   const t = genText(guiLanguage);
@@ -602,13 +559,11 @@ export function GenNodeEditorModal({ nodeId, guiLanguage, initialConfig, onClose
   useEffect(() => {
     setCopied(false);
   }, [draft]);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-
+  const { uploading, uploadError, clearAsset, handleUploadFile } =
+    useNodeAssetUpload(nodeId, initialConfig, setDraft, copy.uploadFailed);
   useEffect(() => {
     record({ past: [], draft: normalizeGenNodeConfig(initialConfig), future: [] });
-    setUploadError(null);
-  }, [initialConfig]);
+  }, [nodeId, initialConfig]);
 
   const selectedNamedRoutine = useMemo(() => draft.routineName.trim().toLowerCase(), [draft.routineName]);
   const isPadsynthRoutine = selectedNamedRoutine === PADSYNTH_ROUTINE_NAME;
@@ -629,27 +584,6 @@ export function GenNodeEditorModal({ nodeId, guiLanguage, initialConfig, onClose
   const selectedRoutineSelectValue = selectedNamedRoutine
     ? `name:${selectedNamedRoutine}`
     : `num:${Math.abs(Math.round(draft.routineNumber))}`;
-
-  function setSampleAsset(asset: GenAudioAssetRef | null): void {
-    setDraft((current) => ({ ...current, sampleAsset: asset }));
-  }
-
-  async function handleUploadFile(file: File): Promise<void> {
-    setUploadError(null);
-    setUploading(true);
-    try {
-      const uploaded = await api.uploadGenAudioAsset(file);
-      setDraft((current) => ({
-        ...current,
-        sampleAsset: uploaded,
-        samplePath: ""
-      }));
-    } catch (error) {
-      setUploadError(error instanceof Error ? error.message : "Failed to upload audio file.");
-    } finally {
-      setUploading(false);
-    }
-  }
 
   useEffect(() => {
     function key(event: KeyboardEvent) {
@@ -859,7 +793,7 @@ export function GenNodeEditorModal({ nodeId, guiLanguage, initialConfig, onClose
               gen20WindowOptions={gen20WindowOptions}
               uploading={uploading}
               uploadError={uploadError}
-              onClearSampleAsset={() => setSampleAsset(null)}
+              onClearSampleAsset={clearAsset}
               onUploadSampleFile={handleUploadFile}
             />
           </div>

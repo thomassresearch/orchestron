@@ -6,7 +6,7 @@ from backend.app.models.sample_player import SampleAssets, SampleMap
 from backend.app.engine.lane_output import lane_id
 from backend.app.models.clip_arrangement import ClipSchedule, MAX_AUTHORED_CLIP_PADS, MAX_RUNTIME_CLIP_PADS
 
-from backend.app.models.performance_controller import ControllerNumber, PerformanceMidiCC
+from backend.app.models.performance_controller import ControllerNumber, PerformanceMidiCC, ControllerMidiChannel, effective_channel
 
 from backend.app.models.patch import EngineConfig
 from backend.app.models.audio import AudioGraph, MixerState, AudioDiagnostic
@@ -104,6 +104,13 @@ class SessionEffectRoute(BaseModel):
 
 
 class SessionInstrumentAssignment(BaseModel):
+    controller_midi_channel: ControllerMidiChannel = Field(default="auto", exclude_if=lambda value: value == "auto")
+    _automatic_channel: int = PrivateAttr(default=16)
+
+    @property
+    def controller_channel(self) -> int:
+        return effective_channel(self.midi_channel, self.controller_midi_channel, self._automatic_channel)
+
     _static_ccs: dict[str, int] = PrivateAttr(default_factory=dict)
     dx7_banks: Dx7Banks = Field(default_factory=dict, exclude_if=lambda banks: not banks)
     sample_map: SampleMap | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -193,6 +200,7 @@ class RendererDiagnostics(BaseModel):
 
 
 class SessionInfo(BaseModel):
+    engine_config: EngineConfig = Field(default_factory=EngineConfig)
     audio_graph: AudioGraph | None = None
     mixer: MixerState = Field(default_factory=MixerState)
     mixer_revision: int = 0
@@ -307,7 +315,11 @@ class MidiInputRef(BaseModel):
 
 
 class HostMidiDeviceRef(MidiInputRef):
-    host_id: str
+    id: str = Field(min_length=1, max_length=256)
+    name: str = Field(min_length=1)
+    selector: str = Field(min_length=1)
+    backend: Literal["host_bridge"]
+    host_id: str = Field(min_length=1, max_length=256)
     timestamp_quality: TimestampQuality = "best_effort"
 
 
@@ -315,7 +327,7 @@ class HostMidiRegisterRequest(BaseModel):
     type: Literal["register_host"]
     host_id: str = Field(min_length=1, max_length=256)
     host_name: str | None = Field(default=None, min_length=1, max_length=256)
-    protocol_version: int = Field(default=1, ge=1)
+    protocol_version: Literal[1] = 1
 
 
 class HostMidiClockSyncRequest(BaseModel):
@@ -327,23 +339,34 @@ class HostMidiDeviceInventoryRequest(BaseModel):
     type: Literal["device_inventory"]
     devices: list[HostMidiDeviceRef] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def unique_devices(self):
+        if len({device.id for device in self.devices}) != len(self.devices):
+            raise ValueError("Duplicate host MIDI device ID.")
+        return self
+
+
+class HostMidiOverflowRequest(BaseModel):
+    type: Literal["input_overflow"]
+    dropped_events: int = Field(strict=True, gt=0)
+
 
 class HostMidiEvent(BaseModel):
     device_id: str = Field(min_length=1, max_length=256)
-    midi: list[int] = Field(min_length=3, max_length=3)
+    midi: list[Annotated[int, Field(strict=True, ge=0, le=255)]] = Field(min_length=3, max_length=3)
     timestamp_ns: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def validate_midi_bytes(self) -> "HostMidiEvent":
-        if len(self.midi) != 3:
-            raise ValueError("Host MIDI events must contain exactly 3 bytes.")
-        self.midi = [max(0, min(255, int(value))) for value in self.midi]
+        status, first, second = self.midi
+        if status & 0xF0 not in (0x80, 0x90, 0xB0) or first > 127 or second > 127:
+            raise ValueError("Expected a note-on, note-off or CC with 7-bit data.")
         return self
 
 
 class HostMidiEventsRequest(BaseModel):
     type: Literal["midi_events"]
-    events: list[HostMidiEvent] = Field(default_factory=list)
+    events: list[HostMidiEvent] = Field(default_factory=list, max_length=512)
 
 
 class BindMidiInputRequest(BaseModel):
@@ -615,6 +638,7 @@ class SessionControllerSequencerTrackConfig(BaseModel):
     controller_number: int = Field(ge=0, le=127)
     controller_mode: Literal["curve", "step", "gate"] = "curve"
     gate_percent: int = Field(default=50, strict=True, ge=1, le=99)
+    no_startup_reset: bool = Field(default=False, strict=True)
     reset_value: int = Field(default=0, strict=True, ge=0, le=127)
     timing: SessionSequencerTimingConfig = Field(default_factory=SessionSequencerTimingConfig)
     length_beats: ControllerSequencerPadLengthBeats = 4
@@ -822,6 +846,7 @@ class LaneOutputControl(BaseModel):
 
 
 class SessionLaneOutputRequest(BaseModel):
+    expected_generation: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
     revision: int = Field(ge=0)
     lanes: dict[str, LaneOutputControl] = Field(default_factory=dict, max_length=272)
 
@@ -902,7 +927,8 @@ class SessionSequencerStartRequest(BaseModel):
 
 class SessionDeviceTransportRequest(BaseModel):
     """Explicit, session-only transport intent for one device or the arranger."""
-    action: Literal["play", "stop"]
+    expected_generation: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
+    action: Literal["play", "stop", "pause"]
     live_launch: bool = False
     arranger: bool = False
     track_ids: list[str] = Field(default_factory=list, max_length=128)
@@ -914,6 +940,12 @@ class SessionDeviceTransportRequest(BaseModel):
 
     @model_validator(mode="after")
     def valid_target(self):
+        if self.config is not None and self.expected_generation is not None:
+            if self.config.expected_generation not in (None, self.expected_generation):
+                raise ValueError("Conflicting device and configuration generations.")
+            self.config = self.config.model_copy(update={"expected_generation": self.expected_generation})
+        if self.action == "pause" and not self.arranger:
+            raise ValueError("Pause requires the arranger.")
         if self.live_launch and (self.action != "play" or not self.track_ids):
             raise ValueError("Live launches require a track Play command.")
         if self.reset_position_subunit is not None and not (self.arranger and self.action == "stop"):
@@ -937,6 +969,7 @@ class SessionSequencerSeekRequest(BaseModel):
 
 class SessionAuditionRequest(BaseModel):
     """Session-only override. Never part of a performance or bundle."""
+    expected_generation: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
     action: Literal["start", "cancel", "stop", "return", "preview_start", "preview_end", "workspace_start", "workspace_end"]
     gesture_id: str | None = Field(default=None, min_length=1, max_length=128)
     revision: int | None = Field(default=None, ge=0)
@@ -1031,10 +1064,17 @@ class SessionArpeggiatorStatus(BaseModel):
     preview_degrees: list[list[Literal[1, 2, 3, 4, 5, 6, 7] | None]] = Field(default_factory=list)
 
 
+class ArpeggiatorConfigurationResult(BaseModel):
+    configuration_generation: int
+    arpeggiators: list[SessionArpeggiatorStatus]
+
+
 class SessionSequencerStatus(BaseModel):
+    configuration_generation: int = 0
     source_transport_revision: int = Field(default=0, ge=0)
     lane_output: dict[str, Any] = Field(default_factory=dict)
     auditions: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    workspace_revisions: dict[str, int] = Field(default_factory=dict)
     arranger_active: bool = False
     independent_sources: bool = False
     arrangement_running: bool = False

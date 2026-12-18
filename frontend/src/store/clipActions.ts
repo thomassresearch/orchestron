@@ -1,11 +1,11 @@
 import { songPatternScale } from "../lib/clipArranger/patternScale";
-import { rackRemovalUpdate } from "./appStoreSequencerTracksSlice";
+import { rackRemovalUpdate } from "./rackRemoval";
 import { tracksUsingRackInstrument } from "../lib/rackTrackUsage";
 import { bindArpRoutes, bindInstrumentLanes } from "../lib/clipArranger/rackLaneRouting";
 import { instrumentRows, arpTarget, alignInstrumentLaneChannels, applyLaneDevice, isNoteSource, laneInstrument, type NoteSource, type InstrumentSource, type LaneDeviceChange } from "../lib/clipArranger/instrumentLanes";
 import { AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
 import { chooseAutomationMerge } from "../lib/clipArranger/automationMerge";
-import { arrangementReplayUpdate, captureRack } from "./instrumentDeletionHistory";
+import { captureRack } from "./instrumentDeletionHistory";
 import { deletedDevices, applyDeletedDevices } from "../lib/clipArranger/instrumentDeletion";
 import { mapClipHistory } from "../lib/clipArranger/history";
 import { defaultControllerSequencer, nextAvailableControllerSequencerNumber, defaultDrummerSequencerTrack, defaultSequencerTrack } from "./appStoreModel";
@@ -15,7 +15,7 @@ import { contentFingerprint } from "../lib/clipArranger/comparison";
 import { reconcileClipGroups } from "../lib/clipArranger/clipGroups";
 import { workingArrangement } from "../lib/clipArranger/editSession";
 import { flushArrangementEditors, stageArrangement, withTrackSetup } from "./arrangementEdits";
-import { definitionRelationships, effectiveScope, uniqueVariationName, type EditScope } from "../lib/clipArranger/relationships";
+import { definitionRelationships, uniqueVariationName, type EditScope } from "../lib/clipArranger/relationships";
 import { scopeCopy } from "../lib/clipArranger/scopeCopy";
 import { hasChangedClipDrafts, occurrenceEditIntent } from "../lib/clipArranger/draftResolution";
 import { applyStructure, hasStructureEdits, sameStructureOccurrence, beginStructure, duplicatePattern, currentStructureDraft } from '../lib/clipArranger/structure';
@@ -24,26 +24,8 @@ import { arrangementTimings, migrateClipArrangement, sourceKeys } from "../lib/c
 import { contentLength, validateArrangement, type ClipArrangement, type Definition, type OccurrenceTarget } from "../lib/clipArranger/model";
 import { beginDraft, emptyClipHistory, recordClipEdit, saveDraft } from "../lib/clipArranger/operations";
 import { draftKey } from "../lib/clipArranger/editorAdapter";
-import { rebaseStructure, remapMusicalTarget, retainMusicalDrafts } from "../lib/clipArranger/structuralDraftResolution";
+import { rebaseStructure, remapMusicalTarget, draftsAfterRename } from "../lib/clipArranger/structuralDraftResolution";
 import { editDuplicatePattern, useStructureDraft } from "../lib/clipArranger/structureStore";
-import { saveTransposeEdits } from '../lib/clipArranger/transposeEdits';
-
-export function saveClipTransposition(resolvingKey?: string) {
-  const state = useAppStore.getState(), key = resolvingKey ?? state.clipEditingKey, model = state.sequencer.clipArrangement;
-  if (!key || !model || !state.clipDrafts[key]?.transposeEdits?.length) return;
-  const draft = state.clipDrafts[key], timings = arrangementTimings(state.sequencer);
-  const current = beginDraft(model, draft.target);
-  if (draft.baseFingerprint !== current.baseFingerprint) throw Error('The musical definition changed. Resolve that draft before saving transposition.');
-  const next = saveTransposeEdits(model, draft.target, draft.transposeEdits!, timings);
-  const structural = useStructureDraft.getState().draft;
-  const rebased = structural ? rebaseStructure(structural, next, timings) : null;
-  const original = beginDraft(next, draft.target);
-  const remaining = { ...draft, transposeEdits: undefined, baseRevision: original.baseRevision, baseFingerprint: original.baseFingerprint,
-    definition: { ...draft.definition, transposeProfileId: original.definition.transposeProfileId } };
-  commitClipArrangement(next, 'Transpose');
-  useStructureDraft.setState({ draft: rebased });
-  useAppStore.setState({ clipDrafts: { ...state.clipDrafts, [key]: remaining } });
-}
 
 /** Share the transposition draft without selecting or opening a musical editor. */
 export function openClipTransposition(target: OccurrenceTarget) {
@@ -131,24 +113,6 @@ export function renameClipPattern(name: string) {
   } else updateClipDraft({ ...draft.definition, name });
 }
 
-export function discardClipDraft(key: string) {
-  useAppStore.setState(state => {
-    const clipDrafts = { ...state.clipDrafts };
-    delete clipDrafts[key];
-    return { clipDrafts, clipEditingKey: state.clipEditingKey === key ? null : state.clipEditingKey };
-  });
-}
-/** UI saves consume intent; domain callers retain their explicit scope API. */
-export function saveClipDraftWithIntent(resolvingKey?: string) {
-  const state = useAppStore.getState(), key = resolvingKey ?? state.clipEditingKey, model = state.sequencer.clipArrangement;
-  if (!key || !model) return;
-  const draft = state.clipDrafts[key]; if (!draft) return;
-  const lane = model.lanes.find(l => l.id === draft.target.laneId)!;
-  const scope = effectiveScope(draft.editIntent, definitionRelationships(lane, arrangementTimings(state.sequencer)[lane.id]).get(draft.definition.id));
-  if (!scope) throw Error('Choose the editing scope before saving.');
-  if (!hasChangedClipDrafts(model, { [key]: draft })) return;
-  saveClipDraft(scope, scope === 'local' ? draft.editIntent?.variationName?.trim() || uniqueVariationName(lane, draft.definition.name, scopeCopy(state.guiLanguage).variationSuffix) : draft.definition.name, key);
-}
 export function updateClipDraft(definition: Definition, additions?: Definition[]) {
   const state = useAppStore.getState(), key = state.clipEditingKey;
   if (!key || !state.clipDrafts[key]) return;
@@ -158,23 +122,6 @@ export function updateClipDraft(definition: Definition, additions?: Definition[]
   }
   useAppStore.setState({ clipDrafts: { ...state.clipDrafts, [key]: { ...state.clipDrafts[key], definition, ...(additions ? { additions } : {}) } } });
 }
-export function saveClipDraft(scope: "local" | "all", name: string, resolvingKey?: string) {
-  const state = useAppStore.getState(), key = resolvingKey ?? state.clipEditingKey, model = state.sequencer.clipArrangement;
-  if (!key || !model) return;
-  let draft = state.clipDrafts[key];
-  let basis = model;
-  if (draft.transposeEdits?.length) {
-    if (draft.baseFingerprint !== beginDraft(model,draft.target).baseFingerprint) throw Error('The musical definition changed. Reopen the draft before saving.');
-    basis = saveTransposeEdits(model,draft.target,draft.transposeEdits,arrangementTimings(state.sequencer));
-    const updated = beginDraft(basis,draft.target);
-    draft = {...draft,baseRevision:updated.baseRevision,baseFingerprint:updated.baseFingerprint,transposeEdits:undefined,
-      definition:{...draft.definition,transposeProfileId:updated.definition.transposeProfileId}};
-  }
-  if (draft.definition.kind !== "pattern") throw Error("Use Save structure for container edits.");
-  const next = saveDraft(basis, { ...draft, definition: { ...draft.definition, name } }, scope, arrangementTimings(state.sequencer));
-  commitDefinitionEdit(model, next, key, name);
-}
-
 export function saveInspectorDefinitionName(target: OccurrenceTarget, name: string, scope: EditScope) {
   const { sequencer } = useAppStore.getState();
   const model = workingArrangement(sequencer);
@@ -192,32 +139,21 @@ export function saveInspectorDefinitionName(target: OccurrenceTarget, name: stri
   const draft = beginDraft(model, target);
   const next = saveDraft(model, { ...draft, definition: { ...draft.definition, name } }, scope, timings);
   const renamed = remapMusicalTarget(model, next, target, timings);
-  commitDefinitionEdit(model, next, draftKey(draft), name, true);
+  stageDefinitionRename(model, next, draftKey(draft));
   return renamed;
 }
 
-function commitDefinitionEdit(model: ClipArrangement, next: ClipArrangement, key: string, name: string, nameOnly = false) {
+function stageDefinitionRename(model: ClipArrangement, next: ClipArrangement, key: string) {
   const state = useAppStore.getState(), timings = arrangementTimings(state.sequencer);
   const structural = useStructureDraft.getState().draft;
   const current = structural && currentStructureDraft(model, structural);
   if (structural && !current) throw Error("The track changed. Resolve the structure draft before saving.");
   const rebased = current ? rebaseStructure(current, next, timings) : null;
-  const retained = retainMusicalDrafts(model, next, state.clipDrafts, key, timings, nameOnly);
-  if (nameOnly) stageArrangement(next);
-  else commitClipArrangement(next, name);
+  const retained = draftsAfterRename(model, next, state.clipDrafts, key, timings);
+  stageArrangement(next);
   useStructureDraft.setState({ draft: rebased });
   useAppStore.setState({ clipDrafts: retained.drafts, clipEditingKey: state.clipEditingKey ? retained.keys.get(state.clipEditingKey) ?? null : null });
 }
-export function clipHistoryStep(forward: boolean) {
-  const state = useAppStore.getState(), model = state.sequencer.clipArrangement;
-  if (!model) return;
-  const update = arrangementReplayUpdate(state, forward);
-  const { sequencer } = update;
-  const structural=useStructureDraft.getState().draft;
-  if(structural)useStructureDraft.setState({draft:currentStructureDraft(sequencer.clipArrangement!,structural) ?? structural});
-  useAppStore.setState({ ...update, sequencerEditRevision: state.sequencerEditRevision + 1 });
-}
-
 function revealInstrument(model: ClipArrangement, id?: string) {
   if (!id || !model.hiddenInstrumentIds?.includes(id)) return;
   model.hiddenInstrumentIds = model.hiddenInstrumentIds.filter(hidden => hidden !== id);
@@ -525,7 +461,7 @@ export async function assignInstrumentGroup(previousId: string, instrumentId: st
           : recordClipEdit(seq.clipHistory ?? emptyClipHistory(), model, assigned, "Assign instrument");
         const routed = alignInstrumentLaneChannels({ ...seq, controllerSequencers: controllers,
           clipArrangement: assigned, clipHistory }, state.sequencerInstruments);
-        const next = movingAutomation ? reconcileAutomation(routed, state.sequencerInstruments, state.patches, choices) : routed;
+        const next = movingAutomation ? reconcileAutomation(routed, state.sequencerInstruments, state.patches, choices, state) : routed;
         useAppStore.setState({ sequencer: next, sequencerEditRevision: state.sequencerEditRevision + 1 });
       });
       return;

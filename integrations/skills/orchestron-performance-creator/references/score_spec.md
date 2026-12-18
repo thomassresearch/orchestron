@@ -9,8 +9,11 @@ Composition Creator exports version 2. Both versions support event velocity and
 local track timing; v2 additionally rejects unknown melodic event fields,
 overlapping events in a voice, fractional step indices/durations, and events
 outside the active pad. These checks prevent silent loss during composition
-handoffs. The performance configuration stays v22, independently of score versions.
-Score application is atomic: an invalid track leaves the staged performance unchanged.
+handoffs. The [performance format](contracts.md#independent-formats) depends on features, independently of the score version.
+An invalid track leaves the staged performance unchanged. Use each JSON or YAML
+field once. Enter whole numbers for tempo (30–300 BPM), MIDI channel (1–16), CC
+(0–127), note velocity (1–127), pad position and beat counts. An out-of-range
+value stops the import. Use `enabled: false` to stage a disabled track.
 
 `edit apply-score` appends tracks. Apply a whole-song export once to a new staged
 draft, after binding the score's MIDI channels to instruments. The score file is
@@ -58,9 +61,9 @@ Apply it:
 uv run --locked orchestron_cli --json edit apply-score path/to/score.yaml
 ```
 
-For early/late placement, see [per-note timing](step_timing.md): melodic `events` and object-form `progression` entries accept `timing_offset_percent`; melodic/drummer tracks and pads accept `step_timing` lists. Values are integer percentages from −50 to +50. These additions retain score-spec version 1.
+For early/late placement, see [per-note timing](step_timing.md): melodic `events` and object-form `progression` entries accept `timing_offset_percent`; melodic/drummer tracks and pads accept `step_timing` lists. Values are integer percentages from −50 to +50. Both score versions accept timing offsets.
 
-For strummed chords, melodic `events` and object-form `progression` entries accept `strum_direction` (`"off"`, `up`, `down`) and `strum_spread_percent` (integer 0–100). Tracks and pads can instead use `step_strum` lists with `at_step` and either or both settings. Spread measures the first-to-last attack interval as a percentage of one local grid step; each note retains its full duration. See [melodic strumming](step_strum.md) for examples, targeting, inactive settings and validation. Quote `"off"` in YAML to avoid boolean conversion. Score-spec version remains 1.
+For strummed chords, melodic `events` and object-form `progression` entries accept `strum_direction` (`"off"`, `up`, `down`) and `strum_spread_percent` (integer 0–100). Tracks and pads can instead use `step_strum` lists with `at_step` and either or both settings. Spread measures the first-to-last attack interval as a percentage of one local grid step; each note retains its full duration. See [melodic strumming](step_strum.md) for examples, targeting, inactive settings and validation. Quote `"off"` in YAML to avoid boolean conversion. Both score versions accept strum settings.
 
 Melodic explicit events:
 
@@ -185,14 +188,33 @@ tracks:
       root: [I, P8, I]
 ```
 
-Sequence tokens:
+Within a loop, use `1` through `8` for pads and `P1`, `P2`, `P4`, `P8`, `P16` or `P32`
+for pauses in local beats. Outside a loop, a pad selector such as `--pad P4`
+means the fourth pad. Within a loop, `pad:4` makes that selection explicit.
 
-- pads: `1..8`
-- pauses: `P1`, `P2`, `P4`, `P8`, `P16`
-- groups: capital letters such as `A`, `B`
-- super-groups: roman numerals such as `I`, `II`
+Groups such as `A` can contain pads and pauses. Super-groups such as `II` can
+also contain groups. The root can contain all four kinds. If a group and a
+super-group share a label, use `group:I` or `super:I`. An expanded sequence
+can hold up to 256 tokens.
 
-Groups may contain pads and pauses. Super-groups may contain pads, pauses, and groups. Root sequences may contain pads, pauses, groups, and super-groups. If a root token is ambiguous, use `group:A` or `super:I`.
+With structured items, provide one reference per item. Both `{type: pad, pad: 2}`
+and `{type: pad, padIndex: 1}` select the second pad. The following
+loop plays that pad, pauses for 32 beats and plays the first pad.
+
+```yaml
+tracks:
+  - type: melodic
+    pads:
+      - pad: 1
+        grid_pattern: "C3 . . ."
+      - pad: 2
+        grid_pattern: "G3 . . ."
+    pad_loop:
+      root:
+        - {type: pad, padIndex: 1}
+        - {type: pause, lengthBeats: 32}
+        - {type: pad, pad: 1}
+```
 
 General MIDI drummer grooves:
 

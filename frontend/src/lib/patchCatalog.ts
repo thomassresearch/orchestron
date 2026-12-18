@@ -5,12 +5,9 @@ export function normalizeNameKey(value: string): string {
   return value.trim().toLocaleLowerCase();
 }
 
-export function findPatchByName(patches: PatchListItem[], name: string): PatchListItem | null {
+export function findCatalogItem<T extends {name: string}>(items: readonly T[], name: string): T | null {
   const target = normalizeNameKey(name);
-  if (target.length === 0) {
-    return null;
-  }
-  return patches.find((patch) => normalizeNameKey(patch.name) === target) ?? null;
+  return target ? items.find(item => normalizeNameKey(item.name) === target) ?? null : null;
 }
 
 export function performanceSaveFolder(state: {
@@ -21,26 +18,15 @@ export function performanceSaveFolder(state: {
   return state.pendingPerformanceFolder ?? state.performances.find(p => p.id === state.currentPerformanceId)?.folder ?? "";
 }
 
-export function findPerformanceByName(
-  performances: PerformanceListItem[],
-  name: string
-): PerformanceListItem | null {
-  const target = normalizeNameKey(name);
-  if (target.length === 0) {
-    return null;
+export function suggestUniqueCopyName(baseName: string, items: readonly {name: string}[], action: "import" | "clone" = "import"): string {
+  const taken = new Set(items.map(item => normalizeNameKey(item.name)));
+  const seed = Array.from(baseName.trim() || "Imported");
+  for (let index = 1; ; index++) {
+    const number = index === 1 ? "" : " " + index;
+    const suffix = action === "clone" ? " (copy" + number + ")" : " Copy" + number;
+    const candidate = seed.slice(0, 128 - suffix.length).join("").trimEnd() + suffix;
+    if (!taken.has(normalizeNameKey(candidate))) return candidate;
   }
-  return performances.find((performance) => normalizeNameKey(performance.name) === target) ?? null;
-}
-
-export function suggestUniqueCopyName(baseName: string, isTaken: (candidate: string) => boolean): string {
-  const seed = baseName.trim().length > 0 ? baseName.trim() : "Imported";
-  let index = 1;
-  let candidate = `${seed} Copy`;
-  while (isTaken(candidate)) {
-    index += 1;
-    candidate = `${seed} Copy ${index}`;
-  }
-  return candidate;
 }
 
 export function toPatchListItem(patch: Patch): PatchListItem {
@@ -107,10 +93,27 @@ function literalAudioPortNames(patch: Patch, opcode: "inleta" | "outleta"): stri
   return [...names].sort();
 }
 
-// Staged import previews carry only the rack. The server remaps their history at commit.
-export function materialBindings(snapshot: Partial<Pick<SequencerConfigSnapshot, "sequencer">>) {
-  return snapshot.sequencer?.clipHistory?.entries.flatMap(entry =>
-    entry.material?.racks.flatMap(r => r.bindings.map(b => b.binding)) ?? []) ?? [];
+// Prefer a stable library ID. A name is only a safe fallback if it identifies one playable patch.
+export function patchReferenceLookup(patches: PatchListItem[]) {
+  const byId = new Map<string, PatchListItem>();
+  const byName = new Map<string, PatchListItem | null>();
+  for (const patch of patches) {
+    if (patch.is_template) continue;
+    byId.set(patch.id, patch);
+    const name = normalizeNameKey(patch.name);
+    byName.set(name, byName.has(name) ? null : patch);
+  }
+  return (id: string, name?: string) =>
+    byId.get(id) ?? (typeof name === "string" && name.trim() ? byName.get(normalizeNameKey(name)) : null);
+}
+
+// Staged previews send historical IDs separately. The server applies their choices at commit.
+export function historyRackBindings(snapshot: Partial<Pick<SequencerConfigSnapshot, "sequencer">>) {
+  return snapshot.sequencer?.clipHistory?.entries.flatMap(entry => {
+    const racks = entry.material?.racks ?? [];
+    const deleted = entry.instrumentDeletion?.rack;
+    return (deleted ? [...racks, deleted] : racks).flatMap(rack => rack.bindings.map(row => row.binding));
+  }) ?? [];
 }
 
 export function remapSnapshotPatchIds(
@@ -118,35 +121,16 @@ export function remapSnapshotPatchIds(
   patchIdMap: Map<string, string>,
   patches: PatchListItem[]
 ): SequencerConfigSnapshot {
-  if (materialBindings(snapshot).length) {
+  if (historyRackBindings(snapshot).length) {
     snapshot = structuredClone(snapshot);
-    for (const binding of materialBindings(snapshot)) binding.patchId = patchIdMap.get(binding.patchId) ?? binding.patchId;
+    for (const binding of historyRackBindings(snapshot)) binding.patchId = patchIdMap.get(binding.patchId) ?? binding.patchId;
   }
+  const lookup = patchReferenceLookup(patches);
   return {
     ...snapshot,
     instruments: snapshot.instruments.map((instrument) => {
-      const mappedPatchId = patchIdMap.get(instrument.patchId);
-      if (mappedPatchId) {
-        return {
-          ...instrument,
-          patchId: mappedPatchId
-        };
-      }
-
-      if (typeof instrument.patchName === "string" && instrument.patchName.trim().length > 0) {
-        const existing = findPatchByName(
-          patches.filter((patch) => patch.is_template !== true),
-          instrument.patchName
-        );
-        if (existing) {
-          return {
-            ...instrument,
-            patchId: existing.id
-          };
-        }
-      }
-
-      return instrument;
+      const patchId = patchIdMap.get(instrument.patchId) ?? lookup(instrument.patchId, instrument.patchName)?.id;
+      return patchId && patchId !== instrument.patchId ? { ...instrument, patchId } : instrument;
     })
   };
 }

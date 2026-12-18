@@ -1,8 +1,7 @@
 """Explicit score v1/v2 handoff; keep the existing musical parser and voice choices."""
 
-from copy import deepcopy
 from .song_authoring import migrate, stable_id
-from .song_model import KEYS, fail, fingerprint, identity, model
+from .song_model import KEYS, copy_with_new_ids, fail, fingerprint, identity, model
 
 
 def adapt(config, session, spec, document_id):
@@ -76,34 +75,12 @@ def adapt(config, session, spec, document_id):
                 )
             retained.append(definition)
         lane["definitions"] = retained
-    mapping = {}
-
-    def collect(value):
-        if isinstance(value, dict):
-            if isinstance(value.get("id"), str):
-                mapping[value["id"]] = stable_id(document_id, value["id"])
-            for v in value.values():
-                collect(v)
-        elif isinstance(value, list):
-            for v in value:
-                collect(v)
-
-    collect(temporary["sequencer"])
-
-    def remap(value, key=None):
-        if isinstance(value, dict):
-            return {k: remap(v, k) for k, v in value.items()}
-        if isinstance(value, list):
-            return [remap(v, key) for v in value]
-        return (
-            mapping.get(value, value)
-            if isinstance(value, str) and key in ("id", "definitionId", "rowId", "syncToTrackId")
-            else value
-        )
-
-    temporary = remap(temporary)
+    temporary["sequencer"] = copy_with_new_ids(
+        temporary["sequencer"], lambda key: stable_id(document_id, key),
+        references={"definitionId", "rowId", "syncToTrackId"},
+    )
     for key in KEYS.values():
-        config["sequencer"][key].extend(deepcopy(temporary["sequencer"].get(key, [])))
+        config["sequencer"][key].extend(temporary["sequencer"].get(key, []))
     model(config)["lanes"].extend(model(temporary)["lanes"])
     model(config)["end"] = max(model(config)["end"], model(temporary)["end"])
     registry[document_id] = digest

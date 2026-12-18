@@ -1,7 +1,7 @@
 import { confirmDelete } from "../lib/confirmDelete";
 import { useRef, type ChangeEvent, type JSX } from "react";
 
-import type { GenAudioAssetRef } from "../lib/genNodeConfig";
+import type { GenAudioAssetRef } from "../types";
 
 type AssetUploadCardProps = {
   accept: string;

@@ -112,8 +112,9 @@ their own in-memory copy.
 - `autopanner.patch.json` freezes the continuous stereo Autopanner. Tests compare
   audio-rate gains to an independent sine oracle, including fractional beats,
   live/offline block sizes, exact depth-zero bypass, phase restart, stereo
-  isolation, silence and bounds. API tests cover native round trips, instance
-  settings and both CSD exports.
+  isolation, silence and bounds. Binaural checks cover direction, phase, distance,
+  elevation limits, absorption and live switching. API tests cover native round
+  trips, instance settings and the HRTF files in both CSD exports.
 
 - `analog_drumkit.patch.json` is a fixed copy of the five-voice analog drumkit
   supplied when this fixture was added. Backend audio regressions and frontend

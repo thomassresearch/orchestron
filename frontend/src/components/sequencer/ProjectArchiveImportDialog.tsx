@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api } from "../../api/client";
-import { confirmReplacement } from "../../lib/clipArranger/draftResolution";
+import { librarySaveCopy } from "../../lib/librarySaveCopy";
+import { canImportPerformance, confirmReplacement, matchesReplacement } from "../../lib/clipArranger/draftResolution";
 import { useAppStore } from "../../store/useAppStore";
 import { ModalFrame } from "../ModalFrame";
 
@@ -12,7 +13,8 @@ export interface ProjectArchivePreview {
 
 export function isProjectArchivePreview(value: unknown): value is ProjectArchivePreview {
   return !!value && typeof value === "object" && "format" in value && value.format === "orchestron.project"
-    && "name" in value && typeof value.name === "string" && "versionCount" in value && typeof value.versionCount === "number";
+    && "name" in value && typeof value.name === "string" && value.name.trim().length > 0 && "versionCount" in value && typeof value.versionCount === "number"
+    && Number.isSafeInteger(value.versionCount) && value.versionCount >= 0;
 }
 
 export interface ProjectArchiveImport {
@@ -46,15 +48,20 @@ export function ProjectArchiveImportDialog({ archive, close, report }: {
     try {
       const state = useAppStore.getState();
       const confirmed = await confirmReplacement(state);
-      if (!confirmed) return;
+      const current = () => canImportPerformance(useAppStore.getState(), state.performanceWorkspaceGeneration);
+      if (!confirmed || !current() || !matchesReplacement(useAppStore.getState(), confirmed)) return;
       setToken(undefined); // A retry after a failed commit uses the original file.
       const saved = await api.importProject(archive.file, folder, token);
       close();
       try {
         await Promise.all([state.refreshPatches(), state.refreshPerformances()]);
-        await state.loadPerformance(saved.id, confirmed);
-        report(null);
-      } catch (cause) { report(String(cause)); }
+      } catch {
+        if (current()) report(librarySaveCopy(state.guiLanguage).refresh);
+        return;
+      }
+      if (!current()) return;
+      await state.loadPerformance(saved.id, confirmed);
+      report(null);
     } catch (cause) { setError(String(cause)); }
     finally { setBusy(false); }
   }

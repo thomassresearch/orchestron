@@ -1,4 +1,10 @@
-import { beforeEach, expect, it } from "vitest";
+import { instrumentRows } from "../lib/clipArranger/instrumentLanes";
+import { compileSequencerConfig } from "../sequencerConfig";
+import { arrangementPlayback, arrangementHistoryStep, cancelArrangementEdits, saveArrangementEdits } from "./arrangementEdits";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { api, ApiError } from "../api/client";
+import { registerAutomationRuntime } from "../lib/clipArranger/automationRuntime";
+import { sessionAudioSignature } from "./sessionSignature";
 import fixture from "../../../backend/tests/fixtures/sequencers/instrument_automation.json";
 import { useAppStore } from "./useAppStore";
 import { addControllerLanes, addInstrumentAutomationCurve, generateAutomation, setAutomationCurveDuration } from "./automationActions";
@@ -6,7 +12,7 @@ import { buildSequencerConfigSnapshot, parseSequencerConfigSnapshot, buildPersis
 import { migrateClipArrangement, arrangementTimings } from "../lib/clipArranger/migration";
 import { automationCandidates, AutomationMergeConflict, reconcileAutomation } from "../lib/clipArranger/automation";
 import { runtimeSchedule, clipRuntimeView } from "../lib/clipArranger/runtime";
-import { addInstrumentLane, assignInstrumentGroup, clipHistoryStep, openClipEditor, saveClipDraft } from "./clipActions";
+import { addInstrumentLane, assignInstrumentGroup, openClipEditor, setClipEditIntent, renameClipPattern } from "./clipActions";
 import { audioTemplate } from "../lib/audioTemplates";
 import { toPatchListItem } from "../lib/patchCatalog";
 import type { PerformanceControllerDefinition } from "../types";
@@ -112,7 +118,9 @@ it("limits draft points to ten and preserves independent curve/step lengths and 
   expect(draft.definition).toMatchObject({ payload: { keypoints: expect.any(Array), curveDurationTicks: 20160 * 1024 } });
   if (draft.definition.kind === "pattern" && draft.definition.source === "controller") expect(draft.definition.payload.keypoints).toHaveLength(10);
   expect(state.sequencer.clipArrangement).toBe(s.sequencer.clipArrangement);
-  saveClipDraft("all", "Sweep");
+  setClipEditIntent("all");
+  renameClipPattern("Sweep");
+  saveArrangementEdits();
   useAppStore.getState().setControllerSequencerMode(lane.id, "step");
   const step = useAppStore.getState().sequencer;
   const stepLane = step.clipArrangement!.lanes[1];
@@ -221,12 +229,12 @@ it("materializes only the requested CC at the chosen beat and preserves prior la
   const snapshot = buildSequencerConfigSnapshot(current.sequencer, current.sequencerInstruments);
   const restored = parseSequencerConfigSnapshot(snapshot, current.patches, null);
   useAppStore.setState({ sequencer: restored.sequencer });
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().clipArrangement!.lanes.find(l => l.id === id)!.clips).toEqual([]);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(state().scoreTracks.some(t => t.id === child)).toBe(false);
-  clipHistoryStep(true);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(state().clipArrangement).toEqual(saved.clipArrangement);
 });
 
@@ -277,18 +285,17 @@ it("deletes a whole instrument row with inferred notes, score and hidden automat
   const restored = parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(snapshot)), before.patches, null).sequencer;
   expect(restored.clipHistory!.cursor).toBe(earlier.cursor + 1);
   useAppStore.setState({ sequencer: restored, activeSessionState: "running" });
-  expect(() => clipHistoryStep(false)).toThrow(/Stop/);
+  expect(() => arrangementHistoryStep(false)).toThrow(/Stop/);
   useAppStore.setState({ activeSessionState: "idle" });
-  const { arrangementHistoryStep } = await import("./arrangementEdits");
   arrangementHistoryStep(false);
   const undone = useAppStore.getState();
   expect(undone.sequencerInstruments).toEqual(before.sequencerInstruments);
   expect(undone.sequencer.clipArrangement).toEqual(before.sequencer.clipArrangement);
   expect(undone.sequencer.controllerSequencers.map(t => t.automationTarget)).toEqual(before.sequencer.controllerSequencers.map(t => t.automationTarget));
   expect(undone.sequencer.scoreTracks).toHaveLength(1);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(useAppStore.getState().sequencer.scoreTracks).toHaveLength(0);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   arrangementHistoryStep(true);
   expect(useAppStore.getState().sequencerInstruments).toEqual([]);
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes).toEqual([]);
@@ -332,8 +339,147 @@ it("creates a four-beat curve without rack mappings and follows a changed opcode
 it("preserves prior undo and redo when adding empty automation lanes", () => {
   addInstrumentAutomationCurve("rack", 21, 0);
   addControllerLanes("rack", { ccs: [22] }, true);
-  clipHistoryStep(false);
+  arrangementHistoryStep(false);
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes.map(l => l.clips.length)).toEqual([1, 0, 0]);
-  clipHistoryStep(true);
+  arrangementHistoryStep(true);
   expect(useAppStore.getState().sequencer.clipArrangement!.lanes.map(l => l.clips.length)).toEqual([1, 1, 0]);
+});
+
+afterEach(() => {
+  registerAutomationRuntime(undefined);
+  vi.restoreAllMocks();
+});
+
+function liveRemap() {
+  generate();
+  const state = useAppStore.getState();
+  useAppStore.setState({ activeSessionId: "session", activeConfigurationGeneration: 7,
+    activeSessionState: "running", activeSessionAudioSignature: sessionAudioSignature(state),
+    activeSessionInstruments: [{ id: "rack", midi_channel: 3, patch_id: "synth" }] });
+  registerAutomationRuntime(seq => ({
+    timing: { tempo_bpm: seq.timing.tempoBPM, meter_numerator: 4, meter_denominator: 4,
+      steps_per_beat: 4, beat_rate_numerator: 1, beat_rate_denominator: 1 },
+    step_count: 16, tracks: [], controller_tracks: []
+  }));
+  const remote = { values: {}, midi_ccs: { ...fixture.mappings }, revisions: { resonance: 0 } };
+  vi.spyOn(api, "getPerformanceControllers").mockImplementation(async () => ({ rack: structuredClone(remote) }));
+  return { state, remote, update: vi.spyOn(api, "patchPerformanceControllers") };
+}
+
+it("uses the revision acknowledged by each remap when a concurrent local edit needs compensation", async () => {
+  const { state, remote, update } = liveRemap();
+  update.mockImplementation(async (_, __, change) => {
+    const next = ++remote.revisions.resonance;
+    remote.midi_ccs.resonance = change.midi_ccs!.resonance!;
+    if (next === 1) state.setSequencerBpm(137);
+    return { ...structuredClone(remote), configuration_generation: 7 + next };
+  });
+  state.setPerformanceControllerMidiCC("rack", "resonance", 23);
+  await state.flushPerformanceControllers();
+  expect(update.mock.calls.map(([, , call]) => call.sequencer_config?.expected_generation)).toEqual([7, 8, 9]);
+  expect(update.mock.calls[1][2].sequencer_config?.timing.tempo_bpm).toBe(137);
+  expect(useAppStore.getState().activeConfigurationGeneration).toBe(10);
+  expect(useAppStore.getState().sequencer.timing.tempoBPM).toBe(137);
+  expect(useAppStore.getState().sequencerInstruments[0].performanceControllerMidiCCs?.resonance).toBe(23);
+});
+
+it("restores committed notes when a draft is cancelled during a live remap", async () => {
+  const { state, remote, update } = liveRemap();
+  const lane = state.sequencer.clipArrangement!.lanes[0], clip = lane.clips[0];
+  openClipEditor({ laneId: lane.id, clipId: clip.id, path: [clip.children[0].id], pass: 0 }, "all");
+  state.setSequencerTrackStepNote(lane.id, 0, 77);
+  registerAutomationRuntime(seq => {
+    const current = useAppStore.getState();
+    const playback = arrangementPlayback(seq, current.clipDrafts, null, null);
+    return compileSequencerConfig(playback.state, current.sequencerInstruments, "runtime", true, () => "Too many tracks");
+  });
+  update.mockImplementation(async (_, __, change) => {
+    const next = ++remote.revisions.resonance;
+    remote.midi_ccs.resonance = change.midi_ccs!.resonance!;
+    if (next === 1) cancelArrangementEdits();
+    return { ...structuredClone(remote), configuration_generation: 7 + next };
+  });
+  state.setPerformanceControllerMidiCC("rack", "resonance", 23);
+  await state.flushPerformanceControllers();
+  expect(update.mock.calls.map(([, , change]) => change.sequencer_config!.tracks[0].pads[0].steps[0]))
+    .toMatchObject([{ note: 77 }, { note: null }, { note: null }]);
+  expect(useAppStore.getState().performanceControllerSyncError).toBeNull();
+});
+
+it("discards a channel edit queued before another version of the same rack loads", async () => {
+  const { state, remote, update } = liveRemap();
+  const patch = { ...state.patches[0], id: "fx", always_on: true, instrument_type: "continuous" as const,
+    performance_controllers: state.patches[0].performance_controllers!.map(d => ({ ...d, update_mode: "live" as const })) };
+  const fx = { ...state.sequencerInstruments[0], id: "fx", patchId: "fx", midiChannel: 0, performanceControllerMidiCCs: { cutoff: 21 } };
+  const patches = [...state.patches, patch];
+  useAppStore.setState({ activeSessionState: "compiled", patches, sequencerInstruments: [...state.sequencerInstruments, fx] });
+  useAppStore.setState({ activeSessionAudioSignature: sessionAudioSignature(useAppStore.getState()) });
+  const config = buildSequencerConfigSnapshot(state.sequencer, [...state.sequencerInstruments, { ...fx, controllerMidiChannel: 12 }]);
+  const row = { id: "song", name: "Song", description: "", created_at: "", updated_at: "", config };
+  vi.spyOn(api, "getPerformance").mockResolvedValue(row);
+  vi.spyOn(api, "loadVersion").mockResolvedValue(row);
+  vi.spyOn(api, "listPatches").mockResolvedValue(patches);
+  update.mockImplementation(async () => {
+    await state.loadPerformance("song", undefined, "version");
+    return { ...remote, configuration_generation: 8 };
+  });
+  state.setPerformanceControllerMidiCC("rack", "resonance", 23);
+  state.setPerformanceControllerChannel("fx", 9);
+  await state.flushPerformanceControllers();
+  expect(useAppStore.getState().currentVersionId).toBe("version");
+  expect(useAppStore.getState().sequencerInstruments[1].controllerMidiChannel).toBe(12);
+});
+
+it("retains music and mapping after a stale coordinated write without retrying on a newer token", async () => {
+  const { state, update } = liveRemap();
+  update.mockRejectedValue(new ApiError(409, "Conflict", "Sequencer configuration changed"));
+  state.setPerformanceControllerMidiCC("rack", "resonance", 23);
+  await state.flushPerformanceControllers();
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(useAppStore.getState().sequencer).toBe(state.sequencer);
+  expect(useAppStore.getState().sequencerInstruments[0].performanceControllerMidiCCs).toEqual(fixture.mappings);
+  expect(useAppStore.getState().performanceControllerSyncError).toContain("409");
+});
+
+it("keeps shared CC lanes independent, follows inserts and restores effect automation after Off", async () => {
+  const current = () => useAppStore.getState();
+  const s = current(), source = s.sequencerInstruments[0];
+  const patch = { ...s.patches[0], id: "fx", always_on: true,
+    performance_controllers: s.patches[0].performance_controllers!.map(d => ({ ...d, update_mode: "live" as const })) };
+  const fx = { ...source, id: "filter", midiChannel: 0, patchId: "fx", performanceControllerMidiCCs: { cutoff: 21 } };
+  const audioGraph = { ...s.audioGraph, insertOwners: { filter: source.id } };
+  useAppStore.setState({ patches: [...s.patches, patch], sequencerInstruments: [source, fx], audioGraph });
+  const lane = current().sequencer.clipArrangement!.lanes[0];
+  expect(automationCandidates(current().sequencer, lane.id, current().sequencerInstruments, current().patches, current()).map(b => b.id)).toEqual(["rack", "filter"]);
+  addControllerLanes(source.id, { ccs: [21] }, false);
+  generateAutomation(lane.id, lane.clips[0].id, fx.id, { ccs: [21] });
+  const routes = () => current().sequencer.controllerSequencers.filter(t => t.automationTarget);
+  const target = () => routes().find(t => t.automationTarget!.instrumentId === fx.id)!;
+  expect(routes().map(t => t.targetChannels)).toEqual([[3], [3]]);
+  expect(instrumentRows(current().sequencer.clipArrangement!.lanes, current().sequencer, current().sequencerInstruments, audioGraph.insertOwners)
+    .filter(row => row.ownerId).map(row => [row.instrument?.id, row.automation.length])).toEqual([["rack", 1], ["filter", 1]]);
+  const original = target().id, history = current().sequencer.clipHistory;
+  async function choose(choice: "auto" | "off" | number) {
+    current().setPerformanceControllerChannel(fx.id, choice);
+    await current().flushPerformanceControllers();
+    expect(target().id).toBe(original);
+    expect(current().sequencer.clipHistory).toBe(history);
+    expect(routes()[0].targetChannels).toEqual([3]);
+    expect(current().sequencerInstruments[1].midiChannel).toBe(0);
+  }
+  await choose(9);
+  expect(target().targetChannels).toEqual([9]);
+  await choose("off");
+  expect(target().automationSuspended).toBe(true);
+  const snapshot = buildSequencerConfigSnapshot(current().sequencer, current().sequencerInstruments);
+  expect(snapshot.version).toBe(40);
+  expect(snapshot.instruments[1]).toMatchObject({ controllerMidiChannel: "off", performanceControllerMidiCCs: { cutoff: 21 } });
+  expect(buildPersistedAppStateSnapshot(current()).version).toBe(22);
+  expect(() => parseSequencerConfigSnapshot({ ...snapshot, version: 39 }, current().patches, null)).toThrow(/version 40/);
+  await choose("auto");
+  expect(target()).toMatchObject({ targetChannels: [3], automationSuspended: false });
+  current().setAudioGraph({ ...audioGraph, insertOwners: {} });
+  expect(target().targetChannels).toEqual([16]);
+  current().setMixerMidiChannel(12);
+  expect(target().targetChannels).toEqual([12]);
 });

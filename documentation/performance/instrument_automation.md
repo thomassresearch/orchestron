@@ -22,6 +22,18 @@ Each new clip contains one equally long curve with zero source offset and Once p
 
 Generating again preserves existing automation with the same start and length. Other overlaps reject the entire operation. Automation clips can subsequently move, trim, loop or disappear independently. Deleting their source clip or source lane leaves automation intact. Bound automation can exceed 16 controller lanes, within the arranger's 72-lane total; generic controller sequencers retain their 16-device limit.
 
+## Automate a Continuous effect
+
+1. In **Mix → Rack**, assign a [MIDI CC](performance_controllers.md#receive-midi-cc-in-a-performance) to a **Live** control. Leave **Effect MIDI channel** on **Automatic** to follow the host instrument or mixer.
+2. In **Arrange**, find the **FX** row. A dedicated insert appears below its instrument. Shared effects and Master inserts can have their own rows without a note track.
+3. Choose **Add controller lanes** on the effect row. Select the controls and choose empty lanes or a four-beat curve. For an insert, select a host clip first to match its duration. Open **Controllers** to adjust the effect from Arrange.
+
+![Autopanner beneath Tidal Glass with three independent curves for sweep depth, elevation and distance](../../screenshots/effect_midi_automation.png)
+
+If two rack instances share a channel and CC, the dialog warns you. You can still create separate lanes. Both instances hear events from either lane. Choose different CCs or channels to control them independently.
+
+Changing the effect channel moves its bound lanes with it. **Off** suspends those lanes and preserves their music. A generic controller lane keeps the channel you assigned to it. Audio export and both CSD modes play the saved curves even between notes.
+
 ## Edit a slow curve inside its clip
 
 Expand the automation lane and select its curve preview, or double-click the pattern header. Click the curve background to add a point, drag to move it, and double-click an interior point to remove it. Clip headers still move clips, borders trim them, and pattern headers select or move structure. Zoom, scrolling, nested groups, repeated occurrences and source offsets preserve the curve's original coordinates.

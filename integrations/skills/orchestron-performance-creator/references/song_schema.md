@@ -4,6 +4,8 @@
 Its version is independent of the composition score, performance, clip model,
 runtime schedule and native bundle formats.
 The runtime performs additional source-specific and relational checks.
+See [independent formats](contracts.md#independent-formats) and the
+[complete three-mode controller example](../assets/controller-modes.json).
 
 Root fields: `schema`, `version`, `id`, optional `songMeter: [4,4]`, `tempo`,
 `end`, `loop`, `instruments`, `lanes`, `automation`, `clipGroups`. Unknown authoring fields fail.
@@ -43,7 +45,7 @@ The first mute upgrades the clip model to v12 and the performance to v36.
 | sequencer | `lengthBeats`, `steps`, `grid`, `velocity`, `scaleRoot`, `scaleType`, `mode` | `steps`: notes/chords/holds, velocities, timing, ratchets, strums |
 | drummer | `lengthBeats`, `hits`, `groove` | `rows` with `rowId` and full stored cells |
 | score | `lengthBeats`, theory fields, `notes` | Sparse `{id,pitch,velocity,startTicks,durationTicks}` notes |
-| controller | `lengthBeats`, `curve` | Both `steps` and `keypoints`; owned `curveDurationTicks` |
+| controller | `lengthBeats`, `curve`, `steps`, `gateSteps` | Retain step and gate cells, `keypoints` and owned `curveDurationTicks` |
 | arpeggiator | `lengthBeats` | Rate, pattern, octaves, gate, swing, probability, steps, scale, seed and other editor fields |
 
 Use `edit inspect --view payload --lane ID --definition ID` to discover exact

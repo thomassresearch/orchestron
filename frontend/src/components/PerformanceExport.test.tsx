@@ -17,7 +17,7 @@ afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
 });
-function setup() {
+function setup(controllers = true) {
   const props = {
     open: true,
     setOpen: vi.fn(),
@@ -27,20 +27,42 @@ function setup() {
     csd: vi.fn(),
     prepare: vi.fn(),
     duration: () => 125,
-    controllers: true
+    controllers
   };
   vi.spyOn(jobs, "renderCapabilities").mockResolvedValue({
     formats: ["wav", "aiff", "flac", "mp3"],
     clientLimit: 5
   });
-  render(
+  const view = render(
     <>
       <PerformanceExport {...props} />
       <TaskDetails language="english" />
     </>
   );
-  return props;
+  return { ...props, view };
 }
+it("cancels and reopens the embedded CSD options without submitting an export", async () => {
+  const { view, ...props } = setup();
+  fireEvent.click(screen.getByText("Csound"));
+  expect(document.activeElement).toBe(screen.getByRole("slider"));
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "8" } });
+  fireEvent.click(screen.getByLabelText(/Place companion files/));
+  fireEvent.click(screen.getByLabelText("Remove unused instrument branches"));
+  fireEvent.click(screen.getByText("Cancel"));
+  expect(props.setOpen).toHaveBeenCalledWith(false);
+  view.rerender(<PerformanceExport {...props} open={false} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  view.rerender(<PerformanceExport {...props} />);
+  expect(screen.getByLabelText<HTMLInputElement>(/Place companion files/).checked).toBe(true);
+  expect(screen.getByLabelText<HTMLInputElement>("Remove unused instrument branches").checked).toBe(false);
+  expect(screen.getByRole<HTMLInputElement>("slider").value).toBe("1");
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+  expect(props.setOpen).toHaveBeenCalledTimes(2);
+  view.unmount();
+  expect(props.csd).not.toHaveBeenCalled();
+  expect(props.prepare).not.toHaveBeenCalled();
+});
+
 it("keeps the native action and both CSD modes in one dialog", async () => {
   const props = setup();
   fireEvent.click(screen.getByText("Csound"));
@@ -53,12 +75,24 @@ it("keeps the native action and both CSD modes in one dialog", async () => {
     expect(props.csd).toHaveBeenCalledWith("score", { controllerCurveTolerance: 4, samplesInSubfolder: true })
   );
 });
+it("can remove unused instrument branches without controller tracks", async () => {
+  const props = setup(false);
+  fireEvent.click(screen.getByText("Csound"));
+  expect(screen.queryByRole("slider")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Remove unused instrument branches"));
+  fireEvent.click(screen.getByText("Export CSD"));
+  await waitFor(() => expect(props.csd).toHaveBeenCalledWith("score", {
+    samplesInSubfolder: true, removeUnusedBranches: true
+  }));
+});
 it("starts on SCORE even with a previous MIDI preference and still exports MIDI on request", async () => {
   localStorage.setItem("orchestron.export", JSON.stringify({ tab: "csd", source: "midiFile", audio: {} }));
   const props = setup();
   const source = screen.getByLabelText<HTMLSelectElement>("Event source");
   expect(source.value).toBe("score");
+  fireEvent.click(screen.getByLabelText("Remove unused instrument branches"));
   fireEvent.change(source, { target: { value: "midiFile" } });
+  expect(screen.queryByLabelText("Remove unused instrument branches")).toBeNull();
   expect(screen.queryByRole("slider")).toBeNull();
   fireEvent.click(screen.getByText("Export CSD"));
   await waitFor(() => expect(props.csd).toHaveBeenCalledWith("midiFile", { samplesInSubfolder: true }));

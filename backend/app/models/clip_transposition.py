@@ -5,12 +5,10 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-MAX_REPEAT_INDEX = 40320000000
-MAX_PLAN_ENTRIES = 4096
-MAX_TOTAL_ENTRIES = 65536
-MAX_PROFILES = 1024
-MAX_PLACEMENTS = 1024
-MAX_TOTAL_PLACEMENTS = 65536
+from backend.app.models.clip_transposition_validation import (
+    MAX_REPEAT_INDEX, MAX_PLAN_ENTRIES, MAX_TOTAL_ENTRIES,
+)
+
 MAX_VARIANTS = 256
 MAX_TOTAL_VARIANTS = 1024
 MAX_SCORE_RECORDS = 200000

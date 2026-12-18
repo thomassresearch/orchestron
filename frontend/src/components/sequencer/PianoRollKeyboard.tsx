@@ -143,13 +143,31 @@ export interface PianoRollHighlightTheory {
   mode: SequencerMode;
 }
 
+const keyClasses = {
+  black: {
+    base: "pointer-events-auto absolute top-0 z-30 rounded-b-md pb-1 text-[9px]",
+    active: "border-accent bg-accent/35 text-accent",
+    scale: "border-emerald-400/90 bg-emerald-900 text-emerald-100",
+    plain: "border-slate-950 bg-black text-slate-100 hover:bg-slate-900",
+    degree: "text-[8px] text-emerald-300"
+  },
+  white: {
+    base: "relative h-full shrink-0 pb-2 text-[10px]",
+    active: "z-20 border-accent bg-accent/25 text-accent",
+    scale: "border-emerald-500/80 bg-emerald-100 text-emerald-950",
+    plain: "border-slate-500 bg-white text-slate-900 hover:bg-slate-50",
+    degree: "text-[9px] text-emerald-700"
+  }
+};
+
 interface PianoRollNoteDisplay {
   note: number;
   label: string;
-  inScale: boolean;
-  degrees: number[];
+  black: boolean;
   degreeText: string | null;
-  highlightColor: HsvColor | null;
+  geometry: CSSProperties;
+  restingStyle: CSSProperties;
+  degreeStyle: CSSProperties | undefined;
 }
 
 function whiteKeyHighlightStyle(color: HsvColor | null): CSSProperties | undefined {
@@ -198,21 +216,6 @@ function blackDegreeStyle(color: HsvColor | null): CSSProperties | undefined {
   }
   const degreeText = hsvToRgb({ h: color.h, s: clamp01(color.s * 0.3), v: 0.93 });
   return { color: rgbToCss(degreeText) };
-}
-
-export function numberArrayEqual(a: number[], b: number[]): boolean {
-  if (a === b) {
-    return true;
-  }
-  if (a.length !== b.length) {
-    return false;
-  }
-  for (let index = 0; index < a.length; index += 1) {
-    if (a[index] !== b[index]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function pianoRollHighlightTheoriesEqual(a: PianoRollHighlightTheory[], b: PianoRollHighlightTheory[]): boolean {
@@ -273,99 +276,36 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
       ),
     [labelTheory.mode, labelTheory.scaleRoot]
   );
-  const pianoRollOptions = useMemo<PianoRollNoteDisplay[]>(
-    () =>
-      Array.from({ length: 128 }, (_, note) => {
-        const label = noteLabelsByNote.get(note) ?? String(note);
-        const degrees: number[] = [];
-
-        for (const theory of effectiveTheories) {
-          const degree = scaleDegreeForNote(note, theory.scaleRoot, theory.mode);
-          if (degree === null) {
-            return {
-              note,
-              label,
-              inScale: false,
-              degrees: [],
-              degreeText: null,
-              highlightColor: null
-            };
-          }
-          degrees.push(degree);
-        }
-
-        return {
-          note,
-          label,
-          inScale: true,
-          degrees,
-          degreeText: degrees.join("/"),
-          highlightColor: colorForDegrees(degrees)
-        };
-      }),
-    [effectiveTheories, noteLabelsByNote]
-  );
-  const pianoRollOptionsByNote = useMemo(
-    () => new Map(pianoRollOptions.map((option) => [option.note, option])),
-    [pianoRollOptions]
-  );
-  const pianoRollNotes = useMemo(
-    () => Array.from({ length: PIANO_ROLL_NOTE_COUNT }, (_, index) => PIANO_ROLL_START_NOTE + index),
-    []
-  );
   const pianoKeyboard = useMemo(() => {
-    const whiteKeys: Array<{
-      note: number;
-      label: string;
-      inScale: boolean;
-      degreeText: string | null;
-      highlightColor: HsvColor | null;
-    }> = [];
-    const blackKeys: Array<{
-      note: number;
-      left: number;
-      label: string;
-      inScale: boolean;
-      degreeText: string | null;
-      highlightColor: HsvColor | null;
-    }> = [];
-    let whiteIndex = 0;
-
-    for (const note of pianoRollNotes) {
-      const option = pianoRollOptionsByNote.get(note);
-      const inScale = option?.inScale ?? false;
-      const degreeText = option?.degreeText ?? null;
-      const label = option?.label ?? String(note);
-      const highlightColor = option?.highlightColor ?? null;
-
-      if (isBlackPianoKey(note)) {
-        blackKeys.push({
-          note,
-          left: whiteIndex * PIANO_WHITE_KEY_WIDTH - PIANO_BLACK_KEY_WIDTH / 2,
-          label,
-          inScale,
-          degreeText,
-          highlightColor
-        });
-        continue;
+    const whiteKeys: PianoRollNoteDisplay[] = [];
+    const blackKeys: PianoRollNoteDisplay[] = [];
+    for (let note = PIANO_ROLL_START_NOTE; note < PIANO_ROLL_START_NOTE + PIANO_ROLL_NOTE_COUNT; note++) {
+      const degrees: number[] = [];
+      for (const theory of effectiveTheories) {
+        const degree = scaleDegreeForNote(note, theory.scaleRoot, theory.mode);
+        if (degree === null) break;
+        degrees.push(degree);
       }
-
-      whiteKeys.push({
-        note,
-        label,
-        inScale,
-        degreeText,
-        highlightColor
+      const inScale = degrees.length === effectiveTheories.length;
+      const color = inScale ? colorForDegrees(degrees) : null;
+      const black = isBlackPianoKey(note);
+      const geometry: CSSProperties = black ? {
+        touchAction: "none",
+        left: whiteKeys.length * PIANO_WHITE_KEY_WIDTH - PIANO_BLACK_KEY_WIDTH / 2,
+        width: PIANO_BLACK_KEY_WIDTH,
+        height: `var(--piano-black-height, ${PIANO_BLACK_KEY_HEIGHT}px)`
+      } : { touchAction: "none", width: PIANO_WHITE_KEY_WIDTH };
+      const keys = black ? blackKeys : whiteKeys;
+      keys.push({
+        note, black, geometry,
+        label: noteLabelsByNote.get(note) ?? String(note),
+        degreeText: inScale ? degrees.join("/") : null,
+        restingStyle: { ...geometry, ...(black ? blackKeyHighlightStyle(color) : whiteKeyHighlightStyle(color)) },
+        degreeStyle: black ? blackDegreeStyle(color) : whiteDegreeStyle(color)
       });
-      whiteIndex += 1;
     }
-
-    return {
-      whiteKeys,
-      blackKeys,
-      width: whiteIndex * PIANO_WHITE_KEY_WIDTH
-    };
-  }, [pianoRollNotes, pianoRollOptionsByNote]);
+    return { whiteKeys, blackKeys, width: whiteKeys.length * PIANO_WHITE_KEY_WIDTH };
+  }, [effectiveTheories, noteLabelsByNote]);
 
   const [activePianoNotes, setActivePianoNotes] = useState<Record<number, true>>({});
   const pianoPointerNotesRef = useRef<Record<number, { notes: number[]; channel: number }>>({});
@@ -508,17 +448,8 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
     if (!event.repeat) pressNote(owner, note);
   };
 
-  const handlePianoPointerUp = useCallback(
-    (event: ReactPointerEvent<HTMLButtonElement>) => {
-      releasePianoPointer(event.pointerId);
-    },
-    [releasePianoPointer]
-  );
-
-  const handlePianoPointerCancel = useCallback(
-    (event: ReactPointerEvent<HTMLButtonElement>) => {
-      releasePianoPointer(event.pointerId);
-    },
+  const endPianoPointer = useCallback(
+    (event: ReactPointerEvent<HTMLButtonElement>) => releasePianoPointer(event.pointerId),
     [releasePianoPointer]
   );
 
@@ -554,6 +485,37 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
       releaseAllPianoNotes();
     };
   }, [releaseAllPianoNotes, releasePianoPointer]);
+
+  function renderKey(key: PianoRollNoteDisplay) {
+    const { note, label, black, degreeText } = key;
+    const active = activePianoNotes[note] === true;
+    const classes = black ? keyClasses.black : keyClasses.white;
+    const colors = active ? classes.active : degreeText ? classes.scale : classes.plain;
+    return (
+      <button
+        key={`piano-${black ? "black" : "white"}-${roll.id}-${note}`}
+        type="button"
+        disabled={!interactive}
+        aria-label={label}
+        aria-pressed={active}
+        onContextMenu={event => openMenu(event, note)}
+        onKeyDown={event => keyboardPress(event, note)}
+        onPointerDown={event => handlePianoPointerDown(event, note)}
+        onPointerUp={endPianoPointer}
+        onPointerCancel={endPianoPointer}
+        onLostPointerCapture={endPianoPointer}
+        className={`flex flex-col items-center justify-end border px-1 text-center font-mono transition ${classes.base} ${colors} ${interactive ? "" : "cursor-not-allowed opacity-45"}`}
+        style={active ? key.geometry : key.restingStyle}
+      >
+        <span>{label}</span>
+        {degreeText && (
+          <span className={classes.degree} style={active ? undefined : key.degreeStyle}>
+            ({degreeText})
+          </span>
+        )}
+      </button>
+    );
+  }
 
   return (
     <div className="relative rounded-xl border border-slate-700 bg-slate-950/70 p-2.5">
@@ -596,89 +558,10 @@ export const PianoRollKeyboard = memo(function PianoRollKeyboard({
           }}
         >
           <div className="absolute inset-0 flex items-start">
-            {pianoKeyboard.whiteKeys.map((key) => {
-              const isActive = activePianoNotes[key.note] === true;
-              const highlightStyle =
-                !isActive && key.inScale ? whiteKeyHighlightStyle(key.highlightColor) : undefined;
-              const degreeStyle =
-                !isActive && key.inScale ? whiteDegreeStyle(key.highlightColor) : undefined;
-              return (
-                <button
-                  key={`piano-white-${roll.id}-${key.note}`}
-                  type="button"
-                  disabled={!interactive}
-                  aria-label={key.label}
-                  aria-pressed={isActive}
-                  onContextMenu={event => openMenu(event, key.note)}
-                  onKeyDown={event => keyboardPress(event, key.note)}
-                  onPointerDown={(event) => handlePianoPointerDown(event, key.note)}
-                  onPointerUp={handlePianoPointerUp}
-                  onPointerCancel={handlePianoPointerCancel}
-                  onLostPointerCapture={handlePianoPointerCancel}
-                  className={`relative flex h-full shrink-0 flex-col items-center justify-end border px-1 pb-2 text-center font-mono text-[10px] transition ${
-                    isActive
-                      ? "z-20 border-accent bg-accent/25 text-accent"
-                      : key.inScale
-                        ? "border-emerald-500/80 bg-emerald-100 text-emerald-950"
-                        : "border-slate-500 bg-white text-slate-900 hover:bg-slate-50"
-                  } ${interactive ? "" : "cursor-not-allowed opacity-45"}`}
-                  style={{ width: `${PIANO_WHITE_KEY_WIDTH}px`, touchAction: "none", ...highlightStyle }}
-                >
-                  <span>{key.label}</span>
-                  {key.degreeText ? (
-                    <span className="text-[9px] text-emerald-700" style={degreeStyle}>
-                      ({key.degreeText})
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
+            {pianoKeyboard.whiteKeys.map(renderKey)}
           </div>
-
           <div className="pointer-events-none absolute inset-0">
-            {pianoKeyboard.blackKeys.map((key) => {
-              const isActive = activePianoNotes[key.note] === true;
-              const highlightStyle =
-                !isActive && key.inScale ? blackKeyHighlightStyle(key.highlightColor) : undefined;
-              const degreeStyle =
-                !isActive && key.inScale ? blackDegreeStyle(key.highlightColor) : undefined;
-              return (
-                <button
-                  key={`piano-black-${roll.id}-${key.note}`}
-                  type="button"
-                  disabled={!interactive}
-                  aria-label={key.label}
-                  aria-pressed={isActive}
-                  onContextMenu={event => openMenu(event, key.note)}
-                  onKeyDown={event => keyboardPress(event, key.note)}
-                  onPointerDown={(event) => handlePianoPointerDown(event, key.note)}
-                  onPointerUp={handlePianoPointerUp}
-                  onPointerCancel={handlePianoPointerCancel}
-                  onLostPointerCapture={handlePianoPointerCancel}
-                  className={`pointer-events-auto absolute top-0 z-30 flex flex-col items-center justify-end rounded-b-md border px-1 pb-1 text-center font-mono text-[9px] transition ${
-                    isActive
-                      ? "border-accent bg-accent/35 text-accent"
-                      : key.inScale
-                        ? "border-emerald-400/90 bg-emerald-900 text-emerald-100"
-                        : "border-slate-950 bg-black text-slate-100 hover:bg-slate-900"
-                  } ${interactive ? "" : "cursor-not-allowed opacity-45"}`}
-                  style={{
-                    touchAction: "none",
-                    left: `${key.left}px`,
-                    width: `${PIANO_BLACK_KEY_WIDTH}px`,
-                    height: `var(--piano-black-height, ${PIANO_BLACK_KEY_HEIGHT}px)`,
-                    ...highlightStyle
-                  }}
-                >
-                  <span>{key.label}</span>
-                  {key.degreeText ? (
-                    <span className="text-[8px] text-emerald-300" style={degreeStyle}>
-                      ({key.degreeText})
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
+            {pianoKeyboard.blackKeys.map(renderKey)}
           </div>
         </div>
       </div>
@@ -697,6 +580,3 @@ function arePianoRollKeyboardPropsEqual(previous: PianoRollKeyboardProps, next: 
     pianoRollHighlightTheoriesEqual(previous.highlightTheories, next.highlightTheories)
   );
 }
-
-
-

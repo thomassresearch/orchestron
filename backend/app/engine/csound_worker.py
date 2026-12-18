@@ -222,6 +222,7 @@ class CsoundWorker:
         mapped_backend_monotonic_ns: int | None = None,
         sync_stale: bool = False,
         sample_source: str | None = None,
+        controller_origin: str = "live",
     ) -> bool:
         if len(message) != 3:
             return False
@@ -236,7 +237,7 @@ class CsoundWorker:
                 mapped_backend_monotonic_ns=mapped_backend_monotonic_ns,
                 late=target_engine_sample < current_engine_sample,
                 sync_stale=sync_stale,
-                sample_source=sample_source,
+                sample_source=sample_source, controller_origin=controller_origin,
             )
             return success
         success, _ = self._midi_scheduler.enqueue_after_delay(
@@ -246,7 +247,7 @@ class CsoundWorker:
             current_engine_sample=current_engine_sample,
             source_timestamp_ns=source_timestamp_ns,
             mapped_backend_monotonic_ns=mapped_backend_monotonic_ns,
-            sample_source=sample_source,
+            sample_source=sample_source, controller_origin=controller_origin,
         )
         return success
 
@@ -768,15 +769,6 @@ class CsoundWorker:
         )
 
     @classmethod
-    def _rtmidi_candidates(cls, preferred: str) -> list[str]:
-        candidates: list[str] = []
-        for module in (preferred, *cls._platform_rtmidi_fallbacks()):
-            normalized = cls._normalize_rtmidi_module(module)
-            if normalized and normalized not in candidates:
-                candidates.append(normalized)
-        return candidates
-
-    @classmethod
     def _headless_rtmidi_candidates(cls, preferred: str) -> list[str]:
         # Headless/browser-audio mode uses host-implemented MIDI callbacks, so prefer the "null" backend
         # to avoid depending on an OS MIDI subsystem inside the container.
@@ -786,12 +778,6 @@ class CsoundWorker:
             if normalized and normalized not in candidates:
                 candidates.append(normalized)
         return candidates
-
-    @staticmethod
-    def _platform_rtaudio_option() -> str | None:
-        if sys.platform == "darwin":
-            return "auhal"
-        return None
 
     @staticmethod
     def _platform_rtmidi_fallbacks() -> tuple[str, ...]:

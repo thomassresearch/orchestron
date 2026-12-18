@@ -23,8 +23,8 @@ class LaneOutputGate:
     # Access is serialized by the render boundary. MIDI producers only enqueue events.
     def __init__(self) -> None:
         self._gate_resets: dict[str, int] = {}
-        self._gate_owners: dict[tuple[int, int], tuple[str, int]] = {}
-        self.pending_gate_resets: dict[tuple[int, int], int] = {}
+        self._gate_owners: dict[tuple[int, int], tuple[str, int, str]] = {}
+        self.pending_gate_resets: dict[tuple[int, int], tuple[int, str]] = {}
         self.revision = -1
         self.controls: dict[str, dict[str, bool]] = {}
         self.routing: dict[str, LaneRouting] = {}
@@ -76,9 +76,9 @@ class LaneOutputGate:
 
         # A muted lane cannot deliver its scheduled off. Release only CCs it
         # actually drove and still owns, before the next block's ordinary writes.
-        for pair, (source, reset) in list(self._gate_owners.items()):
+        for pair, (source, reset, origin) in list(self._gate_owners.items()):
             if source[5:] in self.blocked:
-                self.pending_gate_resets[pair] = reset
+                self.pending_gate_resets[pair] = (reset, origin)
                 del self._gate_owners[pair]
 
     def status(self) -> dict[str, Any]:
@@ -110,7 +110,7 @@ class LaneOutputGate:
                 for (source, channel, note), sounded in self._notes.items()
                 if sounded and source.startswith("output:") and source.removeprefix("output:") in sources]
 
-    def allows(self, source: str, message: bytes | tuple[int, ...] | list[int], *, stage: str = "output") -> bool:
+    def allows(self, source: str, message: bytes | tuple[int, ...] | list[int], *, stage: str = "output", origin: str = "live") -> bool:
         status, note, velocity = message
         channel, kind = status & 15, status & 0xf0
         key = (f"{stage}:{source}", channel, note)
@@ -143,7 +143,7 @@ class LaneOutputGate:
         if kind == 0xb0 and stage == "output" and not blocked:
             reset = self._gate_resets.get(source)
             if reset is not None and velocity != reset:
-                self._gate_owners[pitch] = (source, reset)
+                self._gate_owners[pitch] = (source, reset, origin)
             else:
                 self._gate_owners.pop(pitch, None)
         if kind == 0xb0 and note in {120, 123}:

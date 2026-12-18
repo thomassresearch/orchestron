@@ -11,7 +11,13 @@ in sync with the frontend build stage in the [Dockerfile](Dockerfile).
 
 | Change or check | Command |
 | --- | --- |
-| Full local code gate | `make check` runs backend lint, backend tests and frontend checks. |
+| Full local code gate | `make check` runs backend lint, isolated backend tests, frontend checks, both creator skill suites and plugin tests. |
+| Fast checks without Csound playback | `make check-fast` covers backend and browser lint, the portable source mirror and selected model and CLI contracts. |
+| Portable contracts and plugin | `make skill-test` runs the generator and audio tests, both clients against a temporary API and the packaged plugin tests. Use `make skill-contracts` to check generated sources alone and `make skill-parity` for the app tests shared with these clients. |
+| Extracted creator workflows | `make skill-acceptance` exercises the packaged commands over HTTP against two temporary libraries. It covers authoring, playback control with mock audio, all three exports, reimport, Undo and conditional graph edits. |
+| Production browser and API | `make browser-test` runs the real build and workspace in headless Chromium against a disposable library. |
+| Rust MIDI helper and Python socket | `make host-midi-test` runs the helper tests and delivers fixture MIDI through the real bridge. |
+| Branch coverage | `make backend-coverage`, `make frontend-coverage`, `make skill-coverage` |
 | Backend lint | `make backend-check` |
 | Backend tests | `make backend-test` |
 | Frontend lint, Vitest, TypeScript and production build | `make frontend-check` |
@@ -19,8 +25,47 @@ in sync with the frontend build stage in the [Dockerfile](Dockerfile).
 | Manual structure, links and documentation hook tests | `make docs-check` |
 | Markdown edits | Check relative links and fragments in the edited files and run `git diff --check`. |
 
+Coverage uses the Python sequencer with isolated per-module processes, including
+multiprocessing workers, and the pinned V8 provider for browser tests. JSON reports
+land under `output/coverage/`. The backend and skills reports use statement and branch
+counts, and the frontend report also lists lines and functions. Browser integration
+and native parity checks run separately. Do not pool their denominators. The
+skill targets prepare the Patch Creator audio environment using its locked extras
+and run Performance Creator integration tests with the backend development extras.
+
+The browser suite uses the shared drumkit test fixture, a temporary SQLite database
+and the mock realtime audio engine. Run `cd frontend && npx playwright install chromium`
+if neither Playwright Chromium nor Google Chrome is installed. On Linux, install Chromium's
+system libraries with Playwright's `--with-deps` option. Set `ORCHESTRON_SCREENSHOTS` to
+an absolute directory to capture the revision-conflict walkthrough. The host test needs
+Rust and Cargo plus the helper's platform dependencies. Both suites use loopback only.
+Neither opens a user library or requires a physical MIDI device.
+
 For instrument or example changes also verify the raw drumkit template and run the
 frontend and Docker build checks in the [agent guide](AGENTS.md#working-rules).
+
+## Pull request checks
+
+The [application workflow](.github/workflows/application.yml) always reports a
+single **Application checks** result. Select it in branch protection to require
+all applicable jobs. The [selector](tools/review_ci.py) checks the merge against
+the base commit, including both paths of a rename. Shared contracts and fixtures
+run the full set. Frontend changes also exercise the browser and the skill
+round trip. Changes limited to the host helper run the Rust and Python socket
+test. Plugin changes run both skills and extract the package. Performance Creator
+changes also exercise draft contention, replacement and recovery between processes
+on Windows. Run `python -IB integrations/tests/test_draft_lock.py` with the skill's
+Python 3.13 environment to repeat this test on the current platform. Manual dispatch
+runs every suite. The native playback matrix and manual checks are independent.
+
+To reproduce the selection locally, use `python3 tools/review_ci.py select --base BASE_COMMIT`.
+After the coverage targets, run `python3 tools/review_ci.py report --suite backend --base BASE_COMMIT`
+and repeat for `frontend` and `skills`. Both commands compare committed changes to
+`HEAD`. The report counts measured outcomes whose branch source line was added or
+modified. It lists missing outcomes and unmeasured source files for review. A file
+without a changed branch does not add to the denominator. The workflow retains each
+suite's raw coverage artifact for 14 days. The gate checks successful execution,
+with changed-line coverage reported separately.
 
 ## Playback CI and benchmarks
 

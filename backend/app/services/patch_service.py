@@ -4,6 +4,7 @@ from backend.app.services.static_midi import midi_inputs
 from backend.app.services.performance_controller_service import controller_definitions
 
 from datetime import datetime, timezone
+from threading import Lock
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -42,15 +43,19 @@ class PatchService:
         max_string_bytes: int = DEFAULT_PERSISTED_JSON_STRING_MAX_BYTES,
     ):
         self._repository = repository
+        # The opcode catalog and schema are fixed for this application lifetime.
+        # Cache only projections, never private previews or full graphs.
+        self._catalog: dict[str, PatchListItem] = {}
+        self._catalog_lock = Lock()
         self._gen_asset_service = gen_asset_service
         self._max_graph_bytes = max_graph_bytes
         self._max_ui_layout_bytes = max_ui_layout_bytes
         self._max_string_bytes = max_string_bytes
 
-    def create_patch(self, request: PatchCreateRequest, *, patch_id: str | None = None) -> PatchResponse:
+    def draft(self, request: PatchCreateRequest, *, patch_id: str | None = None) -> PatchDocument:
         now = datetime.now(timezone.utc)
-        self._validate_graph(request.graph)
-        document = PatchDocument(
+        self.validate_graph(request.graph)
+        return PatchDocument(
             id=patch_id or str(uuid4()),
             name=request.name,
             description=request.description,
@@ -62,6 +67,9 @@ class PatchService:
             created_at=now,
             updated_at=now,
         )
+
+    def create_patch(self, request: PatchCreateRequest, *, patch_id: str | None = None) -> PatchResponse:
+        document = self.draft(request, patch_id=patch_id)
         with persist_asset_references(self._gen_asset_service, {"graph": {"ui_layout": document.graph.ui_layout}}):
             self._repository.create(document)
         return self._response(document)
@@ -79,27 +87,33 @@ class PatchService:
         return document
 
     def list_patches(self) -> list[PatchListItem]:
-        documents = self._repository.list()
-        return [
-            PatchListItem(
-                midi_inputs=midi_inputs(document.graph),
-                performance_controllers=controller_definitions(document.graph, strict=False),
-                id=document.id,
-                name=document.name,
-                description=document.description,
-                is_template=document.is_template,
-                always_on=document.always_on,
-                instrument_type=document.instrument_type,
-                audio_interface=document.graph.audio_interface,
-                has_sample_player=any(node.opcode == "sample_player" for node in document.graph.nodes),
-                has_direct_output=any(node.opcode == "outs" for node in document.graph.nodes),
-                audio_inlet_names=audio_port_names(document.graph, opcode="inleta"),
-                audio_outlet_names=audio_port_names(document.graph, opcode="outleta"),
-                schema_version=document.schema_version,
-                updated_at=document.updated_at,
+        with self._catalog_lock:
+            ids, changed = self._repository.catalog_changes(
+                {key: item.updated_at for key, item in self._catalog.items()}
             )
-            for document in documents
-        ]
+            self._catalog.update((doc.id, self._list_item(doc)) for doc in changed)
+            self._catalog = {key: self._catalog[key] for key in ids}
+            return list(self._catalog.values())
+
+    @staticmethod
+    def _list_item(document: PatchDocument) -> PatchListItem:
+        return PatchListItem(
+            midi_inputs=midi_inputs(document.graph),
+            performance_controllers=controller_definitions(document.graph, strict=False),
+            id=document.id,
+            name=document.name,
+            description=document.description,
+            is_template=document.is_template,
+            always_on=document.always_on,
+            instrument_type=document.instrument_type,
+            audio_interface=document.graph.audio_interface,
+            has_sample_player=any(node.opcode == "sample_player" for node in document.graph.nodes),
+            has_direct_output=any(node.opcode == "outs" for node in document.graph.nodes),
+            audio_inlet_names=audio_port_names(document.graph, opcode="inleta"),
+            audio_outlet_names=audio_port_names(document.graph, opcode="outleta"),
+            schema_version=document.schema_version,
+            updated_at=document.updated_at,
+        )
 
     def update_patch(self, patch_id: str, request: PatchUpdateRequest) -> PatchResponse:
         existing = self._repository.get(patch_id)
@@ -129,9 +143,11 @@ class PatchService:
             updated_at=datetime.now(timezone.utc),
         )
 
-        self._validate_graph(updated.graph)
+        self.validate_graph(updated.graph)
         with persist_asset_references(self._gen_asset_service, {"graph": {"ui_layout": updated.graph.ui_layout}}):
-            persisted = self._repository.update(patch_id, updated)
+            persisted = self._repository.update(patch_id, updated, expected_updated_at=request.expected_updated_at)
+        if not persisted and request.expected_updated_at is not None:
+            raise HTTPException(status_code=409, detail="Instrument changed. Reload it before applying this edit.")
         if not persisted:
             raise HTTPException(status_code=404, detail=f"Patch '{patch_id}' not found")
 
@@ -147,7 +163,7 @@ class PatchService:
         if not deleted:
             raise HTTPException(status_code=404, detail=f"Patch '{patch_id}' not found")
 
-    def _validate_graph(self, graph: PatchGraph) -> None:
+    def validate_graph(self, graph: PatchGraph) -> None:
         try:
             assert_persisted_json_limits(
                 value=graph.ui_layout,

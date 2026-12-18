@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.app.api import app_state, assets, bundles, gen, midi, opcodes, patches, performances, runtime, sessions, ws
+from backend.app.api import app_state, assets, bundles, dx7, gen, midi, opcodes, patches, performances, runtime, sessions, ws
 from backend.app.api.persisted_json_request_limits import PersistedJsonRequestLimitMiddleware
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.container import AppContainer
@@ -23,8 +23,7 @@ from backend.app.services.app_state_service import AppStateService
 from backend.app.services.event_bus import SessionEventBus
 from backend.app.api import song_materials, render_jobs
 from backend.app.services.render_jobs import RenderJobs
-from backend.app.services.song_materials import pins as material_asset_names
-from backend.app.services.gen_asset_references import collect_persisted_gen_audio_stored_names, collect_referenced_gen_audio_stored_names_from_payload
+from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 from backend.app.services.gen_asset_service import GenAssetService
 from backend.app.services.midi_service import MidiService
 from backend.app.services.opcode_service import OpcodeService
@@ -118,16 +117,7 @@ def _build_container(settings: Settings, *, renderer_options=None) -> AppContain
         event_bus=event_bus,
         session_service=session_service,
     )
-    referenced_assets = collect_persisted_gen_audio_stored_names(
-        patch_documents=patch_repository.list(),
-        performance_documents=performance_repository.list(),
-    )
-    referenced_assets.update(performance_repository.version_asset_names())
-    referenced_assets.update(material_asset_names(container.database))
-    recovery = app_state_repository.get("last")
-    if recovery:
-        referenced_assets.update(collect_referenced_gen_audio_stored_names_from_payload(recovery.state))
-    gen_asset_service.garbage_collect_unreferenced_assets(referenced_stored_names=referenced_assets)
+    garbage_collect_audio_assets(container=container)
     return container
 
 
@@ -212,6 +202,7 @@ def create_app(*, renderer_options=None) -> FastAPI:
     app.include_router(render_jobs.router, prefix=settings.api_prefix)
     app.include_router(song_materials.router, prefix=settings.api_prefix)
     app.include_router(opcodes.router, prefix=settings.api_prefix)
+    app.include_router(dx7.router, prefix=settings.api_prefix)
     app.include_router(assets.router, prefix=settings.api_prefix)
     app.include_router(gen.router, prefix=settings.api_prefix)
     app.include_router(bundles.router, prefix=settings.api_prefix)
@@ -281,6 +272,8 @@ def run() -> None:
         reload=args.reload,
         log_level=args.log_level,
         access_log=args.access_log,
+        # Float PCM compresses poorly and deflate runs on the socket loop.
+        ws_per_message_deflate=False,
     )
 
 

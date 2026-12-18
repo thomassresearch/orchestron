@@ -54,11 +54,27 @@ uv run --locked orchestron_patch_cli --json patch create patch.yaml --compile
 uv run --locked orchestron_patch_cli --json patch update PATCH_ID patch.yaml --compile
 ```
 
-Compile preflight creates a temporary patch, compiles it through a temporary session, cleans it up, and only then writes the final patch. If the backend is not running, ask the user whether to start it with `make run`.
+Normal writes send the draft to `POST /api/patches/compile` first. This generates ORC and CSD using the engine defaults without creating a library entry or playback session. Explicit `--compile` also checks a template. If another client saves the same instrument while you are compiling, the update fails with HTTP 409. Reload and apply the intended changes to the new revision.
 
 The generated Stereo Output exposes `left` and `right` ports. In Perform, route its stereo group through the mixer to Master to deliver audio. Compile success alone does not establish that performance route.
 
 For shared output gain, apply the formula to `output_pan2.asig` before the stereo split. On Csound 6.18, applying matching scaling formulas directly to both outlet inputs can silence the right channel at runtime even though compilation succeeds. Verify both channels when using per-outlet formulas.
+
+### Edit an existing instrument
+
+Use `patch get ID --out FILE` to write a new native JSON file. The file includes asset references. It works on the same server. To move audio to another server, keep the ZIP from Instrument Design intact and use its import workflow or Performance Creator’s bundle import.
+
+```bash
+uv run --locked orchestron_patch_cli --json patch get PATCH_ID --out saved.orch.instrument.json
+uv run --locked orchestron_patch_cli --json patch import saved.orch.instrument.json --name "Instrument copy"
+uv run --locked orchestron_patch_cli --json patch edit PATCH_ID --set env_attack_const.value=0.04
+uv run --locked orchestron_patch_cli --json patch edit PATCH_ID --set env_attack_const.value=0.04 --apply TOKEN
+uv run --locked orchestron_patch_cli --json patch update PATCH_ID revised.orch.instrument.json --native
+```
+
+Use an actual ID and parameter from the fetched graph. For strings, preserve the JSON quotes, for example `--set 'attack.label="Rise"'`. A wired input needs an edit to its source or a formula. A file for `--formulas` is a map from `NODE.PORT` to an expression and its input bindings. Only keys in the file are replaced. Use Performance Creator’s `patches formulas clear` to remove one.
+
+Edit and update return a read-only preview with the changed IDs, connections, formulas and graph sections. Check for controller deletions, changed case membership, audio interface or layout changes. Review any affected rack overrides before replacing a graph. Run the same command with `--apply` and the returned `data.applyToken` for the exact reviewed change. A different revision or proposed graph requires a new preview. Targeted edits preserve all unrelated graph data. Updating from a spec intentionally rebuilds the graph. Native updates retain the supplied original IDs and preserve the higher supported graph schema.
 
 ## 7. Iterate
 
@@ -71,3 +87,11 @@ For a completed playable instrument, render a representative MIDI audition, incl
 As the last test, generate and open both Mel and log-frequency STFT images using [audio validation](audio_validation.md). Inspect harmonic/pitch evolution, modulation, channel balance, attacks and effect tails against the intended sound. Use identical analysis settings and matching MIDI timings/render durations for comparisons. Fix unexpected behavior and repeat the checks after the final sound change.
 
 Generating PNGs is not visual inspection. Report separately what was rendered, numerically checked, visually inspected and actually listened to; spectrograms cannot establish subjective sound quality. An intentionally incomplete template does not need a playable audition.
+
+## Move an instrument with its assets
+
+Use `orchestron_patch_cli --json patch export ID --out tone.orch.instrument.zip` to bundle the graph and managed files.
+The report includes the archive members, size and SHA-256 digest. Use a new path.
+The standalone JSON from `patch get ID --out tone.orch.instrument.json` refers to existing files on the same backend.
+To restore a portable ZIP on another backend, use the app's instrument import dialog or
+Performance Creator's `orchestron_cli --json patches import tone.orch.instrument.zip --on-conflict rename`.

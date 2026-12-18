@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { restTokens, arrangementSpans, createDefinition, deleteDefinition, definitionUses, firstUnusedPad, moveArrangementItems, placeArrangementItems, removeArrangementItems, resolveArrangementDrop, groupArrangementSelection, validateArrangementEdit } from "./arrangementEditing";
+import { restTokens, arrangementSpans, createDefinition, deleteDefinition, definitionUses, firstUnusedPad, placeArrangementItems, removeArrangementItems, resolveArrangementDrop, groupArrangementSelection, validateArrangementEdit } from "./arrangementEditing";
 import { compilePadLoopPattern, normalizePadLoopPatternState, ungroupPadLoopItemsInContainer } from "./padLoopPattern";
 import type { PadLoopPatternItem, PadLoopPatternState } from "../types";
 const pad = (padIndex = 0): PadLoopPatternItem => ({ type: "pad", padIndex });
@@ -58,9 +58,9 @@ describe("arrangement occurrences and reusable definitions", () => {
   });
   it("moves into silence without changing unselected positions and rejects collisions", () => {
     const value = pattern([pad(), pad(1), rest(8), pad(2)]);
-    const moved = moveArrangementItems(value, [0], 8, durations);
+    const moved = resolveArrangementDrop(value, [pad()], 8, durations, 24, [0]).pattern;
     expect(arrangementSpans(moved, durations).filter(s => s.item.type !== "pause").map(s => s.start)).toEqual([4, 8, 14]);
-    expect(() => moveArrangementItems(value, [0], 4, durations)).toThrow();
+    expect(() => resolveArrangementDrop(value, [pad()], 5, durations, 24, [0])).toThrow();
     expect(value.rootSequence).toEqual([pad(), pad(1), rest(8), pad(2)]);
     expect(() => placeArrangementItems(value, [pad()], 1, durations, true)).toThrow();
     expect(arrangementSpans(placeArrangementItems(value, [pad()], 4, durations, true), durations)[2].start).toBe(8);
@@ -104,4 +104,17 @@ it.each(["pad", "group", "super", "selection"])("moves %s symmetrically through 
 
 it("retains a 32-beat rest as one item when filling or removing a long pattern", () => {
   expect(restTokens(32)).toEqual([{type:"pause",lengthBeats:32}]);
+});
+
+it("applies the same loop hierarchy to raw group, supergroup and root sequences", () => {
+  const group = { type: "group", groupId: "A" };
+  const nested = { type: "super", superGroupId: "I" };
+  const sequence = [pad(1), rest(2), group, nested, { type: "group", groupId: "B" }, { type: "super", superGroupId: "II" }];
+  const { pattern, compiledSequence } = normalizePadLoopPatternState({
+    groups: [{ id: "A", sequence }], superGroups: [{ id: "I", sequence }], rootSequence: sequence
+  });
+  expect(pattern.groups[0].sequence).toEqual([pad(1), rest(2)]);
+  expect(pattern.superGroups[0].sequence).toEqual([pad(1), rest(2), group]);
+  expect(pattern.rootSequence).toEqual([pad(1), rest(2), group, nested]);
+  expect(compiledSequence).toEqual([1, -2, 1, -2, 1, -2, 1, -2]);
 });

@@ -21,14 +21,20 @@ from urllib import error, parse, request
 from orchestron.cli.formula_language import FUNCTIONS, PRECEDENCE, infer_rates, offline_binding_rates, parse_formula
 from contextlib import nullcontext
 
-from orchestron import mixer_midi, sample_player
-from orchestron.clip_arrangement import PERFORMANCE_FORMATS, clip_group_history_version, has_lane_history
+from orchestron import changes, mixer_midi, sample_player
+from orchestron.audio_ports import patch_audio_port_names, patch_output_ports, stereo_ports
+from orchestron.insert_routing import route_identity
+from orchestron.patch_transfer import collect_definitions
+from orchestron.render_audio import RenderClient, RenderError
+from orchestron.spec_reader import parse_spec
+from orchestron.transfers import copy_response, json_body
+from orchestron.authored_formats import PERFORMANCE_FORMATS, requirements
 
 if __name__ == "__main__":
     # Keep exception classes identical when portable helpers import the entry point.
     sys.modules["orchestron.cli.orchestron_cli"] = sys.modules[__name__]
 
-from orchestron.cli import project_commands
+from orchestron.cli import bundle_commands, project_commands
 
 
 DEFAULT_API_URL = os.environ.get("ORCHESTRON_API_URL", "http://localhost:8000/api")
@@ -46,7 +52,6 @@ STANDARD_COMPRESSOR_PATCH_NAME = "compressor effect"
 STANDARD_REVERB_BINDING_ID = "standard-reverb-effect"
 STANDARD_COMPRESSOR_BINDING_ID = "standard-compressor-effect"
 MASTER = "$master"
-DIRECT_OUT_SEND_GAIN_EXPRESSION = "0.1 * in1"
 
 SCALE_ROOTS = {
     "C": (0, False),
@@ -178,11 +183,11 @@ class OrchestronCliError(Exception):
         payload: dict[str, Any] = {
             "ok": False,
             "schemaVersion": 1,
-            "stateChanged": False,
+            "stateChanged": self.data.get("stateChanged", False),
             "error": {
                 "code": self.code,
                 "message": self.message,
-                "stateChanged": False,
+                "stateChanged": self.data.get("stateChanged", False),
                 "retry": self.retry or ["Correct the indicated field; inspect the current draft before retrying."],
             },
         }
@@ -206,7 +211,7 @@ class CliContext:
     session_file: Path
 
 
-class ApiClient:
+class ApiClient(RenderClient):
     def __init__(self, api_url: str, *, timeout: float = 20.0) -> None:
         self.api_url = api_url.rstrip("/")
         self.timeout = timeout
@@ -240,34 +245,38 @@ class ApiClient:
 
     def upload_sample(self, path: Path) -> Any:
         try:
-            with path.open("rb") as source:
-                body = source.read(sample_player.MAX_FILE_BYTES + 1)
+            source = path.open("rb")
         except OSError as exc:
             raise OrchestronCliError("sample_read_failed", str(exc)) from exc
-        if not body or len(body) > sample_player.MAX_FILE_BYTES:
-            raise OrchestronCliError("sample_size", "Choose a non-empty sample no larger than 64 MiB.")
-        req = request.Request(self._url("/assets/samples"), data=body, method="POST", headers={
-            "Content-Type": "application/octet-stream", "X-File-Name": parse.quote(path.name, safe=""),
-        })
-        return self._open(req, operation="upload sample")
+        with source:
+            size = os.fstat(source.fileno()).st_size
+            if not 0 < size <= sample_player.MAX_FILE_BYTES:
+                raise OrchestronCliError("sample_size", "Choose a non-empty sample no larger than 64 MiB.")
+            req = request.Request(self._url("/assets/samples"), data=source, method="POST", headers={
+                "Content-Length": str(size), "Content-Type": "application/octet-stream",
+                "X-File-Name": parse.quote(path.name, safe=""),
+            })
+            return self._open(req, operation="upload sample")
 
-    def upload_bundle(self, path: Path) -> Any:
-        url = self._url("/bundles/import/expand")
-        body = path.read_bytes()
-        req = request.Request(
-            url,
-            data=body,
-            method="POST",
-            headers={
-                "Content-Type": "application/octet-stream",
-                "X-File-Name": path.name,
-            },
-        )
-        return self._open(req, operation=f"upload bundle {path}")
+    def stage_bundle(self, path: Path):
+        with path.open("rb") as source:
+            req = request.Request(self._url("/bundles/import/stage"), data=source, method="POST", headers={
+                "Content-Type": "application/octet-stream", "Content-Length": str(os.fstat(source.fileno()).st_size),
+                "X-File-Name": parse.quote(path.name, safe=""),
+            })
+            return self._open(req, operation="stage bundle")
 
-    def _request(self, method: str, path: str, payload: Any | None = None) -> Any:
+    def commit_bundle(self, token, plan):
+        return self._request("POST", "/bundles/import/stage/commit", plan, token=token)
+
+    def discard_bundle(self, token):
+        self._request("DELETE", "/bundles/import/stage", token=token)
+
+    def _request(self, method: str, path: str, payload: Any | None = None, *, token=None) -> Any:
         data = None
         headers = {"Accept": "application/json"}
+        if token:
+            headers["X-Import-Token"] = token
         if payload is not None:
             data = json.dumps(payload, ensure_ascii=True).encode("utf-8")
             headers["Content-Type"] = "application/json"
@@ -279,25 +288,27 @@ class ApiClient:
             path = "/" + path
         return self.api_url + path
 
-    def download(self, path: str, payload: Any) -> bytes:
-        req = request.Request(self._url(path), data=json.dumps(payload).encode("utf-8"), method="POST",
-                              headers={"Content-Type": "application/json", "Accept": "application/octet-stream"})
-        return self._open(req, operation=f"POST {path}", binary=True)
+    def download(self, path, payload, output):
+        with json_body(payload) as (data, headers):
+            req = request.Request(self._url(path), data=data, method="POST", headers=headers)
+            return self._open(req, operation=f"POST {path}", output=output)
 
-    def _open(self, req: request.Request, *, operation: str, binary: bool = False, output=None) -> Any:
+    def _open(self, req: request.Request, *, operation: str, output=None) -> Any:
+        operation_name = changes.write_operation(req, self.api_url)
         try:
             with request.urlopen(req, timeout=self.timeout) as response:
+                if operation_name:
+                    changes.recorded(operation_name)
                 if output is not None:
-                    shutil.copyfileobj(response, output)
-                    return
+                    return copy_response(response, output)
                 raw = response.read()
-                if binary:
-                    return raw
                 if not raw:
                     return None
                 text = raw.decode("utf-8")
                 return json.loads(text)
         except error.HTTPError as exc:
+            if operation_name and exc.code >= 500:
+                changes.recorded(operation_name, uncertain=True)
             body = exc.read().decode("utf-8", errors="replace")
             retry = [
                 f"Verify the backend is the expected Orchestron API: {self.api_url}.",
@@ -329,10 +340,12 @@ class ApiClient:
                 retry=retry,
                 backend={"status": exc.code, "reason": exc.reason, "body": body},
             ) from exc
-        except error.URLError as exc:
+        except OSError as exc:
+            if operation_name:
+                changes.recorded(operation_name, uncertain=True)
             raise OrchestronCliError(
                 "backend_unreachable",
-                f"Could not reach Orchestron backend at {self.api_url}: {exc.reason}",
+                f"Could not reach Orchestron backend at {self.api_url}: {getattr(exc, 'reason', exc)}",
                 retry=[
                     "Start the backend with `make run`.",
                     "Pass --api-url http://HOST:PORT/api if the backend is not on localhost:8000.",
@@ -352,10 +365,10 @@ def now_iso() -> str:
 
 
 def normalize_name_key(value: str) -> str:
-    return value.strip().lower()
+    return value.strip().casefold()
 
 
-def clamp_int(value: Any, low: int, high: int, *, field: str) -> int:
+def legacy_clamp_int(value: Any, low: int, high: int, *, field: str) -> int:
     try:
         parsed = int(value)
     except (TypeError, ValueError) as exc:
@@ -437,13 +450,21 @@ def load_edit_session(path: Path) -> dict[str, Any]:
                 "Pass --session-file PATH if the edit session was stored elsewhere.",
             ],
         )
+    from orchestron.song_session import active_api
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
+        session = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(session, dict):
+            raise ValueError("Expected a session object.")
+        api_url = active_api.get()
+        if api_url and session.get("apiUrl") and str(session["apiUrl"]).rstrip("/") != api_url.rstrip("/"):
+            raise OrchestronCliError("edit_session_server", "The edit session belongs to another API server.",
+                path=str(path), retry=["Use the original --api-url or choose another --session-file."])
+        return session
+    except ValueError as exc:
         raise OrchestronCliError(
             "edit_session_invalid",
             f"Edit session file {path} is not valid JSON.",
-            retry=["Delete the stale session file or run `orchestron_cli edit abort` if it can be parsed."],
+            retry=["Choose another --session-file or use edit begin --replace to preserve the old bytes."],
         ) from exc
 
 
@@ -471,14 +492,22 @@ def empty_pad_loop_pattern() -> dict[str, Any]:
     return {"rootSequence": [], "groups": [], "superGroups": []}
 
 
+def whole_number(value: Any, *, allow_text: bool) -> int | None:
+    if type(value) is int:
+        return value
+    if allow_text and isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
+
+
 def parse_int_range(value: Any, low: int, high: int, *, field: str) -> int:
-    if isinstance(value, bool):
+    parsed = whole_number(value, allow_text=True)
+    if parsed is None:
         raise OrchestronCliError("invalid_number", f"{field} must be an integer.", path=field)
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError) as exc:
-        raise OrchestronCliError("invalid_number", f"{field} must be an integer.", path=field) from exc
-    if parsed < low or parsed > high:
+    if not low <= parsed <= high:
         raise OrchestronCliError("number_out_of_range", f"{field} must be in {low}..{high}.", path=field)
     return parsed
 
@@ -691,7 +720,20 @@ def patch_update_payload(patch: dict[str, Any], graph: dict[str, Any]) -> dict[s
         payload["is_template"] = bool(patch["is_template"])
     if "always_on" in patch:
         payload["always_on"] = bool(patch["always_on"])
+    if "instrument_type" in patch:
+        payload["instrument_type"] = patch["instrument_type"]
     return payload
+
+
+def save_formula_edit(client: ApiClient, patch: dict[str, Any], graph: dict[str, Any]) -> dict[str, Any]:
+    payload = patch_update_payload(patch, graph)
+    if not patch.get("updated_at"):
+        raise OrchestronCliError("missing_patch_revision", "Load the latest instrument before editing its graph.")
+    if not payload.get("is_template"):
+        client.post("/patches/compile", {"patch": payload})
+    return client.put(f"/patches/{parse.quote(str(patch['id']), safe='')}", {
+        **payload, "expected_updated_at": patch["updated_at"],
+    })
 
 
 def patch_node_by_id(graph: dict[str, Any], node_id: str, *, field: str = "target") -> dict[str, Any]:
@@ -998,70 +1040,52 @@ def pad_loop_pause_item(length_beats: Any, *, field: str) -> dict[str, Any]:
     return {"type": "pause", "lengthBeats": length}
 
 
+LOOP_FIELDS = {
+    "pad": ("pad", "padIndex", "pad_index"),
+    "pause": ("lengthBeats", "length_beats", "beats", "length"),
+    "group": ("groupId", "group_id", "id"),
+    "super": ("superGroupId", "super_group_id", "id"),
+}
+LOOP_PREFIXES = {
+    "pad": "pad", "p": "pad", "pause": "pause", "rest": "pause",
+    "group": "group", "g": "group", "super": "super", "super_group": "super",
+    "supergroup": "super", "sg": "super", "s": "super",
+}
+
+
 def parse_structured_pad_loop_item(
     raw: dict[str, Any],
     *,
-    context: str,
     group_ids: set[str],
     super_group_ids: set[str],
     field: str,
 ) -> dict[str, Any]:
     item_type = str(raw.get("type", "")).strip().lower()
-    if item_type == "pad":
-        if "pad" in raw:
-            return {"type": "pad", "padIndex": parse_user_pad_index(raw["pad"], field=f"{field}.pad")}
-        if "padIndex" in raw:
-            return {"type": "pad", "padIndex": parse_internal_pad_index(raw["padIndex"], field=f"{field}.padIndex")}
-        if "pad_index" in raw:
-            return {"type": "pad", "padIndex": parse_internal_pad_index(raw["pad_index"], field=f"{field}.pad_index")}
-        raise OrchestronCliError("invalid_pad_loop_item", f"{field} pad item needs pad or padIndex.", path=field)
-    if item_type == "pause":
-        length = raw.get("lengthBeats", raw.get("length_beats", raw.get("beats", raw.get("length"))))
-        return pad_loop_pause_item(length, field=f"{field}.lengthBeats")
-    if item_type == "group":
-        group_id = normalize_pad_loop_group_id(raw.get("groupId", raw.get("group_id", raw.get("id"))), field=f"{field}.groupId")
-        if group_id not in group_ids:
-            raise OrchestronCliError("unknown_pad_loop_group", f"{field} references unknown group '{group_id}'.", path=field)
-        return {"type": "group", "groupId": group_id}
-    if item_type in {"super", "super_group", "supergroup"}:
-        super_group_id = normalize_pad_loop_super_group_id(
-            raw.get("superGroupId", raw.get("super_group_id", raw.get("id"))),
-            field=f"{field}.superGroupId",
+    if item_type in {"super_group", "supergroup"}:
+        item_type = "super"
+    keys = raw.keys() - {"type"}
+    if len(keys) != 1 or not keys.issubset(LOOP_FIELDS.get(item_type, ())):
+        raise OrchestronCliError(
+            "invalid_pad_loop_item", f"{field} needs one unambiguous pad, pause, group or super-group reference.",
+            path=field,
         )
-        if super_group_id not in super_group_ids:
-            raise OrchestronCliError("unknown_pad_loop_super_group", f"{field} references unknown super-group '{super_group_id}'.", path=field)
-        return {"type": "super", "superGroupId": super_group_id}
-    raise OrchestronCliError(
-        "invalid_pad_loop_item",
-        f"{field} must be a pad, pause, group, or super item.",
-        path=field,
-    )
-
-
-def prefixed_pad_loop_item(
-    prefix: str,
-    value: str,
-    *,
-    group_ids: set[str],
-    super_group_ids: set[str],
-    field: str,
-) -> dict[str, Any] | None:
-    normalized_prefix = prefix.strip().lower().replace("-", "_")
-    if normalized_prefix in {"pad", "p"}:
-        return {"type": "pad", "padIndex": parse_user_pad_index(value, field=field)}
-    if normalized_prefix in {"pause", "rest"}:
-        return pad_loop_pause_item(value, field=field)
-    if normalized_prefix in {"group", "g"}:
-        group_id = normalize_pad_loop_group_id(value, field=field)
+    key = keys.pop()
+    value = raw[key]
+    path = f"{field}.{key}"
+    if item_type == "pad":
+        parse_index = parse_user_pad_index if key == "pad" else parse_internal_pad_index
+        return {"type": "pad", "padIndex": parse_index(value, field=path)}
+    if item_type == "pause":
+        return pad_loop_pause_item(value, field=path)
+    if item_type == "group":
+        group_id = normalize_pad_loop_group_id(value, field=path)
         if group_id not in group_ids:
             raise OrchestronCliError("unknown_pad_loop_group", f"{field} references unknown group '{group_id}'.", path=field)
         return {"type": "group", "groupId": group_id}
-    if normalized_prefix in {"super", "super_group", "supergroup", "sg", "s"}:
-        super_group_id = normalize_pad_loop_super_group_id(value, field=field)
-        if super_group_id not in super_group_ids:
-            raise OrchestronCliError("unknown_pad_loop_super_group", f"{field} references unknown super-group '{super_group_id}'.", path=field)
-        return {"type": "super", "superGroupId": super_group_id}
-    return None
+    super_id = normalize_pad_loop_super_group_id(value, field=path)
+    if super_id not in super_group_ids:
+        raise OrchestronCliError("unknown_pad_loop_super_group", f"{field} references unknown super-group '{super_id}'.", path=field)
+    return {"type": "super", "superGroupId": super_id}
 
 
 def parse_string_pad_loop_item(
@@ -1077,9 +1101,12 @@ def parse_string_pad_loop_item(
         raise OrchestronCliError("invalid_pad_loop_item", f"{field} contains an empty token.", path=field)
     if ":" in token:
         prefix, value = token.split(":", 1)
-        item = prefixed_pad_loop_item(prefix, value, group_ids=group_ids, super_group_ids=super_group_ids, field=field)
-        if item is not None:
-            return item
+        kind = LOOP_PREFIXES.get(prefix.strip().lower().replace("-", "_"))
+        if kind is not None:
+            return parse_structured_pad_loop_item(
+                {"type": kind, LOOP_FIELDS[kind][0]: value},
+                group_ids=group_ids, super_group_ids=super_group_ids, field=field,
+            )
     pause_match = PAD_LOOP_PAUSE_RE.match(token)
     if pause_match:
         return {"type": "pause", "lengthBeats": int(pause_match.group(1))}
@@ -1140,7 +1167,6 @@ def parse_pad_loop_sequence(
         elif isinstance(entry, dict):
             item = parse_structured_pad_loop_item(
                 entry,
-                context=context,
                 group_ids=group_ids,
                 super_group_ids=super_group_ids,
                 field=item_field,
@@ -1152,15 +1178,6 @@ def parse_pad_loop_sequence(
         if len(items) > 256:
             raise OrchestronCliError("pad_loop_sequence_too_long", f"{field} may contain at most 256 items.", path=field)
     return items
-
-
-def definition_records_from_assignments(assignments: list[str] | None, *, field: str) -> list[dict[str, Any]]:
-    records = []
-    for index, assignment in enumerate(assignments or []):
-        item_field = f"{field}[{index}]"
-        definition_id, sequence = split_assignment(assignment, field=item_field, left_label="ID")
-        records.append({"id": definition_id, "sequence": sequence})
-    return records
 
 
 def definition_records_from_raw(raw: Any, *, field: str) -> list[dict[str, Any]]:
@@ -1281,29 +1298,9 @@ def parse_pad_loop_pattern_from_cli(
 ) -> dict[str, Any] | None:
     if root_sequence is None and not group_assignments and not super_group_assignments:
         return None
-    groups = parse_pad_loop_group_definitions(
-        definition_records_from_assignments(group_assignments, field="pad_loop_group"),
-        kind="group",
-        field="pad_loop_group",
-    )
-    group_ids = {group["id"] for group in groups}
-    super_groups = parse_pad_loop_group_definitions(
-        definition_records_from_assignments(super_group_assignments, field="pad_loop_super_group"),
-        kind="super",
-        field="pad_loop_super_group",
-        group_ids=group_ids,
-    )
-    super_group_ids = {group["id"] for group in super_groups}
-    root = parse_pad_loop_sequence(
-        root_sequence,
-        context="root",
-        group_ids=group_ids,
-        super_group_ids=super_group_ids,
-        field="pad_loop",
-    )
-    pattern = {"rootSequence": root, "groups": groups, "superGroups": super_groups}
-    validate_pad_loop_library(pattern)
-    return pattern
+    return parse_pad_loop_pattern({
+        "groups": group_assignments, "superGroups": super_group_assignments, "rootSequence": root_sequence,
+    })
 
 
 def apply_pad_loop_settings(
@@ -1499,12 +1496,16 @@ def normalize_score_tracks(tracks: Any, timing: dict[str, Any]) -> list[dict[str
 
 
 def score_track_runtime(track: dict[str, Any]) -> dict[str, Any]:
+    # Compact clip projects can keep the theory only on the pattern. Projected
+    # tracks can exceed eight pads, so don't run the legacy pad normalizer here.
+    active = track["pads"][track["activePad"]]
     return {
         "track_id": track["id"], "midi_channel": track["midiChannel"],
         "timing": timing_to_runtime(track["timing"]), "length_beats": track["lengthBeats"],
         "active_pad": track["activePad"], "enabled": track["enabled"],
         "launch_quantization": track["launchQuantization"],
-        "scale_root": track["scaleRoot"], "scale_type": track["scaleType"], "mode": track["mode"],
+        "scale_root": track.get("scaleRoot", active["scaleRoot"]),
+        "scale_type": track.get("scaleType", active["scaleType"]), "mode": track.get("mode", active["mode"]),
         "pad_loop_enabled": track["padLoopEnabled"], "pad_loop_repeat": track["padLoopRepeat"],
         "pad_loop_sequence": compile_pad_loop_sequence(track),
         "pads": [{"pad_index": index, "length_beats": pad["lengthBeats"],
@@ -1532,12 +1533,14 @@ def ensure_sequencer(config: dict[str, Any]) -> dict[str, Any]:
         for controller in sequencer[kind]:
             if isinstance(controller, dict):
                 controller["targetChannels"] = normalize_controller_target_channels(controller.get("targetChannels"))
-    for controller in sequencer["controllerSequencers"]:
+    from orchestron.song_model import validate_controller_settings
+
+    for index, controller in enumerate(sequencer["controllerSequencers"]):
         if not isinstance(controller, dict):
             continue
-        controller["controllerMode"] = controller.get("controllerMode") if controller.get("controllerMode") in ("step", "gate") else "curve"
-        reset = controller.get("resetValue", 0)
-        controller["resetValue"] = max(0, min(127, reset)) if type(reset) is int else 0
+        validate_controller_settings(controller, f"sequencer.controllerSequencers[{index}]")
+        controller.setdefault("controllerMode", "curve")
+        controller.setdefault("resetValue", 0)
         for pad in controller.get("pads", []):
             if isinstance(pad, dict):
                 pad["steps"] = normalize_controller_steps(pad.get("steps"))
@@ -1591,84 +1594,6 @@ def patch_is_always_on(patch: dict[str, Any]) -> bool:
     return bool(patch.get("always_on") is True or patch.get("alwaysOn") is True)
 
 
-def graph_nodes(graph: dict[str, Any]) -> list[dict[str, Any]]:
-    nodes = graph.get("nodes")
-    if not isinstance(nodes, list):
-        raise OrchestronCliError("invalid_patch_graph", "Patch graph has no valid nodes list.", path="graph.nodes")
-    return [node for node in nodes if isinstance(node, dict)]
-
-
-def graph_connections(graph: dict[str, Any]) -> list[dict[str, Any]]:
-    connections = graph.get("connections")
-    if not isinstance(connections, list):
-        raise OrchestronCliError("invalid_patch_graph", "Patch graph has no valid connections list.", path="graph.connections")
-    return [connection for connection in connections if isinstance(connection, dict)]
-
-
-def graph_audio_port_names(graph: dict[str, Any], *, opcode: str) -> list[str]:
-    names: set[str] = set()
-    nodes = graph_nodes(graph)
-    nodes_by_id = {str(node.get("id")): node for node in nodes if isinstance(node.get("id"), str)}
-    connections_by_target: dict[str, list[tuple[str, str]]] = {}
-    for connection in graph_connections(graph):
-        if connection.get("to_port_id") != "sname":
-            continue
-        to_node_id = connection.get("to_node_id")
-        from_node_id = connection.get("from_node_id")
-        from_port_id = connection.get("from_port_id")
-        if isinstance(to_node_id, str) and isinstance(from_node_id, str) and isinstance(from_port_id, str):
-            connections_by_target.setdefault(to_node_id, []).append((from_node_id, from_port_id))
-
-    for node in nodes:
-        if node.get("opcode") != opcode:
-            continue
-        node_id = node.get("id")
-        if not isinstance(node_id, str):
-            continue
-
-        connected_names: set[str] = set()
-        for source_node_id, source_port_id in connections_by_target.get(node_id, []):
-            source_node = nodes_by_id.get(source_node_id)
-            if source_port_id == "sout" and source_node and source_node.get("opcode") == "const_s":
-                params = source_node.get("params") if isinstance(source_node.get("params"), dict) else {}
-                raw_value = params.get("value")
-                if isinstance(raw_value, str) and raw_value.strip():
-                    connected_names.add(raw_value.strip())
-
-        if connected_names:
-            names.update(connected_names)
-            continue
-
-        if node_id in connections_by_target:
-            continue
-
-        params = node.get("params") if isinstance(node.get("params"), dict) else {}
-        raw_name = params.get("sname")
-        if isinstance(raw_name, str) and raw_name.strip():
-            names.add(raw_name.strip())
-    return sorted(names)
-
-
-def patch_audio_port_names(patch: dict[str, Any], *, opcode: str) -> list[str]:
-    list_key = "audio_inlet_names" if opcode == "inleta" else "audio_outlet_names"
-    listed = patch.get(list_key)
-    if isinstance(listed, list):
-        return sorted({str(value).strip() for value in listed if isinstance(value, str) and value.strip()})
-    graph = patch.get("graph")
-    if isinstance(graph, dict):
-        return graph_audio_port_names(graph, opcode=opcode)
-    return []
-
-
-def patch_output_ports(patch: dict[str, Any]) -> list[str]:
-    ports = patch_audio_port_names(patch, opcode="outleta")
-    if patch.get("has_direct_output") or any(
-        node.get("opcode") == "outs" for node in patch.get("graph", {}).get("nodes", [])
-    ):
-        ports = [*ports, "$direct.left", "$direct.right"]
-    return list(dict.fromkeys(ports))
-
-
 def default_mixer_strip() -> dict[str, Any]:
     return {"gainDb": 0.0, "balance": 0.0, "mute": False, "solo": False}
 
@@ -1687,12 +1612,6 @@ def mixer_gain(value: Any, *, maximum: float) -> float | None:
     if value is None or value == "silence":
         return None
     return mixer_number(value, field="gainDb", minimum=-60, maximum=maximum)
-
-
-def route_identity(route: dict[str, Any]) -> tuple:
-    return tuple(route.get(key) for key in (
-        "sourceId", "sourcePort", "targetId", "targetPort", "kind", "sourceStage", "targetStage",
-    ))
 
 
 def normalize_effect_route_rows(value: Any) -> list[dict[str, str]]:
@@ -1809,22 +1728,30 @@ def normalize_samples(config, *, enforce_version=True):
         raise OrchestronCliError("invalid_sample_map", str(exc)) from exc
 
 
-def retain_automation_version(config: dict[str, Any]) -> None:
-    if mixer_midi.requires_v38(config):
-        config["version"] = mixer_midi.VERSION
-        return
-    for track in config.get("sequencer", {}).get("controllerSequencers", []):
-        if isinstance(track, dict) and (track.get("controllerMode") == "gate" or "gatePercent" in track
-                or any(isinstance(pad, dict) and "gateSteps" in pad for pad in track.get("pads", []))):
-            config["version"] = max(37, config.get("version", 1))
-            return
+def set_authored_version(config: dict[str, Any]) -> None:
+    """Derive the minimum format from active features and Undo/Redo together."""
+    clips = config.get("sequencer", {}).get("clipArrangement")
+    version = clips.get("version") if isinstance(clips, dict) else 0
+    if clips is not None and (type(version) is not int or version not in PERFORMANCE_FORMATS):
+        raise OrchestronCliError("unsupported_version", "Unsupported clip version.")
+    try:
+        required = requirements(config, mixer_midi.check_mixer).minimum(version)
+    except ValueError as exc:
+        raise OrchestronCliError("invalid_mixer", str(exc)) from exc
+    instruments = config.get("instruments", [])
+    if any(isinstance(i, dict) and "sampleMap" in i for i in instruments):
+        required = max(required, 27)
+    if any(isinstance(i, dict) and i.get("dx7Banks") for i in instruments):
+        required = max(required, 29)
+    config["version"] = required
 
 
 def normalize_performance_config(
     config: dict[str, Any],
     patches: list[dict[str, Any]],
+    *, reconcile_mappings: bool = True,
 ) -> dict[str, Any]:
-    if config.get("version", 1) not in range(1, 39):
+    if config.get("version", 1) not in range(1, 41):
         raise OrchestronCliError("unsupported_version", "Unsupported performance version.")
     from orchestron.timing_migration import migrate_sequencer_timing
     migrated = migrate_sequencer_timing(config)
@@ -1832,17 +1759,8 @@ def normalize_performance_config(
         config.clear()
         config.update(migrated)
     config.setdefault("engineConfig", {})
-    if not normalize_samples(config):
-        clips = config.get("sequencer", {}).get("clipArrangement")
-        config["version"] = CURRENT_CONFIG_VERSION if clips is None else PERFORMANCE_FORMATS.get(clips.get("version"), 23)
-    retain_automation_version(config)
-    if has_lane_history(config):
-        config["version"] = max(config["version"], 31)
-    history_version = clip_group_history_version(config)
-    if history_version:
-        config["version"] = max(config["version"], PERFORMANCE_FORMATS[history_version])
-    if any(i.get("dx7Banks") for i in config.get("instruments", [])):
-        config["version"] = max(config.get("version", 0), 29)
+    normalize_samples(config)
+    set_authored_version(config)
     graph = config.setdefault("audioGraph", {"routes": [], "masterId": "$master", "insertOwners": {}})
     graph["masterId"] = graph.get("masterId") or "$master"
     mixer = config.setdefault("mixer", {"strips": {}, "sends": {}})
@@ -1859,7 +1777,7 @@ def normalize_performance_config(
         instrument["performanceControllerValues"] = performance_controller_values(instrument.get("performanceControllerValues", {}))
         patch = patches_by_id.get(str(instrument.get("patchId", "")))
         always_on = patch_is_always_on(patch or {})
-        channel = 0 if always_on else clamp_int(
+        channel = 0 if always_on else legacy_clamp_int(
             instrument.get("midiChannel", 1),
             1,
             16,
@@ -1867,10 +1785,9 @@ def normalize_performance_config(
         )
         instrument["midiChannel"] = channel
         ccs = performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {}))
-        if always_on:
-            ccs = {}
-        elif patch is not None:
-            ids = {d["node_id"] for d in patch.get("performance_controllers", [])}
+        if reconcile_mappings and patch is not None:
+            ids = {d["node_id"] for d in patch.get("performance_controllers", [])
+                   if not always_on or (d.get("update_mode") == "live" and not d.get("error"))}
             ccs = {node: cc for node, cc in ccs.items() if node in ids}
         if ccs or "performanceControllerMidiCCs" in instrument:
             instrument["performanceControllerMidiCCs"] = ccs
@@ -1888,7 +1805,7 @@ def normalize_performance_config(
                 assignment_id = f"{seed}-{suffix}"
                 suffix += 1
         instrument["id"] = assignment_id
-        mixer["strips"].setdefault(assignment_id, {"gainDb": 20 * math.log10(clamp_int(instrument.get("level", 10), 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False})
+        mixer["strips"].setdefault(assignment_id, {"gainDb": 20 * math.log10(legacy_clamp_int(instrument.get("level", 10), 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False})
         instrument.pop("level", None)
         used_ids.add(assignment_id)
         if patch is not None:
@@ -1984,34 +1901,6 @@ def instrument_by_binding_id(config: dict[str, Any], binding_id: str) -> dict[st
         f"Rack instrument assignment id '{binding_id}' is not unique.",
         retry=["Run `orchestron_cli edit validate` and fix duplicate assignment ids."],
     )
-
-
-def effect_route_would_create_loop(
-    instruments: list[dict[str, Any]],
-    *,
-    target_id: str,
-    source_id: str,
-) -> bool:
-    if target_id == source_id:
-        return True
-    adjacency: dict[str, set[str]] = {}
-    for instrument in instruments:
-        route_target_id = instrument.get("id")
-        if not isinstance(route_target_id, str):
-            continue
-        for route in normalize_effect_route_rows(instrument.get("effectRoutes")):
-            adjacency.setdefault(route["sourceId"], set()).add(route_target_id)
-    pending = [target_id]
-    visited: set[str] = set()
-    while pending:
-        current = pending.pop()
-        if current == source_id:
-            return True
-        if current in visited:
-            continue
-        visited.add(current)
-        pending.extend(adjacency.get(current, set()))
-    return False
 
 
 def add_effect_route_to_config(
@@ -2130,139 +2019,27 @@ def clear_effect_routes_for_target(config: dict[str, Any], *, target_id: str) ->
 
 
 def session_assignments_from_config(config: dict[str, Any]) -> list[dict[str, Any]]:
-    if "audioGraph" in config:
-        return [{"id": i.get("id"), "patch_id": i.get("patchId"), "midi_channel": int(i.get("midiChannel", 1)),
-                 **({"dx7_banks": i["dx7Banks"]} if i.get("dx7Banks") else {}),
-                 **({"sample_map": sample_player.wire_map(i["sampleMap"])} if "sampleMap" in i else {}),
-                 "performance_controller_midi_ccs": performance_controller_midi_ccs(i.get("performanceControllerMidiCCs", {})),
-                 "performance_controller_values": performance_controller_values(i.get("performanceControllerValues", {}))} for i in config_instruments(config)]
-    assignments: list[dict[str, Any]] = []
+    assignments = []
     for instrument in config_instruments(config):
-        routes = normalize_effect_route_rows(instrument.get("effectRoutes"))
-        assignments.append(
-            {
-                "id": instrument.get("id"),
-                "patch_id": instrument.get("patchId"),
-                **({"dx7_banks": i["dx7Banks"]} if i.get("dx7Banks") else {}),
-                 **({"dx7_banks": instrument["dx7Banks"]} if instrument.get("dx7Banks") else {}),
-                 **({"sample_map": sample_player.wire_map(instrument["sampleMap"])} if "sampleMap" in instrument else {}),
-                "midi_channel": int(instrument.get("midiChannel", 1)),
-                "performance_controller_values": performance_controller_values(instrument.get("performanceControllerValues", {})),
-                "performance_controller_midi_ccs": performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {})),
-                "effect_source_ids": source_ids_from_routes(routes),
-                "effect_routes": [
-                    {"source_id": route["sourceId"], "channel": route["channel"]}
-                    for route in routes
-                ],
-            }
-        )
+        row = {
+            "id": instrument.get("id"),
+            "patch_id": instrument.get("patchId"),
+            "midi_channel": int(instrument.get("midiChannel", 1)),
+            "performance_controller_values": performance_controller_values(instrument.get("performanceControllerValues", {})),
+            "performance_controller_midi_ccs": performance_controller_midi_ccs(instrument.get("performanceControllerMidiCCs", {})),
+        }
+        if "controllerMidiChannel" in instrument:
+            row["controller_midi_channel"] = instrument["controllerMidiChannel"]
+        if instrument.get("dx7Banks"):
+            row["dx7_banks"] = instrument["dx7Banks"]
+        if "sampleMap" in instrument:
+            row["sample_map"] = sample_player.wire_map(instrument["sampleMap"])
+        if "audioGraph" not in config:
+            routes = normalize_effect_route_rows(instrument.get("effectRoutes"))
+            row["effect_source_ids"] = source_ids_from_routes(routes)
+            row["effect_routes"] = [{"source_id": r["sourceId"], "channel": r["channel"]} for r in routes]
+        assignments.append(row)
     return assignments
-
-
-def next_graph_node_id(used_ids: set[str], seed: str) -> str:
-    clean_seed = re.sub(r"[^A-Za-z0-9_:-]+", "_", seed).strip("_") or "node"
-    candidate = clean_seed
-    index = 2
-    while candidate in used_ids:
-        candidate = f"{clean_seed}_{index}"
-        index += 1
-    used_ids.add(candidate)
-    return candidate
-
-
-def graph_with_direct_outs_replaced_by_outletas(graph: dict[str, Any]) -> tuple[dict[str, Any], bool]:
-    next_graph = copy.deepcopy(graph)
-    nodes = graph_nodes(next_graph)
-    connections = graph_connections(next_graph)
-    outs_nodes = [node for node in nodes if node.get("opcode") == "outs"]
-    if not outs_nodes:
-        return next_graph, False
-
-    used_ids = {str(node.get("id")) for node in nodes if isinstance(node.get("id"), str)}
-    removed_node_ids = {str(node.get("id")) for node in outs_nodes if isinstance(node.get("id"), str)}
-    formulas = read_input_formula_map(next_graph.get("ui_layout", {}) if isinstance(next_graph.get("ui_layout"), dict) else {})
-
-    for target_key in list(formulas):
-        target_node_id, _target_port_id = parse_target_port_ref(target_key, field="target")
-        if target_node_id in removed_node_ids:
-            formulas.pop(target_key, None)
-
-    def inbound_source(outs_node: dict[str, Any], port_id: str) -> dict[str, str]:
-        outs_node_id = outs_node.get("id")
-        matches = [
-            connection
-            for connection in connections
-            if connection.get("to_node_id") == outs_node_id
-            and connection.get("to_port_id") == port_id
-            and isinstance(connection.get("from_node_id"), str)
-            and isinstance(connection.get("from_port_id"), str)
-        ]
-        if not matches:
-            raise OrchestronCliError(
-                "direct_outs_missing_input",
-                f"Cannot replace outs node '{outs_node_id}': input '{port_id}' has no source connection.",
-                path="graph.connections",
-                retry=["Connect both outs inputs before converting the patch for the standard effect matrix."],
-            )
-        source = matches[0]
-        return {"from_node_id": source["from_node_id"], "from_port_id": source["from_port_id"]}
-
-    def node_position(node: dict[str, Any], y_offset: int) -> dict[str, float]:
-        raw_position = node.get("position") if isinstance(node.get("position"), dict) else {}
-        x = float(raw_position.get("x", 0)) + 180.0
-        y = float(raw_position.get("y", 0)) + float(y_offset)
-        return {"x": x, "y": y}
-
-    new_nodes: list[dict[str, Any]] = []
-    new_connections: list[dict[str, Any]] = []
-    for outs_node in outs_nodes:
-        left_source = inbound_source(outs_node, "left")
-        right_source = inbound_source(outs_node, "right")
-        specs = [
-            ("dryl", left_source, -90, False),
-            ("sendl", left_source, -30, True),
-            ("dryr", right_source, 30, False),
-            ("sendr", right_source, 90, True),
-        ]
-        for label, source, y_offset, scale_send in specs:
-            outleta_id = next_graph_node_id(used_ids, f"{outs_node.get('id', 'outs')}_{label}")
-            new_nodes.append(
-                {
-                    "id": outleta_id,
-                    "opcode": "outleta",
-                    "params": {"sname": label},
-                    "position": node_position(outs_node, y_offset),
-                }
-            )
-            new_connections.append(
-                {
-                    "from_node_id": source["from_node_id"],
-                    "from_port_id": source["from_port_id"],
-                    "to_node_id": outleta_id,
-                    "to_port_id": "asignal",
-                }
-            )
-            if scale_send:
-                formulas[formula_target_key(outleta_id, "asignal")] = {
-                    "expression": DIRECT_OUT_SEND_GAIN_EXPRESSION,
-                    "inputs": [
-                        {
-                            "token": "in1",
-                            "from_node_id": source["from_node_id"],
-                            "from_port_id": source["from_port_id"],
-                        }
-                    ],
-                }
-
-    next_graph["nodes"] = [node for node in nodes if node.get("id") not in removed_node_ids] + new_nodes
-    next_graph["connections"] = [
-        connection for connection in connections if connection.get("to_node_id") not in removed_node_ids
-    ] + new_connections
-    ui_layout = next_graph.get("ui_layout")
-    if not isinstance(ui_layout, dict):
-        ui_layout = {}
-    next_graph["ui_layout"] = write_input_formula_map(ui_layout, formulas)
-    return next_graph, True
 
 
 def source_ids_from_routes(routes: list[dict[str, str]]) -> list[str]:
@@ -2306,23 +2083,8 @@ def ensure_standard_effect_binding(
 
 
 def main_stereo_ports(patch: dict[str, Any], *, direction: str) -> list[str]:
-    ports = patch_output_ports(patch) if direction == "output" else patch_audio_port_names(patch, opcode="inleta")
-    interface = patch.get("audio_interface") or patch.get("graph", {}).get("audio_interface") or {}
-    selected = interface.get("mainOutput" if direction == "output" else "mainInput")
-    if selected:
-        group = next((g for g in interface.get("groups", []) if g.get("id") == selected and g.get("direction") == direction), {})
-        members = group.get("ports", [])
-        if group.get("layout") == "stereo" and len(members) == 2 and all(p in ports for p in members):
-            return members
-    else:
-        lower = {p.lower(): p for p in ports}
-        dry = ["dryl", "dryr"]
-        if direction == "output" and all(p in lower for p in dry):
-            return [lower[p] for p in dry]
-        pairs = [pair for pair in (("left", "right"), ("l", "r"), ("$direct.left", "$direct.right"))
-                 if all(p in lower for p in pair)]
-        if len(pairs) == 1:
-            return [lower[p] for p in pairs[0]]
+    if ports := stereo_ports(patch, direction=direction):
+        return ports
     raise OrchestronCliError("ambiguous_stereo_ports", f"Patch '{patch.get('name')}' needs an unambiguous main stereo {direction}.",
         retry=["Declare a main stereo audio-interface group, or use `edit routes add` with exact ports."])
 
@@ -2344,8 +2106,6 @@ def resolve_standard_patch(
             retry=["Use an always-on patch, or mark the selected patch as Always On in Orchestron."],
         )
     return patch
-
-
 
 
 def ensure_standard_effect_matrix(
@@ -2398,9 +2158,11 @@ def ensure_standard_effect_matrix(
             raise OrchestronCliError("unknown_patch", f"Unknown patch for binding '{binding['id']}'.")
         if binding["midiChannel"] == 0 and patch_audio_port_names(patch, opcode="inleta"):
             continue
-        # Full graphs support older backends without list-item audio metadata.
-        patch = {**patch, **client.get(f"/patches/{parse.quote(binding['patchId'])}")}
-        details[binding["patchId"]] = patch
+        # Older backends omit port metadata from the catalog. Reuse the graph
+        # across bindings while keeping routing specific to each rack instance.
+        if "graph" not in patch:
+            patch = {**patch, **client.get(f"/patches/{parse.quote(binding['patchId'])}")}
+            details[binding["patchId"]] = patch
         outputs = main_stereo_ports(patch, direction="output")
         source_bindings.append(binding)
         connect(binding["id"], outputs, compressor["id"], compressor_inputs, "main")
@@ -2448,12 +2210,13 @@ def ensure_standard_effect_matrix(
 
 def suggest_unique_name(base_name: str, taken: set[str]) -> str:
     seed = base_name.strip() or "Imported"
-    candidate = f"{seed} Copy"
-    index = 2
-    while normalize_name_key(candidate) in taken:
-        candidate = f"{seed} Copy {index}"
+    index = 1
+    while True:
+        suffix = " Copy" if index == 1 else f" Copy {index}"
+        candidate = seed[:128 - len(suffix)].rstrip() + suffix
+        if normalize_name_key(candidate) not in taken:
+            return candidate
         index += 1
-    return candidate
 
 
 def is_patch_definition(raw: Any) -> bool:
@@ -3269,19 +3032,15 @@ def diatonic_seventh_quality(note_pc: int, *, key_root_pc: int, mode: str) -> st
 def load_score_spec(path: Path) -> dict[str, Any]:
     if not path.exists():
         raise OrchestronCliError("score_spec_missing", f"Score spec file not found: {path}")
-    text = path.read_text(encoding="utf-8")
-    if path.suffix.lower() == ".json":
-        parsed = json.loads(text)
-    else:
-        try:
-            import yaml  # type: ignore
-        except ImportError as exc:
-            raise OrchestronCliError(
-                "yaml_dependency_missing",
-                "YAML score specs require PyYAML.",
-                retry=["Use a .json score spec or install PyYAML in the backend environment."],
-            ) from exc
-        parsed = yaml.safe_load(text)
+    try:
+        parsed = parse_spec(path.read_text(encoding="utf-8"), is_json=path.suffix.lower() == ".json")
+    except ImportError as exc:
+        raise OrchestronCliError(
+            "yaml_dependency_missing", "YAML score specs require PyYAML.",
+            retry=["Use a .json score spec or install PyYAML in the skill environment."],
+        ) from exc
+    except ValueError as exc:
+        raise OrchestronCliError("invalid_score_spec", str(exc), path=str(path)) from exc
     if not isinstance(parsed, dict):
         raise OrchestronCliError("invalid_score_spec", "Score spec must be a JSON/YAML object.")
     return parsed
@@ -3354,6 +3113,15 @@ def has_melodic_material(spec: dict[str, Any]) -> bool:
     return any(key in spec for key in ("steps", "events", "progression", "grid_pattern", "gridPattern"))
 
 
+def score_material(spec: dict[str, Any]) -> str:
+    """Resolve melodic inputs in the same order for both notes and expression."""
+    if isinstance(spec.get("steps"), (str, list)):
+        return "steps"
+    if isinstance(spec.get("events"), list):
+        return "events"
+    return "progression" if isinstance(spec.get("progression"), list) else "grid"
+
+
 def melodic_pad_definition_from_score(
     spec: dict[str, Any],
     *,
@@ -3376,52 +3144,49 @@ def melodic_pad_definition_from_score(
             )
         return None
     pad_index = parse_score_pad_index(spec, fallback=fallback_pad_index, field=field)
-    length_beats = clamp_int(spec.get("length_beats", default_length_beats), 1, 16, field=f"{field}.length_beats")
+    length_beats = parse_int_range(spec.get("length_beats", default_length_beats), 1, 16, field=f"{field}.length_beats")
     local_key = str(first_mapping_value(spec, "key", "scale_root", default=key))
     local_mode = str(spec.get("mode", mode))
     scale_root = str(spec.get("scale_root", local_key))
     scale_type = str(spec.get("scale_type", default_scale_type))
-    velocity = clamp_int(spec.get("velocity", default_velocity), 1, 127, field=f"{field}.velocity")
-    steps_value = spec.get("steps")
+    velocity = parse_int_range(spec.get("velocity", default_velocity), 1, 127, field=f"{field}.velocity")
+    material = score_material(spec)
     steps_pattern: str | None = None
     grid_pattern: str | None = None
-    if isinstance(steps_value, str):
-        steps_pattern = steps_value
-    elif isinstance(steps_value, list):
-        steps_pattern = " ".join(str(item) for item in steps_value)
+    if material == "steps":
+        steps = spec["steps"]
+        steps_pattern = steps if isinstance(steps, str) else " ".join(str(item) for item in steps)
     else:
-        events = spec.get("events")
-        progression = spec.get("progression")
         step_tokens = []
-        if isinstance(events, list):
-            for event_index, entry in enumerate(events):
+        if material == "events":
+            for event_index, entry in enumerate(spec["events"]):
                 if not isinstance(entry, dict):
                     raise OrchestronCliError("invalid_score_spec", "event entries must be objects.", path=f"{field}.events[{event_index}]")
                 note = entry.get("root")
                 if not isinstance(note, str):
                     raise OrchestronCliError("invalid_score_spec", "event.root is required.", path=f"{field}.events[{event_index}].root")
                 chord = normalize_chord_label(str(entry.get("chord", "none")))
-                at = clamp_int(entry.get("at_step", 0), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.events[{event_index}].at_step")
-                duration = clamp_int(entry.get("duration_steps", 1), 1, MAX_STEPS_PER_PAD, field=f"{field}.events[{event_index}].duration_steps")
+                at = parse_int_range(entry.get("at_step", 0), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.events[{event_index}].at_step")
+                duration = parse_int_range(entry.get("duration_steps", 1), 1, MAX_STEPS_PER_PAD, field=f"{field}.events[{event_index}].duration_steps")
                 step_tokens.append(f"s{at}={note}:{chord}/{duration}s")
-        elif isinstance(progression, list):
+        elif material == "progression":
             cursor = 0
-            for prog_index, entry in enumerate(progression):
+            for prog_index, entry in enumerate(spec["progression"]):
                 if isinstance(entry, str):
                     roman = entry
                     duration = length_beats
                     at = cursor
                 elif isinstance(entry, dict):
                     roman = str(entry.get("roman", ""))
-                    duration = clamp_int(entry.get("duration_steps", length_beats), 1, MAX_STEPS_PER_PAD, field=f"{field}.progression[{prog_index}].duration_steps")
-                    at = clamp_int(entry.get("at_step", cursor), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.progression[{prog_index}].at_step")
+                    duration = parse_int_range(entry.get("duration_steps", length_beats), 1, MAX_STEPS_PER_PAD, field=f"{field}.progression[{prog_index}].duration_steps")
+                    at = parse_int_range(entry.get("at_step", cursor), 0, MAX_STEPS_PER_PAD - 1, field=f"{field}.progression[{prog_index}].at_step")
                 else:
                     raise OrchestronCliError("invalid_score_spec", "progression entries must be strings or objects.", path=f"{field}.progression[{prog_index}]")
                 note, chord = roman_to_note_chord(roman, key=local_key, mode=local_mode, octave=int(spec.get("octave", 3)))
                 root = midi_to_note_name(note, prefer_flats=key_pitch_class(local_key)[1])
                 step_tokens.append(f"s{at}={root}:{chord}/{duration}s")
                 cursor = at + duration
-        if step_tokens or isinstance(events, list):
+        if step_tokens or material == "events":
             steps_pattern = " ".join(step_tokens)
         else:
             raw_grid = first_mapping_value(spec, "grid_pattern", "gridPattern")
@@ -3454,9 +3219,9 @@ def melodic_pad_definitions_from_score(
     mode: str,
 ) -> tuple[int, list[dict[str, Any]]]:
     active_pad = parse_score_pad_index(track_spec, fallback=0, field=field)
-    length_beats = clamp_int(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
+    length_beats = parse_int_range(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
     scale_type = str(track_spec.get("scale_type", "minor"))
-    velocity = clamp_int(track_spec.get("velocity", 100), 1, 127, field=f"{field}.velocity")
+    velocity = parse_int_range(track_spec.get("velocity", 100), 1, 127, field=f"{field}.velocity")
     pads = score_pads(track_spec, field=field)
     definitions = []
     primary = melodic_pad_definition_from_score(
@@ -3491,7 +3256,7 @@ def melodic_pad_definitions_from_score(
 
 def drummer_pad_definitions_from_score(track_spec: dict[str, Any], *, field: str) -> tuple[int, bool, list[dict[str, Any]]]:
     active_pad = parse_score_pad_index(track_spec, fallback=0, field=field)
-    length_beats = clamp_int(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
+    length_beats = parse_int_range(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
     pads = score_pads(track_spec, field=field)
     definitions = []
     include_primary = not pads or "groove" in track_spec or "hits" in track_spec
@@ -3505,7 +3270,7 @@ def drummer_pad_definitions_from_score(track_spec: dict[str, Any], *, field: str
         definitions.append(
             {
                 "pad_index": parse_score_pad_index(pad_spec, fallback=pad_list_index, field=f"{field}.pads[{pad_list_index}]"),
-                "length_beats": clamp_int(pad_spec.get("length_beats", length_beats), 1, 16, field=f"{field}.pads[{pad_list_index}].length_beats"),
+                "length_beats": parse_int_range(pad_spec.get("length_beats", length_beats), 1, 16, field=f"{field}.pads[{pad_list_index}].length_beats"),
                 **({"hits": pad_spec["hits"]} if "hits" in pad_spec else {"groove": str(pad_spec.get("groove", "backbeat"))}),
             }
         )
@@ -3514,7 +3279,7 @@ def drummer_pad_definitions_from_score(track_spec: dict[str, Any], *, field: str
 
 def controller_pad_definitions_from_score(track_spec: dict[str, Any], *, field: str) -> tuple[int, bool, list[dict[str, Any]]]:
     active_pad = parse_score_pad_index(track_spec, fallback=0, field=field)
-    length_beats = clamp_int(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats")
+    length_beats = parse_int_range(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats")
     pads = score_pads(track_spec, field=field)
     definitions = []
     include_primary = not pads or "curve" in track_spec
@@ -3522,7 +3287,7 @@ def controller_pad_definitions_from_score(track_spec: dict[str, Any], *, field: 
         definitions.append(
             {
                 "pad_index": parse_score_pad_index(pad_spec, fallback=pad_list_index, field=f"{field}.pads[{pad_list_index}]"),
-                "length_beats": clamp_int(pad_spec.get("length_beats", length_beats), 1, 32, field=f"{field}.pads[{pad_list_index}].length_beats"),
+                "length_beats": parse_int_range(pad_spec.get("length_beats", length_beats), 1, 32, field=f"{field}.pads[{pad_list_index}].length_beats"),
                 "curve": str(pad_spec.get("curve", "slow_sweep")),
             }
         )
@@ -3562,41 +3327,85 @@ def score_track_timing(spec: dict[str, Any], inherited: dict[str, Any], *, field
     return timing
 
 
-def apply_score_event_dynamics(track: dict[str, Any], spec: dict[str, Any], *, field: str, strict: bool) -> None:
-    for definition, pad_index, source in score_pad_sources(spec, field=field):
-        if "timing" in definition and definition is not spec:
-            raise OrchestronCliError("invalid_score_timing", "Timing belongs to a track, not an individual pad.", path=f"{source}.timing")
-        selected = None if isinstance(definition.get("steps"), (str, list)) else "events" if isinstance(definition.get("events"), list) else "progression"
-        pad = track["pads"][pad_index]
-        occupied: set[int] = set()
-        for collection in ("events", "progression"):
-            cursor = 0
-            material = definition.get(collection)
-            for index, entry in enumerate(material if isinstance(material, list) else []):
-                path = f"{source}.{collection}[{index}]"
-                obj = entry if isinstance(entry, dict) else {}
-                at = obj.get("at_step", cursor if collection == "progression" else 0)
-                duration = obj.get("duration_steps", definition.get("length_beats", spec.get("length_beats", 4)) if collection == "progression" else 1)
-                if "velocity" in obj and selected != collection:
+STRUM_FIELDS = frozenset({"strum_direction", "strum_spread_percent"})
+EVENT_EXPRESSION = {"at_step", "duration_steps", "velocity", "timing_offset_percent"} | STRUM_FIELDS
+EVENT_FIELDS = {"progression": EVENT_EXPRESSION | {"roman"}, "events": EVENT_EXPRESSION | {"root", "chord"}}
+StepAssignment = tuple[int, dict[str, Any], str]
+
+
+def explicit_assignments(definition, pad_index, source, name):
+    entries = definition.get(name, [])
+    if not isinstance(entries, list):
+        raise OrchestronCliError(f"invalid_{name}", f"{name} must be a list.", path=f"{source}.{name}")
+    return ((pad_index, entry, f"{source}.{name}[{index}]") for index, entry in enumerate(entries))
+
+
+def inline_score_events(definition, source, default_length, step_count, *, strict):
+    """Yield each event at its generated step and reject hidden expression."""
+    selected = score_material(definition)
+    occupied: set[int] = set()
+    for collection in ("events", "progression"):
+        cursor = 0
+        material = definition.get(collection)
+        if not isinstance(material, list):
+            continue
+        progression = collection == "progression"
+        default_duration = definition.get("length_beats", default_length) if progression else 1
+        for index, entry in enumerate(material):
+            path = f"{source}.{collection}[{index}]"
+            obj = entry if isinstance(entry, dict) else {}
+            if selected != collection:
+                if "timing_offset_percent" in obj:
+                    raise OrchestronCliError("unused_event_timing", "Timing is attached to unused musical material.", path=path)
+                if "velocity" in obj:
                     raise OrchestronCliError("unused_event_velocity", "Velocity is attached to unused musical material.", path=path)
-                if selected == collection:
-                    if strict:
-                        allowed = {"at_step", "duration_steps", "velocity", "timing_offset_percent", "strum_direction", "strum_spread_percent"}
-                        allowed |= {"root", "chord"} if collection == "events" else {"roman"}
-                        if set(obj) - allowed:
-                            raise OrchestronCliError("invalid_score_spec", "Unknown event fields; use separate tracks for independent voices.", path=path)
-                        at = score_integer(at, 0, pad["stepCount"] - 1, field=f"{path}.at_step")
-                        duration = score_integer(duration, 1, pad["stepCount"] - at, field=f"{path}.duration_steps")
-                        cells = set(range(at, at + duration))
-                        if cells & occupied:
-                            raise OrchestronCliError("overlapping_score_events", "Events overlap in one voice; use separate melodic tracks.", path=path)
-                        occupied.update(cells)
-                    if "velocity" in obj:
-                        velocity = score_integer(obj["velocity"], 1, 127, field=f"{path}.velocity")
-                        at = score_integer(at, 0, pad["stepCount"] - 1, field=f"{path}.at_step")
-                        pad["steps"][at]["velocity"] = velocity
-                if collection == "progression":
-                    cursor = at + duration
+                if STRUM_FIELDS & obj.keys():
+                    raise OrchestronCliError("unused_event_strum", "Strumming is attached to unused musical material.", path=path)
+                continue
+            at = obj.get("at_step", cursor)
+            duration = obj.get("duration_steps", default_duration)
+            if strict:
+                if not obj.keys() <= EVENT_FIELDS[collection]:
+                    raise OrchestronCliError("invalid_score_spec", "Unknown event fields. Use separate tracks for independent voices.", path=path)
+                at = score_integer(at, 0, step_count - 1, field=f"{path}.at_step")
+                duration = score_integer(duration, 1, step_count - at, field=f"{path}.duration_steps")
+                cells = set(range(at, at + duration))
+                if cells & occupied:
+                    raise OrchestronCliError("overlapping_score_events", "Events overlap in one voice. Use separate melodic tracks.", path=path)
+                occupied.update(cells)
+            yield at, obj, path
+            if progression:
+                cursor = parse_int_range(at, 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step") + parse_int_range(
+                    duration, 1, MAX_STEPS_PER_PAD, field=f"{path}.duration_steps"
+                )
+
+
+def apply_score_expression(track, kind, spec, sources, *, strict: bool) -> None:
+    """Resolve timing, velocity and strum against one cursor per staged pad."""
+    timing: list[StepAssignment] = []
+    strum: list[StepAssignment] = []
+    for definition, pad_index, source in sources:
+        timing.extend(explicit_assignments(definition, pad_index, source, "step_timing"))
+        if kind != "melodic":
+            continue
+        strum.extend(explicit_assignments(definition, pad_index, source, "step_strum"))
+        if "timing" in definition and definition is not spec:
+            raise OrchestronCliError("invalid_score_timing", "Timing belongs to the track.", path=f"{source}.timing")
+        pad = track["pads"][pad_index]
+        events = inline_score_events(definition, source, spec.get("length_beats", 4), pad["stepCount"], strict=strict)
+        for at, obj, path in events:
+            if "velocity" in obj:
+                velocity = score_integer(obj["velocity"], 1, 127, field=f"{path}.velocity")
+                at = score_integer(at, 0, pad["stepCount"] - 1, field=f"{path}.at_step")
+                pad["steps"][at]["velocity"] = velocity
+            if "timing_offset_percent" in obj:
+                timing.append((pad_index, {"at_step": at, "timing_offset_percent": obj["timing_offset_percent"]}, path))
+            if STRUM_FIELDS & obj.keys():
+                values = {name: obj[name] for name in STRUM_FIELDS if name in obj}
+                strum.append((pad_index, {"at_step": at, **values}, path))
+    apply_score_step_timing(track, kind, timing)
+    if strum:
+        apply_score_step_strum(track, strum)
 
 
 def apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) -> list[dict[str, Any]]:
@@ -3612,9 +3421,8 @@ def apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) -> 
 def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) -> list[dict[str, Any]]:
     created: list[dict[str, Any]] = []
     sequencer = ensure_sequencer(config)
-    tempo = spec.get("tempo")
-    if tempo is not None:
-        bpm = clamp_int(tempo, 30, 300, field="tempo")
+    if "tempo" in spec:
+        bpm = parse_int_range(spec["tempo"], 30, 300, field="tempo")
         sequencer["timing"]["tempoBPM"] = bpm
         sequencer["tempoBPM"] = bpm
     key = str(spec.get("key", "C"))
@@ -3627,8 +3435,12 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
         if not isinstance(track_spec, dict):
             raise OrchestronCliError("invalid_score_spec", "track entries must be objects.", path=f"tracks[{index}]")
         track_type = str(track_spec.get("type", "melodic"))
-        for definition, _, source in score_pad_sources(track_spec, field=f"tracks[{index}]"):
-            for name in ("strum_direction", "strum_spread_percent"):
+        enabled = parse_optional_bool(track_spec.get("enabled", True), field=f"tracks[{index}].enabled")
+        if enabled is None:
+            raise OrchestronCliError("invalid_boolean", "enabled must be true or false.", path=f"tracks[{index}].enabled")
+        sources = score_pad_sources(track_spec, field=f"tracks[{index}]")
+        for definition, _, source in sources:
+            for name in STRUM_FIELDS:
                 if name in definition:
                     raise OrchestronCliError("invalid_step_strum", "Use step_strum for track/pad strumming assignments.",
                                              path=f"{source}.{name}")
@@ -3639,11 +3451,10 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
                 for collection in ("events", "progression"):
                     material = definition.get(collection)
                     for entry_index, entry in enumerate(material if isinstance(material, list) else []):
-                        if isinstance(entry, dict) and {"strum_direction", "strum_spread_percent"} & entry.keys():
+                        if isinstance(entry, dict) and STRUM_FIELDS & entry.keys():
                             raise OrchestronCliError("unsupported_strum_track", "Strumming requires a melodic track.",
                                                      path=f"{source}.{collection}[{entry_index}]")
-        if track_type != "drummer":
-            for definition, _, source in score_pad_sources(track_spec, field=f"tracks[{index}]"):
+            if track_type != "drummer":
                 if "hits" in definition:
                     raise OrchestronCliError("unsupported_drum_hits", "hits requires a drummer track.", path=f"{source}.hits")
                 if "step_ratchets" in definition:
@@ -3651,8 +3462,8 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
                                              path=f"{source}.step_ratchets")
         if track_type == "melodic":
             field = f"tracks[{index}]"
-            channel = clamp_int(track_spec.get("channel", default_channel), 1, 16, field=f"{field}.channel")
-            length_beats = clamp_int(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
+            channel = parse_int_range(track_spec.get("channel", default_channel), 1, 16, field=f"{field}.channel")
+            length_beats = parse_int_range(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats")
             track_key = str(track_spec.get("key", key))
             track_mode = str(track_spec.get("mode", mode))
             active_pad, pad_definitions = melodic_pad_definitions_from_score(track_spec, field=field, key=track_key, mode=track_mode)
@@ -3666,10 +3477,10 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
                     scale_root=str(track_spec.get("scale_root", track_key)),
                     scale_type=str(track_spec.get("scale_type", "minor")),
                     mode=track_mode,
-                    enabled=bool(track_spec.get("enabled", True)),
+                    enabled=enabled,
                     steps_pattern=None,
                     grid_pattern=None,
-                    velocity=clamp_int(track_spec.get("velocity", 100), 1, 127, field=f"{field}.velocity"),
+                    velocity=parse_int_range(track_spec.get("velocity", 100), 1, 127, field=f"{field}.velocity"),
                     active_pad=active_pad,
                     pad_definitions=pad_definitions,
                     pad_loop_pattern=pad_loop_pattern,
@@ -3685,12 +3496,12 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
             created.append(
                 add_drummer_track_to_config(
                     config,
-                    channel=clamp_int(track_spec.get("channel", 10), 1, 16, field=f"{field}.channel"),
+                    channel=parse_int_range(track_spec.get("channel", 10), 1, 16, field=f"{field}.channel"),
                     name=track_spec.get("name") if isinstance(track_spec.get("name"), str) else None,
-                    length_beats=clamp_int(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats"),
+                    length_beats=parse_int_range(track_spec.get("length_beats", 4), 1, 16, field=f"{field}.length_beats"),
                     groove=track_spec.get("groove"),
                     hits=track_spec.get("hits"),
-                    enabled=bool(track_spec.get("enabled", True)),
+                    enabled=enabled,
                     active_pad=active_pad,
                     pad_definitions=pad_definitions,
                     pad_loop_pattern=pad_loop_pattern,
@@ -3709,11 +3520,11 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
                     config,
                     target_channels=[midi_integer(str(track_spec["channel"]), f"{field}.channel", 1, 16)]
                                     if "channel" in track_spec else None,
-                    controller_number=clamp_int(track_spec.get("cc", track_spec.get("controller_number", 74)), 0, 127, field=f"{field}.cc"),
+                    controller_number=parse_int_range(track_spec.get("cc", track_spec.get("controller_number", 74)), 0, 127, field=f"{field}.cc"),
                     name=track_spec.get("name") if isinstance(track_spec.get("name"), str) else None,
-                    length_beats=clamp_int(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats"),
+                    length_beats=parse_int_range(track_spec.get("length_beats", 8), 1, 32, field=f"{field}.length_beats"),
                     curve=str(track_spec.get("curve", "slow_sweep")),
-                    enabled=bool(track_spec.get("enabled", True)),
+                    enabled=enabled,
                     active_pad=active_pad,
                     pad_definitions=pad_definitions,
                     pad_loop_pattern=pad_loop_pattern,
@@ -3729,31 +3540,27 @@ def _apply_score_spec_to_config(config: dict[str, Any], spec: dict[str, Any]) ->
             created.append(
                 add_arpeggiator_to_config(
                     config,
-                    input_channel=clamp_int(track_spec.get("input_channel", 3), 1, 16, field=f"tracks[{index}].input_channel"),
-                    target_channel=clamp_int(track_spec.get("target_channel", 1), 1, 16, field=f"tracks[{index}].target_channel"),
+                    input_channel=parse_int_range(track_spec.get("input_channel", 3), 1, 16, field=f"tracks[{index}].input_channel"),
+                    target_channel=parse_int_range(track_spec.get("target_channel", 1), 1, 16, field=f"tracks[{index}].target_channel"),
                     name=track_spec.get("name") if isinstance(track_spec.get("name"), str) else None,
                     pattern=str(track_spec.get("pattern", "up")),
                     rate=str(track_spec.get("rate", "1/16")),
-                    octaves=clamp_int(track_spec.get("octaves", 1), 1, 4, field=f"tracks[{index}].octaves"),
-                    enabled=bool(track_spec.get("enabled", True)),
+                    octaves=parse_int_range(track_spec.get("octaves", 1), 1, 4, field=f"tracks[{index}].octaves"),
+                    enabled=enabled,
                 )
             )
         else:
             raise OrchestronCliError("unsupported_score_track", f"Unsupported track type '{track_type}'.", path=f"tracks[{index}].type")
         if track_type in ("melodic", "drummer"):
-            apply_score_step_timing(created[-1], track_type, track_spec, field=f"tracks[{index}]")
+            apply_score_expression(created[-1], track_type, track_spec, sources, strict=spec.get("version", 1) == 2)
         if track_type == "drummer":
             apply_score_step_ratchets(created[-1], track_spec, field=f"tracks[{index}]")
-        if track_type == "melodic":
-            apply_score_event_dynamics(created[-1], track_spec, field=f"tracks[{index}]", strict=spec.get("version", 1) == 2)
-            apply_score_step_strum(created[-1], track_spec, field=f"tracks[{index}]")
     return created
 
 
 def timing_integer(value: Any, low: int, high: int, *, field: str, cli: bool = False) -> int:
-    if cli and isinstance(value, str) and re.fullmatch(r"[+-]?\d+", value):
-        value = int(value)
-    if type(value) is not int or not low <= value <= high:
+    value = whole_number(value, allow_text=cli)
+    if value is None or not low <= value <= high:
         raise OrchestronCliError(
             "invalid_step_timing", f"{field} must be an integer from {low} through {high}.", path=field,
             retry=["Use whole percentages in -50..50, zero-based steps, and an existing pad/row."],
@@ -3862,53 +3669,28 @@ def score_pad_sources(spec: dict[str, Any], *, field: str) -> list[tuple[dict[st
     ]
 
 
-def apply_score_step_timing(track: dict[str, Any], kind: str, spec: dict[str, Any], *, field: str) -> None:
-    """Resolve all timing after material generation, then apply without changing that material."""
+def apply_score_step_timing(track: dict[str, Any], kind: str, assignments: list[StepAssignment]) -> None:
     changes = []
     seen = set()
-    for definition, pad_index, source in score_pad_sources(spec, field=field):
-        assignments = []
-        entries = definition.get("step_timing", [])
-        if not isinstance(entries, list):
-            raise OrchestronCliError("invalid_step_timing", "step_timing must be a list.", path=f"{source}.step_timing")
-        assignments.extend((entry, f"{source}.step_timing[{index}]") for index, entry in enumerate(entries))
-        if kind == "melodic":
-            # Match the existing material precedence; do not silently accept timing on unused events.
-            selected = None if isinstance(definition.get("steps"), (str, list)) else "events" if isinstance(definition.get("events"), list) else "progression"
-            for collection in ("events", "progression"):
-                cursor = 0
-                material = definition.get(collection)
-                for index, entry in enumerate(material if isinstance(material, list) else []):
-                    default_duration = definition.get("length_beats", spec.get("length_beats", 4))
-                    at = entry.get("at_step", cursor if collection == "progression" else 0) if isinstance(entry, dict) else cursor
-                    duration = entry.get("duration_steps", default_duration) if isinstance(entry, dict) else default_duration
-                    if isinstance(entry, dict) and "timing_offset_percent" in entry:
-                        path = f"{source}.{collection}[{index}]"
-                        if selected != collection:
-                            raise OrchestronCliError("unused_event_timing", "Timing is attached to unused musical material.", path=path)
-                        assignments.append(({"at_step": at, "timing_offset_percent": entry["timing_offset_percent"]}, path))
-                    if collection == "progression":
-                        cursor = clamp_int(at, 0, MAX_STEPS_PER_PAD - 1, field=source) + clamp_int(duration, 1, MAX_STEPS_PER_PAD, field=source)
-        for entry, path in assignments:
-            if not isinstance(entry, dict):
-                raise OrchestronCliError("invalid_step_timing", "Timing entries must be objects.", path=path)
-            at = timing_integer(entry.get("at_step"), 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step")
-            percent = timing_integer(entry.get("timing_offset_percent"), -50, 50, field=f"{path}.timing_offset_percent")
-            key = timing_integer(entry["key"], 0, 127, field=f"{path}.key") if "key" in entry else None
-            targets = step_timing_targets(track, kind, pad_index, [at], key=key, editing=True, field=path)
-            identity = (pad_index, targets[0][0].get("rowId"), at)
-            if identity in seen:
-                raise OrchestronCliError("duplicate_step_timing", "Timing is assigned more than once to the same step/hit.", path=path)
-            seen.add(identity)
-            changes.append((targets, percent))
+    for pad_index, entry, path in assignments:
+        if not isinstance(entry, dict):
+            raise OrchestronCliError("invalid_step_timing", "Timing entries must be objects.", path=path)
+        at = timing_integer(entry.get("at_step"), 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step")
+        percent = timing_integer(entry.get("timing_offset_percent"), -50, 50, field=f"{path}.timing_offset_percent")
+        key = timing_integer(entry["key"], 0, 127, field=f"{path}.key") if "key" in entry else None
+        targets = step_timing_targets(track, kind, pad_index, [at], key=key, editing=True, field=path)
+        identity = (pad_index, targets[0][0].get("rowId"), at)
+        if identity in seen:
+            raise OrchestronCliError("duplicate_step_timing", "Timing is assigned more than once to the same step/hit.", path=path)
+        seen.add(identity)
+        changes.append((targets, percent))
     for targets, percent in changes:
         set_step_timing_targets(track, kind, targets, percent)
 
 
 def strum_integer(value: Any, low: int, high: int, *, field: str, cli: bool = False) -> int:
-    if cli and isinstance(value, str) and re.fullmatch(r"[+-]?\d+", value):
-        value = int(value)
-    if type(value) is not int or not low <= value <= high:
+    value = whole_number(value, allow_text=cli)
+    if value is None or not low <= value <= high:
         raise OrchestronCliError("invalid_step_strum", f"{field} must be an integer from {low} through {high}.",
                                  path=field, retry=["Use whole percentages in 0..100 and an existing zero-based step."])
     return value
@@ -3942,55 +3724,32 @@ def step_strum_result(config: dict[str, Any], track: dict[str, Any], targets: li
     return result
 
 
-def apply_score_step_strum(track: dict[str, Any], spec: dict[str, Any], *, field: str) -> None:
-    """Resolve explicit and inline assignments before changing generated notes."""
+def apply_score_step_strum(track: dict[str, Any], assignments: list[StepAssignment]) -> None:
     changes = []
     seen = set()
-    names = {"strum_direction", "strum_spread_percent"}
-    for definition, pad_index, source in score_pad_sources(spec, field=field):
-        entries = definition.get("step_strum", [])
-        if not isinstance(entries, list):
-            raise OrchestronCliError("invalid_step_strum", "step_strum must be a list.", path=f"{source}.step_strum")
-        assignments = [(entry, f"{source}.step_strum[{index}]") for index, entry in enumerate(entries)]
-        selected = None if isinstance(definition.get("steps"), (str, list)) else "events" if isinstance(definition.get("events"), list) else "progression"
-        for collection in ("events", "progression"):
-            cursor = 0
-            material = definition.get(collection)
-            for index, entry in enumerate(material if isinstance(material, list) else []):
-                default_duration = definition.get("length_beats", spec.get("length_beats", 4))
-                at = entry.get("at_step", cursor if collection == "progression" else 0) if isinstance(entry, dict) else cursor
-                duration = entry.get("duration_steps", default_duration) if isinstance(entry, dict) else default_duration
-                if isinstance(entry, dict) and names & entry.keys():
-                    path = f"{source}.{collection}[{index}]"
-                    if selected != collection:
-                        raise OrchestronCliError("unused_event_strum", "Strumming is attached to unused musical material.", path=path)
-                    assignments.append(({"at_step": at, **{name: entry[name] for name in names if name in entry}}, path))
-                if collection == "progression":
-                    cursor = clamp_int(at, 0, MAX_STEPS_PER_PAD - 1, field=source) + clamp_int(duration, 1, MAX_STEPS_PER_PAD, field=source)
-        for entry, path in assignments:
-            if not isinstance(entry, dict) or set(entry) - (names | {"at_step"}) or not names & entry.keys():
-                raise OrchestronCliError("invalid_step_strum",
-                                         "Strum entries require at_step and strum_direction and/or strum_spread_percent.", path=path)
-            at = strum_integer(entry.get("at_step"), 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step")
-            values = {}
-            if "strum_direction" in entry:
-                values["strumDirection"] = strum_direction(entry["strum_direction"], field=f"{path}.strum_direction")
-            if "strum_spread_percent" in entry:
-                values["strumSpreadPercent"] = strum_integer(entry["strum_spread_percent"], 0, 100, field=f"{path}.strum_spread_percent")
-            targets = step_timing_targets(track, "melodic", pad_index, [at], editing=True, field=path)
-            identity = (pad_index, at)
-            if identity in seen:
-                raise OrchestronCliError("duplicate_step_strum", "Strumming is assigned more than once to the same step.", path=path)
-            seen.add(identity)
-            changes.append((targets, values))
+    for pad_index, entry, path in assignments:
+        if not isinstance(entry, dict) or set(entry) - (STRUM_FIELDS | {"at_step"}) or not STRUM_FIELDS & entry.keys():
+            raise OrchestronCliError("invalid_step_strum",
+                                     "Strum entries require at_step and strum_direction and/or strum_spread_percent.", path=path)
+        at = strum_integer(entry.get("at_step"), 0, MAX_STEPS_PER_PAD - 1, field=f"{path}.at_step")
+        values = {}
+        if "strum_direction" in entry:
+            values["strumDirection"] = strum_direction(entry["strum_direction"], field=f"{path}.strum_direction")
+        if "strum_spread_percent" in entry:
+            values["strumSpreadPercent"] = strum_integer(entry["strum_spread_percent"], 0, 100, field=f"{path}.strum_spread_percent")
+        targets = step_timing_targets(track, "melodic", pad_index, [at], editing=True, field=path)
+        identity = (pad_index, at)
+        if identity in seen:
+            raise OrchestronCliError("duplicate_step_strum", "Strumming is assigned more than once to the same step.", path=path)
+        seen.add(identity)
+        changes.append((targets, values))
     for targets, values in changes:
         set_step_strum_targets(track, targets, values)
 
 
 def ratchet_integer(value: Any, low: int, high: int, *, field: str, cli: bool = False) -> int:
-    if cli and isinstance(value, str) and re.fullmatch(r"[+-]?\d+", value):
-        value = int(value)
-    if type(value) is not int or not low <= value <= high:
+    value = whole_number(value, allow_text=cli)
+    if value is None or not low <= value <= high:
         raise OrchestronCliError(
             "invalid_step_ratchets", f"{field} must be an integer from {low} through {high}.", path=field,
             retry=["Use a count in 1..8, final velocity in 0..127, and an existing drum pad/row/step."],
@@ -4099,6 +3858,8 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
         from orchestron.clip_arrangement import project_clips, attach_schedules
         projected, schedules, end = project_clips(config)
         return attach_schedules(build_runtime_config(projected, clip_projection=True), schedules, end, config)
+    from orchestron.song_model import validate_arp_routes
+    validate_arp_routes(config.get("sequencer", {}).get("arpeggiators", []))
     sequencer = ensure_sequencer(config)
     timing = sequencer.get("timing") or default_timing()
     score_tracks = [score_track_runtime(track) for track in (sequencer["scoreTracks"] if clip_projection else normalize_score_tracks(sequencer["scoreTracks"], timing))]
@@ -4212,6 +3973,7 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
                 "controller_number": int(ctrl.get("controllerNumber", 0)),
                 **({"automation_target": {"instrument_id": ctrl["automationTarget"]["instrumentId"], "controller_node_ids": ctrl["automationTarget"]["controllerNodeIds"]}} if ctrl.get("automationTarget") else {}),
                 "controller_mode": ctrl.get("controllerMode", "curve"),
+                "no_startup_reset": ctrl.get("noStartupReset", False),
                 "reset_value": ctrl.get("resetValue", 0),
                 "gate_percent": ctrl.get("gatePercent", 50),
                 "target_channels": normalize_controller_target_channels(ctrl.get("targetChannels")),
@@ -4304,23 +4066,19 @@ def canonical_runtime_assignments(assignments: Any) -> list[dict[str, Any]]:
 
 
 def runtime_assignments_match(config: dict[str, Any], session_info: dict[str, Any]) -> bool:
-    return canonical_runtime_assignments(session_assignments_from_config(config)) == canonical_runtime_assignments(
+    from orchestron.rack import engine_matches
+    return engine_matches(config, session_info) and canonical_runtime_assignments(
+        session_assignments_from_config(config)
+    ) == canonical_runtime_assignments(
         session_info.get("instruments")
     ) and ("audioGraph" not in config or config["audioGraph"] == session_info.get("audio_graph"))
-
-
-def push_mixer(client: ApiClient, session_id: str, config: dict[str, Any]) -> None:
-    client.put(f"/sessions/{parse.quote(session_id)}/mixer", mixer_midi.runtime_update(config))
 
 
 def configure_runtime_if_present(
     client: ApiClient,
     session_id: str,
     config: dict[str, Any],
-    *, seed_mixer: bool = True,
 ) -> dict[str, Any] | None:
-    if seed_mixer and "audioGraph" in config:
-        push_mixer(client, session_id, config)
     try:
         runtime_config = build_runtime_config(copy.deepcopy(config))
     except OrchestronCliError as exc:
@@ -4330,6 +4088,28 @@ def configure_runtime_if_present(
     return client.put(f"/sessions/{parse.quote(session_id)}/sequencer/config", runtime_config)
 
 
+def discard_new_runtime(client: ApiClient, session_id: str) -> None:
+    try:
+        client.delete(f"/sessions/{parse.quote(session_id)}")
+    except OrchestronCliError as exc:
+        raise OrchestronCliError(
+            "runtime_cleanup_failed", "Could not attach or delete the new runtime.",
+            data={"retainedRuntimeId": session_id, "runtimeOwnedByCli": True, "stateChanged": True},
+        ) from exc
+
+
+def save_runtime_attachment(path: Path, session: dict[str, Any], created: dict[str, Any]) -> None:
+    from orchestron.runtime_updates import settings
+    session["runtimeSettings"] = settings(session["config"])
+    for key in ("audition", "transportEngines", "transportStartedEngine", "transportSessionId", "launches"):
+        session.pop(key, None)
+    session["attachedSessionId"] = str(created["session"]["session_id"])
+    session["runtimeGeneration"] = (created["sequencerStatus"] or {}).get("configuration_generation", 0)
+    session["runtimeOwnedByCli"] = True
+    session["updatedAt"] = now_iso()
+    save_edit_session(path, session)
+
+
 def create_compiled_runtime(
     client: ApiClient,
     config: dict[str, Any],
@@ -4337,13 +4117,10 @@ def create_compiled_runtime(
     created = client.post("/sessions", session_audio_request(config))
     session_id = str(created["session_id"])
     try:
-        sequencer_status = configure_runtime_if_present(client, session_id, config, seed_mixer=False)
+        sequencer_status = configure_runtime_if_present(client, session_id, config)
         compiled = client.post(f"/sessions/{parse.quote(session_id)}/compile")
     except Exception:
-        try:
-            client.delete(f"/sessions/{parse.quote(session_id)}")
-        except OrchestronCliError:
-            pass
+        discard_new_runtime(client, session_id)
         raise
     return {
         "session": created,
@@ -4361,7 +4138,7 @@ def validate_edit_session(session: dict[str, Any], client: ApiClient) -> dict[st
         validate(config)
         return client.post("/performances/validate", {"config": config})
     patches = client.get("/patches")
-    normalize_performance_config(config, patches)
+    normalize_performance_config(config, patches, reconcile_mappings=False)
     instruments = config.get("instruments", [])
     if not isinstance(instruments, list) or not instruments:
         raise OrchestronCliError(
@@ -4387,12 +4164,18 @@ def validate_edit_session(session: dict[str, Any], client: ApiClient) -> dict[st
         patch_ref = next((patch for patch in patches if patch.get("id") == patch_id), {})
         definitions = {item["node_id"]: item for item in patch_ref.get("performance_controllers", [])}
         for node_id, value in instrument.get("performanceControllerValues", {}).items():
-            if node_id not in definitions:
-                raise OrchestronCliError("unknown_performance_controller", f"Unknown controller node '{node_id}'.")
-            validate_performance_controller_value(definitions[node_id], value)
+            try:
+                if node_id not in definitions:
+                    raise OrchestronCliError("unknown_performance_controller", "Unknown controller node.")
+                validate_performance_controller_value(definitions[node_id], value)
+            except OrchestronCliError as exc:
+                raise OrchestronCliError(
+                    exc.code, f"Instrument '{instrument['id']}', controller '{node_id}'. {exc.message}",
+                    path=f"config.instruments[{index}].performanceControllerValues.{node_id}",
+                ) from exc
         if patch_is_always_on(patch_ref):
             always_on_count += 1
-        channel = clamp_int(instrument.get("midiChannel", 1), 0, 16, field=f"config.instruments[{index}].midiChannel")
+        channel = legacy_clamp_int(instrument.get("midiChannel", 1), 0, 16, field=f"config.instruments[{index}].midiChannel")
         if channel > 0 and channel in seen_channels:
             raise OrchestronCliError(
                 "duplicate_midi_channel",
@@ -4480,7 +4263,7 @@ def command_patches_formula_set(args: argparse.Namespace, ctx: CliContext) -> No
         assignments=args.input or [],
         target_opcode_spec=opcode_spec,
     )
-    saved = client.put(f"/patches/{parse.quote(str(patch['id']))}", patch_update_payload(patch, next_graph))
+    saved = save_formula_edit(client, patch, next_graph)
     print_payload(
         {
             "action": "set",
@@ -4504,7 +4287,7 @@ def command_patches_formula_clear(args: argparse.Namespace, ctx: CliContext) -> 
         target_node_id=target_node_id,
         target_port_id=target_port_id,
     )
-    saved = client.put(f"/patches/{parse.quote(str(patch['id']))}", patch_update_payload(patch, next_graph))
+    saved = save_formula_edit(client, patch, next_graph)
     print_payload(
         {
             "action": "clear",
@@ -4516,102 +4299,6 @@ def command_patches_formula_clear(args: argparse.Namespace, ctx: CliContext) -> 
         },
         ctx,
     )
-
-
-def import_bundle(args: argparse.Namespace, ctx: CliContext) -> None:
-    path = Path(args.file)
-    if not path.exists():
-        raise OrchestronCliError("bundle_missing", f"Import bundle does not exist: {path}")
-    client = ApiClient(ctx.api_url, timeout=ctx.timeout)
-    expanded = client.upload_bundle(path)
-    patches = client.get("/patches")
-    performances = client.get("/performances")
-    patch_by_name = {normalize_name_key(str(item.get("name", ""))): item for item in patches}
-    perf_by_name = {normalize_name_key(str(item.get("name", ""))): item for item in performances}
-    taken_patch_names = set(patch_by_name)
-    imported_patches = []
-    patch_id_map: dict[str, str] = {}
-    if args.include_patches:
-        for definition in extract_patch_definitions(expanded):
-            name = exported_patch_name(definition)
-            existing = patch_by_name.get(normalize_name_key(name))
-            action, target_name = conflict_action(
-                kind="patch",
-                name=name,
-                existing=existing,
-                on_conflict=args.on_conflict,
-                taken=taken_patch_names,
-            )
-            source_id = definition.get("sourcePatchId")
-            if action == "skip":
-                if existing and source_id:
-                    patch_id_map[str(source_id)] = str(existing["id"])
-                imported_patches.append({"sourcePatchId": source_id, "action": "skip", "existingPatchId": existing.get("id") if existing else None})
-                continue
-            payload = {
-                "name": target_name,
-                "description": definition.get("description", ""),
-                "schema_version": int(definition.get("schema_version", 1)),
-                "graph": definition["graph"],
-                "is_template": bool(definition.get("isTemplate", definition.get("is_template", False))),
-                "always_on": bool(definition.get("alwaysOn", definition.get("always_on", False))),
-            }
-            if action == "update" and existing:
-                saved = client.put(f"/patches/{parse.quote(str(existing['id']))}", payload)
-                saved_action = "update"
-            else:
-                saved = client.post("/patches", payload)
-                saved_action = "create"
-            if source_id:
-                patch_id_map[str(source_id)] = str(saved["id"])
-            taken_patch_names.add(normalize_name_key(str(saved["name"])))
-            imported_patches.append({"sourcePatchId": source_id, "action": saved_action, "patchId": saved["id"], "name": saved["name"]})
-    imported_performance = None
-    if args.include_performance and is_performance_export(expanded):
-        name = exported_performance_name(expanded)
-        existing = perf_by_name.get(normalize_name_key(name))
-        action, target_name = conflict_action(
-            kind="performance",
-            name=name,
-            existing=existing,
-            on_conflict=args.on_conflict,
-            taken=set(perf_by_name),
-        )
-        if action == "skip":
-            imported_performance = {"action": "skip", "existingPerformanceId": existing.get("id") if existing else None}
-        else:
-            perf = expanded["performance"]
-            config = remap_snapshot_patch_ids(copy.deepcopy(perf.get("config", {})), patch_id_map, client.get("/patches"))
-            payload = {
-                "name": target_name,
-                "description": perf.get("description", ""),
-                "config": config,
-            }
-            if action == "update" and existing:
-                saved_perf = client.put(f"/performances/{parse.quote(str(existing['id']))}", payload)
-                saved_action = "update"
-            else:
-                saved_perf = client.post("/performances", payload)
-                saved_action = "create"
-            imported_performance = {"action": saved_action, "performanceId": saved_perf["id"], "name": saved_perf["name"]}
-    print_payload({"patches": imported_patches, "performance": imported_performance}, ctx)
-
-
-def remap_snapshot_patch_ids(config: dict[str, Any], patch_id_map: dict[str, str], patches: list[dict[str, Any]]) -> dict[str, Any]:
-    patch_by_name = {normalize_name_key(str(patch.get("name", ""))): patch for patch in patches}
-    for instrument in config.get("instruments", []):
-        if not isinstance(instrument, dict):
-            continue
-        source = str(instrument.get("patchId", ""))
-        if source in patch_id_map:
-            instrument["patchId"] = patch_id_map[source]
-            continue
-        patch_name = instrument.get("patchName")
-        if isinstance(patch_name, str):
-            existing = patch_by_name.get(normalize_name_key(patch_name))
-            if existing:
-                instrument["patchId"] = existing["id"]
-    return config
 
 
 def command_performances_list(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -4641,6 +4328,9 @@ def command_performances_copy(args: argparse.Namespace, ctx: CliContext) -> None
 
 
 def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
+    from orchestron.song_session import backup_draft, protect_draft
+
+    previous = protect_draft(ctx.session_file, replace=getattr(args, "replace", False), api_url=ctx.api_url)
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     offline = getattr(args, "offline", False)
     if offline and not args.new:
@@ -4659,7 +4349,8 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
         if checkpoint:
             project_id = full["id"]
             selected = project_commands.version_id(client, project_id, checkpoint)
-            full = client.post(project_commands.versions_path(project_id) + "/" + parse.quote(selected, safe="") + "/load")
+            path = project_commands.versions_path(project_id) + "/" + parse.quote(selected, safe="") + "/load"
+            full = client.post(path + "?" + parse.urlencode({"expected_updated_at": working_updated_at}))
             full["config"]["versionBase"] = {"performanceId": project_id, "id": selected}
         patches = client.get("/patches")
         session = {
@@ -4700,37 +4391,42 @@ def command_edit_begin(args: argparse.Namespace, ctx: CliContext) -> None:
             raise OrchestronCliError("explicit_migration_required", "Use edit migrate to convert an existing legacy performance.")
         from orchestron.song_model import empty_clip_config
         session["config"] = empty_clip_config(args.tempo)
+    if args.attach_live:
+        if offline:
+            raise OrchestronCliError("offline_runtime", "Attaching a runtime requires the backend.")
+        live = client.get(f"/sessions/{parse.quote(args.attach_live, safe='')}/sequencer/config")
+        session["runtimeGeneration"] = live["generation"]
+        from orchestron.runtime_updates import settings
+        session["runtimeSettings"] = settings(session["config"])
     session["editRevision"] = 0
     session["patchCatalog"] = patches
+    if previous is not None:
+        previous["recoveryFile"] = backup_draft(ctx.session_file)
     save_edit_session(ctx.session_file, session)
-    print_payload({"editSessionFile": str(ctx.session_file), "performanceId": session["performanceId"], "name": session["name"]}, ctx)
+    print_payload({"editSessionFile": str(ctx.session_file), "performanceId": session["performanceId"],
+                   "name": session["name"], **(previous or {})}, ctx)
 
 
-def update_session_config(ctx: CliContext, mutator) -> dict[str, Any]:
+def update_session_config(ctx: CliContext, mutator, *, topology=False) -> dict[str, Any]:
     session = load_edit_session(ctx.session_file)
+    if topology:
+        from orchestron.rack import require_stopped
+        require_stopped(session, ApiClient(ctx.api_url, timeout=ctx.timeout))
     config = session.get("config")
     if not isinstance(config, dict):
         raise OrchestronCliError("invalid_edit_session", "Edit session has no valid config.")
     before = copy.deepcopy(config)
     result = mutator(config)
-    if before.get("version") == mixer_midi.VERSION:
-        # Recompute the minimum after removing the last mapping or resetting the channel.
-        clips = config.get("sequencer", {}).get("clipArrangement")
-        config["version"] = CURRENT_CONFIG_VERSION if clips is None else PERFORMANCE_FORMATS[clips["version"]]
-    if "sampleAssets" in config or any(isinstance(row, dict) and "sampleMap" in row for row in config.get("instruments", [])):
-        normalize_samples(config, enforce_version=False)
-    retain_automation_version(config)
-    if has_lane_history(config):
-        config["version"] = max(config["version"], 31)
-    history_version = clip_group_history_version(config)
-    if history_version:
-        config["version"] = max(config["version"], PERFORMANCE_FORMATS[history_version])
-    if any(i.get("dx7Banks") for i in config.get("instruments", [])):
-        config["version"] = max(config.get("version", 0), 29)
+    normalize_samples(config, enforce_version=False)
+    set_authored_version(config)
     if before.get("sequencer", {}).get("clipArrangement") is not None:
         keys = ("tracks", "scoreTracks", "drummerTracks", "controllerSequencers", "arpeggiators")
         if any(before["sequencer"].get(key) != config["sequencer"].get(key) for key in keys):
             raise OrchestronCliError("clip_editor_required", "Edit clip source definitions in the arranger. Legacy pad commands cannot change a clip performance.")
+        # Derive routes only after rejecting any direct changes to clip source data.
+        previous_channel = before.get("mixer", {}).get("midiChannel", mixer_midi.DEFAULT_CHANNEL)
+        if config.get("mixer", {}).get("midiChannel", mixer_midi.DEFAULT_CHANNEL) != previous_channel:
+            mixer_midi.retarget_automation(config)
     if config == before:
         return result
     session["config"] = config
@@ -4894,6 +4590,7 @@ def command_edit_instruments_list(args: argparse.Namespace, ctx: CliContext) -> 
                 **({"sampleMap": instrument["sampleMap"]} if "sampleMap" in instrument else {}),
                 "performanceControllers": patch.get("performance_controllers", []),
                 "performanceControllerValues": instrument.get("performanceControllerValues", {}),
+                **({"controllerMidiChannel": instrument.get("controllerMidiChannel", "auto")} if not instrument.get("midiChannel") else {}),
                 "performanceControllerMidiCCs": instrument.get("performanceControllerMidiCCs", {}),
                 "gainDb": config["mixer"]["strips"].get(binding_id, {}).get("gainDb", 0),
                 "audioInlets": patch_audio_port_names(patch, opcode="inleta"),
@@ -4977,14 +4674,6 @@ def command_edit_performance_controllers(args: argparse.Namespace, ctx: CliConte
     print_payload(result, ctx)
 
 
-def push_performance_controllers(client: ApiClient, session_id: str, config: dict[str, Any], session_info: dict[str, Any]) -> None:
-    active = {item["id"]: item for item in session_info.get("instruments", [])}
-    for instrument in config_instruments(config):
-        values = performance_controller_values(instrument.get("performanceControllerValues", {}))
-        if values != active.get(instrument["id"], {}).get("performance_controller_values", {}):
-            client.put(f"/sessions/{parse.quote(session_id, safe='')}/instruments/{parse.quote(instrument['id'], safe='')}/performance-controllers", {"values": values})
-
-
 def midi_integer(raw: str, field: str, minimum: int, maximum: int) -> int:
     if not re.fullmatch(r"[0-9]{1,3}", raw) or not minimum <= int(raw) <= maximum:
         raise OrchestronCliError("invalid_midi_value", f"{field} must be an integer from {minimum} to {maximum}.", path=field)
@@ -5005,7 +4694,7 @@ def command_edit_mixer(args: argparse.Namespace, ctx: CliContext) -> None:
                 mixer.pop("midiChannel", None)
             else:
                 mixer["midiChannel"] = channel
-            return mixer_midi.describe(config)
+            return config
         send_routes = {r["id"] for r in config["audioGraph"]["routes"] if r["kind"] == "send"}
         if args.mixer_command == "list":
             info = mixer_midi.describe(config)
@@ -5063,7 +4752,7 @@ def command_edit_mixer(args: argparse.Namespace, ctx: CliContext) -> None:
         return {section: {identity: mixer[section][identity] for identity in selected}, **mixer_midi.describe(config)}
 
     result = apply(load_edit_session(ctx.session_file)["config"]) if args.mixer_command == "list" else update_session_config(ctx, apply)
-    print_payload(result, ctx)
+    print_payload(mixer_midi.describe(result) if args.mixer_command == "channel" else result, ctx)
 
 
 def command_edit_samples(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -5114,6 +4803,8 @@ def command_edit_samples(args: argparse.Namespace, ctx: CliContext) -> None:
 def command_edit_add_instrument(args: argparse.Namespace, ctx: CliContext) -> None:
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     patch_ref = find_by_id_or_name(client.get("/patches"), args.patch, kind="patch")
+    if patch_ref.get("is_template"):
+        raise OrchestronCliError("template_instrument", "Complete the template before adding it to a performance.")
     is_always_on = patch_is_always_on(patch_ref)
 
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
@@ -5127,13 +4818,17 @@ def command_edit_add_instrument(args: argparse.Namespace, ctx: CliContext) -> No
                 retry=["Pass --channel with a MIDI channel that is not already assigned."],
             )
         else:
-            channel = clamp_int(args.channel, 1, 16, field="channel")
+            channel = parse_int_range(args.channel, 1, 16, field="channel")
         if channel > 0 and any(isinstance(item, dict) and int(item.get("midiChannel", -1)) == channel for item in instruments):
             raise OrchestronCliError(
                 "duplicate_midi_channel",
                 f"MIDI channel {channel} already has an instrument assignment.",
                 retry=["Use a different --channel or remove the existing assignment first."],
             )
+        if len(instruments) >= 64:
+            raise OrchestronCliError("audio_graph_limit", "The rack holds at most 64 instruments.")
+        if channel and any(a.get("inputChannel") == channel for a in config["sequencer"].get("arpeggiators", [])):
+            raise OrchestronCliError("duplicate_midi_channel", "This channel is an arpeggiator input.")
         used_ids = {str(item.get("id")) for item in instruments if isinstance(item, dict) and isinstance(item.get("id"), str)}
         id_seed = (
             args.binding_id.strip()
@@ -5165,10 +4860,10 @@ def command_edit_add_instrument(args: argparse.Namespace, ctx: CliContext) -> No
             "performanceControllerValues": {},
         }
         instruments.append(binding)
-        config.setdefault("mixer", {"strips": {}, "sends": {}})["strips"][binding_id] = {"gainDb": 20 * math.log10(clamp_int(args.level, 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False}
+        config.setdefault("mixer", {"strips": {}, "sends": {}})["strips"][binding_id] = {"gainDb": 20 * math.log10(parse_int_range(args.level, 1, 10, field="level") / 10), "balance": 0, "mute": False, "solo": False}
         return binding
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def command_edit_add_standard_effects(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -5185,7 +4880,7 @@ def command_edit_add_standard_effects(args: argparse.Namespace, ctx: CliContext)
             merge=args.merge,
         )
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def command_edit_routes_list(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -5252,7 +4947,7 @@ def command_edit_routes_add(args: argparse.Namespace, ctx: CliContext) -> None:
         )
         return {**route, "targetId": args.target, "targetInlet": target_inlet}
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def command_edit_routes_remove(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -5281,7 +4976,7 @@ def command_edit_routes_remove(args: argparse.Namespace, ctx: CliContext) -> Non
             "targetId": args.target,
         }
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def command_edit_routes_clear(args: argparse.Namespace, ctx: CliContext) -> None:
@@ -5289,7 +4984,7 @@ def command_edit_routes_clear(args: argparse.Namespace, ctx: CliContext) -> None
         removed = clear_effect_routes_for_target(config, target_id=args.target)
         return {"targetId": args.target, "removed": removed}
 
-    print_payload(update_session_config(ctx, mutate), ctx)
+    print_payload(update_session_config(ctx, mutate, topology=True), ctx)
 
 
 def pad_loop_args(args: argparse.Namespace) -> tuple[dict[str, Any] | None, bool | None, bool]:
@@ -5340,16 +5035,16 @@ def command_edit_add_melodic(args: argparse.Namespace, ctx: CliContext) -> None:
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_melodic_track_to_config(
             config,
-            channel=clamp_int(args.channel, 1, 16, field="channel"),
+            channel=parse_int_range(args.channel, 1, 16, field="channel"),
             name=args.name,
-            length_beats=clamp_int(args.length_beats, 1, 16, field="length_beats"),
+            length_beats=parse_int_range(args.length_beats, 1, 16, field="length_beats"),
             scale_root=args.scale_root,
             scale_type=args.scale_type,
             mode=args.mode,
             enabled=args.enabled,
             steps_pattern=args.steps,
             grid_pattern=args.grid_pattern,
-            velocity=clamp_int(args.velocity, 1, 127, field="velocity"),
+            velocity=parse_int_range(args.velocity, 1, 127, field="velocity"),
             active_pad=parse_user_pad_index(args.pad, field="pad"),
             pad_definitions=melodic_pad_definitions_from_args(args),
             pad_loop_pattern=pad_loop_pattern,
@@ -5366,9 +5061,9 @@ def command_edit_add_drummer(args: argparse.Namespace, ctx: CliContext) -> None:
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_drummer_track_to_config(
             config,
-            channel=clamp_int(args.channel, 1, 16, field="channel"),
+            channel=parse_int_range(args.channel, 1, 16, field="channel"),
             name=args.name,
-            length_beats=clamp_int(args.length_beats, 1, 16, field="length_beats"),
+            length_beats=parse_int_range(args.length_beats, 1, 16, field="length_beats"),
             groove=args.groove,
             hits=parse_drum_hits(args.hits, field="hits") if args.hits is not None else None,
             enabled=args.enabled,
@@ -5407,10 +5102,10 @@ def command_edit_add_controller_sequencer(args: argparse.Namespace, ctx: CliCont
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_controller_sequencer_to_config(
             config,
-            controller_number=clamp_int(args.cc, 0, 127, field="cc"),
+            controller_number=parse_int_range(args.cc, 0, 127, field="cc"),
             name=args.name,
             target_channels=controller_channels(args),
-            length_beats=clamp_int(args.length_beats, 1, 32, field="length_beats"),
+            length_beats=parse_int_range(args.length_beats, 1, 32, field="length_beats"),
             curve=args.curve,
             enabled=args.enabled,
             active_pad=parse_user_pad_index(args.pad, field="pad"),
@@ -5427,10 +5122,10 @@ def command_edit_add_midi_controller(args: argparse.Namespace, ctx: CliContext) 
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_midi_controller_to_config(
             config,
-            controller_number=clamp_int(args.cc, 0, 127, field="cc"),
+            controller_number=parse_int_range(args.cc, 0, 127, field="cc"),
             name=args.name,
             target_channels=controller_channels(args),
-            value=clamp_int(args.value, 0, 127, field="value"),
+            value=parse_int_range(args.value, 0, 127, field="value"),
             enabled=args.enabled,
         )
 
@@ -5441,12 +5136,12 @@ def command_edit_add_arpeggiator(args: argparse.Namespace, ctx: CliContext) -> N
     def mutate(config: dict[str, Any]) -> dict[str, Any]:
         return add_arpeggiator_to_config(
             config,
-            input_channel=clamp_int(args.input_channel, 1, 16, field="input_channel"),
-            target_channel=clamp_int(args.target_channel, 1, 16, field="target_channel"),
+            input_channel=parse_int_range(args.input_channel, 1, 16, field="input_channel"),
+            target_channel=parse_int_range(args.target_channel, 1, 16, field="target_channel"),
             name=args.name,
             pattern=args.pattern,
             rate=args.rate,
-            octaves=clamp_int(args.octaves, 1, 4, field="octaves"),
+            octaves=parse_int_range(args.octaves, 1, 4, field="octaves"),
             enabled=args.enabled,
         )
 
@@ -5466,8 +5161,8 @@ def command_edit_apply_score(args: argparse.Namespace, ctx: CliContext) -> None:
 def command_edit_validate(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
     if getattr(args, "offline", False):
-        from orchestron.song_model import validate
-        validate(session["config"])
+        from orchestron.song_model import validate_authored
+        validate_authored(session["config"])
         print_payload({"valid": None, "stateChanged": False, "validation": {"authored": "passed", "routing": "not_run", "preparation": "not_run"},
                        "summary": "Local authored checks passed. Run edit validate online for authoritative validation."}, ctx)
         return
@@ -5484,30 +5179,8 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
         validate_edit_session(session, client)
     config = copy.deepcopy(session["config"])
     normalize_performance_config(config, client.get("/patches"))
-    selected_patch_ids = []
-    for instrument in config.get("instruments", []):
-        if isinstance(instrument, dict) and instrument.get("patchId") and instrument["patchId"] not in selected_patch_ids:
-            selected_patch_ids.append(instrument["patchId"])
-    selected_patches = []
-    for patch_id in selected_patch_ids:
-        patch = client.get(f"/patches/{parse.quote(str(patch_id))}")
-        selected_patches.append(patch)
-    patch_name_by_id = {patch["id"]: patch["name"] for patch in selected_patches}
-    for instrument in config.get("instruments", []):
-        if isinstance(instrument, dict):
-            instrument["patchName"] = patch_name_by_id.get(instrument.get("patchId"), instrument.get("patchName"))
-    config["patchDefinitions"] = [
-        {
-            "sourcePatchId": patch["id"],
-            "name": patch["name"],
-            "description": patch.get("description", ""),
-            "isTemplate": bool(patch.get("is_template", patch.get("isTemplate", False))),
-            "alwaysOn": patch_is_always_on(patch),
-            "schema_version": patch.get("schema_version", 1),
-            "graph": patch["graph"],
-        }
-        for patch in selected_patches
-    ]
+    config.pop("patch_definitions", None)
+    config["patchDefinitions"] = collect_definitions(config, client)
     payload = {"name": session["name"], "description": session.get("description", ""), "config": config}
     destination = getattr(args, "folder", None)
     if destination is not None:
@@ -5515,14 +5188,14 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
     elif not session.get("performanceId") and session.get("folder"):
         payload["folder"] = session["folder"]
     if session.get("performanceId"):
-        if config.get("sequencer", {}).get("clipArrangement") is not None:
-            capabilities = client.get("/performances/capabilities")
-            if capabilities.get("conditionalWrites") != "expected_updated_at":
-                raise OrchestronCliError("backend_capability_missing", "This backend does not advertise conditional saves. Update the backend before replacing a saved clip performance.")
-        if session.get("baseUpdatedAt"):
-            payload["expected_updated_at"] = session["baseUpdatedAt"]
-        elif config.get("sequencer", {}).get("clipArrangement") is not None:
-            raise OrchestronCliError("missing_save_precondition", "Reopen the saved performance to obtain its conditional-write token.")
+        if not session.get("baseUpdatedAt"):
+            raise OrchestronCliError("missing_save_precondition",
+                                    "Reopen the saved performance to obtain its conditional-write token.")
+        capabilities = client.get("/performances/capabilities")
+        if capabilities.get("conditionalWrites") != "expected_updated_at":
+            raise OrchestronCliError("backend_capability_missing",
+                                    "Update the backend before replacing a saved performance.")
+        payload["expected_updated_at"] = session["baseUpdatedAt"]
         saved = client.put(f"/performances/{parse.quote(str(session['performanceId']))}", payload)
         action = "update"
     else:
@@ -5540,14 +5213,52 @@ def command_edit_commit(args: argparse.Namespace, ctx: CliContext) -> None:
     print_payload({"action": action, "performanceId": saved["id"], "name": saved["name"]}, ctx)
 
 
+def release_runtime(session, ctx, *, delete):
+    runtime = session.get("attachedSessionId")
+    owned = session.get("runtimeOwnedByCli") is True
+    if delete:
+        if not runtime or not owned:
+            raise OrchestronCliError("runtime_session_not_owned", "Cleanup requires an attached CLI-owned runtime.",
+                                     data={"retainedRuntimeId": runtime})
+        try:
+            # DELETE cancels preparation, stops the engine and releases the server quota.
+            ApiClient(ctx.api_url, timeout=ctx.timeout).delete(f"/sessions/{parse.quote(runtime, safe='')}")
+        except OrchestronCliError as exc:
+            if (exc.backend or {}).get("status") != 404:
+                raise
+    return {"retainedRuntimeId": None if delete else runtime,
+            "deletedRuntimeId": runtime if delete else None, "runtimeOwnedByCli": owned}
+
+
+def command_edit_detach_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
+    session = load_edit_session(ctx.session_file)
+    result = release_runtime(session, ctx, delete=args.delete_runtime)
+    for key in ("attachedSessionId", "runtimeGeneration", "runtimeSettings", "audition", "transportEngines", "transportStartedEngine", "transportSessionId", "launches"):
+        session.pop(key, None)
+    session.update(runtimeOwnedByCli=False, updatedAt=now_iso())
+    save_edit_session(ctx.session_file, session)
+    print_payload({"action": "detach-runtime", **result}, ctx)
+
+
 def command_edit_abort(args: argparse.Namespace, ctx: CliContext) -> None:
-    if ctx.session_file.exists():
-        ctx.session_file.unlink()
-    print_payload({"action": "abort", "editSessionFile": str(ctx.session_file)}, ctx)
+    session = load_edit_session(ctx.session_file) if ctx.session_file.exists() else {}
+    result = release_runtime(session, ctx, delete=getattr(args, "delete_runtime", False))
+    ctx.session_file.unlink(missing_ok=True)
+    changes.recorded("delete draft")
+    print_payload({"action": "abort", "editSessionFile": str(ctx.session_file), **result}, ctx)
+
+
+def check_runtime_replacement(session, target=None):
+    previous = session.get("attachedSessionId")
+    if previous and session.get("runtimeOwnedByCli") and previous != target:
+        raise OrchestronCliError("runtime_already_attached", "The draft already owns a runtime.",
+            data={"retainedRuntimeId": previous, "runtimeOwnedByCli": True},
+            retry=["Use edit rebuild-runtime, or edit detach-runtime with optional --delete-runtime first."])
 
 
 def command_edit_create_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
+    check_runtime_replacement(session)
     config = session.get("config")
     if not isinstance(config, dict):
         raise OrchestronCliError("invalid_edit_session", "Edit session has no valid config.")
@@ -5557,20 +5268,12 @@ def command_edit_create_runtime(args: argparse.Namespace, ctx: CliContext) -> No
     created = create_compiled_runtime(client, config)
     runtime_session = created["session"]
     session_id = str(runtime_session["session_id"])
-    started = None
-    if args.start:
-        try:
-            started = client.post(f"/sessions/{parse.quote(session_id)}/start")
-        except Exception:
-            try:
-                client.delete(f"/sessions/{parse.quote(session_id)}")
-            except OrchestronCliError:
-                pass
-            raise
-    session["attachedSessionId"] = session_id
-    session["runtimeOwnedByCli"] = True
-    session["updatedAt"] = now_iso()
-    save_edit_session(ctx.session_file, session)
+    try:
+        started = client.post(f"/sessions/{parse.quote(session_id)}/start") if args.start else None
+        save_runtime_attachment(ctx.session_file, session, created)
+    except Exception:
+        discard_new_runtime(client, session_id)
+        raise
     print_payload(
         {
             "action": "create-runtime",
@@ -5617,22 +5320,21 @@ def command_edit_rebuild_runtime(args: argparse.Namespace, ctx: CliContext) -> N
         if previous_was_running:
             client.post(f"/sessions/{parse.quote(previous_session_id)}/stop")
         started = client.post(f"/sessions/{parse.quote(replacement_id)}/start") if should_start else None
-        client.delete(f"/sessions/{parse.quote(previous_session_id)}")
+        save_runtime_attachment(ctx.session_file, session, replacement)
     except Exception:
-        if previous_was_running:
-            try:
-                client.post(f"/sessions/{parse.quote(previous_session_id)}/start")
-            except OrchestronCliError:
-                pass
         try:
-            client.delete(f"/sessions/{parse.quote(replacement_id)}")
-        except OrchestronCliError:
-            pass
+            discard_new_runtime(client, replacement_id)
+        finally:
+            if previous_was_running:
+                client.post(f"/sessions/{parse.quote(previous_session_id)}/start")
         raise
-    session["attachedSessionId"] = replacement_id
-    session["runtimeOwnedByCli"] = True
-    session["updatedAt"] = now_iso()
-    save_edit_session(ctx.session_file, session)
+    try:
+        client.delete(f"/sessions/{parse.quote(previous_session_id)}")
+    except OrchestronCliError as exc:
+        raise OrchestronCliError(
+            "runtime_cleanup_failed", "The replacement is attached. Check the old runtime before retrying cleanup.",
+            data={"retainedRuntimeId": previous_session_id, "sessionId": replacement_id, "stateChanged": True},
+        ) from exc
     print_payload(
         {
             "action": "rebuild-runtime",
@@ -5650,6 +5352,7 @@ def command_edit_rebuild_runtime(args: argparse.Namespace, ctx: CliContext) -> N
 def command_edit_push_runtime(args: argparse.Namespace, ctx: CliContext) -> None:
     session = load_edit_session(ctx.session_file)
     session_id = args.session_id or session.get("attachedSessionId")
+    check_runtime_replacement(session, session_id)
     if not session_id:
         raise OrchestronCliError(
             "runtime_session_missing",
@@ -5665,27 +5368,32 @@ def command_edit_push_runtime(args: argparse.Namespace, ctx: CliContext) -> None
     if not runtime_assignments_match(config, session_info):
         raise OrchestronCliError(
             "runtime_instruments_changed",
-            "The staged rack assignments or effect routes differ from the attached runtime session.",
+            "The staged rack, routing or engine settings differ from the attached runtime session.",
             retry=[
                 "Run `orchestron_cli edit rebuild-runtime --start` for a CLI-owned session.",
                 "Run `orchestron_cli edit create-runtime --start` to leave an external session untouched.",
             ],
         )
-    coordinated = None
-    if config.get("sequencer", {}).get("clipArrangement") is not None:
-        from orchestron.song_runtime import coordinated_push
-        coordinated = coordinated_push(client, str(session_id), config)
-    if coordinated:
-        push_mixer(client, str(session_id), config)
-        status = coordinated["status"]
-    else:
-        push_performance_controllers(client, str(session_id), config, session_info)
-        status = configure_runtime_if_present(client, str(session_id), config)
+    prefix = f"/sessions/{parse.quote(str(session_id), safe='')}"
+    current = client.get(prefix + "/sequencer/config")
+    from orchestron.song_runtime import checked_generation
+    checked_generation(session, session_id, current["generation"])
+    try:
+        wire = build_runtime_config(copy.deepcopy(config))
+    except OrchestronCliError as exc:
+        if exc.code != "runtime_config_empty":
+            raise
+        if current.get("config") is not None or current["generation"] != 0:
+            raise OrchestronCliError("runtime_clear_required",
+                "An empty draft cannot replace installed music. Stop and rebuild the CLI-owned session, or create a separate rack.")
+        wire = None
+    from orchestron.runtime_updates import apply
+    status = apply(client, prefix, session, session_info, current, wire, sync=args.sync_settings)
     if args.session_id and args.session_id != session.get("attachedSessionId"):
         session["attachedSessionId"] = args.session_id
         session["runtimeOwnedByCli"] = False
-        session["updatedAt"] = now_iso()
-        save_edit_session(ctx.session_file, session)
+    session["updatedAt"] = now_iso()
+    save_edit_session(ctx.session_file, session)
     print_payload(
         {
             "sessionId": session_id,
@@ -5717,13 +5425,13 @@ def command_sessions_panic(args: argparse.Namespace, ctx: CliContext) -> None:
 
 
 def command_sessions_midi_event(args: argparse.Namespace, ctx: CliContext) -> None:
-    payload: dict[str, Any] = {"type": args.type, "channel": clamp_int(args.channel, 1, 16, field="channel")}
+    payload: dict[str, Any] = {"type": args.type, "channel": parse_int_range(args.channel, 1, 16, field="channel")}
     if args.type in {"note_on", "note_off"}:
-        payload["note"] = note_name_to_midi(args.note) if args.note and not args.note.isdigit() else clamp_int(args.note, 0, 127, field="note")
-        payload["velocity"] = clamp_int(args.velocity, 0, 127, field="velocity")
+        payload["note"] = note_name_to_midi(args.note) if args.note and not args.note.isdigit() else parse_int_range(args.note, 0, 127, field="note")
+        payload["velocity"] = parse_int_range(args.velocity, 0, 127, field="velocity")
     if args.type == "control_change":
-        payload["controller"] = clamp_int(args.controller, 0, 127, field="controller")
-        payload["value"] = clamp_int(args.value, 0, 127, field="value")
+        payload["controller"] = parse_int_range(args.controller, 0, 127, field="controller")
+        payload["value"] = parse_int_range(args.value, 0, 127, field="value")
     client = ApiClient(ctx.api_url, timeout=ctx.timeout)
     print_payload(client.post(f"/sessions/{parse.quote(args.session_id)}/midi-event", payload), ctx)
 
@@ -5797,12 +5505,7 @@ def build_parser() -> argparse.ArgumentParser:
     formula_clear.add_argument("patch", help="Patch ID or exact patch name.")
     formula_clear.add_argument("--target", required=True, help="Target input as NODE.PORT or NODE::PORT.")
     formula_clear.set_defaults(func=command_patches_formula_clear)
-    patches_import = patches_sub.add_parser("import", help="Import patch or performance bundles with GUI-like conflicts.")
-    patches_import.add_argument("file", help="Bundle file: .orch.instrument.json, .orch.instrument.zip, .orch.json, or .orch.zip.")
-    patches_import.add_argument("--on-conflict", choices=["prompt", "overwrite", "skip", "rename", "fail"], default="prompt", help="Conflict handling. Default: prompt in TTY, error in non-TTY.")
-    patches_import.add_argument("--include-performance", action=argparse.BooleanOptionalAction, default=True, help="Import performance payload when the bundle contains one.")
-    patches_import.add_argument("--include-patches", action=argparse.BooleanOptionalAction, default=True, help="Import embedded patch definitions.")
-    patches_import.set_defaults(func=import_bundle)
+    bundle_commands.register(patches_sub)
 
     performances = sub.add_parser("performances", help="List, inspect, copy, and import performances.")
     perf_sub = performances.add_subparsers(dest="performances_command", required=True)
@@ -5817,12 +5520,7 @@ def build_parser() -> argparse.ArgumentParser:
     perf_copy.add_argument("--name", required=True, help="Name for the copied performance.")
     perf_copy.add_argument("--description", default=None, help="Optional description override.")
     perf_copy.set_defaults(func=command_performances_copy)
-    perf_import = perf_sub.add_parser("import", help="Import a performance bundle.")
-    perf_import.add_argument("file", help="Bundle file: .orch.json or .orch.zip.")
-    perf_import.add_argument("--on-conflict", choices=["prompt", "overwrite", "skip", "rename", "fail"], default="prompt")
-    perf_import.add_argument("--include-performance", action=argparse.BooleanOptionalAction, default=True)
-    perf_import.add_argument("--include-patches", action=argparse.BooleanOptionalAction, default=True)
-    perf_import.set_defaults(func=import_bundle)
+    bundle_commands.register(perf_sub)
 
     edit = sub.add_parser("edit", help="Create and mutate staged performance edit sessions.")
     edit_sub = edit.add_subparsers(dest="edit_command", required=True)
@@ -5830,6 +5528,7 @@ def build_parser() -> argparse.ArgumentParser:
     register(sub, edit_sub)
     project_commands.register(perf_sub, edit_sub)
     begin = edit_sub.add_parser("begin", help="Start a staged edit session from a performance or a new draft.")
+    begin.add_argument("--replace", action="store_true", help="Back up the existing draft before replacing it. Leave any runtime attached to the backup.")
     begin.add_argument("--performance", help="Existing performance ID or exact name.")
     begin.add_argument("--folder", help="Save folder for new projects or lookup folder for existing projects.")
     begin.add_argument("--version", help="Open this named version or checkpoint ID in the edit session.")
@@ -5913,7 +5612,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_inst.add_argument("--level", type=int, default=10, help="Deprecated: converts Level 1..10 to audio gain dB; never scales MIDI velocity.")
     add_inst.add_argument("--binding-id", help="Stable rack binding ID used by effect routes. Generated when omitted.")
     add_inst.set_defaults(func=command_edit_add_instrument)
-    perf_controllers = edit_sub.add_parser("performance-controllers", help="List, set or reset per-instance I-rate settings (not MIDI CC).")
+    perf_controllers = edit_sub.add_parser("performance-controllers", help="List, set or reset typed rack controls. Timing follows each wired destination.")
     perf_sub = perf_controllers.add_subparsers(dest="controller_command", required=True)
     for operation in ("list", "set", "reset"):
         command = perf_sub.add_parser(operation)
@@ -6056,6 +5755,10 @@ def build_parser() -> argparse.ArgumentParser:
     commit.add_argument("--folder", help="Save or move the project and its version tree to this folder.")
     commit.set_defaults(func=command_edit_commit)
     abort = edit_sub.add_parser("abort", help="Abort the staged edit session and remove the local session file.")
+    detach = edit_sub.add_parser("detach-runtime", help="Keep the local draft and detach its current runtime.")
+    for operation in (abort, detach):
+        operation.add_argument("--delete-runtime", action="store_true", help="Stop and delete the attached CLI-owned runtime.")
+    detach.set_defaults(func=command_edit_detach_runtime)
     abort.set_defaults(func=command_edit_abort)
     create_runtime = edit_sub.add_parser(
         "create-runtime",
@@ -6086,6 +5789,8 @@ def build_parser() -> argparse.ArgumentParser:
     rebuild_runtime.set_defaults(func=command_edit_rebuild_runtime)
     push_runtime = edit_sub.add_parser("push-runtime", help="Push staged controller, mixer and sequencer/arpeggiator settings to a live runtime session.")
     push_runtime.add_argument("--session-id", help="Runtime session ID. Defaults to edit begin --attach-live value.")
+    push_runtime.add_argument("--sync-settings", action="store_true",
+                              help="Explicitly reapply staged controller values, mappings and mixer settings.")
     push_runtime.set_defaults(func=command_edit_push_runtime)
 
     sessions = sub.add_parser("sessions", help="Inspect and control live runtime sessions.")
@@ -6121,28 +5826,35 @@ def main(argv: list[str] | None = None) -> int:
     )
     from orchestron.song_model import SongError
     from orchestron.song_session import session_lock
+    receipts = changes.start()
     try:
         args = build_parser().parse_args(argv)
         ctx = CliContext(api_url=args.api_url, json_output=args.json, debug=args.debug,
                          timeout=args.timeout, session_file=Path(args.session_file))
-        with session_lock(ctx.session_file) if args.command == "edit" else nullcontext():
+        with session_lock(ctx.session_file, api_url=ctx.api_url) if args.command == "edit" else nullcontext():
             args.func(args, ctx)
         return 0
     except Exception as error_value:
         if isinstance(error_value, OrchestronCliError):
             exc = error_value
+        elif isinstance(error_value, RenderError):
+            exc = OrchestronCliError(error_value.code, str(error_value), data=error_value.details)
         elif isinstance(error_value, SongError):
             exc = OrchestronCliError(error_value.code, str(error_value), path=error_value.path, data=error_value.details)
         elif isinstance(error_value, (OSError, ValueError, KeyError, TypeError)):
             exc = OrchestronCliError("invalid_input" if not isinstance(error_value, OSError) else "io_error", str(error_value),
-                                     retry=["Check the input file and indicated values, then retry. The staged transaction was not applied."])
+                                     retry=["Check the input file and indicated values before retrying."])
         else:
             exc = OrchestronCliError("internal_error", "An unexpected CLI error occurred. Inspect staged and runtime status before retrying.",
                                     data={"exception": type(error_value).__name__}, backend={"detail": str(error_value)} if ctx.debug else None)
+        changes.describe(exc)
         if ctx.json_output:
             print(json.dumps(exc.to_json(debug=ctx.debug), ensure_ascii=True, indent=2), file=sys.stderr)
         else:
             print(f"Error [{exc.code}]: {exc.message}", file=sys.stderr)
+            for key in ("appliedSteps", "unconfirmedSteps"):
+                if key in exc.data:
+                    print(key, *exc.data[key], file=sys.stderr)
             if exc.path:
                 print(f"Path: {exc.path}", file=sys.stderr)
             if exc.retry:
@@ -6154,6 +5866,8 @@ def main(argv: list[str] | None = None) -> int:
         if exc.code == "invalid_arguments":
             raise SystemExit(2)
         return 1
+    finally:
+        changes.finish(receipts)
 
 
 if __name__ == "__main__":

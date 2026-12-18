@@ -1,3 +1,4 @@
+import { beginMixerEdit, mixKey, receiveMixerAutomation } from "../lib/liveAutomation";
 import { onMixerConnected, sendMixerUpdate } from "../lib/mixerRuntime";
 import type { StoreApi } from "zustand";
 import { api } from "../api/client";
@@ -6,7 +7,7 @@ import { audioCopy } from "../lib/audioCopy";
 import { canBypassInsert } from "../lib/insertRouting";
 import type { MixerState } from "../types";
 import type { AppStore } from "./appStoreTypes";
-import { sessionAudioSignature } from "./sessionSignature";
+import { sessionIsCurrent } from "./sessionSignature";
 
 type Actions = Pick<AppStore, "setAudioGraph" | "setMixerMidiChannel" | "setMixerStrip" | "setMixerSend" | "flushMixer" | "ensureMaster">;
 export function createMixerActions(set: StoreApi<AppStore>["setState"], get: StoreApi<AppStore>["getState"]): Actions {
@@ -22,15 +23,25 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
     const session = get().activeSessionId;
     if (session !== touchSession) touches.clear();
     touchSession = session;
-    if (session) touches.set(JSON.stringify([id, parameter]), { id, parameter });
+    if (session) {
+      const key = mixKey(id, parameter);
+      touches.set(key, { id, parameter });
+      beginMixerEdit(key);
+    }
   };
   const flush = async (immediate = true) => {
     if (pending) { clearTimeout(pending); pending = undefined; }
     if (running) { await running; if (dirty) return flush(immediate); return; }
     if (!immediate && Date.now() - lastSentAt < 34) { schedule(); return; }
     const state = get();
-    if (!state.activeSessionId || state.activeSessionAudioSignature !== sessionAudioSignature(state)) { dirty = false; return; }
+    if (!state.activeSessionId || state.activeSessionWorkspaceGeneration !== state.performanceWorkspaceGeneration) return;
+    if (!sessionIsCurrent(state)) {
+      if (dirty) set({ mixerSyncError: audioCopy(state.guiLanguage)("rebuildSession") });
+      return;
+    }
     const id = state.activeSessionId;
+    const current = () => get().activeSessionId === id &&
+      get().performanceWorkspaceGeneration === state.performanceWorkspaceGeneration && sessionIsCurrent(get());
     const pendingTouches = touchSession === id ? touches : new Map<string, Touch>();
     touches = new Map();
     const mixer: MixerState & { touched?: Touch[] } = structuredClone(state.mixer);
@@ -42,11 +53,17 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
           const current = await api.getMixer(id);
           sessionRevision = { id, revision: current.revision };
         }
+        if (!current()) return;
         lastSentAt = Date.now();
         const response = await (sendMixerUpdate(id, mixer, sessionRevision.revision) ?? api.updateMixer(id, mixer, sessionRevision.revision));
+        if (!current()) return;
         sessionRevision = { id, revision: response.revision };
-        set({ mixerSyncError: null });
+        receiveMixerAutomation(response.automation, new Set([...pendingTouches.keys()].filter(key => !touches.has(key))));
+        set({ mixerSyncError: null, ...(response.configuration_generation === undefined ? {} : {
+          activeConfigurationGeneration: Math.max(get().activeConfigurationGeneration, response.configuration_generation)
+        }) });
       } catch (e) {
+        if (!current()) return;
         sessionRevision = undefined;
         if (touchSession === id) for (const [key, value] of pendingTouches) touches.set(key, value);
         dirty = true;
@@ -80,8 +97,8 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
     setMixerStrip: (id, update) => {
       const state = get();
       const binding = state.sequencerInstruments.find((item) => item.id === id);
-      if ("gainDb" in update && state.mixer.strips[id]?.gainCC != null) touch(id, "gain");
-      if ("balance" in update && state.mixer.strips[id]?.balanceCC != null) touch(id, "balance");
+      if ("gainCC" in update || "gainDb" in update && state.mixer.strips[id]?.gainCC != null) touch(id, "gain");
+      if ("balanceCC" in update || "balance" in update && state.mixer.strips[id]?.balanceCC != null) touch(id, "balance");
       if (update.bypass && !canBypassInsert(state.audioGraph, id, state.patches.find((patch) => patch.id === binding?.patchId))) return;
       set({ mixer: { ...state.mixer, strips: { ...state.mixer.strips, [id]: { ...defaultStrip(), ...state.mixer.strips[id], ...update } } } });
       schedule();
@@ -90,7 +107,7 @@ export function createMixerActions(set: StoreApi<AppStore>["setState"], get: Sto
       const state = get();
       const sends = { ...state.mixer.sends };
       for (const id of ids) {
-        if ("gainDb" in update && sends[id]?.gainCC != null) touch(id, "send");
+        if ("gainCC" in update || "gainDb" in update && sends[id]?.gainCC != null) touch(id, "send");
         sends[id] = { ...(sends[id] ?? { gainDb: null, tap: "post" }), ...update };
       }
       set({ mixer: { ...state.mixer, sends } });

@@ -92,10 +92,26 @@ def validate_controller_values(definitions, values: dict[str, float]) -> dict[st
     return dict(values)
 
 
-def controller_bindings(target, fallback_identity: str, opcode_service=None) -> dict:
-    definitions = controller_definitions(target.patch.graph, opcode_service=opcode_service)
+def controller_manifest_for_targets(targets, opcode_service=None, *, omitted=()) -> dict:
+    """Analyze each patch graph once and bind each rack instance independently."""
+    definitions = {}
+    result = {}
+    for index, target in enumerate(targets, 1):
+        if target.assignment_id in omitted:
+            continue
+        graph = target.patch.graph
+        if id(graph) not in definitions:
+            definitions[id(graph)] = controller_definitions(graph, opcode_service=opcode_service)
+        identity = target.instance_id(index)
+        result[identity] = controller_bindings(target, identity, definitions=definitions[id(graph)])
+    return result
+
+
+def controller_bindings(target, fallback_identity: str, opcode_service=None, *, definitions=None) -> dict:
+    if definitions is None:
+        definitions = controller_definitions(target.patch.graph, opcode_service=opcode_service)
     values = validate_controller_values(definitions, target.performance_controller_values)
-    validate_controller_midi_ccs(definitions, target.performance_controller_midi_ccs, target.midi_channel)
+    validate_controller_midi_ccs(definitions, target.performance_controller_midi_ccs, target.controller_channel, continuous=target.always_on)
     identity = target.assignment_id or fallback_identity
     return {
         definition.node_id: {
@@ -107,13 +123,15 @@ def controller_bindings(target, fallback_identity: str, opcode_service=None) -> 
     }
 
 
-def validate_controller_midi_ccs(definitions, bindings: dict[str, int], midi_channel: int) -> dict[str, int]:
-    by_id = {definition.node_id for definition in definitions}
+def validate_controller_midi_ccs(definitions, bindings: dict[str, int], midi_channel: int, *, continuous=False) -> dict[str, int]:
+    by_id = {d.node_id: d for d in definitions}
     for node_id, cc in bindings.items():
         if node_id not in by_id:
             raise CompilationError([f"Unknown performance controller '{node_id}'."])
-        if type(cc) is not int or not 1 <= cc <= 50 or not 1 <= midi_channel <= 16:
-            raise CompilationError(["Performance controller MIDI CC requires 1–50 and an instrument MIDI channel."])
+        if continuous and (by_id[node_id].error or by_id[node_id].update_mode != "live"):
+            raise CompilationError([f"Continuous controller '{node_id}' must be Live to receive MIDI CC."])
+        if type(cc) is not int or not 1 <= cc <= 50 or not (1 <= midi_channel <= 16 or (continuous and midi_channel == 0)):
+            raise CompilationError([f"Performance controller '{node_id}' MIDI CC requires 1–50 and an instrument MIDI channel."])
     return dict(bindings)
 
 

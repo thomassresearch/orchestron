@@ -46,6 +46,7 @@ from backend.app.services.sequencer_runtime_models import (
     ControllerSequencerPadRuntime,
     ControllerSequencerTrackRuntime,
     RenderTransportEvent,
+    OfflineControllerPosition,
     SequencerRuntimeConfig,
     SequencerTimingRuntime,
     SequencerTrackRuntime,
@@ -55,6 +56,7 @@ from backend.app.services.sequencer_playback import kernel as _playback_kernel
 logger = logging.getLogger(__name__)
 
 PublishEventFn = Callable[[str, dict[str, Any]], None]
+OfflineObserver = Callable[[float, float, Callable[[str], OfflineControllerPosition]], None]
 
 
 class SequencerMidiOutput(Protocol):
@@ -82,6 +84,18 @@ _MIDI_SCHEDULE_LEAD_S = 0.100
 _RENDER_SUBUNIT_EPSILON = 1e-9
 
 
+def _status_timing(timing: SequencerTimingRuntime) -> SessionSequencerTimingConfig:
+    return SessionSequencerTimingConfig(
+        tempo_bpm=timing.tempo_bpm,
+        meter_numerator=timing.meter_numerator,
+        meter_denominator=timing.meter_denominator,
+        steps_per_beat=timing.steps_per_beat,
+        beat_rate_numerator=timing.beat_rate_numerator,
+        beat_rate_denominator=timing.beat_rate_denominator,
+        beat_unit=timing.beat_unit,
+    )
+
+
 class SessionSequencerRuntime:
     def __init__(
         self,
@@ -91,7 +105,7 @@ class SessionSequencerRuntime:
         controller_default_channels: tuple[int, ...],
         publish_event: PublishEventFn,
         *,
-        clock_mode: Literal["wall_clock", "render_driven"] = "wall_clock",
+        clock_mode: Literal["wall_clock", "render_driven", "offline"] = "wall_clock",
         clock: Callable[[], float] | None = None,
     ) -> None:
         self._session_id = session_id
@@ -132,10 +146,6 @@ class SessionSequencerRuntime:
         self._render_event_sample: int | None = None
         self._render_transport_events: list[RenderTransportEvent] = []
 
-    def set_midi_input(self, midi_input_selector: str) -> None:
-        with self._lock:
-            self._midi_input_selector = midi_input_selector
-
     def configure(self, request: SessionSequencerConfigRequest) -> SessionSequencerStatus:
         """Synchronous convenience for offline callers; live APIs prepare in a process."""
         prepared = compile_sequencer_runtime_config(
@@ -152,11 +162,16 @@ class SessionSequencerRuntime:
 
     def apply_prepared(
         self, next_config: SequencerRuntimeConfig, *, position_step: int | None = None,
-        device_command: bool = False,
+        device_command: bool = False, suspended_automation: set[str] | None = None,
     ) -> SessionSequencerStatus:
         """Install prepared data at a render boundary without replaying past events."""
         with self._lock:
             previous = self._config
+            for track in next_config.controller_tracks.values():
+                # A standalone runtime lacks a rack to distinguish a disabled bound
+                # lane from a missing destination. Live sessions resolve it explicitly.
+                track.automation_suspended = (track.track_id in suspended_automation if suspended_automation is not None
+                                              else track.automation_target is not None and not track.configured_enabled)
             identities = set(next_config.tracks) | set(next_config.controller_tracks)
             self._auditions = {key: value for key, value in self._auditions.items() if key in identities}
             self._preview_commands.retain(identities)
@@ -262,7 +277,7 @@ class SessionSequencerRuntime:
                         self._send_messages_locked([
                             self._control_change_message(channel, track.controller_number, value)
                             for channel in track.target_channels
-                        ], source_context=MidiSourceContext(source_id=track.track_id))
+                        ], source_context=_controllers.context(self, track))
                         track.last_value = value
             self._refresh_timed_releases(next_config)
             refresh_strum_releases(self, next_config)
@@ -338,7 +353,8 @@ class SessionSequencerRuntime:
         track.clip_schedule = track.audition_schedule if clip_context else None
         track.clip_silent = False
         track.clip_boundary = None
-        track.pad_loop_enabled = track.pad_loop_repeat = track.configured_enabled = True
+        track.pad_loop_enabled = track.pad_loop_repeat = True
+        track.configured_enabled = not getattr(track, "automation_suspended", False)
         track.pad_loop_sequence = () if clip_context else tuple(sequence)
         track.queued_pad = None
         if isinstance(track, SequencerTrackRuntime):
@@ -642,7 +658,7 @@ class SessionSequencerRuntime:
                 track.enabled = False
             del self._auditions[track.track_id]
         if isinstance(track, ControllerSequencerTrackRuntime):
-            _controllers.restart_step_controller(self, track)
+            _controllers.restart_step_controller(self, track, startup=action == "start")
         return True
 
     def clear_auditions(self, *, stop: bool = False) -> None:
@@ -663,31 +679,25 @@ class SessionSequencerRuntime:
     def queue_pad(self, track_id: str, pad_index: int | None) -> SessionSequencerStatus:
         with self._lock:
             config = self._ensure_config()
-            track = config.tracks.get(track_id)
-            if track is not None:
-                self._queue_note_track_pad_locked(track_id, track, pad_index)
+            track = config.tracks.get(track_id) or config.controller_tracks.get(track_id)
+            if track is None:
+                raise ValueError(f"Track '{track_id}' is not configured.")
+            self._queue_track_pad_locked(track, pad_index)
+            if isinstance(track, SequencerTrackRuntime):
                 self._refresh_timed_releases(config)
                 self._reset_render_event_cursor_locked(config)
-                return self._status_locked()
+            return self._status_locked()
 
-            controller_track = config.controller_tracks.get(track_id)
-            if controller_track is not None:
-                self._queue_controller_track_pad_locked(track_id, controller_track, pad_index)
-                return self._status_locked()
-
-            raise ValueError(f"Track '{track_id}' is not configured.")
-
-    def _queue_note_track_pad_locked(
+    def _queue_track_pad_locked(
         self,
-        track_id: str,
-        track: SequencerTrackRuntime,
+        track: SequencerTrackRuntime | ControllerSequencerTrackRuntime,
         pad_index: int | None,
     ) -> None:
         if pad_index is None:
             track.queued_pad = None
             return
         if pad_index not in track.pads:
-            raise ValueError(f"Pad '{pad_index}' is not configured for track '{track_id}'.")
+            raise ValueError(f"Pad '{pad_index}' is not configured for track '{track.track_id}'.")
 
         if self._running:
             track.queued_pad = pad_index
@@ -702,33 +712,8 @@ class SessionSequencerRuntime:
         )
         track.pad_loop_position = None
         track.sequence_ended = False
-
-    def _queue_controller_track_pad_locked(
-        self,
-        track_id: str,
-        track: ControllerSequencerTrackRuntime,
-        pad_index: int | None,
-    ) -> None:
-        if pad_index is None:
-            track.queued_pad = None
-            return
-        if pad_index not in track.pads:
-            raise ValueError(f"Pad '{pad_index}' is not configured for track '{track_id}'.")
-
-        if self._running:
-            track.queued_pad = pad_index
-            self._next_render_event_subunit = None
-            return
-
-        track.active_pad = pad_index
-        track.configured_active_pad = pad_index
-        track.queued_pad = None
-        track.phase_offset_subunit = self._absolute_subunit - (
-            self._absolute_subunit % self._transport_subunit_count_for_pad(track, pad_index)
-        )
-        track.pad_loop_position = None
-        track.sequence_ended = False
-        track.last_value = None
+        if isinstance(track, ControllerSequencerTrackRuntime):
+            track.last_value = None
 
     def rewind_cycle(self) -> SessionSequencerStatus:
         with self._lock:
@@ -753,13 +738,12 @@ class SessionSequencerRuntime:
                 self._timed_notes.clear()
                 self._last_timed_attack.clear()
                 self._apply_absolute_subunit_locked(config, self._absolute_subunit)
-            self._reset_render_event_cursor_locked(config)
 
             self._stop_event.clear()
             self._running = True
             self._render_subunit_remainder = 0.0
             self._reset_render_event_cursor_locked(config)
-            if self._clock_mode == "render_driven":
+            if self._clock_mode != "wall_clock":
                 return self._status_locked()
             self._thread = threading.Thread(
                 target=self._run,
@@ -769,10 +753,48 @@ class SessionSequencerRuntime:
             self._thread.start()
             return self._status_locked()
 
+    def _offline_controller_position(self, identity: str) -> OfflineControllerPosition:
+        track = self._ensure_config().controller_tracks[identity]
+        active = track.enabled and not self._controller_pause_token_active(track)
+        return OfflineControllerPosition(
+            track.active_pad, track.phase_offset_subunit,
+            self._active_pad_runtime(track) if active else None,
+            self._local_transport_offset_for(track, self._absolute_subunit) if active else 0,
+            track.target_channels, track.controller_number,
+        )
+
+    def step_offline(self, scheduled_time: float, observe: OfflineObserver | None = None) -> float | None:
+        """Process one musical boundary, returning its duration or None at the end."""
+        if self._clock_mode != "offline":
+            raise RuntimeError("Only an offline sequencer can be stepped manually.")
+        with self._lock:
+            if not self._running:
+                return None
+            config = self._ensure_config()
+            if observe:
+                observe(scheduled_time, config.timing.transport_subunit_duration_seconds, self._offline_controller_position)
+            return self._perform_subunit_event(config, self._absolute_subunit, scheduled_time=scheduled_time)
+
+    def finish_offline(self, consumed_channels: set[int]) -> list[tuple[str, list[int]]]:
+        """Drain owned releases once. The router already ended arpeggiator inputs."""
+        if self._clock_mode != "offline":
+            raise RuntimeError("Only an offline sequencer can drain final releases.")
+        with self._lock:
+            config = self._ensure_config()
+            self._running = False
+            releases = []
+            for identity, notes in self._active_notes.items():
+                track = config.tracks.get(identity)
+                if track and track.midi_channel not in consumed_channels:
+                    releases.extend((f"lane:{identity}", self._note_off_message(track.midi_channel, note))
+                                    for note in sorted(notes))
+                notes.clear()
+            return releases
+
     def stop(self) -> SessionSequencerStatus:
         thread: threading.Thread | None = None
         with self._lock:
-            _controllers.stop_step_controllers(self)
+            _controllers.stop_step_controllers(self, cleanup=True)
             self.clear_auditions(stop=True)
             if self.sources.active:
                 self.sources.stop()
@@ -864,19 +886,9 @@ class SessionSequencerRuntime:
 
     def _run(self) -> None:
         next_event_time = self._clock() + 0.01
-        wait_duration = 0.01
 
         while not self._stop_event.is_set():
             now = self._clock()
-
-            with self._lock:
-                if not self._running:
-                    break
-                config = self._config
-                if config is None:
-                    break
-                current_subunit = self._absolute_subunit
-
             wait = next_event_time - now
             if wait > _MIDI_SCHEDULE_LEAD_S + _SCHEDULER_SPIN_THRESHOLD_S:
                 time.sleep(min(wait - _MIDI_SCHEDULE_LEAD_S, _SCHEDULER_SLEEP_S))
@@ -914,8 +926,15 @@ class SessionSequencerRuntime:
         transport_subunit: int,
         track_ids: set[str] | None = None,
     ) -> None:
-        _controllers.perform_step_controllers(self, config, transport_subunit, track_ids=track_ids)
-        self._perform_note_events_locked(config, transport_subunit, track_ids=track_ids)
+        self._perform_events_locked(config, transport_subunit, track_ids=track_ids)
+        self.sources.pending_starts.clear()
+
+    def _perform_events_locked(
+        self, config: SequencerRuntimeConfig, transport_subunit: int, *,
+        track_ids: set[str] | None = None, delay: float | None = None,
+    ) -> None:
+        _controllers.perform_step_controllers(self, config, transport_subunit, track_ids=track_ids, delay=delay)
+        self._perform_note_events_locked(config, transport_subunit, delay, track_ids=track_ids)
 
         for track in config.controller_tracks.values():
             if track_ids is not None and track.track_id not in track_ids:
@@ -926,8 +945,8 @@ class SessionSequencerRuntime:
             track.last_value = value
             self._send_messages_locked([self._control_change_message(channel, track.controller_number, value)
                                         for channel in track.target_channels],
-                                       source_context=MidiSourceContext(source_id=track.track_id))
-        self.sources.pending_starts.clear()
+                                       delivery_delay_seconds=delay,
+                                       source_context=_controllers.context(self, track))
 
     _following_note_track = _playback_kernel._following_note_track
 
@@ -1000,6 +1019,37 @@ class SessionSequencerRuntime:
                 self._release_track_notes_locked(track_id, track.midi_channel)
                 self._last_timed_attack.pop(track_id, None)
 
+    def _advance_boundary_locked(
+        self, config: SequencerRuntimeConfig, next_subunit: int, delay: float | None,
+    ) -> list[dict[str, str | int | float | bool | None]]:
+        """Advance musical state. Clock owners handle publication and final note delivery."""
+        if config.playback_loop and next_subunit >= config.playback_end_subunit:
+            for track in config.controller_tracks.values():
+                _controllers.release_gate(self, track, delay=delay)
+            tracks = (config.tracks, config.controller_tracks)
+            previous = [{key: track.active_pad for key, track in group.items() if track.enabled} for group in tracks]
+            self._apply_absolute_subunit_locked(config, config.playback_start_subunit)
+            self._remap_timed_loop(config, previous[0])
+            _, cycle = self._transport_position_locked(config, self._absolute_subunit)
+            return [
+                {"track_id": track.track_id, "active_pad": track.active_pad, "cycle": cycle}
+                for group, pads in zip(tracks, previous, strict=True)
+                for identity, pad in pads.items()
+                if (track := group.get(identity)) is not None and track.enabled and track.active_pad != pad
+            ]
+
+        switches = self._advance_tracks_for_next_subunit_locked(
+            config, next_subunit, release_notes=True, delivery_delay_seconds=delay,
+        )
+        switches.extend(self._advance_controller_tracks_for_next_subunit_locked(config, next_subunit, delay))
+        self._absolute_subunit = min(next_subunit, config.playback_end_subunit)
+        if next_subunit >= config.playback_end_subunit:
+            _controllers.stop_step_controllers(self, delay=delay)
+            self.clear_auditions(stop=True)
+            self._running = False
+            self._stop_event.set()
+        return switches
+
     def _advance_render_to_event_locked(
         self,
         config: SequencerRuntimeConfig,
@@ -1008,77 +1058,19 @@ class SessionSequencerRuntime:
         transport_subunit = self._absolute_subunit
         if next_subunit <= transport_subunit:
             return
-        switch_payloads: list[dict[str, str | int | float | bool | None]] = []
         current_visible_step = transport_subunit // _TRANSPORT_SUBUNITS_PER_STEP
-
-        if config.playback_loop and next_subunit >= config.playback_end_subunit:
-            for track in config.controller_tracks.values():
-                _controllers.release_gate(self, track)
-            loop_from_subunit = config.playback_end_subunit
-            previous_active_pads = {
-                track_id: track.active_pad
-                for track_id, track in config.tracks.items()
-                if track.enabled
-            }
-            previous_controller_active_pads = {
-                track_id: track.active_pad
-                for track_id, track in config.controller_tracks.items()
-                if track.enabled
-            }
-            self._apply_absolute_subunit_locked(config, config.playback_start_subunit)
-            self._remap_timed_loop(config, previous_active_pads)
-            self._emit_render_transport_event_locked(
-                "loop",
-                {
-                    "previous_transport_subunit": loop_from_subunit,
-                    "transport_subunit": self._absolute_subunit,
-                },
-            )
-            for track_id, previous_active_pad in previous_active_pads.items():
-                track = config.tracks.get(track_id)
-                if track and track.enabled and track.active_pad != previous_active_pad:
-                    _, cycle = self._transport_position_locked(config, self._absolute_subunit)
-                    switch_payloads.append(
-                        {
-                            "track_id": track.track_id,
-                            "active_pad": track.active_pad,
-                            "cycle": cycle,
-                        }
-                    )
-            for track_id, previous_active_pad in previous_controller_active_pads.items():
-                track = config.controller_tracks.get(track_id)
-                if track and track.enabled and track.active_pad != previous_active_pad:
-                    _, cycle = self._transport_position_locked(config, self._absolute_subunit)
-                    switch_payloads.append(
-                        {
-                            "track_id": track.track_id,
-                            "active_pad": track.active_pad,
-                            "cycle": cycle,
-                        }
-                    )
-        else:
-            switch_payloads = self._advance_tracks_for_next_subunit_locked(
-                config,
-                next_subunit,
-                release_notes=True,
-                delivery_delay_seconds=None,
-            )
-            switch_payloads.extend(self._advance_controller_tracks_for_next_subunit_locked(config, next_subunit))
-            if next_subunit >= config.playback_end_subunit:
-                self._absolute_subunit = config.playback_end_subunit
-                _controllers.stop_step_controllers(self)
-                self.clear_auditions(stop=True)
-                self._running = False
-                self._stop_event.set()
-                self._emit_render_transport_event_locked(
-                    "stopped",
-                    {"transport_subunit": self._absolute_subunit},
-                )
-                self._send_all_notes_off_locked()
-                for notes in self._active_notes.values():
-                    notes.clear()
-            else:
-                self._absolute_subunit = next_subunit
+        looped = config.playback_loop and next_subunit >= config.playback_end_subunit
+        switch_payloads = self._advance_boundary_locked(config, next_subunit, None)
+        if looped:
+            self._emit_render_transport_event_locked("loop", {
+                "previous_transport_subunit": config.playback_end_subunit,
+                "transport_subunit": self._absolute_subunit,
+            })
+        elif next_subunit >= config.playback_end_subunit:
+            self._emit_render_transport_event_locked("stopped", {"transport_subunit": self._absolute_subunit})
+            self._send_all_notes_off_locked()
+            for notes in self._active_notes.values():
+                notes.clear()
 
         if self.sources.active:
             self.sources.advance(self._absolute_subunit)
@@ -1160,17 +1152,6 @@ class SessionSequencerRuntime:
 
     _transport_subunit_count_for_loop_token = staticmethod(_playback_kernel._transport_subunit_count_for_loop_token)
 
-    @staticmethod
-    def _length_beats_for_loop_token(
-        track: SequencerTrackRuntime | ControllerSequencerTrackRuntime,
-        token: int,
-    ) -> int:
-        if token in track.pads:
-            return SessionSequencerRuntime._length_beats_for_pad(track, token)
-        pause_beat_count = SessionSequencerRuntime._pause_beat_count_from_token(token)
-        if pause_beat_count is not None:
-            return pause_beat_count
-        return SessionSequencerRuntime._length_beats_for_pad(track, track.active_pad)
 
     _active_pad_runtime = staticmethod(_playback_kernel._active_pad_runtime)
 
@@ -1183,13 +1164,6 @@ class SessionSequencerRuntime:
     _local_transport_offset_for = staticmethod(_playback_kernel._local_transport_offset_for)
 
     _local_step_for = staticmethod(_playback_kernel._local_step_for)
-
-    @staticmethod
-    def _local_step_boundary_reached(track: SequencerTrackRuntime, transport_subunit: int) -> bool:
-        return (
-            SessionSequencerRuntime._local_transport_offset_for(track, transport_subunit)
-            % SessionSequencerRuntime._transport_subunits_per_local_step(track)
-        ) == 0
 
     _track_cycle_boundary_reached_for_next_subunit = staticmethod(_playback_kernel._track_cycle_boundary_reached_for_next_subunit)
 
@@ -1792,7 +1766,6 @@ class SessionSequencerRuntime:
         *,
         scheduled_time: float | None = None,
     ) -> float:
-        switch_payloads: list[dict[str, str | int | float | bool | None]] = []
         publish_step_event = False
         pad_switches_payload: dict[str, Any] | None = None
         next_wait_subunits = 1
@@ -1803,18 +1776,7 @@ class SessionSequencerRuntime:
                 if scheduled_time is None
                 else max(0.0, scheduled_time - self._clock())
             )
-            _controllers.perform_step_controllers(self, config, transport_subunit, delay=event_delivery_delay_seconds)
-            self._perform_note_events_locked(config, transport_subunit, event_delivery_delay_seconds)
-
-            for track in config.controller_tracks.values():
-                value = self._controller_track_value_at_current_subunit_locked(track, transport_subunit)
-                if value is None or value == track.last_value:
-                    continue
-                track.last_value = value
-                self._send_messages_locked([self._control_change_message(channel, track.controller_number, value)
-                                            for channel in track.target_channels],
-                                           delivery_delay_seconds=event_delivery_delay_seconds,
-                                           source_context=MidiSourceContext(source_id=track.track_id))
+            self._perform_events_locked(config, transport_subunit, delay=event_delivery_delay_seconds)
 
             next_subunit = self._next_event_subunit_locked(config, transport_subunit)
             next_wait_subunits = max(1, next_subunit - transport_subunit)
@@ -1832,60 +1794,10 @@ class SessionSequencerRuntime:
             )
             current_visible_step = transport_subunit // _TRANSPORT_SUBUNITS_PER_STEP
 
-            if config.playback_loop and next_subunit >= config.playback_end_subunit:
-                for track in config.controller_tracks.values():
-                    _controllers.release_gate(self, track, delay=boundary_delivery_delay_seconds)
-                previous_active_pads = {
-                    track_id: track.active_pad
-                    for track_id, track in config.tracks.items()
-                    if track.enabled
-                }
-                previous_controller_active_pads = {
-                    track_id: track.active_pad
-                    for track_id, track in config.controller_tracks.items()
-                    if track.enabled
-                }
-                self._apply_absolute_subunit_locked(config, config.playback_start_subunit)
-                self._remap_timed_loop(config, previous_active_pads)
-                for track_id, previous_active_pad in previous_active_pads.items():
-                    track = config.tracks.get(track_id)
-                    if track and track.enabled and track.active_pad != previous_active_pad:
-                        _, cycle = self._transport_position_locked(config, self._absolute_subunit)
-                        switch_payloads.append(
-                            {
-                                "track_id": track.track_id,
-                                "active_pad": track.active_pad,
-                                "cycle": cycle,
-                            }
-                        )
-                for track_id, previous_active_pad in previous_controller_active_pads.items():
-                    track = config.controller_tracks.get(track_id)
-                    if track and track.enabled and track.active_pad != previous_active_pad:
-                        _, cycle = self._transport_position_locked(config, self._absolute_subunit)
-                        switch_payloads.append(
-                            {
-                                "track_id": track.track_id,
-                                "active_pad": track.active_pad,
-                                "cycle": cycle,
-                            }
-                        )
-            else:
-                switch_payloads = self._advance_tracks_for_next_subunit_locked(
-                    config,
-                    next_subunit,
-                    release_notes=True,
-                    delivery_delay_seconds=boundary_delivery_delay_seconds,
-                )
-                switch_payloads.extend(self._advance_controller_tracks_for_next_subunit_locked(
-                    config, next_subunit, boundary_delivery_delay_seconds))
-                if next_subunit >= config.playback_end_subunit:
-                    self._absolute_subunit = config.playback_end_subunit
-                    _controllers.stop_step_controllers(self, delay=boundary_delivery_delay_seconds)
-                    self.clear_auditions(stop=True)
-                    self._running = False
-                    self._stop_event.set()
-                else:
-                    self._absolute_subunit = next_subunit
+            switch_payloads = self._advance_boundary_locked(config, next_subunit, boundary_delivery_delay_seconds)
+            if self._clock_mode == "offline":
+                # A file has no live transport observer.
+                return next_wait_subunits * config.timing.transport_subunit_duration_seconds
 
             next_visible_step = self._absolute_subunit // _TRANSPORT_SUBUNITS_PER_STEP
             # The batched pad event carries the same shared transport delta,
@@ -2090,33 +2002,6 @@ class SessionSequencerRuntime:
             channel_byte = (track.midi_channel - 1) & 0x0F
             self._send_messages_locked([[0xB0 + channel_byte, 123, 0], [0xB0 + channel_byte, 120, 0]])
 
-    def _send_message_locked(
-        self,
-        message: list[int],
-        *,
-        delivery_delay_seconds: float | None = None,
-        source_context: MidiSourceContext | None = None,
-    ) -> None:
-        if delivery_delay_seconds is None:
-            delivery_delay_seconds = self._render_event_delay_seconds or None
-        try:
-            contextual_send = getattr(self._midi_service, "send_scheduled_message_with_context", None)
-            if callable(contextual_send) and source_context is not None:
-                contextual_send(
-                    self._midi_input_selector,
-                    message,
-                    delivery_delay_seconds=delivery_delay_seconds,
-                    source_context=source_context,
-                )
-                return
-            self._midi_service.send_scheduled_message(
-                self._midi_input_selector,
-                message,
-                delivery_delay_seconds=delivery_delay_seconds,
-            )
-        except Exception as exc:  # pragma: no cover - runtime dependent
-            logger.warning("Sequencer MIDI message failed: %s", exc)
-
     def _send_messages_locked(
         self,
         messages: list[list[int]],
@@ -2194,22 +2079,13 @@ class SessionSequencerRuntime:
                 controller_tracks=[],
             )
 
-        current_step, cycle = self._transport_position_locked(config)
         visible_absolute_subunit = self._visible_absolute_subunit_locked()
         current_step, cycle = self._transport_position_locked(config, visible_absolute_subunit)
         tracks = [
             (SessionScoreSequencerTrackStatus if track.is_score else SessionSequencerTrackStatus)(
                 track_id=track.track_id,
                 midi_channel=track.midi_channel,
-                timing=SessionSequencerTimingConfig(
-                    tempo_bpm=track.timing.tempo_bpm,
-                    meter_numerator=track.timing.meter_numerator,
-                    meter_denominator=track.timing.meter_denominator,
-                    steps_per_beat=track.timing.steps_per_beat,
-                    beat_rate_numerator=track.timing.beat_rate_numerator,
-                    beat_rate_denominator=track.timing.beat_rate_denominator,
-                    beat_unit=track.timing.beat_unit,
-                ),
+                timing=_status_timing(track.timing),
                 length_beats=self._length_beats_for_pad(track, track.active_pad),
                 step_count=self._active_pad_step_count(track),
                 local_step=self._local_step_for(track, visible_absolute_subunit),
@@ -2229,15 +2105,7 @@ class SessionSequencerRuntime:
                 curve_duration_ticks=getattr(self._active_pad_runtime(track), "curve_duration_ticks", None),
                 track_id=track.track_id,
                 controller_number=track.controller_number,
-                timing=SessionSequencerTimingConfig(
-                    tempo_bpm=track.timing.tempo_bpm,
-                    meter_numerator=track.timing.meter_numerator,
-                    meter_denominator=track.timing.meter_denominator,
-                    steps_per_beat=track.timing.steps_per_beat,
-                    beat_rate_numerator=track.timing.beat_rate_numerator,
-                    beat_rate_denominator=track.timing.beat_rate_denominator,
-                    beat_unit=track.timing.beat_unit,
-                ),
+                timing=_status_timing(track.timing),
                 length_beats=self._length_beats_for_pad(track, track.active_pad),
                 step_count=self._active_pad_step_count(track),
                 active_pad=track.active_pad,
@@ -2254,18 +2122,11 @@ class SessionSequencerRuntime:
         return SessionSequencerStatus(
             session_id=self._session_id,
             auditions=self.audition_status(),
+            workspace_revisions=self._workspace_commands.revisions(),
             arranger_active=self._arranger_active(),
             **self.sources.status(visible_absolute_subunit),
             running=self._running,
-            timing=SessionSequencerTimingConfig(
-                tempo_bpm=config.timing.tempo_bpm,
-                meter_numerator=config.timing.meter_numerator,
-                meter_denominator=config.timing.meter_denominator,
-                steps_per_beat=config.timing.steps_per_beat,
-                beat_rate_numerator=config.timing.beat_rate_numerator,
-                beat_rate_denominator=config.timing.beat_rate_denominator,
-                beat_unit=config.timing.beat_unit,
-            ),
+            timing=_status_timing(config.timing),
             step_count=max(1, config.step_count),
             current_step=current_step,
             cycle=cycle,
