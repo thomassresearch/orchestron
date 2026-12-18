@@ -207,6 +207,47 @@ it("adapts Live reserve to steady render cost and ignores interactive pulls", as
   h.send({ type: "disconnect" });
 });
 
+it("keeps a steady refill slot when a short keyboard pull overlaps rising render load", async () => {
+  const h = await primeLive();
+  for (let i = 0; i < 5; i++) h.settle(15);
+  h.pollAt(80);
+  vi.advanceTimersByTime(16);
+  h.deliver(15);
+  vi.advanceTimersByTime(4);
+  h.pollAt(77);
+  vi.advanceTimersByTime(5);
+  h.send({ type: "manual_midi", midi: { type: "note_on", channel: 6, note: 60, velocity: 96 }, eventEpochMs: Date.now() });
+  expect(h.renders.map(r => r.priority)).toEqual(["steady", "interactive"]);
+  vi.advanceTimersByTime(14);
+  // At 55.576 s a 32 ms delivery left 88 ms playable. Counting the
+  // pending 8 ms keyboard pull put projected audio above low water.
+  h.state[0] = h.state[1] - 56 * 48;
+  h.deliver(18);
+  expect(h.renders.map(r => r.priority)).toEqual(["interactive", "steady"]);
+  h.send({ type: "disconnect" });
+});
+
+it("includes transit only on the first crossing into delivery pressure", async () => {
+  const h = await primeLive();
+  for (let i = 0; i < 5; i++) h.settle(15);
+  h.pollAt(80);
+  vi.advanceTimersByTime(16);
+  h.deliver(15);
+  vi.advanceTimersByTime(4);
+  h.pollAt(85);
+  vi.advanceTimersByTime(19);
+  h.state[0] = h.state[1] - 64 * 48;
+  h.deliver(16); // 16 ms render + 3 ms transit crosses 55%.
+  expect(h.renders).toHaveLength(2);
+  vi.advanceTimersByTime(19);
+  h.deliver(16);
+  vi.advanceTimersByTime(19);
+  h.deliver(16, 19);
+  h.pollAt(96);
+  expect(h.renders).toHaveLength(0);
+  h.send({ type: "disconnect" });
+});
+
 it("keeps reserve through a brief lull after a single expensive render", async () => {
   const h = await primeLive();
   h.settle(12);
@@ -372,6 +413,50 @@ it("drains the early refill allowance once moderately expensive pulls settle", a
   const lastSecond = queueMs.slice(-375).sort((a, b) => a - b);
   expect(lastSecond[Math.floor(lastSecond.length / 2)]).toBeLessThanOrEqual(settings.steadyLowWaterMs);
   verifyPlayback();
+});
+
+it("covers a stall after both render and delivery costs rise during a light passage", async () => {
+  const { runPulls, verifyPlayback } = await playingLive();
+  runPulls(48, 5, 1);
+  // At 76.8 s two deliveries more than doubled in cost but still took
+  // less than half of a 32 ms chunk. The next burst took 141 ms.
+  for (const [render, transit] of [[12, 3], [11, 3], [6, 1], [12, 3], [12, 2], [13, 2], [137, 4]]) {
+    runPulls(1, render, transit);
+  }
+  verifyPlayback();
+});
+
+it("keeps partial reserve as render load falls through 70% before a burst", async () => {
+  const { runPulls, verifyPlayback } = await playingLive();
+  runPulls(48, 21, 1);
+  // Rounded 32 ms requests from 50.64 s of the live stress capture.
+  // Each 25–26 ms render was followed by five cheaper pulls, which used
+  // to drain the reserve just before the 69 and 55 ms renders.
+  for (const ms of [26, 20, 20, 20, 20, 19, 25, 22, 20, 20, 20, 21, 26, 69, 55]) {
+    runPulls(1, ms, 1);
+  }
+  verifyPlayback();
+});
+
+it.each([0, 2])("refills on the first costly pair after a steady passage with %i ms of server wait", async waitMs => {
+  const h = await primeLive();
+  for (let i = 0; i < 5; i++) h.settle(15);
+  h.pollAt(80);
+  vi.advanceTimersByTime(16);
+  h.deliver(15);
+  vi.advanceTimersByTime(4); // Align the next request with the poll timer.
+  // At 19.2 s both deliveries cost over 60% of the audio. At 42.048 s
+  // an 18 ms delivery followed by a 20 ms one preceded a 93 ms stall.
+  // In both cases the first pull crossed 55% and the next confirmed it.
+  h.pollAt(64);
+  h.pollAt(48);
+  h.deliver(18.1 - waitMs, waitMs);
+  vi.advanceTimersByTime(21);
+  h.state[0] = h.state[1] - 22 * 128;
+  h.deliver(19.7);
+  expect(h.state[1] - h.state[0]).toBe(34 * 128);
+  expect(h.renders).toHaveLength(settings.steadyMaxParallelRequests);
+  h.send({ type: "disconnect" });
 });
 
 it.each(["after priming", "after a light passage"])("survives a burst of slow arranger pulls %s", async phase => {
@@ -544,6 +629,49 @@ it("does not keep raising Live watermarks for isolated spikes on a late timer", 
   }
   const lastSecond = queueMs.slice(-375).sort((a, b) => a - b);
   expect(lastSecond[Math.floor(lastSecond.length / 2)]).toBeLessThanOrEqual(settings.steadyLowWaterMs);
+  verifyPlayback();
+});
+
+it("keeps a light queue through recurring late polls when steady pulls still have slack", async () => {
+  const { h, queueMs, runPulls, verifyPlayback } = await playingLive();
+  runPulls(32, 12);
+  // A 15 to 19 ms cost increase every ~1.2 s used to arm a one-second
+  // allowance even with time left between the two requests.
+  for (let i = 0; i < 8; i++) {
+    h.delayNextPoll(10);
+    runPulls(18, 14, 1);
+    h.delayNextPoll(10);
+    runPulls(18, 14, 1);
+    runPulls(1, 17, 2);
+  }
+  const steady = queueMs.slice(375).sort((a, b) => a - b);
+  expect(steady[Math.floor(steady.length / 2)]).toBeLessThanOrEqual(settings.steadyLowWaterMs);
+  verifyPlayback();
+});
+
+it("does not restart the late-poll allowance on the first pull after the surplus drains", async () => {
+  const { h, queueMs, runPulls, nextPull, verifyPlayback } = await playingLive();
+  runPulls(32, 12);
+  for (let i = 0; i < 2; i++) {
+    h.delayNextPoll(10); // A 30 ms interval followed by a 10 ms catch-up.
+    runPulls(3, 12);
+  }
+  runPulls(1, 17, 2);
+  runPulls(16, 14, 1);
+  expect(queueMs[queueMs.length - 1]).toBeGreaterThan(settings.steadyHighWaterMs);
+  // The fixed-input trace had repeated ~200 ms idle gaps. The first
+  // 22 ms pull after each gap used to start another second of buffering.
+  let idleMs = 0;
+  for (let i = 0; i < 32 && idleMs < 100; i++) {
+    runPulls(1, 14, 1);
+    const delivered = performance.now();
+    nextPull();
+    idleMs = Number(h.renders[0].sentAt) - delivered;
+  }
+  expect(idleMs).toBeGreaterThanOrEqual(100);
+  runPulls(1, 20, 2);
+  runPulls(18, 14, 1);
+  expect(Math.max(...queueMs.slice(-150))).toBeLessThanOrEqual(settings.steadyHighWaterMs);
   verifyPlayback();
 });
 

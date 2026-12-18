@@ -55,22 +55,41 @@ A Live pull taking the low-water duration keeps that reserve for five seconds.
 So do two deliveries within a second that each cost half that duration.
 Only steady pulls update these estimates. Startup keeps its own target.
 
-Two consecutive costly deliveries keep Live targeting high water for
-350 ms. Under moderate load, the poll and render allowances overlap
-during this hold. Significant delivery overhead extends the hold to one
+Two consecutive steady deliveries signal pressure if the first costs
+at least 55% of its audio duration and the next at least 60%.
+During a light passage, two deliveries at 40%
+or more also qualify if the first cost ratio at least doubled and each
+spent at least 2 ms outside rendering after server queue time is removed.
+The first pair interrupts settled playback. Repeated pairs during the
+same hold can settle again. The hold normally targets high water for
+350 ms, overlapping the poll and render allowances under moderate load.
+Significant delivery overhead extends the hold to one
 second and adds a poll of headroom for the first 350 ms. If polls have
 also been late, it adds one recovery increment for the full second.
-The first sharp cost increase after an 850 ms lull can trigger the same
-protection. This requires a rise from below half of real time into the
-adaptive range's upper half by at least 20 percentage points, or ten with
-recently delayed polls.
+The first cost jump after an 850 ms lull can trigger the same protection.
+It must rise from below half of real time into the adaptive range's upper
+half. A rise of at least 20 percentage points qualifies if the worker
+requested the chunk within two polls (40 ms) of the previous steady PCM
+delivery. With recently delayed polls, ten points suffice if the gap was
+at most a quarter of the chunk duration or the delivery allowance is
+still active. Overlapping pulls have no idle gap. This prevents the first
+pull after the surplus drains from repeatedly rebuilding that surplus.
+Isolated jumps still reset the 850 ms quiet period.
 
-In normal Live playback, once a second has elapsed since the last sharp
-increase or the end of the extra delivery allowance, the worker can refill
-just to low water again. This requires a measured render load under 70%
-and recent turnaround below two full chunks. Otherwise, turnaround longer
-than a chunk calls for full reserve. This allows surplus PCM to drain as
-the cost settles, even if a second request is still in flight.
+In normal Live playback, once a second has elapsed since the most recent
+cost jump, new pair or end of the extra allowance, the worker can tolerate
+turnaround below two full chunks. With this settled load, the worker
+refills to low water up to 62.5% render load. It increases the reserve
+linearly from there to full reserve at 75%. This avoids dropping all
+the headroom as render load fluctuates around 70%. While costs are
+changing, the ramp spans 55% to 62.5% and turnaround longer than a
+chunk calls for full reserve. When steady delivery cost first crosses
+55% from below during settled playback, the worker uses the earlier
+ramp with the larger of render load and delivery cost ratio until the
+next steady delivery. This lets it react before a short keyboard pull
+can defer a refill by a poll. Interactive audio still counts toward the
+target and its cost never updates the steady estimates.
+
 To measure delivery cost the worker subtracts the time a request waited
 behind another render, using the server's monotonic timestamps. After a
 worklet clock slip or severe stall, renewed render pressure can briefly add

@@ -78,10 +78,10 @@ function latencyMsToFrames(sampleRate: number, milliseconds: number): number {
   return Math.round((Math.max(1, sampleRate) * Math.max(0, milliseconds)) / 1000);
 }
 
-function liveRefillReserve(renderLoad: number): number {
-  if (renderLoad <= LIVE_RESERVE_START_RATIO) return 0;
-  if (renderLoad >= LIVE_RESERVE_FULL_RATIO) return 1;
-  return (renderLoad - LIVE_RESERVE_START_RATIO) / (LIVE_RESERVE_FULL_RATIO - LIVE_RESERVE_START_RATIO);
+function liveRefillReserve(renderLoad: number, settled = false): number {
+  const start = settled ? LIVE_RESERVE_FULL_RATIO : LIVE_RESERVE_START_RATIO;
+  const full = settled ? 0.75 : LIVE_RESERVE_FULL_RATIO;
+  return Math.min(1, Math.max(0, (renderLoad - start) / (full - start)));
 }
 
 // Transient Live headroom. A late timer alone says nothing about whether the
@@ -95,7 +95,10 @@ class LiveStallGuard {
   private slowPullUntil = 0;
   private lastSlowPullMs = -Infinity;
   private lastLongDeliveryMs = -Infinity;
+  private lastDeliveryMs = -Infinity;
   private previousCostRatio = 0;
+  private previousCostDoubled = false;
+  private enteringPressure = false;
   private pressuredAudioMs = 0;
   private sustainedUntil = 0;
   private deliveryReserveUntil = 0;
@@ -133,20 +136,33 @@ class LiveStallGuard {
     const ratio = audioMs > 0 ? costMs / audioMs : 0;
     this.pressuredAudioMs = ratio >= LIVE_RESERVE_FULL_RATIO ? this.pressuredAudioMs + audioMs : 0;
     const latePolls = now < this.latePollUntil;
+    const idleMs = now - turnaroundMs - this.lastDeliveryMs;
+    this.lastDeliveryMs = now;
     const previous = this.previousCostRatio;
     this.previousCostRatio = audioMs >= REFILL_INTERVAL_MS ? ratio : 0;
+    this.enteringPressure = previous > 0 && previous < LIVE_RESERVE_START_RATIO &&
+      this.previousCostRatio >= LIVE_RESERVE_START_RATIO;
 
-    // Bridge a short lull after two expensive deliveries. With irregular
-    // polls, react to a sudden increase without waiting for a second pull.
     const increase = ratio - previous;
     const jump = previous > 0 && previous < 0.5 && increase >= 0.1 && liveRefillReserve(this.previousCostRatio) >= 0.5;
-    // Only the first jump after a lull needs an early refill. A run of
-    // isolated spikes would otherwise keep renewing the full high water.
-    const rising = jump && (latePolls || increase >= 0.2) && now - this.lastRise > 850;
-    const paired = previous >= 0.6 && this.previousCostRatio >= 0.6;
+    // A late poll is often followed by a short one. After surplus PCM drains,
+    // the first pull can cost more than one sent before a long idle gap.
+    // Only amplify modest jumps on closely spaced pulls or during a warning.
+    const busy = idleMs <= audioMs / 4 || now < this.deliveryReserveUntil;
+    const sharp = increase >= 0.2 && idleMs <= 2 * REFILL_INTERVAL_MS;
+    const rising = jump && (sharp || (latePolls && busy)) && now - this.lastRise > 850;
+    // A second delivery at 60% confirms pressure. During a light passage
+    // a doubling followed by another costly delivery can warn us earlier.
+    const transitDelayed = costMs - t.render_service_time_ms >= 2;
+    const elevated = transitDelayed && this.previousCostRatio >= 0.4;
+    const paired = (previous >= LIVE_RESERVE_START_RATIO && this.previousCostRatio >= 0.6) ||
+      (this.previousCostDoubled && elevated);
+    this.previousCostDoubled = elevated && previous > 0 && ratio >= 2 * previous;
+    // A new pair interrupts steady playback. Repeated pairs during the
+    // same hold must still be able to settle at a stable render cost.
+    if (paired && now >= this.sustainedUntil) this.lastRise = now;
     if (paired || rising) {
-      const slowTransit = costMs - t.render_service_time_ms >= 2 &&
-        (ratio >= 0.8 || t.render_service_time_ms < 0.6 * audioMs);
+      const slowTransit = transitDelayed && (ratio >= 0.8 || t.render_service_time_ms < 0.6 * audioMs);
       const delayed = rising || slowTransit;
       this.sustainedUntil = Math.max(this.sustainedUntil, now + (delayed ? 1_000 : 350));
       // An early warning can precede a stall by most of a second. Once
@@ -194,9 +210,13 @@ class LiveStallGuard {
     return now < this.sustainedUntil;
   }
 
-  settled(now: number): boolean {
+  settledReserve(now: number, renderLoad: number): number | null {
     // Let the delivery allowance drain before dropping the refill lead.
-    return this.previousCostRatio > 0 && now - Math.max(this.lastRise, this.deliveryReserveUntil) > 1_000;
+    if (this.previousCostRatio <= 0 || now - Math.max(this.lastRise, this.deliveryReserveUntil) <= 1_000) return null;
+    // At the first crossing, include transit for one pull. Even a short
+    // keyboard request can otherwise defer the next steady pull by a poll.
+    if (this.enteringPressure) return liveRefillReserve(Math.max(renderLoad, this.previousCostRatio));
+    return liveRefillReserve(renderLoad, true);
   }
 
   recovering(now: number): boolean {
@@ -640,10 +660,11 @@ class BrowserClockWorkerRuntime {
       const normalLive = this.previousPlaybackMode === "live" && targets.boost === 0 && !this.stallGuard.recovering(now);
       const adaptive = normalLive && turnaround <= requestFrames;
       const sustained = adaptive && this.stallGuard.sustained(now);
-      // When steady pulls have settled, a second pending pull can inflate
-      // turnaround and keep a full queue indefinitely. Return to low water.
-      const settled = normalLive && this.renderLoad < 0.7 && turnaround < 2 * requestFrames && this.stallGuard.settled(now);
-      const reserve = settled ? 0 : adaptive && !sustained ? liveRefillReserve(this.renderLoad) : 1;
+      // Steady pulls can tolerate overlap. Taper their reserve so a small
+      // drop in load cannot drain a full queue just before the next burst.
+      const settled = normalLive && turnaround < 2 * requestFrames
+        ? this.stallGuard.settledReserve(now, this.renderLoad) : null;
+      const reserve = settled ?? (adaptive && !sustained ? liveRefillReserve(this.renderLoad) : 1);
       // Start from playable PCM, but count outstanding requests toward the
       // target. Under moderate sustained load a single chunk spans the poll.
       const poll = latencyMsToFrames(this.sampleRate, REFILL_INTERVAL_MS);
