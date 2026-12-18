@@ -44,6 +44,64 @@ def test_play_saved_definition_by_id_and_restore_without_changing_music(library,
     assert after["config"] == before["config"] and after["editRevision"] == before["editRevision"]
 
 
+@pytest.mark.parametrize("kind", ["sequencer", "drummer", "arpeggiator"])
+def test_launch_after_another_client_released_the_workspace(library, draft, run_cli, kind):
+    from orchestron.live_devices import device
+
+    path = start(library, draft, run_cli, kind)
+    _, target = device(cli.load_edit_session(draft)["config"], "manual")
+    for action, revision in (("workspace_start", 1), ("workspace_end", 2)):
+        response = library.post(path + "/sequencer/audition", json={
+            **target, "action": action, "gesture_id": "live-launcher",
+            "revision": revision, "sequence": [0] if revision == 1 else [],
+        })
+        response.raise_for_status()
+    assert not library.get(path + "/sequencer/status").json()["auditions"]
+    result = run_cli("edit", "device", "launch", "--lane", "manual", "--definition", "manual-9")
+    auditions = result["status"]["auditions"]
+    assert auditions and all(row["workspace_revision"] == 3 for row in auditions.values())
+    run_cli("edit", "device", "release", "--lane", "manual")
+
+
+def test_push_reenables_controller_startup_reset(library, draft, run_cli):
+    path = start(library, draft, run_cli, kind="controller")
+    for skip in (True, False):
+        session = cli.load_edit_session(draft)
+        track = session["config"]["sequencer"]["controllerSequencers"][0]
+        track.update(controllerMode="step", noStartupReset=skip)
+        cli.set_authored_version(session["config"])
+        cli.save_edit_session(draft, session)
+        run_cli("edit", "push-runtime")
+        actual = library.get(path + "/sequencer/config").json()["config"]["controller_tracks"][0]
+        assert actual["no_startup_reset"] is skip
+
+
+def test_mixer_channel_retargets_automatic_effect_in_draft_and_runtime(library, draft, run_cli):
+    from backend.tests.csound_test_support import load_patch_fixture
+    from orchestron.song_automation import generate
+
+    effect = library.post("/api/patches", json=load_patch_fixture("autopanner").model_dump(mode="json")).json()
+    config = empty_clip_config()
+    config["instruments"] = [{"id": "fx", "patchId": effect["id"], "midiChannel": 0,
+                              "performanceControllerMidiCCs": {"ap_3d": 21}}]
+    patches = library.get("/api/patches").json()
+    cli.normalize_performance_config(config, patches)
+    generate(config, patches, {"instrumentId": "fx", "length": "4b"})
+    cli.save_edit_session(draft, {"name": "Effect", "config": config, "dirty": True})
+    sid = run_cli("edit", "create-runtime", "--start")["sessionId"]
+    for channel in (12, 16):
+        before = cli.load_edit_session(draft)["runtimeGeneration"]
+        report = run_cli("edit", "mixer", "channel", "set", "--channel", channel)
+        assert [row["channel"] for row in report["ccUsage"] if row["sources"]] == [channel]
+        saved = cli.load_edit_session(draft)["config"]
+        assert saved["sequencer"]["controllerSequencers"][0]["targetChannels"] == [channel]
+        run_cli("edit", "validate")
+        run_cli("edit", "push-runtime")
+        live = library.get(f"/api/sessions/{sid}/sequencer/config").json()
+        assert live["config"]["controller_tracks"][0]["target_channels"] == [channel]
+        assert cli.load_edit_session(draft)["runtimeGeneration"] == live["generation"] == before + 1
+
+
 def test_lane_controls_and_independent_transport_leave_no_authored_trace(library, draft, run_cli):
     path = start(library, draft, run_cli)
     before = draft.read_bytes()

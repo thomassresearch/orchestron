@@ -104,7 +104,7 @@ class SequencerSourceTransport:
             if old is None and self.arranger_active and track.pad_loop_enabled and track.clip_schedule is not None:
                 self.playing.add(identity)
                 self.pending_starts.add(identity)
-            track.configured_enabled = identity in self.playing
+            track.configured_enabled = identity in self.playing and not getattr(track, "automation_suspended", False)
             if old and self.is_arrangement(old) != track.pad_loop_enabled and identity in self.playing:
                 if track.pad_loop_enabled:
                     if not self.arrangement_running and not device_command:
@@ -157,9 +157,10 @@ class SequencerSourceTransport:
         track.queued_pad = None
 
     def set_playing(self, track, playing: bool, pad: int | None = None, *, transport=None):
+        enabled = playing and not getattr(track, "automation_suspended", False)
         overlay = self.runtime._auditions.get(track.track_id)
         if overlay and overlay["authored"].get("clip_schedule") is not None:
-            overlay["authored"]["configured_enabled"] = playing
+            overlay["authored"]["configured_enabled"] = enabled
             if overlay.get("workspace"):
                 overlay["workspace"]["running"] = playing
             if playing:
@@ -177,13 +178,13 @@ class SequencerSourceTransport:
         else:
             self.playing.discard(track.track_id)
             self.pending_starts.discard(track.track_id)
-        track.configured_enabled = playing
+        track.configured_enabled = enabled
         if playing and not track.pad_loop_enabled:
             self.manual_origins[track.track_id] = self.runtime._absolute_subunit
             self.manual_pads[track.track_id] = track.active_pad if pad is None else pad
             track.configured_active_pad = self.manual_pads[track.track_id]
         self.locate(track, self.runtime._absolute_subunit)
-        if not isinstance(track, SequencerTrackRuntime):
+        if not isinstance(track, SequencerTrackRuntime) and not track.automation_suspended:
             if playing:
                 if transport == "resume" and track.track_id in self.paused_controls:
                     # A Manual pad may have advanced the shared clock during Pause.

@@ -563,6 +563,10 @@ committed request and a generation token. Configuration writes and coordinated
 controller updates return `configuration_generation`. Pass it back as
 `expected_generation` on the next configuration, including a controller PATCH's
 nested `sequencer_config`. A stale edit returns 409 before any mapping changes.
+Sequencer status includes `workspace_revisions` keyed by runtime device ID, including
+released workspaces. Use a revision above every targeted row when launching from
+another client. Suspended automation retains transport intent and stays silent until
+its rack destination is available again.
 Device transport, audition and lane output also accept an optional
 `expected_generation` so a stale pattern index or device ID cannot act on
 newly prepared music. Lane output retains its own monotonic revision. Both session

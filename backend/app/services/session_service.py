@@ -433,11 +433,11 @@ class SessionService:
                 self._check_configuration_revision(runtime, request)
                 if generation != (runtime.configuration_generation, runtime.arpeggiator_generation):
                     raise HTTPException(status_code=409, detail="Configuration changed during controller routing.")
-                validate_automation_routing(request, proposed, mappings)
+                suspended = validate_automation_routing(request, proposed, mappings)
                 result = commit()
                 runtime.configuration_generation += 1
                 self._configure_lane_output(runtime, request)
-                self._ensure_sequencer(runtime).apply_prepared(prepared)
+                self._ensure_sequencer(runtime).apply_prepared(prepared, suspended_automation=suspended)
                 runtime.sequencer_request = snapshot
                 self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm,
                                                            prepared=prepared.prepared_arpeggiators)
@@ -1554,10 +1554,11 @@ class SessionService:
                     if start and arranger_active:
                         sequencer.clear_auditions()
                         self._ensure_midi_router(runtime).clear_auditions()
-                    validate_automation_routing(request, runtime.instruments)
+                    suspended = validate_automation_routing(request, runtime.instruments)
                     self._configure_lane_output(runtime, request)
                     status = sequencer.apply_prepared(prepared, position_step=position if seek else None,
-                                                     device_command=device_command is not None)
+                                                     device_command=device_command is not None,
+                                                     suspended_automation=suspended)
                     runtime.sequencer_request = snapshot if arpeggiator_generation == runtime.arpeggiator_generation else None
                     if arpeggiator_generation == runtime.arpeggiator_generation:
                         self._ensure_midi_router(runtime).configure(request.arpeggiators, tempo_bpm=request.timing.tempo_bpm, prepared=prepared.prepared_arpeggiators)
@@ -2341,7 +2342,9 @@ class SessionService:
         status: SessionSequencerStatus,
     ) -> SessionSequencerStatus:
         status = self._performance_runtime.status_with_arpeggiators(runtime, status)
-        status.auditions.update(self._ensure_midi_router(runtime).audition_status())
+        router = self._ensure_midi_router(runtime)
+        status.auditions.update(router.audition_status())
+        status.workspace_revisions.update(router.workspace_revisions())
         status.lane_output = runtime.worker.lane_output.status()
         status.configuration_generation = runtime.configuration_revision
         return status

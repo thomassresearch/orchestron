@@ -54,14 +54,17 @@ def _launch(client, prefix, session, runtime, args, seq, target, status, expecte
     commands = session.setdefault("launches", {}).setdefault(runtime, {})
     previous = commands.get(args.lane, {})
     release = args.action == "release"
-    for key in target.get("track_ids") or [args.lane]:
+    identities = target.get("track_ids") or [args.lane]
+    for key in identities:
         playing = status.get("auditions", {}).get(key, {})
         gesture = playing.get("workspace_gesture")
         owned = bool(previous.get("active") and gesture == LAUNCH
                      and previous.get("revision") == playing.get("workspace_revision"))
         if playing.get("preview_gesture") or (gesture and not owned) or (release and not owned):
             fail("The workspace is not owned by this launch. Inspect the current session.", code="workspace_changed")
-    revision = previous.get("revision", 0) + 1
+    # Released gestures still participate in per-device ordering on the server.
+    revisions = status.get("workspace_revisions", {})
+    revision = max([previous.get("revision", 0), *(revisions.get(key, 0) for key in identities)]) + 1
     sequence = []
     if not release:
         if seq.get("clipArrangement") is not None:

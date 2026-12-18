@@ -11467,6 +11467,13 @@ def test_live_launcher_queues_saved_clip_slots_past_eight(tmp_path):
         assert queued["workspace_sequence"] == [8]
         assert queued["workspace_pending_sequence"] == [511]
         assert play(9, 3)["workspace_pending_sequence"] == [9]
+        ended = client.post(base + "/audition", json={**launch, "action": "workspace_end", "revision": 4})
+        assert ended.status_code == 200
+        status = client.get(base + "/status").json()
+        assert not status["auditions"]
+        assert status["workspace_revisions"] == {"lead": 4}
+        assert client.post(base + "/audition", json={**launch, "sequence": [8], "revision": 3}).status_code == 409
+        assert play(8, 5)["workspace_sequence"] == [8]
 
 
 def test_clip_capacity_audition_native_pcm_survives_failed_prepare(tmp_path, monkeypatch):
@@ -14325,6 +14332,8 @@ def test_continuous_controller_channel_snapshot_and_follow_mixer(tmp_path):
         assert client.patch(url, json={"controller_midi_channel": 5}).status_code == 422
         assert client.patch(url, json={"controller_midi_channel": 5, "sequencer_config": music(11)}).status_code == 422
         assert client.get(url).json()["resolved_controller_channel"] == 11
+        transport = base + "/sequencer/device-transport"
+        assert client.post(transport, json={"action": "play", "arranger": True}).status_code == 200
         for choice, channel in [(5, 5), ("off", 5), ("auto", 11)]:
             snapshot = client.get(path).json()
             update = client.patch(url, json={
@@ -14334,6 +14343,12 @@ def test_continuous_controller_channel_snapshot_and_follow_mixer(tmp_path):
             assert update.status_code == 200, update.text
             assert update.json()["configuration_generation"] > snapshot["generation"]
             assert client.get(path).json()["config"]["controller_tracks"][0]["target_channels"] == [channel]
+            status = client.get(base + "/sequencer/status").json()
+            assert status["controller_tracks"][0]["enabled"] == (choice != "off")
+            if choice == "off":
+                client.post(transport, json={"action": "stop", "arranger": True}).raise_for_status()
+                restarted = client.post(transport, json={"action": "play", "arranger": True})
+                assert not restarted.json()["controller_tracks"][0]["enabled"]
         moved = client.put(base + "/mixer", json={"midiChannel": 8})
         assert moved.status_code == 200, moved.text
         latest = client.get(path).json()

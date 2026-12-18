@@ -106,11 +106,26 @@ def apply(client, prefix, session, info, current, wire, *, sync=False):
                  code="multiple_mapping_transactions", instrumentIds=list(updates))
         if client.get("/performances/capabilities").get("coordinatedPreparation") != "expected_generation":
             fail("Update the backend before coordinating live MIDI mappings.", code="backend_capability_missing")
-        updates[mapping[0]]["sequencer_config"] = {**wire, "expected_generation": generation}
 
     # All detectable conflicts are checked before the first write. The API client
     # records successful and unconfirmed operations if a later request fails.
     status = None
+    if "midiChannel" in mixer and wire is not None and (changed_music or mapping):
+        # The mixer endpoint retargets existing Automatic lanes atomically. Avoid
+        # preparing the same music twice, or adopting another writer's generation.
+        response = client.put(prefix + "/mixer", mixer)
+        mixer = {}
+        if "configuration_generation" in response:
+            generation += 1
+            if response["configuration_generation"] != generation:
+                fail("Runtime music changed during mixer routing.", code="runtime_changed")
+            if not mapping:
+                routed = client.get(prefix + "/sequencer/config")
+                if routed["generation"] != generation:
+                    fail("Runtime music changed after mixer routing.", code="runtime_changed")
+                changed_music = not contains_wire(routed["config"], wire)
+    if wire is not None and mapping:
+        updates[mapping[0]]["sequencer_config"] = {**wire, "expected_generation": generation}
     if changed_music and not mapping:
         status = client.put(prefix + "/sequencer/config", {**wire, "expected_generation": generation})
         generation = status["configuration_generation"]

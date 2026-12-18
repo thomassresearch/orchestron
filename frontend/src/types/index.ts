@@ -1164,6 +1164,7 @@ export interface SessionSequencerStatus {
   arrangement_transport_subunit?: number | null;
   lane_output?: { revision: number; lanes: Record<string, { mute: boolean; solo: boolean; suppressed: boolean }> };
   auditions?: PerformanceAuditionStatus;
+  workspace_revisions?: Record<string, number>;
   arranger_active?: boolean;
   session_id: string;
   running: boolean;

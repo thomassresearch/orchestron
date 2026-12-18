@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from backend.app.models.session import SessionSequencerConfigRequest
+from backend.app.models.session import SessionDeviceTransportRequest, SessionSequencerConfigRequest
 from backend.app.models.clip_validation import validate_authored_clips
 from backend.app.services.instrument_automation import validate_automation_routing
 from backend.app.services.sequencer_runtime_config import compile_sequencer_runtime_config
@@ -84,6 +84,28 @@ def test_routing_cannot_override_the_rack_or_broadcast_missing_targets():
         validate_automation_routing(config, [])
     config.controller_tracks[0].enabled = False
     validate_automation_routing(config, [])
+
+
+@pytest.mark.parametrize("mode", ["curve", "step", "gate"])
+def test_suspended_automation_is_silent_across_arranger_play_and_reconfiguration(mode):
+    wire = automation_wire(4 * Q)
+    track = wire["controller_tracks"][0]
+    track.update(controller_mode=mode, enabled=False, target_channels=[16])
+    if mode == "gate":
+        track["pads"][0]["gate_steps"] = [127, 64]
+    request = SessionSequencerConfigRequest.model_validate(wire)
+    midi = _FakeMidiService()
+    runtime = SessionSequencerRuntime("automation", midi, "test", (1,), lambda *_: None, clock_mode="render_driven")
+    runtime.configure(request)
+    runtime.device_transport(SessionDeviceTransportRequest(action="play", arranger=True))
+    runtime.advance_render_block(sample_rate=48000, ksmps=2048)
+    runtime.configure(request)
+    runtime.advance_render_block(sample_rate=48000, ksmps=2048)
+    assert not values(midi, channel=16, cc=21)
+    request.controller_tracks[0].enabled = True
+    assert runtime.configure(request).controller_tracks[0].enabled
+    runtime.advance_render_block(sample_rate=48000, ksmps=8192)
+    assert values(midi, channel=16, cc=21)
 
 
 def test_persisted_points_and_duration_reject_without_normalization():

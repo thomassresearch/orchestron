@@ -162,6 +162,7 @@ class ControllerSequencerTrackRuntime:
     clip_occurrence: tuple | None = None
     last_value: int | None = None
     automation_target: object | None = None
+    automation_suspended: bool = False
     controller_mode: str = "curve"
     reset_value: int = 0
     no_startup_reset: bool = False

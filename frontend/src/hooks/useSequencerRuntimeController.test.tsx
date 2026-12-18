@@ -372,6 +372,17 @@ it("advances workspace highlighting only from audible markers, not render-ahead 
   expect(useAppStore.getState().performanceAuditions[id]).toMatchObject({ workspace_position: 0, workspace_sequence: [1, 0] });
 });
 
+it.each([4, 8])("launches above released workspace revisions from status and preparation (%i)", async revision => {
+  const { result } = setup(false);
+  const id = useAppStore.getState().sequencer.tracks[0].id;
+  act(() => audioParams.applySequencerStatusRef.current({ ...status(0), workspace_revisions: { [id]: 6 } }));
+  vi.mocked(api.configureSessionSequencer).mockResolvedValueOnce({ ...status(0), workspace_revisions: { [id]: revision } });
+  await act(() => result.current.auditionDevice(id, {
+    action: "workspace_start", gestureId: LIVE_LAUNCH_GESTURE, items: [{ type: "pad", padIndex: 0 }]
+  }));
+  expect(audition).toHaveBeenCalledWith("session", expect.objectContaining({ revision: Math.max(6, revision) + 1 }));
+});
+
 it("keeps the accepted Live queue while earlier PCM plays, without preparing each pad again", async () => {
   const { result } = setup(false);
   const id = useAppStore.getState().sequencer.tracks[0].id;

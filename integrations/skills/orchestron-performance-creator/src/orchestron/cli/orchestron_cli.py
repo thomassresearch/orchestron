@@ -3973,7 +3973,7 @@ def build_runtime_config(config: dict[str, Any], *, clip_projection: bool = Fals
                 "controller_number": int(ctrl.get("controllerNumber", 0)),
                 **({"automation_target": {"instrument_id": ctrl["automationTarget"]["instrumentId"], "controller_node_ids": ctrl["automationTarget"]["controllerNodeIds"]}} if ctrl.get("automationTarget") else {}),
                 "controller_mode": ctrl.get("controllerMode", "curve"),
-                **({"no_startup_reset": True} if ctrl.get("noStartupReset") else {}),
+                "no_startup_reset": ctrl.get("noStartupReset", False),
                 "reset_value": ctrl.get("resetValue", 0),
                 "gate_percent": ctrl.get("gatePercent", 50),
                 "target_channels": normalize_controller_target_channels(ctrl.get("targetChannels")),
@@ -4423,6 +4423,10 @@ def update_session_config(ctx: CliContext, mutator, *, topology=False) -> dict[s
         keys = ("tracks", "scoreTracks", "drummerTracks", "controllerSequencers", "arpeggiators")
         if any(before["sequencer"].get(key) != config["sequencer"].get(key) for key in keys):
             raise OrchestronCliError("clip_editor_required", "Edit clip source definitions in the arranger. Legacy pad commands cannot change a clip performance.")
+        # Derive routes only after rejecting any direct changes to clip source data.
+        previous_channel = before.get("mixer", {}).get("midiChannel", mixer_midi.DEFAULT_CHANNEL)
+        if config.get("mixer", {}).get("midiChannel", mixer_midi.DEFAULT_CHANNEL) != previous_channel:
+            mixer_midi.retarget_automation(config)
     if config == before:
         return result
     session["config"] = config
@@ -4690,7 +4694,7 @@ def command_edit_mixer(args: argparse.Namespace, ctx: CliContext) -> None:
                 mixer.pop("midiChannel", None)
             else:
                 mixer["midiChannel"] = channel
-            return mixer_midi.describe(config)
+            return config
         send_routes = {r["id"] for r in config["audioGraph"]["routes"] if r["kind"] == "send"}
         if args.mixer_command == "list":
             info = mixer_midi.describe(config)
@@ -4748,7 +4752,7 @@ def command_edit_mixer(args: argparse.Namespace, ctx: CliContext) -> None:
         return {section: {identity: mixer[section][identity] for identity in selected}, **mixer_midi.describe(config)}
 
     result = apply(load_edit_session(ctx.session_file)["config"]) if args.mixer_command == "list" else update_session_config(ctx, apply)
-    print_payload(result, ctx)
+    print_payload(mixer_midi.describe(result) if args.mixer_command == "channel" else result, ctx)
 
 
 def command_edit_samples(args: argparse.Namespace, ctx: CliContext) -> None:

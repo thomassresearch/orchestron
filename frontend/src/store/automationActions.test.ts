@@ -1,5 +1,6 @@
 import { instrumentRows } from "../lib/clipArranger/instrumentLanes";
-import { arrangementHistoryStep, saveArrangementEdits } from "./arrangementEdits";
+import { compileSequencerConfig } from "../sequencerConfig";
+import { arrangementPlayback, arrangementHistoryStep, cancelArrangementEdits, saveArrangementEdits } from "./arrangementEdits";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, ApiError } from "../api/client";
 import { registerAutomationRuntime } from "../lib/clipArranger/automationRuntime";
@@ -380,6 +381,53 @@ it("uses the revision acknowledged by each remap when a concurrent local edit ne
   expect(useAppStore.getState().activeConfigurationGeneration).toBe(10);
   expect(useAppStore.getState().sequencer.timing.tempoBPM).toBe(137);
   expect(useAppStore.getState().sequencerInstruments[0].performanceControllerMidiCCs?.resonance).toBe(23);
+});
+
+it("restores committed notes when a draft is cancelled during a live remap", async () => {
+  const { state, remote, update } = liveRemap();
+  const lane = state.sequencer.clipArrangement!.lanes[0], clip = lane.clips[0];
+  openClipEditor({ laneId: lane.id, clipId: clip.id, path: [clip.children[0].id], pass: 0 }, "all");
+  state.setSequencerTrackStepNote(lane.id, 0, 77);
+  registerAutomationRuntime(seq => {
+    const current = useAppStore.getState();
+    const playback = arrangementPlayback(seq, current.clipDrafts, null, null);
+    return compileSequencerConfig(playback.state, current.sequencerInstruments, "runtime", true, () => "Too many tracks");
+  });
+  update.mockImplementation(async (_, __, change) => {
+    const next = ++remote.revisions.resonance;
+    remote.midi_ccs.resonance = change.midi_ccs!.resonance!;
+    if (next === 1) cancelArrangementEdits();
+    return { ...structuredClone(remote), configuration_generation: 7 + next };
+  });
+  state.setPerformanceControllerMidiCC("rack", "resonance", 23);
+  await state.flushPerformanceControllers();
+  expect(update.mock.calls.map(([, , change]) => change.sequencer_config!.tracks[0].pads[0].steps[0]))
+    .toMatchObject([{ note: 77 }, { note: null }, { note: null }]);
+  expect(useAppStore.getState().performanceControllerSyncError).toBeNull();
+});
+
+it("discards a channel edit queued before another version of the same rack loads", async () => {
+  const { state, remote, update } = liveRemap();
+  const patch = { ...state.patches[0], id: "fx", always_on: true, instrument_type: "continuous" as const,
+    performance_controllers: state.patches[0].performance_controllers!.map(d => ({ ...d, update_mode: "live" as const })) };
+  const fx = { ...state.sequencerInstruments[0], id: "fx", patchId: "fx", midiChannel: 0, performanceControllerMidiCCs: { cutoff: 21 } };
+  const patches = [...state.patches, patch];
+  useAppStore.setState({ activeSessionState: "compiled", patches, sequencerInstruments: [...state.sequencerInstruments, fx] });
+  useAppStore.setState({ activeSessionAudioSignature: sessionAudioSignature(useAppStore.getState()) });
+  const config = buildSequencerConfigSnapshot(state.sequencer, [...state.sequencerInstruments, { ...fx, controllerMidiChannel: 12 }]);
+  const row = { id: "song", name: "Song", description: "", created_at: "", updated_at: "", config };
+  vi.spyOn(api, "getPerformance").mockResolvedValue(row);
+  vi.spyOn(api, "loadVersion").mockResolvedValue(row);
+  vi.spyOn(api, "listPatches").mockResolvedValue(patches);
+  update.mockImplementation(async () => {
+    await state.loadPerformance("song", undefined, "version");
+    return { ...remote, configuration_generation: 8 };
+  });
+  state.setPerformanceControllerMidiCC("rack", "resonance", 23);
+  state.setPerformanceControllerChannel("fx", 9);
+  await state.flushPerformanceControllers();
+  expect(useAppStore.getState().currentVersionId).toBe("version");
+  expect(useAppStore.getState().sequencerInstruments[1].controllerMidiChannel).toBe(12);
 });
 
 it("retains music and mapping after a stale coordinated write without retrying on a newer token", async () => {

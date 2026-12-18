@@ -290,6 +290,28 @@ def test_invalid_midi_edits_are_atomic(staged, args):
     assert before == path.read_bytes()
 
 
+def test_mixer_channel_only_moves_automatic_effect_lanes():
+    from orchestron.mixer_midi import retarget_automation
+
+    lanes = [{"automationTarget": {"instrumentId": owner}, "targetChannels": [channel]}
+             for owner, channel in [("send", 16), ("fixed", 7), ("insert", 2), ("off", 16), ("voice", 2)]]
+    lanes.append({"targetChannels": [16]})
+    config = {
+        "instruments": [
+            {"id": "voice", "midiChannel": 2},
+            {"id": "send", "midiChannel": 0},
+            {"id": "fixed", "midiChannel": 0, "controllerMidiChannel": 7},
+            {"id": "insert", "midiChannel": 0, "controllerMidiChannel": "auto"},
+            {"id": "off", "midiChannel": 0, "controllerMidiChannel": "off"},
+        ],
+        "audioGraph": {"insertOwners": {"insert": "voice"}},
+        "mixer": {"midiChannel": 12},
+        "sequencer": {"controllerSequencers": lanes},
+    }
+    retarget_automation(config)
+    assert [lane["targetChannels"] for lane in lanes] == [[12], [7], [2], [16], [2], [16]]
+
+
 def test_live_mixer_put_explicitly_clears_assignments(staged):
     from backend.app.models.audio import MixerUpdate
 

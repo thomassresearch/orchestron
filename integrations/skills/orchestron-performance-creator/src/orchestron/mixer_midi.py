@@ -72,6 +72,16 @@ def describe(config):
     return {"midiChannel": channel, "effectiveChannels": channels, "ccUsage": usage}
 
 
+def retarget_automation(config):
+    """Follow the mixer channel while preserving independent and insert routing."""
+    rack = {owner["id"]: owner for owner in config["instruments"]}
+    for track in config["sequencer"].get("controllerSequencers", []):
+        target = track.get("automationTarget")
+        owner = rack.get(target["instrumentId"]) if target else None
+        if owner and not owner.get("midiChannel") and owner.get("controllerMidiChannel", "auto") == "auto":
+            track["targetChannels"] = [controller_channel(owner, config)]
+
+
 def runtime_update(config):
     """The mixer endpoint merges fields. Explicit nulls release old live mappings."""
     mixer = config["mixer"]

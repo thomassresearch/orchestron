@@ -403,6 +403,10 @@ class PerformanceMidiRouter:
                 else:
                     self._locate(state, beat, reset=True)
 
+    def workspace_revisions(self):
+        with self._lock:
+            return self._workspace_commands.revisions()
+
     def audition_status(self):
         result = {}
         for key, state in self._states.items():

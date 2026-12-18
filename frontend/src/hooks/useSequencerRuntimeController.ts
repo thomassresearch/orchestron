@@ -410,6 +410,10 @@ export function useSequencerRuntimeController({
       if (sourceTransport.current.session === session && revision < sourceTransport.current.revision) return;
       sourceTransport.current = { session, revision };
       acknowledgeLaneOutput(status);
+      for (const [runtimeId, revision] of Object.entries(status.workspace_revisions ?? {})) {
+        const key = `workspace:${parseDrummerRowRuntimeTrackId(runtimeId)?.drummerTrackId ?? runtimeId}`;
+        if (revision > (auditionCommandVersion.current.get(key) ?? 0)) auditionCommandVersion.current.set(key, revision);
+      }
       if (status.auditions) {
         const audible = useAppStore.getState().performanceAuditions;
         useAppStore.setState({ performanceAuditions: Object.fromEntries(Object.entries(status.auditions).map(([runtimeId, value]) => {
@@ -1201,7 +1205,7 @@ export function useSequencerRuntimeController({
       if (command.action === "workspace_start") workspaceGestures.current.set(deviceId, entry);
       else workspaceGestures.current.delete(deviceId);
       const versionKey = `workspace:${deviceId}`;
-      const version = (auditionCommandVersion.current.get(versionKey) ?? 0) + 1;
+      let version = (auditionCommandVersion.current.get(versionKey) ?? 0) + 1;
       auditionCommandVersion.current.set(versionKey, version);
       const current = () => auditionContext(deviceId) === context && useAppStore.getState().performanceWorkspaceGeneration === generation && auditionCommandVersion.current.get(versionKey) === version &&
         (command.action === "workspace_start" ? workspaceGestures.current.get(deviceId) === entry : !workspaceGestures.current.has(deviceId));
@@ -1253,8 +1257,15 @@ export function useSequencerRuntimeController({
             request.sequence = [slot];
             request.clip_context = true;
           }
-          acknowledgeConfiguration(session, await api.configureSessionSequencer(session, config));
+          const prepared = await api.configureSessionSequencer(session, config);
+          acknowledgeConfiguration(session, prepared);
           if (!current() || useAppStore.getState().activeSessionId !== session) return;
+          // Another client may have released this workspace since our last status.
+          for (const id of request.track_ids ?? [deviceId]) {
+            version = Math.max(version, (prepared.workspace_revisions?.[id] ?? 0) + 1);
+          }
+          auditionCommandVersion.current.set(versionKey, version);
+          request.revision = version;
           entry.preparedRevision = store.sequencerEditRevision;
         }
         const status = effectiveAudioOutputModeRef.current === "browser_clock"

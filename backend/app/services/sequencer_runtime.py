@@ -162,11 +162,16 @@ class SessionSequencerRuntime:
 
     def apply_prepared(
         self, next_config: SequencerRuntimeConfig, *, position_step: int | None = None,
-        device_command: bool = False,
+        device_command: bool = False, suspended_automation: set[str] | None = None,
     ) -> SessionSequencerStatus:
         """Install prepared data at a render boundary without replaying past events."""
         with self._lock:
             previous = self._config
+            for track in next_config.controller_tracks.values():
+                # A standalone runtime lacks a rack to distinguish a disabled bound
+                # lane from a missing destination. Live sessions resolve it explicitly.
+                track.automation_suspended = (track.track_id in suspended_automation if suspended_automation is not None
+                                              else track.automation_target is not None and not track.configured_enabled)
             identities = set(next_config.tracks) | set(next_config.controller_tracks)
             self._auditions = {key: value for key, value in self._auditions.items() if key in identities}
             self._preview_commands.retain(identities)
@@ -348,7 +353,8 @@ class SessionSequencerRuntime:
         track.clip_schedule = track.audition_schedule if clip_context else None
         track.clip_silent = False
         track.clip_boundary = None
-        track.pad_loop_enabled = track.pad_loop_repeat = track.configured_enabled = True
+        track.pad_loop_enabled = track.pad_loop_repeat = True
+        track.configured_enabled = not getattr(track, "automation_suspended", False)
         track.pad_loop_sequence = () if clip_context else tuple(sequence)
         track.queued_pad = None
         if isinstance(track, SequencerTrackRuntime):
@@ -2116,6 +2122,7 @@ class SessionSequencerRuntime:
         return SessionSequencerStatus(
             session_id=self._session_id,
             auditions=self.audition_status(),
+            workspace_revisions=self._workspace_commands.revisions(),
             arranger_active=self._arranger_active(),
             **self.sources.status(visible_absolute_subunit),
             running=self._running,

@@ -20,5 +20,8 @@ class PreviewCommands:
             self._commands[identity] = command
         return True
 
+    def revisions(self) -> dict[str, int]:
+        return {key: command[0] for key, command in self._commands.items()}
+
     def retain(self, identities):
         self._commands = {key: value for key, value in self._commands.items() if key in identities}

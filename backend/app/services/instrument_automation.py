@@ -2,7 +2,9 @@
 
 
 def validate_automation_routing(config, instruments, proposed_mappings=None, *, patch_ccs=None, channels=None):
+    """Return lanes whose destination is unavailable, independently of transport intent."""
     assignments = {item.id: item for item in instruments}
+    suspended = set()
     seen = set()
     for track in config.controller_tracks:
         target = track.automation_target
@@ -21,6 +23,7 @@ def validate_automation_routing(config, instruments, proposed_mappings=None, *, 
         if not assignment or not 1 <= channel <= 16 or len(ccs) != 1 or any(node not in mappings for node in target.controller_node_ids):
             if track.enabled:
                 raise ValueError("Unmapped instrument automation must be suspended.")
+            suspended.add(track.track_id)
             continue
         cc = next(iter(ccs))
         if track.controller_number != cc or track.target_channels != [channel]:
@@ -29,3 +32,4 @@ def validate_automation_routing(config, instruments, proposed_mappings=None, *, 
         if key in seen:
             raise ValueError("Only one automation lane per rack instrument and MIDI CC is allowed.")
         seen.add(key)
+    return suspended
