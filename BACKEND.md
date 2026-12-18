@@ -92,10 +92,18 @@ Startup admission reserves memory for the extra native instances and scratch tab
 existing process planner uses up to eight processes. Processes and concurrent voice helpers
 share an overall ceiling of twelve render lanes, subject to effective CPU capacity, other
 sessions and API headroom. Banks run serially until their measured CPU demand justifies
-claiming a spare CPU. While split, the partition sums owner and helper thread CPU time over
-windows of at least 250 ms of rendered audio. After two consecutive seconds below 10% of
-one CPU, the owner resumes serial rendering at a completed batch boundary and returns the
-slot to the session. A window at or above 10% resets the low-load timer. The helper thread
+claiming a spare CPU. A claim requires one batch of recoverable overrun or two consecutive
+24-batch windows with combined bank CPU p95 at least 55% of the batch duration. This leaves
+time for the ordered output, dependent mix and coordination. Both banks keep the compiler's
+full DX7 preallocation so attacks can overlap retiring notes.
+
+While split, the partition sums owner and helper thread CPU time over windows of at least
+250 ms of rendered audio. After two consecutive seconds below 10% of one CPU, the owner
+resumes serial rendering at a completed batch boundary and returns the slot to the session.
+When another bank has tried to claim a busy slot, the release threshold rises to 27.5%
+while that demand persists. The demand signal expires after the retry delay and two
+promotion windows. Each owner writes only its own signal. The semaphore controls ownership.
+A window at or above the applicable threshold resets the low-load timer. The helper thread
 parks, and both native banks retain their state. After release or contention, a partition
 waits 250 ms before collecting fresh promotion evidence. Startup processes and the session
 capacity reservation last until Stop. On admission failure the renderer retries the ordinary
@@ -1007,6 +1015,9 @@ Direct events use the internal router independently of the external input bindin
 | `WS` | `/ws/sessions/{session_id}/browser-clock` | JSON control messages | JSON status messages and raw PCM render bytes | Only valid when the backend runs in `browser_clock` mode and the session is running. The browser claims controller ownership, requests render chunks, sends manual MIDI, starts/stops the sequencer, queues pads, and releases control. |
 
 The [WebSocket handler](backend/app/api/ws.py) dispatches clock sync, timing reports, render, mixer and transport commands.
+The packaged server and both Make launch targets disable WebSocket per-message deflate
+for all routes to keep float PCM compression off the event loop. External Uvicorn launches
+can select the same behavior with `--ws-per-message-deflate false`.
 
 - `claim_controller` opens the controller session and returns the stream configuration.
 - `request_render` asks the backend to render PCM blocks and returns JSON metadata followed by the raw PCM bytes.

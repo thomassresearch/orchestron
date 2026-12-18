@@ -173,9 +173,13 @@ class SharedArena:
     @staticmethod
     def encode(message, region):
         data = message.model_dump_json().encode()
+        SharedArena.check_capacity(data, region)
+        return data
+
+    @staticmethod
+    def check_capacity(data, region):
         if len(data) + LENGTH.size > region.size:
             raise MailboxCapacityError("Partition descriptor exceeds mailbox capacity.")
-        return data
 
     def send(self, region, data):
         self.check(region)

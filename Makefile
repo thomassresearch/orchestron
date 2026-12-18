@@ -113,10 +113,10 @@ build: frontend-build
 test: backend-test frontend-test
 
 run:
-	uv run uvicorn backend.app.main:app --reload --log-level error --no-access-log
+	uv run uvicorn backend.app.main:app --reload --log-level error --no-access-log --ws-per-message-deflate false
 
 run-debug:
-	VISUALCSOUND_DEBUG=1 uv run uvicorn backend.app.main:app --reload --log-level info
+	VISUALCSOUND_DEBUG=1 uv run uvicorn backend.app.main:app --reload --log-level info --ws-per-message-deflate false
 
 midi-pulse-build: $(MIDI_PULSE_BIN)
 

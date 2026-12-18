@@ -153,6 +153,10 @@ class RustBatchLoop:
                 raise ValueError("Rust batch event count mismatch")
             events = (Events * block_count)()
             for index, delivery in enumerate(deliveries):
+                # ctypes zero-initializes the array. Empty steps already carry
+                # null pointers and zero counts, including between attacks.
+                if not (delivery.midi or delivery.controls or delivery.samples):
+                    continue
                 midi = bytes(byte for event in delivery.midi for byte in event.message)
                 controls = (Control * len(delivery.controls))(
                     *(Control(c.channel.encode(), c.value) for c in delivery.controls))

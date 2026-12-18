@@ -90,7 +90,6 @@ class LiveStallGuard {
   private lastPollMs: number | null = null;
   private lastLatePollMs = -Infinity;
   private latePollUntil = 0;
-  private risingCostUntil = -Infinity;
   private lagMs = 0;
   private clockSlipUntil = 0;
   private slowPullUntil = 0;
@@ -100,6 +99,7 @@ class LiveStallGuard {
   private pressuredAudioMs = 0;
   private sustainedUntil = 0;
   private deliveryReserveUntil = 0;
+  private lastRise = -Infinity;
   private stallReserveUntil = 0;
   private clusterReserveUntil = 0;
 
@@ -132,37 +132,41 @@ class LiveStallGuard {
     const costMs = turnaroundMs - Math.max(0, waitMs);
     const ratio = audioMs > 0 ? costMs / audioMs : 0;
     this.pressuredAudioMs = ratio >= LIVE_RESERVE_FULL_RATIO ? this.pressuredAudioMs + audioMs : 0;
-    const slowDelivery = audioMs >= REFILL_INTERVAL_MS && ratio >= 0.6;
     const latePolls = now < this.latePollUntil;
-    if (slowDelivery && this.previousCostRatio >= 0.6) {
-      this.sustainedUntil = Math.max(this.sustainedUntil, now + 350);
-      if ((t.render_service_time_ms < 0.6 * audioMs || ratio >= 0.8) && costMs - t.render_service_time_ms >= 2) {
-        this.deliveryReserveUntil = now + 350;
-      }
-    }
-    // On a jittery timer, a steady cost near the middle of the adaptive
-    // range is common. Only a jump into that range needs an early refill.
-    if (latePolls && audioMs >= REFILL_INTERVAL_MS && this.previousCostRatio < LIVE_RESERVE_START_RATIO &&
-        liveRefillReserve(ratio) >= 0.5 && ratio - this.previousCostRatio >= 0.1) {
-      if (now - this.risingCostUntil > 650) this.deliveryReserveUntil = now + 350;
-      this.risingCostUntil = now + 200;
-      this.sustainedUntil = now + 650;
-    }
+    const previous = this.previousCostRatio;
+    this.previousCostRatio = audioMs >= REFILL_INTERVAL_MS ? ratio : 0;
 
-    // Under sustained load, two pulls close to real time can precede a
-    // cluster of slow batches even with regular polls and a healthy ring.
-    // Timer jitter lowers this threshold only briefly. An isolated slow
-    // delivery must not keep renewing a large reserve throughout a song.
+    // Bridge a short lull after two expensive deliveries. With irregular
+    // polls, react to a sudden increase without waiting for a second pull.
+    const increase = ratio - previous;
+    const jump = previous > 0 && previous < 0.5 && increase >= 0.1 && liveRefillReserve(this.previousCostRatio) >= 0.5;
+    // Only the first jump after a lull needs an early refill. A run of
+    // isolated spikes would otherwise keep renewing the full high water.
+    const rising = jump && (latePolls || increase >= 0.2) && now - this.lastRise > 850;
+    const paired = previous >= 0.6 && this.previousCostRatio >= 0.6;
+    if (paired || rising) {
+      const slowTransit = costMs - t.render_service_time_ms >= 2 &&
+        (ratio >= 0.8 || t.render_service_time_ms < 0.6 * audioMs);
+      const delayed = rising || slowTransit;
+      this.sustainedUntil = Math.max(this.sustainedUntil, now + (delayed ? 1_000 : 350));
+      // An early warning can precede a stall by most of a second. Once
+      // several renders exceed their budget, a larger target is too late.
+      if (delayed) this.deliveryReserveUntil = now + (latePolls ? 1_000 : 350);
+    }
+    if (jump) this.lastRise = now;
+
+    // Sustained near-real-time demand after a previous stall merits
+    // the largest reserve. Ignore isolated peaks.
     const sinceSlowPull = now - this.lastSlowPullMs;
     const clusterRatio = latePolls && sinceSlowPull < 15_000 ? 0.75 : 0.9;
     if (sinceSlowPull < 60_000 && this.pressuredAudioMs >= 250 &&
-        this.previousCostRatio >= clusterRatio && ratio >= clusterRatio) {
+        previous >= clusterRatio && ratio >= clusterRatio) {
       this.clusterReserveUntil = now + 2_000;
     }
     // A sudden over-budget pull can give us half a second of warning.
     // Two long deliveries, including one that would drain low water, can
     // recur after the normal five-second recovery window has elapsed.
-    if (this.previousCostRatio > 0 && this.previousCostRatio < LIVE_RESERVE_FULL_RATIO &&
+    if (previous > 0 && previous < LIVE_RESERVE_FULL_RATIO &&
         audioMs >= REFILL_INTERVAL_MS && t.render_service_time_ms >= audioMs) {
       this.stallReserveUntil = Math.max(this.stallReserveUntil, now + 650);
     }
@@ -175,7 +179,6 @@ class LiveStallGuard {
       }
       this.lastLongDeliveryMs = now;
     }
-    this.previousCostRatio = audioMs >= REFILL_INTERVAL_MS ? ratio : 0;
     if (turnaroundMs >= settings.steadyLowWaterMs) this.lastSlowPullMs = now;
 
     // A complete window lost in transit or rendering can recur much later.
@@ -191,22 +194,13 @@ class LiveStallGuard {
     return now < this.sustainedUntil;
   }
 
-  // Poll jitter often persists through otherwise cheap passages. After
-  // the initial early refill, keep only a poll of lead while the extra
-  // delivery allowance drains. Let other lulls return to low water.
-  jitterLead(now: number, poll: number, requestFrames: number): number | null {
-    if (now >= this.latePollUntil) return null;
-    if (now < this.risingCostUntil) return poll + requestFrames;
-    if (this.sustained(now) && now < this.deliveryReserveUntil + 300) return poll;
-    return 0;
+  settled(now: number): boolean {
+    // Let the delivery allowance drain before dropping the refill lead.
+    return this.previousCostRatio > 0 && now - Math.max(this.lastRise, this.deliveryReserveUntil) > 1_000;
   }
 
   recovering(now: number): boolean {
     return now - this.lastSlowPullMs < REFILL_RECOVERY_WINDOW_MS;
-  }
-
-  steadyLoad(): boolean {
-    return this.pressuredAudioMs >= 1_000;
   }
 
   extraMs(now: number, settings: BrowserClockLatencySettings): number {
@@ -216,8 +210,8 @@ class LiveStallGuard {
     }
     if (now < this.stallReserveUntil) return Math.min(2 * step, settings.maxUnderrunBoostMs);
     if (now >= this.deliveryReserveUntil) return 0;
-    const polls = now < this.latePollUntil ? 2 : 1;
-    return Math.min(polls * REFILL_INTERVAL_MS, step, settings.maxUnderrunBoostMs);
+    const allowance = now < this.latePollUntil ? step : REFILL_INTERVAL_MS;
+    return Math.min(allowance, step, settings.maxUnderrunBoostMs);
   }
 }
 
@@ -646,27 +640,18 @@ class BrowserClockWorkerRuntime {
       const normalLive = this.previousPlaybackMode === "live" && targets.boost === 0 && !this.stallGuard.recovering(now);
       const adaptive = normalLive && turnaround <= requestFrames;
       const sustained = adaptive && this.stallGuard.sustained(now);
-      const reserve = adaptive && !sustained ? liveRefillReserve(this.renderLoad) : 1;
-      // Trigger on playable PCM. In a light Live stream, stop once the pulls
-      // already in flight cover low water instead of filling the entire window.
-      // Bridge brief lulls between costly pulls. While delivery still fits
-      // inside a chunk, overlap the poll allowance with the render lead.
+      // When steady pulls have settled, a second pending pull can inflate
+      // turnaround and keep a full queue indefinitely. Return to low water.
+      const settled = normalLive && this.renderLoad < 0.7 && turnaround < 2 * requestFrames && this.stallGuard.settled(now);
+      const reserve = settled ? 0 : adaptive && !sustained ? liveRefillReserve(this.renderLoad) : 1;
+      // Start from playable PCM, but count outstanding requests toward the
+      // target. Under moderate sustained load a single chunk spans the poll.
       const poll = latencyMsToFrames(this.sampleRate, REFILL_INTERVAL_MS);
-      let lead = poll + Math.max(requestFrames, turnaround);
-      if (sustained && this.renderLoad < 0.75) lead = Math.max(poll, requestFrames);
-      // Late polls can otherwise keep two pulls queued through every lull.
-      // With moderate costs, fill only to the next dispatch threshold.
-      const jitterLead = normalLive && this.renderLoad < 0.75 && turnaround < 2 * requestFrames
-        ? this.stallGuard.jitterLead(now, poll, requestFrames) : null;
-      if (jitterLead !== null) lead = jitterLead;
-      // Once a busy stream has settled, use half a polling interval (the
-      // average wait to the next tick). Still budget every pending frame.
-      if (normalLive && this.stallGuard.steadyLoad() && this.renderLoad < 0.7 && turnaround < 2 * requestFrames) {
-        lead = poll / 2;
-      }
+      const lead = sustained && this.renderLoad < 0.75
+        ? Math.max(poll, requestFrames)
+        : poll + Math.max(requestFrames, turnaround);
       if (available >= targets.low + reserve * lead) return;
-      refillTarget = jitterLead !== null ? Math.min(targets.high, targets.low + lead)
-        : targets.low + reserve * (targets.high - targets.low);
+      refillTarget = targets.low + reserve * (targets.high - targets.low);
     }
     while (projected < refillTarget && this.inFlightRequests < targets.parallel) {
       // Don't turn early refills into a stream of tiny partial requests.

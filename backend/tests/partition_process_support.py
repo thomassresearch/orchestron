@@ -71,6 +71,8 @@ class FakeNative:
         return np.full((self.frames, 2), self.value, dtype=self.dtype)
 
     def controlChannel(self, channel):
+        if self.mode == "nonfinite_second_meter" and self.sequence == 1:
+            return float("nan"), 0
         return self.value, 0
 
     def close(self):

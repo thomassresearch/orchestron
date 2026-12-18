@@ -623,3 +623,150 @@ server waiting time in request order. The earlier workers lost frames in
 all 147 cases. The final worker lost none, including in another 189 cases
 from nine successful pilots. These replays used dummy PCM. The six browser
 runs above provide the audio comparison.
+
+#### Backend rendering and transport
+
+The next trial kept the worker-owned socket, ring, 90/180 ms Live settings,
+two steady requests and the nine-CPU allocation above. The diagnostic build
+matched each request ID and sample interval to the coordinator's preparation,
+dispatch, barrier and commit timestamps. Each worker recorded wake, decode,
+dependency wait, render, thread CPU, bank CPU and page faults. The socket
+trace covered Uvicorn receipt, application receipt, render start, completion
+and publication in the browser. The fixed-input probe also timed the ASGI
+binary send. Timing hooks were confined to the probe.
+
+The first 24-batch pressure check took place at about 0.123 s. The whole
+batch took 34.25 ms on the original fixed input. Moving garbage collection
+before startup still left a 28.32 ms batch. Replacing NumPy's first percentile
+call with inclusive twentieths from Python's statistics module reduced this
+to 0.96 ms in the next pilot. The DX7 voice banks also retain the compiler's
+full preallocation. At 9.088 s the original keyboard worker incurred 3,074
+minor page faults during a chord attack.
+
+The parent now encodes a MIDI-only batch once. Each child checks its own
+bootstrap, revision, interval and event order before synthesis. The parent
+validates every meter row in bulk and builds dictionaries at report boundaries
+and the final step. See the [coordination contract](../../specifications/parallel-csound-rendering/coordination-batches.md).
+
+One pilot with WebSocket compression lost 512 frames at 7.232 s with 69.33 ms
+playable. Rendering took 33.66 ms and another 41.09 ms elapsed before the ring
+write. The ASGI send finished about 1 ms after rendering. Chrome's socket
+trace showed most of the gap before the next read. Turning off per-message
+deflate removes a measurable event-loop cost. It cannot account for the
+entire gap. The previous six-run benchmark already used uncompressed sockets.
+
+A live pilot lost 512 frames after consecutive 58.34 and 57.20 ms renders
+for 32 ms requests at 30.016 and 30.048 s. Several workers slowed together
+while channel 3 already had the helper. In a fixed-input pilot at 58.568 s
+channel 6 ran both banks serially while channel 3 retained the only helper.
+A 93.31 ms render and its backlog cost 1,280 frames. The last 22.09 ms
+batch spent 21.08 ms rendering channel 6, with 10.00 and 9.87 ms of bank CPU.
+The helper now considers two windows at 55% bank CPU, leaving room for the
+ordered output and dependent mix. A waiting bank can reclaim a slot from
+a lightly loaded owner under the [contention policy](../../BACKEND.md#voice-splitting).
+
+Two more pilots illustrate the limits of a small queue. At 8.328 s a fixed
+request took 121.52 ms to render, including an 84.55 ms batch, and missed
+1,920 frames. A live burst near 42 s lost 5,248 frames. One 63.71 ms batch
+included 44.26 ms from descriptor preparation to the last upstream worker
+waking. The preceding request took 79.21 ms from render completion to ring
+publication. A late response and multiple slow batches can exhaust even a
+worker that has already raised its target.
+
+The [Live worker](../../frontend/src/audio/browserClockWorker.ts) now uses
+one rule for returning to low water after pressure settles. It replaces
+the separate late-poll and half-poll lead rules. The first cost jump after
+a lull can still trigger an early refill on a jittery timer. Isolated cost
+spikes no longer renew this hold indefinitely. See the
+[worker policy](../../CLOCK_OWNERS.md#latency-and-observation).
+
+In the first six-run series after these backend changes, all three live
+stress runs passed at median queues of 82.67, 80 and 80 ms. The first two
+fixed runs also passed. The median time to prepare a live batch containing
+events was 0.035 ms, down from 1.223 ms on an instrumented run of the previous
+code. The median of the slowest worker's decode time for those batches went
+from 1.053 to 0.056 ms. The p99 from worker dispatch to server receipt went
+from 2.23 to 1.98 ms. Completion to ring p99 was 1.26 and 1.34 ms respectively.
+Request turnaround p99, including the server queue, went from 49.18 to
+42.00 ms. The original socket was already uncompressed in this comparison.
+Host scheduling and accepted event positions vary across live runs.
+
+The third fixed run lost **2,432 frames** despite matching both reference
+hashes. At 39.352 s the last worker finished 4.18 ms into a 48.54 ms batch.
+In the following 83.30 ms batch, the critical worker woke 42.51 ms after
+descriptor preparation, then spent 33.66 ms rendering. Neither batch had
+new events or a helper transition. The request spent 16.51 ms waiting,
+149.31 ms rendering and about 3.76 ms in transit. The ring held 82.67 ms
+at send, with 32 ms pending. Several processes slowed together. These
+timestamps do not identify which host or VM scheduling event caused it.
+
+At 38.568 s, during a series of late timer polls, a sudden cost increase
+had already triggered a 350 ms delivery allowance. It expired before the
+first 52.05 ms render at 39.160 s. By then the renderer could no longer
+build up a reserve. The worker now keeps one recovery increment for a
+second if a cost jump follows late polls. A sharper increase on a regular
+timer can trigger the smaller one-poll allowance. Sustained steady work
+can still return to low water. The [regression test](../../frontend/src/audio/browserClockPlayback.test.ts)
+replays the lull followed by the measured burst.
+
+Replaying the earlier 16 timing captures at their recorded poll times
+gave zero missing frames. Two of 320 additional poll shifts, 16 and 17 ms
+on the same stress capture, lost 128 frames each at 38.248 s. The revised
+worker also covered the recorded first-chord, 42 s burst and 39.352 s
+misses in timing replay. With the old compressed transport delays it still
+lost 512 frames. These simulations preserve the old service and transit
+times and use dummy PCM. They test the worker in isolation.
+
+#### Nine-CPU verification after backend changes
+
+The trials alternated live stress and fixed input. All used the same
+instrumented build. Each live run included 688 note-ons. The fixed runs
+used the same sealed 2,325 MIDI events and 121 control writes. Queue and
+turnaround summaries exclude the first second. The minimum counts playable
+audio just before publishing the new chunk. Batch p99 covers full 256-frame
+batches from 8–64 s. All times except helper changes are milliseconds.
+
+| Run | Ch 6 release → ch 3 claim (s) | Median queue | Minimum at publication | Longest turnaround | Batch p99 | Missing frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Live stress 1 | 29.187 → 29.352 | 82.67 | 5.33 | 76.37 | 4.39 | 0 |
+| Live stress 2 | 29.565 → 29.995 | 101.33 | 37.33 | 54.85 | 4.44 | 0 |
+| Live stress 3 | 29.208 → 29.749 | 80.00 | 26.67 | 57.47 | 4.71 | 0 |
+| Fixed input 1 | 29.181 → 29.349 | 85.33 | 16.00 | 73.51 | 4.57 | 0 |
+| Fixed input 2 | 29.184 → 29.352 | 112.00 | 42.67 | 59.99 | 4.45 | 0 |
+| Fixed input 3 | 29.320 → 32.312 | 80.00 | 37.33 | 45.24 | 3.93 | 0 |
+
+All six runs had zero missing frames, underruns and overruns across
+23,040,000 stereo frames. Both native float64 and consumed float32 PCM
+matched the references bit for bit. The live runs used individual
+combined-orchestra replays and the fixed runs used the archived reference.
+CPU 7 passed from channel 6 to channel 3 in every run.
+
+Pooling worklet callbacks after the first second gave a median queue of
+**85.33 ms**, down from 96 ms in the previous six-run qualification.
+The live and fixed groups each had the same pooled median. The median
+keyboard scheduling offset across 2,064 note-ons was 97.33 ms. Neither
+measurement includes hardware output latency.
+
+For the fixed input, median preparation of eventful batches fell from
+1.227 to 0.041 ms. Median slowest-child decode fell from 1.330 to
+0.066 ms and median commit time from 0.153 to 0.041 ms. The first
+pressure check's batch took 0.66–0.67 ms. At the 9.088 s chord, the
+same worker incurred 670–673 minor page faults. Across all fixed requests,
+render service p99 went from 31.94 to 23.63 ms, and request turnaround
+p99 from 52.96 to 40.69 ms.
+
+Median time inside the ASGI binary send was 0.445 ms in the compression
+pilot and 0.0033 ms across the final fixed runs. Estimated worker send
+to server receipt p99 went from 3.49 ms in the original uncompressed
+fixed run to 2.29 ms. The largest final fixed ingress delay was 10.57 ms.
+The last Uvicorn receive callback to application receipt took 0.41 ms
+at p99. One callback can deliver multiple messages. The remaining delay
+includes browser and server scheduling and host-to-container transport.
+
+The second pair had 337 and 318 worker polling intervals over 26.67 ms
+for fixed and stress respectively. The 120 ms temporary allowance was
+active at 48.5% and 45.4% of their dispatches. Their higher queue medians
+show the latency cost when timer jitter persists despite relatively short
+render times. The smallest observed margin in the first stress run was
+5.33 ms, two worklet callbacks. These measurements cover this host,
+allocation, build and workload.

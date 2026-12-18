@@ -272,6 +272,8 @@ def run() -> None:
         reload=args.reload,
         log_level=args.log_level,
         access_log=args.access_log,
+        # Float PCM compresses poorly and deflate runs on the socket loop.
+        ws_per_message_deflate=False,
     )
 
 

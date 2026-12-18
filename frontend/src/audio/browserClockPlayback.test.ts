@@ -365,6 +365,15 @@ async function playingLive() {
   return { h, queueMs, play, nextPull, runPulls, verifyPlayback };
 }
 
+it("drains the early refill allowance once moderately expensive pulls settle", async () => {
+  const { queueMs, runPulls, verifyPlayback } = await playingLive();
+  runPulls(32, 12);
+  runPulls(80, 20, 1); // Every pair exceeds 60% of a 32 ms request.
+  const lastSecond = queueMs.slice(-375).sort((a, b) => a - b);
+  expect(lastSecond[Math.floor(lastSecond.length / 2)]).toBeLessThanOrEqual(settings.steadyLowWaterMs);
+  verifyPlayback();
+});
+
 it.each(["after priming", "after a light passage"])("survives a burst of slow arranger pulls %s", async phase => {
   const { h, queueMs, play, nextPull, runPulls, verifyPlayback } = await playingLive();
   if (phase === "after a light passage") {
@@ -525,6 +534,19 @@ it("keeps a light Live queue when repeated late polls coincide with stable deliv
   verifyPlayback();
 });
 
+it("does not keep raising Live watermarks for isolated spikes on a late timer", async () => {
+  const { h, queueMs, runPulls, verifyPlayback } = await playingLive();
+  runPulls(32, 12);
+  for (let i = 0; i < 12; i++) {
+    h.delayNextPoll(10);
+    runPulls(10, 14);
+    runPulls(1, 19, 1);
+  }
+  const lastSecond = queueMs.slice(-375).sort((a, b) => a - b);
+  expect(lastSecond[Math.floor(lastSecond.length / 2)]).toBeLessThanOrEqual(settings.steadyLowWaterMs);
+  verifyPlayback();
+});
+
 it("lets isolated delivery spikes pass without renewing a large reserve after a delayed pair", async () => {
   const { h, queueMs, runPulls, play, nextPull, verifyPlayback } = await playingLive();
   runPulls(32, 12);
@@ -544,6 +566,23 @@ it("lets isolated delivery spikes pass without renewing a large reserve after a 
     runPulls(1, 25);
   }
   expect(Math.max(...queueMs.slice(-375))).toBeLessThanOrEqual(settings.steadyHighWaterMs);
+  verifyPlayback();
+});
+
+it("keeps the early warning through the lull before a burst of late batches", async () => {
+  const { h, runPulls, nextPull, verifyPlayback } = await playingLive();
+  runPulls(32, 12);
+  for (let i = 0; i < 2; i++) {
+    h.delayNextPoll(10);
+    runPulls(3, 12);
+  }
+  // At 38.568 s a 19 ms delivery followed light pulls on an irregular
+  // timer. The server slowed half a second later, after the old hold ended.
+  runPulls(1, 17, 2);
+  runPulls(16, 14, 1);
+  nextPull();
+  expect((h.state[1] - h.state[0]) / 48).toBeGreaterThan(settings.steadyHighWaterMs);
+  for (const ms of [52, 27, 19, 43, 47, 21, 149, 16, 24, 49, 25]) runPulls(1, ms, 1);
   verifyPlayback();
 });
 

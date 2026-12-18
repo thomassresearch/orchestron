@@ -323,6 +323,17 @@ def test_live_fader_reversal_preserves_public_pcm_and_meter_timestamps(tmp_path,
     assert moving[5:7] != stationary[5:7]
 
 
+def test_browser_clock_server_disables_websocket_deflate(monkeypatch):
+    from backend.app import main
+
+    options = {}
+    monkeypatch.setattr("sys.argv", ["orchestron", "--no-reload"])
+    monkeypatch.setattr(main, "create_app", lambda: main.app)
+    monkeypatch.setattr(main.uvicorn, "run", lambda app, **kwargs: options.update(kwargs))
+    main.run()
+    assert options["ws_per_message_deflate"] is False
+
+
 def test_parallel_manual_input_after_idle_refills_and_restart(tmp_path, monkeypatch):
     import numpy as np
     from backend.tests.session_parallel_support import options, create_session
@@ -343,10 +354,15 @@ def test_parallel_manual_input_after_idle_refills_and_restart(tmp_path, monkeypa
                     if index == 2:
                         socket.send_json({"type": "manual_midi", "midi": {
                             "type": "note_on", "channel": 1, "note": 60, "velocity": 100}})
-                    socket.send_json({"type": "request_render", "block_count": 96})
+                    request_id = f"refill-{index}"
+                    socket.send_json({"type": "request_render", "block_count": 96, "request_id": request_id})
                     metadata = socket.receive_json()
                     pcm = np.frombuffer(socket.receive_bytes(), dtype="<f4")
                     assert metadata["type"] == "render_chunk"
+                    telemetry = metadata["telemetry"]
+                    assert telemetry["request_id"] == request_id
+                    assert (telemetry["server_received_monotonic_ns"] <= telemetry["server_render_started_monotonic_ns"]
+                            <= telemetry["server_render_completed_monotonic_ns"])
                     assert (metadata["engine_sample_start"], metadata["engine_sample_end"]) == (index * 3072, (index + 1) * 3072)
                     assert metadata["target_frame_count"] == 3072 and len(pcm) == 6144
                     assert np.isfinite(pcm).all()

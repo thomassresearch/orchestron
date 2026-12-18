@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-import math
 import multiprocessing
 from pathlib import Path
 from multiprocessing.connection import wait
@@ -26,7 +25,7 @@ from backend.app.engine.realtime_renderer import EngineRenderResult
 from backend.app.engine.sample_voices import parse_bindings
 from backend.app.engine.voice_workers import VoiceBankCounters
 from backend.app.engine.render_capacity import MAX_RENDER_LANES
-from backend.app.engine.render_block_codec import SteadyBlockCodec
+from backend.app.engine.render_block_codec import SteadyBlockCodec, encode_midi
 from backend.app.engine.render_cpu_placement import PROCESS_RENDER_CPU_PLACEMENT
 from backend.app.engine.render_notification import completion_notification
 from backend.app.engine.render_ipc import (
@@ -305,7 +304,7 @@ class PartitionRenderCoordinator:
                     process = self._context.Process(target=self._target, name=f"csound-{program.id}", daemon=True,
                         args=(self._arena.name, self._arena.size, regions.bootstrap, regions.bootstrap_hash, command, reply),
                         kwargs={"cpu_affinity": cpu,
-                                **({"voice_options": (helper_slots, self._voice_counters[program.voice_kernel.channel])}
+                                **({"voice_options": (helper_slots, self._voice_counters)}
                                    if helper_slots and program.voice_kernel else {}),
                                 **({"sample_asset_dir": sample_asset_dir} if self._sample_channels[program.id]
                                    or soundfont_stages.intersection(program.stages) else {}),
@@ -331,6 +330,22 @@ class PartitionRenderCoordinator:
 
     def _descriptors(self, sample, inputs):
         descriptors = {}
+        # Empty and MIDI-only batches have identical deliveries for every
+        # partition. Encode once, then bind each header to its own bootstrap.
+        if not any(entry.controls or entry.samples for entry in inputs):
+            revision = inputs[-1].control_revision
+            midi = any(entry.midi for entry in inputs)
+            if not midi or revision == self._revision:
+                payload = encode_midi(inputs, sample, self._format.ksmps) if midi else None
+                for key, child in self._children.items():
+                    codec = child.codec
+                    if payload is None:
+                        encoded = codec.render(self._sequence, sample, revision, len(inputs))
+                    else:
+                        encoded = codec.render_midi(self._sequence, sample, revision, len(inputs), payload)
+                        self._arena.check_capacity(encoded, child.regions.command)
+                    descriptors[key] = (None, encoded, codec.done(encoded))
+                return descriptors
         for program, buses, subscribed in self._render_programs:
             child = self._children[program.id]
             channels = self._sample_channels[program.id]
@@ -382,23 +397,28 @@ class PartitionRenderCoordinator:
         if mode not in (0., 1., 2., 3.) or (self._float32_mode is not None and mode != self._float32_mode):
             raise PartitionRuntimeError("Invalid/changed native float32 conversion mode.")
         self._float32_mode = int(mode)
-        if not np.isfinite(output).all():
+        # Validate every k-period before committing. Materialize Python meter
+        # dictionaries only for subscribed timestamps and the last snapshot.
+        views = self._meter_views[slot]
+        if not np.isfinite(output).all() or any(
+            not np.isfinite(values[:count]).all() for names, values in views if names
+        ):
             raise PartitionRuntimeError("Partition output contains nonfinite audio/meters.")
         pcm[sample - request_start:self.sealed_sample - request_start] = output
         with self._state:
             self._check(deadline)
             for index in range(count):
-                meters = {name: float(value) for names, values in self._meter_views[slot]
-                          for name, value in zip(names, values[index], strict=True)}
-                if not all(map(math.isfinite, meters.values())):
-                    raise PartitionRuntimeError("Partition output contains nonfinite audio/meters.")
-                self.committed_sample = sample + (index + 1) * self._format.ksmps
-                self._revision = inputs[index].control_revision
-                self.last_meters = meters
-                if self.committed_sample >= self._next_meter_sample:
-                    self._meter_frames.append({"engineSample": self.committed_sample, "channels": meters})
+                boundary = sample + (index + 1) * self._format.ksmps
+                if boundary < self._next_meter_sample and index != count - 1:
+                    continue
+                self.last_meters = {name: float(value) for names, values in views
+                                    for name, value in zip(names, values[index], strict=True)}
+                if boundary >= self._next_meter_sample:
+                    self._meter_frames.append({"engineSample": boundary, "channels": self.last_meters})
                     self._meter_frames = self._meter_frames[-32:]
-                    self._next_meter_sample = self.committed_sample + max(1, self._format.sample_rate // 15)
+                    self._next_meter_sample = boundary + max(1, self._format.sample_rate // 15)
+            self.committed_sample = self.sealed_sample
+            self._revision = inputs[count - 1].control_revision
             self._sequence += 1
         return count
 

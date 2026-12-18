@@ -50,16 +50,27 @@ water. As steady rendering takes a larger fraction of the audio duration,
 the worker refills earlier and aims closer to high water. Pressure rises
 immediately and recedes gradually. Full reserve allows one 20 ms poll plus
 the longer of a full request's audio duration and recent dispatch-to-ring
-turnaround. Slow delivery, Listening and underrun recovery use full reserve.
+turnaround. Listening and underrun recovery use full reserve.
 A Live pull taking the low-water duration keeps that reserve for five seconds.
 So do two deliveries within a second that each cost half that duration.
 Only steady pulls update these estimates. Startup keeps its own target.
 
-Two consecutive costly deliveries keep Live targeting high water across
-brief lulls. Under moderate load, the poll and render allowances overlap
-during this hold. After sustained, predictable work the lead can shrink to
-half a poll. Delivery overhead can add one poll of headroom, or two
-when worker polls have also been late.
+Two consecutive costly deliveries keep Live targeting high water for
+350 ms. Under moderate load, the poll and render allowances overlap
+during this hold. Significant delivery overhead extends the hold to one
+second and adds a poll of headroom for the first 350 ms. If polls have
+also been late, it adds one recovery increment for the full second.
+The first sharp cost increase after an 850 ms lull can trigger the same
+protection. This requires a rise from below half of real time into the
+adaptive range's upper half by at least 20 percentage points, or ten with
+recently delayed polls.
+
+In normal Live playback, once a second has elapsed since the last sharp
+increase or the end of the extra delivery allowance, the worker can refill
+just to low water again. This requires a measured render load under 70%
+and recent turnaround below two full chunks. Otherwise, turnaround longer
+than a chunk calls for full reserve. This allows surplus PCM to drain as
+the cost settles, even if a second request is still in flight.
 To measure delivery cost the worker subtracts the time a request waited
 behind another render, using the server's monotonic timestamps. After a
 worklet clock slip or severe stall, renewed render pressure can briefly add
