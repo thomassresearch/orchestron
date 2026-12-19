@@ -2,7 +2,9 @@
 
 [Plan](implementation-plan.md) · [Test harness and reproduction](../../tools/singer_phase0/README.md) · [Measured results](measurements/summary.json) · [Acceptance matrix](acceptance.md)
 
-**Decision — prepare the required takes before Play.** The tested four-CPU Docker worker can generate one solo line faster than it plays on average. It cannot guarantee a delivery deadline. Prepared playback with the worker stopped completed ten minutes on both renderers with **zero worklet underruns and zero missed PCM frames**. Neither concurrent inference configuration met that criterion. Keep new inference suspended while the engine is playing the reference load. Queue edits for preparation after Stop, retain the previous take, and never wait in a refill. Phase 1 has not started.
+**Correction, 19 December 2026.** The [underrun investigation](underruns.md) supersedes the playback conclusions below. The original fixture consumed ten minutes of audio but stopped sequencing backing notes after 312.5 seconds. Its zero counts for prepared playback did not reproduce. Concurrent inference timings in this record therefore include a lighter second half. The original files and numbers are preserved for comparison.
+
+**Decision — prepare the required takes before Play.** The tested four-CPU Docker worker can generate one solo line faster than it plays on average. It cannot guarantee a delivery deadline. Queue edits for preparation after Stop, retain the previous take, and never wait in a refill. Phase 1 has not started.
 
 ## Measurement boundary
 
@@ -96,10 +98,10 @@ One smoke timing per cell for one second of output rounded down to a full k-bloc
 | --- | --- |
 | D1, image and isolation | Native arm64 and emulated amd64 CPU inference worked. Three pinned archives, offline runtime, no GPU. Clean release installation and a physical amd64 host remain unqualified. |
 | D3, generation | Both languages, four durations, warm and cold runs, and two inference CPU caps measured. The VM remained at 12 CPUs. No host settings were changed to simulate 4- or 8-vCPU VMs. No choir measurements are claimed. |
-| D4, ten-minute playback | Prepared-only path passed on both renderers. Concurrent and resident-idle modes did not meet the zero-underrun target. The backing-only single-renderer control also exhibited loss. Repeat with host scheduler tracing before relaxing the policy. |
+| D4, ten-minute playback | Original result withdrawn for sustained load. See [corrected trials and decision](underruns.md). |
 | P1, reader timing | [Reader evidence](measurements/reader.json) covers both rates and k-periods using synthetic stereo with at least 100 wraps, plus German audio at 48 kHz. Full browser runs covered 48 kHz, ksmps 32 and one sequencer implementation per renderer. The complete cross-product and app scheduling remain future integration tests. |
 
-**Initial admission policy for later implementation.** Use one active solo pass, up to four inference threads and 4 GiB service memory on this host when transport is stopped. Cap each request at 20 s on the bank grid, with at most 8 MiB of returned audio. The longest test rounds to 20.004 s and needs 7,681,536 bytes. Bound concurrent resident pages by physical copies, including handovers. Reject an unprepared launch or keep the previous coherent take when there is no capacity. No tested result justifies continuous synthesis beside this mix. For the measured safe mode, finish or cancel in-flight work, stop the worker, verify the required cached assets and prefill before playback.
+**Initial admission policy for later implementation.** Use one active solo pass, up to four inference threads and 4 GiB service memory on this host when transport is stopped. Cap each request at 20 s on the bank grid, with at most 8 MiB of returned audio. The longest test rounds to 20.004 s and needs 7,681,536 bytes. Bound concurrent resident pages by physical copies, including handovers. Reject an unprepared launch or keep the previous coherent take when there is no capacity. Finish or cancel in-flight work, verify the required cached assets and prefill before playback. See the [follow-up](underruns.md) for service residency and buffer settings.
 
 The stress runs are one observation per condition on a shared desktop. Both worklets ran at once. The order was four-CPU inference, prepared, two-CPU inference, backing only and idle. The prepared trial completed before a shell edit interrupted the sequence during teardown. Its two saved worklet records and render summaries passed the full-duration checks. The remaining stages were started separately. The isolated fixture deliberately avoids project persistence, actual Singer graph integration and exporter changes.
 

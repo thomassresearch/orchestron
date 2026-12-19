@@ -42,15 +42,18 @@ def stats(rows):
     )
 
 
-def playback(root, name):
+def playback(root, name, seconds=600):
     browser = json.loads((root / f"{name}-browser.json").read_text())
     render = sorted(read_rows(root / f"{name}-render.jsonl"), key=lambda row: row["renderer"], reverse=True)
     assert len(browser) == len(render) == 2
     for b, r in zip(browser, render, strict=True):
         assert b["port"] == {"single": "18871", "parallel": "18872"}[r["renderer"]]
         assert r["backing_peak"] > 0 and b["sampleRate"] == 48000
-        assert r["rendered"] >= b["read"] >= 600 * 48000
-        assert r["vocals"] == b["vocals"] == (name in {"loaded", "limited", "prepared"})
+        assert r["rendered"] >= b["read"] >= seconds * 48000
+        assert r["vocals"] == b["vocals"] == (name in {"loaded", "limited", "prepared", "resident"})
+        # Archived runs predate the per-second backing activity guard.
+        if "backing_end_step" in r and not r["replay_original"]:
+            assert r["backing_seconds"] >= seconds and r["min_second_peak"] > 0.01
         assert r["start"] <= b["start"] / 1000 + 1 and r["end"] >= b["end"] / 1000 - 1
         r.update(underruns=b["underruns"], consumed=b["read"])
     return render, max(row["start"] for row in browser) / 1000, min(row["end"] for row in browser) / 1000

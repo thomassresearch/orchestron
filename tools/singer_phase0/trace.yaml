@@ -1,0 +1,14 @@
+# Additional mounts only on the dedicated benchmark adapters.
+x-trace: &trace
+  image: ${PHASE0_BACKING_IMAGE:-visualcsound-browser-clock:local}
+  volumes:
+    - ${TRACE_DIR:?set an absolute path}:/trace
+  environment:
+    TRACE_PULLS: "1"
+    STALL_MS: ${STALL_MS:-0}
+    REPLAY_ORIGINAL: ${REPLAY_ORIGINAL:-}
+services:
+  single:
+    <<: *trace
+  parallel:
+    <<: *trace

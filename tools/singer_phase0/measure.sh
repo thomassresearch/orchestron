@@ -3,16 +3,24 @@
 set -eu
 proof=tools/singer_phase0
 out=output/singer-phase0
+if [ -n "${TRACE_DIR:-}" ]; then out=$TRACE_DIR; fi
+duration=${TRIAL_SECONDS:-600}
 mkdir -p "$out"
 
 singer_compose() { docker compose -f "$proof/compose.yaml" "$@"; }
-backing_compose() { docker compose -f "$proof/backing.yaml" "$@"; }
+backing_compose() {
+    if [ -n "${TRACE_DIR:-}" ]; then
+        docker compose -f "$proof/backing.yaml" -f "$proof/trace.yaml" "$@"
+    else
+        docker compose -f "$proof/backing.yaml" "$@"
+    fi
+}
 client() { singer_compose run --rm -T client "$@"; }
 browser_trial() {
     name=$1
     backing_compose up -d --force-recreate
     sleep 4
-    node "$proof/browser.mjs" 600 "$2" 18871 18872 > "$out/$name-browser.json"
+    node "$proof/browser.mjs" "$duration" "$2" 18871 18872 > "$out/$name-browser.json"
     sleep 3
     backing_compose logs --no-log-prefix | sed -n 's/^TRIAL //p' > "$out/$name-render.jsonl"
     test "$(wc -l < "$out/$name-render.jsonl")" -eq 2
@@ -32,7 +40,7 @@ case "$1" in
         if [ "$label" = limited ]; then export THREADS=2; fi
         singer_compose up -d --force-recreate singer
         (
-            deadline=$(($(date +%s) + 620))
+            deadline=$(($(date +%s) + duration + 20))
             if [ "$label" = limited ]; then
                 client sustain en 22 > "$out/limited-en.jsonl"
                 client sustain de 1 "$deadline" > "$out/limited-de.jsonl"
@@ -53,10 +61,22 @@ case "$1" in
         singer_compose stop singer
         browser_trial backing no
         ;;
-    idle)
+    idle|paused|resident)
         singer_compose up -d --force-recreate singer
         client warmup > "$out/idle-warmup.jsonl"
-        browser_trial idle no
+        client status > "$out/before.json"
+        if [ "$1" = paused ]; then
+            singer_compose pause singer
+            trap 'singer_compose unpause singer' EXIT
+        fi
+        vocals=no
+        if [ "$1" = resident ]; then vocals=yes; fi
+        browser_trial "$1" "$vocals"
+        if [ "$1" = paused ]; then
+            singer_compose unpause singer
+            trap - EXIT
+        fi
+        client status > "$out/after.json"
         ;;
     cold)
         for n in 1 2 3; do
@@ -73,5 +93,5 @@ case "$1" in
         backing_compose down
         singer_compose down
         ;;
-    *) echo "Expected baseline, loaded, limited, prepared, backing, idle, cold, amd64 or cleanup" >&2; exit 2 ;;
+    *) echo "Expected baseline, loaded, limited, prepared, backing, idle, paused, resident, cold, amd64 or cleanup" >&2; exit 2 ;;
 esac

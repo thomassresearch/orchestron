@@ -4,6 +4,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import time
@@ -16,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from backend.app.engine.renderer_factory import create_realtime_renderer
 from backend.app.engine.session_renderer_options import SessionRendererOptions
 from backend.app.models.render_protocol import RendererPolicy
+from backend.app.models.sequencer_constants import TRANSPORT_STEPS_PER_BEAT
 from backend.app.services.arpeggiator_runtime import PerformanceMidiRouter
 from backend.app.services.compiler_service import CompilerService
 from backend.app.services.opcode_service import OpcodeService
@@ -25,9 +27,11 @@ from backend.tests.render_plan_support import synthetic_costs
 from backend.tools._parallel_render_workload import Workload, build_workload_inputs
 from backend.tools.benchmark_partition_render import FIXTURE
 from reader import Pages, Voice
+from pull_trace import Trace, wall_ms
 
 K = 32
 RATE = 48000
+MAX_SECONDS = 620
 MODE = os.getenv("RENDERER", "single")
 app = FastAPI(docs_url=None, redoc_url=None)
 busy = False
@@ -39,6 +43,13 @@ class Mix:
         resonance = spec.pop("filter_resonance")
         case = Workload.model_validate(spec)
         targets, graph, mixer, request = build_workload_inputs(case, K)
+        # The fixture's 10,000 transport steps last only 312.5 s at 240 BPM,
+        # regardless of the track's local four-step grid.
+        self.replay_original = os.getenv("REPLAY_ORIGINAL") == "1"
+        if not self.replay_original:
+            steps = math.ceil((MAX_SECONDS + 1) * request.timing.tempo_bpm * TRANSPORT_STEPS_PER_BEAT / 60)
+            request = request.model_copy(update={"playback_end_step": steps})
+        self.end_step = request.playback_end_step
         for target in targets:
             for node in target.patch.graph.nodes:
                 if node.opcode == "moogladder":
@@ -67,7 +78,6 @@ class Mix:
             controller_default_channels=tuple(range(1, case.sources + 1)),
         )
         self.voice = None
-        self.peak = 0
         self.rows = []
         self.started = time.time()
         try:
@@ -101,16 +111,23 @@ class Mix:
         x = np.frombuffer(result.pcm_f32le, "<f4").reshape(-1, 2)
         if len(x) != blocks * K or not np.isfinite(x).all():
             raise RuntimeError("invalid Csound PCM")
-        self.peak = max(self.peak, float(np.max(abs(x))))
+        peak = float(np.max(abs(x)))
         if self.voice:
             x = x + 0.3 * self.voice.render(len(x))
         audio = x.tobytes()
         elapsed = 1000 * (time.perf_counter() - t)
-        self.rows.append((elapsed, len(x)))
+        self.rows.append((elapsed, len(x), peak))
         return audio, elapsed
 
     def summary(self):
-        cost, frames = np.asarray(self.rows).T
+        cost, frames, peaks = np.asarray(self.rows).T
+        # Only include pulls fully inside each complete second. The prepared
+        # voice is summed later, so it cannot mask an early backing stop.
+        ends = np.cumsum(frames).astype(int)
+        starts = ends - frames
+        full = starts // RATE == (ends - 1) // RATE
+        windows = np.zeros(ends[-1] // RATE + 1)
+        np.maximum.at(windows, (ends[full] - 1) // RATE, peaks[full])
         return dict(
             start=self.started,
             end=time.time(),
@@ -118,7 +135,11 @@ class Mix:
             renderer=MODE,
             sequencer=implementation,
             workers=self.workers,
-            backing_peak=self.peak,
+            backing_peak=float(max(peaks)),
+            replay_original=self.replay_original,
+            backing_end_step=self.end_step,
+            backing_seconds=len(windows) - 1,
+            min_second_peak=float(min(windows[:-1], default=0)),
             requests=len(cost),
             rendered=int(sum(frames)),
             vocals=bool(self.voice),
@@ -151,9 +172,12 @@ async def pcm(ws: WebSocket, vocals: bool):
     owner = ThreadPoolExecutor(1)
     loop = asyncio.get_running_loop()
     mix = None
+    trace = None
     try:
         await ws.accept()
         mix = await loop.run_in_executor(owner, Mix, vocals)
+        if os.getenv("TRACE_PULLS"):
+            trace = Trace(MODE)
         cursor = 0
         while True:
             msg = await ws.receive_json()
@@ -182,9 +206,12 @@ async def pcm(ws: WebSocket, vocals: bool):
                 )
             elif msg["type"] == "request_render":
                 blocks = msg["block_count"]
-                if not 1 <= blocks <= 512 or cursor > 620 * RATE:
+                if not 1 <= blocks <= 512 or cursor > MAX_SECONDS * RATE:
                     raise RuntimeError("request outside proof bounds")
-                audio, ms = await loop.run_in_executor(owner, mix.pull, blocks)
+                if trace:
+                    audio, ms = await loop.run_in_executor(owner, trace.measure, mix.pull, blocks, wall_ms())
+                else:
+                    audio, ms = await loop.run_in_executor(owner, mix.pull, blocks)
                 await ws.send_json(
                     dict(
                         type="render_chunk",
@@ -198,12 +225,16 @@ async def pcm(ws: WebSocket, vocals: bool):
                     )
                 )
                 await ws.send_bytes(audio)
+                if trace:
+                    trace.rows[-1].append(wall_ms())
                 cursor += blocks * K
     except WebSocketDisconnect:
         pass
     finally:
         if mix:
             await loop.run_in_executor(owner, mix.close)
+            if trace:
+                trace.finish()
             if mix.rows:
                 print("TRIAL " + json.dumps(mix.summary()), flush=True)
         owner.shutdown()

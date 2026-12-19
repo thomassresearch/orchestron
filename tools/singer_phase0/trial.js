@@ -1,7 +1,7 @@
 import { LOCAL_BROWSER_CLOCK_LATENCY_SETTINGS } from "../../frontend/src/lib/browserClockLatencyConfig";
 import { BROWSER_CLOCK_STATE_LENGTH } from "../../frontend/src/audio/browserClockWorkerProtocol";
 
-window.trial = async (seconds, vocals) => {
+window.trial = async (seconds, vocals, trace, low) => {
   const ctx = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
   await ctx.resume();
   await ctx.audioWorklet.addModule("processor.js");
@@ -16,8 +16,20 @@ window.trial = async (seconds, vocals) => {
   const mute = ctx.createGain();
   mute.gain.value = 0;
   source.connect(mute).connect(ctx.destination);
-  const worker = new Worker("worker.js", { type: "module" });
+  const traceBuffer = trace ? new SharedArrayBuffer(8 * 8 * 32000) : undefined;
+  window.traceRows = () => {
+    const raw = new Float64Array(traceBuffer);
+    const rows = [];
+    for (let i = 0; raw[i]; i += 8) rows.push(Array.from(raw.subarray(i, i + 8)));
+    if (rows.length * 8 === raw.length) throw Error("trace full");
+    return rows;
+  };
+  const worker = new Worker(trace ? "trace-worker.js" : "worker.js", { type: "module" });
   const latencySettings = {...LOCAL_BROWSER_CLOCK_LATENCY_SETTINGS, playbackMode: "live"};
+  if (low) {
+    latencySettings.steadyLowWaterMs = low;
+    latencySettings.steadyHighWaterMs = low * 2;
+  }
   let poll, timeout, start;
   try {
     return await new Promise((resolve, reject) => {
@@ -28,7 +40,7 @@ window.trial = async (seconds, vocals) => {
         if (data.type === "error" || data.status === "error") reject(Error(data.message || data.error));
       };
       worker.postMessage({type: "connect", sessionId: "phase0", sampleRate: ctx.sampleRate,
-        channels: 2, capacityFrames, sampleBuffer, stateBuffer, latencySettings,
+        channels: 2, capacityFrames, sampleBuffer, stateBuffer, latencySettings, traceBuffer,
         websocketUrl: "ws://" + location.host + "/pcm?vocals=" + vocals});
       poll = setInterval(() => {
         const read = Atomics.load(counters, 0);

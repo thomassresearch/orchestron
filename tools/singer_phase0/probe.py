@@ -148,6 +148,12 @@ def serve(threads, fake):
                                 dict(
                                     cancelled=cancelled,
                                     cpu_s=cpu,
+                                    time_s=time.time(),
+                                    active=active,
+                                    cgroup_cpu=Path("/sys/fs/cgroup/cpu.stat").read_text()
+                                    if Path("/sys/fs/cgroup/cpu.stat").exists()
+                                    else None,
+                                    rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                                     mode=oct(SOCKET.stat().st_mode & 0o777),
                                     arch=platform.machine(),
                                     python=platform.python_version(),
@@ -249,6 +255,8 @@ if __name__ == "__main__":
         serve(int(args[0]) if args else 4, "fake" in args)
     elif mode in ("bench", "sustain"):
         bench(args[0], int(args[1]), float(args[2]) if len(args) > 2 else 0, matrix=mode == "bench")
+    elif mode == "status":
+        print(json.dumps(request("status")[0]))
     elif mode == "warmup":
         print(json.dumps(request("status")[0]))
         for language in ("en", "de"):
