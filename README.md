@@ -27,7 +27,7 @@ Open the [GEN Table Editor](documentation/instrument_design/gen_table_editor.md)
 
 For samples, SoundFonts and `adsyn` analysis files, [attach the file in the node editor](documentation/instrument_design/instrument_import_export.md#attaching-a-file) and wait for the filename before saving. If a replacement fails, the previous file stays attached.
 
-The experimental [Solo Singer](documentation/supplied/solo_singer.md) routes prepared English and German Score phrases through a patch. Playback requires the private development service.
+Write English or German lyrics under a melody with [Solo Singer](documentation/supplied/solo_singer.md). Preview syllables, adjust pronunciation, draw expression and audition the phrase. Prepared vocals replay offline on the same installation.
 
 ### Perform · Arranger
 
@@ -90,7 +90,7 @@ docker run --rm --pull=always -p 127.0.0.1:8000:8000 -v orchestron_data:/app/bac
 
 Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument Design**, choose **New instrument → Playable instrument → Create**, click **Audition**, then press **C4** on the on-screen keyboard. Switch on **Autochord** and press C4 again to hear the triad.
 
-The [source Compose stack](INSTALL.docker.md#private-singer-service) also includes a private, CPU-only Singer test service. Voice installation is optional. Singer playback in the editor is still in development.
+The [source Compose stack](INSTALL.docker.md#private-singer-service) includes a private CPU-only Singer renderer. Install the optional CHiAKi voice to prepare new takes. See [Score vocals](documentation/performance/score_sequencers.md#sing-a-melody) for the two demo melodies.
 
 To play a hardware keyboard or send notes and controllers from a DAW, connect the [host MIDI helper](host-midi-helper/README.md) and [select its input](documentation/configuration/midi_setup_and_inputs.md).
 

@@ -117,7 +117,7 @@ If you do not need external MIDI hardware or DAW routing, you can ignore Rust en
 
 ## Private Singer service
 
-Compose starts the optional CPU renderer alongside the app. Orchestron starts independently even if the voice is missing or the service is stopped. There is no Singer editor or playback integration yet. Only the app exposes a port. The app connects over a private Unix socket. Allow 4 GiB for the renderer and about 1 GiB of temporary disk space for installation. Set `SINGER_CPUS=2` on a four-CPU Docker VM before starting the stack. The default quota is four CPUs.
+Compose starts the optional CPU renderer alongside the app. Orchestron starts independently even if the voice is missing or the service is stopped. You can still edit [Score vocals](documentation/performance/score_sequencers.md#sing-a-melody) and play matching takes saved on the same installation. Only the app exposes a port. The app connects over a private Unix socket. Allow 4 GiB for the renderer and about 1 GiB of temporary disk space for installation. Set `SINGER_CPUS=2` on a four-CPU Docker VM before starting the stack. The default quota is four CPUs.
 
 **Vocal: CHiAKi (DiffSinger) v1.8.1** · [Creator’s terms](https://chiaki.ch/en/character/chiaki#chiaki-terms) · [Official voicebank](https://huggingface.co/chiakic/chiaki-diffsinger)
 

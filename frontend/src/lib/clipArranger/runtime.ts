@@ -188,6 +188,7 @@ export function clipAuditionState(state: SequencerState, draft: DefinitionDraft,
   const next = structuredClone(song), lane = next.clipArrangement!.lanes.find(l => l.id === draft.target.laneId);
   if (!lane) throw new Error("The audition lane no longer exists.");
   lane.definitions = structuredClone(clipAuditionDefinitions(lane, draft));
+  if (lane.definitions.some(d => d.kind === "pattern" && d.source === "score" && d.payload.vocals)) next.clipArrangement!.version = 13;
   const patterns = lane.definitions.filter(d => d.kind === "pattern"), slots = new Map(patterns.map((p, i) => [p.id, i]));
   const timing = arrangementTimings(next)[lane.id];
   // Use the exact schedule for every saved format. This view is session-only.

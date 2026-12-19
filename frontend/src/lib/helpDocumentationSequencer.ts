@@ -1,3 +1,4 @@
+import { vocalCopy } from "../components/sequencer/vocalCopy";
 import { ENGINE_STATS_COPY } from "./engineStatsCopy";
 import type { GuiLanguage } from "../types";
 import { controllerStepHelp } from "./helpDocumentationControllerSteps";
@@ -51,10 +52,10 @@ export const sequencerHelpDocuments: HelpDocumentSet<SequencerHelpDocId> = {
     spanish: { title: "Arreglador multipista", markdown: clipArrangerHelp.spanish }
   },
   sequencer_score_sequencer: {
-    english: { title: "Score Sequencer", markdown: scoreHelp.english },
-    german: { title: "Score-Sequenzer", markdown: scoreHelp.german },
-    french: { title: "Séquenceur de partition", markdown: scoreHelp.french },
-    spanish: { title: "Secuenciador de partitura", markdown: scoreHelp.spanish }
+    english: { title: "Score Sequencer", markdown: scoreHelp.english + "\n\n" + vocalCopy("english")("help") },
+    german: { title: "Score-Sequenzer", markdown: scoreHelp.german + "\n\n" + vocalCopy("german")("help") },
+    french: { title: "Séquenceur de partition", markdown: scoreHelp.french + "\n\n" + vocalCopy("french")("help") },
+    spanish: { title: "Secuenciador de partitura", markdown: scoreHelp.spanish + "\n\n" + vocalCopy("spanish")("help") }
   },
   sequencer_instrument_rack: {
     english: {

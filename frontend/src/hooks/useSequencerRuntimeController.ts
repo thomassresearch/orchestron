@@ -1,3 +1,4 @@
+import { rememberTakes } from "../store/singerTakes";
 import { receiveMixerAutomation } from "../lib/liveAutomation";
 import type { MixerAutomation } from "../types";
 import { arrangementPlayback } from "../store/arrangementEdits";
@@ -409,6 +410,7 @@ export function useSequencerRuntimeController({
       const revision = status.source_transport_revision ?? 0;
       if (sourceTransport.current.session === session && revision < sourceTransport.current.revision) return;
       sourceTransport.current = { session, revision };
+      if (status.singer_playback?.selections.length && session) rememberTakes(status.singer_playback.selections);
       acknowledgeLaneOutput(status);
       for (const [runtimeId, revision] of Object.entries(status.workspace_revisions ?? {})) {
         const key = `workspace:${parseDrummerRowRuntimeTrackId(runtimeId)?.drummerTrackId ?? runtimeId}`;

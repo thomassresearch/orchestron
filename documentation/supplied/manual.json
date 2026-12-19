@@ -403,7 +403,7 @@
               },
               {
                 "path": "supplied/solo_singer.md",
-                "summary": "Play a prepared English or German vocal line through the mixer in the development app."
+                "summary": "Sing an English or German Score melody through a stereo mixer strip."
               },
               {
                 "path": "supplied/basic_adsr_midi_instrument.md",

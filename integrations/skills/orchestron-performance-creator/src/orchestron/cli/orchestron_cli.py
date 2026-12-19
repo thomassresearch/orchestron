@@ -4461,6 +4461,7 @@ def update_session_config(ctx: CliContext, mutator, *, topology=False) -> dict[s
 
 
 def command_edit_sequencers_list(args: argparse.Namespace, ctx: CliContext) -> None:
+    from orchestron.song_inspect import local_takes, vocal_details
     config = load_edit_session(ctx.session_file).get("config", {})
     if config.get("sequencer", {}).get("clipArrangement") is not None:
         from orchestron.song_inspect import inspect
@@ -4469,10 +4470,10 @@ def command_edit_sequencers_list(args: argparse.Namespace, ctx: CliContext) -> N
     result = []
     for kind, track in [*note_sequencers(config), *(("score", t) for t in config.get("sequencer", {}).get("scoreTracks", []))]:
         result.append({**summarize_device(track), "type": kind, "activePad": int(track.get("activePad", 0)) + 1,
-                       "pads": [{"pad": index + 1, "stepCount": pad.get("stepCount"), "lengthBeats": pad.get("lengthBeats")}
+                       "pads": [{"pad": index + 1, "stepCount": pad.get("stepCount"), "lengthBeats": pad.get("lengthBeats"), **vocal_details(pad)}
                                 for index, pad in enumerate(track.get("pads", []))],
                        "rows": copy.deepcopy(track.get("rows", []))})
-    print_payload({"sequencers": result}, ctx)
+    print_payload({"sequencers": result, **local_takes(config)}, ctx)
 
 
 def command_edit_step_timing(args: argparse.Namespace, ctx: CliContext) -> None:

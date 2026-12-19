@@ -1,7 +1,28 @@
-"""Read-only discovery. Job submission and audio transfer stay internal."""
+"""Score authoring endpoints. Service jobs, owners, paths and the socket stay private."""
 
-from fastapi import APIRouter, Request
+import asyncio
+from contextlib import contextmanager
+from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore, Event
+from types import SimpleNamespace
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend.app.models.session import (
+    SessionScorePadConfig,
+    SessionScoreSequencerTrackConfig,
+    SessionSequencerConfigRequest,
+)
+from backend.app.models.singer import singer_config, take_manifest
+from backend.app.services.compiler_singer import has_singer
+from backend.app.services.sequencer_preparation import SupersededConfigurationError, _prepare
 from backend.app.services.singer_client import RendererError
+from backend.app.services.singer_phrases import compatibility
+from backend.app.services.singer_playback import SingerWordError, SoloPlayback
+
 
 router = APIRouter(prefix="/singer", tags=["singer"])
 
@@ -17,3 +38,138 @@ def status(request: Request):
     if catalog not in ("ready", "missing_bank", "invalid_bank"):
         return {"status": "unavailable"}
     return {"status": catalog, "busy": health.get("state") in ("warming", "rendering", "mixing")}
+
+
+_slots = BoundedSemaphore(2)
+
+
+@contextmanager
+def authoring():
+    try:
+        yield
+    except RendererError as error:
+        raise HTTPException(422, dict(code=error.code, index=error.index)) from error
+    except SingerWordError as error:
+        raise HTTPException(422, dict(code=str(error), note=error.note)) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    except OSError as error:
+        raise HTTPException(507, "Singer storage unavailable") from error
+
+
+@router.get("/voices")
+def voices(request: Request):
+    with authoring():
+        return {"voices": request.app.state.singer.client.voices()["voices"]}
+
+
+class Pronunciation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    language: Literal["en", "de"]
+    voice: str = Field(pattern="^[a-f0-9]{64}$")
+    lexicon: str = Field(pattern="^[a-f0-9]{64}$")
+    words: list[str] = Field(min_length=1, max_length=256)
+    overrides: list[dict] = Field(default_factory=list, max_length=256)
+
+
+@router.post("/pronounce")
+def pronounce(request: Request, body: Pronunciation):
+    with authoring():
+        return request.app.state.singer.client.pronounce(body.model_dump())
+
+
+class Review(BaseModel):
+    pad: SessionScorePadConfig
+    voice: str = Field(pattern="^[a-f0-9]{64}$")
+
+
+@router.post("/review")
+def review(request: Request, body: Review):
+    with authoring():
+        for profile in voices(request)["voices"]:
+            if profile["digest"] == body.voice and body.pad.vocals:
+                return {"choices": compatibility(body.pad.vocals, profile)}
+        raise HTTPException(422, "Missing Singer profile or lyrics")
+
+
+class Prepare(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    track: SessionScoreSequencerTrackConfig
+    tempo: int = Field(ge=30, le=300)
+    patch: str = Field(min_length=1, max_length=128)
+    singer: dict | None = None
+    takes: dict | None = None
+    saved_only: bool = False
+
+
+@router.post("/prepare")
+async def prepare(request: Request, body: Prepare):
+    cancelled = Event()
+    task = asyncio.create_task(asyncio.to_thread(_prepare_pad, request, body, cancelled))
+    try:
+        while not task.done():
+            await asyncio.wait([task], timeout=0.2)
+            if await request.is_disconnected():
+                cancelled.set()
+        return await task
+    except SupersededConfigurationError as exc:
+        raise HTTPException(409, "Cancelled") from exc
+    finally:
+        cancelled.set()
+
+
+def _prepare_pad(request, body, cancelled):
+    track = body.track
+    container = request.app.state.container
+    if (
+        len(track.pads) != 1
+        or not track.pads[0].vocals
+        or not track.instrument_id
+        or not has_singer(container.patch_service.get_patch_document(body.patch))
+    ):
+        raise HTTPException(422, "Choose one Score pad and a Singer instrument")
+    with authoring():
+        if body.singer is not None:
+            singer_config(body.singer)
+        if body.takes is not None:
+            take_manifest(body.takes)
+        if not _slots.acquire(blocking=False):
+            raise HTTPException(429, "Singer busy")
+        try:
+            wire = SessionSequencerConfigRequest(
+                timing=dict(tempo_bpm=body.tempo), score_tracks=[track], singer_takes=body.takes
+            )
+            config = _prepare(wire, (track.midi_channel,))
+            binding = SimpleNamespace(id=track.instrument_id, midi_channel=track.midi_channel, singer=body.singer)
+            bus = SimpleNamespace(rate=48000, refs={track.midi_channel})
+            player = SoloPlayback(
+                uuid4().hex, bus, assets=container.session_service.singer_assets, saved_only=body.saved_only
+            )
+            try:
+                try:
+                    player.prepare(config, wire, [binding], lambda: not cancelled.is_set())
+                except ValueError:
+                    if body.saved_only:
+                        return {"phrases": []}
+                    raise
+                clips = config.tracks[track.track_id].pads[track.pads[0].pad_index].phrases
+                return {
+                    "phrases": [
+                        dict(selection=player.manifest[c.take.key], alignment=c.take.metadata["alignment"])
+                        for c in clips
+                    ]
+                }
+            finally:
+                player.close()
+        finally:
+            _slots.release()
+
+
+@router.get("/takes/{key}/{identity}")
+def audition(request: Request, key: str, identity: str):
+    store = request.app.state.container.session_service.singer_assets
+    with authoring(), TemporaryDirectory() as folder:
+        take = store.restore(key, folder, identity=identity)
+        if not take:
+            raise HTTPException(404, "Missing Singer audio")
+        return Response(take.path.read_bytes(), media_type="audio/wav")

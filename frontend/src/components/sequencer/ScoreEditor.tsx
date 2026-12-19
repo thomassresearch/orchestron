@@ -1,3 +1,7 @@
+import { vocalCopy } from "./vocalCopy";
+import { VocalPanel } from "./VocalEditor";
+import { useArrangementEdits } from "../../lib/clipArranger/editSession";
+import { scoreBinding } from "../../lib/clipArranger/instrumentLanes";
 import { pasteScoreNotes, retainLyrics } from "../../lib/singer";
 import { draggedBadge, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
@@ -63,6 +67,11 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   });
   const [tool, setTool] = usePerformanceEditorState<"draw" | "select">(owner, "scoreTool", "draw");
   const [position, setPosition] = useState(0);
+  const draftArrangement = useArrangementEdits(s=>s.session?.model);
+  const singer = useAppStore(state => {
+    const binding = scoreBinding(track.id,draftArrangement ? {...state.sequencer,clipArrangement:draftArrangement} : state.sequencer,state.sequencerInstruments);
+    return binding && state.patches.some(p=>p.id===binding.patchId && p.has_singer && !p.is_template && !p.always_on) ? binding : undefined;
+  });
   const transport = useContext(ScoreTransportContext);
   const clipKey = useAppStore(s => s.clipEditingKey);
   const [appendOverflow, setAppendOverflow] = useState(false);
@@ -74,7 +83,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   }, []);
   const pressKey = (input: string, pitch: number) => {
     releaseKey(input);
-    if (!transport) return;
+    if (!transport || singer) return;
     const release = transport.previewNote({ trackId: track.id, pitch, midiChannel: track.midiChannel,
       scaleRoot: pad.scaleRoot, scaleType: pad.scaleType, mode: pad.mode }, () => {
       heldKeys.current.delete(input);
@@ -319,7 +328,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
               if (!(e.relatedTarget instanceof Element) || !e.relatedTarget.closest("[data-keyboard]") ||
                   !e.currentTarget.ownerSVGElement?.contains(e.relatedTarget)) releaseKeys();
             }}>
-            <title>{c.keyboardHint}</title>
+            <title>{singer ? vocalCopy(language)("keyboard") : c.keyboardHint}</title>
             <rect x={view.left} y={i * row + 28} width={64} height={row} fill={pressed ? "#22d3ee" : black ? "#0f172a" : "#cbd5e1"} stroke="#475569" />
             {degree && <rect x={view.left + 57} y={i * row + 29} width={6} height={row - 2} fill={colors[degree - 1]} />}
             <text x={view.left + 7} y={i * row + 28 + row * 0.7} fontSize={11} fill={black && !pressed ? "#e2e8f0" : "#0f172a"}>{scorePitchLabel(pitch)}{degree ? ` · ${degree}` : ""}</text>
@@ -329,6 +338,15 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
         </svg>
       </div>
     </div>
+    <VocalPanel binding={singer} track={track} pad={pad} language={language} selected={selected} position={position}
+      select={ids => {
+        setSelected(ids);
+        const note=pad.notes.find(n=>n.id===ids[0]), el=scroll.current;
+        if (!note || !el) return;
+        const x=note.startTicks/beat*zoom, y=(127-note.pitch)*row;
+        if(x<el.scrollLeft || x>=el.scrollLeft+view.width-64) el.scrollLeft=Math.max(0,x-view.width/3);
+        if(y<el.scrollTop || y+row>=el.scrollTop+view.height-28) el.scrollTop=Math.max(0,y-view.height/2);
+      }} onCommit={onCommit} beat={beat} length={length} left={view.left} width={view.width} zoom={zoom}/>
     {!pad.notes.length && <p className="text-xs text-slate-500">{c.empty}</p>}
   </div>;
 });

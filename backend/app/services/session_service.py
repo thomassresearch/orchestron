@@ -6,7 +6,6 @@ from backend.app.services.sequencer_runtime_constants import TRANSPORT_SUBUNITS_
 
 import asyncio
 import logging
-import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
@@ -19,6 +18,7 @@ from fastapi import HTTPException
 from backend.app.core.config import Settings
 from backend.app.services.singer_client import RendererError
 from backend.app.services.singer_playback import SoloPlayback
+from backend.app.services.singer_assets import SingerAssets
 from backend.app.engine.renderer_factory import create_realtime_renderer
 from backend.app.engine.render_release import RenderRelease
 from backend.app.models.engine_stats import EngineStats
@@ -147,6 +147,7 @@ class SessionService:
         renderer_options=None,
     ) -> None:
         self._settings = settings
+        self.singer_assets = SingerAssets(settings)
         self._renderer_options = renderer_options
         self._render_release = RenderRelease(settings)
         self._render_admission = renderer_options.admission if renderer_options is not None else PROCESS_RENDER_ADMISSION
@@ -1541,12 +1542,10 @@ class SessionService:
         if bus is None or not any(t.midi_channel in bus.refs and prepared.score_bindings.get(t.track_id) in resolved
                                   and any(p.vocals for p in t.pads) for t in request.score_tracks):
             return
-        if os.environ.get("ORCHESTRON_SINGER_PLAYBACK") != "1":
-            raise HTTPException(status_code=422, detail="Solo Singer playback requires the development service.")
         if generation != runtime.configuration_generation:
             raise SupersededConfigurationError()
         if runtime.singer_playback is None:
-            runtime.singer_playback = SoloPlayback(runtime.session_id, bus)
+            runtime.singer_playback = SoloPlayback(runtime.session_id, bus, assets=self.singer_assets)
         try:
             await asyncio.to_thread(runtime.singer_playback.prepare, prepared, request, runtime.instruments,
                                     lambda: generation == runtime.configuration_generation)
@@ -2397,7 +2396,7 @@ class SessionService:
             status.singer_playback = dict(state=solo.status, misses=solo.pages.misses, previous=previous,
                                           errors=solo.pages.errors, takes=len(solo.attacks),
                                           completed=solo.completed, total=solo.total,
-                                          selections=[dict(inputKey=k, digest=d) for k, d in selected])
+                                          selections=[solo.manifest[k] for k, _ in selected if k in solo.manifest])
         status.configuration_generation = runtime.configuration_revision
         return status
 

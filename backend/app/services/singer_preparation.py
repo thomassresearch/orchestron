@@ -36,7 +36,7 @@ class SingerPreparation:
     """A trusted caller supplies the owner from its session, never from the phrase.
 
     The private spool belongs to this coordinator. Consumers copy verified takes
-    before discarding them. There is no persistent project asset store in phase 2.
+    before discarding them. SingerAssets owns durable project audio.
     """
 
     def __init__(self, client=None):

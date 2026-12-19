@@ -119,6 +119,7 @@ def _build_container(settings: Settings, *, renderer_options=None) -> AppContain
         session_service=session_service,
     )
     garbage_collect_audio_assets(container=container)
+    session_service.singer_assets.collect(database)
     return container
 
 

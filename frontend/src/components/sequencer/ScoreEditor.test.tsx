@@ -371,3 +371,36 @@ it("drops a complete voicing at one snapped time, preserving velocity and skippi
     expect.objectContaining({ pitch, velocity: 93, startTicks: 5040, durationTicks: 5040 })));
   useScratchpad.setState({ dragging: null });
 });
+
+it("keeps a collapsed vocal text draft and applies German syllables from the keyboard without MIDI", () => {
+  const commit=vi.fn(), previewNote=previewMock();
+  render(<Harness commit={commit} previewNote={previewNote}/>);
+  const open=()=>fireEvent.click(screen.getByRole("button",{name:/Show vocal editor/}));
+  open();
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole("combobox",{name:"Lyric language"}),{target:{value:"de"}});
+  fireEvent.click(screen.getByText("Insert demo notes"));
+  const input=()=>screen.getByRole("textbox",{name:"Lyrics"}) as HTMLTextAreaElement;
+  const original=input().value;
+  expect(original).toContain("Ü-ber den Dä-chern");
+  fireEvent.change(input(),{target:{value:"+"}});
+  expect((screen.getByText("Apply lyrics") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(input(),{target:{value:original}});
+  fireEvent.click(screen.getByRole("button",{name:/▾ Vocals/}));open();
+  expect(input().value).toBe(original);
+  fireEvent.keyDown(input(),{key:"Enter",ctrlKey:true});
+  const last=commit.mock.calls[1][0] as ScorePadState;
+  expect(last.vocals?.language).toBe("de");
+  expect(last.vocals?.words[0].syllables.map(s=>s.text)).toEqual(["Ü","ber"]);
+  expect(last.vocals?.words.slice(-1)[0].syllables[0].noteIds).toHaveLength(2);
+  expect(previewNote).not.toHaveBeenCalled();
+});
+
+it("keeps a 10000-note lyric strip bounded to the visible beats", () => {
+  const initial=Array.from({length:10000},(_,i)=>({...note(String(i)),startTicks:i*5040,durationTicks:5040}));
+  render(<Harness initial={initial} length={8192}/>);
+  fireEvent.click(screen.getByRole("button",{name:/Show vocal editor/}));
+  const labels=document.querySelectorAll(".singer-strip button");
+  expect(labels.length).toBeGreaterThan(5);
+  expect(labels.length).toBeLessThan(100);
+});

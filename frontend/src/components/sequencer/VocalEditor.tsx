@@ -1,0 +1,657 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { singerBase, singerRequest, type Phrase } from "../../api/singer";
+import { useArrangementEdits } from "../../lib/clipArranger/editSession";
+import { readVocals, type Vocals } from "../../lib/singer";
+import {
+  alphabetFor,
+  assignLyrics,
+  byTime,
+  demoLyrics,
+  demoNotes,
+  links,
+  previewLyrics,
+  readiness,
+  singOnly,
+  type Word,
+} from "../../lib/singerLyrics";
+import { scoreTrackConfig } from "../../lib/scoreSequencer";
+import { useAppStore } from "../../store/useAppStore";
+import { rememberTakes } from "../../store/singerTakes";
+import type { GuiLanguage, ScorePadState, ScoreTrackState, SequencerInstrumentBinding } from "../../types";
+import { vocalCopy } from "./vocalCopy";
+import { SingerPronunciation } from "./SingerPronunciation";
+import { VoiceMissing, useVoices } from "./SingerRack";
+import { VocalExpression } from "./VocalExpression";
+import { usePerformanceEditorState } from "./PerformanceEditorState";
+import { useMarkovAudition as usePatternAudition } from "./useMarkovAudition";
+import "./vocals.css";
+
+type Props = {
+  track: ScoreTrackState;
+  pad: ScorePadState;
+  binding?: SequencerInstrumentBinding;
+  language: GuiLanguage;
+  position: number;
+  selected: string[];
+  select: (ids: string[]) => void;
+  onCommit: (pad: ScorePadState) => boolean;
+  beat: number;
+  length: number;
+  left: number;
+  width: number;
+  zoom: number;
+};
+type Choices = NonNullable<Vocals["compatibilityChoices"]>;
+
+export function VocalPanel(props: Props) {
+  const { pad, binding, language, track } = props;
+  const copy = vocalCopy(language);
+  const [open, toggle] = usePerformanceEditorState<boolean | null>(
+    `device:${track.id}`,
+    `vocals:${track.activePad}:${binding?.id ?? "-"}`,
+    null,
+  );
+  const shown = open ?? !!binding;
+  return (
+    <section className="singer-panel" aria-label={copy("vocals")}>
+      <div className="singer-row">
+        <button aria-expanded={shown} onClick={() => toggle(!shown)}>
+          {shown ? "▾ " + copy("vocals") : "▸ " + copy("show")}
+        </button>
+        {!binding && pad.vocals && <span>{copy("stored")}</span>}
+        {shown && !binding && <span>{copy("route")}</span>}
+      </div>
+      {shown && <VocalEditor key={track.activePad + ":" + (binding?.id ?? "-")} {...props} />}
+    </section>
+  );
+}
+
+function VocalEditor({
+  pad,
+  track,
+  language,
+  binding,
+  position,
+  selected,
+  select,
+  onCommit,
+  beat,
+  length,
+  left,
+  width,
+  zoom,
+}: Props) {
+  const copy = vocalCopy(language);
+  const clipKey = useAppStore((s) => s.clipEditingKey);
+  const field = clipKey ?? track.activePad;
+  const [fallback, changeLanguage] = usePerformanceEditorState<Vocals["language"]>(
+    `device:${track.id}`,
+    `lyricLanguage:${field}`,
+    "en",
+  );
+  const v: Vocals = useMemo(
+    () => pad.vocals ?? { version: 1, language: fallback, words: [] },
+    [pad.vocals, fallback],
+  );
+  const { voices, refresh } = useVoices(!!binding);
+  const pin = binding?.singer?.voices[0];
+  const voice = voices?.find((p) => !pin || pin.digest === p.digest);
+  const alphabet = voice?.languages[v.language] ?? alphabetFor(v.language);
+  const tempo = useAppStore((s) => s.sequencer.timing.tempoBPM);
+  const committed = useAppStore((s) => s.sequencer.singerTakes);
+  const stored = useArrangementEdits((s) => s.vocalDraft) ?? committed;
+  const unrouted = useAppStore(
+    (s) =>
+      !!binding &&
+      !s.audioGraph.routes.some((r) => r.sourceId === binding.id) &&
+      !s.patches.find((p) => p.id === binding.patchId)?.has_direct_output,
+  );
+  const [line, type] = usePerformanceEditorState(`device:${track.id}`, `lyrics:${field}`, "");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const [partId, inspect] = useState("");
+  const [error, setError] = useState("");
+  const [errorNote, focusError] = useState<string>();
+  const audio = usePatternAudition(track.id, clipKey, track.activePad, setError);
+  const [review, setReview] = useState<Choices>();
+  const [busy, setBusy] = useState(false);
+  const [phrases, show] = useState<Phrase[]>([]);
+  const [phrase, index] = useState(0);
+  const request = useRef<AbortController>();
+  const wire = useMemo(
+    () =>
+      !binding || !pad.vocals
+        ? undefined
+        : {
+            track: {
+              ...scoreTrackConfig({ ...track, pads: [pad], activePad: 0, padLoopEnabled: false }, true),
+              instrument_id: binding.id,
+              midi_channel: binding.midiChannel,
+            },
+            tempo,
+            patch: binding.patchId,
+            singer: binding.singer,
+          },
+    [binding, pad, tempo, track],
+  );
+  useEffect(() => {
+    if (!wire || !stored?.selections.length || busy || phrases.length) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      singerRequest<{ phrases: Phrase[] }>("prepare", { ...wire, takes: stored, saved_only: true }, controller.signal)
+        .then((result) => {
+          if (!controller.signal.aborted && result.phrases.length) show(result.phrases);
+        })
+        .catch(() => {
+          /* An offline draft stays editable. Explicit preparation reports diagnostics. */
+        });
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [wire, stored, busy, phrases.length]);
+
+  useEffect(() => {
+    setError("");
+    show([]);
+    index(0);
+    setBusy(false);
+    setReview(undefined);
+    return () => request.current?.abort();
+  }, [pad, tempo, binding?.singer, track.timing]);
+
+  const all = useMemo(() => [...pad.notes].sort(byTime), [pad.notes]);
+  const notes = useMemo(() => all.filter((n) => n.startTicks < length && n.velocity > 0), [all, length]);
+  const choice = useMemo(() => {
+    const ids = new Set(selected);
+    return notes.filter((n) => ids.has(n.id));
+  }, [notes, selected]);
+  const [full, setFull] = usePerformanceEditorState(`device:${track.id}`, `lyricLine:${field}`, false);
+  const silent = useMemo(() => new Set(v.silentNoteIds), [v.silentNoteIds]);
+  const target = useMemo(
+    () =>
+      full
+        ? notes.filter((n) => !silent.has(n.id))
+        : choice.length
+          ? choice
+          : notes.filter((n) => n.startTicks >= position),
+    [notes, position, choice, full, silent],
+  );
+  const map = useMemo(() => links(v), [v]);
+  const problem = useMemo(() => readiness(notes, v), [notes, v]);
+  const preview = useMemo(() => previewLyrics(line, target, alphabet), [line, target, alphabet]);
+  const parts = useMemo(() => v.words.flatMap((word) => word.syllables.map((part) => ({ word, part }))), [v]);
+  const selectedLink = choice.length ? map.get(choice[0].id) : undefined;
+  const current = Math.max(
+    0,
+    parts.findIndex((row) => row.part.id === (selectedLink?.part.id ?? partId)),
+  );
+  const row = parts[current];
+  const noteId = choice[0]?.id ?? row?.part.noteIds[0];
+  const unsung = parts.filter((p) => !p.part.noteIds.length);
+  const incompatible = parts.filter(
+    (p) => p.part.overrides?.length && !p.part.overrides.some((o) => o.alphabet === alphabet),
+  );
+  const proposed = useMemo(
+    () => (preview.words?.length ? assignLyrics(v, all, target, preview.words, preview.offset) : undefined),
+    [preview, all, target, v],
+  );
+  const replacing = target.slice(0, preview.offset).some((n) => map.has(n.id));
+  const navigate = (i: number) => {
+    const part = parts[i].part;
+    inspect(part.id);
+    select(part.noteIds.slice(0, 1));
+  };
+  const save = (value: Vocals) => {
+    try {
+      return onCommit({ ...pad, ...readVocals(value, pad.notes) });
+    } catch (e) {
+      setError(String(e));
+      return false;
+    }
+  };
+  function updateWord(next: Word) {
+    save({ ...v, words: v.words.map((w) => (w.id === next.id ? next : w)) });
+  }
+  function relink() {
+    if (!row || !choice.length || choice.some((n) => map.has(n.id) && map.get(n.id)?.part.id !== row.part.id)) return;
+    const next = structuredClone(v),
+      ids = choice.map((n) => n.id);
+    const s = next.words.flatMap((w) => w.syllables).find((p) => p.id === row.part.id)!;
+    s.noteIds = ids;
+    delete s.needsAttack;
+    if (next.silentNoteIds) next.silentNoteIds = next.silentNoteIds.filter((id) => !ids.includes(id));
+    save(next);
+  }
+  function apply() {
+    if (proposed && save(proposed)) {
+      type("");
+      setFull(false);
+      inspect(preview.words![0].syllables[0].id);
+      select([]);
+    }
+  }
+  async function prepare(check = false) {
+    const controller = new AbortController();
+    request.current?.abort();
+    request.current = controller;
+    setBusy(true);
+    setError("");
+    focusError(undefined);
+    try {
+      if (!wire) return;
+      if (check) {
+        const result = await singerRequest<{ choices: Choices }>(
+          "review",
+          { pad: wire.track.pads[0], voice: voice?.digest },
+          controller.signal,
+        );
+        if (!controller.signal.aborted) setReview(result.choices);
+      } else {
+        const result = await singerRequest<{ phrases: Phrase[] }>(
+          "prepare",
+          { ...wire, takes: stored },
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        if (!result.phrases.length) throw new Error(copy("missing"));
+        rememberTakes(result.phrases.map((p) => p.selection));
+        show(result.phrases);
+        index(0);
+      }
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        setError(String(e));
+        if (e instanceof Error && "note" in e && typeof e.note === "string") focusError(e.note);
+      }
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+  const playing = phrases[phrase];
+  const visible = notes.filter(
+    (n) =>
+      ((n.startTicks + n.durationTicks) / beat) * zoom > left && (n.startTicks / beat) * zoom < left + width - 64,
+  );
+  const revision = v.takeRevision ?? 0;
+  return (
+    <>
+      <div className="singer-strip" aria-label={copy("syllables")}>
+        {visible.slice(0, 256).map((n) => {
+          const label = map.get(n.id);
+          return (
+            <button
+              key={n.id}
+              title={label?.word.text ?? copy("missing")}
+              data-active={n.id === noteId}
+              style={{
+                left: (n.startTicks / beat) * zoom - left,
+                width: Math.max(4, (n.durationTicks / beat) * zoom - 1),
+              }}
+              onClick={() => {
+                select([n.id]);
+                inspect(label?.part.id ?? "");
+              }}
+            >
+              {label
+                ? label.held
+                  ? "────"
+                  : (label.word.syllables[0] === label.part ? (label.word.breakBefore ? "‖ " : "") : "·") +
+                    label.part.text
+                : "·"}
+            </button>
+          );
+        })}
+      </div>
+      <div className="singer-row">
+        <label>
+          {copy("language")}{" "}
+          <select
+            value={v.language}
+            onChange={(e) => {
+              const value = e.target.value as Vocals["language"];
+              changeLanguage(value);
+              if (pad.vocals) save({ ...v, language: value });
+            }}
+          >
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+          </select>
+        </label>
+        {!notes.length && !pad.notes.length && (
+          <button
+            onClick={() => {
+              if (onCommit(demoNotes(pad, v.language, beat, track.timing.stepsPerBeat))) {
+                type(demoLyrics[v.language]);
+                select([]);
+                input.current?.focus();
+              }
+            }}
+          >
+            {copy("demo")}
+          </button>
+        )}
+        <span>
+          {copy("notes")} · {target.length}/{notes.length}
+        </span>
+        <span>{voice?.credit}</span>
+        {voice && !voice.languages[v.language] && <span role="alert">{copy("unavailable")}</span>}
+        <span className="ml-auto text-teal-200" aria-live="polite">
+          {busy ? copy("preparing") : playing ? copy("ready") : copy("draft")}
+        </span>
+      </div>
+      {unrouted && <p className="text-amber-200">{copy("connect")}</p>}
+      {binding && voices && !voice && <VoiceMissing copy={copy} refresh={refresh} />}
+      <textarea
+        ref={input}
+        rows={2}
+        aria-label={copy("lyrics")}
+        value={line}
+        placeholder={copy("hint")}
+        maxLength={65536}
+        onChange={(e) => type(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            type("");
+            setFull(false);
+          }
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            apply();
+          }
+        }}
+      />
+      {line && (
+        <div aria-live="polite" className="singer-row">
+          {preview.problem ? (
+            <button
+              className="text-amber-200"
+              onClick={() => {
+                input.current?.focus();
+                input.current?.setSelectionRange(preview.at, preview.at + 1);
+              }}
+            >
+              {copy(preview.problem)} · {preview.at + 1}
+            </button>
+          ) : (
+            <>
+              <span>
+                {copy("words")} {preview.words.length} · {copy("syllables")}{" "}
+                {preview.words.reduce((a, w) => a + w.syllables.length, 0)} · {copy("notes")} {preview.offset}/
+                {target.length}
+              </span>
+              <span className="break-words text-cyan-200">
+                {preview.words
+                  .slice(0, 48)
+                  .map((w) =>
+                    w.syllables.map((s) => s.text + " +".repeat(Math.max(0, s.noteIds.length - 1))).join("·"),
+                  )
+                  .join("  ")}
+              </span>
+              {!proposed && <span>{copy("invalid")}</span>}
+              {replacing && <span className="text-amber-300">{copy("replace")}</span>}
+            </>
+          )}
+        </div>
+      )}
+      <div className="singer-row">
+        <button className="singer-action" disabled={!proposed} onClick={apply}>
+          {copy("apply")}
+        </button>
+        {line && (
+          <button
+            onClick={() => {
+              type("");
+              setFull(false);
+            }}
+          >
+            {copy("cancel")}
+          </button>
+        )}
+        {!line && v.words.length > 0 && (
+          <button
+            onClick={() => {
+              setFull(true);
+              type(
+                v.words
+                  .filter((w) => w.syllables.some((s) => s.noteIds.some((id) => map.has(id))))
+                  .map(
+                    (w) =>
+                      w.syllables.map((s) => (s.text.includes(" ") ? "/" + s.text + "/" : s.text)).join("-") +
+                      " +".repeat(Math.max(0, w.syllables[w.syllables.length - 1].noteIds.length - 1)),
+                  )
+                  .join(" "),
+              );
+              input.current?.focus();
+            }}
+          >
+            {copy("editLine")}
+          </button>
+        )}
+        <button disabled={!target.length} onClick={() => type(target.map(() => "la").join(" "))}>
+          {copy("la")}
+        </button>
+        <button disabled={!choice.length} onClick={() => save(singOnly(v, notes, selected))}>
+          {copy("solo")}
+        </button>
+        {problem && (
+          <button
+            className="singer-warn"
+            onClick={() => {
+              select([problem.note.id]);
+              input.current?.focus();
+            }}
+          >
+            {copy(problem.problem)} · #{notes.indexOf(problem.note) + 1}
+          </button>
+        )}
+      </div>
+      {unsung.length > 0 && (
+        <div className="singer-row">
+          {copy("unused")} · {unsung.length}{" "}
+          {unsung.slice(0, 32).map(({ part }) => (
+            <button
+              key={part.id}
+              onClick={() => {
+                inspect(part.id);
+                if (selectedLink) select([]);
+              }}
+            >
+              {part.text}
+            </button>
+          ))}
+        </div>
+      )}
+      {row && (
+        <>
+          <div className="singer-row">
+            <button aria-label={copy("prev")} disabled={!current} onClick={() => navigate(current - 1)}>
+              ←
+            </button>
+            <strong className="text-teal-200">
+              {row.word.text} · {row.part.text}
+            </strong>{" "}
+            {current + 1}/{parts.length}
+            <button
+              aria-label={copy("next")}
+              disabled={current + 1 === parts.length}
+              onClick={() => navigate(current + 1)}
+            >
+              →
+            </button>
+            <button
+              disabled={!choice.length || choice.some((n) => map.has(n.id) && map.get(n.id)?.part.id !== row.part.id)}
+              onClick={relink}
+            >
+              {copy("relink")}
+            </button>
+          </div>
+          <SingerPronunciation
+            key={JSON.stringify([row, alphabet, voice?.digest])}
+            {...row}
+            copy={copy}
+            alphabet={alphabet}
+            voice={voice}
+            language={v.language}
+            save={updateWord}
+          />
+        </>
+      )}
+      {noteId && (
+        <VocalExpression
+          key={noteId}
+          controls={voice?.controls}
+          copy={copy}
+          row={v.expression?.find((e) => e.noteId === noteId) ?? { noteId }}
+          save={(entry) => {
+            const expression = (v.expression ?? []).filter((e) => e.noteId !== entry.noteId);
+            if (Object.keys(entry).length > 1) expression.push(entry);
+            const next = { ...v, expression };
+            if (next.compatibilityChoices)
+              next.compatibilityChoices = next.compatibilityChoices.filter(
+                (c) => c.targetId !== entry.noteId || c.control === "phones",
+              );
+            save(next);
+          }}
+        />
+      )}
+      {(incompatible.length > 0 ||
+        v.expression?.some(
+          (e) => voice && Object.keys(e).some((k) => k !== "noteId" && !voice.controls.includes(k)),
+        )) && (
+        <div className="singer-row">
+          {incompatible
+            .slice(0, 24)
+            .map((p) => p.part.text)
+            .join(" ")}
+          <button disabled={!voice || busy} onClick={() => void prepare(true)}>
+            {copy("review")}
+          </button>
+          {review &&
+            (review.length ? (
+              <button
+                onClick={() => {
+                  const remaining = (v.compatibilityChoices ?? []).filter(
+                    (c) =>
+                      !review.some(
+                        (r) =>
+                          r.targetId === c.targetId && r.profileDigest === c.profileDigest && r.control === c.control,
+                      ),
+                  );
+                  save({ ...v, compatibilityChoices: [...remaining, ...review] });
+                }}
+              >
+                {copy("dormant")} · {review.length}
+              </button>
+            ) : (
+              copy("ready")
+            ))}
+        </div>
+      )}
+      {binding && (
+        <div className="singer-row">
+          <label>
+            {copy("take")}{" "}
+            <input
+              type="number"
+              min={1}
+              max={2147483648}
+              value={revision + 1}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (Number.isInteger(n) && n > 0) save({ ...v, takeRevision: n - 1 });
+              }}
+            />
+          </label>
+          <button disabled={busy} onClick={() => save({ ...v, takeRevision: revision + 1 })}>
+            {copy("newTake")}
+          </button>
+          <button
+            className="singer-action"
+            disabled={busy || !!problem || !v.words.length || !!line}
+            onClick={() => void prepare()}
+          >
+            {copy("prepare")}
+          </button>
+          {busy && (
+            <button
+              onClick={() => {
+                request.current?.abort();
+                setBusy(false);
+              }}
+            >
+              {copy("cancel")}
+            </button>
+          )}
+          <button
+            disabled={!audio.playing && (!audio.available || busy || !!problem || !v.words.length || !!line)}
+            aria-pressed={audio.playing}
+            onClick={() => (audio.playing ? void audio.stop() : void audio.send({ source: "score", payload: pad }))}
+          >
+            {copy(audio.playing ? "end" : "play")}
+          </button>
+          {stored && (
+            <span>
+              {copy("prepared")} · {stored.selections.length}
+            </span>
+          )}
+        </div>
+      )}
+      {playing && (
+        <>
+          <div className="singer-row">
+            <label>
+              {copy("audition")}{" "}
+              <select value={phrase} onChange={(e) => index(Number(e.target.value))}>
+                {phrases.map(({ selection: s }, i) => (
+                  <option key={i} value={i}>
+                    {i + 1} · {(s.frames / 48000).toFixed(2)} s · {s.digest.slice(0, 8)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <audio
+              controls
+              preload="none"
+              aria-label={copy("audition")}
+              src={`${singerBase}/takes/${playing.selection.inputKey}/${playing.selection.digest}`}
+            />
+          </div>
+          <details>
+            <summary>{copy("phones")} · ms</summary>
+            <div className="singer-row">
+              {playing.alignment.map(([p, a, b], i) => (
+                <span key={i}>
+                  {p} {Math.round(a / 48)}–{Math.round(b / 48)}
+                </span>
+              ))}
+            </div>
+          </details>
+        </>
+      )}
+      {error && (
+        <button
+          className="singer-warn"
+          role="alert"
+          onClick={() => {
+            if (errorNote && map.has(errorNote)) {
+              select([errorNote]);
+              requestAnimationFrame(() => {
+                const inspector = input.current
+                  ?.closest("section")
+                  ?.querySelector<HTMLDetailsElement>(".singer-pronunciation");
+                if (inspector) {
+                  inspector.open = true;
+                  inspector.querySelector("input")?.focus();
+                }
+              });
+            } else input.current?.focus();
+          }}
+        >
+          {copy("problem")} · {error}
+        </button>
+      )}
+    </>
+  );
+}

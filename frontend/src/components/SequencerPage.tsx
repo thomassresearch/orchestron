@@ -1,3 +1,4 @@
+import { SingerRack } from "./sequencer/SingerRack";
 import { hasPerformanceChanges } from "../store/performanceChanges";
 import { confirmDelete } from "../lib/confirmDelete";
 import { ProjectFolders } from "./sequencer/ProjectFolders";
@@ -1482,6 +1483,7 @@ function RackBody({ context, showProject, selectable = false }: { context: Retur
           </button>
         </div>
         <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} running={instrumentsRunning} />
+        {selectedPatch?.has_singer && <SingerRack binding={binding} language={guiLanguage} running={instrumentsRunning} />}
         {(selectedPatch?.has_sample_player || binding.sampleMap?.entries.length) ?
           <SamplePlayerRack key={binding.patchId} binding={binding} label={`${ui.patch(index + 1)} · ${name} · ${ui.channel} ${binding.midiChannel}`}
             capable={!!selectedPatch?.has_sample_player && !isAlwaysOn} language={guiLanguage} running={instrumentsRunning} /> : null}

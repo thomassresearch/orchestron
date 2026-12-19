@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](orchestron_nodes.md) | [Previous](sample_player_node.md) | [Next](editor_constructs.md)
 
-The Orchestron virtual opcode `singer` plays a prepared solo vocal phrase from a Score. Find it in **oscillator**. Playback is experimental and requires a development session with prepared vocals. Playing a keyboard or adding ordinary notes will leave it silent. There is no lyric editor in this version.
+The Orchestron virtual opcode `singer` plays a prepared solo vocal phrase from a Score. Find it in **oscillator**. A direct assignment reveals [Vocals in Score](../performance/score_sequencers.md#sing-a-melody). Add notes and assign syllables there. Individual MIDI keys stay silent.
 
 ## Route a phrase
 

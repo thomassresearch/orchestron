@@ -14510,8 +14510,8 @@ def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypat
         runtime.worker.singer_bus = bus
         url = path + "/sequencer/config"
         draft = {"score_tracks": [score("de").model_dump(mode="json")]}
-        assert client.put(url, json=draft).status_code == 422
-        monkeypatch.setenv("ORCHESTRON_SINGER_PLAYBACK", "1")
+        # Synthetic signal fixture intentionally has no service WAV metadata.
+        client.app.state.container.session_service.singer_assets = None
         ready = client.put(url, json=draft)
         assert ready.status_code == 200, ready.text
         assert ready.json()["singer_playback"]["state"] == "ready"
@@ -14522,3 +14522,41 @@ def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypat
         assert runtime.sequencer._config is previous and playback.status == "failed"
         assert client.post(path + "/stop").status_code == 200
         assert playback.closed and not playback.pages.thread.is_alive()
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, language):
+    from backend.app.services import singer_playback
+    from backend.tests.test_singer_assets import LocalSignal, VOICE
+    from backend.tools.singer_playback_qualification import score
+
+    monkeypatch.delenv("ORCHESTRON_SINGER_SOCKET", raising=False)
+    with _client(tmp_path) as client:
+        payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
+        patch = client.post("/api/patches", json=payload).json()
+        pin = {k: VOICE[k] for k in ("digest", "bankId", "adapterRevision", "version")}
+        singer = {"version": 1, "voices": [pin]}
+        track = score(language).model_dump(mode="json")
+        rack = [dict(id=track["instrument_id"], patch_id=patch["id"], midi_channel=1, singer=singer)]
+        session = client.post("/api/sessions", json={"instruments": rack}).json()
+        assert client.get("/api/sessions/" + session["session_id"]).json()["instruments"][0]["singer"] == singer
+        body = dict(patch=patch["id"], track=track, tempo=120, singer=singer)
+        url = "/api/singer/prepare"
+        assert client.post(url, json=body).status_code == 422
+        with monkeypatch.context() as m:
+            m.setattr(singer_playback, "SingerPreparation", LocalSignal)
+            response = client.post(url, json=body)
+            assert response.status_code == 200, response.text
+            selected = response.json()["phrases"][0]["selection"]
+        audio = "/api/singer/takes/" + selected["inputKey"] + "/" + selected["digest"]
+        assert len(client.get(audio).content) == selected["size"] + 44
+        body["takes"] = dict(version=1, selections=[selected])
+        assert client.post(url, json=body).json() == response.json()
+        changed = dict(body, tempo=121)
+        assert client.post(url, json=dict(changed, saved_only=True)).json()["phrases"] == []
+        assert client.post(url, json=changed).status_code == 422
+        root = client.app.state.container.session_service.singer_assets.root
+        next(root.glob("*.wav")).write_bytes(b"corrupt")
+        assert client.get(audio).status_code == 404
+        assert client.post(url, json=body).status_code == 422
+        assert client.post(url, json=dict(body, path="/etc/passwd")).status_code == 422

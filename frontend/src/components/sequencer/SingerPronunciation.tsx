@@ -1,0 +1,206 @@
+import { useEffect, useRef, useState } from "react";
+import type { Vocals } from "../../lib/singer";
+import type { Word, Part } from "../../lib/singerLyrics";
+import { singerRequest, type PhoneRow, type Profile } from "../../api/singer";
+import type { VocalCopy } from "./vocalCopy";
+
+export function SingerPronunciation({
+  word,
+  part,
+  copy,
+  voice,
+  alphabet,
+  language,
+  save,
+}: {
+  word: Word;
+  part: Part;
+  copy: VocalCopy;
+  voice?: Profile;
+  alphabet: string;
+  language: Vocals["language"];
+  save: (word: Word) => void;
+}) {
+  const [preview, setPreview] = useState<PhoneRow[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const serial = useRef(0);
+  useEffect(
+    () => () => {
+      serial.current++;
+    },
+    [],
+  );
+  const manual = word.syllables.map((s) => s.overrides?.find((o) => o.alphabet === alphabet));
+  const current = word.syllables.indexOf(part);
+  const [phones, setPhones] = useState(manual.map((m) => m?.phones.join(" ") ?? ""));
+  const [weights, setWeights] = useState(manual.map((m) => m?.weights?.join(" ") ?? ""));
+  const [onset, setOnset] = useState(manual[0]?.onsetMs ?? 0);
+  const [text, spell] = useState(part.text);
+  function clean(s: Part) {
+    return (s.overrides ?? []).filter((o) => o.alphabet !== alphabet);
+  }
+  function invalidate() {
+    serial.current++;
+    setBusy(false);
+    setPreview([]);
+    setError("");
+  }
+  function spelling() {
+    const syllables = word.syllables.map((s) => (s === part ? { ...s, text: text.trim() } : s));
+    return { ...word, text: syllables.map((s) => s.text).join(""), syllables };
+  }
+  async function inspect(apply: boolean) {
+    const revision = ++serial.current;
+    setBusy(true);
+    setError("");
+    try {
+      const next = spelling();
+      const changes = phones.map((value, i) => {
+        const tokens = value.trim().split(/\s+/u);
+        const values = weights[i].trim() ? weights[i].trim().split(/\s+/u).map(Number) : tokens.map(() => 1);
+        if (apply && (!value.trim() || values.length !== tokens.length || values.some((x) => !(x >= 0.1 && x <= 10))))
+          throw new Error(copy("weights"));
+        return { alphabet, phones: tokens, weights: values, ...(i === 0 ? { onsetMs: onset } : {}) };
+      });
+      if (voice) {
+        const { syllables } = await singerRequest<{ syllables: PhoneRow[] }>("pronounce", {
+          language,
+          voice: voice.digest,
+          lexicon: voice.lexicon,
+          words: [next.text],
+          overrides: apply
+            ? [
+                {
+                  word: 0,
+                  alphabet,
+                  phones: changes.flatMap((c) => c.phones),
+                  weights: changes.flatMap((c) => c.weights),
+                  onsetMs: onset,
+                },
+              ]
+            : [],
+        });
+        if (serial.current !== revision) return;
+        setPreview(syllables);
+        if (
+          syllables.length !== word.syllables.length ||
+          (apply && syllables.some((r, i) => r.phones.join(" ") !== changes[i].phones.join(" ")))
+        )
+          throw new Error(copy("syllables") + " · " + syllables.length);
+        setPhones(syllables.map((row) => row.phones.join(" ")));
+        setWeights(syllables.map((row) => row.weights.join(" ")));
+        setOnset(syllables[0].onsetMs);
+      }
+      if (apply)
+        save({ ...next, syllables: next.syllables.map((s, i) => ({ ...s, overrides: [...clean(s), changes[i]] })) });
+    } catch (e) {
+      if (serial.current === revision) setError(String(e));
+    } finally {
+      if (serial.current === revision) setBusy(false);
+    }
+  }
+  return (
+    <details className="singer-pronunciation">
+      <summary>
+        {copy("inspect")} · {word.text} · {alphabet} · {copy(manual[current] ? "manual" : "auto")}
+      </summary>
+      <div className="singer-row">
+        <label>
+          {copy("spelling")}{" "}
+          <input
+            value={text}
+            onChange={(e) => {
+              invalidate();
+              spell(e.target.value);
+            }}
+          />
+        </label>
+        <button disabled={!text.trim()} onClick={() => save(spelling())}>
+          {copy("accept")}
+        </button>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!word.breakBefore}
+            onChange={() => save({ ...word, breakBefore: !word.breakBefore })}
+          />{" "}
+          {copy("phrase")}
+        </label>
+        <button disabled={busy || !voice || !text.trim()} onClick={() => void inspect(false)}>
+          {copy("preview")}
+        </button>
+      </div>
+      {word.syllables.map((s, i) => (
+        <div key={s.id} className="singer-row">
+          <strong>{s.text}</strong>
+          <label>
+            {copy("phones")}{" "}
+            <input
+              value={phones[i]}
+              onChange={(e) => {
+                invalidate();
+                setPhones(phones.map((p, j) => (i === j ? e.target.value : p)));
+                setWeights(weights.map((w, j) => (i === j ? "" : w)));
+              }}
+            />
+          </label>
+          <label>
+            {copy("weights")}{" "}
+            <input
+              value={weights[i]}
+              placeholder="1 … 1"
+              onChange={(e) => {
+                invalidate();
+                setWeights(weights.map((w, j) => (i === j ? e.target.value : w)));
+              }}
+            />
+          </label>
+          {preview[i] && (
+            <span className="text-teal-200">
+              {copy("nucleus")} · {preview[i].phones[preview[i].nucleus]}
+            </span>
+          )}
+        </div>
+      ))}
+      <div className="singer-row">
+        <label>
+          {copy("onset")}{" "}
+          <input
+            type="number"
+            value={onset}
+            min={-150}
+            max={150}
+            onChange={(e) => {
+              invalidate();
+              setOnset(Number(e.target.value));
+            }}
+          />
+        </label>
+        <button disabled={busy || !text.trim() || Math.abs(onset) > 150} onClick={() => void inspect(true)}>
+          {copy("accept")} · {copy("phones")}
+        </button>
+        <button
+          onClick={() => {
+            invalidate();
+            setPhones(phones.map(() => ""));
+            setWeights(weights.map(() => ""));
+            setOnset(0);
+            save({ ...word, syllables: word.syllables.map((s) => ({ ...s, overrides: clean(s) })) });
+          }}
+        >
+          {copy("reset")}
+        </button>
+      </div>
+      {error && (
+        <button
+          role="alert"
+          className="text-amber-200"
+          onClick={(e) => e.currentTarget.closest("details")?.querySelector("input")?.focus()}
+        >
+          {copy("problem")} · {error}
+        </button>
+      )}
+    </details>
+  );
+}

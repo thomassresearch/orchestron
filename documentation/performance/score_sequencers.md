@@ -8,6 +8,31 @@ and velocity for every note. Choose **Add track → Score** in the arranger. Cho
 The **?** button at the top right opens the standard help modal in English,
 German, French or Spanish, following the GUI language. Use it from the Score pattern editor.
 
+## Sing a melody
+
+1. Set up [Solo Singer](../supplied/solo_singer.md), including its mixer route. Add a Score directly to that instrument. In Arrange, add a clip with **+**, use **Add content** to add a pattern, then double-click the pattern. Expand the editor and scroll below the piano roll to **Vocals**. For a quick trial in Live, open **Edit physical pads** instead.
+2. On an empty Score choose **English** or **Deutsch** and **Insert demo notes**. At 120 BPM the English melody takes about ten seconds. Its 13 notes carry 12 syllables. The German melody uses 14 notes and 13 syllables. For a song, allow 20 master beats at the default timing and extend the clip and song end if needed.
+3. Review the proposed line. In English try `When the sun goes down we can sail a-cross the sky +`. In German try `Ü-ber den Dä-chern steht der Mond und ich denk an dich +`. A space starts a word, a hyphen separates syllables and a separate **+** sustains the previous syllable onto the next touching note.
+4. Choose **Apply lyrics** or press Ctrl+Enter or Command+Enter. **Escape** discards pending text. Select **Prepare vocals**, then use **Audition phrase** to check a dry phrase. **Play edited Score** plays through the patch and mixer. In Live, a physical pad can differ from the named arrangement pattern on the launcher.
+
+![English syllable preview with the last syllable held for two notes](../../screenshots/singer-english-preview.png)
+
+For your own line, select notes or click a starting position with the selection tool. Enter the words or choose **Fill with la**. Check the counts before applying. **Edit full line** recalls the linked words. For a chord, select the complete melody and choose **Sing selected notes only**. This keeps the other notes for ordinary instruments. Unassigned text remains available. Select free notes, choose an unassigned syllable and use **Link to selected notes**. A broken continuation needs an explicit attack.
+
+### Correct the performance
+
+Use the syllable labels or arrow buttons to find a word. Open **Pronunciation → Preview phones** to check its automatic vowels. Change spelling separately or edit the phone groups for all its syllables. A single syllable can also be entered as `/w eh n/`. Keep a vowel in each group. The weights adjust relative phone lengths from 0.1 to 10. The first onset can move by up to 150 ms in either direction. **Apply · Phones** stores the reviewed sequence. **Reset to automatic** removes the override for this alphabet. After a language change, **Review compatibility** lets you retain unsupported settings and use automatic values for the new language.
+
+![German pronunciation and onset correction for Über, with a prepared phrase ready to play](../../screenshots/singer-german-lyrics.png)
+
+Select a note and open **Expression**. Draw pitch, breathiness, tension or dynamics relative to the dashed zero line, or enter a percentage and value with **Add point**. Vibrato has its own delay, rate and depth. Use **New take** to try another rendition. Enter a previous take number to return to it with the same music.
+
+In Arrange, **Apply** commits the edited clip and **Cancel** restores the previous version. Use **Save Performance** to keep your work. You can save unfinished lyrics without a voice installed. Preparing first lets the same installation replay the selected audio even when the renderer is stopped. Changes to the music, tempo or voice may require a new render. Local takes stay on this installation. Singer playback in exported CSD files is unavailable.
+
+Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Show vocal editor** to keep editing on any Score. Returning to the same Singer reuses matching audio. A missing or ambiguous instrument or an arpeggiator input requires a direct Singer assignment for vocal playback.
+
+## Edit Score notes
+
 Select a Score clip and use **Remove track** to remove its track.
 
 ![Score pattern editor with its occurrence breadcrumb and draft controls](../../screenshots/score-pattern-editor.png)

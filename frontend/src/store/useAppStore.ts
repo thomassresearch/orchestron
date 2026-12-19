@@ -1296,7 +1296,7 @@ async function persistExplicitSave(): Promise<boolean> {
 
 useAppStore.subscribe((state, previous) => {
   if (state.performanceWorkspaceGeneration !== previous.performanceWorkspaceGeneration || !state.sequencer.clipArrangement && previous.sequencer.clipArrangement) {
-    useArrangementEdits.setState({ session: null });
+    useArrangementEdits.setState({ session: null, vocalDraft: undefined });
     return;
   }
   observeMusicalEdit(state, previous);

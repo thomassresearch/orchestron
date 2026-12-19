@@ -185,3 +185,45 @@ describe("Singer format", () => {
     expect(() => parseSequencerConfigSnapshot({ ...fixture.config, version: 40 }, patches, null)).toThrow();
   });
 });
+
+it("remaps a whole vocal pad without pointing back at the source", async () => {
+  const {copyScorePad} = await import("./scoreActions");
+  const {sequencer,instruments}=load();
+  const track=sequencer.scoreTracks[0];
+  const original=track.pads[0];
+  const before=useAppStore.getState();
+  try {
+    useAppStore.setState({sequencer,sequencerInstruments:instruments});
+    copyScorePad(track.id,0,1);
+    const next=useAppStore.getState().sequencer.scoreTracks[0].pads[1];
+    const ids=new Set(original.notes.map(n=>n.id));
+    expect(next.notes.every(n=>!ids.has(n.id))).toBe(true);
+    expect(next.vocals?.words[0].text).toBe(original.vocals?.words[0].text);
+    expect(readVocals(next.vocals,next.notes).vocals).toEqual(next.vocals);
+  } finally { useAppStore.setState(before,true); }
+});
+
+it("stages selected takes until the arrangement is applied and avoids playback revisions",async()=>{
+  const {useArrangementEdits}=await import("../lib/clipArranger/editSession");
+  const {rememberTakes}=await import("./singerTakes");
+  const {arrangementPlayback, cancelArrangementEdits}=await import("./arrangementEdits");
+  const initial=useAppStore.getState();
+  const {sequencer}=load();
+  const model=structuredClone(fixture.clip) as unknown as NonNullable<typeof sequencer.clipArrangement>;
+  const selection=sequencer.singerTakes!.selections[0];
+  try {
+    useAppStore.setState({sequencer:{...sequencer,clipArrangement:model}});
+    const revision=useAppStore.getState().sequencerEditRevision;
+    useArrangementEdits.setState({session:{model,basis:model,past:[],future:[]}});
+    rememberTakes([{...selection,inputKey:"e".repeat(64)}]);
+    const preview = () => arrangementPlayback(useAppStore.getState().sequencer, {}, null, null).state.singerTakes;
+    expect(preview()?.selections.length).toBe(2);
+    expect(useArrangementEdits.getState().vocalDraft?.selections.length).toBe(2);
+    expect(useAppStore.getState().sequencer.singerTakes?.selections.length).toBe(1);
+    expect(useAppStore.getState().sequencerEditRevision).toBe(revision);
+    cancelArrangementEdits();
+    expect(useArrangementEdits.getState().vocalDraft).toBeUndefined();
+    expect(preview()?.selections).toEqual([selection]);
+    expect(useAppStore.getState().sequencer.singerTakes?.selections).toEqual([selection]);
+  } finally {useArrangementEdits.setState({session:null,vocalDraft:undefined}); useAppStore.setState(initial,true);}
+});

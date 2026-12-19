@@ -1,3 +1,4 @@
+import { SingerRack } from "./SingerRack";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { useState } from "react";
 import { arrangeCopy } from "../clipArranger/arrangeCopy";
@@ -87,6 +88,7 @@ export function CompactRack({ language, onNavigate, onOpenControls }: {
       <button type="button" data-compact-rack-menu role="menuitem" className="w-full rounded px-2 py-2 text-left text-rose-200 hover:bg-slate-800" disabled={running} onClick={remove}>{labels.removeInstrument}</button>
     </ArrangerContextMenu>}
     {warning && <p role="alert" className="px-2 pb-1 text-xs text-amber-200">{warning}</p>}
+    {patch?.has_singer && binding && <SingerRack binding={binding} language={language} running={running} />}
     {onNavigate && <div className="ws-rack-links">
       <button onClick={() => go("rack")}>{copy("manage")}</button>
       <button onClick={() => go("routing")}>{copy("routing")}</button>

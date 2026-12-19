@@ -127,7 +127,7 @@ const ScoreCard = memo(function ScoreCard({ track, language, readPosition, sound
         changePad({ ...pad, lengthBeats: Math.max(1, beats), stepCount: Math.max(1, beats) * track.timing.stepsPerBeat });
       })}>{c.match}</button>
       <MarkovGenerator id={track.id} name={track.name} language={language} timing={track.timing} padIndex={padIndex}
-        pattern={{source: "score", payload: pad}} onScoreApply={changePad} />
+        pattern={{source: "score", payload: pad}} onScoreApply={next => changePad(pad.vocals ? retainLyrics({ ...next, vocals: pad.vocals }) : next)} />
       {!clipEditing && <><button className={button} onClick={() => historyStep()} disabled={!history.past.length}>{c.undo}</button><button className={button} onClick={() => historyStep(true)} disabled={!history.future.length}>{c.redo}</button></>}
       <button className={button} onClick={() => { if (pad.notes.length) confirmDelete(c.clear, pad.notes.length, () => changePad(retainLyrics({ ...pad, notes: [] }))); }}>{c.clear}</button>
       <button className={button} onClick={e => transpose(-1, e.shiftKey)} title={`${c.transpose} − / Shift: −12`}>− ♪</button><button className={button} onClick={e => transpose(1, e.shiftKey)} title={`${c.transpose} + / Shift: +12`}>+ ♪</button>

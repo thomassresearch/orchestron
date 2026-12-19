@@ -22,6 +22,32 @@ class Phrase:
     syllables: tuple[int, ...]
 
 
+def compatibility(vocals, profile):
+    alphabet = profile["languages"].get(vocals["language"])
+    accepted = {
+        (c["profileDigest"], c["targetId"], c["control"]): c["valueDigest"]
+        for c in vocals.get("compatibilityChoices", [])
+    }
+
+    def decision(target, control, value):
+        key = (profile["digest"], target, control)
+        signature = input_key([alphabet, value])
+        if accepted.get(key) != signature:
+            return dict(profileDigest=key[0], targetId=target, control=control, valueDigest=signature)
+
+    pending = []
+    for word in vocals["words"]:
+        for part in word["syllables"]:
+            phones = part.get("overrides", [])
+            if phones and all(o["alphabet"] != alphabet for o in phones):
+                pending.append(decision(part["id"], "phones", phones))
+    for row in vocals.get("expression", ()):
+        for name, value in row.items():
+            if name != "noteId" and name not in profile.get("controls", row):
+                pending.append(decision(row["noteId"], name, value))
+    return [c for c in pending if c]
+
+
 def phrases(pad, vocals, tempo, profile):
     attacks = vocal_attacks(pad, vocals)
     linked = {
@@ -33,11 +59,15 @@ def phrases(pad, vocals, tempo, profile):
     if missing:
         raise ValueError(f"Assign a Singer syllable or silence to {missing.id}")
     scale = Fraction(60 * RATE, TICKS * tempo)
-    expressions = {e["noteId"]: {k: v for k, v in e.items() if k != "noteId"} for e in vocals.get("expression", ())}
+    expressions = {
+        e["noteId"]: {k: v for k, v in e.items() if k != "noteId" and k in profile.get("controls", e)}
+        for e in vocals.get("expression", ())
+    }
     language = vocals["language"]
     alphabet = profile["languages"].get(language)
     if not alphabet:
         raise ValueError(f"Unsupported Singer language {language}")
+    pending = {c["targetId"] for c in compatibility(vocals, profile)}
     groups = []
     previous = count = group_start = 0
     for word in vocals["words"]:
@@ -84,8 +114,8 @@ def phrases(pad, vocals, tempo, profile):
             revisions.append(word.get("takeRevision", 0))
             syllables = word["syllables"]
             manual = [next((o for o in s.get("overrides", ()) if o["alphabet"] == alphabet), None) for s in syllables]
-            if any(s.get("overrides") and not override for s, override in zip(syllables, manual, strict=True)):
-                raise ValueError(f"Incompatible Singer phones for {word['text']}")
+            if any(s["id"] in pending for s in syllables) or any(n.id in pending for _, n in entries):
+                raise ValueError(f"Incompatible Singer controls for {word['text']}")
             if any(manual):
                 if not all(manual):
                     raise ValueError(f"Supply phones for every syllable of {word['text']}")
@@ -110,7 +140,7 @@ def phrases(pad, vocals, tempo, profile):
                         syllable=index + ordinal,
                     )
                 )
-                if note.id in expressions:
+                if expressions.get(note.id):
                     notes[-1]["expression"] = expressions[note.id]
             index += len(syllables)
         plan = dict(

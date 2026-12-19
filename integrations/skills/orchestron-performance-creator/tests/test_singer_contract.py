@@ -54,3 +54,15 @@ def test_clip_projection_uses_definition_and_binding():
     track = build_runtime_config(config)["score_tracks"][0]
     assert track["instrument_id"] == "lead"
     assert track["pads"][0]["vocals"] == FIXTURE["clip"]["lanes"][0]["definitions"][0]["payload"]["vocals"]
+
+
+def test_inspection_retains_vocal_payload_and_reports_local_audio():
+    from orchestron.song_inspect import local_takes, vocal_details
+    config = deepcopy(FIXTURE["config"])
+    pad = config["sequencer"]["scoreTracks"][0]["pads"][0]
+    assert local_takes(config)["singerTakes"]["count"] == 1
+    assert vocal_details(pad)["vocals"]["language"] == pad["vocals"]["language"]
+    assert config == FIXTURE["config"]
+    pad["vocals"]["words"][0]["syllables"][0]["noteIds"].append("missing")
+    with pytest.raises(ValueError):
+        vocal_details(pad)
