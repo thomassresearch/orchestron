@@ -391,6 +391,7 @@ class PerformanceExportService:
         if vocals.targets:
             lines, files = vocals.render(
                 self._singer_assets, folder, bundle_index.reserve_filecode, compile_artifact.manifest.get("instrumentReferences", {}),
+                audio_format="wav" if audio_rate else request.singer_audio_format,
                 infer=self._infer, budget=self._quota, event_count=len(captured_events)+len(sample_lines),
             )
             sample_files.extend(BundledAsset(path,str(asset_directory / name)) for name,path in files.items())

@@ -62,6 +62,47 @@ def test_permitted_slices_and_exchange(tmp_path, monkeypatch, mode):
         assert client.post(CSD, json=payload).status_code == 409
 
 
+@pytest.mark.parametrize("mode", ["score", "midiFile"])
+@pytest.mark.parametrize("codec", ["flac", "opus", "mp3"])
+def test_compressed_singer_slices(tmp_path, monkeypatch, mode, codec):
+    from hashlib import sha256
+    import subprocess
+
+    monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
+    with _client(tmp_path) as client:
+        payload = export_request(client)
+        payload.update(eventSource=mode, singerAudioFormat=codec, samplesInSubfolder=mode == "score")
+        payload["sequencerConfig"].update(playback_start_step=8, playback_end_step=16)
+        with archive(client.post(CSD, json=payload)) as bundle:
+            (name,) = [p for p in bundle.namelist() if "soundin." in p]
+            assert ("/assets/" in name) == (mode == "score")
+            data = bundle.read(name)
+            assert len(data) < 24000 * 8
+            readme = bundle.read(next(p for p in bundle.namelist() if p.endswith("README.txt"))).decode()
+            assert codec in readme.lower() and sha256(data).hexdigest() in readme
+            path = tmp_path / Path(name).name
+            path.write_bytes(data)
+            stream = json.loads(subprocess.check_output([
+                "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)
+            ]))["streams"][0]
+            assert (stream["codec_name"], stream["channels"], stream["sample_rate"]) == (codec, 2, "48000")
+            if codec == "flac":
+                assert stream["bits_per_raw_sample"] == "24"
+            decoded = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-f", "f32le", "-"])
+            assert len(decoded) == 24000 * 8
+
+
+def test_singer_encoder_failure_and_wav_fallback(tmp_path, monkeypatch):
+    monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
+    with _client(tmp_path) as client:
+        payload = export_request(client)
+        monkeypatch.setenv("PATH", str(tmp_path))
+        response = client.post(CSD, json=dict(payload, singerAudioFormat="opus"))
+        assert response.status_code == 400 and "Choose WAV" in response.text
+        with archive(client.post(CSD, json=payload)) as bundle:
+            assert bundle.read(next(p for p in bundle.namelist() if "soundin." in p)).startswith(b"RIFF")
+
+
 def test_native_conflicts_and_atomic_import(tmp_path, monkeypatch):
     monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
     with _client(tmp_path / "src") as client:
@@ -338,12 +379,15 @@ def test_transposed_repeats_never_reuse_unshifted_audio(tmp_path, monkeypatch):
             assert not any("soundin." in p for p in bundle.namelist())
 
 
-def test_prepared_download_bound_to_lease_and_payload(tmp_path, monkeypatch):
+@pytest.mark.parametrize("codec", ["wav", "opus"])
+def test_prepared_download_bound_to_lease_and_payload(tmp_path, monkeypatch, codec):
     import time
 
     monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
     with _client(tmp_path) as client:
         payload = export_request(client)
+        if codec != "wav":
+            payload["singerAudioFormat"] = codec
         owner = {"X-Render-Client": "private-qualification"}
         response = client.post(CSD + "/prepare", headers=owner, json=payload)
         assert response.status_code == 202, response.text
@@ -360,5 +404,17 @@ def test_prepared_download_bound_to_lease_and_payload(tmp_path, monkeypatch):
         assert client.get(path + "/download", headers=headers).status_code == 409
         assert client.post(CSD, headers={**headers, "X-Render-Client": "another"}, json=payload).status_code == 404
         assert client.post(CSD, headers=headers, json=dict(payload, samplesInSubfolder=False)).status_code == 409
-        assert archive(client.post(CSD, headers=headers, json=payload)).testzip() is None
+        assert client.post(CSD, headers=headers, json=dict(payload, singerAudioFormat="mp3")).status_code == 409
+        with archive(client.post(CSD, headers=headers, json=payload)) as bundle:
+            assert bundle.testzip() is None
+            phrase = bundle.read(next(p for p in bundle.namelist() if "soundin." in p))
+            assert phrase.startswith(b"OggS" if codec == "opus" else b"RIFF")
         assert client.post(CSD, headers=headers, json=payload).status_code == 404
+
+def test_flac_rejects_out_of_range_samples(tmp_path):
+    import struct
+
+    from backend.app.services.singer_export import SingerEncodingError, write_phrase
+
+    with pytest.raises(SingerEncodingError, match="full scale"):
+        write_phrase(tmp_path / "soundin.1", struct.pack("<ff", -1.1, 0.0), "flac")

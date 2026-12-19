@@ -3849,6 +3849,15 @@ def test_performance_csd_export_rejects_always_on_effect_route_loop(tmp_path: Pa
         assert all(step["source"]["ports"] == ["left"] for step in feedback["routingPath"])
 
 
+def test_performance_csd_export_rejects_unknown_singer_audio_format(tmp_path: Path) -> None:
+    payload = _performance_csd_export_payload()
+    payload["singerAudioFormat"] = "aac"
+    with _client(tmp_path) as client:
+        response = client.post("/api/bundles/export/performance-csd", json=payload)
+        assert response.status_code == 422
+        assert "singerAudioFormat" in response.text
+
+
 def test_performance_csd_export_rejects_empty_midi_performance(tmp_path: Path) -> None:
     payload = _performance_csd_export_payload()
     payload["sequencerConfig"]["tracks"][0]["enabled"] = False

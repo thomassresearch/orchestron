@@ -63,6 +63,7 @@ export interface PerformanceCsdExportRequestPayload {
   useOriginalControllerCurves?: boolean;
   controllerCurveTolerance?: number;
   removeUnusedBranches?: boolean;
+  singerAudioFormat?: "wav" | "flac" | "opus" | "mp3";
   samplesInSubfolder?: boolean;
   midiControllers?: Array<{
     controllerNumber: number;
@@ -116,7 +117,7 @@ export type PerformanceImportOperation =
     };
 
 export type CsdExportOptions = Pick<
-  PerformanceCsdExportRequestPayload, "controllerCurveTolerance" | "samplesInSubfolder" | "removeUnusedBranches"
+  PerformanceCsdExportRequestPayload, "controllerCurveTolerance" | "singerAudioFormat" | "samplesInSubfolder" | "removeUnusedBranches"
 >;
 
 export function exportedPatchDefinitionName(definition: ExportedPatchDefinition): string {

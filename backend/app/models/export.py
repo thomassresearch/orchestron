@@ -205,6 +205,10 @@ class PerformanceCsdExportRequest(BaseModel):
     performance_export: PerformanceExportPayload = Field(alias="performanceExport")
     sequencer_config: SessionSequencerConfigRequest = Field(alias="sequencerConfig")
     event_source: Literal["midiFile", "score"] = Field(default="midiFile", alias="eventSource")
+    singer_audio_format: Literal["wav", "flac", "opus", "mp3"] = Field(
+        default="wav", alias="singerAudioFormat",
+        description="Dry Singer phrases only. Float WAV, 24-bit FLAC, Ogg Opus at 160 kbps or MP3 at 256 kbps.",
+    )
     remove_unused_branches: bool = Field(default=False, alias="removeUnusedBranches", strict=True,
                                          description="Omit provably unused instrument branches in SCORE exports.")
     samples_in_subfolder: bool = Field(

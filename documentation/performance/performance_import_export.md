@@ -79,6 +79,19 @@ Leave **Editable only** unchecked to play matching takes on another installation
 
 **Audio file** and **Csound** use the selected range. Allow a little space before the first sung note to keep its opening consonant. If the range needs new vocals, keep the renderer available until preparation finishes. Use **Cancel** to stop CSD preparation. Later edits belong to the next export.
 
+In **Project → Export… → Csound**, **Singer audio format** appears when the project has Singer voices or selected takes. Choose the format for the vocal files in either **SCORE** or **MIDI**. The choice resets to WAV when you reopen Csound.
+
+![MIDI export with Opus selected for Singer audio](../../screenshots/singer-csd.png)
+
+| Singer audio format | When to choose it |
+| --- | --- |
+| WAV · 32-bit float | Keep the original samples and the widest compatibility. This is the default. |
+| FLAC · 24-bit | Compress without further loss after conversion to 24-bit samples. If peaks exceed full scale, choose WAV. |
+| Opus · 160 kbps | Make a compact copy for sharing. Opus uses lossy compression. |
+| MP3 · 256 kbps | Share a lossy copy with someone who uses an MP3-compatible Csound installation. |
+
+For compressed formats, the exporting server needs the corresponding FFmpeg encoder and the recipient’s Csound installation needs a compatible decoder. If either is missing, export again with WAV. The setting leaves live playback, native bundles, other samples and the final Csound mix format unchanged.
+
 Both **SCORE** and **MIDI** include dry stereo audio for the audible phrases. Keep the companion files together, then run the command in the package README. Csound applies gain, width and effects without Orchestron or a voice bank. Move the whole extracted folder together. To change the balance or ambience in Csound, keep the dry audio files and their relative paths intact. The MIDI melody is included for exchange. Editing its pitches leaves the recorded vocal unchanged. To change the sung notes or words, edit the native performance, prepare vocals and export again.
 
 ## Transfer a project with its history

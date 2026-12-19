@@ -168,7 +168,7 @@ export function PerformanceExport({
         )}
         {tab === "csd" && hasVocals && <p className="text-sm text-slate-300">{t.baked}</p>}
         {tab === "csd" && (
-          <CsoundOptions language={language} controllers={controllers} submit={submit} close={close} />
+          <CsoundOptions hasVocals={Boolean(hasVocals)} language={language} controllers={controllers} submit={submit} close={close} />
         )}
         {tab === "audio" && (
           <div className="space-y-3">
@@ -260,15 +260,19 @@ export function PerformanceExport({
   );
 }
 
-function CsoundOptions({ language, controllers, submit, close }: Pick<Props, "language" | "controllers"> & {
+function CsoundOptions({ language, controllers, submit, close, hasVocals }: Pick<Props, "language" | "controllers"> & {
+  hasVocals: boolean;
   submit: Props["csd"];
   close: () => void;
 }) {
+  const t = exportCopy(language);
+  type SingerFormat = NonNullable<CsdExportOptions["singerAudioFormat"]>;
+  const [singerAudioFormat, setSingerAudioFormat] = useState<SingerFormat>("wav");
   const [source, setSource] = useState<"score" | "midiFile">("score");
   return (
     <>
       <label className={grid}>
-        {exportCopy(language).source}
+        {t.source}
         <select
           className={selector}
           value={source}
@@ -278,11 +282,27 @@ function CsoundOptions({ language, controllers, submit, close }: Pick<Props, "la
           <option value="midiFile">MIDI (.mid)</option>
         </select>
       </label>
+      {hasVocals && <div className="space-y-2">
+        <label className={grid}>
+          {t.singerFormat}
+          <select className={selector} value={singerAudioFormat}
+            onChange={(e) => setSingerAudioFormat(e.target.value as SingerFormat)}>
+            <option value="wav">{t.floatWav}</option>
+            <option value="flac">{t.flac24}</option>
+            <option value="opus">Opus · 160 kbps</option>
+            <option value="mp3">MP3 · 256 kbps</option>
+          </select>
+        </label>
+        <p className="text-sm text-slate-300">{t.codecHelp}</p>
+      </div>}
       <CsdExportOptionsDialog
         guiLanguage={language}
         score={source === "score"}
         showCurveAccuracy={source === "score" && controllers}
-        onClose={(options) => (options ? void submit(source, options) : close())}
+        onClose={(options) => {
+          if (!options) return close();
+          void submit(source, hasVocals ? { ...options, singerAudioFormat } : options);
+        }}
       />
     </>
   );

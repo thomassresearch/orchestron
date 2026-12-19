@@ -2,10 +2,11 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 from uuid import uuid4
 
 import numpy as np
@@ -49,6 +50,39 @@ def stereo_wave_header(rate, frames):
     return struct.pack(
         "<4sI4s4sIHHIIHH4sI", b"RIFF", size + 36, b"WAVE", b"fmt ", 16, 3, 2, rate, rate * 8, 8, 32, b"data", size
     )
+
+
+class SingerEncodingError(ValueError):
+    pass
+
+
+# Use a seekable output so FFmpeg can finalize frame counts and MP3 gapless metadata.
+_ENCODERS = {
+    "flac": ("FLAC 24-bit", ["-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24", "-f", "flac"]),
+    "opus": ("Ogg Opus 160 kbps", ["-c:a", "libopus", "-b:a", "160k", "-f", "ogg"]),
+    "mp3": ("MP3 256 kbps", ["-c:a", "libmp3lame", "-b:a", "256k", "-f", "mp3"]),
+}
+
+
+def write_phrase(path: Path, pcm: bytes, audio_format: str) -> str:
+    if audio_format == "wav":
+        path.write_bytes(stereo_wave_header(RATE, len(pcm) // 8) + pcm)
+        return ""
+    label, options = _ENCODERS[audio_format]
+    if audio_format == "flac" and np.max(np.abs(np.frombuffer(pcm, dtype="<f4"))) > 1:
+        raise SingerEncodingError("Singer audio exceeds full scale. Choose WAV to preserve the peaks.")
+    try:
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-n", "-f", "f32le", "-ar", str(RATE), "-ac", "2",
+             "-i", "pipe:0", *options, str(path)],
+            input=pcm, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=30,
+        )
+        with path.open("rb") as stream:
+            return " · file SHA-256 " + file_digest(stream, "sha256").hexdigest()
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SingerEncodingError(
+            f"Could not encode Singer audio as {label}. Choose WAV or check FFmpeg encoder support on the server."
+        ) from exc
 
 
 class SingerTimeline:
@@ -144,7 +178,7 @@ class SingerTimeline:
             result.append(event)
         return result
 
-    def _plan(self, assets, service, infer, budget, event_count):
+    def _plan(self, assets, service, infer, budget, event_count, audio_format):
         saved = assets.profiles(list(self.selections.values())) if assets else []
         installed = None
         plans = {}
@@ -194,7 +228,9 @@ class SingerTimeline:
                 require(event_count <= MAX_EVENTS, "Too many Singer events")
                 if (key, offset, end - start) not in slices:
                     slices.add((key, offset, end - start))
-                    bytes_needed += (end - start) * 8 + 44
+                    # Container headers and padding can dominate very short compressed cuts.
+                    overhead = 44 if audio_format == "wav" else 16 * 1024
+                    bytes_needed += (end - start) * 8 + overhead
                 events[key].append((binding.id, start, end, offset))
                 self.locations[key] = (phrase, profiles, span.track)
         pending = [p.plan for k, (p, _, _) in self.locations.items() if k not in self.selections]
@@ -204,7 +240,7 @@ class SingerTimeline:
             require(bytes_needed * 2 + scratch <= budget, "Singer export exceeds temporary storage. Shorten the range.")
         return events
 
-    def render(self, assets, folder, reserve_filecode, references, *, infer, budget, event_count):
+    def render(self, assets, folder, reserve_filecode, references, *, infer, budget, event_count, audio_format="wav"):
         if not self.spans:
             return [], {}
         service = SingerPreparation(directory=folder) if infer else None
@@ -216,7 +252,15 @@ class SingerTimeline:
         label = self.spans[0].track
         folder = Path(folder)
         try:
-            events = self._plan(assets, service, infer, min(budget, shutil.disk_usage(folder).free), event_count)
+            events = self._plan(
+                assets, service, infer, min(budget, shutil.disk_usage(folder).free), event_count, audio_format
+            )
+            if events and audio_format != "wav":
+                format_name, _ = _ENCODERS[audio_format]
+                self.notes.append(
+                    f"Singer audio uses {format_name}. Csound needs libsndfile with this decoder. "
+                    "If unavailable, export again with WAV. PCM hashes refer to the audio before encoding."
+                )
             # Verify selected recordings before spending CPU on missing ones.
             ordered = sorted(events, key=lambda k: k not in self.selections)
             for key in ordered:
@@ -257,9 +301,9 @@ class SingerTimeline:
                             name = f"soundin.{alias}"
                             aliases[checksum] = alias
                             path = folder / name
-                            path.write_bytes(stereo_wave_header(RATE, frames) + pcm)
+                            file_hash = write_phrase(path, pcm, audio_format)
                             files[name] = path
-                            self.notes.append(f"{name} · {frames} frames · PCM SHA-256 {checksum}")
+                            self.notes.append(f"{name} · {frames} frames · PCM SHA-256 {checksum}{file_hash}")
                         offsets[offset, frames] = aliases[checksum]
                     refnum = references.get(identity, self.targets[identity])
                     lines.append(
@@ -271,7 +315,7 @@ class SingerTimeline:
                     service.discard(owner, key)
             self.notes.extend(sorted(credits))
             return sorted(lines), files
-        except PreparationRequired:
+        except (PreparationRequired, SingerEncodingError):
             raise
         except (RendererError, ValueError, TimeoutError) as exc:
             raise ValueError(f"Singer {label} · {exc}. Check the voice installation and prepare vocals again.") from exc
