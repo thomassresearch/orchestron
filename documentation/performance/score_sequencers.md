@@ -10,26 +10,67 @@ German, French or Spanish, following the GUI language. Use it from the Score pat
 
 ## Sing a melody
 
-1. Set up [Solo Singer](../supplied/solo_singer.md), including its mixer route. Add a Score directly to that instrument. In Arrange, add a clip with **+**, use **Add content** to add a pattern, then double-click the pattern. Expand the editor and scroll below the piano roll to **Vocals**. For a quick trial in Live, open **Edit physical pads** instead.
+1. Set up [Solo Singer](../supplied/solo_singer.md), including its mixer route. Add a Score directly to that instrument. In Arrange, add a clip with **+**, use **Add content** to add a pattern, then double-click the pattern. Expand the editor and choose **Lyrics** above the piano roll to reach **Vocals**. For a quick trial in Live, open **Edit physical pads** instead.
 2. On an empty Score choose **English** or **Deutsch** and **Insert demo notes**. At 120 BPM the English melody takes about ten seconds. Its 13 notes carry 12 syllables. The German melody uses 14 notes and 13 syllables. For a song, allow 20 master beats at the default timing and extend the clip and song end if needed.
 3. Review the proposed line. In English try `When the sun goes down we can sail a-cross the sky +`. In German try `Ü-ber den Dä-chern steht der Mond und ich denk an dich +`. A space starts a word, a hyphen separates syllables and a separate **+** sustains the previous syllable onto the next touching note.
 4. Choose **Apply lyrics** or press Ctrl+Enter or Command+Enter. **Escape** discards pending text. Select **Prepare vocals**, then use **Audition phrase** to check a dry phrase. **Play edited Score** plays through the patch and mixer. In Live, a physical pad can differ from the named arrangement pattern on the launcher.
 
 ![English syllable preview with the last syllable held for two notes](../../screenshots/singer-english-preview.png)
 
-For your own line, select notes or click a starting position with the selection tool. Enter the words or choose **Fill with la**. Check the counts before applying. **Edit full line** recalls the linked words. For a chord, select the complete melody and choose **Sing selected notes only**. This keeps the other notes for ordinary instruments. Unassigned text remains available. Select free notes, choose an unassigned syllable and use **Link to selected notes**. A broken continuation needs an explicit attack.
+### Edit an existing line
+
+Double-click the Score pattern in **Arrange** and choose **Lyrics → Edit full line**. This recalls the words linked to the melody, including lyrics imported with a performance. Keep the same number of syllables and holds to preserve their timing. If the count changes, check the new placement under the piano roll before choosing **Apply lyrics**.
+
+To replace just a few words, select the corresponding notes and type in **Lyrics**. Include the whole word and any notes that sustain it. To start at the cursor instead, click empty space with the selection tool. Alternatively, choose **Fill with la**.
+
+An installed English or German voice suggests syllables and supplies phonemes automatically. Use a hyphen to choose the spelling boundary yourself. If the dictionary cannot find a word, mark the syllables and correct the phones after applying. On a playback-only installation, open the performance in an authoring build to edit it.
+
+### Time two words on one note
+
+1. Select one long note. Type `comes down` in **Lyrics**, leave **Share notes between syllables** checked and choose **Apply lyrics**. Both words now share the same pitch. The second starts halfway through the note.
+2. Drag **down** to the right to hold **comes** longer. The gold edge marks a start inside the note. To place it exactly, select **down**, set **Start within note (%)** to `62.5` and press Enter. The two words keep their proportions when you resize the note.
+3. Choose **Prepare vocals** and listen with **Audition phrase**. If the consonants sound rushed, move the boundary earlier or lengthen the note.
+
+![Two words sharing G4 with the pronunciation menu open on the second word](../../screenshots/singer-lyric-menu.png)
+
+You can move a syllable between its neighbours, including across a pitch change. When two notes touch, the previous syllable can continue until the new start. A dash marks a silent note. A separate `+` in the text holds a syllable onto the next touching note. With a label focused, use Left or Right for steps of 5% of the note. Escape cancels a drag.
+
+For a chord, select the complete melody and choose **Sing selected notes only**. The other pitches remain available to ordinary instruments. To keep surplus words for later, clear **Share notes between syllables** before applying. Select free notes, choose an unassigned syllable and use **Link to selected notes**. A broken continuation needs an explicit attack.
 
 ### Correct the performance
 
-Use the syllable labels or arrow buttons to find a word. Open **Pronunciation → Preview phones** to check its automatic vowels. Change spelling separately or edit the phone groups for all its syllables. A single syllable can also be entered as `/w eh n/`. Keep a vowel in each group. The weights adjust relative phone lengths from 0.1 to 10. The first onset can move by up to 150 ms in either direction. **Apply · Phones** stores the reviewed sequence. **Reset to automatic** removes the override for this alphabet. After a language change, **Review compatibility** lets you retain unsupported settings and use automatic values for the new language.
+Right-click a label or focus it and press Shift+F10. Choose **Pronunciation · Phones**. You can also select a syllable with the arrow buttons and open **Pronunciation** below. An installed voice fills in the automatic phones when you first open the word. To correct spelling alone, edit **Spelling** and choose **Apply**.
+
+![The second word starts at 62.5 percent of G4 and its automatic phones are d aw n](../../screenshots/singer-lyric-timing.png)
+
+Each sound has a button with its symbol and an example word. The underlined letters show what to listen for. For instance, the vowel in *down* is `aw` as in *now*. Examples follow **Lyric language**. English `ih` sounds like the vowel in *sit*, while German `ih` sounds like the vowel in *Lied*.
+
+1. Click the sound you want to change. Browse vowels and consonants, or search for a word or symbol.
+2. Click a speaker to hear the installed voice sing the example. Listening leaves your score unchanged. Some special sounds have no ordinary spelling. You can hear them between two vowels under **Other sounds**.
+3. Click a row to replace the sound. **+ Add sound** appends one to the syllable. To delete a sound, open its menu and choose **Remove sound**. Keep one vowel per syllable.
+4. Choose **Apply · Phones** to save the pronunciation for the word. **Reset to automatic** clears your corrections for this alphabet.
+
+![The vowel picker for down, with aw highlighted in now and a speaker beside each example](../../screenshots/singer-phoneme-picker.png)
+
+You can also type symbols directly in **Phones** or enter a single syllable as `/w eh n/` in the lyric line. **Preview phones** requests a fresh prediction. **Phone weights** adjust relative sound lengths from 0.1 to 10. Replacing a sound in the picker keeps its weight. **Word onset (ms)** nudges the first consonant up to 150 ms earlier or later. Use **Start within note (%)** for the musical placement.
+
+After a language change, **Review compatibility** lets you retain unsupported settings and use automatic values for the new language.
 
 ![German pronunciation and onset correction for Über, with a prepared phrase ready to play](../../screenshots/singer-german-lyrics.png)
 
 Select a note and open **Expression**. Draw pitch, breathiness, tension or dynamics relative to the dashed zero line, or enter a percentage and value with **Add point**. Vibrato has its own delay, rate and depth. Use **New take** to try another rendition. Enter a previous take number to return to it with the same music.
 
-In Arrange, **Apply** commits the edited clip and **Cancel** restores the previous version. Use **Save Performance** to keep your work. You can save unfinished lyrics without a voice installed. Prepare vocals first to [transfer the selected audio](performance_import_export.md#transfer-singer-vocals) and play it even when the renderer is stopped. Changes to the music, tempo or voice may require a new render.
+In Arrange, **Apply** commits the edited clip and **Cancel** restores the previous version. Use **Save Performance** to keep your work. You can save unfinished lyrics without a voice installed. Prepare vocals first to [transfer the selected audio](performance_import_export.md#transfer-singer-vocals) and play it even when the renderer is stopped.
 
 Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Show vocal editor** to keep editing on any Score. Returning to the same Singer reuses matching audio. A missing or ambiguous instrument or an arpeggiator input requires a direct Singer assignment for vocal playback.
+
+### Play after a Singer change
+
+After changing the voice, choir size, tempo or notes, press **Play** once. If Orchestron needs time to prepare new audio, **Rendering vocals** appears over the workspace. Playback starts automatically when the vocals are ready.
+
+The bar counts completed voice parts across all phrases. For example, four singers singing two phrases give eight parts. For a single part, the counter can stay at **0 / 1** until the phrase is ready. Use **Stop** if you no longer want playback to start.
+
+![Rendering vocals with four of eight voice parts ready before playback](../../screenshots/singer-play-progress.png)
 
 ## Rehearse without a renderer
 

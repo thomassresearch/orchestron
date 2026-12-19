@@ -23,7 +23,7 @@ import type { HelpDocumentAppendixSet, HelpDocumentSet, SequencerHelpDocId } fro
 function singerHelp(language: GuiLanguage) {
   const copy = vocalCopy(language);
   const text = singerAuthoring()
-    ? [copy("help"), copy("choirHelp"), copy("rehearse"), copy("paired")]
+    ? [copy("help"), copy("timingHelp"), copy("phoneHint"), copy("choirHelp"), copy("playbackHelp"), copy("rehearse"), copy("paired")]
     : [copy("reader")];
   return "\n\n" + text.join("\n\n");
 }

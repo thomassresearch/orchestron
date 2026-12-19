@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { singerAuthoring, singerBase, singerRequest, type Phrase } from "../../api/singer";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
 import { readVocals, type Vocals } from "../../lib/singer";
@@ -9,6 +9,7 @@ import {
   demoLyrics,
   demoNotes,
   links,
+  lyricLine,
   previewLyrics,
   readiness,
   singOnly,
@@ -19,6 +20,9 @@ import { useAppStore } from "../../store/useAppStore";
 import { rememberTakes } from "../../store/singerTakes";
 import type { GuiLanguage, ScorePadState, ScoreTrackState, SequencerInstrumentBinding } from "../../types";
 import { vocalCopy } from "./vocalCopy";
+import { LyricStrip } from "./LyricStrip";
+import { moveAttack } from "../../lib/singerTiming";
+import { useLyricTranscription } from "./useLyricTranscription";
 import { SingerPronunciation } from "./SingerPronunciation";
 import { VoiceMissing, useVoices } from "./SingerRack";
 import { VocalExpression } from "./VocalExpression";
@@ -40,6 +44,7 @@ type Props = {
   left: number;
   width: number;
   zoom: number;
+  showLyrics: React.Ref<() => void>;
 };
 type Choices = NonNullable<Vocals["compatibilityChoices"]>;
 
@@ -51,12 +56,21 @@ export function VocalPanel(props: Props) {
     `vocals:${track.activePad}:${binding?.id ?? "-"}`,
     null,
   );
+  const panel = useRef<HTMLElement>(null);
+  useImperativeHandle(props.showLyrics, () => () => {
+    toggle(true);
+    requestAnimationFrame(() => {
+      const el = panel.current;
+      el?.scrollIntoView?.({ block: "nearest" });
+      el?.querySelector<HTMLElement>("[data-edit-line], textarea")?.focus({ preventScroll: true });
+    });
+  });
   if (!singerAuthoring()) {
     return binding || pad.vocals ? <p className="singer-panel text-xs">{copy("reader")}</p> : null;
   }
   const shown = open ?? !!binding;
   return (
-    <section className="singer-panel" aria-label={copy("vocals")}>
+    <section ref={panel} className="singer-panel" aria-label={copy("vocals")}>
       <div className="singer-row">
         <button aria-expanded={shown} onClick={() => toggle(!shown)}>
           {shown ? "▾ " + copy("vocals") : "▸ " + copy("show")}
@@ -143,7 +157,11 @@ function VocalEditor({
     if (!wire || !stored?.selections.length || busy || phrases.length) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      singerRequest<{ phrases: Phrase[] }>("prepare", { ...wire, takes: stored, saved_only: true }, controller.signal)
+      singerRequest<{ phrases: Phrase[] }>(
+        "prepare",
+        { ...wire, takes: stored, saved_only: true },
+        controller.signal,
+      )
         .then((result) => {
           if (!controller.signal.aborted && result.phrases.length) show(result.phrases);
         })
@@ -167,7 +185,13 @@ function VocalEditor({
   }, [pad, tempo, binding?.singer, track.timing]);
 
   const all = useMemo(() => [...pad.notes].sort(byTime), [pad.notes]);
-  const notes = useMemo(() => all.filter((n) => n.startTicks < length && n.velocity > 0), [all, length]);
+  const notes = useMemo(
+    () =>
+      all
+        .filter((n) => n.startTicks < length && n.velocity > 0)
+        .map((n) => (n.startTicks + n.durationTicks > length ? { ...n, durationTicks: length - n.startTicks } : n)),
+    [all, length],
+  );
   const choice = useMemo(() => {
     const ids = new Set(selected);
     return notes.filter((n) => ids.has(n.id));
@@ -185,24 +209,64 @@ function VocalEditor({
   );
   const map = useMemo(() => links(v), [v]);
   const problem = useMemo(() => readiness(notes, v), [notes, v]);
-  const preview = useMemo(() => previewLyrics(line, target, alphabet), [line, target, alphabet]);
+  const linkedWords = useMemo(() => {
+    const ids = new Set(notes.map((n) => n.id));
+    return v.words.filter((w) => w.syllables.some((s) => s.noteIds.some((id) => ids.has(id))));
+  }, [v, notes]);
+  const transcription = useLyricTranscription(line, v.language, voice);
+  const [queued, queue] = useState<{ line: string; target: typeof target; vocals: Vocals }>();
+  const [fit, setFit] = usePerformanceEditorState(`device:${track.id}`, `lyricFit:${field}`, true);
+  const preview = useMemo(
+    () =>
+      previewLyrics(line, target, alphabet, {
+        existing: full ? linkedWords : undefined,
+        counts: transcription.counts,
+        fit,
+      }),
+    [line, target, alphabet, full, linkedWords, transcription.counts, fit],
+  );
   const parts = useMemo(() => v.words.flatMap((word) => word.syllables.map((part) => ({ word, part }))), [v]);
-  const selectedLink = choice.length ? map.get(choice[0].id) : undefined;
+  const selectedLabels = choice.length ? map.get(choice[0].id) : undefined;
+  const selectedLink = selectedLabels?.find((l) => l.part.id === partId) ?? selectedLabels?.[0];
   const current = Math.max(
     0,
     parts.findIndex((row) => row.part.id === (selectedLink?.part.id ?? partId)),
   );
   const row = parts[current];
+  const attack = row && notes.find((n) => n.id === row.part.noteIds[0]);
   const noteId = choice[0]?.id ?? row?.part.noteIds[0];
   const unsung = parts.filter((p) => !p.part.noteIds.length);
   const incompatible = parts.filter(
     (p) => p.part.overrides?.length && !p.part.overrides.some((o) => o.alphabet === alphabet),
   );
   const proposed = useMemo(
-    () => (preview.words?.length ? assignLyrics(v, all, target, preview.words, preview.offset) : undefined),
-    [preview, all, target, v],
+    () =>
+      preview.words?.length && !transcription.pending
+        ? assignLyrics(v, all, target, preview.words, full ? target.length : preview.offset)
+        : undefined,
+    [preview, all, target, v, full, transcription.pending],
   );
+  const stripLabels = useMemo(() => (proposed ? links(proposed) : map), [map, proposed]);
   const replacing = target.slice(0, preview.offset).some((n) => map.has(n.id));
+  const canRelink =
+    choice.length && row && choice.every((n) => !map.get(n.id)?.some((l) => l.part.id !== row.part.id));
+  function editLine() {
+    setFull(true);
+    type(lyricLine(linkedWords));
+    input.current?.focus();
+  }
+  function openPronunciation() {
+    requestAnimationFrame(() => {
+      const inspector = input.current
+        ?.closest("section")
+        ?.querySelector<HTMLDetailsElement>(".singer-pronunciation");
+      if (inspector) {
+        inspector.open = true;
+        inspector.querySelector("input")?.focus();
+        inspector.scrollIntoView?.({ block: "nearest" });
+      }
+    });
+  }
   const navigate = (i: number) => {
     const part = parts[i].part;
     inspect(part.id);
@@ -220,23 +284,36 @@ function VocalEditor({
     save({ ...v, words: v.words.map((w) => (w.id === next.id ? next : w)) });
   }
   function relink() {
-    if (!row || !choice.length || choice.some((n) => map.has(n.id) && map.get(n.id)?.part.id !== row.part.id)) return;
+    if (!canRelink) return;
     const next = structuredClone(v),
       ids = choice.map((n) => n.id);
     const s = next.words.flatMap((w) => w.syllables).find((p) => p.id === row.part.id)!;
     s.noteIds = ids;
+    delete s.startPosition;
     delete s.needsAttack;
     if (next.silentNoteIds) next.silentNoteIds = next.silentNoteIds.filter((id) => !ids.includes(id));
     save(next);
   }
   function apply() {
+    if (transcription.pending) {
+      queue({ line, target, vocals: v });
+      return;
+    }
     if (proposed && save(proposed)) {
       type("");
       setFull(false);
-      inspect(preview.words![0].syllables[0].id);
+      inspect(stripLabels.get(target[0]?.id)?.[0].part.id ?? "");
       select([]);
     }
   }
+  // A fast Ctrl+Enter waits for the dictionary, but never submits a different draft.
+  useEffect(() => {
+    if (!queued) return;
+    const same = queued.line === line && queued.target === target && queued.vocals === v;
+    if (same && transcription.pending) return;
+    queue(undefined);
+    if (same && !transcription.error) apply();
+  }, [queued, line, target, v, transcription.pending, transcription.error]);
   async function prepare(check = false) {
     const controller = new AbortController();
     request.current?.abort();
@@ -293,40 +370,36 @@ function VocalEditor({
     }
   }
   const playing = phrases[phrase];
-  const visible = notes.filter(
-    (n) =>
-      ((n.startTicks + n.durationTicks) / beat) * zoom > left && (n.startTicks / beat) * zoom < left + width - 64,
-  );
   const revision = v.takeRevision ?? 0;
   return (
     <>
-      <div className="singer-strip" aria-label={copy("syllables")}>
-        {visible.slice(0, 256).map((n) => {
-          const label = map.get(n.id);
-          return (
-            <button
-              key={n.id}
-              title={label?.word.text ?? copy("missing")}
-              data-active={n.id === noteId}
-              style={{
-                left: (n.startTicks / beat) * zoom - left,
-                width: Math.max(4, (n.durationTicks / beat) * zoom - 1),
-              }}
-              onClick={() => {
-                select([n.id]);
-                inspect(label?.part.id ?? "");
-              }}
-            >
-              {label
-                ? label.held
-                  ? "────"
-                  : (label.word.syllables[0] === label.part ? (label.word.breakBefore ? "‖ " : "") : "·") +
-                    label.part.text
-                : "·"}
-            </button>
-          );
-        })}
-      </div>
+      <LyricStrip
+        notes={notes}
+        vocals={v}
+        labels={stripLabels}
+        copy={copy}
+        left={left}
+        width={width}
+        pixels={zoom / beat}
+        active={row?.part.id}
+        disabled={!!line}
+        save={save}
+        select={(id, part) => {
+          select([id]);
+          inspect(part);
+        }}
+        edit={editLine}
+        inspect={openPronunciation}
+      />
+      {linkedWords.length > 0 && !line && !full && (
+        <div className="singer-row">
+          <button data-edit-line className="singer-action" onClick={editLine}>
+            {copy("editLine")}
+          </button>
+          <span className="singer-line">{linkedWords.map((w) => w.text).join(" ")}</span>
+        </div>
+      )}
+      <p className="text-slate-300">{copy("dragHelp")}</p>
       <div className="singer-row">
         <label>
           {copy("language")}{" "}
@@ -391,10 +464,10 @@ function VocalEditor({
       {binding && voices && !voice && <VoiceMissing copy={copy} refresh={refresh} />}
       <textarea
         ref={input}
-        rows={2}
+        rows={line || !linkedWords.length ? 2 : 1}
         aria-label={copy("lyrics")}
         value={line}
-        placeholder={copy("hint")}
+        placeholder={full ? copy("editLine") : copy("hint")}
         maxLength={65536}
         onChange={(e) => type(e.target.value)}
         onKeyDown={(e) => {
@@ -409,6 +482,12 @@ function VocalEditor({
           }
         }}
       />
+      {transcription.pending && <span role="status">{copy("transcribing")}</span>}
+      {transcription.error && (
+        <span role="alert" className="text-amber-200">
+          {copy("manualSplit")} · {transcription.error}
+        </span>
+      )}
       {line && (
         <div aria-live="polite" className="singer-row">
           {preview.problem ? (
@@ -436,7 +515,12 @@ function VocalEditor({
                   )
                   .join("  ")}
               </span>
-              {!proposed && <span>{copy("invalid")}</span>}
+              {preview.canShare && (
+                <label>
+                  <input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} /> {copy("share")}
+                </label>
+              )}
+              {!proposed && !transcription.pending && <span>{copy("invalid")}</span>}
               {replacing && <span className="text-amber-300">{copy("replace")}</span>}
             </>
           )}
@@ -446,7 +530,7 @@ function VocalEditor({
         <button className="singer-action" disabled={!proposed} onClick={apply}>
           {copy("apply")}
         </button>
-        {line && (
+        {(line || full) && (
           <button
             onClick={() => {
               type("");
@@ -456,33 +540,13 @@ function VocalEditor({
             {copy("cancel")}
           </button>
         )}
-        {!line && v.words.length > 0 && (
-          <button
-            onClick={() => {
-              setFull(true);
-              type(
-                v.words
-                  .filter((w) => w.syllables.some((s) => s.noteIds.some((id) => map.has(id))))
-                  .map(
-                    (w) =>
-                      w.syllables.map((s) => (s.text.includes(" ") ? "/" + s.text + "/" : s.text)).join("-") +
-                      " +".repeat(Math.max(0, w.syllables[w.syllables.length - 1].noteIds.length - 1)),
-                  )
-                  .join(" "),
-              );
-              input.current?.focus();
-            }}
-          >
-            {copy("editLine")}
-          </button>
-        )}
         <button disabled={!target.length} onClick={() => type(target.map(() => "la").join(" "))}>
           {copy("la")}
         </button>
-        <button disabled={!choice.length} onClick={() => save(singOnly(v, notes, selected))}>
+        <button disabled={!!line || !choice.length} onClick={() => save(singOnly(v, notes, selected))}>
           {copy("solo")}
         </button>
-        {problem && (
+        {!line && problem && (
           <button
             className="singer-warn"
             onClick={() => {
@@ -494,7 +558,7 @@ function VocalEditor({
           </button>
         )}
       </div>
-      {unsung.length > 0 && (
+      {!line && unsung.length > 0 && (
         <div className="singer-row">
           {copy("unused")} · {unsung.length}{" "}
           {unsung.slice(0, 32).map(({ part }) => (
@@ -510,14 +574,15 @@ function VocalEditor({
           ))}
         </div>
       )}
-      {row && (
+      {!line && row && (
         <>
           <div className="singer-row">
             <button aria-label={copy("prev")} disabled={!current} onClick={() => navigate(current - 1)}>
               ←
             </button>
             <strong className="text-teal-200">
-              {row.word.text} · {row.part.text}
+              {row.word.text}
+              {row.word.syllables.length > 1 && " · " + row.part.text}
             </strong>{" "}
             {current + 1}/{parts.length}
             <button
@@ -527,25 +592,54 @@ function VocalEditor({
             >
               →
             </button>
-            <button
-              disabled={!choice.length || choice.some((n) => map.has(n.id) && map.get(n.id)?.part.id !== row.part.id)}
-              onClick={relink}
-            >
+            <button disabled={!canRelink} onClick={relink}>
               {copy("relink")}
             </button>
+            {attack && (
+              <label>
+                {copy("startInNote")}{" "}
+                <input
+                  key={JSON.stringify([row.part.id, attack.id, row.part.startPosition])}
+                  type="number"
+                  min={0}
+                  max={99.99}
+                  step={0.01}
+                  defaultValue={(row.part.startPosition ?? 0) / 100}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      e.currentTarget.value = e.currentTarget.defaultValue;
+                    }
+                    if (e.key === "Enter" || e.key === "Escape") {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(e) => {
+                    const field = e.currentTarget;
+                    const position = Math.round(field.valueAsNumber * 100);
+                    const next = moveAttack(v, notes, row.part.id, { note: attack, position });
+                    if (next === v) return;
+                    if (!next) setError(copy("moveError"));
+                    if (!next || !save(next)) field.value = field.defaultValue;
+                  }}
+                />
+              </label>
+            )}
           </div>
           <SingerPronunciation
             key={JSON.stringify([row, alphabet, voice?.digest])}
             {...row}
             copy={copy}
             alphabet={alphabet}
+            patch={binding?.patchId}
             voice={voice}
             language={v.language}
             save={updateWord}
           />
         </>
       )}
-      {noteId && (
+      {!line && noteId && (
         <VocalExpression
           key={noteId}
           controls={voice?.controls}
@@ -584,7 +678,9 @@ function VocalEditor({
                     (c) =>
                       !review.some(
                         (r) =>
-                          r.targetId === c.targetId && r.profileDigest === c.profileDigest && r.control === c.control,
+                          r.targetId === c.targetId &&
+                          r.profileDigest === c.profileDigest &&
+                          r.control === c.control,
                       ),
                   );
                   save({ ...v, compatibilityChoices: [...remaining, ...review] });
@@ -685,15 +781,7 @@ function VocalEditor({
           onClick={() => {
             if (errorNote && map.has(errorNote)) {
               select([errorNote]);
-              requestAnimationFrame(() => {
-                const inspector = input.current
-                  ?.closest("section")
-                  ?.querySelector<HTMLDetailsElement>(".singer-pronunciation");
-                if (inspector) {
-                  inspector.open = true;
-                  inspector.querySelector("input")?.focus();
-                }
-              });
+              openPronunciation();
             } else input.current?.focus();
           }}
         >

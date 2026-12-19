@@ -1,3 +1,6 @@
+import "./vocals.css";
+import { LoaderCircle } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useSingerWait } from "../../lib/singerWait";
 import { neuralPasses, sizeChange, voicePin } from "../../lib/singerChoir";
 import type { SingerConfig } from "../../lib/singer";
@@ -249,9 +252,26 @@ export function SingerWait({ language }: { language: GuiLanguage }) {
   const session = useAppStore((s) => s.activeSessionId);
   const job = useSingerWait((s) => s.current);
   if (!job || job.session !== session) return null;
-  return (
-    <span role="status" className="text-xs text-teal-300">
-      {vocalCopy(language)("preparing")} {job.done}/{job.total}
-    </span>
+  const copy = vocalCopy(language);
+  const label = copy("rendering");
+  return createPortal(
+    <div
+      role="status"
+      className="pointer-events-none fixed left-1/2 top-1/2 z-[1300] w-[min(23rem,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-teal-400/50 bg-slate-900 p-4 text-sm text-slate-100 shadow-2xl shadow-black/70"
+    >
+      <div className="flex items-center gap-2 font-semibold">
+        <LoaderCircle aria-hidden="true" size={18} className="shrink-0 text-teal-300 motion-safe:animate-spin" />
+        {label}
+        {job.total > 0 && <span className="ml-auto tabular-nums text-teal-200">{job.done} / {job.total}</span>}
+      </div>
+      <progress
+        className="singer-progress my-3 block h-2 w-full overflow-hidden rounded-full accent-teal-400"
+        aria-label={label}
+        max={job.total > 0 ? job.total : undefined}
+        value={job.total > 0 ? job.done : undefined}
+      />
+      <p className="text-slate-300">{copy("autoPlay")}</p>
+    </div>,
+    document.body,
   );
 }

@@ -830,6 +830,7 @@ export function SequencerPage(props: SequencerPageProps) {
     ...props.data.instrumentBindings.map(binding => `binding:${binding.id}` as const),
     ...routes.map(route => `route:${route.id}` as const)];
   return <PerformanceEditorProvider key={generation} owners={owners} retainedStore={props.editorStore}>
+    <SingerWait language={props.data.guiLanguage} />
     {props.performWorkspace ? <PerformWorkspace language={props.data.guiLanguage}>{(view, navigate) =>
       <WorkspacePage view={view} navigate={navigate} {...props} />
     }</PerformWorkspace> : <OpenArrangerContext.Provider value={() => props.onPanelCollapsedChange("arranger", false)}>
@@ -1183,8 +1184,8 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
     {view ? <WorkspaceShell diagnostics={props.data.browserAudioDiagnostics} view={view} navigate={props.navigate} language={guiLanguage} name={context.performanceName || ui.performanceName} unsavedLabel={context.performanceChanged ? ui.unsavedPerformance : undefined}
       project={<ProjectControls context={context} hideSave />}
       save={<button className="ws-save" disabled={!context.performanceChanged || loading || sampleUploads > 0} onClick={context.onSavePerformance}>{ui.savePerformance}</button>}
-      engine={<><SingerWait language={guiLanguage} /><button className="ws-engine" aria-pressed={instrumentsRunning} disabled={!instrumentsRunning && sampleUploads > 0}
-        onClick={instrumentsRunning ? onStopInstruments : onStartInstruments}>{instrumentsRunning ? ui.stopInstruments : ui.startInstruments}</button></>}
+      engine={<button className="ws-engine" aria-pressed={instrumentsRunning} disabled={!instrumentsRunning && sampleUploads > 0}
+        onClick={instrumentsRunning ? onStopInstruments : onStartInstruments}>{instrumentsRunning ? ui.stopInstruments : ui.startInstruments}</button>}
       onHelpRequest={onHelpRequest}
       session={localizedSessionState} midi={ui.midiInput(midiInputName ?? ui.none)} error={transportError}
       onSeek={onSequencerArrangerLoopSelectionChange} onTempo={onBpmChange}

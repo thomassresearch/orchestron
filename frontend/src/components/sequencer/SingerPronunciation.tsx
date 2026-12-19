@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { phoneExamples } from "../../lib/singerPhones";
+import { PhonePicker } from "./PhonePicker";
 import type { Vocals } from "../../lib/singer";
 import type { Word, Part } from "../../lib/singerLyrics";
 import { singerRequest, type PhoneRow, type Profile } from "../../api/singer";
@@ -9,6 +11,7 @@ export function SingerPronunciation({
   part,
   copy,
   voice,
+  patch,
   alphabet,
   language,
   save,
@@ -17,6 +20,7 @@ export function SingerPronunciation({
   part: Part;
   copy: VocalCopy;
   voice?: Profile;
+  patch?: string;
   alphabet: string;
   language: Vocals["language"];
   save: (word: Word) => void;
@@ -25,6 +29,8 @@ export function SingerPronunciation({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const serial = useRef(0);
+  const pristine = useRef(true);
+  const examples = useMemo(() => phoneExamples(alphabet, voice?.inventory?.[language]), [alphabet, voice, language]);
   useEffect(
     () => () => {
       serial.current++;
@@ -41,6 +47,7 @@ export function SingerPronunciation({
     return (s.overrides ?? []).filter((o) => o.alphabet !== alphabet);
   }
   function invalidate() {
+    pristine.current = false;
     serial.current++;
     setBusy(false);
     setPreview([]);
@@ -51,6 +58,7 @@ export function SingerPronunciation({
     return { ...word, text: syllables.map((s) => s.text).join(""), syllables };
   }
   async function inspect(apply: boolean) {
+    pristine.current = false;
     const revision = ++serial.current;
     setBusy(true);
     setError("");
@@ -59,7 +67,10 @@ export function SingerPronunciation({
       const changes = phones.map((value, i) => {
         const tokens = value.trim().split(/\s+/u);
         const values = weights[i].trim() ? weights[i].trim().split(/\s+/u).map(Number) : tokens.map(() => 1);
-        if (apply && (!value.trim() || values.length !== tokens.length || values.some((x) => !(x >= 0.1 && x <= 10))))
+        if (
+          apply &&
+          (!value.trim() || values.length !== tokens.length || values.some((x) => !(x >= 0.1 && x <= 10)))
+        )
           throw new Error(copy("weights"));
         return { alphabet, phones: tokens, weights: values, ...(i === 0 ? { onsetMs: onset } : {}) };
       });
@@ -93,7 +104,10 @@ export function SingerPronunciation({
         setOnset(syllables[0].onsetMs);
       }
       if (apply)
-        save({ ...next, syllables: next.syllables.map((s, i) => ({ ...s, overrides: [...clean(s), changes[i]] })) });
+        save({
+          ...next,
+          syllables: next.syllables.map((s, i) => ({ ...s, overrides: [...clean(s), changes[i]] })),
+        });
     } catch (e) {
       if (serial.current === revision) setError(String(e));
     } finally {
@@ -101,7 +115,12 @@ export function SingerPronunciation({
     }
   }
   return (
-    <details className="singer-pronunciation">
+    <details
+      className="singer-pronunciation"
+      onToggle={(e) => {
+        if (e.currentTarget.open && voice && !manual.some(Boolean) && pristine.current) void inspect(false);
+      }}
+    >
       <summary>
         {copy("inspect")} · {word.text} · {alphabet} · {copy(manual[current] ? "manual" : "auto")}
       </summary>
@@ -131,9 +150,32 @@ export function SingerPronunciation({
           {copy("preview")}
         </button>
       </div>
+      {!!examples.length && <p className="my-2 text-slate-300">{copy("phoneHint")}</p>}
       {word.syllables.map((s, i) => (
         <div key={s.id} className="singer-row">
           <strong>{s.text}</strong>
+          <PhonePicker
+            examples={examples}
+            language={language}
+            copy={copy}
+            voice={voice}
+            patch={patch}
+            value={phones[i]}
+            onChange={(index, token) => {
+              const tokens = phones[i].trim().split(/\s+/u).filter(Boolean);
+              const values = weights[i].trim().split(/\s+/u).filter(Boolean);
+              if (token === undefined) {
+                tokens.splice(index, 1);
+                values.splice(index, 1);
+              } else {
+                if (index === tokens.length && values.length) values.push("1");
+                tokens[index] = token;
+              }
+              invalidate();
+              setPhones(phones.map((p, j) => (i === j ? tokens.join(" ") : p)));
+              setWeights(weights.map((w, j) => (i === j ? values.join(" ") : w)));
+            }}
+          />
           <label>
             {copy("phones")}{" "}
             <input

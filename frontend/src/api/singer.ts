@@ -3,6 +3,7 @@ import type { SingerConfig, SingerTakes, Vocals } from "../lib/singer";
 export type Profile = SingerConfig["voices"][number] & {
   credit: string;
   languages: Partial<Record<Vocals["language"], string>>;
+  inventory?: Partial<Record<Vocals["language"], Record<string, number>>>;
   controls: string[];
   lexicon: string;
 };

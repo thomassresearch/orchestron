@@ -404,3 +404,46 @@ it("keeps a 10000-note lyric strip bounded to the visible beats", () => {
   expect(labels.length).toBeGreaterThan(5);
   expect(labels.length).toBeLessThan(100);
 });
+
+it("places two words on one note, cancels and commits a drag, then edits the right word from its menu", async () => {
+  const commit = vi.fn(), initial = [note()];
+  render(<Harness initial={initial} commit={commit} />);
+  fireEvent.click(screen.getByRole("button",{name:/Show vocal editor/}));
+  const input = screen.getByRole("textbox",{name:"Lyrics"});
+  fireEvent.change(input, {target:{value:"goes down"}});
+  fireEvent.click(screen.getByText("Apply lyrics"));
+  const down = screen.getByRole("button",{name:"down"});
+  down.setPointerCapture = vi.fn();
+  const begin = () => {
+    fireEvent.pointerDown(down,{button:0,clientX:100});
+    fireEvent.pointerMove(down,{clientX:108});
+  };
+  begin();
+  fireEvent.pointerCancel(down);
+  expect(commit).toHaveBeenCalledTimes(1);
+  begin();
+  fireEvent.pointerUp(down,{button:0,clientX:108});
+  expect(commit).toHaveBeenCalledTimes(2);
+  const last = () => commit.mock.calls[commit.mock.calls.length - 1][0] as ScorePadState;
+  expect(last().notes).toEqual(initial);
+  expect(last().vocals!.words[1].syllables[0].startPosition).toBe(6250);
+  fireEvent.keyDown(down,{key:"ArrowLeft"});
+  expect(last().vocals!.words[1].syllables[0].startPosition).toBe(5750);
+  const percent = screen.getByRole("spinbutton",{name:"Start within note (%)"});
+  fireEvent.change(percent,{target:{value:"40"}});
+  fireEvent.blur(percent);
+  expect(last().vocals!.words[1].syllables[0].startPosition).toBe(4000);
+  fireEvent.contextMenu(down);
+  fireEvent.click(screen.getByRole("menuitem",{name:/Pronunciation/}));
+  const spelling = await screen.findByRole("textbox",{name:"Spelling"});
+  expect((spelling as HTMLInputElement).value).toBe("down");
+  fireEvent.change(screen.getByRole("textbox",{name:"Phones"}),{target:{value:"d aw n"}});
+  fireEvent.click(screen.getByText("Apply · Phones"));
+  expect(last().vocals!.words[1].syllables[0].overrides![0].phones).toEqual(["d","aw","n"]);
+  expect(last().vocals!.words[0].syllables[0].overrides).toBeUndefined();
+  fireEvent.click(screen.getByText("Edit full line"));
+  expect((input as HTMLTextAreaElement).value).toBe("goes down");
+  fireEvent.change(input,{target:{value:"come down"}});
+  fireEvent.click(screen.getByText("Apply lyrics"));
+  expect(last().vocals!.words[1].syllables[0]).toMatchObject({startPosition:4000,overrides:[{phones:["d","aw","n"]}]});
+});

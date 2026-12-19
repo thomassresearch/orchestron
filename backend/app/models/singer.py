@@ -92,14 +92,16 @@ def vocals(value, notes):
     for note in items(notes, 10000):
         require(isinstance(note, dict))
         unique(ids, text(note.get("id")))
-    words, syllables, linked, expressed = set(), set(), set(), set()
+    words, syllables, linked, expressed = set(), set(), {}, set()
 
-    def link(note):
+    def link(note, position):
         require(text(note) in ids, "dangling_singer_note")
-        unique(linked, note)
+        # A continuation owns position zero. A silent note excludes all attacks.
+        require(position > linked.get(note, -1), "duplicate_singer_id")
+        linked[note] = position
 
     for note in items(value.get("silentNoteIds", []), 10000):
-        link(note)
+        link(note, 10000)
     length = 0
     for w in items(value["words"], 10000):
         obj(w, "id text syllables", "separator breakBefore takeRevision")
@@ -110,13 +112,15 @@ def vocals(value, notes):
         if w.get("separator", "") != "":
             length += len(text(w["separator"], 65536).encode())
         for s in items(w["syllables"], 10000, 1):
-            obj(s, "id text noteIds", "needsAttack overrides")
+            obj(s, "id text noteIds", "needsAttack overrides startPosition")
             unique(syllables, text(s["id"]))
             length += len(text(s["text"], 65536).encode())
             require(len(syllables) <= 10000 and length <= 65536, "singer_limit")
             require(type(s.get("needsAttack", False)) is bool)
-            for note in items(s["noteIds"], 10000):
-                link(note)
+            position = number(s.get("startPosition", 0), 0, 9999, True)
+            require(not position or s["noteIds"])
+            for i, note in enumerate(items(s["noteIds"], 10000)):
+                link(note, position if not i else 0)
             alphabets = set()
             for override in items(s.get("overrides", []), 8):
                 obj(override, "alphabet phones", "onsetMs weights")
@@ -323,6 +327,8 @@ def retain_lyrics(pad):
         for syllable in word["syllables"]:
             old = syllable["noteIds"]
             new = [note for note in old if note in ids]
+            if old[:1] != new[:1]:
+                syllable.pop("startPosition", None)
             if new and new[0] != old[0]:
                 syllable["needsAttack"] = True
             syllable["noteIds"] = new

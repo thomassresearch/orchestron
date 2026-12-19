@@ -25,7 +25,15 @@ export type SingerTakes = {
   }[];
 };
 type Override = { alphabet: string; phones: string[]; onsetMs?: number; weights?: number[] };
-type Syllable = { id: string; text: string; noteIds: string[]; needsAttack?: boolean; overrides?: Override[] };
+type Syllable = {
+  id: string;
+  text: string;
+  noteIds: string[];
+  /** Attack on the first note, in ten-thousandths of its duration. */
+  startPosition?: number;
+  needsAttack?: boolean;
+  overrides?: Override[];
+};
 type Word = {
   id: string;
   text: string;
@@ -86,9 +94,11 @@ export function pasteScoreNotes(
       if (!noteIds.length) return [];
       const id = crypto.randomUUID();
       syllableIds.set(s.id, id);
+      const copy = structuredClone(s);
+      if (!mapping.has(s.noteIds[0])) delete copy.startPosition;
       return [
         {
-          ...structuredClone(s),
+          ...copy,
           id,
           noteIds,
           ...(noteIds.length < s.noteIds.length ? { needsAttack: true } : {}),
@@ -193,7 +203,7 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
   check(value.language === "en" || value.language === "de");
   revision(value.takeRevision);
   const ids = new Set<string>(),
-    linked = new Set<string>(),
+    linked = new Map<string, number>(),
     words = new Set<string>(),
     syllables = new Set<string>(),
     expressed = new Set<string>();
@@ -201,11 +211,12 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
     bytes(note.id);
     unique(ids, note.id);
   }
-  const link = (id: string) => {
+  const link = (id: string, position: number) => {
     check(ids.has(id), "dangling_singer_note");
-    unique(linked, id);
+    check(position > (linked.get(id) ?? -1), "duplicate_singer_id");
+    linked.set(id, position);
   };
-  if (value.silentNoteIds !== undefined) list(value.silentNoteIds, 10000).forEach(link);
+  if (value.silentNoteIds !== undefined) list(value.silentNoteIds, 10000).forEach((id) => link(id, 10000));
   let length = 0,
     points = 0;
   for (const w of list(value.words, 10000)) {
@@ -217,13 +228,14 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
     length += bytes(w.text, 65536);
     if (w.separator !== undefined && w.separator !== "") length += bytes(w.separator, 65536);
     for (const s of list(w.syllables, 10000, 1)) {
-      shape(s, "id text noteIds needsAttack overrides");
+      shape(s, "id text noteIds needsAttack overrides startPosition");
       bytes(s.id);
       unique(syllables, s.id);
       length += bytes(s.text, 65536);
       check(length <= 65536 && syllables.size <= 10000, "singer_limit");
       check(s.needsAttack === undefined || typeof s.needsAttack === "boolean");
-      list(s.noteIds, 10000).forEach(link);
+      if (s.startPosition !== undefined) range(s.startPosition, 0, 9999, true);
+      list(s.noteIds, 10000, s.startPosition ? 1 : 0).forEach((id, i) => link(id, i ? 0 : s.startPosition ?? 0));
       const alphabets = new Set<string>();
       if (s.overrides !== undefined)
         for (const o of list(s.overrides, 8)) {
@@ -304,6 +316,7 @@ export function retainLyrics(pad: ScorePadState): ScorePadState {
     for (const s of w.syllables) {
       const attack = s.noteIds[0];
       s.noteIds = s.noteIds.filter((id) => ids.has(id));
+      if (s.noteIds[0] !== attack) delete s.startPosition;
       if (s.noteIds.length && s.noteIds[0] !== attack) s.needsAttack = true;
     }
   if (v.expression) v.expression = v.expression.filter((e) => ids.has(e.noteId));

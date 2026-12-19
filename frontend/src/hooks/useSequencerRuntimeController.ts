@@ -1,3 +1,4 @@
+import { withSingerProgress } from "../lib/singerWait";
 import { rememberTakes } from "../store/singerTakes";
 import { receiveMixerAutomation } from "../lib/liveAutomation";
 import type { MixerAutomation } from "../types";
@@ -1021,8 +1022,8 @@ export function useSequencerRuntimeController({
         };
         if (playing) configSyncRef.current?.baseline(session, store.sequencerEditRevision);
         const result = effectiveAudioOutputModeRef.current === "browser_clock"
-          ? await browserClockClientRef.current.deviceTransport(session, request)
-          : await api.deviceTransport(session, request);
+          ? await browserClockClientRef.current.deviceTransport(session, request, current)
+          : await withSingerProgress(session, config, api.deviceTransport(session, request), current);
         if (config) acknowledgeConfiguration(session, result);
         if (!current() || useAppStore.getState().activeSessionId !== session) return;
         sequencerSessionIdRef.current = session;
@@ -1259,7 +1260,7 @@ export function useSequencerRuntimeController({
             request.sequence = [slot];
             request.clip_context = true;
           }
-          const prepared = await api.configureSessionSequencer(session, config);
+          const prepared = await withSingerProgress(session, config, api.configureSessionSequencer(session, config), current);
           acknowledgeConfiguration(session, prepared);
           if (!current() || useAppStore.getState().activeSessionId !== session) return;
           // Another client may have released this workspace since our last status.
@@ -1348,7 +1349,7 @@ export function useSequencerRuntimeController({
           request.sequence = [target.live_preview_pad];
         }
         if (request.arpeggiator_id) arpeggiatorSyncCancelRef.current();
-        acknowledgeConfiguration(sessionId, await api.configureSessionSequencer(sessionId, config));
+        acknowledgeConfiguration(sessionId, await withSingerProgress(sessionId, config, api.configureSessionSequencer(sessionId, config), current));
         if (!current()) return;
       }
       const status = effectiveAudioOutputModeRef.current === "browser_clock"

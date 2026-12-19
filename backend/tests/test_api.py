@@ -14449,6 +14449,23 @@ def test_singer_dormant_data_and_invalid_updates_are_atomic(tmp_path):
         assert client.get(endpoint).json()["config"] == before
 
 
+def test_singer_shared_note_positions_round_trip_and_reject_conflicts(tmp_path):
+    config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
+    words = config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["words"]
+    part = dict(id="part", text="noch", noteIds=["n1"], startPosition=3750)
+    words.append(dict(id="next", text="noch", syllables=[part]))
+    with _client(tmp_path) as client:
+        response = client.post("/api/performances", json={"name": "Two words", "config": config})
+        assert response.status_code == 201, response.text
+        endpoint = f"/api/performances/{response.json()['id']}"
+        for invalid in [0, -1, 2.5, 10000, True, None]:
+            part["startPosition"] = invalid
+            assert client.put(endpoint, json={"config": config}).status_code == 422
+        part["startPosition"] = 3750
+        saved = client.get(endpoint).json()["config"]
+        assert saved["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["words"] == words
+
+
 def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
     fixture = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())
     config = fixture["config"]

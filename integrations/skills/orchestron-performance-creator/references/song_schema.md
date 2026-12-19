@@ -48,6 +48,24 @@ The first mute upgrades the clip model to v12 and the performance to v36.
 | controller | `lengthBeats`, `curve`, `steps`, `gateSteps` | Retain step and gate cells, `keypoints` and owned `curveDurationTicks` |
 | arpeggiator | `lengthBeats` | Rate, pattern, octaves, gate, swing, probability, steps, scale, seed and other editor fields |
 
+For a Singer Score, use `music.vocals` with `version: 1`, `language` (`en` or `de`)
+and ordered `words`. Each syllable references notes in the same pattern. Omit
+`startPosition` to begin on the note. To sing two words on one long note, give
+the second syllable the same note ID and a later start in ten-thousandths of
+that note (1–9999). For example, these words divide `n3` at 62.5%.
+
+```json
+{"version":1,"language":"en","words":[
+  {"id":"w1","text":"comes","syllables":[{"id":"s1","text":"comes","noteIds":["n3"]}]},
+  {"id":"w2","text":"down","syllables":[{"id":"s2","text":"down","noteIds":["n3"],"startPosition":6250}]}
+]}
+```
+
+Positions must increase within a note. Additional IDs on one syllable continue
+it across touching notes. The renderer supplies phones automatically. Preserve
+existing overrides and positions on unrelated edits. Use matching CLI and app
+versions when writing shared notes.
+
 Use `edit inspect --view payload --lane ID --definition ID` to discover exact
 stored controls, including inactive and hidden data. A payload-only or
 length/theory edit retains other fields; a new musical expression replaces its

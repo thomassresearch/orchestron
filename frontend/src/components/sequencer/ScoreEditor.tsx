@@ -1,4 +1,5 @@
 import { vocalCopy } from "./vocalCopy";
+import { singerAuthoring } from "../../api/singer";
 import { VocalPanel } from "./VocalEditor";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
 import { scoreBinding } from "../../lib/clipArranger/instrumentLanes";
@@ -67,6 +68,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   });
   const [tool, setTool] = usePerformanceEditorState<"draw" | "select">(owner, "scoreTool", "draw");
   const [position, setPosition] = useState(0);
+  const showLyrics = useRef<() => void>(null);
   const draftArrangement = useArrangementEdits(s=>s.session?.model);
   const singer = useAppStore(state => {
     const binding = scoreBinding(track.id,draftArrangement ? {...state.sequencer,clipArrangement:draftArrangement} : state.sequencer,state.sequencerInstruments);
@@ -242,6 +244,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   return <div className="ws-score-editor space-y-2">
     <div className="ws-score-tools flex flex-wrap items-center gap-2">
       {(["draw", "select"] as const).map(t => <button key={t} className={`${button} ${tool === t ? "!border-cyan-300 !text-cyan-200" : ""}`} aria-pressed={tool === t} onClick={() => setTool(t)}>{c[t]}</button>)}
+      {singerAuthoring() && (singer || pad.vocals) && <button className={button + " !border-teal-600 !text-teal-200"} onClick={() => showLyrics.current?.()}>{vocalCopy(language)("lyrics")}</button>}
       {onSubdivision && <SubdivisionSelect timing={track.timing} language={language} onChange={onSubdivision} />}
       <button className={button} onClick={copy} disabled={!selected.length}>{c.copy}</button><button className={button} onClick={paste} disabled={!clipboard.notes.length}>{c.paste}</button>
       <button className={button} onClick={() => { setZoom(Math.max(0.0625, (view.width - 64) / pad.lengthBeats)); if (scroll.current) scroll.current.scrollLeft = 0; }}>{c.fit}</button>
@@ -338,7 +341,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
         </svg>
       </div>
     </div>
-    <VocalPanel binding={singer} track={track} pad={pad} language={language} selected={selected} position={position}
+    <VocalPanel showLyrics={showLyrics} binding={singer} track={track} pad={pad} language={language} selected={selected} position={position}
       select={ids => {
         setSelected(ids);
         const note=pad.notes.find(n=>n.id===ids[0]), el=scroll.current;

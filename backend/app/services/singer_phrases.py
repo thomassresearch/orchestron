@@ -1,6 +1,6 @@
 """Deterministic, phrase-local requests built from *untruncated* Score attacks."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from backend.app.models.singer import input_key
@@ -48,8 +48,63 @@ def compatibility(vocals, profile):
     return [c for c in pending if c]
 
 
+def _segments(attacks, vocals):
+    """Partition only Singer's copy. Score/MIDI and note identities stay unchanged."""
+    segments = {}
+    following = {}
+    for word in reversed(vocals["words"]):
+        for part in reversed(word["syllables"]):
+            for i, identity in enumerate(part["noteIds"]):
+                note = attacks.get(identity)
+                if note is None:
+                    continue
+                position = 0 if i else part.get("startPosition", 0)
+                start = note.start + round(Fraction(position * (note.end - note.start), 10000))
+                end = following.get(identity, note.end)
+                if start >= end:
+                    raise ValueError(f"Separate Singer attacks at {identity}")
+                following[identity] = start
+                segments[part["id"], identity] = replace(note, start=start, end=end)
+    return segments
+
+
+def _expression_slice(expression, source, note):
+    """Keep curve time relative to the whole note across new syllable boundaries."""
+    if note == source:
+        return expression
+    scale = Fraction(10000, source.end - source.start)
+    a, b = (note.start - source.start) * scale, (note.end - source.start) * scale
+
+    def local(x):
+        return round(10000 * (x - a) / (b - a))
+
+    def sample(points, x):
+        if x <= points[0][0]:
+            return points[0][1]
+        for (p, y), (q, z) in zip(points, points[1:]):
+            if x <= q:
+                return float(y + (z - y) * (x - p) / (q - p))
+        return points[-1][1]
+
+    result = {}
+    for name, values in expression.items():
+        if name == "vibrato":
+            if values["delay"] < b:
+                result[name] = dict(values, delay=max(0, local(values["delay"])))
+            continue
+        points = [[local(x), y] for x, y in values if a < x < b and 0 < local(x) < 10000]
+        # Constant extrapolation needs no extra endpoint. This also preserves the 64-point limit.
+        if values[0][0] <= a or not points:
+            points.insert(0, [0, sample(values, a)])
+        if values[-1][0] >= b:
+            points.append([10000, sample(values, b)])
+        result[name] = points
+    return result
+
+
 def phrase_groups(pad, vocals, tempo):
     attacks = vocal_attacks(pad, vocals)
+    segments = _segments(attacks, vocals)
     linked = {
         identity for word in vocals["words"] for syllable in word["syllables"] for identity in syllable["noteIds"]
     }
@@ -66,7 +121,7 @@ def phrase_groups(pad, vocals, tempo):
         syllables = word["syllables"]
         for i, syllable in enumerate(syllables):
             for j, identity in enumerate(syllable["noteIds"]):
-                note = attacks.get(identity)
+                note = segments.get((syllable["id"], identity))
                 if note is None:
                     continue
                 if j and (not entries or entries[-1][0] != i or entries[-1][1].end != note.start):
@@ -148,7 +203,9 @@ def phrases(pad, vocals, tempo, profile, *, groups=None):
                     )
                 )
                 if expressions.get(note.id):
-                    notes[-1]["expression"] = expressions[note.id]
+                    controls = _expression_slice(expressions[note.id], pad.score_by_id[note.id], note)
+                    if controls:
+                        notes[-1]["expression"] = controls
             index += len(syllables)
         plan = dict(
             voice=profile["digest"],

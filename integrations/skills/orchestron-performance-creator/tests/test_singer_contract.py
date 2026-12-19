@@ -66,3 +66,15 @@ def test_inspection_retains_vocal_payload_and_reports_local_audio():
     pad["vocals"]["words"][0]["syllables"][0]["noteIds"].append("missing")
     with pytest.raises(ValueError):
         vocal_details(pad)
+
+
+def test_two_words_on_one_note_survive_cli_runtime_projection():
+    config = deepcopy(FIXTURE["config"])
+    words = config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["words"]
+    words.append(dict(id="more", text="noch",
+                      syllables=[dict(id="next", text="noch", noteIds=["n1"], startPosition=6250)]))
+    expected = deepcopy(words)
+    normalize_performance_config(config, [{"id": "piano", "name": "Piano", "always_on": False}])
+    track = build_runtime_config(config)["score_tracks"][0]
+    assert track["pads"][0]["vocals"]["words"] == expected
+    assert len(track["pads"][0]["notes"]) == 3

@@ -286,7 +286,7 @@ it("keeps the stopped song cursor through preview status and audible clock updat
   });
   await act(() => result.current.transportDevice(null, true));
   expect(buildConfig).toHaveBeenLastCalledWith(useAppStore.getState().sequencer, "runtime", true);
-  expect(deviceTransport).toHaveBeenCalledWith("session", expect.objectContaining({ position_step: 8, arranger: true }));
+  expect(deviceTransport).toHaveBeenCalledWith("session", expect.objectContaining({ position_step: 8, arranger: true }), expect.any(Function));
   expect(useAppStore.getState().sequencerRuntime.arrangerActive).toBe(true);
 });
 
@@ -460,7 +460,7 @@ it("starts independent device transport with shared song bounds", async () => {
   const { result } = setup(false);
   await act(() => result.current.transportDevice(useAppStore.getState().sequencer.tracks[0].id, true));
   expect(buildConfig).toHaveBeenLastCalledWith(useAppStore.getState().sequencer, "runtime", true);
-  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ track_ids: [useAppStore.getState().sequencer.tracks[0].id] }));
+  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ track_ids: [useAppStore.getState().sequencer.tracks[0].id] }), expect.any(Function));
 });
 
 it("uses explicit device Play after arranger Play/Stop without changing authored enablement", async () => {
@@ -472,7 +472,7 @@ it("uses explicit device Play after arranger Play/Stop without changing authored
   await act(() => result.current.transportDevice(null, false));
   await act(() => result.current.transportDevice(id, true));
   expect(deviceTransport.mock.calls.map(([, request]) => request.action)).toEqual(["play", "stop", "play"]);
-  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ track_ids: [id], action: "play", config }));
+  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ track_ids: [id], action: "play", config }), expect.any(Function));
   expect(useAppStore.getState().sequencer).toBe(authored);
   expect(useAppStore.getState().sequencerRuntime.arrangerActive).toBe(false);
   expect(startSequencer).not.toHaveBeenCalled();
@@ -494,7 +494,7 @@ it("continues device Play when starting the engine replaces the stopped rack ses
   const id = useAppStore.getState().sequencer.tracks[0].id;
   await act(() => result.current.transportDevice(id, true));
   expect(startSession).toHaveBeenCalledOnce();
-  expect(deviceTransport).toHaveBeenCalledWith("new-session", expect.objectContaining({ track_ids: [id], action: "play" }));
+  expect(deviceTransport).toHaveBeenCalledWith("new-session", expect.objectContaining({ track_ids: [id], action: "play" }), expect.any(Function));
 });
 
 it("plays the editing pad in Manual pads mode without changing saved pad selection", async () => {
@@ -506,7 +506,7 @@ it("plays the editing pad in Manual pads mode without changing saved pad selecti
   });
   const original = useAppStore.getState().sequencer.tracks[0].activePad;
   await act(() => result.current.transportDevice(id, true));
-  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ pad_index: 3 }));
+  expect(deviceTransport).toHaveBeenLastCalledWith("session", expect.objectContaining({ pad_index: 3 }), expect.any(Function));
   expect(useAppStore.getState().sequencer.tracks[0].activePad).toBe(original);
 });
 
@@ -643,7 +643,7 @@ it("waits for engine shutdown before playing an edited song again", async () => 
   // The session event can reach React before the Stop response arrives.
   act(() => useAppStore.setState({ activeSessionState: "compiled" }));
   await act(async () => { finishStop(); await Promise.all([stopping, restarting]); });
-  expect(deviceTransport).toHaveBeenCalledExactlyOnceWith("replacement", expect.objectContaining({ action: "play", arranger: true }));
+  expect(deviceTransport).toHaveBeenCalledExactlyOnceWith("replacement", expect.objectContaining({ action: "play", arranger: true }), expect.any(Function));
 });
 
 it("waits for an in-flight song Stop before starting clip audition instruments", async () => {

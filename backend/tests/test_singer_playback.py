@@ -127,6 +127,33 @@ def test_plans_before_midi_suppression_and_dormant_routes(player):
     assert prepare(request).tracks["lead"].pads[0].phrases[0].take.key != clip.take.key
 
 
+def test_shared_note_attacks_preserve_pitch_duration_and_expression(player):
+    _, _, solo, prepare, _ = player
+    request = basic()
+    v = request.score_tracks[0].pads[0].vocals
+    v["expression"] = [dict(noteId="a", pitchCents=[[0, -20], [10000, 20]],
+                            vibrato=dict(delay=7500, rateHz=5, depthCents=8))]
+    second = dict(id="y", text="rise", noteIds=["a"], startPosition=5000)
+    v["words"].append(dict(id="x", text="rise", syllables=[second]))
+    pad = prepare(request).tracks["lead"].pads[0]
+    assert len(pad.score_notes) == 1
+    (phrase,) = phrases(pad, v, 120, solo.voices[0])
+    assert phrase.note_ids == ("a", "a")
+    assert phrase.plan["words"] == ["sun", "rise"]
+    assert phrase.plan["notes"] == [
+        dict(start=19200, end=31200, pitch=60, velocity=100, syllable=0,
+             expression=dict(pitchCents=[[0, -20], [10000, 0]])),
+        dict(start=31200, end=43200, pitch=60, velocity=100, syllable=1,
+             expression=dict(pitchCents=[[0, 0], [10000, 20]], vibrato=dict(delay=5000, rateHz=5, depthCents=8))),
+    ]
+    second["startPosition"] = 2500
+    moved = prepare(request).tracks["lead"].pads[0]
+    assert moved.phrases[0].take.key != pad.phrases[0].take.key
+    assert moved.score_notes == pad.score_notes
+    (phrase,) = phrases(moved, v, 120, solo.voices[0])
+    assert phrase.plan["notes"][1]["start"] == 25200
+
+
 def test_chase_cut_ownership_pause_and_unmute(player):
     seq, bus, solo, prepare, step = player
     req = basic()

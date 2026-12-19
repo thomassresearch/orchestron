@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, it, expect, vi } from "vitest";
 import { useAppStore } from "../../store/useAppStore";
-import { SingerRack } from "./SingerRack";
+import { useSingerWait } from "../../lib/singerWait";
+import { SingerRack, SingerWait } from "./SingerRack";
 import { neuralPasses, sizeChange } from "../../lib/singerChoir";
 import type { SequencerInstrumentBinding } from "../../types";
 
@@ -10,6 +11,7 @@ const pins = ["a", "b"].map((c) => ({ bankId: c, version: "1", digest: c.repeat(
 const initial = useAppStore.getState();
 afterEach(() => {
   cleanup();
+  useSingerWait.setState({ current: undefined });
   useAppStore.setState(initial, true);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -70,4 +72,25 @@ it("keeps a reader build offline and preserves the original roster", () => {
   expect(screen.queryByRole("slider")).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   expect(binding.singer?.voices).toEqual(pins);
+});
+
+it("shows a localized playback progress bar only for the active session", () => {
+  const job = { session: "active", request: Symbol(), done: 0, total: 0 };
+  useAppStore.setState({ activeSessionId: "other" });
+  useSingerWait.setState({ current: job });
+  const { rerender } = render(<SingerWait language="english" />);
+  expect(screen.queryByRole("progressbar")).toBeNull();
+
+  act(() => useAppStore.setState({ activeSessionId: "active" }));
+  const bar = screen.getByRole("progressbar", { name: "Rendering vocals" }) as HTMLProgressElement;
+  expect(bar.hasAttribute("value")).toBe(false);
+  expect(screen.getByRole("status").textContent).toContain("Playback will start");
+  act(() => useSingerWait.setState({ current: { ...job, done: 3, total: 8 } }));
+  expect(bar.value).toBe(3);
+  expect(bar.max).toBe(8);
+  expect(screen.getByText("3 / 8")).toBeTruthy();
+  rerender(<SingerWait language="german" />);
+  expect(screen.getByRole("progressbar", { name: "Gesang wird gerendert" })).toBe(bar);
+  act(() => useSingerWait.setState({ current: undefined }));
+  expect(screen.queryByRole("status")).toBeNull();
 });
