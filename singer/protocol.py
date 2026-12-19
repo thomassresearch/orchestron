@@ -1,4 +1,4 @@
-"""Protocol v1. Validate immutable, relative, solo phrase inputs before queuing."""
+"""Protocol v1. Validate immutable, relative phrase inputs before queuing."""
 
 import os
 from pathlib import Path
@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from backend.app.models.singer import CURVES, digest, input_key, items, number, obj, require, text, vocals
+from backend.app.models.singer import bank_plans, neural_count, singer_config
 from .install import CREDIT, TERMS, LEXICON, DIGEST
 
 SOCKET = Path("/run/orchestron-singer/renderer.sock")
@@ -20,7 +21,7 @@ LIMITS = dict(
     audioBytes=8 << 20,
     leaseSeconds=60,
     watchdogSeconds=120,
-    singers=1,
+    singers=32,
 )
 PROFILE = dict(
     bankId="chiaki",
@@ -118,8 +119,45 @@ def validate_request(body, adapter):
     scope(body["owner"])
     scope(body["request"])
     number(body["priority"], 0, 3, True)
-    number(body["deadlineMs"], 1, 120000, True)
-    plan = obj(body["plan"], IDENTITY + " frames notes recipe quality", "overrides takeRevision")
+    plan = body["plan"]
+    require(isinstance(plan, dict))
+    group = plan.get("ensemble")
+    if group is not None:
+        singer_config(group)
+        require(group["count"] > 1 and len(group["voices"]) <= group["count"])
+        items(plan.get("alternates"), len(group["voices"]) - 1, len(group["voices"]) - 1)
+        require(all(k in group for k in ("mode", "timingSpreadMs", "pitchSpreadCents", "levelSpreadDb", "seed")))
+    else:
+        require("ensemble" not in plan and "alternates" not in plan)
+    number(body["deadlineMs"], 1, 120000 * neural_count(plan), True)
+    require(digest(body["inputKey"]) == input_key(plan), "input_mismatch")
+    results = []
+    for i, part in enumerate(bank_plans(plan)):
+        current = resolve_adapter(adapter, part["voice"])
+        if group:
+            require(all(current.profile.get(k) == v for k, v in group["voices"][i].items()), "stale_catalog")
+            require(all(part.get(k) == plan.get(k) for k in ("words", "frames", "language", "takeRevision", "recipe")))
+
+            def score(p):
+                return [{k: v for k, v in n.items() if k != "expression"} for n in p["notes"]]
+
+            require(score(part) == score(plan), "incompatible_score")
+        rows = validate_part(part, current)
+        if results:
+            require([r["word"] for r in rows] == [r["word"] for r in results[0]], "syllable_count")
+        results.append(rows)
+    return results if group else results[0]
+
+
+def resolve_adapter(adapter, voice):
+    if isinstance(adapter, dict):
+        require(isinstance(voice, str) and voice in adapter, "stale_catalog")
+        return adapter[voice]
+    return adapter
+
+
+def validate_part(plan, adapter):
+    plan = obj(plan, IDENTITY + " frames notes recipe quality", "overrides takeRevision")
     require(plan["quality"] == "final" and plan["recipe"] == adapter.profile["recipe"], "unsupported_recipe")
     number(plan.get("takeRevision", 0), integer=True)
     frames = number(plan["frames"], 1, LIMITS["frames"], True)
@@ -144,7 +182,6 @@ def validate_request(body, adapter):
                 dict(version=1, language=plan["language"], words=[], expression=[dict(noteId="n", **controls)]),
                 [dict(id="n")],
             )
-    require(digest(body["inputKey"]) == input_key(plan), "input_mismatch")
     syllables = pronunciation(plan, adapter)
     require(len(syllables) == previous + 1, "syllable_count")
     # Reject collapsed notes or impossible syllables before invoking an acoustic model.

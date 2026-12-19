@@ -1,4 +1,4 @@
-import { SingerRack } from "./sequencer/SingerRack";
+import { SingerRack, SingerWait } from "./sequencer/SingerRack";
 import { hasPerformanceChanges } from "../store/performanceChanges";
 import { confirmDelete } from "../lib/confirmDelete";
 import { ProjectFolders } from "./sequencer/ProjectFolders";
@@ -1183,8 +1183,8 @@ function SequencerPageContent(props: SequencerPageProps & (WorkspaceLocation | {
     {view ? <WorkspaceShell diagnostics={props.data.browserAudioDiagnostics} view={view} navigate={props.navigate} language={guiLanguage} name={context.performanceName || ui.performanceName} unsavedLabel={context.performanceChanged ? ui.unsavedPerformance : undefined}
       project={<ProjectControls context={context} hideSave />}
       save={<button className="ws-save" disabled={!context.performanceChanged || loading || sampleUploads > 0} onClick={context.onSavePerformance}>{ui.savePerformance}</button>}
-      engine={<button className="ws-engine" aria-pressed={instrumentsRunning} disabled={!instrumentsRunning && sampleUploads > 0}
-        onClick={instrumentsRunning ? onStopInstruments : onStartInstruments}>{instrumentsRunning ? ui.stopInstruments : ui.startInstruments}</button>}
+      engine={<><SingerWait language={guiLanguage} /><button className="ws-engine" aria-pressed={instrumentsRunning} disabled={!instrumentsRunning && sampleUploads > 0}
+        onClick={instrumentsRunning ? onStopInstruments : onStartInstruments}>{instrumentsRunning ? ui.stopInstruments : ui.startInstruments}</button></>}
       onHelpRequest={onHelpRequest}
       session={localizedSessionState} midi={ui.midiInput(midiInputName ?? ui.none)} error={transportError}
       onSeek={onSequencerArrangerLoopSelectionChange} onTempo={onBpmChange}
@@ -1482,8 +1482,10 @@ function RackBody({ context, showProject, selectable = false }: { context: Retur
             {ui.remove}
           </button>
         </div>
-        <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} running={instrumentsRunning} />
-        {selectedPatch?.has_singer && <SingerRack binding={binding} language={guiLanguage} running={instrumentsRunning} />}
+        {selectedPatch?.has_singer ? <div className="flex min-w-0 flex-wrap items-start gap-x-4">
+          <SingerRack key={binding.id} binding={binding} language={guiLanguage} running={instrumentsRunning} />
+          <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} running={instrumentsRunning} />
+        </div> : <PerformanceControllerRack binding={binding} patch={selectedPatch} language={guiLanguage} running={instrumentsRunning} />}
         {(selectedPatch?.has_sample_player || binding.sampleMap?.entries.length) ?
           <SamplePlayerRack key={binding.patchId} binding={binding} label={`${ui.patch(index + 1)} · ${name} · ${ui.channel} ${binding.midiChannel}`}
             capable={!!selectedPatch?.has_sample_player && !isAlwaysOn} language={guiLanguage} running={instrumentsRunning} /> : null}

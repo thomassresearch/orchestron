@@ -66,6 +66,8 @@ class LocalSignal(Signal):
             digest=hashlib.sha256(data).hexdigest(),
             wavDigest=hashlib.sha256(header + data).hexdigest(),
             recipe="test",
+            members=plan.get("ensemble", {}).get("count", 1),
+            neural=min(4, plan.get("ensemble", {}).get("count", 1)),
             alignment=[["eh", 0, frames]],
         )
         future = Future()

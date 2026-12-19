@@ -13,7 +13,7 @@ from threading import Event, RLock
 from time import monotonic
 from uuid import uuid4
 
-from backend.app.models.singer import input_key, require
+from backend.app.models.singer import input_key, require, neural_count
 from .singer_client import SingerClient, RendererError, MAX_REQUEST, MAX_FRAMES, validate_result
 
 
@@ -30,6 +30,7 @@ class Work:
     deadline: float
     listeners: set = field(default_factory=set)
     stop: Event = field(default_factory=Event)
+    completed: int = 0
 
 
 class SingerPreparation:
@@ -63,9 +64,17 @@ class SingerPreparation:
             if take:
                 take.path.unlink(missing_ok=True)
 
-    def prepare(self, owner, plan, *, priority=1, timeout=120):
+    def progress(self, owner, key):
+        with self.lock:
+            work = self.active.get((owner, key))
+            return work.completed if work else 0
+
+    def prepare(self, owner, plan, *, priority=1, timeout=None):
+        limit = 120 * neural_count(plan)
+        if timeout is None:
+            timeout = limit
         require(
-            isinstance(owner, str) and owner and 0 < timeout <= 120 and type(priority) is int and 0 <= priority <= 3
+            isinstance(owner, str) and owner and 0 < timeout <= limit and type(priority) is int and 0 <= priority <= 3
         )
         require(type(plan["frames"]) is int and 0 < plan["frames"] <= MAX_FRAMES and 1 <= len(plan["notes"]) <= 256)
         require(len(json.dumps(plan, ensure_ascii=False, allow_nan=False).encode()) <= MAX_REQUEST)
@@ -182,6 +191,9 @@ class SingerPreparation:
                     and record["inputKey"] == body["inputKey"]
                     and record["id"] == remote
                 )
+                completed = record.get("completed", 0)
+                require(type(completed) is int and 0 <= completed <= body["plan"].get("ensemble", {}).get("count", 1))
+                work.completed = completed
                 if record["state"] == "ready":
                     metadata = validate_result(record, body)
                     begin = monotonic()

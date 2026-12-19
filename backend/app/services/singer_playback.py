@@ -6,7 +6,7 @@ from threading import Lock
 from weakref import ref
 
 from backend.app.engine.singer_bus import Clip, Pages
-from backend.app.models.singer import input_key
+from backend.app.models.singer import input_key, ensemble_plan, bank_plans
 from backend.app.services.singer_assets import selection
 from backend.app.services.singer_client import RendererError
 from backend.app.models.render_protocol import MAX_SINGER_LANES
@@ -29,6 +29,30 @@ class SingerWordError(ValueError):
         super().__init__(f"{reason} {phrase.plan['words'][index]}")
 
 
+def resolve_roster(settings, profiles):
+    """Only the active prefix contributes. Never substitute another installed revision."""
+    pins = settings.get("voices", [])[: settings.get("count", 1)]
+    if not pins:
+        return profiles[:1]
+    found = []
+    for pin in pins:
+        match = next((p for p in profiles if all(p.get(k) == v for k, v in pin.items())), None)
+        if not match:
+            return []
+        found.append(match)
+    return found
+
+
+def plan_section(pad, lyrics, tempo, profiles, settings):
+    per_bank = [phrases(pad, lyrics, tempo, profile) for profile in profiles]
+    for parts in zip(*per_bank, strict=True):
+        main = parts[0]
+        if settings:
+            plan = ensemble_plan([p.plan for p in parts], settings)
+            main = replace(main, plan=plan)
+        yield main
+
+
 class SoloPlayback:
     def __init__(self, owner, bus, service=None, *, assets=None, saved_only=False):
         self.bus = bus
@@ -45,6 +69,12 @@ class SoloPlayback:
         self.status = "idle"
         self.completed = self.total = 0
         self.closed = False
+        self.notify = lambda done, total: None
+        self.member_completed = self.member_total = 0
+
+    def progress(self, done,total):
+        self.member_completed = done
+        self.notify(done,total)
 
     def close(self):
         self.closed = True
@@ -59,6 +89,7 @@ class SoloPlayback:
 
         with self.lock:
             check()
+            self.member_completed = self.member_total = 0
             self.status = "preparing"
             self.completed = self.total = 0
             try:
@@ -90,16 +121,11 @@ class SoloPlayback:
             if slots[ch] >= SLOTS:
                 raise ValueError(f"Singer channel {ch} exceeds {SLOTS} simultaneous Score lanes")
             settings = binding.singer or {}
-            if settings.get("count", 1) != 1 or len(settings.get("voices", ())) > 1:
-                raise ValueError("Solo Singer requires one voice")
-            pins = {v["digest"] for v in settings.get("voices", ())}
-            profile = next((v for v in saved if not pins or v["digest"] in pins), None)
+            profile = resolve_roster(settings, saved)
             if not profile and not self.saved_only:
                 if not self.voices:
                     self.voices = self.service.client.voices()["voices"]
-                profile = next((v for v in self.voices if not pins or v["digest"] in pins), None)
-            if profile and pins and any(profile.get(k) != value for k, value in settings["voices"][0].items()):
-                profile = None
+                profile = resolve_roster(settings, self.voices)
             if not profile:
                 raise ValueError(f"Missing Singer voice for {source.track_id}")
             track = config.tracks[source.track_id]
@@ -111,7 +137,7 @@ class SoloPlayback:
                     index = key if isinstance(key, int) else key[0]
                     if index not in lyrics:
                         continue
-                    planned = tuple(phrases(pad, lyrics[index], config.timing.tempo_bpm, profile))
+                    planned = tuple(plan_section(pad, lyrics[index], config.timing.tempo_bpm, profile, settings))
                     self.total += len(planned)
                     plans.append((table, key, pad, planned, profile))
 
@@ -120,7 +146,7 @@ class SoloPlayback:
             if self.saved_only and not planned_keys.issubset(selections):
                 raise ValueError("No matching selection")
             if len(planned_keys) > 16:
-                raise ValueError("Prepare at most 16 distinct solo phrases at once")
+                raise ValueError("Prepare at most 16 distinct Singer phrases at once")
             # The reader and page queue retain Take objects until handoff. Only
             # reap their files from a later preparation, never from the audio thread.
             for path, retired in list(self.retired.items()):
@@ -135,6 +161,11 @@ class SoloPlayback:
                         self.retired[old.path] = ref(old)
                         self.attacks.pop(key, None)
         # Validate the entire revision before submitting the first synthesis job.
+        self.member_total = sum(
+            p.plan.get("ensemble", {}).get("count", 1) for _, _, _, batch, _ in plans for p in batch
+        )
+        self.member_done = 0
+        self.progress(0, self.member_total)
         selected = {}
         for table, key, pad, planned, profile in plans:
             clips = []
@@ -144,6 +175,8 @@ class SoloPlayback:
                 selected[clip.take.key] = clip.take.metadata["digest"]
                 clips.append(clip)
                 self.completed += 1
+                self.member_done += phrase.plan.get("ensemble", {}).get("count", 1)
+                self.progress(self.member_done, self.member_total)
             table[key] = replace(pad, phrases=tuple(clips), phrase_starts=tuple(c.start for c in clips))
         check()
         config.singer_selection = tuple(selected.items())
@@ -176,18 +209,19 @@ class SoloPlayback:
         # The service also checks total syllables. Validate each word so a missing
         # nucleus cannot silently move the rest of a line to different notes.
         if key not in self.attacks and hasattr(self.service.client, "pronounce"):
-            fields = ("voice", "language", "words", "lexicon", "overrides")
-            try:
-                result = self.service.client.pronounce({k: phrase.plan[k] for k in fields if k in phrase.plan})
-            except RendererError as error:
-                if isinstance(error.index, int) and 0 <= error.index < len(phrase.syllables):
-                    raise SingerWordError(phrase, error.index, error.code) from error
-                raise
-            counts = Counter(row["word"] for row in result["syllables"])
-            for index, count in enumerate(phrase.syllables):
-                if count != counts[index]:
-                    raise SingerWordError(phrase, index, "Check syllable links for")
-            check()
+            for part in bank_plans(phrase.plan):
+                fields = ("voice", "language", "words", "lexicon", "overrides")
+                try:
+                    result = self.service.client.pronounce({k: part[k] for k in fields if k in part})
+                except RendererError as error:
+                    if isinstance(error.index, int) and 0 <= error.index < len(phrase.syllables):
+                        raise SingerWordError(phrase, error.index, error.code) from error
+                    raise
+                counts = Counter(row["word"] for row in result["syllables"])
+                for index, count in enumerate(phrase.syllables):
+                    if count != counts[index]:
+                        raise SingerWordError(phrase, index, "Check syllable links for")
+                check()
         future = self.service.prepare(self.owner, phrase.plan)
         try:
             while True:
@@ -196,6 +230,8 @@ class SoloPlayback:
                     take = future.result(0.1)
                     break
                 except TimeoutError:
+                    if "ensemble" in phrase.plan:
+                        self.progress(self.member_done + self.service.progress(self.owner, key), self.member_total)
                     if future.done():
                         raise
         finally:

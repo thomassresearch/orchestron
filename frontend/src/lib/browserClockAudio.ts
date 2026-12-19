@@ -1,3 +1,4 @@
+import { watchSinger } from "./singerWait";
 import { pcmRingCapacity } from "../audio/browserClockShared";
 import { withLaneOutput } from "./laneOutput";
 import type { LiveInputAction } from "../audio/browserPlaybackPolicy";
@@ -292,14 +293,24 @@ export class BrowserClockAudioClient {
     request: BrowserClockWorkerSequencerRequest
   ): Promise<SessionSequencerStatus> {
     await this.connect(sessionId);
+    let unwatch: (()=>void) | undefined;
     return new Promise<SessionSequencerStatus>((resolve, reject) => {
-      const timeoutId = window.setTimeout(() => {
+      const expired = () => {
         this.pendingSequencerRequests.delete(request.request_id);
         reject(new Error("Timed out waiting for browser-clock sequencer response."));
-      }, SEQUENCER_REQUEST_TIMEOUT_MS);
+      };
+      const timeoutId = window.setTimeout(expired, SEQUENCER_REQUEST_TIMEOUT_MS);
+      if ("config" in request && request.config?.score_tracks?.some(t => t.pads.some(p => !!p.vocals))) {
+        unwatch = watchSinger(sessionId,request.request_id,()=>{
+          const pending = this.pendingSequencerRequests.get(request.request_id);
+          if (!pending) return;
+          window.clearTimeout(pending.timeoutId);
+          pending.timeoutId = window.setTimeout(expired,SEQUENCER_REQUEST_TIMEOUT_MS);
+        });
+      }
       this.pendingSequencerRequests.set(request.request_id, { resolve, reject, timeoutId, notify: request.type !== "device_transport" });
       this.postWorker({ type: "sequencer_request", request });
-    });
+    }).finally(()=>unwatch?.());
   }
 
   private async prepareAudioPipeline(): Promise<void> {

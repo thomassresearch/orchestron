@@ -44,6 +44,8 @@ Record fixture digest, selected take digest, effective timeline and configuratio
 
 ## C. Choir
 
+See [phase 5](phase-5.md) for the CHiAKi Docker measurements, synthetic profile coverage and the remaining listening checks.
+
 | ID | Exercise | Pass condition |
 | --- | --- | --- |
 | C1 | One bank at 1, 4, 16 and 32 singers, cold cache. | Solo uses one take. Hybrid uses 1, 4, 4, 4 neural takes respectively. Independent uses 1, 4, 16, 32. Doubled uses one. One final stereo file per phrase. |

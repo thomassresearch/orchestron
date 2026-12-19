@@ -271,6 +271,14 @@ class OrchestraEmitter:
                 continue
 
             if compiled.spec.name == "singer":
+                # Separate rack width from the graph input, including wired or automated width.
+                width = next((c for k,c in (performance_controllers or {}).items()
+                              if k.startswith("__singer_width") and k not in compiled_nodes), None)
+                if width:
+                    channel = self._format_csound_string(width["channel"])
+                    global_header_lines.append(f"chnset {width['value']:.17g}, {channel}")
+                    instrument_lines.append(f"kvocRackWidth chnget {channel}")
+                    env["kwidth"] = f"({env['kwidth']}) * kvocRackWidth"
                 instrument_lines.extend(singer.node_lines(env))
                 continue
 

@@ -85,6 +85,8 @@ class Singer:
         load("vocoder", bank / "dsvocoder" / voc["model"])
 
     def render(self, plan, syllables, progress):
+        if "onset" in plan:
+            syllables = [dict(s, onsetMs=s["onsetMs"] + plan["onset"][s["word"]]) for s in syllables]
         groups = layout(plan, syllables)
         language = plan["language"]
         times = {}
@@ -129,6 +131,9 @@ class Singer:
         )
         lengths, alignment, warnings = fit(padded, words, raw[0], plan["frames"])
         controls = envelopes(padded, frames)
+        if "contour" in plan:
+            contour = plan["contour"]
+            controls["pitchCents"] += np.interp(np.arange(frames), np.linspace(0, frames - 1, len(contour)), contour)
         durations = np.array([lengths], np.int64)
 
         encoded, _ = run("linguistic-pitch", **tokens, ph_dur=durations)

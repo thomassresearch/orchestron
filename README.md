@@ -27,7 +27,7 @@ Open the [GEN Table Editor](documentation/instrument_design/gen_table_editor.md)
 
 For samples, SoundFonts and `adsyn` analysis files, [attach the file in the node editor](documentation/instrument_design/instrument_import_export.md#attaching-a-file) and wait for the filename before saving. If a replacement fails, the previous file stays attached.
 
-Write English or German lyrics under a melody with [Solo Singer](documentation/supplied/solo_singer.md). Preview syllables, adjust pronunciation, draw expression and audition the phrase. Prepared vocals replay offline on the same installation.
+Write English or German lyrics under a melody with [Solo Singer](documentation/supplied/solo_singer.md). Preview syllables, adjust pronunciation and draw expression. Set [Number of singers](documentation/performance/score_sequencers.md#prepare-a-choir) from 1 to 32 for a solo or unison choir. Use separate Scores for harmony. Prepared vocals replay offline on the same installation.
 
 ### Perform · Arranger
 

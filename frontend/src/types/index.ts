@@ -1168,6 +1168,7 @@ export interface SessionArpeggiatorStatus {
 export interface SessionSequencerStatus {
   singer_playback?: {
     state: string; misses: number; errors: number; takes: number; previous: boolean;
+    member_completed?: number; member_total?: number;
     completed: number; total: number; selections: import("../lib/singer").SingerTakes["selections"];
   };
   configuration_generation?: number;

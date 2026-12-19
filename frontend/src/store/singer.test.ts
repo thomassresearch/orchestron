@@ -227,3 +227,21 @@ it("stages selected takes until the arrangement is applied and avoids playback r
     expect(useAppStore.getState().sequencer.singerTakes?.selections).toEqual([selection]);
   } finally {useArrangementEdits.setState({session:null,vocalDraft:undefined}); useAppStore.setState(initial,true);}
 });
+
+it("marks a newly prepared choir take as saveable without a musical edit", async () => {
+  const { hasPerformanceChanges, performanceBaseline } = await import("./performanceChanges");
+  const { rememberTakes } = await import("./singerTakes");
+  const initial = useAppStore.getState();
+  const { sequencer } = load();
+  try {
+    useAppStore.setState({ sequencer, currentPerformanceId: "ensemble" });
+    useAppStore.setState({ savedPerformanceBaseline: performanceBaseline(useAppStore.getState()) });
+    expect(hasPerformanceChanges(useAppStore.getState())).toBe(false);
+    const revision = useAppStore.getState().sequencerEditRevision;
+    rememberTakes([{ ...sequencer.singerTakes!.selections[0], inputKey: "e".repeat(64) }]);
+    expect(hasPerformanceChanges(useAppStore.getState())).toBe(true);
+    expect(useAppStore.getState().sequencerEditRevision).toBe(revision);
+  } finally {
+    useAppStore.setState(initial, true);
+  }
+});

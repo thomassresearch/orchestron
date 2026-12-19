@@ -2396,6 +2396,7 @@ class SessionService:
             status.singer_playback = dict(state=solo.status, misses=solo.pages.misses, previous=previous,
                                           errors=solo.pages.errors, takes=len(solo.attacks),
                                           completed=solo.completed, total=solo.total,
+                                          member_completed=solo.member_completed, member_total=solo.member_total,
                                           selections=[solo.manifest[k] for k, _ in selected if k in solo.manifest])
         status.configuration_generation = runtime.configuration_revision
         return status

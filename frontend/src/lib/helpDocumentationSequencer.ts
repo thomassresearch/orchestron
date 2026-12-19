@@ -52,10 +52,10 @@ export const sequencerHelpDocuments: HelpDocumentSet<SequencerHelpDocId> = {
     spanish: { title: "Arreglador multipista", markdown: clipArrangerHelp.spanish }
   },
   sequencer_score_sequencer: {
-    english: { title: "Score Sequencer", markdown: scoreHelp.english + "\n\n" + vocalCopy("english")("help") },
-    german: { title: "Score-Sequenzer", markdown: scoreHelp.german + "\n\n" + vocalCopy("german")("help") },
-    french: { title: "Séquenceur de partition", markdown: scoreHelp.french + "\n\n" + vocalCopy("french")("help") },
-    spanish: { title: "Secuenciador de partitura", markdown: scoreHelp.spanish + "\n\n" + vocalCopy("spanish")("help") }
+    english: { title: "Score Sequencer", markdown: scoreHelp.english + "\n\n" + vocalCopy("english")("help") + "\n\n" + vocalCopy("english")("choirHelp") },
+    german: { title: "Score-Sequenzer", markdown: scoreHelp.german + "\n\n" + vocalCopy("german")("help") + "\n\n" + vocalCopy("german")("choirHelp") },
+    french: { title: "Séquenceur de partition", markdown: scoreHelp.french + "\n\n" + vocalCopy("french")("help") + "\n\n" + vocalCopy("french")("choirHelp") },
+    spanish: { title: "Secuenciador de partitura", markdown: scoreHelp.spanish + "\n\n" + vocalCopy("spanish")("help") + "\n\n" + vocalCopy("spanish")("choirHelp") }
   },
   sequencer_instrument_rack: {
     english: {

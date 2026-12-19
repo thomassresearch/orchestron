@@ -10,6 +10,7 @@ import { useAppStore } from "../../store/useAppStore";
 import type { GuiLanguage, PatchListItem, SequencerInstrumentBinding } from "../../types";
 import { PerformanceControllerKnob } from "./PerformanceControllerKnob";
 import { PerformanceControllerDiscrete } from "./PerformanceControllerDiscrete";
+import { vocalCopy } from "./vocalCopy";
 import { Dx7BankRack } from "./Dx7BankRack";
 
 export function PerformanceControllerRack({ binding, patch, language, running = false }: {
@@ -22,7 +23,8 @@ export function PerformanceControllerRack({ binding, patch, language, running = 
   const setCC = useAppStore((state) => state.setPerformanceControllerMidiCC);
   const setValue = useAppStore((state) => state.setPerformanceControllerValue);
   const copy = performanceControllerCopy(language);
-  const definitions = patch?.performance_controllers?.filter(d => !d.dx7_role) ?? [];
+  const definitions = patch?.performance_controllers?.filter(d => !d.dx7_role).map(d =>
+    patch.has_singer && /^__singer_width_*$/.test(d.node_id) && d.label === "Stereo width" ? { ...d, label: vocalCopy(language)("width") } : d) ?? [];
   const dx7Definitions = patch?.performance_controllers?.some(def => def.dx7_role === "bank") ? patch.performance_controllers : undefined;
   const contentKey = JSON.stringify([language, definitions, !!patch?.always_on, !!dx7Definitions]);
   const { ref, width, metrics } = useRackGeometry(contentKey);

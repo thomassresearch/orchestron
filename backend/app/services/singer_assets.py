@@ -1,4 +1,4 @@
-"""Installation-local solo takes. Collect only at cold start, before any draft or session leases."""
+"""Installation-local Singer takes. Collect only at cold start, before any draft or session leases."""
 
 import json
 import logging
@@ -17,6 +17,7 @@ from backend.app.storage.db import AppStateRecord, PerformanceRecord, Performanc
 
 
 def selection(take, voice):
+    profiles = voice if isinstance(voice, list) else [voice]
     m = take.metadata
     return dict(
         inputKey=take.key,
@@ -25,8 +26,8 @@ def selection(take, voice):
         anchor=m["anchor"],
         size=m["frames"] * 8,
         format="f32le-stereo-48000",
-        credit=voice["credit"],
-        recipe=dict(version=1, build=m["recipe"], profiles=[voice["digest"]]),
+        credit=" · ".join(p["credit"] for p in profiles),
+        recipe=dict(version=1, build=m["recipe"], profiles=[p["digest"] for p in profiles]),
     )
 
 
@@ -83,8 +84,10 @@ class SingerAssets:
             if path.exists():
                 try:
                     voice = self._read(path)["voice"]
-                    require(voice["digest"] in item["recipe"]["profiles"])
-                    voices.setdefault(voice["digest"], voice)
+                    profiles = voice if isinstance(voice, list) else [voice]
+                    require([p["digest"] for p in profiles] == item["recipe"]["profiles"])
+                    for p in profiles:
+                        voices.setdefault(p["digest"], p)
                 except (KeyError, TypeError, ValueError):
                     # A corrupt dormant take must not prevent repairing other words.
                     continue

@@ -81,6 +81,7 @@ def test_compiled_graph_ownership_and_midi_exclusion():
 
     artifact = compile()
     assert bindings(artifact.csd) == {1: 1}
+    assert "kvocRackWidth chnget" in artifact.csd and "* kvocRackWidth" in artifact.csd
     assert "massign 1," not in artifact.csd and "chnget SvocL" in artifact.csd
     with pytest.raises(CompilationError) as exc:
         compile(profile=CompilationProfile.OFFLINE)

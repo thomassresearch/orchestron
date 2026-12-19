@@ -40,7 +40,7 @@
   {
     "name": "singer",
     "category": "oscillator",
-    "description": "Play prepared solo Score phrases through the patch.",
+    "description": "Play prepared solo or choir Score phrases through the patch.",
     "documentation_url": "https://csound.com/docs/manual/chnget.html",
     "documentation_markdown": "### Singer\n\nOne top-level Singer per non-Continuous instrument. Requires prepared Score audio. MIDI keys cannot trigger it.",
     "inputs": [

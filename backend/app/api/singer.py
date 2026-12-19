@@ -41,6 +41,14 @@ def status(request: Request):
 
 
 _slots = BoundedSemaphore(2)
+# Only counters are exposed. Tokens live for the duration of one browser request.
+_progress: dict[str, tuple[int, int]] = {}
+
+
+@router.get("/progress/{token}")
+async def progress(token: str):
+    completed, total = _progress.get(token, (0, 0))
+    return dict(completed=completed, total=total)
 
 
 @contextmanager
@@ -100,10 +108,16 @@ class Prepare(BaseModel):
     singer: dict | None = None
     takes: dict | None = None
     saved_only: bool = False
+    progress_token: str | None = Field(default=None, pattern="^[a-f0-9]{32}$")
 
 
 @router.post("/prepare")
 async def prepare(request: Request, body: Prepare):
+    token = body.progress_token
+    if token:
+        if token in _progress:
+            raise HTTPException(409, "Singer preparation in progress")
+        _progress[token] = (0, 0)
     cancelled = Event()
     task = asyncio.create_task(asyncio.to_thread(_prepare_pad, request, body, cancelled))
     try:
@@ -116,6 +130,7 @@ async def prepare(request: Request, body: Prepare):
         raise HTTPException(409, "Cancelled") from exc
     finally:
         cancelled.set()
+        _progress.pop(token, None)
 
 
 def _prepare_pad(request, body, cancelled):
@@ -145,6 +160,13 @@ def _prepare_pad(request, body, cancelled):
             player = SoloPlayback(
                 uuid4().hex, bus, assets=container.session_service.singer_assets, saved_only=body.saved_only
             )
+            if body.progress_token:
+
+                def report(done, total):
+                    if not cancelled.is_set():
+                        _progress[body.progress_token] = (done, total)
+
+                player.notify = report
             try:
                 try:
                     player.prepare(config, wire, [binding], lambda: not cancelled.is_set())
@@ -155,7 +177,13 @@ def _prepare_pad(request, body, cancelled):
                 clips = config.tracks[track.track_id].pads[track.pads[0].pad_index].phrases
                 return {
                     "phrases": [
-                        dict(selection=player.manifest[c.take.key], alignment=c.take.metadata["alignment"])
+                        dict(
+                            selection=player.manifest[c.take.key],
+                            alignment=c.take.metadata["alignment"],
+                            members=c.take.metadata.get("members", 1),
+                            neural=c.take.metadata.get("neural", 1),
+                            warnings=c.take.metadata.get("warnings", []),
+                        )
                         for c in clips
                     ]
                 }

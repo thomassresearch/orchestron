@@ -17,6 +17,7 @@ from time import monotonic
 
 from .install import ROOT, VERSION, verify
 from .jobs import Jobs
+from .protocol import resolve_adapter
 from .protocol import (
     SOCKET,
     PROFILE,
@@ -58,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
                     protocol=1,
                     catalog=self.server.catalog,
                     limits=LIMITS,
-                    voices=[self.server.adapter.profile if self.server.adapter else PROFILE],
+                    voices=[a.profile for a in self.server.adapters.values()],
                 ),
             )
         if method == "POST" and self.path in ("/v1/jobs", "/v1/pronounce"):
@@ -76,9 +77,9 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/v1/pronounce":
                 obj(body, "protocol " + IDENTITY, OPTIONAL)
                 require(body["protocol"] == 1 and type(body["protocol"]) is int, "protocol_mismatch")
-                rows = pronunciation(body, self.server.adapter)
+                rows = pronunciation(body, resolve_adapter(self.server.adapters, body["voice"]))
                 return self.respond(200, dict(protocol=1, lexicon=body["lexicon"], syllables=rows))
-            syllables = validate_request(body, self.server.adapter)
+            syllables = validate_request(body, self.server.adapters)
             return self.respond(202, jobs.submit(body, hashlib.sha256(raw).digest(), syllables, monotonic() - start))
         match = re.fullmatch("/v1/jobs/([a-f0-9]{32})(/audio)?", self.path)
         if match and method in ("GET", "DELETE"):
@@ -127,6 +128,9 @@ class Server(ThreadingUnixStreamServer):
         self.slots = BoundedSemaphore(12)
         self.jobs = jobs
         self.adapter = adapter
+        self.adapters = (
+            adapter if isinstance(adapter, dict) else ({adapter.profile["digest"]: adapter} if adapter else {})
+        )
         self.catalog = catalog
         super().__init__(str(path), Handler)
 

@@ -31,10 +31,10 @@
   },
   "singer": {
     "description": {
-      "english": "Play prepared solo Score phrases. Use one Singer outside branches in a non-Continuous instrument. MIDI keys are silent. Use Vocals in Score to prepare a take or play saved audio offline.",
-      "german": "Spielt vorbereitete Solo-Phrasen der Partitur. Verwende einen Singer außerhalb von Verzweigungen in einem nicht kontinuierlichen Instrument. MIDI-Tasten bleiben stumm. Unter Gesang in der Partitur eine Aufnahme vorbereiten oder gespeicherte Aufnahmen offline abspielen.",
-      "french": "Lit les phrases solo préparées de la partition. Placez un seul Singer hors des branches dans un instrument non continu. Les touches MIDI restent muettes. Dans Chant, préparez une prise ou écoutez hors ligne les prises enregistrées.",
-      "spanish": "Reproduce frases solistas preparadas de la partitura. Usa un solo Singer fuera de las ramas en un instrumento no continuo. Las teclas MIDI quedan en silencio. En Voces, prepara una toma o escucha sin conexión las tomas guardadas."
+      "english": "Play prepared solo or choir Score phrases. Set the section size on each rack instance. Use one Singer outside branches in a non-Continuous instrument. MIDI keys are silent. Use Vocals in Score to prepare a take or play saved audio offline.",
+      "german": "Spielt vorbereitete Solo- oder Chorphrasen der Partitur. Die Sängerzahl je Rack-Instanz einstellen. Verwende einen Singer außerhalb von Verzweigungen in einem nicht kontinuierlichen Instrument. MIDI-Tasten bleiben stumm. Unter Gesang in der Partitur eine Aufnahme vorbereiten oder gespeicherte Aufnahmen offline abspielen.",
+      "french": "Lit les phrases préparées de la partition en solo ou en chœur. Choisissez le nombre de chanteurs par instrument du rack. Placez un seul Singer hors des branches dans un instrument non continu. Les touches MIDI restent muettes. Dans Chant, préparez une prise ou écoutez hors ligne les prises enregistrées.",
+      "spanish": "Reproduce frases preparadas de la partitura como solista o coro. Ajusta el número de cantantes en cada instrumento del rack. Usa un solo Singer fuera de las ramas en un instrumento no continuo. Las teclas MIDI quedan en silencio. En Voces, prepara una toma o escucha sin conexión las tomas guardadas."
     },
     "inputs": {
       "kgain_db": {

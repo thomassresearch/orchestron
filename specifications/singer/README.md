@@ -1,6 +1,6 @@
 # Singer instrument
 
-**Phase 4 implements Score authoring and local solo takes.** The [Mac Docker check](phase-4.md) covers English and German editing and replay with the service offline. Earlier records cover [solo Csound playback](phase-3.md), [CPU service qualification](phase-2.md), [phase 1 formats](phase-1.md), the [underrun investigation and corrected benchmarks](underruns.md), [original measurements](implementation-record.md) and [reproduction instructions](../../tools/singer_phase0/README.md). Choir and portable exports in the following workflow remain planned.
+**Phase 5 adds unison choirs.** See the [Mac Docker choir check](phase-5.md) for English and German recordings, CPU measurements, live width and a four-part SATB test. Earlier records cover [Score editing and offline replay](phase-4.md), [solo Csound playback](phase-3.md), [CPU service qualification](phase-2.md), [phase 1 formats](phase-1.md), the [underrun investigation and corrected benchmarks](underruns.md), [original measurements](implementation-record.md) and [reproduction instructions](../../tools/singer_phase0/README.md). Portable exports in the following workflow remain planned.
 
 Write a melody in Score, paste “Über den Dächern steht der Mond”, correct a pronunciation, then play the result through an Orchestron patch. Move the track to a piano to check the harmony. Move it back and hear the same performance. Increase **Number of singers** to turn the line into a unison section. Export a Csound package that plays on a machine without the voicebank.
 

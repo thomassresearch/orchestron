@@ -1,3 +1,6 @@
+import { useSingerWait } from "../../lib/singerWait";
+import { neuralPasses, sizeChange, voicePin } from "../../lib/singerChoir";
+import type { SingerConfig } from "../../lib/singer";
 import { useEffect, useState } from "react";
 import { singerRequest, type Profile } from "../../api/singer";
 import type { GuiLanguage, SequencerInstrumentBinding } from "../../types";
@@ -61,58 +64,193 @@ export function SingerRack({
   running: boolean;
 }) {
   const { voices, refresh } = useVoices(true);
-  const copy = vocalCopy(language),
-    pin = binding.singer?.voices[0];
-  const missing = pin && !voices?.some((v) => v.digest === pin.digest);
+
+  const copy = vocalCopy(language);
+  const config = binding.singer;
+  const pins = config?.voices ?? [];
+  const voicesInUse = new Set(pins.map((p) => p.digest));
+  const missing = pins.some((p) => !voices?.some((v) => v.digest === p.digest));
+  const available = voices?.find((v) => !voicesInUse.has(v.digest));
+  const [draft, setDraft] = useState<number>();
+  const count = config?.count ?? 1;
+  const target = draft ?? count;
+  const base: SingerConfig = config ?? { version: 1, voices: voices?.[0] ? [voicePin(voices[0])] : [] };
+  const projected = sizeChange(base, target);
+  function save(singer?: SingerConfig) {
+    const state = useAppStore.getState();
+    if (running || state.activeSessionState === "running") return;
+    useAppStore.setState({
+      sequencerInstruments: state.sequencerInstruments.map((b) => (b.id === binding.id ? { ...b, singer } : b)),
+    });
+  }
+  function commit(n: number) {
+    setDraft(undefined);
+    if (n !== count && Number.isInteger(n) && n >= 1 && n <= 32 && base.voices.length) save(sizeChange(base, n));
+  }
   return (
-    <section className="my-1 space-y-1 p-1 text-xs text-slate-200">
-      <label>
-        {copy("voice")}{" "}
-        <select
-          className="max-w-full rounded border border-slate-600 bg-slate-950 p-1"
-          value={pin?.digest ?? ""}
-          disabled={running}
-          onChange={(e) => {
-            const state = useAppStore.getState();
-            if (state.activeSessionState === "running") return;
-            const voice = voices?.find((v) => v.digest === e.target.value);
-            const singer = voice
-              ? {
-                  version: 1 as const,
-                  voices: [
-                    {
-                      bankId: voice.bankId,
-                      version: voice.version,
-                      digest: voice.digest,
-                      adapterRevision: voice.adapterRevision,
-                    },
-                  ],
-                }
-              : undefined;
-            useAppStore.setState({
-              sequencerInstruments: state.sequencerInstruments.map((b) =>
-                b.id === binding.id ? { ...b, singer } : b,
-              ),
-            });
-          }}
-        >
-          <option value="">
-            {copy("auto")} {voices?.[0]?.bankId}
-          </option>
-          {missing && (
-            <option value={pin.digest}>
-              {pin.bankId} {pin.version} · {pin.digest.slice(0, 8)}
-            </option>
+    <section className="singer-rack my-2 min-w-0 w-full max-w-md flex-[1_1_18rem] space-y-1 rounded-md border border-slate-600 bg-slate-950/50 p-2 text-xs text-slate-200">
+      <fieldset disabled={running} className="min-w-0 space-y-2">
+        {(pins.length ? pins : [undefined]).map((p, i) => (
+          <div key={i} className="flex min-w-0 items-center gap-1">
+            <label className="min-w-0 flex-1">
+              {count === 1 && !i ? copy("voice") : copy("roster") + " " + (i + 1)}
+              <select
+                className="mt-1 block w-full min-w-0 rounded border border-slate-600 bg-slate-950 p-1"
+                value={p?.digest ?? ""}
+                onChange={(e) => {
+                  const v = voices?.find((v) => v.digest === e.target.value);
+                  if (!v) return save();
+                  const next = [...pins];
+                  next[i] = voicePin(v);
+                  save({ ...base, voices: next });
+                }}
+              >
+                {pins.length <= 1 && count === 1 && (
+                  <option value="">
+                    {copy("auto")} {voices?.[0]?.bankId}
+                  </option>
+                )}
+                {p && !voices?.some((v) => v.digest === p.digest) && (
+                  <option value={p.digest}>
+                    {p.bankId} {p.version} · {p.digest.slice(0, 8)}
+                  </option>
+                )}
+                {voices?.map((v) => (
+                  <option
+                    key={v.digest}
+                    value={v.digest}
+                    disabled={p?.digest !== v.digest && voicesInUse.has(v.digest)}
+                  >
+                    {v.bankId} {v.version} · {Object.keys(v.languages).join(" / ").toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {i > 0 && (
+              <button
+                aria-label={copy("up")}
+                onClick={() => {
+                  const next = [...pins];
+                  [next[i - 1], next[i]] = [next[i], next[i - 1]];
+                  save({ ...base, voices: next });
+                }}
+              >
+                ↑
+              </button>
+            )}
+            {pins.length > 1 && (
+              <button
+                aria-label={copy("remove")}
+                onClick={() => save({ ...base, voices: pins.filter((_, j) => j !== i) })}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+        {available && pins.length > 0 && pins.length < 4 && (
+          <button onClick={() => save({ ...base, voices: [...pins, voicePin(available)] })}>+ {copy("add")}</button>
+        )}
+        <label className="block">
+          {copy("count")}
+          <input
+            aria-label={copy("count")}
+            className="mt-1 block w-full accent-teal-400"
+            type="range"
+            min={1}
+            max={32}
+            value={Number.isFinite(target) ? target : count}
+            disabled={!base.voices.length}
+            onChange={(e) => setDraft(e.currentTarget.valueAsNumber)}
+            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerUp={(e) => commit(e.currentTarget.valueAsNumber)}
+            onPointerCancel={() => setDraft(undefined)}
+            onKeyUp={(e) => commit(e.currentTarget.valueAsNumber)}
+            onBlur={(e) => commit(e.currentTarget.valueAsNumber)}
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="number"
+            min={1}
+            max={32}
+            step={1}
+            aria-label={copy("count")}
+            className="w-14 rounded bg-slate-800 px-1 py-1"
+            value={Number.isNaN(target) ? "" : target}
+            disabled={!base.voices.length}
+            onChange={(e) => setDraft(e.currentTarget.valueAsNumber)}
+            onBlur={(e) => commit(e.currentTarget.valueAsNumber)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") setDraft(undefined);
+            }}
+          />
+          {count > 1 && (
+            <select
+              aria-label={copy("mode")}
+              className="max-w-full rounded border border-slate-600 bg-slate-950 p-1"
+              value={config?.mode ?? "hybrid"}
+              onChange={(e) => save({ ...base, mode: e.target.value as SingerConfig["mode"] })}
+            >
+              {(["hybrid", "doubled", "independent"] as const).map((m) => (
+                <option key={m} value={m}>
+                  {copy(m)}
+                </option>
+              ))}
+            </select>
           )}
-          {voices?.map((v) => (
-            <option key={v.digest} value={v.digest}>
-              {v.bankId} {v.version} · {Object.keys(v.languages).join(" / ").toUpperCase()}
-            </option>
-          ))}
-        </select>
-      </label>
+        </div>
+        {target >= 1 && target <= 32 && (
+          <p className="text-teal-300" aria-live="polite">
+            {copy("takes")} · {neuralPasses(projected)}
+          </p>
+        )}
+        {count > 1 && (
+          <details>
+            <summary>{copy("spread")}</summary>
+            {(
+              [
+                ["timingSpreadMs", 40, 12],
+                ["pitchSpreadCents", 25, 6],
+                ["levelSpreadDb", 3, 1],
+              ] as const
+            ).map(([key, max, initial]) => (
+              <label key={key} className="my-2 block">
+                {copy(key)} · {base[key] ?? initial}
+                <input
+                  type="range"
+                  className="block w-full accent-teal-400"
+                  min={0}
+                  max={max}
+                  step={key === "levelSpreadDb" ? 0.1 : 1}
+                  value={base[key] ?? initial}
+                  onChange={(e) => save({ ...base, [key]: e.currentTarget.valueAsNumber })}
+                />
+              </label>
+            ))}
+            <button
+              className="rounded bg-slate-700 px-2 py-1"
+              onClick={() => save({ ...base, seed: ((base.seed ?? 0) + 1) % 2147483648 })}
+            >
+              {copy("shuffle")} · {base.seed ?? 0}
+            </button>
+          </details>
+        )}
+      </fieldset>
       {running && <p>{copy("stop")}</p>}
       {voices && (missing || !voices.length) && <VoiceMissing copy={copy} refresh={refresh} />}
     </section>
+  );
+}
+
+export function SingerWait({ language }: { language: GuiLanguage }) {
+  const session = useAppStore((s) => s.activeSessionId);
+  const job = useSingerWait((s) => s.current);
+  if (!job || job.session !== session) return null;
+  return (
+    <span role="status" className="text-xs text-teal-300">
+      {vocalCopy(language)("preparing")} {job.done}/{job.total}
+    </span>
   );
 }

@@ -31,6 +31,17 @@ In Arrange, **Apply** commits the edited clip and **Cancel** restores the previo
 
 Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Show vocal editor** to keep editing on any Score. Returning to the same Singer reuses matching audio. A missing or ambiguous instrument or an arpeggiator input requires a direct Singer assignment for vocal playback.
 
+## Prepare a choir
+
+1. Stop the instruments. In **Mix → Rack**, choose the [Singer instance](../supplied/solo_singer.md) assigned to the Score. Set **Number of singers** from 1 to 32. Release the slider or confirm the number with Enter. One singer uses the first voice.
+2. Start with **Hybrid**. The rack estimates neural takes per phrase as you drag. All singers follow the same melody. Use a separate Score for each harmony part, for example soprano, alto, tenor and bass.
+3. Return to **Vocals** and choose **Prepare vocals**. The progress bar counts completed members across phrases. **Requested** and **Ready** show the size of the section and the current complete take. **Cancel** stops preparation without selecting a partial choir.
+4. Choose **Play edited Score** to hear the mixer and live **Stereo width** control. The phrase player auditions the dry stereo mix. Use **Save Performance** to keep the selected recording locally.
+
+![Eight German voices ready from four neural takes in Score](../../screenshots/singer-choir-score.png)
+
+If a voice is unavailable, its matching saved recording can still play. Install that version to change the music, or explicitly choose a replacement and review pronunciation and expression compatibility. A performance can use the same patch twice with different settings for a solo verse and a choral refrain.
+
 ## Edit Score notes
 
 Select a Score clip and use **Remove track** to remove its track.

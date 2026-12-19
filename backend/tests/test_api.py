@@ -14525,7 +14525,8 @@ def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("language", ["en", "de"])
-def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, language):
+@pytest.mark.parametrize("count",[1,16])
+def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, language, count):
     from backend.app.services import singer_playback
     from backend.tests.test_singer_assets import LocalSignal, VOICE
     from backend.tools.singer_playback_qualification import score
@@ -14535,7 +14536,7 @@ def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, lan
         payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
         patch = client.post("/api/patches", json=payload).json()
         pin = {k: VOICE[k] for k in ("digest", "bankId", "adapterRevision", "version")}
-        singer = {"version": 1, "voices": [pin]}
+        singer = {"version": 1, "voices": [pin],"count":count}
         track = score(language).model_dump(mode="json")
         rack = [dict(id=track["instrument_id"], patch_id=patch["id"], midi_channel=1, singer=singer)]
         session = client.post("/api/sessions", json={"instruments": rack}).json()
@@ -14547,7 +14548,11 @@ def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, lan
             m.setattr(singer_playback, "SingerPreparation", LocalSignal)
             response = client.post(url, json=body)
             assert response.status_code == 200, response.text
-            selected = response.json()["phrases"][0]["selection"]
+            phrase = response.json()["phrases"][0]
+            assert (phrase["members"], phrase["neural"]) == (count,min(count,4))
+            selected = phrase["selection"]
+            assert client.get("/api/singer/progress/unknown").json() == {"completed":0,"total":0}
+            assert client.post(url,json=dict(body, singer=dict(singer,count=33))).status_code==422
         audio = "/api/singer/takes/" + selected["inputKey"] + "/" + selected["digest"]
         assert len(client.get(audio).content) == selected["size"] + 44
         body["takes"] = dict(version=1, selections=[selected])

@@ -276,7 +276,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | voice | Csound | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Formant-based vocal source synthesizer. |
 | vosim | Csound | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Vocal formant synthesis using overlapping sinusoidal bursts. |
 | phasor | Csound | 2 (k, i) | 1 (a) | Audio-rate normalized phase ramp; accepts audio-rate frequency. |
-| [singer](singer_node.md) | Orchestron | 2 (k, k) | 2 (a, a) | Plays prepared solo Score phrases through a stereo patch. |
+| [singer](singer_node.md) | Orchestron | 2 (k, k) | 2 (a, a) | Plays prepared solo or choir Score phrases through a stereo patch. |
 | [sample_player](sample_player_node.md) | Orchestron | - | 2 (a, a) | Plays the WAV, MP3 or M4A assigned to the exact note on this rack instance. |
 
 ### output

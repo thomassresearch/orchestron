@@ -1,6 +1,6 @@
 """One reusable, killable native worker. Only the supervisor owns leases and published results."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 import multiprocessing
 from pathlib import Path
@@ -10,7 +10,8 @@ from threading import Condition, Thread
 from time import monotonic, process_time
 from uuid import uuid4
 
-from .protocol import LIMITS, BUILD
+from .protocol import LIMITS, BUILD, PROFILE
+from backend.app.models.singer import neural_count
 
 TERMINAL = {"cancelled", "expired", "failed", "released"}
 
@@ -26,9 +27,34 @@ def infer(pipe):
                 pipe.send(("stage", "warming"))
                 from .engine import Singer
 
+                from .ensemble import Ensemble, finish
+
                 engine = Singer()
+                ensemble = Ensemble({PROFILE["digest"]: engine})
             loaded = monotonic()
-            pcm, meta = engine.render(plan, syllables, lambda stage: pipe.send(("stage", stage)))
+
+            def progress(stage):
+                pipe.send(("stage", stage))
+
+            rows = plan.pop("_completed", [])
+            if "ensemble" in plan:
+                pcm, row = ensemble.step(plan, syllables, path, progress, len(rows))
+                if pcm is None:
+                    pipe.send(
+                        (
+                            "member",
+                            dict(
+                                row,
+                                loadSeconds=loaded - start,
+                                renderSeconds=monotonic() - loaded,
+                                cpuSeconds=process_time() - cpu,
+                            ),
+                        )
+                    )
+                    continue
+                pcm, meta = finish(plan, pcm, [*rows, row])
+            else:
+                pcm, meta = engine.render(plan, syllables, progress)
             size = len(pcm)
             assert size == plan["frames"] * 8
             header = struct.pack(
@@ -65,10 +91,10 @@ def infer(pipe):
                         recipe=plan["recipe"],
                         voice=plan["voice"],
                         lexicon=plan["lexicon"],
-                        members=1,
-                        loadSeconds=loaded - start,
-                        renderSeconds=monotonic() - loaded,
-                        cpuSeconds=process_time() - cpu,
+                        members=meta.get("members", 1),
+                        loadSeconds=loaded - start + sum(r["loadSeconds"] for r in rows),
+                        renderSeconds=monotonic() - loaded + sum(r["renderSeconds"] for r in rows),
+                        cpuSeconds=process_time() - cpu + sum(r["cpuSeconds"] for r in rows),
                         rssKiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                     ),
                 )
@@ -93,6 +119,9 @@ class Job:
     error: str | None = None
     result: dict | None = None
     wait: float = 0
+    watchdog: float = float("inf")
+    rows: list = field(default_factory=list)
+    last_turn: float = 0
 
 
 class Jobs:
@@ -137,7 +166,8 @@ class Jobs:
             result=j.result,
             queueSeconds=j.wait,
             pronounceSeconds=j.pronunciation,
-            completed=int(j.state == "ready"),
+            completed=(j.result.get("members", 1) if j.result else sum(r["added"] for r in j.rows)),
+            passes=len(j.rows) if not j.result else j.result.get("neural", 1),
         )
 
     def submit(self, body, fingerprint, syllables, elapsed):
@@ -198,6 +228,8 @@ class Jobs:
             return self.status(job)
 
     def finish(self, j, state, error=None):
+        j.path.with_suffix(".mix").unlink(missing_ok=True)
+        j.rows.clear()
         j.state = j.stage = state
         j.error = error
         self.counts[state] += 1
@@ -234,10 +266,13 @@ class Jobs:
             finally:
                 child.close()
         self.last_owner = job.body["owner"]
-        job.wait = now - job.created
+        job.wait += now - (job.last_turn or job.created)
         job.state = job.stage = "warming"
-        job.deadline = min(job.deadline, now + LIMITS["watchdogSeconds"])
-        self.pipe.send((job.body["plan"], job.syllables, job.path))
+        job.watchdog = now + LIMITS["watchdogSeconds"]
+        plan = job.body["plan"]
+        if job.rows:
+            plan = dict(plan, _completed=job.rows)
+        self.pipe.send((plan, job.syllables, job.path))
 
     def reap(self, now):
         for j in list(self.jobs.values()):
@@ -246,7 +281,7 @@ class Jobs:
                     del self.jobs[j.id]
                 continue
             expired = j.expires <= now
-            if expired or j.state == "cancelling" or (j.state != "ready" and j.deadline <= now):
+            if expired or j.state == "cancelling" or (j.state != "ready" and min(j.deadline, j.watchdog) <= now):
                 if self.active is j:
                     self.stop_worker()
                     self.active = None
@@ -267,13 +302,23 @@ class Jobs:
                     return (
                         max(0, j.body["priority"] - int((now - j.created) / 10)),
                         j.body["owner"] == self.last_owner,
-                        j.created,
+                        j.last_turn or j.created,
                     )
 
                 self.dispatch(min(pending, key=priority), now)
         j = self.active
         while j and self.pipe.poll():
             kind, data = self.pipe.recv()
+            if kind == "member":
+                if len(j.rows) + 1 >= neural_count(j.body["plan"]):
+                    self.finish(j, "failed", "invalid_progress")
+                else:
+                    j.rows.append(data)
+                    j.last_turn = monotonic()
+                    j.watchdog = float("inf")
+                    j.state = j.stage = "queued"
+                self.active = None
+                break
             if kind == "stage":
                 j.stage = data
                 j.state = data if data in ("warming", "mixing") else "rendering"

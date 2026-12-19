@@ -14,7 +14,7 @@ from time import monotonic
 
 import numpy as np
 
-from backend.app.models.singer import digest, require
+from backend.app.models.singer import digest, require, neural_count
 
 MAX_REQUEST = 1 << 20
 MAX_FRAMES = 960000
@@ -119,20 +119,33 @@ def validate_result(record, body):
     data = record["result"]
     frames = plan["frames"]
     require(data["voice"] == plan["voice"] and data["lexicon"] == plan["lexicon"] and data["recipe"] == plan["recipe"])
-    require(data["members"] == 1 and data["channels"] == 2 and data["sampleRate"] == 48000)
+    group = plan.get("ensemble")
+    require(type(data["members"]) is int and data["members"] == (group["count"] if group else 1))
+    require(data["channels"] == 2 and data["sampleRate"] == 48000)
+    if group:
+        require(data["profiles"] == [v["digest"] for v in group["voices"]])
+        require(data["neural"] == neural_count(plan) == len(data["sourceDigests"]))
+        for identity in data["sourceDigests"]:
+            digest(identity)
+        require(len(data["alignments"]) == len(group["voices"]) and data["alignments"][0] == data["alignment"])
     require(
         data["frames"] == frames and data["bytes"] == 44 + frames * 8 and data["anchor"] == plan["notes"][0]["start"]
     )
     digest(data["digest"])
     digest(data["wavDigest"])
+    for rows in data["alignments"] if group else [data["alignment"]]:
+        validate_alignment(rows, frames)
+    return data
+
+
+def validate_alignment(rows, frames):
     previous = 0
-    require(isinstance(data["alignment"], list) and 0 < len(data["alignment"]) <= 1024)
-    for token, start, end in data["alignment"]:
+    require(isinstance(rows, list) and 0 < len(rows) <= 1024)
+    for token, start, end in rows:
         require(
             isinstance(token, str) and token and type(start) is type(end) is int and previous <= start <= end <= frames
         )
         previous = end
-    return data
 
 
 def stage(source, metadata, folder, deadline):

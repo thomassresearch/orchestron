@@ -6,7 +6,13 @@ export type Profile = SingerConfig["voices"][number] & {
   controls: string[];
   lexicon: string;
 };
-export type Phrase = { selection: SingerTakes["selections"][number]; alignment: [string, number, number][] };
+export type Phrase = {
+  members: number;
+  neural: number;
+  warnings: string[];
+  selection: SingerTakes["selections"][number];
+  alignment: [string, number, number][];
+};
 export type PhoneRow = {
   word: number;
   phones: string[];

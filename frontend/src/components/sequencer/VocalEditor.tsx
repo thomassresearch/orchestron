@@ -94,7 +94,10 @@ function VocalEditor({
     [pad.vocals, fallback],
   );
   const { voices, refresh } = useVoices(!!binding);
-  const pin = binding?.singer?.voices[0];
+  const requested = binding?.singer?.count ?? 1;
+  const roster = binding?.singer?.voices.slice(0, requested) ?? [];
+  const pin = roster[0];
+  const [progress, report] = useState({ completed: 0, total: 0 });
   const voice = voices?.find((p) => !pin || pin.digest === p.digest);
   const alphabet = voice?.languages[v.language] ?? alphabetFor(v.language);
   const tempo = useAppStore((s) => s.sequencer.timing.tempoBPM);
@@ -235,22 +238,39 @@ function VocalEditor({
     const controller = new AbortController();
     request.current?.abort();
     request.current = controller;
+    report({ completed: 0, total: 0 });
+    let poll: number | undefined;
     setBusy(true);
     setError("");
     focusError(undefined);
     try {
       if (!wire) return;
       if (check) {
-        const result = await singerRequest<{ choices: Choices }>(
-          "review",
-          { pad: wire.track.pads[0], voice: voice?.digest },
-          controller.signal,
+        const reviews = await Promise.all(
+          (roster.length ? roster : [voice!]).map((p) =>
+            singerRequest<{ choices: Choices }>(
+              "review",
+              { pad: wire.track.pads[0], voice: p.digest },
+              controller.signal,
+            ),
+          ),
         );
-        if (!controller.signal.aborted) setReview(result.choices);
+        if (!controller.signal.aborted) setReview(reviews.flatMap((r) => r.choices));
       } else {
+        const token = crypto.randomUUID().replace(/-/g, "");
+        if (requested > 1)
+          poll = window.setInterval(() => {
+            singerRequest<typeof progress>("progress/" + token, undefined, controller.signal)
+              .then((p) => {
+                if (!controller.signal.aborted && p.total > 0) report(p);
+              })
+              .catch(() => {
+                /* The prepare request owns errors and cancellation. */
+              });
+          }, 650);
         const result = await singerRequest<{ phrases: Phrase[] }>(
           "prepare",
-          { ...wire, takes: stored },
+          { ...wire, takes: stored, progress_token: token },
           controller.signal,
         );
         if (controller.signal.aborted) return;
@@ -265,6 +285,7 @@ function VocalEditor({
         if (e instanceof Error && "note" in e && typeof e.note === "string") focusError(e.note);
       }
     } finally {
+      window.clearInterval(poll);
       if (!controller.signal.aborted) setBusy(false);
     }
   }
@@ -334,7 +355,30 @@ function VocalEditor({
         <span>
           {copy("notes")} · {target.length}/{notes.length}
         </span>
-        <span>{voice?.credit}</span>
+        <span>
+          {playing?.selection.credit ??
+            (roster.length
+              ? roster.map((p) => voices?.find((v) => v.digest === p.digest)?.credit ?? p.bankId).join(" · ")
+              : voice?.credit)}
+        </span>
+        {requested > 1 && (
+          <span className="text-teal-200" aria-live="polite">
+            {copy("target")} {requested} · {copy("ready")} {playing?.members ?? 0}
+            {playing && (
+              <>
+                {" "}
+                · {copy("takes")} {playing.neural}
+              </>
+            )}
+            {busy && progress.total > 0 && (
+              <>
+                {" "}
+                · <progress max={progress.total} value={progress.completed} /> {progress.completed}/{progress.total}
+              </>
+            )}
+          </span>
+        )}
+        {playing?.warnings.includes("duplicate_members") && <span role="alert">{copy("duplicates")}</span>}
         {voice && !voice.languages[v.language] && <span role="alert">{copy("unavailable")}</span>}
         <span className="ml-auto text-teal-200" aria-live="polite">
           {busy ? copy("preparing") : playing ? copy("ready") : copy("draft")}
@@ -516,7 +560,8 @@ function VocalEditor({
           }}
         />
       )}
-      {(incompatible.length > 0 ||
+      {(roster.length > 1 ||
+        incompatible.length > 0 ||
         v.expression?.some(
           (e) => voice && Object.keys(e).some((k) => k !== "noteId" && !voice.controls.includes(k)),
         )) && (
