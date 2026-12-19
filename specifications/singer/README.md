@@ -1,6 +1,6 @@
 # Singer instrument
 
-**Proposed design · No implementation yet**
+**Phase 0 feasibility proof only.** See the [measurement record](implementation-record.md) and [reproduction instructions](../../tools/singer_phase0/README.md). The product design below remains proposed. No Score, patch or playback feature has shipped.
 
 Write a melody in Score, paste “Über den Dächern steht der Mond”, correct a pronunciation, then play the result through an Orchestron patch. Move the track to a piano to check the harmony. Move it back and hear the same performance. Increase **Number of singers** to turn the line into a unison section. Export a Csound package that plays on a machine without the voicebank.
 
@@ -45,4 +45,4 @@ The first release targets English and German with **Vocal: CHiAKi (DiffSinger)**
 
 The standalone Mac prototype measured **4.484 s** warm for **9.903 s** of English and **4.074 s** for **9.067 s** of German on a 12-core M2 Max. Those runs used CPU inference without the Docker VM or a concurrent Orchestron mix. They justify testing background rendering. They establish no Docker throughput or keyboard latency guarantee. Until measured, throughput targets and resource defaults below are engineering proposals.
 
-The prototype is local research material under `tools/chiaki/`. Preserve it. The production design must build from a clean checkout without that directory, downloaded models, an existing virtual environment or changes to user performances.
+The feasibility harness reuses four standalone research modules under `tools/chiaki/`. The production design must build from a clean checkout without that directory, downloaded models, an existing virtual environment or changes to user performances.

@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Implementation phases](implementation-plan.md)
 
-**All scenarios are planned.** A release record must distinguish deterministic automated coverage, listening tests, real-bank measurements and any platforms still untested.
+**Release criteria.** The [phase 0 record](implementation-record.md) covers only the feasibility portions of D1, D3, D4 and P1. The remaining product scenarios are planned. A release record must distinguish deterministic automated coverage, listening tests, real-bank measurements and any platforms still untested.
 
 ## Fixtures and evidence
 

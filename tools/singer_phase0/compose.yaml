@@ -1,0 +1,46 @@
+name: singer-phase0
+x-probe: &probe
+  image: orchestron-singer-probe:${ARCH:-arm64}
+  platform: linux/${ARCH:-arm64}
+  init: true
+  network_mode: none
+  read_only: true
+  tmpfs: [/tmp:size=64m]
+  environment:
+    PYTHONPATH: /chiaki
+  working_dir: /proof
+
+services:
+  install:
+    <<: *probe
+    user: "0:0"
+    command: python probe.py install
+    volumes:
+      - .:/proof:ro
+      - ../chiaki/fetch_voice.py:/chiaki/fetch_voice.py:ro
+      - ../chiaki/output:/archives:ro
+      - ipc:/ipc
+      - voices:/voices
+  singer:
+    <<: *probe
+    cpus: ${THREADS:-4}
+    mem_limit: 4g
+    command: python probe.py serve ${THREADS:-4}
+    volumes:
+      - .:/proof:ro
+      - ../chiaki/singer.py:/chiaki/singer.py:ro
+      - ../chiaki/score.py:/chiaki/score.py:ro
+      - ../chiaki/german.py:/chiaki/german.py:ro
+      - ../../backend/tests/fixtures/singer:/fixtures:ro
+      - ipc:/ipc
+      - voices:/voices:ro
+  client:
+    <<: *probe
+    entrypoint: ["python", "probe.py"]
+    volumes:
+      - .:/proof:ro
+      - ipc:/ipc:ro
+      - ../../output/singer-phase0:/results
+volumes:
+  ipc:
+  voices:

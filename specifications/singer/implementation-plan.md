@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Specification](specification.md) · [Private renderer](renderer-service.md) · [Playback and exports](playback-and-exports.md) · [Acceptance](acceptance.md)
 
-**Planning only.** No phase has been executed. Each phase ends with evidence that another developer can reproduce. Keep experimental authoring behind a development flag until the complete read, playback, portable transfer and export paths pass. A disabled flag must never strip data from an existing Singer project.
+**Phase 0 only.** See the [implementation record](implementation-record.md) for measured limits and remaining platform checks. Phases 1–7 are still planned. Keep experimental authoring behind a development flag until the complete read, playback, portable transfer and export paths pass. A disabled flag must never strip data from an existing Singer project.
 
 ## Delivery sequence
 
