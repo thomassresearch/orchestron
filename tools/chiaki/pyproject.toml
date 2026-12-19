@@ -1,0 +1,15 @@
+[project]
+name = "chiaki-offline"
+version = "0.1.0"
+description = "Standalone English and German MIDI and lyrics renderer for the CHiAKi DiffSinger voice"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "cmudict>=1.0.32",
+    "mido>=1.3.3",
+    "numpy>=2.0",
+    "onnxruntime>=1.22",
+    "pyyaml>=6.0",
+]
+
+[tool.uv]
+package = false

@@ -1,0 +1,77 @@
+{
+  "voice": "CHiAKi (DiffSinger) v1.8.1",
+  "language": "de",
+  "provider": "CPUExecutionProvider",
+  "onnxruntime": "1.32.0",
+  "python": "3.12.9",
+  "system": "Darwin",
+  "macos": "15.8.3",
+  "machine": "arm64",
+  "threads": 12,
+  "midi": "demo-de.mid",
+  "notes": 14,
+  "sample_rate": 44100,
+  "audio_s": 9.067392290249433,
+  "imports_and_score_s": 0.08048408385366201,
+  "load_s": 0.4982260409742594,
+  "first_wav_s": 4.6531428748276085,
+  "warm_median_s": 4.073588708182797,
+  "passes": [
+    {
+      "synthesis_s": 4.072967417072505,
+      "rtf": 0.4491883980196099,
+      "stages_s": {
+        "linguistic-dur": 0.006026583956554532,
+        "dur": 0.0019445829093456268,
+        "linguistic-pitch": 0.005891166860237718,
+        "pitch": 0.20313791697844863,
+        "linguistic-variance": 0.005451916949823499,
+        "variance": 1.592951833968982,
+        "acoustic": 1.2370042081456631,
+        "vocoder": 1.0191338330041617
+      }
+    },
+    {
+      "synthesis_s": 4.073588708182797,
+      "rtf": 0.44925691729068634,
+      "stages_s": {
+        "linguistic-dur": 0.00603350019082427,
+        "dur": 0.002143541118130088,
+        "linguistic-pitch": 0.005774540826678276,
+        "pitch": 0.20282891602255404,
+        "linguistic-variance": 0.004994458053261042,
+        "variance": 1.586809250060469,
+        "acoustic": 1.2640443330164999,
+        "vocoder": 1.000199541915208
+      }
+    },
+    {
+      "synthesis_s": 4.271332542179152,
+      "rtf": 0.47106515362441137,
+      "stages_s": {
+        "linguistic-dur": 0.005255417199805379,
+        "dur": 0.0018597079906612635,
+        "linguistic-pitch": 0.005504000000655651,
+        "pitch": 0.20304104196839035,
+        "linguistic-variance": 0.005011334083974361,
+        "variance": 1.619985249824822,
+        "acoustic": 1.3999297500122339,
+        "vocoder": 1.0298210829496384
+      }
+    },
+    {
+      "synthesis_s": 4.038044583052397,
+      "rtf": 0.44533692309691775,
+      "stages_s": {
+        "linguistic-dur": 0.005198583006858826,
+        "dur": 0.0020829590503126383,
+        "linguistic-pitch": 0.004923209082335234,
+        "pitch": 0.20612020790576935,
+        "linguistic-variance": 0.0048886670265346766,
+        "variance": 1.601255665998906,
+        "acoustic": 1.256270291050896,
+        "vocoder": 0.9561530421487987
+      }
+    }
+  ]
+}
