@@ -107,6 +107,7 @@ def install(root, offline):
         stage = Path(scratch) / "bank"
         stage.mkdir()
         for name, (size, digest, base) in ARCHIVES.items():
+            print("Importing" if offline else "Downloading", name)
             source = Path(scratch) / name
             # Copy before checking so even a mutable host directory cannot change verified bytes.
             with (
@@ -139,4 +140,4 @@ if __name__ == "__main__":
     parser.add_argument("--offline", action="store_true")
     print(CREDIT, TERMS)
     install(ROOT, parser.parse_args().offline)
-    print("Verified", VERSION, "Restart singer to refresh the catalog.")
+    print("Verified", VERSION, "Restart Singer if it was already running during installation.")

@@ -1,4 +1,4 @@
-"""CPU inference for the unmodified CHiAKi v1.8.1 DiffSinger ONNX bundle."""
+"""CPU inference for CHiAKi and UFR DiffSinger ONNX bundles."""
 
 import json
 from pathlib import Path
@@ -10,7 +10,8 @@ import yaml
 
 import soxr
 from dataclasses import dataclass
-from .install import ROOT, VERSION
+from .install import ROOT, VERSION, DIGEST
+from . import ufr
 from .protocol import threads
 
 HOP, RATE = 512, 44100
@@ -44,18 +45,34 @@ def align(weights: np.ndarray, frames: int) -> list[int]:
     return result
 
 
+class Engines(dict):
+    """Worker-local sessions shared across all voices of the same model."""
+
+    def __missing__(self, digest):
+        if digest == DIGEST:
+            self[digest] = Singer()
+        elif digest in ufr.VOICES:
+            engine = Singer(ufr.ROOT, shared=True)
+            self.update(dict.fromkeys(ufr.VOICES, engine))
+        else:
+            raise KeyError(digest)
+        return self[digest]
+
+
 class Singer:
-    def __init__(self, bank: Path = BANK):
-        if not (bank / "dsconfig.yaml").is_file():
-            raise ValueError(f"Missing CHiAKi under {bank}. Run singer-install.")
-        cfg = yaml.safe_load((bank / "dsconfig.yaml").read_text())
-        voc = yaml.safe_load((bank / "dsvocoder/vocoder.yaml").read_text())
+    def __init__(self, bank: Path = BANK, *, shared=False):
+        self.shared = shared
+        core = bank / "0_CORE" if shared else bank
+        acoustic = core / "dsacoustic" if shared else core
+        vocoder = core / "dsvocoder/nsf" if shared else core / "dsvocoder"
+        cfg = yaml.safe_load((acoustic / "dsconfig.yaml").read_text())
+        voc = yaml.safe_load((vocoder / "vocoder.yaml").read_text())
         for config in (cfg, voc):
             if (config["sample_rate"], config["hop_size"]) != (RATE, HOP):
                 raise ValueError("Unsupported voicebank sample rate or hop size.")
         self.depth = np.asarray(cfg["max_depth"], dtype=np.float32)
-        self.tokens = json.loads((bank / cfg["phonemes"]).read_text())
-        self.languages = json.loads((bank / cfg["languages"]).read_text())
+        self.tokens = json.loads((acoustic / cfg["phonemes"]).read_text())
+        self.languages = json.loads((acoustic / cfg["languages"]).read_text())
         ort.disable_telemetry_events()
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads()
@@ -65,6 +82,7 @@ class Singer:
         options.add_session_config_entry("session.intra_op.allow_spinning", "0")
         self.models = {}
         self.embeds = {}
+        self.stage_tokens = {}
 
         def load(name, path):
             self.models[name] = ort.InferenceSession(
@@ -75,14 +93,28 @@ class Singer:
                 raise ValueError("unexpected_provider")
 
         for stage in ("dur", "pitch", "variance", "acoustic"):
-            folder = bank if stage == "acoustic" else bank / ("ds" + stage)
+            if shared and stage == "variance":
+                continue
+            folder = acoustic if stage == "acoustic" else core / ("ds" + stage)
             config = yaml.safe_load((folder / "dsconfig.yaml").read_text())
-            embedding = folder / (config["speakers"][0] + ".emb")
-            self.embeds[stage] = np.fromfile(embedding, dtype="<f4").reshape(1, 1, 384)
+            if shared:
+                self.stage_tokens[stage] = json.loads((folder / config["phonemes"]).read_text())
+                for digest, voice in ufr.VOICES.items():
+                    embedding = ufr.embedding(bank, voice, stage)
+                    self.embeds[digest, stage] = np.fromfile(embedding, dtype="<f4").reshape(1, 1, 256)
+            else:
+                embedding = folder / (config["speakers"][0] + ".emb")
+                self.embeds[DIGEST, stage] = np.fromfile(embedding, dtype="<f4").reshape(1, 1, 384)
             if stage != "acoustic":
                 load("linguistic-" + stage, folder / config["linguistic"])
             load(stage, folder / config[stage])
-        load("vocoder", bank / "dsvocoder" / voc["model"])
+        if shared:
+            for name in sorted({voice["vocoder"] for voice in ufr.VOICES.values()}):
+                folder = core / "dsvocoder" / name
+                config = yaml.safe_load((folder / "vocoder.yaml").read_text())
+                load(name, folder / Path(config["model"]).name)
+        else:
+            load("vocoder", vocoder / voc["model"])
 
     def render(self, plan, syllables, progress):
         if "onset" in plan:
@@ -99,7 +131,7 @@ class Singer:
             return result
 
         def speaker(stage, count):
-            return np.repeat(self.embeds[stage], count, axis=1)
+            return np.repeat(self.embeds[plan["voice"], stage], count, axis=1)
 
         # Melismas have multiple pitch targets sharing one duration budget.
         padded = [Group(groups[0].key, PAD, ["SP"]), *groups, Group(groups[-1].key, PAD, ["SP"])]
@@ -112,16 +144,22 @@ class Singer:
             else:
                 words[-1] += g.frames
         prefix = language + "/"
-        symbols = [p if p in ("hh", "SP", "cl", "vf") else prefix + p for p in phones]
+        symbols = [prefix + p if prefix + p in self.tokens else p for p in phones]
         for sym in symbols:
             if sym not in self.tokens:
-                raise ValueError(f"CHiAKi has no phoneme {sym!r}.")
-        tokens = dict(
-            tokens=np.array([[self.tokens[s] for s in symbols]], np.int64),
-            languages=np.array([[self.languages[language] if s.startswith(prefix) else 0 for s in symbols]], np.int64),
-        )
+                raise ValueError(f"Voice has no phoneme {sym!r}.")
+
+        def encode(stage):
+            table = self.stage_tokens.get(stage, self.tokens)
+            return dict(
+                tokens=np.array([[table[s] for s in symbols]], np.int64),
+                languages=np.array(
+                    [[self.languages[language] if s.startswith(prefix) else 0 for s in symbols]], np.int64
+                ),
+            )
+
         frames = sum(words)
-        encoded, mask = run("linguistic-dur", **tokens, word_div=np.array([counts]), word_dur=np.array([words]))
+        encoded, mask = run("linguistic-dur", **encode("dur"), word_div=np.array([counts]), word_dur=np.array([words]))
         (raw,) = run(
             "dur",
             encoder_out=encoded,
@@ -136,13 +174,14 @@ class Singer:
             controls["pitchCents"] += np.interp(np.arange(frames), np.linspace(0, frames - 1, len(contour)), contour)
         durations = np.array([lengths], np.int64)
 
-        encoded, _ = run("linguistic-pitch", **tokens, ph_dur=durations)
+        encoded, _ = run("linguistic-pitch", **encode("pitch"), ph_dur=durations)
         zeros = np.zeros((1, frames), np.float32)
         ones = np.ones_like(zeros)
         (pitch,) = run(
             "pitch",
             encoder_out=encoded,
             ph_dur=durations,
+            **({"note_rest": np.array([[g.phones == ["SP"] for g in padded]], bool)} if self.shared else {}),
             note_midi=np.array([[g.key for g in padded]], np.float32),
             note_dur=np.array([[g.frames for g in padded]], np.int64),
             pitch=ones * 60,
@@ -153,37 +192,40 @@ class Singer:
         )
 
         pitch += controls["pitchCents"] / 100
-        encoded, _ = run("linguistic-variance", **tokens, ph_dur=durations)
-        breath, tension = run(
-            "variance",
-            encoder_out=encoded,
-            ph_dur=durations,
-            pitch=pitch,
-            breathiness=zeros,
-            tension=zeros,
-            retake=np.ones((1, frames, 2), bool),
-            spk_embed=speaker("variance", frames),
-            steps=np.asarray(40, dtype=np.int64),
-        )
-        breath += controls["breathiness"] * 6.0
-        tension += controls["tension"] * 0.5
+        variance = {}
+        if not self.shared:
+            encoded, _ = run("linguistic-variance", **encode("variance"), ph_dur=durations)
+            breath, tension = run(
+                "variance",
+                encoder_out=encoded,
+                ph_dur=durations,
+                pitch=pitch,
+                breathiness=zeros,
+                tension=zeros,
+                retake=np.ones((1, frames, 2), bool),
+                spk_embed=speaker("variance", frames),
+                steps=np.asarray(40, dtype=np.int64),
+            )
+            breath += controls["breathiness"] * 6.0
+            tension += controls["tension"] * 0.5
+            variance = dict(breathiness=breath, tension=tension)
         f0 = (440.0 * np.exp2((pitch - 69.0) / 12.0)).astype(np.float32)
         (mel,) = run(
             "acoustic",
-            **tokens,
+            **encode("acoustic"),
             durations=durations,
             f0=f0,
-            tension=tension,
-            breathiness=breath,
+            **variance,
             gender=zeros,
             velocity=ones,
             spk_embed=speaker("acoustic", frames),
             depth=self.depth,
             steps=np.asarray(20, dtype=np.int64),
         )
-        (waveform,) = run("vocoder", mel=mel, f0=f0)
+        vocoder = ufr.VOICES[plan["voice"]]["vocoder"] if self.shared else "vocoder"
+        (waveform,) = run(vocoder, mel=mel, f0=f0)
         if waveform.shape != (1, frames * HOP) or not np.isfinite(waveform).all():
-            raise ValueError("Invalid waveform returned by CHiAKi.")
+            raise ValueError("Invalid waveform returned by DiffSinger.")
         progress("mixing")
         before = perf_counter()
         dry = waveform[0, PAD * HOP : -PAD * HOP]

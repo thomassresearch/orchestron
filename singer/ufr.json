@@ -1,0 +1,308 @@
+{
+  "size": 1103514122,
+  "sha256": "9bee0557edde32467e8c56c8d88d3f75d67b08a313aebdf66dd62b3cdddf3d02",
+  "voices": [
+    {
+      "name": "Lenz Blair",
+      "folder": "Millefeuille_Lenz Blair",
+      "embedding": "millefeuille_v001.blair_energetic.emb",
+      "vocoder": "tgm",
+      "credit": "Vocal: Lenz Blair V1.0",
+      "terms": "https://utaufrance.com/voicebank/lenz-blair/"
+    },
+    {
+      "name": "Triton",
+      "folder": "TGM_TRITON",
+      "embedding": "millefeuille_v001.triton_gale.emb",
+      "vocoder": "potluck",
+      "credit": "Vocal: TRITON DS v111",
+      "terms": "https://utaufrance.com/voicebank/triton/"
+    },
+    {
+      "name": "Shirane Kan",
+      "folder": "UFR_Shirane Kan",
+      "embedding": "millefeuille_v001.shirane-kan_core.emb",
+      "vocoder": "tgm",
+      "credit": "Vocal: Shirane Kan DS V2.0",
+      "terms": "https://utaufrance.com/voicebank/shirane-kan/"
+    },
+    {
+      "name": "Luther",
+      "folder": "Millefeuille_Luther",
+      "embedding": "millefeuille_v001.luther_core.emb",
+      "vocoder": "tgm",
+      "credit": "Vocal: Luther V1.0",
+      "terms": "https://utaufrance.com/voicebank/luther/"
+    },
+    {
+      "name": "Yura Sashoune",
+      "folder": "Millefeuille_Yura",
+      "embedding": "millefeuille_v001.yura_core.emb",
+      "vocoder": "tgm",
+      "credit": "Vocal: Yura Sashoune_Patisserie V1.0",
+      "terms": "https://utaufrance.com/voicebank/yura-sashoune/"
+    },
+    {
+      "name": "Mimosa AI",
+      "folder": "Millefeuille_Mimosa",
+      "embedding": "millefeuille_v001.mimosa_core.emb",
+      "vocoder": "nsf",
+      "credit": "Vocal: Mimosa V1.0",
+      "terms": "https://utaufrance.com/voicebank/mimosa/"
+    }
+  ],
+  "files": {
+    "0_CORE/dsacoustic/dsconfig.yaml": [
+      625,
+      "a31cded6b66afab2433759dfcb7eb5c3783ddfe5128a394fe2e000ae162328c7"
+    ],
+    "0_CORE/dsacoustic/millefeuille_v001.languages.json": [
+      173,
+      "8822f3225cbf4ce7025a63a61bb8899ccdb00553cf68a3555087925a0ed7fe19"
+    ],
+    "0_CORE/dsacoustic/millefeuille_v001.onnx": [
+      360246339,
+      "f273a64d9c5f8de9d004c83f0e51aa245b229835ddf19ef54bfcd51ca3d28e2f"
+    ],
+    "0_CORE/dsacoustic/millefeuille_v001.phonemes.json": [
+      9724,
+      "a618b0e2030b91c492c3227ab21529591dff0f9d0bb6edeee040b49661b50249"
+    ],
+    "0_CORE/dsdur/dsconfig.yaml": [
+      294,
+      "a33feba8e6e0c2ff073a3475e7f6c291540e72a2f47b65ed096d423bd74f29be"
+    ],
+    "0_CORE/dsdur/millefeuille_v001.dur.onnx": [
+      10213069,
+      "1869b6d514283f2074096bb2dd95dc15d41a46d62dd1c024aebb775a4a83e947"
+    ],
+    "0_CORE/dsdur/millefeuille_v001.languages.json": [
+      173,
+      "8822f3225cbf4ce7025a63a61bb8899ccdb00553cf68a3555087925a0ed7fe19"
+    ],
+    "0_CORE/dsdur/millefeuille_v001.linguistic.onnx": [
+      26012081,
+      "46c5a6a7f42972cba645988774d205b1c1f9904d9b022170bd75cd6f861567a6"
+    ],
+    "0_CORE/dsdur/millefeuille_v001.phonemes.json": [
+      9724,
+      "aba00afba20bc99d4342c106b184a029153c3bfde707fa9c29cb2881e770cdc1"
+    ],
+    "0_CORE/dspitch/dsconfig.yaml": [
+      347,
+      "92d4ee3a5c15ebfa3a1c3f440d28fbafe22d8f16f5edb0b9b9f451f51990a903"
+    ],
+    "0_CORE/dspitch/millefeuille_v001.languages.json": [
+      173,
+      "8822f3225cbf4ce7025a63a61bb8899ccdb00553cf68a3555087925a0ed7fe19"
+    ],
+    "0_CORE/dspitch/millefeuille_v001.linguistic.onnx": [
+      25510665,
+      "ae3be1c9e6fa2081aee8dfb51f71c236f772f035ea832416b64479ddf0fd2728"
+    ],
+    "0_CORE/dspitch/millefeuille_v001.phonemes.json": [
+      9029,
+      "bbd8bf10e15ec0899e3587e2978ae1dd2dc3b6c9786e3131733dd07a73ebe309"
+    ],
+    "0_CORE/dspitch/millefeuille_v001.pitch.onnx": [
+      112530581,
+      "fc03ad9eb37894460fbccb2d8b6b8b21a0116339fd36497bd7b3fa06158fea12"
+    ],
+    "0_CORE/dsvocoder/nsf/pc_nsf_hifigan_44.1k_hop512_128bin_2025.02.onnx": [
+      56616643,
+      "b297c0c790dbcfe6b2123d87cc20bf8718969f91ffa3170a198c8fb53686155d"
+    ],
+    "0_CORE/dsvocoder/nsf/vocoder.yaml": [
+      327,
+      "4ba1e94a3a294c9d9e6e26776be47389c240c35c850504624821176f9afa0245"
+    ],
+    "0_CORE/dsvocoder/potluck/potluck_vocoder_v100.onnx": [
+      56616583,
+      "fb369505d9d42b68211c00a3939ef33af658c8ceee2287e4308705f06027f4d8"
+    ],
+    "0_CORE/dsvocoder/potluck/vocoder.yaml": [
+      253,
+      "d06852427bfefe082d519bd33fbed8a0182cc386b00eae82aa1a5a176304417a"
+    ],
+    "0_CORE/dsvocoder/tgm/pc_tgm_hifigan_100.onnx": [
+      56616583,
+      "f6aa0280273eb9d62687ac2e552fc71534d912958dd9591eecee3fc566da3cee"
+    ],
+    "0_CORE/dsvocoder/tgm/vocoder.yaml": [
+      281,
+      "283488603d066008c9376c8bd6ad9879076a344676645c9333aaad2bc23c1135"
+    ],
+    "0_README/UFR - Bug Report Survey V1.0.url": [
+      125,
+      "e1f756f72821b1186e201d7865d76d6bdf25486a114935cf1714e20aeabab12b"
+    ],
+    "0_README/UFR - Data Credits V1.0.url": [
+      186,
+      "0b07006231071b8b1e58f38b6f721310dab16a9b610aa2d2410a1c4adb0db1cf"
+    ],
+    "0_README/UFR - Disclaimer V1.0.url": [
+      186,
+      "09a1357dfb1abc014b68c290789dfcbb3c8142eeb0b404d86e0717d5f6ac797f"
+    ],
+    "0_README/UFR - Phonemizer Credits V1.0.url": [
+      186,
+      "47f2cd0826c73bb98a9ef0445efdd6d2fc68bb365d025b4b1060bc5551fdecf7"
+    ],
+    "0_README/UFR - Vocoder Credits V1.0.url": [
+      186,
+      "27b223d155f7070f0a69486a84a72d21761a5325b1e7a9b0e02a68e03474836a"
+    ],
+    "Millefeuille_Lenz Blair/character.txt": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Millefeuille_Lenz Blair/character.yaml": [
+      596,
+      "47b2febfff7e536118a16c89b76513e2832a35da2645c8248bfdad1dadcd297d"
+    ],
+    "Millefeuille_Lenz Blair/character_info.txt": [
+      883,
+      "9bda9156ff945553a67683754d49dc08af6eb40b547380eca7f801e925fd62e0"
+    ],
+    "Millefeuille_Lenz Blair/dsacoustic/millefeuille_v001.blair_energetic.emb": [
+      1024,
+      "5229fd2abf8b327c1360bd933f3f5ab0ff27e94ff44363a787fd58fb36c705c4"
+    ],
+    "Millefeuille_Lenz Blair/dsdur/embs/millefeuille_v001.blair_energetic.emb": [
+      1024,
+      "9845724c25a292f446bb44da3ec3059bb15f92ddc2f00fb1413c23c9d5732b16"
+    ],
+    "Millefeuille_Lenz Blair/dspitch/embs/millefeuille_v001.blair_energetic.emb": [
+      1024,
+      "1bd5f4b51e3195f80e17b649c9ff89570917ea0db17f146f4c9fe7e0537b0b19"
+    ],
+    "Millefeuille_Lenz Blair/TOS.url": [
+      186,
+      "1e5b24b878d8e66a7542bc3d2f5a08b57a06f5fb471b887a253e5f08213b6c30"
+    ],
+    "Millefeuille_Luther/character.txt": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Millefeuille_Luther/character.yaml": [
+      828,
+      "ed269e44d58f2d75175fea53a04d818d7a8868bc28ea9d0e584672dcde07ed94"
+    ],
+    "Millefeuille_Luther/dsacoustic/millefeuille_v001.luther_core.emb": [
+      1024,
+      "7fa50a7a1bf69d01784f39a68bb42181a5984eea6b691e415d95aafb1a1d7266"
+    ],
+    "Millefeuille_Luther/dsdur/embs/millefeuille_v001.luther_core.emb": [
+      1024,
+      "0dc5d5858794a83d05dd8fec5fd0aa7d1de2b3451655999c38b927566f4d0caa"
+    ],
+    "Millefeuille_Luther/dspitch/embs/millefeuille_v001.luther_core.emb": [
+      1024,
+      "1c37b182e407379da70e1f2998865c823b013d12dce8034f773869e14be769b3"
+    ],
+    "Millefeuille_Luther/images/credits.url": [
+      186,
+      "d345c4b83b08a89a46e3e262936aff22ceffa07ea8d1a17bff845c0ed95d8f3a"
+    ],
+    "Millefeuille_Luther/images/more_art.url": [
+      174,
+      "c930c5fc080873d4dcb1aaa23dd3a2fdcb529a1684d1188812809da9537b9575"
+    ],
+    "Millefeuille_Luther/TOS.url": [
+      186,
+      "c59b9fba6764f3e66c149254ccf95b118546012c1865b9acf86e37cf33491267"
+    ],
+    "Millefeuille_Mimosa/character.txt": [
+      462,
+      "00c7f2f1850b39a8e217438b0f9adb719428e3e20724a9d689928c88c44a41f4"
+    ],
+    "Millefeuille_Mimosa/character.yaml": [
+      965,
+      "8db2a429636b25ccd5385c7ce738176a2fd185eb349d8a9f231c60d8bb61fdd6"
+    ],
+    "Millefeuille_Mimosa/dsacoustic/millefeuille_v001.mimosa_core.emb": [
+      1024,
+      "291b7774f432d915d86875f3145022c7f5b08b343d785ccd98c1e319e1d576ea"
+    ],
+    "Millefeuille_Mimosa/dsdur/embs/millefeuille_v001.mimosa_core.emb": [
+      1024,
+      "a46b18e7b3d8997e397f43f6fc27a4b47dda413320e65a1355ea6626cdccb002"
+    ],
+    "Millefeuille_Mimosa/dspitch/embs/millefeuille_v001.mimosa_core.emb": [
+      1024,
+      "14074c516c4d08838326f741ff9b0c786f2ade22c78479c6a05e21dd0ddd559e"
+    ],
+    "Millefeuille_Mimosa/tos.txt": [
+      2071,
+      "cf0a0f2c73209acdf41347e1d6a748ea736aa00e1309c46673e9a36350c046a6"
+    ],
+    "Millefeuille_Yura/character.txt": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "Millefeuille_Yura/character.yaml": [
+      780,
+      "460f9511a4e408e42176d76aa9525103efdee4be9c400c36cc16ab1b184460d7"
+    ],
+    "Millefeuille_Yura/dsacoustic/millefeuille_v001.yura_core.emb": [
+      1024,
+      "e593ac3ced496bde9b0001f2ab67bfb1bafb73630fdf555b58712c35c8e71a16"
+    ],
+    "Millefeuille_Yura/dsdur/embs/millefeuille_v001.yura_core.emb": [
+      1024,
+      "65d70a349e385c440bcf0a4b17502645c16f552a4ef67bd51113c39ae2e53a55"
+    ],
+    "Millefeuille_Yura/dspitch/embs/millefeuille_v001.yura_core.emb": [
+      1024,
+      "7cdf2d6dbc6031330f0b8c96b1dae9fd91af016081fba15025a4dc3838f2175a"
+    ],
+    "TGM_TRITON/character.txt": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "TGM_TRITON/character.yaml": [
+      634,
+      "c50aff8cfa16e2e173e40b9662b4ddc5b273474ef10dcc0c1b759107b2b7a117"
+    ],
+    "TGM_TRITON/dsacoustic/millefeuille_v001.triton_gale.emb": [
+      1024,
+      "461231731c07b3b9fb7cc8d0a190482d6f2960c61ee295556f5ad835efff1308"
+    ],
+    "TGM_TRITON/dsdur/embs/millefeuille_v001.triton_gale.emb": [
+      1024,
+      "93e721591f9635991b9c355a64af9c5f071dc54fee1855362f74916713439a65"
+    ],
+    "TGM_TRITON/dspitch/embs/millefeuille_v001.triton_gale.emb": [
+      1024,
+      "faa2cd5477d5a033749b43032b0568e1041f2e45adab63d33bb37e651fae6a33"
+    ],
+    "TGM_TRITON/images/TOS.url": [
+      233,
+      "ba1c62fdea06112b30c31e41b12769437b563f8b59e96a30e8120a3d482c2c96"
+    ],
+    "UFR_Shirane Kan/character.txt": [
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "UFR_Shirane Kan/character.yaml": [
+      538,
+      "a42cd22c21840ad3b7abd0a6bea779b0574f99f66f491660865f3f6c9e59bb3c"
+    ],
+    "UFR_Shirane Kan/dsacoustic/millefeuille_v001.shirane-kan_core.emb": [
+      1024,
+      "dc64766d87e4bde8b5972baf508508d3290ad6611c83f90109d372379259a960"
+    ],
+    "UFR_Shirane Kan/dsdur/embs/millefeuille_v001.shirane-kan_core.emb": [
+      1024,
+      "85d30b9613050ce68448896bb602cce85ba9bd120556a414f8cf70ba76218e62"
+    ],
+    "UFR_Shirane Kan/dspitch/embs/millefeuille_v001.shirane-kan_core.emb": [
+      1024,
+      "95801c5135a9aa51ad77c35f488329fa5580288d297b520fdee1d1fa4240fa3b"
+    ],
+    "UFR_Shirane Kan/readme.txt": [
+      1452,
+      "4c3fbe9747661b290ed910668f1dca87de3c005ee11f522e9ff668d11cb32a52"
+    ]
+  }
+}

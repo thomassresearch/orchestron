@@ -14578,3 +14578,15 @@ def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, lan
         assert client.get(audio).status_code == 404
         assert client.post(url, json=body).status_code == 422
         assert client.post(url, json=dict(body, path="/etc/passwd")).status_code == 422
+
+
+def test_singer_discovery_preserves_private_voice_choices(tmp_path, monkeypatch):
+    from singer.protocol import PROFILE
+    from singer.ufr import VOICES, profile
+
+    catalog = [PROFILE, *(profile(digest) for digest in VOICES)]
+    with _client(tmp_path) as client:
+        monkeypatch.setattr(client.app.state.singer.client, "voices", lambda: {"voices": catalog})
+        voices = client.get("/api/singer/voices").json()["voices"]
+        assert voices == catalog
+        assert len({v["digest"] for v in voices}) == 7

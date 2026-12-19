@@ -72,19 +72,18 @@ def predict(word: str, model: ort.InferenceSession) -> list[str]:
     return ["r" if p == "rh" else p for p in result]
 
 
-class Chiaki:
+class Lexicon:
     """The inventory and lexical adapter are independent of acoustic session loading."""
 
-    def __init__(self, root):
-        tokens = json.loads((root / "Chiaki/files/phonemes.json").read_text())
+    def __init__(self, root, tokens, profile):
         inventory = {}
-        for language in PROFILE["languages"]:
+        for language in profile["languages"]:
             inventory[language] = {
                 p.split("/")[-1]: idx
                 for p, idx in tokens.items()
                 if p.startswith(language + "/") or p in ("hh", "cl", "vf")
             }
-        self.profile = dict(PROFILE, inventory=inventory)
+        self.profile = dict(profile, inventory=inventory)
         self.lexicons = {"en": {}, "de": {}}
         with cmudict.dict_stream() as stream:
             for line in stream:
@@ -131,3 +130,8 @@ class Chiaki:
                 if not (phones[i] == "er" and i - 1 in vowels and phones[i - 1] not in ("au", "ei", "eu"))
             ]
         return vowels
+
+
+class Chiaki(Lexicon):
+    def __init__(self, root):
+        super().__init__(root, json.loads((root / "Chiaki/files/phonemes.json").read_text()), PROFILE)

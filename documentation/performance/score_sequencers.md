@@ -35,9 +35,15 @@ Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Sho
 
 Prepare the parts one at a time. Play the whole arrangement, including the first consonant and last release, then save. [Export a full native ZIP](performance_import_export.md#transfer-singer-vocals) for the rehearsal computer. Open that copy and press **Play** before disconnecting. Preserve the tempo, notes and selected takes.
 
-**Singer playback only** means this build can play matching recordings. On an editing installation, **Voice unavailable** means you can still hear saved takes, but a changed phrase needs its original voice. Check the version in **Mix → Rack**, follow the [installation steps](../../INSTALL.docker.md#private-singer-service), then choose **Refresh**.
+**Singer playback only** means this build can play matching recordings. On an editing installation, **Voice unavailable** means you can still hear saved takes, but a changed phrase needs its original voice. If you started Docker Compose from source for the first time, wait for the automatic CHiAKi download to finish, then choose **Refresh** in **Mix → Rack**. If the voice is still unavailable, check the version in the rack and follow the [installation and recovery steps](../../INSTALL.docker.md#private-singer-service).
 
 ![Four singers with their original voice version and installation steps in the rack](../../screenshots/singer-offline-rack.png)
+
+## Choose a singing voice
+
+Stop playback and open **Mix → Rack**. On the Singer assigned to your Score, choose **Voice**. The [private Docker build](../../INSTALL.docker.md#private-singer-service) and [paired authoring releases](../../INSTALL.docker.md#published-images) offer Lenz Blair, Triton, Shirane Kan, Luther, Yura Sashoune and Mimosa AI alongside CHiAKi. Allow time for the first download. Choose a name to keep that voice and version with the performance. Return to **Vocals** and prepare the line again.
+
+All six sing English and German and support pitch, dynamics and vibrato. Review any breathiness or tension edits when switching from CHiAKi. The six voices cannot apply those two controls. For a mixed choir, choose **Add voice** and select up to four different voices. Set the singer count at least as high as the number of voices you want to hear.
 
 ## Prepare a choir
 

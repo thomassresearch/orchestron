@@ -287,3 +287,56 @@ def test_reader_ignores_renderer_socket(monkeypatch, tmp_path):
     assert SingerClient().path is None
     monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "1")
     assert SingerClient().path == path
+
+
+def test_release_ufr_staging_retry_and_offline_reuse(tmp_path, monkeypatch):
+    from singer import provision, ufr
+
+    destination = tmp_path / "ufr"
+    previous = tmp_path / "previous"
+    previous.touch()
+
+    def interrupted(root, *, scratch):
+        assert Path(scratch).parent == tmp_path
+        root.mkdir()
+        (root / "incomplete").touch()
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(ufr, "install", interrupted)
+    with pytest.raises(OSError, match="interrupted"):
+        provision.install_ufr(destination)
+    assert list(tmp_path.iterdir()) == [previous]
+
+    def complete(root, *, scratch):
+        root.mkdir()
+        (root / "complete").touch()
+
+    monkeypatch.setattr(ufr, "install", complete)
+    provision.install_ufr(destination)
+    assert (destination / "complete").exists()
+    monkeypatch.setattr(ufr, "install", interrupted)
+    verified = []
+    monkeypatch.setattr(ufr, "verify", verified.append)
+    provision.install_ufr(destination)
+    assert verified == [destination]
+
+
+@pytest.mark.parametrize("broken", ["chiaki", "ufr", None])
+def test_release_installer_attempts_both_packs(monkeypatch, broken):
+    from singer import provision
+
+    calls = []
+
+    def attempt(name):
+        calls.append(name)
+        if name == broken:
+            raise ValueError("invalid archive")
+
+    monkeypatch.setattr(provision.install, "install", lambda root, offline: attempt("chiaki"))
+    monkeypatch.setattr(provision, "install_ufr", lambda destination: attempt("ufr"))
+    if broken:
+        with pytest.raises(SystemExit, match="1"):
+            provision.main()
+    else:
+        provision.main()
+    assert calls == ["chiaki", "ufr"]

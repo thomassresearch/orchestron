@@ -17,6 +17,7 @@ from time import monotonic
 
 from .install import ROOT, VERSION, verify
 from .jobs import Jobs
+from . import ufr
 from .protocol import resolve_adapter
 from .protocol import (
     SOCKET,
@@ -172,20 +173,28 @@ def main():
     with SOCKET.with_suffix(".lock").open("a") as lock, TemporaryDirectory() as scratch:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         clear_stale(SOCKET)
-        adapter = None
+        adapters = {}
         catalog = "missing_bank"
         if (ROOT / VERSION).exists():
             try:
                 verify(ROOT / VERSION)
                 from .lexicon import Chiaki
 
-                adapter = Chiaki(ROOT / VERSION)
+                adapters[PROFILE["digest"]] = Chiaki(ROOT / VERSION)
                 catalog = "ready"
             except Exception:
                 catalog = "invalid_bank"
+        if ufr.ROOT.is_dir():
+            try:
+                adapters.update(ufr.adapters(ufr.ROOT))
+                catalog = "ready"
+            except Exception:
+                if not adapters:
+                    catalog = "invalid_bank"
+                print("UFR verification failed. Check the model volume or private image. See INSTALL.docker.md.", flush=True)
         jobs = Jobs(Path(scratch))
         try:
-            with Server(SOCKET, jobs, adapter, catalog) as server:
+            with Server(SOCKET, jobs, adapters or None, catalog) as server:
                 SOCKET.chmod(0o660)
                 server.serve_forever()
         finally:

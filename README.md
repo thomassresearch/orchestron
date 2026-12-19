@@ -90,7 +90,11 @@ docker run --rm --pull=always -p 127.0.0.1:8000:8000 -v orchestron_data:/app/bac
 
 Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument Design**, choose **New instrument → Playable instrument → Create**, click **Audition**, then press **C4** on the on-screen keyboard. Switch on **Autochord** and press C4 again to hear the triad.
 
-The [source Compose stack](INSTALL.docker.md#private-singer-service) includes a private CPU-only Singer renderer. Install **Vocal: CHiAKi (DiffSinger) v1.8.1** once, then try the English and German [Score demos](documentation/performance/score_sequencers.md#sing-a-melody) offline. Prepare every part before rehearsal. Save and export the full native ZIP to take your vocals to a playback-only installation.
+With [paired published images](INSTALL.docker.md#published-images), the first Compose startup downloads all seven voices into a persistent Docker volume. Later starts reuse them offline. Choose an authoring release to prepare new vocals. Playback-only releases can play saved takes.
+
+The [private Docker Compose build](INSTALL.docker.md#private-singer-service) downloads six singing voices for local use. Choose **Lenz Blair**, **Triton**, **Shirane Kan**, **Luther**, **Yura Sashoune** or **Mimosa AI** in **Mix → Rack → Voice**. Review the linked terms before building and keep the image and its build cache private.
+
+The [source Compose stack](INSTALL.docker.md#private-singer-service) automatically downloads and verifies **Vocal: CHiAKi (DiffSinger) v1.8.1** on first startup (434 MiB). The private CPU renderer can then sing the English and German [Score demos](documentation/performance/score_sequencers.md#sing-a-melody) offline. Prepare every part before rehearsal. Save and export the full native ZIP to take your vocals to a playback-only installation.
 
 To play a hardware keyboard or send notes and controllers from a DAW, connect the [host MIDI helper](host-midi-helper/README.md) and [select its input](documentation/configuration/midi_setup_and_inputs.md).
 

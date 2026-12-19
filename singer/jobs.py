@@ -10,27 +10,26 @@ from threading import Condition, Thread
 from time import monotonic, process_time
 from uuid import uuid4
 
-from .protocol import LIMITS, BUILD, PROFILE
+from .protocol import LIMITS, BUILD
 from backend.app.models.singer import neural_count
 
 TERMINAL = {"cancelled", "expired", "failed", "released"}
 
 
 def infer(pipe):
-    engine = None
+    ensemble = None
     while True:
         plan, syllables, path = pipe.recv()
         start = monotonic()
         cpu = process_time()
         try:
-            if engine is None:
+            if ensemble is None:
                 pipe.send(("stage", "warming"))
-                from .engine import Singer
+                from .engine import Engines
 
                 from .ensemble import Ensemble, finish
 
-                engine = Singer()
-                ensemble = Ensemble({PROFILE["digest"]: engine})
+                ensemble = Ensemble(Engines())
             loaded = monotonic()
 
             def progress(stage):
@@ -54,7 +53,7 @@ def infer(pipe):
                     continue
                 pcm, meta = finish(plan, pcm, [*rows, row])
             else:
-                pcm, meta = engine.render(plan, syllables, progress)
+                pcm, meta = ensemble.engines[plan["voice"]].render(plan, syllables, progress)
             size = len(pcm)
             assert size == plan["frames"] * 8
             header = struct.pack(

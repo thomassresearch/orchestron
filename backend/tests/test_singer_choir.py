@@ -148,3 +148,27 @@ def test_member_scheduling_and_cancel_never_publish_a_partial_take(tmp_path):
         assert jobs.access(other, "GET")["state"] == "ready"
     finally:
         jobs.close()
+
+
+def test_ufr_roster_pins_individual_speakers_and_rejects_stale_versions():
+    from singer.ufr import PACK, VOICES, embedding, profile
+    from pathlib import Path
+
+    profiles = [profile(digest) for digest in VOICES]
+    assert [p["bankId"] for p in profiles] == [
+        "Lenz Blair",
+        "Triton",
+        "Shirane Kan",
+        "Luther",
+        "Yura Sashoune",
+        "Mimosa AI",
+    ]
+    for stage in ("acoustic", "pitch", "dur"):
+        paths = [embedding(Path(), voice, stage).as_posix() for voice in VOICES.values()]
+        assert len({PACK["files"][path][1] for path in paths}) == 6
+    for p in profiles:
+        assert set(p["languages"]) == {"de", "en"}
+        assert set(p["controls"]) == {"pitchCents", "dynamicsDb", "vibrato"}
+        pin = {k: p[k] for k in ("bankId", "version", "adapterRevision", "digest")}
+        assert resolve_roster(dict(voices=[pin]), profiles) == [p]
+        assert not resolve_roster(dict(voices=[dict(pin, version="obsolete")]), profiles)
