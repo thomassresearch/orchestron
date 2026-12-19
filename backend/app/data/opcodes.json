@@ -38,6 +38,53 @@
     "icon_filename": "oscili.svg"
   },
   {
+    "name": "singer",
+    "category": "oscillator",
+    "description": "Play prepared solo Score phrases through the patch.",
+    "documentation_url": "https://csound.com/docs/manual/chnget.html",
+    "documentation_markdown": "### Singer\n\nOne top-level Singer per non-Continuous instrument. Requires prepared Score audio. MIDI keys cannot trigger it.",
+    "inputs": [
+      {
+        "id": "kgain_db",
+        "name": "Gain (dB)",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "i"
+        ],
+        "default": 0
+      },
+      {
+        "id": "kwidth",
+        "name": "Width",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "i"
+        ],
+        "default": 1
+      }
+    ],
+    "outputs": [
+      {
+        "id": "aleft",
+        "name": "Left",
+        "signal_type": "a"
+      },
+      {
+        "id": "aright",
+        "name": "Right",
+        "signal_type": "a"
+      }
+    ],
+    "template": "; Singer is lowered by the orchestra compiler.",
+    "tags": [
+      "singer",
+      "voice",
+      "lyrics",
+      "score"
+    ],
+    "icon_filename": "singer.svg"
+  },
+  {
     "name": "sample_player",
     "category": "oscillator",
     "description": "Play the sample assigned to the exact MIDI note in this rack instance.",

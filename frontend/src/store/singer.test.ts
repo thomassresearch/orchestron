@@ -10,6 +10,7 @@ import {
 } from "./appStoreModel";
 import { authoredFormatVersions } from "./authoredFormats";
 import { singerCapability, scoreBinding } from "../lib/clipArranger/instrumentLanes";
+import { attachClipSchedules } from "../lib/clipArranger/runtime";
 import { compileSequencerConfig } from "../sequencerConfig";
 import { readVocals, retainLyrics, pasteScoreNotes, readTakes, readSinger } from "../lib/singer";
 import { toPatchListItem } from "../lib/patchCatalog";
@@ -136,6 +137,12 @@ describe("Singer format", () => {
     expect(state(true, false, false)).toBe("unavailable");
     expect(state()).toBe("ready");
     expect(scoreBinding("score", sequencer, [...instruments, ...instruments])).toBeUndefined();
+    const bound = compileSequencerConfig(sequencer, instruments, "runtime", false, () => "limit");
+    const ambiguous = attachClipSchedules(sequencer, bound, [...instruments, ...instruments]);
+    expect(ambiguous.score_tracks![0].instrument_id).toBeUndefined();
+    expect(ambiguous.score_tracks![0].pads[0].vocals).toEqual(pad.vocals);
+    const restored = attachClipSchedules(sequencer, ambiguous, instruments);
+    expect(restored.score_tracks![0].instrument_id).toBe("lead");
     const lane = {
       id: "score",
       source: "score" as const,

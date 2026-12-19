@@ -1166,6 +1166,10 @@ export interface SessionArpeggiatorStatus {
 }
 
 export interface SessionSequencerStatus {
+  singer_playback?: {
+    state: string; misses: number; errors: number; takes: number; previous: boolean;
+    completed: number; total: number; selections: { inputKey: string; digest: string }[];
+  };
   configuration_generation?: number;
   source_transport_revision?: number;
   independent_sources?: boolean;

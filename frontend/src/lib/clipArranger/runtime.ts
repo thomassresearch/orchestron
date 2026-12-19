@@ -134,7 +134,7 @@ export function attachClipSchedules<T extends import("../../types").SessionSeque
     if (!config.score_tracks?.length || !bindings.length) return config;
     return { ...config, score_tracks: config.score_tracks.map(track => {
       const owner = scoreBinding(track.track_id, state, bindings);
-      return owner ? { ...track, instrument_id: owner.id } : track;
+      return { ...track, instrument_id: owner?.id };
     }) };
   }
   const schedules = new Map((model?.lanes ?? []).map(lane => [lane.id, runtimeSchedule(state, lane)]));
@@ -156,7 +156,7 @@ export function attachClipSchedules<T extends import("../../types").SessionSeque
   return { ...config,
     playback_end_step: !model || state.arrangerLoopSelection ? config.playback_end_step : Math.ceil(model.end / 2520),
     tracks: config.tracks.map(track => ({ ...track, ...ownership(track.track_id), ...auditionFor(track.track_id), ...(scheduleFor(track.track_id) ? { clip_schedule: scheduleFor(track.track_id), pad_loop_sequence: [] } : {}) })),
-    score_tracks: config.score_tracks?.map(track => ({ ...track, ...ownership(track.track_id), ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
+    score_tracks: config.score_tracks?.map(track => ({ ...track, instrument_id: owners.get(track.track_id), ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
     controller_tracks: config.controller_tracks.map(track => ({ ...track, ...auditionFor(track.track_id), ...(schedules.has(track.track_id) ? { clip_schedule: schedules.get(track.track_id), pad_loop_sequence: [] } : {}) })),
     arpeggiators: config.arpeggiators?.map(track => ({ ...track, ...auditionFor(track.arpeggiator_id), ...(schedules.has(track.arpeggiator_id) ? { clip_schedule: schedules.get(track.arpeggiator_id), pad_loop_sequence: [] } : {}) })) };
 }

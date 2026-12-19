@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 
+from backend.app.services import compiler_singer as singer
+from backend.app.engine import singer_bus
 from backend.app.models.sample_player import MAX_SAMPLE_INSTANCE_VOICES, MAX_SAMPLE_VOICES, SAMPLE_RATE
 from backend.app.models.sample_player import SAMPLE_BINDING_COMMENT
 
@@ -65,6 +67,7 @@ class LocalSampleCommands:
     """Resolve only this native owner's notes to immutable local score-event fields."""
 
     def __init__(self, csd, rate, block):
+        self.singers = singer.bindings(csd)
         self.notes = {}
         for channel, (instrument, notes) in parse_bindings(csd).items():
             for note, (table, channels, frames) in notes.items():
@@ -72,6 +75,8 @@ class LocalSampleCommands:
                 self.notes[channel, note] = (instrument, duration, table, channels, frames)
 
     def resolve(self, event):
+        if event.channel in self.singers:
+            return singer_bus.command(event, self.singers)
         instrument, duration, table, channels, frames = self.notes[event.channel, event.note]
         channel = SLOT_CHANNELS[event.slot]
         if not event.velocity:

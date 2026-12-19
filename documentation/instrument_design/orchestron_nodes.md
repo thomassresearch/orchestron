@@ -19,6 +19,7 @@ Use the FM editors to design voices, `midi_legato` to connect notes in a phrase 
 - [Swept Gate](swept_gate.md)
 - [Waveguide String and Instance Noise](waveguide_string.md)
 - [Sample Player Node](sample_player_node.md)
+- [Singer Node](singer_node.md)
 <!-- manual-contents:end -->
 
 ## Which FM editor should I use?

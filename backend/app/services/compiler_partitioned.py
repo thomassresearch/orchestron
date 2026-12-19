@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
+from backend.app.services import compiler_singer as singer
 from backend.app.models.audio import MixerState
 from backend.app.models.render_plan import RenderConnection, RenderPartitionPlan
 from backend.app.models.session import CompileArtifact
@@ -80,7 +81,7 @@ def validate_realtime_partition_compilation(compilation, plan):
     if tuple(p.id for p in compilation.programs) != tuple(p.id for p in plan.partitions):
         raise ValueError("Partition artifact coverage/order mismatch.")
     for program, partition in zip(compilation.programs, plan.partitions, strict=True):
-        inputs = tuple((b.id, "__vcs_partition_" + token(b.id)) for b in plan.buses if b.consumer == program.id)
+        inputs = tuple((b.id, "__vcs_partition_" + token(b.id)) for b in plan.buses if b.consumer == program.id) + singer.inputs(program.csd)
         outputs = tuple((b.id, "__vcs_partition_" + token(b.id)) for b in plan.buses if b.producer == program.id)
         if (program.stages != partition.stages or program.controls != partition.controls
                 or program.meters != partition.meters or program.inputs != inputs or program.outputs != outputs
@@ -196,7 +197,7 @@ def compile_realtime_partitions(service, targets, audio_graph, mixer, plan: Rend
         csd = service._wrap_csd("\n".join(lines), "internal:loopback", "null",
             software_buffer=actual.engine.software_buffer, hardware_buffer=actual.engine.hardware_buffer)
         program = RealtimePartitionProgram(partition.id, csd, partition.stages, tuple(refs.items()),
-            tuple(notes.items()), tuple((b.id, channel(b)) for b in incoming),
+            tuple(notes.items()), tuple((b.id, channel(b)) for b in incoming) + singer.inputs(csd),
             tuple((b.id, channel(b)) for b in outgoing), partition.controls, partition.meters,
             OUTPUT in partition.stages)
         candidates = [s for s in partition.stages if s in voice_targets]

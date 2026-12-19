@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from backend.app.services import compiler_singer as singer
 from backend.app.models.sample_player import MAX_SAMPLE_TABLE_BYTES, SAMPLE_RATE, SAMPLE_BINDING_COMMENT
 from backend.app.services.compiler_common import CompilationError
 
@@ -38,6 +39,8 @@ def setup_sample_tables(targets, references, *, stored_filecode):
     bindings = {}
     memory = 0
     for target, reference in zip(targets, references, strict=True):
+        if singer.has_singer(target.patch) and target.midi_channel:
+            lines.extend(singer.header(target.midi_channel, reference))
         if not has_sample_player(target.patch):
             continue
         notes = {}

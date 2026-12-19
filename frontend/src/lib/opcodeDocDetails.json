@@ -29,6 +29,42 @@
       }
     }
   },
+  "singer": {
+    "description": {
+      "english": "Play prepared solo Score phrases. Use one Singer outside branches in a non-Continuous instrument. MIDI keys are silent. Playback requires the development service.",
+      "german": "Spielt vorbereitete Solo-Phrasen der Partitur. Verwende einen Singer außerhalb von Verzweigungen in einem nicht kontinuierlichen Instrument. MIDI-Tasten bleiben stumm. Die Wiedergabe benötigt den Entwicklungsdienst.",
+      "french": "Lit les phrases solo préparées de la partition. Placez un seul Singer hors des branches dans un instrument non continu. Les touches MIDI restent muettes. La lecture nécessite le service de développement.",
+      "spanish": "Reproduce frases solistas preparadas de la partitura. Usa un solo Singer fuera de las ramas en un instrumento no continuo. Las teclas MIDI quedan en silencio. La reproducción requiere el servicio de desarrollo."
+    },
+    "inputs": {
+      "kgain_db": {
+        "english": "Live gain in dB. Default 0.",
+        "german": "Live-Pegel in dB. Standard 0.",
+        "french": "Gain en direct en dB. Par défaut 0.",
+        "spanish": "Ganancia en directo en dB. Valor inicial 0."
+      },
+      "kwidth": {
+        "english": "Stereo width from 0 (mono) to 1 (original, default).",
+        "german": "Stereobreite von 0 (Mono) bis 1 (Original, Standard).",
+        "french": "Largeur stéréo de 0 (mono) à 1 (original, par défaut).",
+        "spanish": "Anchura estéreo de 0 (mono) a 1 (original, valor inicial)."
+      }
+    },
+    "outputs": {
+      "aleft": {
+        "english": "Left audio.",
+        "german": "Linker Audiokanal.",
+        "french": "Canal audio gauche.",
+        "spanish": "Canal de audio izquierdo."
+      },
+      "aright": {
+        "english": "Right audio.",
+        "german": "Rechter Audiokanal.",
+        "french": "Canal audio droit.",
+        "spanish": "Canal de audio derecho."
+      }
+    }
+  },
   "sample_player": {
     "description": {
       "english": "Use one Sample Player in the main graph of a MIDI instrument. In Perform, assign WAV, MP3 or M4A files to individual MIDI notes. Each hit plays once at its original pitch and speed. An empty map is silent.",

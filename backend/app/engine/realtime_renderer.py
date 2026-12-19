@@ -43,6 +43,8 @@ class RealtimeRenderer(Protocol):
     The existing mock backend conforms too; it does not imply native audio readiness.
     """
 
+    singer_bus: Any | None
+
     @property
     def backend(self) -> str: ...
 

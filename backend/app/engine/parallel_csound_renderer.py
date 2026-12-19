@@ -19,6 +19,7 @@ from typing import Callable
 import numpy as np
 from pydantic import Field
 
+from backend.app.services import compiler_singer as singer
 from backend.app.engine.browser_audio_pcm import StreamingStereoResampler
 from backend.app.engine.csound_process import run_csound_process
 from backend.app.engine.realtime_renderer import EngineRenderResult
@@ -96,6 +97,7 @@ class PartitionRenderCoordinator:
         self.committed_sample = self.sealed_sample = self.published_sample = 0
         self._sequence = self._revision = 0
         self._preparing_sample = None
+        self.singer_bus = None
         self._batch_blocks = 1
         self._meter_frames = []
         self._next_meter_sample = 0
@@ -254,10 +256,11 @@ class PartitionRenderCoordinator:
                 self._voice_counters = {p.voice_kernel.channel: self._context.RawValue(VoiceBankCounters)
                                         for p in certified if helper_slots}
                 self._plan, self._compilation = plan, compilation
-                self._sample_channels = {p.id: frozenset(parse_bindings(p.csd)) for p in compilation.programs}
+                self.singer_bus = None
+                self._sample_channels = {p.id: frozenset(parse_bindings(p.csd) | singer.bindings(p.csd)) for p in compilation.programs}
                 self._all_sample_channels = frozenset().union(*self._sample_channels.values())
                 if (len(self._all_sample_channels) != sum(map(len, self._sample_channels.values()))
-                        or self._all_sample_channels != parse_bindings(compilation.canonical.csd).keys()):
+                        or self._all_sample_channels != (parse_bindings(compilation.canonical.csd) | singer.bindings(compilation.canonical.csd)).keys()):
                     raise ValueError("Each Sample Player channel must have exactly one worker.")
                 self._render_programs = tuple((p,
                     tuple(b for b, _ in (*p.inputs, *p.outputs)) + ((FINAL_BUS, FINAL_PCM_BUS, FINAL_F32_MODE_BUS) if p.owns_output else ()),
@@ -306,7 +309,7 @@ class PartitionRenderCoordinator:
                         kwargs={"cpu_affinity": cpu,
                                 **({"voice_options": (helper_slots, self._voice_counters)}
                                    if helper_slots and program.voice_kernel else {}),
-                                **({"sample_asset_dir": sample_asset_dir} if self._sample_channels[program.id]
+                                **({"sample_asset_dir": sample_asset_dir} if parse_bindings(program.csd)
                                    or soundfont_stages.intersection(program.stages) else {}),
                                 "predecessor_ready": tuple(fence for (pred, target), fence in self._dependency_fences.items()
                                                            if target == program.id),
@@ -367,7 +370,7 @@ class PartitionRenderCoordinator:
             descriptors[program.id] = (message, self._arena.encode(message, child.regions.command), expected_done(message))
         return descriptors
 
-    def _render_prepared(self, inputs, pcm, request_start, deadline):
+    def _render_prepared(self, inputs, pcm, request_start, deadline, offset=0):
         sample, count = self.committed_sample, len(inputs)
         while True:
             try:
@@ -381,6 +384,8 @@ class PartitionRenderCoordinator:
                 count = max(1, count // 2)
         self._check(deadline)
         self._check_quiescent()
+        if self.singer_bus is not None:
+            self.singer_bus.publish(self._arena, self._layout, self._sequence % 2, offset, count)
         self.sealed_sample = sample + count * self._format.ksmps
         expected = {}
         for wave in self._waves:
@@ -454,13 +459,15 @@ class PartitionRenderCoordinator:
                             raise ValueError("Unknown or uncoalesced parent control write.")
                         if inputs.samples and any(e.channel not in self._all_sample_channels for e in inputs.samples):
                             raise ValueError("Unknown Sample Player channel.")
+                        if self.singer_bus is not None:
+                            self.singer_bus.capture(index - first)
                         prepared.append(inputs)
                         revision = inputs.control_revision
                         self._preparing_sample = sample + self._format.ksmps
                     offset = 0
                     while offset < len(prepared):
                         deadline = time.monotonic() + self.policy.render_timeout_seconds
-                        offset += self._render_prepared(prepared[offset:], pcm, start, deadline)
+                        offset += self._render_prepared(prepared[offset:], pcm, start, deadline, offset)
                     self._preparing_sample = None
                 # Keep the single renderer's order: float32 engine blocks (now
                 # converted in the native owner), then one resample per request.

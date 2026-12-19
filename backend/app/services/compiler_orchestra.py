@@ -7,6 +7,7 @@ from hashlib import sha256
 from collections import defaultdict
 from pathlib import PurePosixPath
 
+from backend.app.services import compiler_singer as singer
 from backend.app.models.opcode import PortSpec, SignalType
 from backend.app.models.control_flow import BRANCH_OPCODES, CASE_RESULT
 from backend.app.models.patch import (
@@ -267,6 +268,10 @@ class OrchestraEmitter:
                 instrument_lines.extend([self._node_comment(node_id, compiled.spec.name),
                     advance, f"{env['iseed']} = {state}", advance,
                     f"{env['aout']} rnd31 {env['amp']}, 0, {state}"])
+                continue
+
+            if compiled.spec.name == "singer":
+                instrument_lines.extend(singer.node_lines(env))
                 continue
 
             if compiled.spec.name == "sample_player":

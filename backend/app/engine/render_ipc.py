@@ -18,6 +18,7 @@ import sys
 import numpy as np
 from pydantic import TypeAdapter
 
+from backend.app.services import compiler_singer as singer
 from backend.app.models.render_protocol import BusSlot, Done, Render, RenderBatch, RenderMessage
 
 COMMAND_BYTES = 1024 * 1024
@@ -101,6 +102,8 @@ def build_layout(compilation, plan, epoch, *, limit, command_bytes=COMMAND_BYTES
     for program in compilation.programs:
         command, reply = allocate(command_bytes), allocate(REPLY_BYTES)
         meters = audio_region(len(program.meters) * batch_blocks, 1, 8)
+        for name, _ in singer.inputs(program.csd):
+            audio[name] = audio_region(plan.graph.engine.ksmps * batch_blocks, 1, plan.sample_bytes)
         owned = tuple(b for b, _ in (*program.inputs, *program.outputs))
         if program.owns_output:
             owned += (FINAL_BUS, FINAL_PCM_BUS, FINAL_F32_MODE_BUS)

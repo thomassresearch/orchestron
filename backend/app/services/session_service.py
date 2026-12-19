@@ -6,6 +6,7 @@ from backend.app.services.sequencer_runtime_constants import TRANSPORT_SUBUNITS_
 
 import asyncio
 import logging
+import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import math
@@ -16,6 +17,8 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from backend.app.core.config import Settings
+from backend.app.services.singer_client import RendererError
+from backend.app.services.singer_playback import SoloPlayback
 from backend.app.engine.renderer_factory import create_realtime_renderer
 from backend.app.engine.render_release import RenderRelease
 from backend.app.models.engine_stats import EngineStats
@@ -426,6 +429,7 @@ class SessionService:
         prepared = await self._preparation.prepare(
             request, self._performance_runtime.controller_default_channels(runtime),
             self._ensure_sequencer(runtime).transposition_pairs())
+        await self._prepare_singers(runtime, request, prepared, generation[0])
         snapshot = await asyncio.to_thread(request.model_copy, deep=True)
 
         def apply():
@@ -738,6 +742,14 @@ class SessionService:
         if generation != runtime.lifecycle_generation or runtime.closing or runtime.stopping:
             await self._stop_worker(runtime)
             self._check_lifecycle_generation(runtime, generation)
+        if getattr(runtime.worker, "singer_bus", None) is not None and not was_running:
+            self._ensure_sequencer(runtime).singer_bus = runtime.worker.singer_bus
+            if runtime.sequencer_request is not None:
+                try:
+                    await self._prepare_session_configuration(runtime, runtime.sequencer_request.model_copy(update={"expected_generation": None}))
+                except Exception:
+                    await self._stop_worker(runtime)
+                    raise
         runtime.state = SessionState.RUNNING
         if not was_running:
             runtime.sample_previews.clear()
@@ -815,6 +827,11 @@ class SessionService:
 
     async def _stop_worker(self, runtime: RuntimeSession):
         detail = await asyncio.to_thread(runtime.worker.stop)
+        if runtime.singer_playback is not None:
+            playback, runtime.singer_playback = runtime.singer_playback, None
+            await asyncio.to_thread(playback.close)
+        if runtime.sequencer is not None:
+            runtime.sequencer.singer_bus = None
         self._render_admission.release(runtime.worker)
         return detail
 
@@ -1518,6 +1535,24 @@ class SessionService:
         if generation != runtime.lifecycle_generation or runtime.closing or runtime.stopping:
             raise HTTPException(status_code=409, detail="Session operation cancelled by Stop or deletion.")
 
+    async def _prepare_singers(self, runtime, request, prepared, generation):
+        bus = getattr(runtime.worker, "singer_bus", None)
+        resolved = {(a.id, a.midi_channel) for a in runtime.instruments if a.id}
+        if bus is None or not any(t.midi_channel in bus.refs and prepared.score_bindings.get(t.track_id) in resolved
+                                  and any(p.vocals for p in t.pads) for t in request.score_tracks):
+            return
+        if os.environ.get("ORCHESTRON_SINGER_PLAYBACK") != "1":
+            raise HTTPException(status_code=422, detail="Solo Singer playback requires the development service.")
+        if generation != runtime.configuration_generation:
+            raise SupersededConfigurationError()
+        if runtime.singer_playback is None:
+            runtime.singer_playback = SoloPlayback(runtime.session_id, bus)
+        try:
+            await asyncio.to_thread(runtime.singer_playback.prepare, prepared, request, runtime.instruments,
+                                    lambda: generation == runtime.configuration_generation)
+        except (ValueError, RendererError) as exc:
+            raise HTTPException(status_code=422, detail=f"Singer preparation failed ({exc}).") from exc
+
     async def _prepare_session_configuration(
         self, runtime: RuntimeSession, request: SessionSequencerConfigRequest,
         *, start: bool = False, position: int | None = None, seek: bool = False, arranger_active: bool | None = None,
@@ -1579,6 +1614,12 @@ class SessionService:
 
         self._render_admission.register_preparer(self._preparation)
         try:
+            if getattr(runtime.worker, "singer_bus", None) is not None:
+                # Do not hold the shared sequencer compiler dispatcher during synthesis.
+                prepared = await self._preparation.prepare(
+                    request, self._performance_runtime.controller_default_channels(runtime), sequencer.transposition_pairs())
+                await self._prepare_singers(runtime, request, prepared, generation)
+                return await apply(prepared)
             return await self._preparation.submit(
                 runtime.session_id, request, self._performance_runtime.controller_default_channels(runtime), apply, pinned_pairs=sequencer.transposition_pairs(),
             )
@@ -1586,6 +1627,8 @@ class SessionService:
             raise HTTPException(status_code=409, detail="Sequencer update superseded or session stopped.") from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except HTTPException:
+            raise
         except Exception as exc:
             logger.exception("Sequencer preparation failed")
             raise HTTPException(status_code=500, detail="Failed to prepare sequencer configuration.") from exc
@@ -2346,6 +2389,15 @@ class SessionService:
         status.auditions.update(router.audition_status())
         status.workspace_revisions.update(router.workspace_revisions())
         status.lane_output = runtime.worker.lane_output.status()
+        if runtime.singer_playback is not None:
+            solo = runtime.singer_playback
+            config = runtime.sequencer._config if runtime.sequencer else None
+            selected = config.singer_selection if config else ()
+            previous = any(reader.previous for reader in solo.bus.readers.values())
+            status.singer_playback = dict(state=solo.status, misses=solo.pages.misses, previous=previous,
+                                          errors=solo.pages.errors, takes=len(solo.attacks),
+                                          completed=solo.completed, total=solo.total,
+                                          selections=[dict(inputKey=k, digest=d) for k, d in selected])
         status.configuration_generation = runtime.configuration_revision
         return status
 

@@ -14478,3 +14478,47 @@ def test_singer_discovery_is_read_only_and_optional(tmp_path, monkeypatch):
         assert client.get("/api/singer/status").json() == {"status": "missing_bank", "busy": False}
         assert client.post("/api/singer/jobs", json={}).status_code == 404
         assert client.get("/api/runtime-config").status_code == 200
+
+
+def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypatch):
+    from backend.app.engine.singer_bus import SingerBus
+    from backend.app.services import singer_playback
+    from backend.tools.singer_playback_qualification import Signal, score
+
+    monkeypatch.setattr(singer_playback, "SingerPreparation", Signal)
+    monkeypatch.delenv("ORCHESTRON_SINGER_PLAYBACK", raising=False)
+    with _client(tmp_path) as client:
+        node = client.get("/api/opcodes/singer").json()
+        assert [(p["id"], p["signal_type"], p["default"]) for p in node["inputs"]] == [
+            ("kgain_db", "k", 0), ("kwidth", "k", 1)]
+        assert [(p["id"], p["signal_type"]) for p in node["outputs"]] == [("aleft", "a"), ("aright", "a")]
+        payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
+        created = client.post("/api/patches", json=payload)
+        assert created.status_code == 201, created.text
+        patch = created.json()
+        rack = [dict(id="source0", patch_id=patch["id"], midi_channel=1)]
+        session = client.post("/api/sessions", json={"instruments": rack})
+        assert session.status_code == 201, session.text
+        sid = session.json()["session_id"]
+        path = f"/api/sessions/{sid}"
+        assert client.post(path + "/compile").status_code == 200
+        assert client.post(path + "/start").status_code == 200
+        runtime = client.app.state.container.session_service._sessions[sid]
+        # Mock worker does not own native channels. Use the actual compiled bindings.
+        bus = SingerBus.create(runtime.compile_artifact.csd, 48000, 32, runtime.worker.lane_output)
+        assert bus is not None
+        runtime.worker.singer_bus = bus
+        url = path + "/sequencer/config"
+        draft = {"score_tracks": [score("de").model_dump(mode="json")]}
+        assert client.put(url, json=draft).status_code == 422
+        monkeypatch.setenv("ORCHESTRON_SINGER_PLAYBACK", "1")
+        ready = client.put(url, json=draft)
+        assert ready.status_code == 200, ready.text
+        assert ready.json()["singer_playback"]["state"] == "ready"
+        playback = runtime.singer_playback
+        previous = runtime.sequencer._config
+        draft["score_tracks"][0]["pads"][0]["notes"][1]["start_ticks"] = 0
+        assert client.put(url, json=draft).status_code == 422
+        assert runtime.sequencer._config is previous and playback.status == "failed"
+        assert client.post(path + "/stop").status_code == 200
+        assert playback.closed and not playback.pages.thread.is_alive()

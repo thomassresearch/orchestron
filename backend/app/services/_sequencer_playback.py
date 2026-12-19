@@ -38,6 +38,10 @@ def timing_span(timing):
 
 
 
+def _sync_singer(self, config):
+    self.singer_bus.sync(self, config)
+
+
 def advance_render_block(
     self,
     *,
@@ -82,6 +86,8 @@ def advance_render_block(
             self._perform_render_block_events_locked(config, self._absolute_subunit,
                                                     self.sources.pending_starts)
 
+        if self.singer_bus is not None:
+            _sync_singer(self, config)
         if sample_rate > 0 and ksmps > 0:
             block_seconds = float(ksmps) / float(sample_rate)
             # Explicit float conversion also keeps this temporary unboxed in Cython.
@@ -272,7 +278,8 @@ def _perform_note_events_locked(self, config: SequencerRuntimeConfig, now: int, 
             continue
         pad = _active_pad_runtime(track)
         if track.is_score:
-            _scores.perform(self, track, pad, now, delay)
+            if self.singer_bus is None or track.midi_channel not in self.singer_bus.refs:
+                _scores.perform(self, track, pad, now, delay)
             continue
         if not track.enabled or pad is None or not pad.steps:
             self._release_track_notes_locked(track_id, track.midi_channel, delivery_delay_seconds=delay)

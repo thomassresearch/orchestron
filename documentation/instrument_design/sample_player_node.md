@@ -1,6 +1,6 @@
 # Sample Player Node
 
-**Navigation:** [Up](orchestron_nodes.md) | [Previous](waveguide_string.md) | [Next](editor_constructs.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](waveguide_string.md) | [Next](singer_node.md)
 
 Use the Orchestron virtual opcode `sample_player` in **oscillator** to play a recording for each MIDI key. The node has no input sockets. The incoming note selects the sample assigned to that exact key on the rack instance. Unassigned keys are silent.
 
@@ -14,4 +14,4 @@ The graph defines the signal path. Each rack instance keeps its own sample map, 
 
 For an instrument with both outputs wired, import the [supplied Sample Player](../../examples/instruments/Sample_Player.orch.instrument.json).
 
-**Navigation:** [Up](orchestron_nodes.md) | [Previous](waveguide_string.md) | [Next](editor_constructs.md)
+**Navigation:** [Up](orchestron_nodes.md) | [Previous](waveguide_string.md) | [Next](singer_node.md)

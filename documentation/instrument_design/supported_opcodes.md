@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](instrument_import_export.md) | [Next](../performance/performance.md)
 
-The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **217** building blocks. Find a name in its category below. Linked names open a guide or example.
+The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **218** building blocks. Find a name in its category below. Linked names open a guide or example.
 
 <a id="how-to-use-this-appendix"></a>
 
@@ -34,7 +34,7 @@ The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **217** build
 | mixer | 4 |
 | modulation | 15 |
 | noise | 4 |
-| oscillator | 23 |
+| oscillator | 24 |
 | output | 1 |
 | physical_modeling | 31 |
 | reverb | 4 |
@@ -276,6 +276,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | voice | Csound | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Formant-based vocal source synthesizer. |
 | vosim | Csound | 8 (k, k, k, k, k, k, i, i) | 1 (a) | Vocal formant synthesis using overlapping sinusoidal bursts. |
 | phasor | Csound | 2 (k, i) | 1 (a) | Audio-rate normalized phase ramp; accepts audio-rate frequency. |
+| [singer](singer_node.md) | Orchestron | 2 (k, k) | 2 (a, a) | Plays prepared solo Score phrases in the development app. |
 | [sample_player](sample_player_node.md) | Orchestron | - | 2 (a, a) | Plays the WAV, MP3 or M4A assigned to the exact note on this rack instance. |
 
 ### output

@@ -1,0 +1,133 @@
+"""Deterministic, phrase-local requests built from *untruncated* Score attacks."""
+
+from dataclasses import dataclass
+from fractions import Fraction
+
+from backend.app.models.singer import input_key
+from backend.app.services.singer_client import MAX_FRAMES
+from backend.app.services.score_sequencer import vocal_attacks
+
+RATE = 48000
+LEAD = RATE * 2 // 5
+TICKS = 20160
+
+
+@dataclass(frozen=True, slots=True)
+class Phrase:
+    start: int  # playable range in canonical frames relative to pad origin
+    end: int
+    trim: int
+    note_ids: tuple[str, ...]
+    plan: dict
+    syllables: tuple[int, ...]
+
+
+def phrases(pad, vocals, tempo, profile):
+    attacks = vocal_attacks(pad, vocals)
+    linked = {
+        identity for word in vocals["words"] for syllable in word["syllables"] for identity in syllable["noteIds"]
+    }
+    missing = min(
+        (n for identity, n in attacks.items() if identity not in linked), key=lambda n: (n.start, n.id), default=None
+    )
+    if missing:
+        raise ValueError(f"Assign a Singer syllable or silence to {missing.id}")
+    scale = Fraction(60 * RATE, TICKS * tempo)
+    expressions = {e["noteId"]: {k: v for k, v in e.items() if k != "noteId"} for e in vocals.get("expression", ())}
+    language = vocals["language"]
+    alphabet = profile["languages"].get(language)
+    if not alphabet:
+        raise ValueError(f"Unsupported Singer language {language}")
+    groups = []
+    previous = count = group_start = 0
+    for word in vocals["words"]:
+        entries = []
+        syllables = word["syllables"]
+        for i, syllable in enumerate(syllables):
+            for j, identity in enumerate(syllable["noteIds"]):
+                note = attacks.get(identity)
+                if note is None:
+                    continue
+                if j and (not entries or entries[-1][0] != i or entries[-1][1].end != note.start):
+                    raise ValueError(f"Broken Singer continuation at {identity}")
+                if note.start < (entries[-1][1].end if entries else previous):
+                    raise ValueError(f"Overlapping Singer notes at {identity}")
+                entries.append((i, note))
+        if not entries:
+            continue
+        if len({i for i, _ in entries}) != len(syllables) or any(s.get("needsAttack") for s in syllables):
+            raise ValueError(f"Repair syllables for {word['text']}")
+        start, end = entries[0][1].start, entries[-1][1].end
+        if len(entries) > 256 or (end - start) * scale + LEAD > MAX_FRAMES:
+            raise ValueError(f"Shorten Singer word {word['text']} or split it at a new attack")
+        if (
+            not groups
+            or word.get("breakBefore")
+            or (start - previous) * scale >= RATE
+            or count + len(entries) > 256
+            or (end - group_start) * scale + LEAD > MAX_FRAMES
+        ):
+            groups.append([])
+            group_start = start
+            count = 0
+        groups[-1].append((word, entries))
+        previous = end
+        count += len(entries)
+
+    previous = 0
+    for group in groups:
+        origin = round(group[0][1][0][1].start * scale) - LEAD
+        start = max(previous, origin)
+        notes, words, overrides, ids, revisions = [], [], [], [], []
+        index = 0
+        for word, entries in group:
+            revisions.append(word.get("takeRevision", 0))
+            syllables = word["syllables"]
+            manual = [next((o for o in s.get("overrides", ()) if o["alphabet"] == alphabet), None) for s in syllables]
+            if any(s.get("overrides") and not override for s, override in zip(syllables, manual, strict=True)):
+                raise ValueError(f"Incompatible Singer phones for {word['text']}")
+            if any(manual):
+                if not all(manual):
+                    raise ValueError(f"Supply phones for every syllable of {word['text']}")
+                overrides.append(
+                    dict(
+                        word=len(words),
+                        alphabet=alphabet,
+                        phones=[p for row in manual for p in row["phones"]],
+                        weights=[w for row in manual for w in row.get("weights", [1] * len(row["phones"]))],
+                        onsetMs=manual[0].get("onsetMs", 0),
+                    )
+                )
+            words.append(word["text"])
+            for ordinal, note in entries:
+                ids.append(note.id)
+                notes.append(
+                    dict(
+                        start=round(note.start * scale) - origin,
+                        end=round(note.end * scale) - origin,
+                        pitch=note.pitch,
+                        velocity=note.velocity,
+                        syllable=index + ordinal,
+                    )
+                )
+                if note.id in expressions:
+                    notes[-1]["expression"] = expressions[note.id]
+            index += len(syllables)
+        plan = dict(
+            voice=profile["digest"],
+            lexicon=profile["lexicon"],
+            language=language,
+            recipe=profile["recipe"],
+            quality="final",
+            words=words,
+            notes=notes,
+            frames=notes[-1]["end"],
+        )
+        if overrides:
+            plan["overrides"] = overrides
+        if any(revisions) or vocals.get("takeRevision"):
+            plan["takeRevision"] = int(input_key([vocals.get("takeRevision", 0), revisions])[:7], 16)
+        previous = origin + plan["frames"]
+        yield Phrase(
+            start, previous, start - origin, tuple(ids), plan, tuple(len(word["syllables"]) for word, _ in group)
+        )

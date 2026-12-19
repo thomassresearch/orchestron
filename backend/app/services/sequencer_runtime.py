@@ -137,6 +137,7 @@ class SessionSequencerRuntime:
         self._timed_notes: dict[str, SoundingTimedNote] = {}
         self._ratchet_rolls: dict[str, RatchetRoll] = {}
         self._strum_states: dict[str, StrumState] = {}
+        self.singer_bus = None
         self._score_states: dict[str, _scores.ScoreState] = {}
         self._last_timed_attack: dict[str, tuple[int, int, int]] = {}
         self._render_subunit_remainder = 0.0

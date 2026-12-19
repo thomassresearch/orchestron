@@ -1,0 +1,77 @@
+{
+  "name": "Solo Singer",
+  "description": "Prepared Score voice at −6 dB. Requires the private Singer playback service.",
+  "instrument_type": "melody",
+  "schema_version": 1,
+  "graph": {
+    "nodes": [
+      {
+        "id": "voice",
+        "opcode": "singer",
+        "params": {
+          "kgain_db": -6,
+          "kwidth": 1
+        },
+        "position": {
+          "x": 0,
+          "y": 90
+        }
+      },
+      {
+        "id": "left",
+        "opcode": "outleta",
+        "params": {
+          "sname": "left"
+        },
+        "position": {
+          "x": 350,
+          "y": 0
+        }
+      },
+      {
+        "id": "right",
+        "opcode": "outleta",
+        "params": {
+          "sname": "right"
+        },
+        "position": {
+          "x": 350,
+          "y": 180
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from_node_id": "voice",
+        "from_port_id": "aleft",
+        "to_node_id": "left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "voice",
+        "from_port_id": "aright",
+        "to_node_id": "right",
+        "to_port_id": "asignal"
+      }
+    ],
+    "audio_interface": {
+      "role": "instrument",
+      "groups": [
+        {
+          "id": "main-output",
+          "name": "Stereo Output",
+          "direction": "output",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        }
+      ],
+      "mainInput": null,
+      "mainOutput": "main-output",
+      "guided": true
+    }
+  }
+}

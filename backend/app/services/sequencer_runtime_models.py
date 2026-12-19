@@ -49,6 +49,8 @@ class SequencerPadRuntime:
     score_events: tuple[int, ...] = ()
     score_by_pitch: tuple = ()
     score_by_id: dict = field(default_factory=dict)
+    phrases: tuple = ()
+    phrase_starts: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +226,10 @@ class SequencerRuntimeConfig:
     controller_tracks: dict[str, ControllerSequencerTrackRuntime] = field(default_factory=dict)
     prepared_arpeggiators: dict = field(default_factory=dict)
     sync_master_track_ids: frozenset[str] = frozenset()
+    singers: dict = field(default_factory=dict)
+    singer_pages: object | None = None
+    score_bindings: dict = field(default_factory=dict)
+    singer_selection: tuple = ()
 
 
 @dataclass(slots=True)

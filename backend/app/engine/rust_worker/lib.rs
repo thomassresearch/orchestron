@@ -173,7 +173,8 @@ unsafe fn render(cfg: &Config, midi: *mut Midi, slot: usize, blocks: usize, even
                 if step.midi_len > pending.bytes.len() || step.control_count > 16384
                     || (step.midi_len > 0 && step.midi.is_null())
                     || (step.control_count > 0 && step.controls.is_null())
-                    || step.sample_count > 512 || (step.sample_count > 0 && step.samples.is_null()) {
+                    // Ordered cut/start pairs for 256 sample slots plus eight Singer lanes.
+                    || step.sample_count > 2 * (256 + 8) || (step.sample_count > 0 && step.samples.is_null()) {
                     return 1;
                 }
                 if step.midi_len > 0 {

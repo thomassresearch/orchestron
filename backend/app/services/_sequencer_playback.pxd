@@ -20,3 +20,5 @@ cpdef inline object _transport_subunit_count_for_length(object length_beats, obj
 cpdef inline object _transport_subunit_count_for_loop_token(object track, object token)
 cpdef inline object _transport_subunit_count_for_pad(object track, object pad_index)
 cpdef inline object _transport_subunits_per_local_step(object track)
+
+cpdef inline object _sync_singer(object self, object config)

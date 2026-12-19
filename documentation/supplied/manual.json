@@ -402,6 +402,10 @@
                 ]
               },
               {
+                "path": "supplied/solo_singer.md",
+                "summary": "Play a prepared English or German vocal line through the mixer in the development app."
+              },
+              {
                 "path": "supplied/basic_adsr_midi_instrument.md",
                 "summary": "Start with MIDI pitch, velocity and an amplitude envelope."
               }

@@ -1090,6 +1090,7 @@ class ArpeggiatorConfigurationResult(BaseModel):
 
 
 class SessionSequencerStatus(BaseModel):
+    singer_playback: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     configuration_generation: int = 0
     source_transport_revision: int = Field(default=0, ge=0)
     lane_output: dict[str, Any] = Field(default_factory=dict)

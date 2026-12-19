@@ -11,6 +11,7 @@ from hashlib import sha256
 import heapq
 import math
 
+from backend.app.services import compiler_singer as singer
 from backend.app.models.audio import (
     AudioDiagnostic,
     AudioGraph,
@@ -521,6 +522,8 @@ def _mixer_stage_comments(stage, resolved, mixer, names, manifest, routes_by_id)
         target = resolved.by_id[identity]
         comments = instrument_metadata_comments(target, names[stage])
         trigger = "continuous (alwayson)" if target.always_on else f"MIDI channel {target.midi_channel} / score notes"
+        if singer.has_singer(target.patch):
+            trigger = "prepared Score phrases"
         comments.append(f"; trigger: {trigger}; score instrument number: {manifest['instrumentReferences'][identity]}")
         if identity == resolved.graph.master_id:
             comments.append("; role: Master processor; only audio explicitly routed here passes through Master.")
@@ -648,7 +651,7 @@ def lower_mixer_bundle(
             *[
                 MidiAssignment("patch:" + t.assignment_id, t.midi_channel, manifest.get("noteInstrumentReferences", manifest["instrumentReferences"])[t.assignment_id])
                 for t in targets
-                if not t.always_on and t.midi_channel > 0 and not has_sample_player(t.patch)
+                if not t.always_on and t.midi_channel > 0 and not has_sample_player(t.patch) and not singer.has_singer(t.patch)
             ],
         ]
     bodies = {}
