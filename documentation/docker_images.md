@@ -30,6 +30,8 @@ The [Publish Docker image workflow](../.github/workflows/docker-publish.yml) bui
 - `ghcr.io/thomassresearch/orchestron:v1.2.3`
 - `ghcr.io/thomassresearch/orchestron:latest`
 
+Releases containing [Singer](../specifications/singer/phase-2.md) also build a separate `ghcr.io/thomassresearch/orchestron-singer` image for both platforms with the same release tag and revision label. It contains no voicebank. Use the [paired Compose setup](../INSTALL.docker.md#private-singer-service) with an explicit version. The optional voice is **Vocal: CHiAKi (DiffSinger) v1.8.1**. Review the [creator’s terms](https://chiaki.ch/en/character/chiaki#chiaki-terms) before installing. The existing app package cleanup below applies only to the app package.
+
 The publish workflow disables Docker's automatic build-record artifact upload. The GHCR image remains available, while each run no longer adds a `.dockerbuild` artifact to Actions storage. The Buildx cache uses GitHub's separate Actions cache storage.
 
 Every pushed Git tag is eligible, including prerelease tags. `latest` follows the last successfully published build, including prereleases; it does not select the highest semantic version. Tag names are preserved when valid Docker tags; the workflow replaces unsupported characters such as `/` with `-` and rejects names that still do not meet Docker's tag format or 128-character limit. Prefer Docker-compatible release tags such as `v1.2.3` to avoid naming collisions. Tag deletion does not publish an image.

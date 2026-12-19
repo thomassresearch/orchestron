@@ -88,6 +88,8 @@ docker run --rm --pull=always -p 127.0.0.1:8000:8000 -v orchestron_data:/app/bac
 
 Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument Design**, choose **New instrument → Playable instrument → Create**, click **Audition**, then press **C4** on the on-screen keyboard. Switch on **Autochord** and press C4 again to hear the triad.
 
+The [source Compose stack](INSTALL.docker.md#private-singer-service) also includes a private, CPU-only Singer test service. Voice installation is optional. Singer playback in the editor is still in development.
+
 To play a hardware keyboard or send notes and controllers from a DAW, connect the [host MIDI helper](host-midi-helper/README.md) and [select its input](documentation/configuration/midi_setup_and_inputs.md).
 
 To explore the arrangement pictured above, download the [Evening at the Lake performance](examples/performances/Evening_at_the_Lake.orch.json) with GitHub’s **Download raw file** button. Stop the audition, open **Perform → Project → Import**, select the file, import the performance and its patches, then press **Play**. In **Project**, choose a **Save folder** or create a nested folder such as `Live/November`. To reopen the song, choose its **Load folder** and then **Load Performance**. Open **Project → History** to save a named version, load an earlier take and branch from it. Click the pencil beside a version to rename it. Use its trash button to delete it and choose whether to keep its branches. **Save Performance** updates your working copy. **Export with history** downloads that copy and every branch together. Open the ZIP with **Project → Import** and choose its destination folder. [Version history guide](documentation/performance/performance.md#save-versions-and-branch)

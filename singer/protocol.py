@@ -1,0 +1,158 @@
+"""Protocol v1. Validate immutable, relative, solo phrase inputs before queuing."""
+
+import os
+from pathlib import Path
+import re
+import unicodedata
+
+from backend.app.models.singer import CURVES, digest, input_key, items, number, obj, require, text, vocals
+from .install import CREDIT, TERMS, LEXICON, DIGEST
+
+SOCKET = Path("/run/orchestron-singer/renderer.sock")
+BUILD = "singer-2.2"
+LIMITS = dict(
+    phrases=8,
+    perOwner=2,
+    notes=256,
+    phones=1024,
+    frames=960000,
+    requestBytes=1 << 20,
+    audioBytes=8 << 20,
+    leaseSeconds=60,
+    watchdogSeconds=120,
+    singers=1,
+)
+PROFILE = dict(
+    bankId="chiaki",
+    version="1.8.1",
+    digest=DIGEST,
+    adapterRevision="chiaki-1",
+    credit=CREDIT,
+    terms=TERMS,
+    lexicon=LEXICON,
+    languages={"en": "arpabet-1", "de": "marzipan-1"},
+    controls=[*CURVES, "vibrato"],
+    sampleRate=44100,
+    hop=512,
+    recipe=BUILD,
+)
+IDENTITY = "voice lexicon language words"
+OPTIONAL = "overrides"
+
+
+def threads():
+    n = min(
+        int(os.environ.get("SINGER_THREADS", "4")),
+        len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1,
+    )
+    path = Path("/sys/fs/cgroup/cpu.max")
+    if path.exists():
+        quota, period = path.read_text().split()
+        if quota != "max":
+            n = min(n, int(quota) // int(period))
+    return max(1, n)
+
+
+def scope(value):
+    require(isinstance(value, str) and re.fullmatch("[a-zA-Z0-9_-]{1,80}", value), "invalid_identity")
+    return value
+
+
+def pronunciation(plan, adapter):
+    profile = adapter.profile
+    require(plan["voice"] == profile["digest"] and plan["lexicon"] == profile["lexicon"], "stale_catalog")
+    language = text(plan["language"])
+    require(language in profile["languages"], "unsupported_language")
+    words = [unicodedata.normalize("NFC", text(w)).replace("’", "'").lower() for w in items(plan["words"], 256, 1)]
+    require(all(w != "+" and len(w) <= 64 for w in words), "invalid_word")
+    overrides = {}
+    for override in items(plan.get("overrides", []), 256):
+        obj(override, "word alphabet phones", "weights onsetMs")
+        i = number(override["word"], 0, len(words) - 1, True)
+        require(i not in overrides and override["alphabet"] == profile["languages"][language], "unsupported_alphabet")
+        phones = items(override["phones"], 32, 1)
+        for p in phones:
+            text(p, 64)
+        number(override.get("onsetMs", 0), -150, 150)
+        if "weights" in override:
+            for w in items(override["weights"], len(phones), len(phones)):
+                number(w, 0.1, 10)
+        overrides[i] = override
+
+    vocabulary = adapter.lookup(language, {w for i, w in enumerate(words) if i not in overrides})
+    result = []
+    total = 0
+    for i, word in enumerate(words):
+        override = overrides.get(i, {})
+        phones = override.get("phones", vocabulary.get(word))
+        if not phones:
+            raise ValueError(f"unknown_word:{i}")
+        total += len(phones)
+        require(total <= 1024, "phone_limit")
+        inventory = profile["inventory"][language]
+        if any(p not in inventory for p in phones):
+            raise ValueError(f"invalid_phone:{i}")
+        vowels = adapter.nuclei(language, phones)
+        require(vowels, f"missing_nucleus:{i}")
+        cuts = [0] + [max(a + 1, b - 1) for a, b in zip(vowels, vowels[1:])] + [len(phones)]
+        for j, v in enumerate(vowels):
+            start, end = cuts[j : j + 2]
+            seq = phones[start:end]
+            result.append(
+                dict(
+                    word=i,
+                    phones=seq,
+                    ids=[inventory[p] for p in seq],
+                    nucleus=v - start,
+                    manual=bool(override),
+                    weights=override.get("weights", [1] * len(phones))[start:end],
+                    onsetMs=override.get("onsetMs", 0) if not j else 0,
+                )
+            )
+    return result
+
+
+def validate_request(body, adapter):
+    obj(body, "protocol owner request inputKey plan priority deadlineMs")
+    require(type(body["protocol"]) is int and body["protocol"] == 1, "protocol_mismatch")
+    scope(body["owner"])
+    scope(body["request"])
+    number(body["priority"], 0, 3, True)
+    number(body["deadlineMs"], 1, 120000, True)
+    plan = obj(body["plan"], IDENTITY + " frames notes recipe quality", "overrides takeRevision")
+    require(plan["quality"] == "final" and plan["recipe"] == adapter.profile["recipe"], "unsupported_recipe")
+    number(plan.get("takeRevision", 0), integer=True)
+    frames = number(plan["frames"], 1, LIMITS["frames"], True)
+    last = 0
+    previous = -1
+    for i, note in enumerate(items(plan["notes"], 256, 1)):
+        obj(note, "start end pitch velocity syllable", "expression")
+        start = number(note["start"], last, frames - 1, True)
+        end = number(note["end"], start + 1, frames, True)
+        number(note["pitch"], 0, 127, True)
+        number(note["velocity"], 0, 127, True)
+        idx = number(note["syllable"], 0, 255, True)
+        require(idx == previous + 1 or (idx == previous and start == last), f"invalid_continuation:{i}")
+        previous, last = idx, end
+        if "expression" in note:
+            controls = note["expression"]
+            require(
+                isinstance(controls, dict) and controls.keys() <= set(adapter.profile["controls"]),
+                "unsupported_control",
+            )
+            vocals(
+                dict(version=1, language=plan["language"], words=[], expression=[dict(noteId="n", **controls)]),
+                [dict(id="n")],
+            )
+    require(digest(body["inputKey"]) == input_key(plan), "input_mismatch")
+    syllables = pronunciation(plan, adapter)
+    require(len(syllables) == previous + 1, "syllable_count")
+    # Reject collapsed notes or impossible syllables before invoking an acoustic model.
+    rate = adapter.profile["sampleRate"] / adapter.profile["hop"] / 48000
+    for i, n in enumerate(plan["notes"]):
+        require(round(n["end"] * rate) > round(n["start"] * rate), f"short_note:{i}")
+        if i == 0 or n["syllable"] != plan["notes"][i - 1]["syllable"]:
+            start = round(n["start"] * rate)
+        if i + 1 == len(plan["notes"]) or n["syllable"] != plan["notes"][i + 1]["syllable"]:
+            require(round(n["end"] * rate) - start >= len(syllables[n["syllable"]]["phones"]), f"short_syllable:{i}")
+    return syllables

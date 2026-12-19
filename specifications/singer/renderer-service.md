@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Feature specification](specification.md) · [Playback and exports](playback-and-exports.md) · [Plan](implementation-plan.md)
 
-**Proposed deployment and protocol.** The renderer is an internal component of the Docker app. Its job is to turn bounded musical phrases into dry audio on CPU. It owns no project, transport, Csound instance or browser connection.
+**Design target.** See the [phase 2 implementation record](phase-2.md) for the shipped protocol subset, limits and measurements. The renderer is an internal component of the Docker app. Its job is to turn bounded musical phrases into dry audio on CPU. It owns no project, transport, Csound instance or browser connection.
 
 ## 1. Deployment boundary
 

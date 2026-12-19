@@ -21,7 +21,8 @@ from backend.app.core.logging import configure_logging
 from backend.app.services.compiler_service import CompilerService
 from backend.app.services.app_state_service import AppStateService
 from backend.app.services.event_bus import SessionEventBus
-from backend.app.api import song_materials, render_jobs
+from backend.app.api import song_materials, render_jobs, singer
+from backend.app.services.singer_preparation import SingerPreparation
 from backend.app.services.render_jobs import RenderJobs
 from backend.app.services.gen_asset_references import garbage_collect_audio_assets
 from backend.app.services.gen_asset_service import GenAssetService
@@ -133,10 +134,12 @@ async def lifespan(app: FastAPI):
 
     app.state.container = _build_container(settings, renderer_options=app.state.renderer_options)
     app.state.render_jobs = RenderJobs(app.state.container)
+    app.state.singer = SingerPreparation()
     try:
         await app.state.container.session_service.start_configuration_compiler()
         yield
     finally:
+        app.state.singer.close()
         app.state.render_jobs.close()
         app.state.container.staged_imports.close()
         await app.state.container.session_service.shutdown()
@@ -199,6 +202,7 @@ def create_app(*, renderer_options=None) -> FastAPI:
                 },
             )
 
+    app.include_router(singer.router, prefix=settings.api_prefix)
     app.include_router(render_jobs.router, prefix=settings.api_prefix)
     app.include_router(song_materials.router, prefix=settings.api_prefix)
     app.include_router(opcodes.router, prefix=settings.api_prefix)

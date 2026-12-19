@@ -114,3 +114,31 @@ docker compose down
 For implementation details and latency tuning, see [Browser-Clock Latency](documentation/configuration/browser_clock_latency.md).
 
 If you do not need external MIDI hardware or DAW routing, you can ignore Rust entirely. The internal `internal:loopback` path still supports sequencers, piano rolls, and manual controller lanes inside the containerized app.
+
+## Private Singer service
+
+Compose starts the optional CPU renderer alongside the app. Orchestron starts independently even if the voice is missing or the service is stopped. There is no Singer editor or playback integration yet. Only the app exposes a port. The app connects over a private Unix socket. Allow 4 GiB for the renderer and about 1 GiB of temporary disk space for installation. Set `SINGER_CPUS=2` on a four-CPU Docker VM before starting the stack. The default quota is four CPUs.
+
+**Vocal: CHiAKi (DiffSinger) v1.8.1** · [Creator’s terms](https://chiaki.ch/en/character/chiaki#chiaki-terms) · [Official voicebank](https://huggingface.co/chiakic/chiaki-diffsinger)
+
+To install once from upstream after building the stack, run these commands from the checkout.
+
+```sh
+docker compose run --rm singer-install
+docker compose restart singer
+```
+
+For offline installation, put the pinned `Chiaki.zip`, `g2p-de.zip` and `g2p-de-marzipan.zip` in a local `archives` directory. See the [archive sources and checksums](singer/install.py). Use a read-only input mount. The installer checks these same files for either method.
+
+```sh
+docker compose run --rm -v "$PWD/archives:/archives:ro" singer-install python -m singer.install --offline
+docker compose restart singer
+```
+
+Wait for `docker compose ps` to show a healthy service. Check `http://localhost:8000/api/singer/status`. A missing bank is expected before installation. Restart Singer after an installation to refresh the catalog. The running renderer has no network and reads the verified models from a dedicated named volume. Never remove the volume while a project could depend on it. See [internal qualification](specifications/singer/phase-2.md) to run the test phrases.
+
+For paired releases, set `ORCHESTRON_RELEASE` to a tag containing both images. Use a Compose version supporting `!reset` and `!override`. Add both `-f` options to subsequent commands as well.
+
+```sh
+docker compose -f docker-compose.yaml -f docker-compose.release.yaml up -d --pull always
+```

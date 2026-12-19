@@ -75,6 +75,8 @@ COPY backend ./backend
 RUN VISUALCSOUND_BUILD_CYTHON=required uv sync --frozen --no-dev --no-editable
 
 FROM backend-base AS app
+# Either service may initialize the empty named socket volume first.
+RUN install -d -m 0750 -o 10001 -g 10001 /run/orchestron-singer
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md hatch_build.py ./
 COPY backend ./backend

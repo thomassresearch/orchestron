@@ -1,0 +1,684 @@
+{
+  "files": {
+    "Chiaki/character.txt": [
+      34,
+      "f3c7e375b61519a5a6226b8e16e42c85dedf761af91401aba4d66f9698824342"
+    ],
+    "Chiaki/character.yaml": [
+      291,
+      "4d4fd851115362942981e6242f592ee68804b11e8c8dd7b18affd6e74f384a53"
+    ],
+    "Chiaki/credits.txt": [
+      940,
+      "17de5001772d77eaec01d9603ebe5206b486da3b4d29857ff3860cf8bc7f1743"
+    ],
+    "Chiaki/dsconfig.yaml": [
+      1127,
+      "1600e1286a013bd6905dd0ca4e0540e6919d4a925e3a8580629856d89a839f14"
+    ],
+    "Chiaki/dsdur/dsconfig.yaml": [
+      822,
+      "4965fc40a15a00e2f62124b9a55433a1e8996dc9b4f72fb1ef8cb1b10aaeb446"
+    ],
+    "Chiaki/dsdur/dsdict-ar.yaml": [
+      31936,
+      "7eea5ee2d211b5ac3e6a36e92614e2f54576bfe6b85036a95dc7f7be9391e22b"
+    ],
+    "Chiaki/dsdur/dsdict-be.yaml": [
+      3263,
+      "71e8b9007d464c631ab476939429ee638dc76e9ab94d600c93aaaf7b8813094c"
+    ],
+    "Chiaki/dsdur/dsdict-bg.yaml": [
+      3206,
+      "20072f732850d528b5ba1bfbc14cd83e8d12cb5aa4bf14f12b8caff8a198b9a3"
+    ],
+    "Chiaki/dsdur/dsdict-brapa.yaml": [
+      31933,
+      "840700dbb54ebfbac371d688d459d1f50e7633ab57e3b3bcd9b0d98a9ce3c299"
+    ],
+    "Chiaki/dsdur/dsdict-ca.yaml": [
+      2183,
+      "6e55628f73d48f663c17480e2293284d3f370426f01f30a0ca60119ea474c0a6"
+    ],
+    "Chiaki/dsdur/dsdict-de-marzipan.yaml": [
+      32992,
+      "399e710de273cc344b56f9771747e9e05f5b942b03679789dac9de3d6be92c06"
+    ],
+    "Chiaki/dsdur/dsdict-de.yaml": [
+      33178,
+      "437c2eee54de04ffbc8013a842e17929dcecde41cc25e067a9e5f1199e9f4714"
+    ],
+    "Chiaki/dsdur/dsdict-en-tgm.yaml": [
+      38184,
+      "2c6459e514539ffddbd9d48ebf5e43475b5c818ed9ac6a7c7a5cbdefe763b7ea"
+    ],
+    "Chiaki/dsdur/dsdict-en.yaml": [
+      616602,
+      "54828c43a3c504d8460ceed44caf3d68f7c51288be8de4f595a68b4277ecf06b"
+    ],
+    "Chiaki/dsdur/dsdict-eo.yaml": [
+      2064,
+      "ef6816e3c63d3ea982d5849288fa59c65484b7008a9f4c854e31b946cc28b3f6"
+    ],
+    "Chiaki/dsdur/dsdict-es.yaml": [
+      32682,
+      "9fe5bbf721812b7ddb68493ab2c609465ddfec37471de7f39b167bbbd2c71d44"
+    ],
+    "Chiaki/dsdur/dsdict-fi.yaml": [
+      2522,
+      "835594ff7e99d23c1652846565fe46a2198b4b5848d22e3217cc042c81cc4c7c"
+    ],
+    "Chiaki/dsdur/dsdict-fil.yaml": [
+      32575,
+      "56fa85f9ae741102364c0437fc776a145822c06ec67fdc6fdbb41b32e9e91edd"
+    ],
+    "Chiaki/dsdur/dsdict-fr-millefeuille.yaml": [
+      32916,
+      "bfcb884361c5339c4fd1065e2e7392b63c00d492a3025425e6af475c0cdd139f"
+    ],
+    "Chiaki/dsdur/dsdict-fr.yaml": [
+      32916,
+      "bfcb884361c5339c4fd1065e2e7392b63c00d492a3025425e6af475c0cdd139f"
+    ],
+    "Chiaki/dsdur/dsdict-gl.yaml": [
+      2078,
+      "4bc0537eebc380d9ad5540491b0a9d91fff0318622ab126fb805bc4805a09da4"
+    ],
+    "Chiaki/dsdur/dsdict-haw.yaml": [
+      1370,
+      "07e9b6ef27aac296ace82074d3b83d152f963539ce75d9092895c36ef7fd6df2"
+    ],
+    "Chiaki/dsdur/dsdict-hbs.yaml": [
+      2465,
+      "4a344a78bc6fafb5961d4ac1121213710546a1db0a488a578d5300a116f8bbde"
+    ],
+    "Chiaki/dsdur/dsdict-id.yaml": [
+      2180,
+      "633d4ebb0b4858c36317ddbd32d32f29b55fc19fe83190c2d22fe5961246986f"
+    ],
+    "Chiaki/dsdur/dsdict-it.yaml": [
+      33018,
+      "879d62395772bc6b5b00ed81fca18030d4f58834c2d947cb09fbfc1e73e93a33"
+    ],
+    "Chiaki/dsdur/dsdict-ja.yaml": [
+      49595,
+      "a95cf278e5ddb827cce18fc4dcc1697fd314a25827c3c4a36eb6ba5b585cd819"
+    ],
+    "Chiaki/dsdur/dsdict-ko.yaml": [
+      746107,
+      "85dc6c3128a05261478d2a5c87a4c923d912702f2f7cf0fbddb57a6c9be0e736"
+    ],
+    "Chiaki/dsdur/dsdict-la.yaml": [
+      2303,
+      "3cbfd4ddb637af0cd07049c63b7f1dc601506a41835d45bafec1e249f5ca767d"
+    ],
+    "Chiaki/dsdur/dsdict-lo.yaml": [
+      2541,
+      "8cafdf0d0c196297fda18b1f58a572dea3b20c71c3cb2410940cc3bee4ab0d80"
+    ],
+    "Chiaki/dsdur/dsdict-mi.yaml": [
+      1496,
+      "459e6063aff9fdb055444dfc80a8bc61887b363919ccfa7998e843890b6f4028"
+    ],
+    "Chiaki/dsdur/dsdict-mk.yaml": [
+      2384,
+      "6183a596ddd19b1414facedce4711da0354823d453d933bbfb30de5d76072017"
+    ],
+    "Chiaki/dsdur/dsdict-ms.yaml": [
+      2175,
+      "024c0bfebbdb34b090faa39b3171c6ea57a62859cd64c5c32622e5f853a2f017"
+    ],
+    "Chiaki/dsdur/dsdict-pl.yaml": [
+      32909,
+      "6dbfccdd6876859fd8b5dff186ccb23305957aa1f085b0074cbfac1f4f370724"
+    ],
+    "Chiaki/dsdur/dsdict-pt.yaml": [
+      32806,
+      "421e2626d6aaf95abae9e502cec65239aebc66867b2baa4ece868666d1696cb0"
+    ],
+    "Chiaki/dsdur/dsdict-ru.yaml": [
+      33144,
+      "7c157367b86e8d20123c741ee30d86d52064a43012d304f9469c14ea1093a7c4"
+    ],
+    "Chiaki/dsdur/dsdict-sw.yaml": [
+      2217,
+      "16d9ee295ff120bd7440de5f4c7ff90550cfbb03125328396570ae91aa3ab0cf"
+    ],
+    "Chiaki/dsdur/dsdict-th.yaml": [
+      32824,
+      "0d30b30a15eea2835cec86f810e7de3292b99014675902ffaa5585c5f184c225"
+    ],
+    "Chiaki/dsdur/dsdict-uk.yaml": [
+      31933,
+      "840700dbb54ebfbac371d688d459d1f50e7633ab57e3b3bcd9b0d98a9ce3c299"
+    ],
+    "Chiaki/dsdur/dsdict-vi.yaml": [
+      278192,
+      "d935562c4e9592f99f9eb7faaa2d7df42e70016cc1da887dd15a0bd70f65fe9d"
+    ],
+    "Chiaki/dsdur/dsdict-zh.yaml": [
+      59890,
+      "7791e99e642b00dc4ac00712ce59a83501bccfb3c6af70f2e3c909b914a6b3aa"
+    ],
+    "Chiaki/dsdur/dsdict.yaml": [
+      49599,
+      "72a05e9ed4e9891ed46ef58ad34da13316641f5d204ef51c48de01001746cc80"
+    ],
+    "Chiaki/dsdur/embeds/chiaki.emb": [
+      1536,
+      "10cdf3359258a59a701b53f6dea2a4b9871dd295acd6367f057c22178fcdeecd"
+    ],
+    "Chiaki/dspitch/dsconfig.yaml": [
+      959,
+      "5def0209afb60864eb28c9070f285af280dc46a7e73e0e4cfb8fc9fd11f9477a"
+    ],
+    "Chiaki/dspitch/dsdict.yaml": [
+      33348,
+      "b66e4da8c39e912e858b0122ecdfc8ce0307a7cc8915f4fd0f67b4333f5f826f"
+    ],
+    "Chiaki/dspitch/embeds/chiaki.emb": [
+      1536,
+      "708a1820ebedd8db8a81435f2cd88581401feded3bb7f10e7667df68ca7d8b6e"
+    ],
+    "Chiaki/dsvariance/dsconfig.yaml": [
+      946,
+      "7d65295aaf7af852cb50e0685b645d9607c45227768f2ea61ae8b83a890fd3d1"
+    ],
+    "Chiaki/dsvariance/dsdict.yaml": [
+      33348,
+      "b66e4da8c39e912e858b0122ecdfc8ce0307a7cc8915f4fd0f67b4333f5f826f"
+    ],
+    "Chiaki/dsvariance/embeds/chiaki.emb": [
+      1536,
+      "45033694d3d93c587dfb4f69129ec635c270dbe3be80577ceabf0863b6caecf4"
+    ],
+    "Chiaki/dsvocoder/LICENSE": [
+      11358,
+      "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    ],
+    "Chiaki/dsvocoder/NOTICE.txt": [
+      1043,
+      "55e8482a0c454e599aac03864a863cca11895092d2a1e34161148bae5780a195"
+    ],
+    "Chiaki/dsvocoder/chiaki_vocoder_2026.12.1.onnx": [
+      56762629,
+      "3880a7bf207da0f02b1f33c5db790f00e62a1cf15789d80298a3652e1fed71eb"
+    ],
+    "Chiaki/dsvocoder/vocoder.yaml": [
+      233,
+      "5a05b9f53aa671fc244f11839293cb1d287c1fffc3dbb3ccbac896e0ec60af34"
+    ],
+    "Chiaki/embeds/chiaki.emb": [
+      1536,
+      "69061a90eb0b079ade03ca6daca26a85eed28e72d7b09607c58fab992ecf95c2"
+    ],
+    "Chiaki/files/acoustic.onnx": [
+      205018663,
+      "0d628df9a59071eef625162e1217541d3722841d6dd1f8d7678a199b2a0fac5c"
+    ],
+    "Chiaki/files/dictionary-ar.txt": [
+      192,
+      "70309c9af9c0a38da74626868f0aeaedcd700c3c0a3a8fee2c5a0dfbb1dd4118"
+    ],
+    "Chiaki/files/dictionary-de.txt": [
+      303,
+      "29443f7965a850b4e4b826ceebc5667de1149c302c57e32c1a3e5d295e81e5df"
+    ],
+    "Chiaki/files/dictionary-en.txt": [
+      260,
+      "1d25cb2bd2db126d05871a2a003e58a9311f96a8238624a2af07bbd4a2d8c973"
+    ],
+    "Chiaki/files/dictionary-es.txt": [
+      246,
+      "775d3d0d6567801301af8910655ec866fba535ef85de33cf12cc21b70f523cc1"
+    ],
+    "Chiaki/files/dictionary-fr.txt": [
+      200,
+      "266543358ec002d02c9c9b6e52f49bb9e1dfd6c220527d602201b1a05d7f4223"
+    ],
+    "Chiaki/files/dictionary-it.txt": [
+      250,
+      "b980513d0e6ffc8bd42ce0caa08b406c1a7a0d3d9f6afc422fb29fe71afe811b"
+    ],
+    "Chiaki/files/dictionary-ja.txt": [
+      211,
+      "708304cb3869320d84bd8abe34fdcf027135d497bcea13683546aac378d1dca1"
+    ],
+    "Chiaki/files/dictionary-ko.txt": [
+      210,
+      "536d7f53977a1a6b2edae9e8bb6358b36c0dd807d630c97a2d1f7ae5f4d44c35"
+    ],
+    "Chiaki/files/dictionary-pl.txt": [
+      224,
+      "4c1e69203f85935116ec785d53856be08a5e3b701eda04a8390c8de1361ca3c5"
+    ],
+    "Chiaki/files/dictionary-pt.txt": [
+      302,
+      "906cc7ffc880d22e7ea1f071cafd61fdb122b3b651bb0c81b215aab273bb2dba"
+    ],
+    "Chiaki/files/dictionary-ru.txt": [
+      328,
+      "d09ff93e77fc189bdd68a127857ca0b92d9c73f53e007b4f5e26fe48bef1fc8c"
+    ],
+    "Chiaki/files/dictionary-th.txt": [
+      211,
+      "2aea517ca54efa590703afe01134ba2164b746df84fe3b9a68cf5be4a9b2363d"
+    ],
+    "Chiaki/files/dictionary-uk.txt": [
+      300,
+      "e82abb8e8faa0f93b80639ef1f1eb282ca7f116569baedcdd6b676bb03f145db"
+    ],
+    "Chiaki/files/dictionary-zh.txt": [
+      281,
+      "a443fbb25e80fc19c85d94c9c45966960f6996cdfa2f80f58495bad561a47806"
+    ],
+    "Chiaki/files/dur.onnx": [
+      15193643,
+      "9b94413fa5c93b4a58fa811d0d58b560d7f45a3e94cc9d27a10213111e718ac7"
+    ],
+    "Chiaki/files/languages.json": [
+      315,
+      "866441da3093cf9b5e65544465222d224b4280986900aebf16093a6ff717f90a"
+    ],
+    "Chiaki/files/linguistic-dur.onnx": [
+      54572750,
+      "c8a966ab4d9951c720f0f3093f26613744216648cb8a2894eb0e32cd6a9e2c7d"
+    ],
+    "Chiaki/files/linguistic-pitch.onnx": [
+      54567034,
+      "48a48035d6d3f986a3478d34e99d8337c363ffa1a07fd1b75d702c31a83306a3"
+    ],
+    "Chiaki/files/linguistic-variance.onnx": [
+      54567034,
+      "8a9fc2499ec8a0d25b80136bd6d870fd68b9c740fee7dc9e2be0b9e2afecf433"
+    ],
+    "Chiaki/files/phonemes-variance.json": [
+      15526,
+      "e26a102bf7c99ccbf1ee6448b972b9c2927969d382c505e770f9237920db4bf9"
+    ],
+    "Chiaki/files/phonemes.json": [
+      15526,
+      "e26a102bf7c99ccbf1ee6448b972b9c2927969d382c505e770f9237920db4bf9"
+    ],
+    "Chiaki/files/pitch.onnx": [
+      23680444,
+      "76ae38cf332284304e02719633c26269c981b0569d09c93341a32a5169a3fc4d"
+    ],
+    "Chiaki/files/variance.onnx": [
+      47383648,
+      "213eb9e1858e49769be5dd70fa6956430f7dada7c188e990631dabd5bce09f12"
+    ],
+    "Chiaki/icon.png": [
+      97067,
+      "6f2f97923312e8c1a6c6308ff49bea2c5c5d783f405d176f3e25f65d036365d6"
+    ],
+    "Chiaki/portrait.png": [
+      596400,
+      "ad110d935e2bba1075ed69297484e196a468c4416c698dd67d7770e4a61bbe1e"
+    ],
+    "Chiaki/readme.txt": [
+      9028,
+      "867a61a50bd5727b88415505f22da3e3a92233c3c0a609869ea9f6bf63c8ab71"
+    ],
+    "Chiaki/terms.txt": [
+      19358,
+      "11b1030d2e58f17b7156003a9883d4395687011346acb6acef35ec7544502cf1"
+    ]
+  },
+  "signatures": {
+    "Chiaki/dsvocoder/chiaki_vocoder_2026.12.1.onnx": [
+      [
+        [
+          "mel",
+          "tensor(float)",
+          3
+        ],
+        [
+          "f0",
+          "tensor(float)",
+          2
+        ]
+      ],
+      [
+        [
+          "waveform",
+          "tensor(float)",
+          2
+        ]
+      ]
+    ],
+    "Chiaki/files/acoustic.onnx": [
+      [
+        [
+          "tokens",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "languages",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "durations",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "f0",
+          "tensor(float)",
+          2
+        ],
+        [
+          "tension",
+          "tensor(float)",
+          2
+        ],
+        [
+          "breathiness",
+          "tensor(float)",
+          2
+        ],
+        [
+          "gender",
+          "tensor(float)",
+          2
+        ],
+        [
+          "velocity",
+          "tensor(float)",
+          2
+        ],
+        [
+          "spk_embed",
+          "tensor(float)",
+          3
+        ],
+        [
+          "depth",
+          "tensor(float)",
+          0
+        ],
+        [
+          "steps",
+          "tensor(int64)",
+          0
+        ]
+      ],
+      [
+        [
+          "mel",
+          "tensor(float)",
+          3
+        ]
+      ]
+    ],
+    "Chiaki/files/dur.onnx": [
+      [
+        [
+          "encoder_out",
+          "tensor(float)",
+          3
+        ],
+        [
+          "x_masks",
+          "tensor(bool)",
+          2
+        ],
+        [
+          "ph_midi",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "spk_embed",
+          "tensor(float)",
+          3
+        ]
+      ],
+      [
+        [
+          "ph_dur_pred",
+          "tensor(float)",
+          2
+        ]
+      ]
+    ],
+    "Chiaki/files/linguistic-dur.onnx": [
+      [
+        [
+          "tokens",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "languages",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "word_div",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "word_dur",
+          "tensor(int64)",
+          2
+        ]
+      ],
+      [
+        [
+          "encoder_out",
+          "tensor(float)",
+          3
+        ],
+        [
+          "x_masks",
+          "tensor(bool)",
+          2
+        ]
+      ]
+    ],
+    "Chiaki/files/linguistic-pitch.onnx": [
+      [
+        [
+          "tokens",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "languages",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "ph_dur",
+          "tensor(int64)",
+          2
+        ]
+      ],
+      [
+        [
+          "encoder_out",
+          "tensor(float)",
+          3
+        ],
+        [
+          "x_masks",
+          "tensor(bool)",
+          2
+        ]
+      ]
+    ],
+    "Chiaki/files/linguistic-variance.onnx": [
+      [
+        [
+          "tokens",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "languages",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "ph_dur",
+          "tensor(int64)",
+          2
+        ]
+      ],
+      [
+        [
+          "encoder_out",
+          "tensor(float)",
+          3
+        ],
+        [
+          "x_masks",
+          "tensor(bool)",
+          2
+        ]
+      ]
+    ],
+    "Chiaki/files/pitch.onnx": [
+      [
+        [
+          "encoder_out",
+          "tensor(float)",
+          3
+        ],
+        [
+          "ph_dur",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "note_midi",
+          "tensor(float)",
+          2
+        ],
+        [
+          "note_dur",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "pitch",
+          "tensor(float)",
+          2
+        ],
+        [
+          "expr",
+          "tensor(float)",
+          2
+        ],
+        [
+          "retake",
+          "tensor(bool)",
+          2
+        ],
+        [
+          "spk_embed",
+          "tensor(float)",
+          3
+        ],
+        [
+          "steps",
+          "tensor(int64)",
+          0
+        ]
+      ],
+      [
+        [
+          "pitch_pred",
+          "tensor(float)",
+          2
+        ]
+      ]
+    ],
+    "Chiaki/files/variance.onnx": [
+      [
+        [
+          "encoder_out",
+          "tensor(float)",
+          3
+        ],
+        [
+          "ph_dur",
+          "tensor(int64)",
+          2
+        ],
+        [
+          "pitch",
+          "tensor(float)",
+          2
+        ],
+        [
+          "breathiness",
+          "tensor(float)",
+          2
+        ],
+        [
+          "tension",
+          "tensor(float)",
+          2
+        ],
+        [
+          "retake",
+          "tensor(bool)",
+          3
+        ],
+        [
+          "spk_embed",
+          "tensor(float)",
+          3
+        ],
+        [
+          "steps",
+          "tensor(int64)",
+          0
+        ]
+      ],
+      [
+        [
+          "breathiness_pred",
+          "tensor(float)",
+          2
+        ],
+        [
+          "tension_pred",
+          "tensor(float)",
+          2
+        ]
+      ]
+    ],
+    "g2p.onnx": [
+      [
+        [
+          "src",
+          "tensor(int32)",
+          2
+        ],
+        [
+          "tgt",
+          "tensor(int32)",
+          2
+        ],
+        [
+          "t",
+          "tensor(int32)",
+          1
+        ]
+      ],
+      [
+        [
+          "pred",
+          "tensor(int32)",
+          1
+        ]
+      ]
+    ]
+  }
+}

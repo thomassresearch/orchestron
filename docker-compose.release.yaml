@@ -1,0 +1,11 @@
+# Use a matching pair of published tags without building either image.
+services:
+  orchestron:
+    build: !reset null
+    image: ${ORCHESTRON_REPOSITORY:-ghcr.io/thomassresearch/orchestron}:${ORCHESTRON_RELEASE:?Set a paired release tag}
+  singer:
+    build: !reset null
+    image: ${ORCHESTRON_REPOSITORY:-ghcr.io/thomassresearch/orchestron}-singer:${ORCHESTRON_RELEASE}
+  singer-install:
+    build: !reset null
+    image: ${ORCHESTRON_REPOSITORY:-ghcr.io/thomassresearch/orchestron}-singer:${ORCHESTRON_RELEASE}

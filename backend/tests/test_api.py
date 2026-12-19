@@ -14461,3 +14461,20 @@ def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
         assert restored["sequencer"] == config["sequencer"]
         assert restored["singerTakes"] == config["singerTakes"]
         assert restored["instruments"][0]["singer"] == config["instruments"][0]["singer"]
+
+
+def test_singer_discovery_is_read_only_and_optional(tmp_path, monkeypatch):
+    monkeypatch.delenv("ORCHESTRON_SINGER_SOCKET", raising=False)
+    with _client(tmp_path) as client:
+        assert client.get("/api/singer/status").json() == {"status": "disabled"}
+        service = client.app.state.singer.client
+        service.path = str(tmp_path / "absent.sock")
+        assert client.get("/api/singer/status").json() == {"status": "unavailable"}
+        monkeypatch.setattr(service, "_request", lambda *_: {"protocol": 2})
+        assert client.get("/api/singer/status").json() == {"status": "protocol_mismatch"}
+        monkeypatch.setattr(service, "_request", lambda *_: {
+            "protocol": 1, "catalog": "missing_bank", "epoch": "a" * 32, "state": "idle", "token": "secret",
+        })
+        assert client.get("/api/singer/status").json() == {"status": "missing_bank", "busy": False}
+        assert client.post("/api/singer/jobs", json={}).status_code == 404
+        assert client.get("/api/runtime-config").status_code == 200
