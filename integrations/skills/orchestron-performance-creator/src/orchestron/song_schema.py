@@ -70,6 +70,7 @@ MUSIC = object_schema(
         "hits": {"type": ["string", "array"]},
         "curve": {"type": ["string", "array"]},
         "notes": {"type": "array"},
+        "vocals": {"type": "object"},
     }
 )
 DEFINITION = object_schema(

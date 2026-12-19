@@ -1,3 +1,4 @@
+import { pasteScoreNotes, retainLyrics } from "../../lib/singer";
 import { draggedBadge, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -41,13 +42,14 @@ function ScorePlayhead({ track, pad, width, height, readPosition }: {
   return <line ref={ref} y1={0} y2={height} stroke="#f8fafc" strokeWidth={1.5} pointerEvents="none" />;
 }
 
-export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, language, onCommit, readPosition, soundingPad, onSubdivision }: {
+export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, language, onCommit, onError, readPosition, soundingPad, onSubdivision }: {
   track: ScoreTrackState; padIndex: number; pad: ScorePadState; language: GuiLanguage;
+  onError?: (message: string) => void;
   onSubdivision?: (value: number) => void; onCommit: (pad: ScorePadState) => boolean; readPosition?: () => number | null; soundingPad: number;
 }) {
   const c = scoreCopy(language), owner = `device:${track.id}` as const, key = `score:${padIndex}`;
   const [selected, setSelected] = usePerformanceEditorState<string[]>(owner, `${key}:selection`, []);
-  const [clipboard, setClipboard] = usePerformanceEditorState<ScoreNoteState[]>(owner, "scoreClipboard", []);
+  const [clipboard, setClipboard] = usePerformanceEditorState<Pick<ScorePadState,"notes"|"vocals">>(owner, "scoreClipboard", { notes: [] });
   const [zoom, setZoom] = usePerformanceEditorState(owner, `${key}:zoom`, 64);
   const [row, setRow] = usePerformanceEditorState(owner, `${key}:row`, 24);
   const compact = usePatternEditor();
@@ -199,12 +201,18 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       : { ...n, durationTicks: Math.max(step, Math.min(length - n.startTicks, snap(n.startTicks + n.durationTicks + delta) - n.startTicks)) });
     previewRef.current = next; setPreview(next);
   };
-  const copy = () => setClipboard(pad.notes.filter(n => selectedSet.has(n.id)).map(n => ({ ...n })));
+  const copy = () => setClipboard(structuredClone({ notes: pad.notes.filter(n => selectedSet.has(n.id)), vocals: pad.vocals }));
   const paste = () => {
-    if (!clipboard.length) return;
-    const start = Math.min(...clipboard.map(n => n.startTicks));
-    const added = clipboard.map(n => ({ ...n, id: crypto.randomUUID(), startTicks: n.startTicks - start + position })).filter(n => n.startTicks < length);
-    onCommit({ ...pad, notes: [...pad.notes, ...added] }); setSelected(added.map(n => n.id));
+    if (!clipboard.notes.length) return;
+    let next: ScorePadState;
+    try {
+      next = pasteScoreNotes(pad, clipboard, position, length);
+    } catch (error) {
+      if (!onError) throw error;
+      onError(`${c.error}: ${String(error)}`);
+      return;
+    }
+    if (onCommit(next)) setSelected(next.notes.slice(pad.notes.length).map(n => n.id));
   };
   const appendNote = (pitch: number) => {
     const startTicks = pad.notes.reduce((end, note) => Math.max(end, note.startTicks + note.durationTicks), 0);
@@ -226,7 +234,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
     <div className="ws-score-tools flex flex-wrap items-center gap-2">
       {(["draw", "select"] as const).map(t => <button key={t} className={`${button} ${tool === t ? "!border-cyan-300 !text-cyan-200" : ""}`} aria-pressed={tool === t} onClick={() => setTool(t)}>{c[t]}</button>)}
       {onSubdivision && <SubdivisionSelect timing={track.timing} language={language} onChange={onSubdivision} />}
-      <button className={button} onClick={copy} disabled={!selected.length}>{c.copy}</button><button className={button} onClick={paste} disabled={!clipboard.length}>{c.paste}</button>
+      <button className={button} onClick={copy} disabled={!selected.length}>{c.copy}</button><button className={button} onClick={paste} disabled={!clipboard.notes.length}>{c.paste}</button>
       <button className={button} onClick={() => { setZoom(Math.max(0.0625, (view.width - 64) / pad.lengthBeats)); if (scroll.current) scroll.current.scrollLeft = 0; }}>{c.fit}</button>
       <label className="text-xs text-slate-400">{c.zoom} <input aria-label={c.zoom} type="range" min={-4} max={8} step={0.1} value={Math.log2(zoom)} onChange={e => setZoom(2 ** Number(e.target.value))} /></label>
       <label className="text-xs text-slate-400">{c.height} <input aria-label={c.height} type="range" min={14} max={40} value={row} onChange={e => setRow(Number(e.target.value))} /></label>
@@ -240,7 +248,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
         const added = chord.notes.filter(pitch => !pad.notes.some(n => n.pitch === pitch && n.startTicks === property.startTicks && n.durationTicks === property.durationTicks)).map(pitch => ({ ...property, pitch, id: crypto.randomUUID() }));
         onCommit({ ...pad, notes: [...pad.notes, ...added] }); setSelected([property.id, ...added.map(n => n.id)]);
       }}><option value="">—</option>{(["diatonic", "chromatic"] as const).map(group => <optgroup key={group} label={group === "diatonic" ? c.inScale : c.outScale}>{chordOptions.filter(o => o.group === group).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>)}</select></label>
-      <button className={button} onClick={() => { confirmDelete(c.delete, scorePitchLabel(property.pitch), () => { onCommit({ ...pad, notes: pad.notes.filter(n => n.id !== property.id) }); setPropertyId(null); }); }}>{c.delete}</button>
+      <button className={button} onClick={() => { confirmDelete(c.delete, scorePitchLabel(property.pitch), () => { onCommit(retainLyrics({ ...pad, notes: pad.notes.filter(n => n.id !== property.id) })); setPropertyId(null); }); }}>{c.delete}</button>
       <button className={button} aria-label={c.close} onClick={() => setPropertyId(null)}>×</button>
     </div>}
     <div ref={scroll} className="ws-score-grid relative h-[360px] overflow-auto rounded border border-slate-700 bg-slate-950" onScroll={e => {
@@ -258,7 +266,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
             if ((e.target as Element).closest("[data-keyboard]")) return;
             if (e.key === "Escape") { cancel(); setPropertyId(null); }
             if (e.key === "F10" && e.shiftKey && selected[0]) { e.preventDefault(); setPropertyId(selected[0]); }
-            if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (selectedSet.size) confirmDelete(c.delete, selectedSet.size, () => onCommit({ ...pad, notes: pad.notes.filter(n => !selectedSet.has(n.id)) })); }
+            if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (selectedSet.size) confirmDelete(c.delete, selectedSet.size, () => onCommit(retainLyrics({ ...pad, notes: pad.notes.filter(n => !selectedSet.has(n.id)) }))); }
             if (e.metaKey || e.ctrlKey) {
               if (e.key.toLowerCase() === "c") { e.preventDefault(); copy(); }
               if (e.key.toLowerCase() === "v") { e.preventDefault(); paste(); }

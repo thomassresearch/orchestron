@@ -1,0 +1,56 @@
+from copy import deepcopy
+import json
+from pathlib import Path
+
+import pytest
+
+from orchestron.cli.orchestron_cli import build_runtime_config, normalize_performance_config, set_authored_version
+from orchestron.song_occurrences import transpose_pattern
+from orchestron.singer import vocals
+
+FIXTURE = json.loads((Path(__file__).resolve().parents[4] / "backend/tests/fixtures/singer/contract.json").read_text())
+
+
+def test_round_trip_and_runtime():
+    config = deepcopy(FIXTURE["config"])
+    for patch in ["voice", "piano", "voice"]:
+        config["instruments"][0]["patchId"] = patch
+        normalize_performance_config(config, [{"id": patch, "name": patch, "always_on": False}])
+        set_authored_version(config)
+        assert config["version"] == 41
+        assert config["singerTakes"] == FIXTURE["config"]["singerTakes"]
+        assert config["instruments"][0]["singer"] == FIXTURE["config"]["instruments"][0]["singer"]
+        runtime = build_runtime_config(config)
+        assert runtime["singer_takes"] == config["singerTakes"]
+        track = runtime["score_tracks"][0]
+        assert track["instrument_id"] == "lead"
+        assert track["pads"][0]["vocals"] == FIXTURE["config"]["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]
+
+
+def test_portable_reader_rejects_shared_invalid_cases():
+    pad = FIXTURE["config"]["sequencer"]["scoreTracks"][0]["pads"][0]
+    for key, value, code in FIXTURE["invalid"]:
+        with pytest.raises(ValueError, match=code):
+            vocals({**pad["vocals"], key: value}, pad["notes"])
+
+
+def test_transposing_past_midi_limit_keeps_unassigned_text():
+    pad = deepcopy(FIXTURE["config"]["sequencer"]["scoreTracks"][0]["pads"][0])
+    pad.update(scaleRoot="C", mode="aeolian")
+    pad["notes"][0]["pitch"] = 127
+    result = transpose_pattern(
+        {"name": "verse", "source": "score", "payload": pad}, {"chromaticSemitones": 1, "diatonicSteps": 0}
+    )
+    syllable = result["payload"]["vocals"]["words"][0]["syllables"][0]
+    assert syllable["needsAttack"] and syllable["noteIds"] == ["n1"]
+
+
+def test_clip_projection_uses_definition_and_binding():
+    config = deepcopy(FIXTURE["config"])
+    normalize_performance_config(config, [{"id": "piano", "name": "Piano", "always_on": False}])
+    seq = config["sequencer"]
+    seq["clipArrangement"] = deepcopy(FIXTURE["clip"])
+    del seq["scoreTracks"][0]["pads"][0]["vocals"]
+    track = build_runtime_config(config)["score_tracks"][0]
+    assert track["instrument_id"] == "lead"
+    assert track["pads"][0]["vocals"] == FIXTURE["clip"]["lanes"][0]["definitions"][0]["payload"]["vocals"]

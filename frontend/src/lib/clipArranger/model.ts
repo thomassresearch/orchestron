@@ -1,3 +1,4 @@
+import { readVocals } from "../singer";
 import type { EditIntent } from "./relationships";
 import { validateTranspositions } from "./transposeModel";
 import type { OffsetPlan, TransposeProfile } from "./transposition";
@@ -29,7 +30,7 @@ export type ClipLane = {
   cycleTicks: number | null;
 };
 export type ClipGroup = { id: string; label: string; memberIds: string[] };
-export type ClipArrangement = { hiddenInstrumentIds?: string[]; clipGroups?: ClipGroup[]; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12; revision: number; end: number; lanes: ClipLane[] };
+export type ClipArrangement = { hiddenInstrumentIds?: string[]; clipGroups?: ClipGroup[]; version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13; revision: number; end: number; lanes: ClipLane[] };
 export type OccurrenceTarget = { laneId: string; clipId: string; path: string[]; pass: number; loopIteration?: number };
 export type DefinitionDraft = { provisionalDuplicate?: boolean; editIntent?: EditIntent; target: OccurrenceTarget; baseRevision: number; baseFingerprint?: string; definition: Definition; additions?: Definition[]; transposeEdits?: import("./transposeEdits").TransposeEdit[]; auditionContext?: { lane: ClipLane; patterns: Record<string, PatternDefinition> } };
 export type ClipHistoryChange =
@@ -155,7 +156,7 @@ export function resolveClip(lane: ClipLane, clip: Clip, from: number, to: number
 
 /** No JSON normalization here: malformed authored content must not be silently discarded. */
 export function validateArrangement(arrangement: ClipArrangement, timings: LaneTiming = {}, auditionLaneId?: string): void {
-  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
+  if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(arrangement.version) || !Number.isSafeInteger(arrangement.revision) || arrangement.revision < 0) throw new ClipError("invalid", "Unsupported clip arrangement version or revision.");
   const hidden = arrangement.hiddenInstrumentIds;
   if (hidden !== undefined && (!Array.isArray(hidden) || hidden.length > 64 ||
       hidden.some(id => typeof id !== "string" || !id.length || id.length > 128) || new Set(hidden).size !== hidden.length))
@@ -220,6 +221,10 @@ export function validateArrangement(arrangement: ClipArrangement, timings: LaneT
       if (def.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(def.color)) throw new ClipError("invalid", "Invalid definition color.");
       if (def.kind === "pattern") {
         if (def.source !== lane.source) throw new ClipError("invalid", "Patterns must match their lane type.");
+        if ("vocals" in def.payload) {
+          if (def.source !== "score" || arrangement.version < 13) throw new ClipError("invalid", "singer_clip_version");
+          readVocals(def.payload.vocals,def.payload.notes);
+        }
         patternDuration(def, timings[lane.id]);
         if (def.source === "controller" && (timings[lane.id]?.automation || def.payload.curveDurationTicks !== undefined)) {
           if (!timings[lane.id]?.automation) throw new ClipError("invalid", "Extended curves require an automation target.");

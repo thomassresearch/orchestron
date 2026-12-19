@@ -1,3 +1,4 @@
+import { readSinger } from "./singer";
 import { channelFields } from "./effectMidi";
 import { audioFeedbackDiagnostics } from "./audioFeedback";
 import type { AudioGraph, AudioInterface, AudioRoute, MixerState, MixerStrip, PatchListItem, SequencerInstrumentBinding } from "../types";
@@ -107,7 +108,7 @@ export function migrateAudio(bindings: SequencerInstrumentBinding[], patches: Pa
   return { audioGraph, mixer: result, migrationNotice: bindings.length > 0 };
 }
 export function cleanBindings(bindings: SequencerInstrumentBinding[]) {
-  return bindings.map((b) => ({ id: b.id, patchId: b.patchId, ...(b.dx7Banks ? { dx7Banks: structuredClone(b.dx7Banks) } : {}), ...(b.sampleMap ? { sampleMap: structuredClone(b.sampleMap) } : {}), midiChannel: b.midiChannel, ...channelFields(b.controllerMidiChannel, b.midiChannel), performanceControllerValues: { ...b.performanceControllerValues }, ...(b.performanceControllerMidiCCs ? { performanceControllerMidiCCs: { ...b.performanceControllerMidiCCs } } : {}) }));
+  return bindings.map((b) => ({ id: b.id, patchId: b.patchId, ...readSinger(b.singer), ...(b.dx7Banks ? { dx7Banks: structuredClone(b.dx7Banks) } : {}), ...(b.sampleMap ? { sampleMap: structuredClone(b.sampleMap) } : {}), midiChannel: b.midiChannel, ...channelFields(b.controllerMidiChannel, b.midiChannel), performanceControllerValues: { ...b.performanceControllerValues }, ...(b.performanceControllerMidiCCs ? { performanceControllerMidiCCs: { ...b.performanceControllerMidiCCs } } : {}) }));
 }
 export function suggestedInterface(patch: PatchListItem): AudioInterface {
   const groups = (["input", "output"] as const).flatMap((direction) => {

@@ -14419,3 +14419,45 @@ def test_parallel_soundfont_workers_load_managed_bank_and_match_single_pcm(tmp_p
             assert client.delete(f"/api/sessions/{sid}").status_code == 204
     assert np.max(np.abs(np.frombuffer(traces["single"], dtype="<f4"))) > .0001
     assert traces["single"] == traces["parallel"]
+
+def test_singer_dormant_data_and_invalid_updates_are_atomic(tmp_path):
+    config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Dormant voice", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        before = client.get(endpoint).json()["config"]
+        assert before["singerTakes"] == config["singerTakes"]
+        assert before["instruments"][0]["singer"] == config["instruments"][0]["singer"]
+        assert client.put(endpoint, json={"config": {**config, "version": 40}}).status_code == 422
+        recovery = dict(version=23, sequencer=config["sequencer"], sequencerInstruments=config["instruments"],
+                        singerTakes=config["singerTakes"])
+        assert client.put("/api/app-state", json={"state": recovery}).status_code == 200
+        assert client.put("/api/app-state", json={"state": {**recovery, "version": 22}}).status_code == 422
+        config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["silentNoteIds"] = ["n1"]
+        assert client.put(endpoint, json={"config": config}).status_code == 422
+        assert client.put("/api/app-state", json={"state": recovery}).status_code == 422
+        assert client.get(endpoint).json()["config"] == before
+
+
+def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
+    fixture = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())
+    config = fixture["config"]
+    config["sequencer"]["clipArrangement"] = fixture["clip"]
+    payload = _performance_csd_export_payload()["performanceExport"]
+    config["instruments"][0]["patchId"] = payload["patch_definitions"][0]["sourcePatchId"]
+    payload["performance"]["config"] = config
+    with _client(tmp_path) as client:
+        exported = client.post("/api/bundles/export/performance", json=payload)
+        assert exported.status_code == 200, exported.text
+        response = client.post(
+            "/api/bundles/import/expand",
+            content=exported.content,
+            headers={"Content-Type": "application/octet-stream", "X-File-Name": "singer.orch.json"},
+        )
+        assert response.status_code == 200, response.text
+        restored = response.json()["performance"]["config"]
+        assert restored["version"] == 41
+        assert restored["sequencer"] == config["sequencer"]
+        assert restored["singerTakes"] == config["singerTakes"]
+        assert restored["instruments"][0]["singer"] == config["instruments"][0]["singer"]

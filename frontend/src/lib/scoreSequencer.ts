@@ -1,3 +1,4 @@
+import { readVocals } from "./singer";
 import type { ScoreNoteState, ScorePadState, ScoreTrackState, SequencerState, SequencerTimingConfig, SessionScoreTrackConfig } from "../types";
 import { defaultSequencerTrack, normalizeSequencerTrackWithTiming } from "../store/appStoreModel";
 import { compileArrangerTransportSequence } from "./arrangerTransport";
@@ -40,7 +41,7 @@ export function normalizeScoreTrack(raw: unknown, index: number, timing: Sequenc
     const notes = (Array.isArray(p.notes) ? p.notes : []).map(normalizeScoreNote);
     if (notes.length > SCORE_MAX_PAD_NOTES || new Set(notes.map(n => n.id)).size !== notes.length) throw new Error("Invalid score note count or duplicate IDs.");
     const theory = normalizeSequencerTrackWithTiming({ ...base, ...p, pads: [], lengthBeats: 4 }, index, timing);
-    return { ...pad, scaleRoot: theory.scaleRoot, scaleType: theory.scaleType, mode: theory.mode,
+    return { ...pad, ...readVocals(p.vocals, notes), scaleRoot: theory.scaleRoot, scaleType: theory.scaleType, mode: theory.mode,
       lengthBeats, stepCount: lengthBeats * base.timing.stepsPerBeat, steps: [], notes };
   });
   const active = pads[base.activePad];
@@ -65,11 +66,11 @@ export function scoreTrackConfig(track: ScoreTrackState, exportMode = false): Se
     scale_root: track.scaleRoot, scale_type: track.scaleType, mode: track.mode,
     pad_loop_enabled: track.padLoopEnabled, pad_loop_repeat: track.padLoopRepeat,
     pad_loop_sequence: compileArrangerTransportSequence(track.padLoopPattern, track.activePad),
-    pads: track.pads.map((p, pad_index) => ({ pad_index, length_beats: p.lengthBeats, scale_root: p.scaleRoot, scale_type: p.scaleType, mode: p.mode,
+    pads: track.pads.map((p, pad_index) => ({ ...readVocals(p.vocals,p.notes), pad_index, length_beats: p.lengthBeats, scale_root: p.scaleRoot, scale_type: p.scaleType, mode: p.mode,
       notes: p.notes.map(n => ({ id: n.id, pitch: n.pitch, velocity: n.velocity, start_ticks: n.startTicks, duration_ticks: n.durationTicks })) })) };
 }
 
 export function persistedScoreTracks(state: Pick<SequencerState, "scoreTracks">) {
-  return state.scoreTracks.map(t => ({ ...t, queuedPad: null, queuedEnabled: null, padLoopPosition: null,
+  return state.scoreTracks.map(t => ({ ...t, pads: structuredClone(t.pads), queuedPad: null, queuedEnabled: null, padLoopPosition: null,
     runtimeLocalStep: null, runtimePadStartSubunit: null }));
 }

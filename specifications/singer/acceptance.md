@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Implementation phases](implementation-plan.md)
 
-**Release criteria.** The [phase 0 record](implementation-record.md) covers only the feasibility portions of D1, D3, D4 and P1. The remaining product scenarios are planned. A release record must distinguish deterministic automated coverage, listening tests, real-bank measurements and any platforms still untested.
+**Release criteria.** The [phase 0 record](implementation-record.md) covers only the feasibility portions of D1, D3, D4 and P1. The [phase 1 record](phase-1.md) covers deterministic contract checks within S1–S6 and N1. End-to-end product scenarios remain planned. A release record must distinguish deterministic automated coverage, listening tests, real-bank measurements and any platforms still untested.
 
 ## Fixtures and evidence
 

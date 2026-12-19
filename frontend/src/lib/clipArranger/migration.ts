@@ -38,7 +38,7 @@ export function migrateClipArrangement(state: SequencerState): MigrationReport {
     } catch (error) { reasons.push(`invalid-content:${track.id}:${error instanceof Error ? error.message : String(error)}`); }
     lanes.push(lane);
   }
-  const model: ClipArrangement = { version: 1, revision: 0, end: Math.max(QUARTER_TICKS, state.stepCount * QUARTER_TICKS / 8, ...lanes.flatMap(l => l.clips.map(c => c.start + c.length))), lanes };
+  const model: ClipArrangement = { version: state.scoreTracks.some(t => t.pads.some(p => p.vocals)) ? 13 : 1, revision: 0, end: Math.max(QUARTER_TICKS, state.stepCount * QUARTER_TICKS / 8, ...lanes.flatMap(l => l.clips.map(c => c.start + c.length))), lanes };
   try { validateArrangement(model, timings); } catch (error) {
     reasons.push(error instanceof ClipError ? error.code : "invalid-model");
   }

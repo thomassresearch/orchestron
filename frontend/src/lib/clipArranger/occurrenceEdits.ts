@@ -1,3 +1,4 @@
+import { retainLyrics } from "../singer";
 import { reconcileClipGroups } from "./clipGroups";
 import { buildSequencerChordOptions, buildSequencerStepChordMidiNotes } from "../sequencer";
 import { ClipError, contentLength, newClipId, validateArrangement, type ClipArrangement, type Definition, type LaneTiming, type OccurrenceTarget, type PatternDefinition } from "./model";
@@ -57,6 +58,7 @@ function transposedPattern(source: PatternDefinition, offset: PitchOffset) {
       const transposed = pitch(note.pitch);
       return transposed === null ? [] : [{ ...note, pitch: transposed }];
     });
+    copy.payload = retainLyrics(copy.payload);
   } else {
     copy.payload.steps = copy.payload.steps.map(step => {
       if (step.note === null) return step;

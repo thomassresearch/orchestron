@@ -1,6 +1,6 @@
 # Singer instrument
 
-**Phase 0 feasibility proof only.** See the [underrun investigation and corrected benchmarks](underruns.md), [original measurement record](implementation-record.md) and [reproduction instructions](../../tools/singer_phase0/README.md). The product design below remains proposed. No Score, patch or playback feature has shipped.
+**Phase 1 data contracts implemented.** See the [format and test record](phase-1.md). See the [underrun investigation and corrected benchmarks](underruns.md), [original measurement record](implementation-record.md) and [reproduction instructions](../../tools/singer_phase0/README.md). The workflows below describe the intended product. Singer authoring, synthesis and playback remain planned.
 
 Write a melody in Score, paste “Über den Dächern steht der Mond”, correct a pronunciation, then play the result through an Orchestron patch. Move the track to a piano to check the harmony. Move it back and hear the same performance. Increase **Number of singers** to turn the line into a unison section. Export a Csound package that plays on a machine without the voicebank.
 

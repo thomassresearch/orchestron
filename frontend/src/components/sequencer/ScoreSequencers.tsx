@@ -1,3 +1,4 @@
+import { retainLyrics } from "../../lib/singer";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { PatternSettings, usePatternEditor } from "./PatternEditor";
 import { MarkovGenerator } from "./MarkovGenerator";
@@ -66,7 +67,7 @@ const ScoreCard = memo(function ScoreCard({ track, language, readPosition, sound
   const [error, setError] = useState<string | null>(null);
   const clipKey = useAppStore(s => s.clipEditingKey);
   const padIndex = track.activePad, pad = track.pads[padIndex];
-  const signature = (p: ScorePadState) => JSON.stringify([p.notes, p.lengthBeats, p.scaleRoot, p.scaleType, p.mode]);
+  const signature = (p: ScorePadState) => JSON.stringify([p.notes, p.lengthBeats, p.scaleRoot, p.scaleType, p.mode, p.vocals]);
   const basis = useMemo(() => signature(pad), [pad]);
   const [history, setHistory] = usePerformanceEditorState<{ past: ScorePadState[]; future: ScorePadState[]; basis?: string }>(`device:${track.id}`, `scoreHistory:${clipEditing ? clipKey : padIndex}`, { past: [], future: [] });
   useEffect(() => { if (history.basis && history.basis !== basis) setHistory({ past: [], future: [], basis }); }, [basis, history.basis, setHistory]);
@@ -128,9 +129,9 @@ const ScoreCard = memo(function ScoreCard({ track, language, readPosition, sound
       <MarkovGenerator id={track.id} name={track.name} language={language} timing={track.timing} padIndex={padIndex}
         pattern={{source: "score", payload: pad}} onScoreApply={changePad} />
       {!clipEditing && <><button className={button} onClick={() => historyStep()} disabled={!history.past.length}>{c.undo}</button><button className={button} onClick={() => historyStep(true)} disabled={!history.future.length}>{c.redo}</button></>}
-      <button className={button} onClick={() => { if (pad.notes.length) confirmDelete(c.clear, pad.notes.length, () => changePad({ ...pad, notes: [] })); }}>{c.clear}</button>
+      <button className={button} onClick={() => { if (pad.notes.length) confirmDelete(c.clear, pad.notes.length, () => changePad(retainLyrics({ ...pad, notes: [] }))); }}>{c.clear}</button>
       <button className={button} onClick={e => transpose(-1, e.shiftKey)} title={`${c.transpose} − / Shift: −12`}>− ♪</button><button className={button} onClick={e => transpose(1, e.shiftKey)} title={`${c.transpose} + / Shift: +12`}>+ ♪</button>
-      {hidden > 0 && <><span className="text-xs text-amber-300">{c.hidden}: {hidden}</span><button className={button} onClick={() => changePad({ ...pad, notes: pad.notes.filter(n => n.startTicks < duration).map(n => ({ ...n, durationTicks: Math.min(n.durationTicks, duration - n.startTicks) })) })}>{c.trim}</button></>}
+      {hidden > 0 && <><span className="text-xs text-amber-300">{c.hidden}: {hidden}</span><button className={button} onClick={() => changePad(retainLyrics({ ...pad, notes: pad.notes.filter(n => n.startTicks < duration).map(n => ({ ...n, durationTicks: Math.min(n.durationTicks, duration - n.startTicks) })) }))}>{c.trim}</button></>}
     </div>
     <div className={singlePattern ? "hidden" : "flex flex-wrap items-center gap-2"}>{track.pads.map((p, i) => <div key={i} className="flex items-center gap-1">
       <button className={`${button} ${i === padIndex ? "!ring-1 ring-indigo-300" : ""} ${i === track.queuedPad ? "!border-orange-400" : running && i === soundingPad ? "!border-cyan-300" : ""} ${scoreHasContent(p, track.timing) ? "!bg-emerald-950 !text-emerald-200" : ""}`}
@@ -145,6 +146,6 @@ const ScoreCard = memo(function ScoreCard({ track, language, readPosition, sound
       onSourceChange={source => attempt(() => useAppStore.getState().commitArrangerEdit("source", [{ id: track.id, kind: "score", source }]))} />
     </PatternSettings>
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-    <ScoreEditor onSubdivision={compact ? setSubdivision : undefined} track={track} padIndex={padIndex} pad={pad} language={language} onCommit={changePad} readPosition={readPosition} soundingPad={soundingPad} />
+    <ScoreEditor onSubdivision={compact ? setSubdivision : undefined} track={track} padIndex={padIndex} pad={pad} language={language} onCommit={changePad} onError={setError} readPosition={readPosition} soundingPad={soundingPad} />
   </article>;
 });

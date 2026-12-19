@@ -558,6 +558,7 @@ class PatchResponse(PatchBase):
 
 class PatchListItem(BaseModel):
     has_sample_player: bool = False
+    has_singer: bool = False
     midi_inputs: list[MidiInput] = Field(default_factory=list)
     performance_controllers: list[PerformanceControllerDefinition] = Field(default_factory=list)
     audio_interface: AudioInterface | None = None

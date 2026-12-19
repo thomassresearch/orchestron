@@ -197,6 +197,7 @@ export function compileSequencerConfig(
       step_count: transportStepCount,
       ...playbackRange,
       tracks: transportTracks,
+      ...(resolvedState.singerTakes ? { singer_takes: structuredClone(resolvedState.singerTakes) } : {}),
       score_tracks: resolvedState.scoreTracks.map((t) => scoreTrackConfig(t, exportMode)),
       controller_tracks: controllerTracks,
       arpeggiators: buildBackendArpeggiatorConfigs(compilation, previews, bindings).map((arp, index) => ({

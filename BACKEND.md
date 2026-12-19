@@ -1292,13 +1292,14 @@ Optional top-level `markovPresets` is editor metadata like arranger history. Per
 ### Snapshot formats
 
 Performance config, app-state recovery, clip model and native bundle envelope have
-independent version fields. Performance readers accept v1–40 and recovery readers
-accept v1–22. Writers choose the first applicable row, so a project with a DX7
+independent version fields. Performance readers accept v1–41 and recovery readers
+accept v1–23. Writers choose the first applicable row, so a project with a DX7
 cartridge and a v6 arrangement uses performance v30. Feature headings below
 identify the format in which a feature first appeared.
 
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
+| [Singer](specifications/singer/phase-1.md) Score data, clip v13, rack settings or selected takes, including reversible history | 41 | 23 |
 | Continuous CC mappings or a nondefault effect channel, including reversible history | 40 | 22 |
 | Controller startup reset suppressed, including reversible history | 39 | 21 |
 | Mixer MIDI assignments or a nondefault mixer MIDI channel | 38 | 20 |

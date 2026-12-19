@@ -24,6 +24,8 @@ def transpose_pattern(source, offset):
         payload["notes"] = [
             {**n, "pitch": shifted} for n in payload["notes"] if (shifted := transpose(n["pitch"])) is not None
         ]
+        from .singer import retain_lyrics
+        retain_lyrics(payload)
     else:
         for cell in payload["steps"]:
             if cell is None:

@@ -24,6 +24,7 @@ COPIES = (
     (APP / "services/formula_language.py", PERFORMANCE / "cli/formula_language.py"),
     (APP / "services/sequencer_timing_migration.py", PERFORMANCE / "timing_migration.py"),
     (APP / "models/clip_transposition_validation.py", PERFORMANCE / "clip_transposition.py"),
+    (APP / "models/singer.py", PERFORMANCE / "singer.py"),
     (APP / "models/authored_formats.py", PERFORMANCE / "authored_formats.py"),
     (APP / "models/markov_presets.py", PERFORMANCE / "markov_presets.py"),
     (APP / "models/clip_groups.py", PERFORMANCE / "clip_groups.py"),

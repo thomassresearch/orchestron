@@ -1,0 +1,180 @@
+import { describe, it, expect } from "vitest";
+import fixture from "../../../backend/tests/fixtures/singer/contract.json";
+import { useAppStore } from "./useAppStore";
+import {
+  buildPersistedAppStateSnapshot,
+  normalizePersistedSequencerInstruments,
+  buildSequencerConfigSnapshot,
+  parseSequencerConfigSnapshot,
+  normalizeSessionInstrumentAssignments,
+} from "./appStoreModel";
+import { authoredFormatVersions } from "./authoredFormats";
+import { singerCapability, scoreBinding } from "../lib/clipArranger/instrumentLanes";
+import { compileSequencerConfig } from "../sequencerConfig";
+import { readVocals, retainLyrics, pasteScoreNotes, readTakes, readSinger } from "../lib/singer";
+import { toPatchListItem } from "../lib/patchCatalog";
+import type { PatchListItem, Patch } from "../types";
+import { validateArrangement } from "../lib/clipArranger/model";
+import { recordClipEdit, emptyClipHistory } from "../lib/clipArranger/history";
+
+const patches = ["piano", "voice"].map(
+  (id) =>
+    ({
+      id,
+      name: id,
+      has_singer: id === "voice",
+      always_on: false,
+      is_template: false,
+      instrument_type: "melody",
+    }) as PatchListItem,
+);
+const load = () => parseSequencerConfigSnapshot(structuredClone(fixture.config), patches, null);
+const pad = fixture.config.sequencer.scoreTracks[0].pads[0];
+
+describe("Singer format", () => {
+  it("survives a piano save, velocity edit and return to the same binding", () => {
+    let { sequencer, instruments } = load();
+    for (const id of ["voice", "piano", "voice"]) {
+      instruments[0].patchId = id;
+      if (id === "piano") sequencer.scoreTracks[0].pads[0].notes[1].velocity = 70;
+      const snapshot = buildSequencerConfigSnapshot(sequencer, instruments);
+      expect(snapshot.version).toBe(41);
+      expect(snapshot.singerTakes).toEqual(fixture.config.singerTakes);
+      ({ sequencer, instruments } = parseSequencerConfigSnapshot(
+        JSON.parse(JSON.stringify(snapshot)),
+        patches,
+        null,
+      ));
+      expect(instruments[0].singer).toEqual(fixture.config.instruments[0].singer);
+      expect(sequencer.scoreTracks[0].pads[0].vocals).toEqual(pad.vocals);
+    }
+    expect(normalizeSessionInstrumentAssignments(instruments)[0].singer).toEqual(instruments[0].singer);
+    for (const mode of ["runtime", "export"] as const) {
+      const wire = compileSequencerConfig(sequencer, instruments, mode, false, () => "limit");
+      expect(wire.singer_takes).toEqual(fixture.config.singerTakes);
+      const score = wire.score_tracks![0];
+      expect(score.instrument_id).toBe("lead");
+      expect(score.pads[0].vocals).toEqual(pad.vocals);
+      expect(score.pads[0].notes[1].velocity).toBe(70);
+    }
+  });
+  it("retains the warm voice references and selected takes through recovery", () => {
+    const { sequencer, instruments } = load();
+    const state = buildPersistedAppStateSnapshot({
+      ...useAppStore.getState(),
+      sequencer,
+      sequencerInstruments: instruments,
+    });
+    expect(state.version).toBe(23);
+    expect(state.singerTakes).toEqual(fixture.config.singerTakes);
+    expect(state.sequencer).not.toHaveProperty("singerTakes");
+    expect(normalizePersistedSequencerInstruments(state.sequencerInstruments, patches, null)[0].singer).toEqual(
+      instruments[0].singer,
+    );
+    expect(state.sequencer.scoreTracks[0].pads[0].vocals).toEqual(pad.vocals);
+  });
+  it("projects the reusable definition even when the shadow contains no lyrics", () => {
+    const doc = structuredClone(fixture.config);
+    const seq = { ...doc.sequencer, clipArrangement: fixture.clip };
+    Reflect.deleteProperty(seq.scoreTracks[0].pads[0], "vocals");
+    const { sequencer, instruments } = parseSequencerConfigSnapshot({ ...doc, sequencer: seq }, patches, null);
+    const wire = compileSequencerConfig(sequencer, instruments, "export", true, () => "limit");
+    const score = wire.score_tracks![0];
+    expect(score.instrument_id).toBe("lead");
+    expect(score.pads[0].vocals).toEqual(pad.vocals);
+    expect(score.clip_schedule?.clips).toHaveLength(1);
+    const saved = buildSequencerConfigSnapshot(sequencer, instruments);
+    expect(saved.version).toBe(41);
+    expect(saved.sequencer.clipArrangement?.version).toBe(13);
+  });
+  it("requires current versions for reversible vocal data", () => {
+    const { sequencer } = load();
+    const [track] = sequencer.scoreTracks;
+    const payload = structuredClone(track.pads[0]);
+    delete track.pads[0].vocals;
+    delete sequencer.singerTakes;
+    expect(authoredFormatVersions(sequencer, [])).toEqual({ performance: 22, recovery: 4 });
+    const model: import("../lib/clipArranger/model").ClipArrangement = {
+      version: 13,
+      revision: 1,
+      end: 20160,
+      lanes: [
+        {
+          id: track.id,
+          source: "score",
+          cycleTicks: null,
+          clips: [],
+          definitions: [{ kind: "pattern", id: "verse", name: "Verse", revision: 0, source: "score", payload }],
+        },
+      ],
+    };
+    validateArrangement(model, { [track.id]: track.timing });
+    expect(() => validateArrangement({ ...model, version: 12 }, { [track.id]: track.timing })).toThrow(
+      "singer_clip_version",
+    );
+    sequencer.clipHistory = recordClipEdit(
+      emptyClipHistory(),
+      model,
+      { ...model, version: 1, lanes: [] },
+      "remove",
+    );
+    expect(authoredFormatVersions(sequencer, [])).toEqual({ performance: 41, recovery: 23 });
+    delete sequencer.clipHistory;
+    expect(
+      authoredFormatVersions(sequencer, [], undefined, { entries: [{ before: { pads: { 0: payload } } }] })
+        .performance,
+    ).toBe(41);
+  });
+  it("distinguishes graph presence, routing, disabled, broken and dormant settings", () => {
+    const { sequencer, instruments } = load();
+    const state = (enabled = true, broken = false, available = true) =>
+      singerCapability("score", sequencer, instruments, patches, { enabled, broken, available });
+    expect(state()).toBe("dormant");
+    instruments[0].patchId = "voice";
+    expect(state(false)).toBe("disabled");
+    expect(state(true, true)).toBe("broken");
+    expect(state(true, false, false)).toBe("unavailable");
+    expect(state()).toBe("ready");
+    expect(scoreBinding("score", sequencer, [...instruments, ...instruments])).toBeUndefined();
+    const lane = {
+      id: "score",
+      source: "score" as const,
+      instrumentId: "gone",
+      cycleTicks: null,
+      definitions: [],
+      clips: [],
+    };
+    sequencer.clipArrangement = { version: 13, revision: 0, end: 20160, lanes: [lane] };
+    expect(state()).toBe("unresolved");
+    lane.instrumentId = "lead";
+    expect(state()).toBe("ready");
+    const graph = { nodes: [{ opcode: "singer" }], connections: [] };
+    expect(toPatchListItem({ graph, performance_controllers: [] } as unknown as Patch).has_singer).toBe(true);
+  });
+  it("keeps words after deletion and remaps partial clipboard contents", () => {
+    const p = load().sequencer.scoreTracks[0].pads[0];
+    const cleared = retainLyrics({ ...p, notes: [] });
+    expect(cleared.vocals?.words[0].syllables[0].noteIds).toEqual([]);
+    expect(cleared.vocals?.expression).toEqual([]);
+    expect(cleared.vocals?.silentNoteIds).toEqual([]);
+    expect(() =>
+      pasteScoreNotes(p, { notes: p.notes, vocals: { ...p.vocals!, language: "en" } }, 0, 20160),
+    ).toThrow("singer_language_mismatch");
+    const partial = retainLyrics({ ...p, notes: p.notes.slice(1) });
+    expect(partial.vocals?.words[0].syllables[0].needsAttack).toBe(true);
+    const result = pasteScoreNotes(p, { notes: [p.notes[1]], vocals: p.vocals }, 0, 20160);
+    expect(result.vocals?.words[1].syllables[0]).toMatchObject({
+      needsAttack: true,
+      noteIds: [result.notes[3].id],
+    });
+    expect(result.vocals?.expression?.[1].noteId).toBe(result.notes[3].id);
+    expect(p.vocals).toEqual(pad.vocals);
+  });
+  it("rejects broken references, unsupported versions, readiness and PCM", () => {
+    for (const [key, value, code] of fixture.invalid)
+      expect(() => readVocals({ ...pad.vocals, [String(key)]: value }, pad.notes)).toThrow(String(code));
+    expect(() => readSinger({ ...fixture.config.instruments[0].singer, ready: true })).toThrow();
+    expect(() => readTakes({ ...fixture.config.singerTakes, pcm: [] })).toThrow();
+    expect(() => parseSequencerConfigSnapshot({ ...fixture.config, version: 40 }, patches, null)).toThrow();
+  });
+});

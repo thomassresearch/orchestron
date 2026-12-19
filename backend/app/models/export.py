@@ -66,6 +66,8 @@ class ExportPerformanceEffectRoute(BaseModel):
 
 
 class ExportPerformanceInstrumentAssignment(BaseModel):
+    singer: dict | None = Field(default=None, exclude_if=lambda value: value is None)
+
     controller_midi_channel: ControllerMidiChannel = Field(default="auto", alias="controllerMidiChannel",
                                                            exclude_if=lambda value: value == "auto")
     dx7_banks: Dx7Banks = Field(default_factory=dict, alias="dx7Banks", exclude_if=lambda banks: not banks)
@@ -93,13 +95,19 @@ class ExportPerformanceConfig(BaseModel):
     def validate_scores(cls, value):
         from backend.app.models.score_validation import validate_authored_scores
         from backend.app.models.clip_validation import validate_authored_clips
+        if isinstance(value, dict) and "singer_takes" in value:
+            if "singerTakes" in value:
+                raise ValueError("Duplicate Singer take manifests.")
+            value = dict(value)
+            value["singerTakes"] = value.pop("singer_takes")
         return validate_authored_samples(validate_authored_clips(validate_authored_scores(value)))
 
     engine_config: EngineConfig = Field(default_factory=EngineConfig, alias="engineConfig")
+    singer_takes: dict | None = Field(default=None, alias="singerTakes", exclude_if=lambda value: value is None)
     sample_assets: SampleAssets = Field(default_factory=dict, alias="sampleAssets", exclude_if=lambda value: not value)
     audio_graph: AudioGraph | None = Field(default=None, alias="audioGraph")
     mixer: MixerState = Field(default_factory=MixerState)
-    version: int = Field(default=1, ge=1, le=40)
+    version: int = Field(default=1, ge=1, le=41)
 
     def controller_channels(self):
         from backend.app.models.performance_controller import automatic_channels

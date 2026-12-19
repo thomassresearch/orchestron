@@ -1,3 +1,4 @@
+import { readTakes, readSinger } from "../lib/singer";
 import { sameControllerSetup } from "./controllerValues";
 import { channelFields } from "../lib/effectMidi";
 import { authoredFormatVersions, checkAuthoredVersion, checkClipVersion } from "./authoredFormats";
@@ -2385,6 +2386,7 @@ export function normalizePersistedSequencerInstruments(
         id: typeof candidate.id === "string" && candidate.id.length > 0 ? candidate.id : crypto.randomUUID(),
         patchId: candidate.patchId,
         ...readDx7Banks(candidate.dx7Banks),
+        ...readSinger(candidate.singer),
         ...readSampleBinding(candidate.sampleMap, assets),
         ...channelFields(candidate.controllerMidiChannel, midiChannel),
         ...(Object.keys(normalizeControllerMidiCCs(candidate.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(candidate.performanceControllerMidiCCs) } : {}),
@@ -2413,8 +2415,10 @@ export function normalizePersistedSequencerInstruments(
 }
 
 export function sequencerSnapshotForPersistence(sequencer: SequencerState): SequencerState {
+  const snapshot = { ...sequencer };
+  delete snapshot.singerTakes;
   return {
-    ...sequencer,
+    ...snapshot,
     ...(sequencer.clipArrangement ? { clipHistory: clipHistoryForPersistence(sequencer.clipHistory, sequencer.clipArrangement, arrangementTimings(sequencer)) } : {}),
     scoreTracks: persistedScoreTracks(sequencer),
     isPlaying: false,
@@ -2458,7 +2462,7 @@ export function buildPersistedAppStateSnapshot(state: PersistWatchState): Persis
   const sequencer = prepareInstrumentLaneGroups(state.sequencer, state.sequencerInstruments);
   return {
     ...(hasSampleMaps(state.sequencerInstruments) ? { sampleAssets: sampleManifest(state.sequencerInstruments) } : {}),
-    version: authoredFormatVersions(sequencer, state.sequencerInstruments, state.mixer).recovery,
+    version: authoredFormatVersions(sequencer, state.sequencerInstruments, state.mixer, state.arrangerHistory).recovery,
     ...(Object.keys(state.routingLayout).length ? { routingLayout: readRoutingLayout(state.routingLayout, state.sequencerInstruments, state.audioGraph) } : {}),
     arrangerHistory: structuredClone(state.arrangerHistory),
     activePage: normalizeAppPage(state.activePage),
@@ -2484,6 +2488,7 @@ export function buildPersistedAppStateSnapshot(state: PersistWatchState): Persis
     })),
     activeInstrumentTabId: state.activeInstrumentTabId,
     sequencer: sequencerSnapshotForPersistence(sequencer),
+    ...readTakes(sequencer.singerTakes),
     sequencerInstruments: cleanBindings(state.sequencerInstruments),
     audioGraph: state.audioGraph,
     mixer: snapshotMixer(state.mixer),
@@ -2916,6 +2921,7 @@ export function performanceInstruments(instruments: SequencerInstrumentBinding[]
     .map((instrument) => ({
       patchId: instrument.patchId,
       ...(instrument.dx7Banks ? {dx7Banks: structuredClone(instrument.dx7Banks)} : {}),
+      ...readSinger(instrument.singer),
       ...(instrument.sampleMap ? { sampleMap: structuredClone(instrument.sampleMap) } : {}),
       id: instrument.id,
       midiChannel: clampInt(instrument.midiChannel, 0, 16),
@@ -2945,7 +2951,8 @@ export function buildSequencerConfigSnapshot(
   );
   return {
     ...(hasSampleMaps(instruments) ? { sampleAssets: sampleManifest(instruments) } : {}),
-    version: authoredFormatVersions(sequencer, instruments, mixer).performance,
+    ...readTakes(sequencer.singerTakes),
+    version: authoredFormatVersions(sequencer, instruments, mixer, arrangerHistory).performance,
     ...(markovPresets ? { markovPresets: structuredClone(markovPresets) } : {}),
     engineConfig: { ...engineConfig },
     ...(Object.keys(routingLayout).length ? { routingLayout: readRoutingLayout(routingLayout, instruments, audioGraph) } : {}),
@@ -3175,15 +3182,15 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39 && payload.version !== 40
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39 && payload.version !== 40 && payload.version !== 41
   ) {
     throw new Error("Unsupported sequencer config version.");
   }
 
   const clipVersion = ((payload.sequencer as Record<string, unknown>)?.clipArrangement as {version?:number}|undefined)?.version;
   checkClipVersion(payload.version, clipVersion);
-  const sequencer = normalizeSequencerState(payload.sequencer);
-  checkAuthoredVersion("performance", payload.version, sequencer, payload.mixer as MixerState, Array.isArray(payload.instruments) ? payload.instruments : []);
+  const sequencer = { ...normalizeSequencerState(payload.sequencer), ...readTakes(payload.singerTakes) };
+  checkAuthoredVersion("performance", payload.version, sequencer, payload.mixer as MixerState, Array.isArray(payload.instruments) ? payload.instruments : [], payload.arrangerHistory);
   const instrumentsRaw = Array.isArray(payload.instruments) ? payload.instruments : [];
   if (payload.version < 29 && instrumentsRaw.some(entry => entry?.dx7Banks)) throw new Error("DX7 banks require performance version 29.");
   if (payload.version < 27 && (payload.sampleAssets !== undefined || instrumentsRaw.some(entry => entry?.sampleMap !== undefined))) {
@@ -3212,6 +3219,7 @@ export function parseSequencerConfigSnapshot(
       id: typeof record.id === "string" && record.id.length > 0 ? record.id : crypto.randomUUID(),
       patchId: record.patchId,
       ...readDx7Banks(record.dx7Banks),
+      ...readSinger(record.singer),
       ...readSampleBinding(record.sampleMap, assets),
       ...channelFields(record.controllerMidiChannel, midiChannel),
       ...(Object.keys(normalizeControllerMidiCCs(record.performanceControllerMidiCCs)).length ? { performanceControllerMidiCCs: normalizeControllerMidiCCs(record.performanceControllerMidiCCs) } : {}),
@@ -3275,6 +3283,7 @@ export function normalizeSessionInstrumentAssignments(
       id: binding.id,
       patch_id: binding.patchId,
       ...(binding.dx7Banks ? {dx7_banks: binding.dx7Banks} : {}),
+      ...readSinger(binding.singer),
       ...(binding.sampleMap ? { sample_map: wireSampleMap(binding.sampleMap) } : {}),
       performance_controller_values: normalizeControllerValues(binding.performanceControllerValues),
       ...(binding.midiChannel === 0 && binding.controllerMidiChannel ? {controller_midi_channel: binding.controllerMidiChannel} : {}),
@@ -3322,6 +3331,7 @@ export function sameAssignments(a: SessionInstrumentAssignment[], b: SessionInst
       return false;
     }
     if (JSON.stringify(aSorted[index].dx7_banks) !== JSON.stringify(bSorted[index].dx7_banks)) return false;
+    if (JSON.stringify(aSorted[index].singer) !== JSON.stringify(bSorted[index].singer)) return false;
     if (sampleMapSignature(aSorted[index].sample_map) !== sampleMapSignature(bSorted[index].sample_map)) return false;
     const aSources = normalizeEffectSourceIds(aSorted[index].effect_source_ids).sort();
     const bSources = normalizeEffectSourceIds(bSorted[index].effect_source_ids).sort();

@@ -5,9 +5,11 @@ Keep this module dependency-free. Run tools/sync_skill_contracts.py after change
 
 from typing import NamedTuple
 
+from .singer import singer_features
+
 # Indexed by clip model version. Working copies and recovery have separate formats.
-PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34, 11: 35, 12: 36}
-RECOVERY_FORMATS = {1: 5, 2: 6, 3: 7, 4: 8, 5: 10, 6: 12, 7: 13, 8: 14, 9: 15, 10: 16, 11: 17, 12: 18}
+PERFORMANCE_FORMATS = {1: 23, 2: 24, 3: 25, 4: 26, 5: 28, 6: 30, 7: 31, 8: 32, 9: 33, 10: 34, 11: 35, 12: 36, 13: 41}
+RECOVERY_FORMATS = {1: 5, 2: 6, 3: 7, 4: 8, 5: 10, 6: 12, 7: 13, 8: 14, 9: 15, 10: 16, 11: 17, 12: 18, 13: 23}
 
 
 class Requirements(NamedTuple):
@@ -17,10 +19,13 @@ class Requirements(NamedTuple):
     mixer_midi: bool
     no_startup_reset: bool
     effect_midi: bool = False
+    singer: bool = False
 
     def minimum(self, clip_version, *, recovery=False):
         formats = RECOVERY_FORMATS if recovery else PERFORMANCE_FORMATS
         model = max(clip_version, self.history_version, 7 if self.lane_history else 0)
+        if self.singer or model == 13:
+            return 23 if recovery else 41
         if self.effect_midi:
             return 22 if recovery else 40
         if self.no_startup_reset:
@@ -121,4 +126,4 @@ def requirements(document, check_mixer, check_gate=uses_gate):
             for device in _objects(edit.get("devices")):
                 if device.get("source") == "controller" and isinstance(device.get("device"), dict):
                     controller(device["device"])
-    return Requirements(version, lanes, gate, mixer_midi, no_startup_reset, effects)
+    return Requirements(version, lanes, gate, mixer_midi, no_startup_reset, effects, singer_features(document))

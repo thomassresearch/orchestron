@@ -1,4 +1,4 @@
-import { laneInstrument } from "./instrumentLanes";
+import { laneInstrument, scoreBinding } from "./instrumentLanes";
 import type { SequencerInstrumentBinding } from "../../types";
 import { scheduleContributions, logicalRepeatIndex, transposePlans } from "./transposeModel";
 import type { OffsetPlan } from "./transposition";
@@ -130,9 +130,16 @@ export function withPadAudition(state: AuditionState, preview: import("../markov
 export function attachClipSchedules<T extends import("../../types").SessionSequencerConfigRequest>(state: SequencerState, config: T, bindings: SequencerInstrumentBinding[] = []): T {
   const model = state.clipArrangement;
   const padAudition = (state as AuditionState).padAuditionContext;
-  if (!model && !padAudition) return config;
+  if (!model && !padAudition) {
+    if (!config.score_tracks?.length || !bindings.length) return config;
+    return { ...config, score_tracks: config.score_tracks.map(track => {
+      const owner = scoreBinding(track.track_id, state, bindings);
+      return owner ? { ...track, instrument_id: owner.id } : track;
+    }) };
+  }
   const schedules = new Map((model?.lanes ?? []).map(lane => [lane.id, runtimeSchedule(state, lane)]));
   const owners = new Map(model?.lanes.map(l => [l.id, laneInstrument(l, state, bindings)?.id]));
+  for (const track of config.score_tracks ?? []) owners.set(track.track_id, scoreBinding(track.track_id,state,bindings)?.id);
   const ownership = (id: string) => {
     const owner = owners.get(parseDrummerRowRuntimeTrackId(id)?.drummerTrackId ?? id);
     return owner ? { instrument_id: owner } : {};

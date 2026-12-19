@@ -1,0 +1,314 @@
+import type { ScoreNoteState, ScorePadState } from "../types";
+
+type Voice = { bankId: string; version: string; digest: string; adapterRevision: string };
+export type SingerConfig = {
+  version: 1;
+  voices: Voice[];
+  count?: number;
+  mode?: "solo" | "doubled" | "hybrid" | "independent";
+  seed?: number;
+  timingSpreadMs?: number;
+  pitchSpreadCents?: number;
+  levelSpreadDb?: number;
+};
+export type SingerTakes = {
+  version: 1;
+  selections: {
+    inputKey: string;
+    digest: string;
+    recipe: { version: 1; build: string; profiles: string[] };
+    anchor: number;
+    frames: number;
+    format: "f32le-stereo-48000";
+    size: number;
+    credit: string;
+  }[];
+};
+type Override = { alphabet: string; phones: string[]; onsetMs?: number; weights?: number[] };
+type Syllable = { id: string; text: string; noteIds: string[]; needsAttack?: boolean; overrides?: Override[] };
+type Word = {
+  id: string;
+  text: string;
+  separator?: string;
+  breakBefore?: boolean;
+  takeRevision?: number;
+  syllables: Syllable[];
+};
+const bounds = { pitchCents: [-200, 200], breathiness: [-1, 1], tension: [-1, 1], dynamicsDb: [-36, 12] } as const;
+type Expression = { noteId: string; vibrato?: { delay: number; rateHz: number; depthCents: number } } & Partial<
+  Record<keyof typeof bounds, [number, number][]>
+>;
+export type Vocals = {
+  version: 1;
+  language: "en" | "de";
+  words: Word[];
+  silentNoteIds?: string[];
+  takeRevision?: number;
+  expression?: Expression[];
+  compatibilityChoices?: {
+    profileDigest: string;
+    targetId: string;
+    control: keyof typeof bounds | "phones" | "vibrato";
+    valueDigest: string;
+  }[];
+};
+
+function check(ok: unknown, code = "invalid_singer"): asserts ok {
+  if (!ok) throw new Error(code);
+}
+
+export function pasteScoreNotes(
+  pad: ScorePadState,
+  copied: Pick<ScorePadState, "notes" | "vocals">,
+  position: number,
+  length: number,
+) {
+  const start = Math.min(...copied.notes.map((n) => n.startTicks));
+  const mapping = new Map<string, string>();
+  const added = copied.notes.flatMap((n) => {
+    const startTicks = n.startTicks - start + position;
+    if (startTicks >= length) return [];
+    const id = crypto.randomUUID();
+    mapping.set(n.id, id);
+    return [{ ...n, id, startTicks }];
+  });
+  const result = { ...pad, notes: [...pad.notes, ...added] };
+  const source = copied.vocals;
+  if (!source || !added.length) return result;
+  check(!pad.vocals || pad.vocals.language === source.language, "singer_language_mismatch");
+  const v: Vocals = pad.vocals
+    ? structuredClone(pad.vocals)
+    : { version: 1, language: source.language, words: [] };
+  const syllableIds = new Map<string, string>();
+  for (const word of source.words) {
+    const syllables = word.syllables.flatMap((s) => {
+      const noteIds = s.noteIds.flatMap((n) => mapping.get(n) ?? []);
+      if (!noteIds.length) return [];
+      const id = crypto.randomUUID();
+      syllableIds.set(s.id, id);
+      return [
+        {
+          ...structuredClone(s),
+          id,
+          noteIds,
+          ...(noteIds.length < s.noteIds.length ? { needsAttack: true } : {}),
+        },
+      ];
+    });
+    if (syllables.length) v.words.push({ ...word, id: crypto.randomUUID(), syllables });
+  }
+  for (const e of source.expression ?? []) {
+    const noteId = mapping.get(e.noteId);
+    if (noteId) (v.expression ??= []).push({ ...structuredClone(e), noteId });
+  }
+  for (const id of source.silentNoteIds ?? [])
+    if (mapping.has(id)) (v.silentNoteIds ??= []).push(mapping.get(id)!);
+  for (const c of source.compatibilityChoices ?? []) {
+    const targetId = (c.control === "phones" ? syllableIds : mapping).get(c.targetId);
+    if (targetId) (v.compatibilityChoices ??= []).push({ ...c, targetId });
+  }
+  return { ...result, ...readVocals(v, result.notes) };
+}
+function shape(value: object, fields: string) {
+  const keys = fields.split(" ");
+  check(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Object.keys(value).every((k) => keys.includes(k)),
+  );
+}
+function list<T>(value: T[], max: number, min = 0) {
+  check(Array.isArray(value) && value.length >= min && value.length <= max, "singer_limit");
+  return value;
+}
+function range(value: number, lo: number, hi: number, integer = false) {
+  check(Number.isFinite(value) && lo <= value && value <= hi && (!integer || Number.isSafeInteger(value)));
+}
+const revision = (v = 0) => range(v, 0, 2147483647, true);
+const digest = (v: string) => check(typeof v === "string" && /^[0-9a-f]{64}$/.test(v));
+function bytes(s: string, max = 128) {
+  check(typeof s === "string" && s && !s.includes("\0"));
+  const length = new TextEncoder().encode(s).length;
+  check(length <= max);
+  return length;
+}
+function unique(set: Set<string>, key: string) {
+  check(!set.has(key), "duplicate_singer_id");
+  set.add(key);
+}
+
+export function readSinger(raw: unknown) {
+  if (raw === undefined) return {};
+  const s = raw as SingerConfig;
+  shape(s, "version voices count mode seed timingSpreadMs pitchSpreadCents levelSpreadDb");
+  check(s.version === 1, "unsupported_singer_version");
+  const seen = new Set<string>();
+  for (const v of list(s.voices, 4, 1)) {
+    shape(v, "bankId version digest adapterRevision");
+    bytes(v.bankId);
+    bytes(v.version);
+    bytes(v.adapterRevision);
+    digest(v.digest);
+    unique(seen, v.digest);
+  }
+  if (s.count !== undefined) range(s.count, 1, 32, true);
+  if (s.mode !== undefined)
+    check((s.count ?? 1) === 1 ? s.mode === "solo" : ["doubled", "hybrid", "independent"].includes(s.mode));
+  revision(s.seed);
+  if (s.timingSpreadMs !== undefined) range(s.timingSpreadMs, 0, 40);
+  if (s.pitchSpreadCents !== undefined) range(s.pitchSpreadCents, 0, 25);
+  if (s.levelSpreadDb !== undefined) range(s.levelSpreadDb, 0, 3);
+  return { singer: structuredClone(s) };
+}
+
+export function readTakes(raw: unknown) {
+  if (raw === undefined) return {};
+  const manifest = raw as SingerTakes;
+  shape(manifest, "version selections");
+  check(manifest.version === 1, "unsupported_singer_version");
+  const keys = new Set<string>();
+  for (const t of list(manifest.selections, 4096)) {
+    shape(t, "inputKey digest recipe anchor frames format size credit");
+    digest(t.inputKey);
+    unique(keys, t.inputKey);
+    digest(t.digest);
+    shape(t.recipe, "version build profiles");
+    check(t.recipe.version === 1);
+    bytes(t.recipe.build);
+    list(t.recipe.profiles, 4, 1).forEach(digest);
+    range(t.frames, 1, 1048576, true);
+    range(t.anchor, 0, t.frames - 1, true);
+    check(t.format === "f32le-stereo-48000" && t.size === t.frames * 8);
+    bytes(t.credit, 1024);
+  }
+  return { singerTakes: structuredClone(manifest) };
+}
+
+export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
+  if (raw === undefined) return {};
+  const value = raw as Vocals;
+  shape(value, "version language words expression silentNoteIds takeRevision compatibilityChoices");
+  check(value.version === 1, "unsupported_singer_version");
+  check(value.language === "en" || value.language === "de");
+  revision(value.takeRevision);
+  const ids = new Set<string>(),
+    linked = new Set<string>(),
+    words = new Set<string>(),
+    syllables = new Set<string>(),
+    expressed = new Set<string>();
+  for (const note of list(notes, 10000)) {
+    bytes(note.id);
+    unique(ids, note.id);
+  }
+  const link = (id: string) => {
+    check(ids.has(id), "dangling_singer_note");
+    unique(linked, id);
+  };
+  if (value.silentNoteIds !== undefined) list(value.silentNoteIds, 10000).forEach(link);
+  let length = 0,
+    points = 0;
+  for (const w of list(value.words, 10000)) {
+    shape(w, "id text syllables separator breakBefore takeRevision");
+    bytes(w.id);
+    unique(words, w.id);
+    revision(w.takeRevision);
+    check(w.breakBefore === undefined || typeof w.breakBefore === "boolean");
+    length += bytes(w.text, 65536);
+    if (w.separator !== undefined && w.separator !== "") length += bytes(w.separator, 65536);
+    for (const s of list(w.syllables, 10000, 1)) {
+      shape(s, "id text noteIds needsAttack overrides");
+      bytes(s.id);
+      unique(syllables, s.id);
+      length += bytes(s.text, 65536);
+      check(length <= 65536 && syllables.size <= 10000, "singer_limit");
+      check(s.needsAttack === undefined || typeof s.needsAttack === "boolean");
+      list(s.noteIds, 10000).forEach(link);
+      const alphabets = new Set<string>();
+      if (s.overrides !== undefined)
+        for (const o of list(s.overrides, 8)) {
+          shape(o, "alphabet phones onsetMs weights");
+          bytes(o.alphabet);
+          unique(alphabets, o.alphabet);
+          list(o.phones, 32, 1).forEach((p) => bytes(p, 64));
+          if (o.onsetMs !== undefined) range(o.onsetMs, -150, 150);
+          if (o.weights !== undefined)
+            list(o.weights, o.phones.length, o.phones.length).forEach((n) => range(n, 0.1, 10));
+        }
+    }
+  }
+  if (value.expression !== undefined)
+    for (const e of list(value.expression, 10000)) {
+      shape(e, "noteId vibrato pitchCents breathiness tension dynamicsDb");
+      check(ids.has(e.noteId), "dangling_singer_note");
+      unique(expressed, e.noteId);
+      if (e.vibrato !== undefined) {
+        shape(e.vibrato, "delay rateHz depthCents");
+        range(e.vibrato.delay, 0, 10000, true);
+        range(e.vibrato.rateHz, 3, 9);
+        range(e.vibrato.depthCents, 0, 100);
+      }
+      for (const key of Object.keys(bounds) as (keyof typeof bounds)[]) {
+        const curve = e[key];
+        if (curve === undefined) continue;
+        let prev = -1;
+        for (const point of list(curve, 64, 1)) {
+          list(point, 2, 2);
+          range(point[0], prev + 1, 10000, true);
+          prev = point[0];
+          range(point[1], bounds[key][0], bounds[key][1]);
+          check(++points <= 100000, "singer_limit");
+        }
+      }
+    }
+  const choices = new Set<string>();
+  if (value.compatibilityChoices !== undefined)
+    for (const c of list(value.compatibilityChoices, 10000)) {
+      shape(c, "profileDigest targetId control valueDigest");
+      digest(c.profileDigest);
+      digest(c.valueDigest);
+      bytes(c.targetId);
+      check(
+        c.control === "phones"
+          ? syllables.has(c.targetId)
+          : (c.control === "vibrato" || Object.keys(bounds).includes(c.control)) && expressed.has(c.targetId),
+      );
+      unique(choices, JSON.stringify([c.profileDigest, c.targetId, c.control]));
+    }
+  return { vocals: structuredClone(value) };
+}
+
+// Delta histories can contain entire owners or a path into one.
+export function singerHistory(node: unknown): boolean {
+  if (!node || typeof node !== "object") return false;
+  if (Array.isArray(node)) return node.some(singerHistory);
+  const row = node as Record<string, unknown>;
+  return (
+    ["vocals", "singer", "singerTakes"].some(
+      (k) => k in row || (Array.isArray(row.path) && row.path.includes(k)),
+    ) ||
+    Object.entries(row).some(
+      ([k, v]) =>
+        !["steps", "notes", "keypoints", "performanceControllerValues", "performanceControllerMidiCCs"].includes(
+          k,
+        ) && singerHistory(v),
+    )
+  );
+}
+
+export function retainLyrics(pad: ScorePadState): ScorePadState {
+  if (!pad.vocals) return pad;
+  const ids = new Set(pad.notes.map((n) => n.id));
+  const v = structuredClone(pad.vocals);
+  for (const w of v.words)
+    for (const s of w.syllables) {
+      const attack = s.noteIds[0];
+      s.noteIds = s.noteIds.filter((id) => ids.has(id));
+      if (s.noteIds.length && s.noteIds[0] !== attack) s.needsAttack = true;
+    }
+  if (v.expression) v.expression = v.expression.filter((e) => ids.has(e.noteId));
+  if (v.silentNoteIds) v.silentNoteIds = v.silentNoteIds.filter((id) => ids.has(id));
+  if (v.compatibilityChoices)
+    v.compatibilityChoices = v.compatibilityChoices.filter((c) => c.control === "phones" || ids.has(c.targetId));
+  return { ...pad, vocals: v };
+}

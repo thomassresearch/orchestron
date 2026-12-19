@@ -40,6 +40,7 @@ export function toPatchListItem(patch: Patch): PatchListItem {
     audio_interface: patch.graph.audio_interface,
     midi_inputs: patch.midi_inputs,
     performance_controllers: patch.performance_controllers ?? performanceControllersForGraph(patch.graph, true),
+    has_singer: patch.graph.nodes.some(n => n.opcode === "singer"),
     has_sample_player: patch.graph.nodes.some(n => n.opcode === "sample_player"),
     has_direct_output: patch.graph.nodes.some((n) => n.opcode === "outs"),
     audio_inlet_names: literalAudioPortNames(patch, "inleta"),

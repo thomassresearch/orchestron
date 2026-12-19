@@ -1,3 +1,4 @@
+import { singerHistory } from "../singer";
 import type { SequencerInstrumentBinding, SequencerState } from "../../types";
 import { alignInstrumentLaneChannels, applyLaneDevice, type LaneDeviceChange } from "./instrumentLanes";
 import { applyDeletedDevices } from "./instrumentDeletion";
@@ -91,7 +92,10 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
   validateRack?: (rack: import("./instrumentDeletion").DeletedRack, ownerId: string) => void): ClipHistory {
   try {
     if (!object(value) || value.version !== 1 && value.version !== 2 || !Array.isArray(value.entries) || value.entries.length > 25 ||
-        !Number.isInteger(value.cursor) || Number(value.cursor) < 0 || Number(value.cursor) > value.entries.length) return emptyClipHistory();
+        !Number.isInteger(value.cursor) || Number(value.cursor) < 0 || Number(value.cursor) > value.entries.length) {
+      if (singerHistory(value)) conflict();
+      return emptyClipHistory();
+    }
     if (!value.entries.length) return emptyClipHistory();
     const validate = (snapshot: ClipArrangement, expected = model.lanes, deviceTimings = timings) => {
       validateArrangement(snapshot, deviceTimings);
@@ -186,7 +190,10 @@ export function readClipHistory(value: unknown, model: ClipArrangement, timings:
       }
     }
     return history;
-  } catch { return emptyClipHistory(); }
+  } catch (error) {
+    if (singerHistory(value)) throw error;
+    return emptyClipHistory();
+  }
 }
 
 function materialDevices(state: SequencerState, edit: NonNullable<ClipHistoryEntry["material"]>, forward: boolean) {
