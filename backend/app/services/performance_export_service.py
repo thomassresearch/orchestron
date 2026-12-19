@@ -4,6 +4,9 @@ from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from io import BytesIO
+from tempfile import TemporaryDirectory
+from backend.app.services.singer_export import SingerTimeline
+from backend.app.services.compiler_singer import has_singer
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 import re
@@ -189,6 +192,7 @@ class PreparedAudio:
     sources: dict[str, str]
     warnings: list[str]
     zero_dbfs: float
+    spool: TemporaryDirectory | None = None
 
 
 class PerformanceExportService:
@@ -196,20 +200,33 @@ class PerformanceExportService:
         self,
         compiler_service: CompilerService,
         gen_asset_service: GenAssetService,
+        *, singer_assets=None, infer=False, quota=2**31, workdir=None,
     ) -> None:
+        self._singer_assets = singer_assets
+        self._infer = infer
+        self._quota = quota
+        self._workdir = workdir
         self._compiler_service = compiler_service
         self._gen_asset_service = gen_asset_service
 
     def build_performance_csd_archive(self, request: PerformanceCsdExportRequest, *, output: BinaryIO | None = None) -> bytes | None:
-        return self._prepare(request, output=output)
+        with TemporaryDirectory(dir=self._workdir) as folder:
+            return self._prepare(request, output=output, folder=folder)
 
     def prepare_audio(self, request: PerformanceCsdExportRequest, rate: int) -> PreparedAudio:
         if rate not in (44100, 48000):
             raise ValueError("Unsupported audio sample rate")
-        return self._prepare(request.model_copy(update={"event_source": "midiFile", "samples_in_subfolder": True}),
-                             audio_rate=rate)
+        spool = TemporaryDirectory(dir=self._workdir)
+        try:
+            prepared = self._prepare(request.model_copy(update={"event_source": "midiFile", "samples_in_subfolder": True}),
+                                     audio_rate=rate, folder=spool.name)
+            prepared.spool = spool
+            return prepared
+        except BaseException:
+            spool.cleanup()
+            raise
 
-    def _prepare(self, request, *, output=None, audio_rate=None):
+    def _prepare(self, request, *, folder, output=None, audio_rate=None):
         rate = audio_rate or OFFLINE_RENDER_SR
         exported = request.performance_export
         if exported.performance.config.audio_graph is not None:
@@ -245,7 +262,11 @@ class PerformanceExportService:
             reserved_names.update(f"hrtf-{rate}-{side}.dat" for side in ("left", "right"))
         if not request.samples_in_subfolder:
             reserved_names.update({csd_file_name, midi_file_name, output_wave_name, "README.txt", "WARNINGS.txt"})
-        bundle_index = _AssetBundleIndex(self._gen_asset_service, asset_directory, reserved_names)
+        # Csound 6 can interpret a string GEN01 argument as soundin.0. Use
+        # numeric aliases consistently in packages with numeric readers.
+        numeric = bool(sample_files) or any(node.opcode == "singer"
+            for patch in request.performance_export.patch_definitions for node in patch.graph.nodes)
+        bundle_index = _AssetBundleIndex(self._gen_asset_service, asset_directory, reserved_names, numeric=numeric)
         trim_branches = request.event_source == "score" and request.remove_unused_branches
         patch_definitions = request.performance_export.patch_definitions
         if not trim_branches:
@@ -276,7 +297,9 @@ class PerformanceExportService:
             manifest = ResolvedMixerGraph(targets, graph, live_bypass=False).manifest()
             validate_mixer_assignments(manifest, mixer)
             bindings = mixer_bindings(manifest, mixer)
+        vocals = SingerTimeline(request, targets, config, exchange=not audio_rate and request.event_source == "midiFile")
         captured_events = self._capture_offline_midi_events(
+            **({"vocals":vocals} if vocals.targets else {}),
             rate=rate,
             request=request,
             controller_default_channels=controller_default_channels,
@@ -337,7 +360,7 @@ class PerformanceExportService:
             packaged_asset_paths=frozenset(asset.archive_path for asset in bundle_index.assets),
             hrtf_directory=asset_directory if spectra else None,
             performance_input_mode="score" if request.event_source == "score" else "midi",
-            profile=CompilationProfile.OFFLINE,
+            profile=CompilationProfile.OFFLINE, singer_files=bool(vocals.targets),
             external_controller_setter=True, offline_mixer=(mixer_initial, mixer_routes),
             engine_config=self._offline_engine_config(config.engine_config, rate),
             audio_graph=config.audio_graph,
@@ -358,13 +381,21 @@ class PerformanceExportService:
         else:
             continuous_source = any(t.always_on and not audio_port_names(t.patch.graph, opcode="inleta")
                 and any(node.opcode == "outs" for node in t.patch.graph.nodes) for t in targets)
-        if not continuous_source and not sampler_export:
+        if not continuous_source and not sampler_export and not vocals.targets:
             self._raise_if_no_note_on_events(captured_events)
 
         warnings = list(compile_artifact.diagnostics)
         sample_lines, render_end, dropped = self._sample_score_lines(
             captured_events, sample_cancels, sample_bindings, playback_duration_seconds, rate,
         )
+        if vocals.targets:
+            lines, files = vocals.render(
+                self._singer_assets, folder, bundle_index.reserve_filecode, compile_artifact.manifest.get("instrumentReferences", {}),
+                infer=self._infer, budget=self._quota, event_count=len(captured_events)+len(sample_lines),
+            )
+            sample_files.extend(BundledAsset(path,str(asset_directory / name)) for name,path in files.items())
+            sample_lines.extend(lines)
+            warnings.extend(sorted(vocals.warnings))
         if dropped:
             warnings.append(f"Sample Player skipped {dropped} attacks at the voice limit.")
         orchestra = compile_artifact.orc
@@ -391,7 +422,7 @@ class PerformanceExportService:
                 orchestra = spline_export.rewrite(orchestra, control_routes)
             score_lines, score_warnings = self._build_score_lines(
                 manifest=compile_artifact.manifest,
-                allow_continuous=continuous_source or sampler_export,
+                allow_continuous=continuous_source or sampler_export or bool(vocals.targets),
                 events=captured_events,
                 targets=targets,
                 duration_seconds=render_end,
@@ -424,8 +455,8 @@ class PerformanceExportService:
             return PreparedAudio(csd, captured_events, render_end, [*bundle_index.assets, *sample_files],
                                  udo_files, warnings, config.engine_config.zero_dbfs)
         if request.event_source == "score":
-            compact = compact_score_macros(score_lines)
-            if known_starts and not note_writes_cc:
+            compact = score_lines if vocals.targets else compact_score_macros(score_lines)
+            if known_starts and not note_writes_cc and not vocals.targets:
                 player, sequenced = sequence_score_patterns(
                     score_lines, timing=request.sequencer_config.timing,
                     playback_start_step=request.sequencer_config.playback_start_step,
@@ -445,7 +476,7 @@ class PerformanceExportService:
                 created_at=request.performance_export.exported_at,
                 output_wave_name=output_wave_name,
                 score_lines=compact,
-                sample_directory=str(asset_directory) if sample_files else None,
+                sample_directory=str(asset_directory) if sample_files or bundle_index.has_filecodes else None,
                 score_controller_initializer_lines=self._score_controller_initializer_lines(captured_events),
             )
             readme = self._build_score_readme(
@@ -467,7 +498,7 @@ class PerformanceExportService:
                 controller_score_lines=[line for _, line in control_routes.lines(
                     self._score_controller_events(mapped_timeline), rate=rate)],
                 sample_lines=[line for _, line in sample_lines],
-                sample_directory=str(asset_directory) if sample_files else None,
+                sample_directory=str(asset_directory) if sample_files or bundle_index.has_filecodes else None,
             )
             midi_bytes = self._encode_midi_file(
                 tempo_bpm=request.sequencer_config.timing.tempo_bpm,
@@ -492,7 +523,11 @@ class PerformanceExportService:
             )
         if udo_files:
             readme += "The main CSD includes each user-defined instrument opcode from its .udo file. Instruments share these files.\n"
-        if sample_files:
+        if vocals.targets:
+            readme += "\nSinger · dry stereo phrases at 48 kHz, with authored cuts and edge fades.\n"
+            readme += "Editing MIDI notes alone cannot change baked words. Re-export from the editable native project.\n"
+            readme += "\n".join(vocals.notes + (sorted(vocals.warnings) if midi_bytes else [])) + "\n"
+        if sample_filecodes:
             readme += "Rendering includes any sample tails that continue after the selected range.\n"
             if midi_bytes is not None:
                 readme += (
@@ -663,6 +698,7 @@ class PerformanceExportService:
                 archive_path = self._resolve_bundled_archive_path(
                     updated,
                     bundle_index,
+                    gen01=self._is_gen01_node_config(updated),
                     raw_path_error=(
                         f"GEN node '{node_id}' uses samplePath. Upload the audio file before exporting a performance CSD."
                     )
@@ -719,12 +755,13 @@ class PerformanceExportService:
         bundle_index: "_AssetBundleIndex",
         *,
         raw_path_error: str | None,
+        gen01: bool = False,
     ) -> str | None:
         sample_asset = raw_node_config.get("sampleAsset")
         if isinstance(sample_asset, dict):
             stored_name = sample_asset.get("stored_name")
             if isinstance(stored_name, str) and stored_name.strip():
-                return bundle_index.add_stored_asset(stored_name.strip()).archive_path
+                return bundle_index.add_stored_asset(stored_name.strip(), gen01=gen01).archive_path
 
         sample_path = raw_node_config.get("samplePath")
         if isinstance(sample_path, str) and sample_path.strip():
@@ -893,6 +930,7 @@ class PerformanceExportService:
         mixer_indices: frozenset[int] = frozenset(),
         rate=OFFLINE_RENDER_SR,
         sample_cancels=None,
+        vocals=None,
     ) -> list[CapturedMidiEvent]:
         capture = _MidiCaptureService(max_events=OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS, sample_cancels=sample_cancels, rate=rate)
         self._append_initial_midi_controller_events(
@@ -927,6 +965,8 @@ class PerformanceExportService:
         deadline = _monotonic_seconds() + OFFLINE_CSD_EXPORT_MAX_WALL_SECONDS
         observe = spline_capture.observe if spline_capture else None
         runtime.start()
+        if vocals:
+            vocals.attach(runtime)
 
         try:
             while True:
@@ -938,10 +978,14 @@ class PerformanceExportService:
                 capture.current_time_seconds = scheduled_time
                 capture.current_sample = int(round(scheduled_time * rate))
                 block_start_sample = capture.current_sample
+                if vocals and runtime._running:
+                    vocals.observe(scheduled_time)
                 duration = runtime.step_offline(scheduled_time, observe)
                 if duration is None:
                     break
                 scheduled_time += duration
+                if vocals:
+                    vocals.advance(scheduled_time)
                 block_end_sample = int(round(scheduled_time * rate))
                 router.advance_render_block(
                     block_start_sample=block_start_sample,
@@ -963,6 +1007,8 @@ class PerformanceExportService:
             capture._append_event(time_seconds=scheduled_time, message=message, source=source)
             capture.raise_if_event_budget_exceeded()
 
+        if vocals:
+            capture.events = vocals.route(capture.events)
         # Live delivery retains a shared pitch until its last lane releases it.
         # Scheduled attacks and releases can arrive from different producers out of time order.
         config = request.sequencer_config
@@ -1293,7 +1339,7 @@ class PerformanceExportService:
         if manifest and manifest.get("instrumentReferences"):
             references = manifest.get("noteInstrumentReferences", manifest["instrumentReferences"])
             channel_to_instrument_ref = {t.midi_channel: references[t.instance_id(index)]
-                                         for index, t in enumerate(targets, 1) if t.midi_channel > 0}
+                                         for index, t in enumerate(targets, 1) if t.midi_channel > 0 and not has_singer(t.patch)}
         open_notes: dict[tuple[int, int], list[tuple[float, int, int]]] = {}
         score_events: list[ScoreNoteEvent] = []
         skipped_channels: set[int] = set()
@@ -1430,7 +1476,7 @@ class PerformanceExportService:
     def _score_instrument_ref_by_channel(targets: list[PatchInstrumentTarget]) -> dict[int, str]:
         mapping: dict[int, str] = {}
         for instrument_number, target in enumerate(targets, start=1):
-            if target.midi_channel <= 0:
+            if target.midi_channel <= 0 or has_singer(target.patch):
                 continue
             # Named instruments are still assigned stable numeric ids by Csound in
             # declaration order; numeric score events are compatible with older
@@ -1657,24 +1703,36 @@ _UDO_BLOCK = re.compile(_UDO_DECLARATION.pattern + r"[^\n]*\n.*?^endop[ \t]*$", 
 
 
 class _AssetBundleIndex:
-    def __init__(self, gen_asset_service: GenAssetService, directory: PurePosixPath, reserved_names: set[str]) -> None:
+    def __init__(self, gen_asset_service: GenAssetService, directory: PurePosixPath, reserved_names: set[str], *, numeric=False) -> None:
         self._directory = directory
         self._used_names = {name.casefold() for name in reserved_names}
         self._gen_asset_service = gen_asset_service
         self.assets: list[BundledAsset] = []
-        self._archive_path_by_source: dict[str, BundledAsset] = {}
+        self._archive_path_by_source: dict[tuple[str, bool], BundledAsset] = {}
+        self.numeric = numeric
+        self.has_filecodes = False
+        self._next_code = 1000
 
-    def add_stored_asset(self, stored_name: str) -> BundledAsset:
+    def reserve_filecode(self):
+        while f"soundin.{self._next_code}" in self._used_names:
+            self._next_code += 1
+        self._used_names.add(f"soundin.{self._next_code}")
+        self.has_filecodes = True
+        return self._next_code
+
+    def add_stored_asset(self, stored_name: str, *, gen01=False) -> BundledAsset:
         source_path = self._gen_asset_service.resolve_audio_path(stored_name)
         if not source_path.exists():
             raise ValueError(f"Referenced audio asset '{stored_name}' does not exist on the backend.")
         if not source_path.is_file():
             raise ValueError(f"Referenced audio asset '{stored_name}' is not a file.")
-        source_key = str(source_path.resolve())
+        numeric = self.numeric and gen01
+        source_key = (str(source_path.resolve()), numeric)
         existing = self._archive_path_by_source.get(source_key)
         if existing is not None:
             return existing
-        archive_path = self._reserve_path(stored_name)
+        archive_path = (str(self._directory / f"soundin.{self.reserve_filecode()}") if numeric
+                        else self._reserve_path(stored_name))
         bundled = BundledAsset(source_path=source_path, archive_path=archive_path)
         self._archive_path_by_source[source_key] = bundled
         self.assets.append(bundled)

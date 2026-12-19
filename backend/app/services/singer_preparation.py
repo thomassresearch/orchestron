@@ -40,11 +40,11 @@ class SingerPreparation:
     before discarding them. SingerAssets owns durable project audio.
     """
 
-    def __init__(self, client=None):
+    def __init__(self, client=None, *, directory=None):
         self.client = client or SingerClient()
         self.lock = RLock()
         self.pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="singer")
-        self.spool = tempfile.TemporaryDirectory(prefix="singer-")
+        self.spool = tempfile.TemporaryDirectory(prefix="singer-", dir=directory)
         self.folder = Path(self.spool.name)
         self.active = {}
         self.cache = {}

@@ -62,17 +62,29 @@ Choose **Apply** in Arrange to include pending edits in your export. Auditions a
 
 Choose **Project → Export… → Performance** in any Perform view. The bundle preserves the project’s audio engine settings, the whole rack, instrument definitions, routes, Master and inserts, mixer settings, device names and channels, saved patterns, arrangement, transposition, instrument settings and MIDI mappings. Arranger Undo/Redo history is also retained when compatible.
 
-When instruments use uploaded audio samples, SoundFonts or analysis files, Orchestron creates a ZIP containing the required assets. Otherwise it can use JSON. Keep the downloaded bundle intact for importing on another machine.
+When instruments use uploaded audio samples, SoundFonts, analysis files or selected Singer takes, Orchestron creates a ZIP containing the required assets. Otherwise it can use JSON. Keep the downloaded bundle intact for importing on another machine.
 
 [Sample Player](sample_player.md) bundles keep every instance’s note map, including unused
 instances, and include both the original uploads and the audio prepared for playback.
 
 DX7 rack instances retain their current SysEx cartridge copies in native performance bundles. To transfer other [library banks](../instrument_design/dx7_voice.md#export-a-voice-or-build-a-bank), export each as a separate .syx file. Both CSD exports include the original `.syx` files for every loaded slot on exported instances, including inactive slots. Identical cartridges share a file. The package README lists the assignments. The orchestra embeds the voices used for playback. The asset-folder choice also applies to DX7 cartridges.
 
+## Transfer Singer vocals
+
+In [Score](score_sequencers.md#sing-a-melody), prepare the latest lyrics before exporting. **Performance** includes selected solo and choir takes, even for parts currently assigned to another instrument. **Selected vocals** estimates their uncompressed size. Repeated uses of the same recording count once.
+
+![Performance export with the selected vocal size, voice version and editable-only choice](../../screenshots/singer-export.png)
+
+Leave **Editable only** unchecked to play matching takes on another installation without installing the voice. If space is tight, check it to send the music, lyrics, expression and voice settings without vocal recordings. The recipient needs the matching voice bank and Singer renderer to prepare those parts. Save an intact copy before replacing a project. Check the voice terms before sharing recordings.
+
+**Audio file** and **Csound** use the selected range. Allow a little space before the first sung note to keep its opening consonant. If the range needs new vocals, keep the renderer available until preparation finishes. Use **Cancel** to stop CSD preparation. Later edits belong to the next export.
+
+Both **SCORE** and **MIDI** include dry stereo audio for the audible phrases. Keep the companion files together, then run the command in the package README. Csound applies gain, width and effects without Orchestron or a voice bank. The MIDI melody is included for exchange. To change the sung notes or words, edit the native performance, prepare vocals and export again.
+
 ## Transfer a project with its history
 
 1. Open the saved project. If you want current edits in its working copy, choose **Save Performance** first.
-2. In **Project → History**, choose **Export with history**. The ZIP includes the last saved working copy, every named checkpoint, their instrument definitions, and the audio files those snapshots use. You can export while viewing any branch.
+2. In **Project → History**, choose **Export with history**. The ZIP includes the last saved working copy, every named checkpoint, their instrument definitions, and the audio files those snapshots use. You can export while viewing any branch. For a Singer project, review the vocal size across all versions and choose **Export with history** again. **Editable only** omits vocal recordings from every version.
 3. On the destination installation, stop the instruments, open **Project → Import** and select the ZIP. Choose a **Destination folder** and **Import as new project**. To create a folder first, use **Project → New folder**.
 4. The imported working copy opens. In **History**, you can load any earlier checkpoint and branch from it. **Branch from here** follows the working copy’s saved position in the tree.
 

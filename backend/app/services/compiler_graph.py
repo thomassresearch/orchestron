@@ -17,13 +17,13 @@ def resolve_shared_engine(targets: list[PatchInstrumentTarget]) -> EngineConfig:
     return targets[0].patch.graph.engine_config
 
 
-def validate_target_channels(targets: list[PatchInstrumentTarget]) -> None:
+def validate_target_channels(targets: list[PatchInstrumentTarget], *, phrase_files=False) -> None:
     seen: set[int] = set()
     for target in targets:
         channel = int(target.midi_channel)
         if channel < 0 or channel > 16:
             raise CompilationError([f"Invalid MIDI channel '{channel}'. Expected values in the range 0..16."])
-        if channel == 0:
+        if channel == 0 or (phrase_files and singer.has_singer(target.patch)):
             continue
         if channel in seen:
             raise CompilationError([f"MIDI channel '{channel}' is assigned to more than one instrument."])

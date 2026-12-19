@@ -14448,7 +14448,9 @@ def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
     config["instruments"][0]["patchId"] = payload["patch_definitions"][0]["sourcePatchId"]
     payload["performance"]["config"] = config
     with _client(tmp_path) as client:
-        exported = client.post("/api/bundles/export/performance", json=payload)
+        # Fixture has manifest entries but deliberately no local audio.
+        assert client.post("/api/bundles/export/performance", json=payload).status_code == 400
+        exported = client.post("/api/bundles/export/performance?editable_only=true", json=payload)
         assert exported.status_code == 200, exported.text
         response = client.post(
             "/api/bundles/import/expand",
@@ -14459,7 +14461,7 @@ def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
         restored = response.json()["performance"]["config"]
         assert restored["version"] == 41
         assert restored["sequencer"] == config["sequencer"]
-        assert restored["singerTakes"] == config["singerTakes"]
+        assert "singerTakes" not in restored
         assert restored["instruments"][0]["singer"] == config["instruments"][0]["singer"]
 
 

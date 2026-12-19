@@ -85,9 +85,9 @@ def header(ch, ref):
     return [f"{MARKER}{ch} {ref}", *(f'chn_a "{name}", 1' for name in channels(ch))]
 
 
-def node_lines(env):
+def node_lines(env, *, live=True):
     # A cut and a start can share a k-period. Alternate the cut channel on reuse.
-    return [
+    source = [
         f'SvocL sprintf "{PREFIX}%d_%d_L", p4, p5',
         f'SvocR sprintf "{PREFIX}%d_%d_R", p4, p5',
         'SvocCut sprintf "__vcs_cut_%d_%d_%d", p4, p5, p6',
@@ -97,6 +97,12 @@ def node_lines(env):
         "endif",
         "avocL chnget SvocL",
         "avocR chnget SvocR",
+    ] if live else [
+        'SvocFile sprintf "soundin.%d", p4',
+        "avocL, avocR diskin2 SvocFile, 1, 0, 0",
+    ]
+    return [
+        *source,
         f"kvocGain portk ampdb({env['kgain_db']}), 0.005, -1",
         f"kvocWidth portk limit:k({env['kwidth']}, 0, 1), 0.005, -1",
         "avocMid = (avocL + avocR) * 0.5 * kvocGain",

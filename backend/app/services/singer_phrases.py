@@ -48,7 +48,7 @@ def compatibility(vocals, profile):
     return [c for c in pending if c]
 
 
-def phrases(pad, vocals, tempo, profile):
+def phrase_groups(pad, vocals, tempo):
     attacks = vocal_attacks(pad, vocals)
     linked = {
         identity for word in vocals["words"] for syllable in word["syllables"] for identity in syllable["noteIds"]
@@ -59,15 +59,6 @@ def phrases(pad, vocals, tempo, profile):
     if missing:
         raise ValueError(f"Assign a Singer syllable or silence to {missing.id}")
     scale = Fraction(60 * RATE, TICKS * tempo)
-    expressions = {
-        e["noteId"]: {k: v for k, v in e.items() if k != "noteId" and k in profile.get("controls", e)}
-        for e in vocals.get("expression", ())
-    }
-    language = vocals["language"]
-    alphabet = profile["languages"].get(language)
-    if not alphabet:
-        raise ValueError(f"Unsupported Singer language {language}")
-    pending = {c["targetId"] for c in compatibility(vocals, profile)}
     groups = []
     previous = count = group_start = 0
     for word in vocals["words"]:
@@ -108,6 +99,22 @@ def phrases(pad, vocals, tempo, profile):
     for group in groups:
         origin = round(group[0][1][0][1].start * scale) - LEAD
         start = max(previous, origin)
+        previous = round(group[-1][1][-1][1].end * scale)
+        yield start, previous, origin, group
+
+
+def phrases(pad, vocals, tempo, profile, *, groups=None):
+    scale = Fraction(60 * RATE, TICKS * tempo)
+    expressions = {
+        e["noteId"]: {k: v for k, v in e.items() if k != "noteId" and k in profile.get("controls", e)}
+        for e in vocals.get("expression", ())
+    }
+    language = vocals["language"]
+    alphabet = profile["languages"].get(language)
+    if not alphabet:
+        raise ValueError(f"Unsupported Singer language {language}")
+    pending = {c["targetId"] for c in compatibility(vocals, profile)}
+    for start, end, origin, group in phrase_groups(pad, vocals, tempo) if groups is None else groups:
         notes, words, overrides, ids, revisions = [], [], [], [], []
         index = 0
         for word, entries in group:
@@ -157,7 +164,4 @@ def phrases(pad, vocals, tempo, profile):
             plan["overrides"] = overrides
         if any(revisions) or vocals.get("takeRevision"):
             plan["takeRevision"] = int(input_key([vocals.get("takeRevision", 0), revisions])[:7], 16)
-        previous = origin + plan["frames"]
-        yield Phrase(
-            start, previous, start - origin, tuple(ids), plan, tuple(len(word["syllables"]) for word, _ in group)
-        )
+        yield Phrase(start, end, start - origin, tuple(ids), plan, tuple(len(word["syllables"]) for word, _ in group))

@@ -1,6 +1,7 @@
 import { VersionClips } from "./VersionClips";
 import { clipboardCopy } from "../clipArranger/clipboardCopy";
 import { VersionDelete } from "./VersionDelete";
+import { VocalTransfer, type VocalEstimate } from "../VocalTransfer";
 import { useEffect, useState } from "react";
 import { VersionLabelEditor } from "./VersionLabelEditor";
 import { sanitizePerformanceFileBaseName } from "../../appOrchestration";
@@ -33,12 +34,24 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
   const savedName = useAppStore(s => s.performances.find(p => p.id === projectId)?.name ?? s.performanceName);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [estimate, setEstimate] = useState<VocalEstimate>();
+  const [editable, setEditable] = useState(false);
+  useEffect(() => { setEstimate(undefined); setEditable(false); }, [projectId]);
   async function exportArchive() {
     if (!projectId || exporting) return;
     setExporting(true);
     setExportError("");
     try {
-      const { blob } = await api.exportProject(projectId);
+      if (!estimate) {
+        const info = await api.projectVocals(projectId);
+        if (info.bytes || info.voices.length) {
+          setEstimate(info);
+          return;
+        }
+      }
+      const { blob } = await api.exportProject(projectId, Boolean(estimate && editable));
+      setEstimate(undefined);
+      setEditable(false);
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -112,6 +125,7 @@ export function ProjectHistory({ projectId, running }: { projectId: string | nul
         <button type="button" disabled={busy || running} onClick={() => load()}>{text.working}</button>
       </div>}
     </header>
+    {estimate && <VocalTransfer estimate={estimate} language={language} editable={editable} change={setEditable} />}
     {exportError && <p role="alert">{exportError}</p>}
     {error ? <p role="alert">{error} <button type="button" onClick={() => setAttempt(i => i+1)}>{text.retry}</button></p>
       : versions?.length ? <div className="version-tree">{branches(null)}</div>

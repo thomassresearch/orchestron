@@ -43,14 +43,30 @@ def resolve_roster(settings, profiles):
     return found
 
 
-def plan_section(pad, lyrics, tempo, profiles, settings):
-    per_bank = [phrases(pad, lyrics, tempo, profile) for profile in profiles]
+def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None):
+    per_bank = [phrases(pad, lyrics, tempo, profile, groups=groups) for profile in profiles]
     for parts in zip(*per_bank, strict=True):
         main = parts[0]
         if settings:
             plan = ensemble_plan([p.plan for p in parts], settings)
             main = replace(main, plan=plan)
         yield main
+
+
+def validate_words(client, phrase, check):
+    for part in bank_plans(phrase.plan):
+        fields = ("voice", "language", "words", "lexicon", "overrides")
+        try:
+            result = client.pronounce({k: part[k] for k in fields if k in part})
+        except RendererError as error:
+            if isinstance(error.index, int) and 0 <= error.index < len(phrase.syllables):
+                raise SingerWordError(phrase, error.index, error.code) from error
+            raise
+        counts = Counter(row["word"] for row in result["syllables"])
+        for index, count in enumerate(phrase.syllables):
+            if count != counts[index]:
+                raise SingerWordError(phrase, index, "Check syllable links for")
+        check()
 
 
 class SoloPlayback:
@@ -72,9 +88,9 @@ class SoloPlayback:
         self.notify = lambda done, total: None
         self.member_completed = self.member_total = 0
 
-    def progress(self, done,total):
+    def progress(self, done, total):
         self.member_completed = done
-        self.notify(done,total)
+        self.notify(done, total)
 
     def close(self):
         self.closed = True
@@ -209,19 +225,7 @@ class SoloPlayback:
         # The service also checks total syllables. Validate each word so a missing
         # nucleus cannot silently move the rest of a line to different notes.
         if key not in self.attacks and hasattr(self.service.client, "pronounce"):
-            for part in bank_plans(phrase.plan):
-                fields = ("voice", "language", "words", "lexicon", "overrides")
-                try:
-                    result = self.service.client.pronounce({k: part[k] for k in fields if k in part})
-                except RendererError as error:
-                    if isinstance(error.index, int) and 0 <= error.index < len(phrase.syllables):
-                        raise SingerWordError(phrase, error.index, error.code) from error
-                    raise
-                counts = Counter(row["word"] for row in result["syllables"])
-                for index, count in enumerate(phrase.syllables):
-                    if count != counts[index]:
-                        raise SingerWordError(phrase, index, "Check syllable links for")
-                check()
+            validate_words(self.service.client, phrase, check)
         future = self.service.prepare(self.owner, phrase.plan)
         try:
             while True:

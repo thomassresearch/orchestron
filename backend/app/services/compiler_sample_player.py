@@ -32,14 +32,14 @@ def validate_sample_target(target):
         raise CompilationError(["Sample Player must be outside If and Switch cases."])
 
 
-def setup_sample_tables(targets, references, *, stored_filecode):
+def setup_sample_tables(targets, references, *, stored_filecode, live=True):
     """Deduplicate by playback content, not the source upload or display metadata."""
     tables = {}
     lines = []
     bindings = {}
     memory = 0
     for target, reference in zip(targets, references, strict=True):
-        if singer.has_singer(target.patch) and target.midi_channel:
+        if live and singer.has_singer(target.patch) and target.midi_channel:
             lines.extend(singer.header(target.midi_channel, reference))
         if not has_sample_player(target.patch):
             continue

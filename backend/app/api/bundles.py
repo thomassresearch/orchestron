@@ -39,6 +39,8 @@ from backend.app.services.gen_asset_references import (
 from backend.app.models.sample_player import sample_asset_id, validate_authored_samples
 from backend.app.services.sample_asset_service import verify_sample_asset, verify_sample_assets
 from backend.app.services.gen_asset_service import GenAudioAssetQuotaExceededError
+from backend.app.services.singer_export import PreparationRequired
+from backend.app.services import singer_bundle
 from backend.app.services.performance_export_service import PerformanceExportService
 from backend.app.services.master_migration import normalize_master_bundle, repository_lookup
 
@@ -157,10 +159,15 @@ def _commit_plan(container, source, bundle: _ExpandedBundle, plan, *, ids_only=F
     # Hold asset ownership until SQLite commits; any validation, storage,
     # or commit failure removes only files created by this import.
     with container.gen_asset_service.import_batch(asset_names):
-        if asset_names and zipfile.is_zipfile(source):
+        refs = singer_bundle.collect(bundle.payload)
+        if plan.performance and refs != singer_bundle.collect(plan.performance.payload.config):
+            raise ValueError("Import plan changed the Singer selections.")
+        if (asset_names or (refs and plan.performance)) and zipfile.is_zipfile(source):
             with zipfile.ZipFile(source) as archive:
                 members = _validate_zip_import_metadata(archive=archive, container=container)
-                _process_assets(archive, members, bundle.payload, container, False, asset_names)
+                with singer_bundle.ingest(archive, members, container, refs, preview=plan.performance is None):
+                    _process_assets(archive, members, bundle.payload, container, False, asset_names)
+                    return JSONResponse(apply_import_plan(container, plan, bundle.definitions, ids_only=ids_only))
         return JSONResponse(apply_import_plan(container, plan, bundle.definitions, ids_only=ids_only))
 
 
@@ -300,11 +307,16 @@ async def commit_staged(request: Request, x_import_token: str = Header(),
         raise HTTPException(400, str(err)) from err
 
 
+@router.get("/export/project/{project_id}/vocals")
+def estimate_project(project_id: str, container: AppContainer = Depends(get_container)):
+    return project_archive.vocal_estimate(container, project_id)
+
+
 @router.get("/export/project/{project_id}")
-def export_project(project_id: str, container: AppContainer = Depends(get_container)) -> Response:
+def export_project(project_id: str, editable_only: bool = False, container: AppContainer = Depends(get_container)) -> Response:
     output = SpooledTemporaryFile(max_size=_IMPORT_READ_CHUNK_BYTES)
     try:
-        project_archive.write_archive(container, project_id, output)
+        project_archive.write_archive(container, project_id, output, editable_only)
         return _archive_response(output)
     except ValueError as err:
         output.close()
@@ -371,9 +383,14 @@ def _export_patch(payload, container):
 @router.post("/export/performance")
 async def export_performance_bundle(
     request: Request,
+    editable_only: bool = False,
     container: AppContainer = Depends(get_container),
 ) -> Response:
-    return await _native_export(request, container, _export_performance)
+    def build(payload, container):
+        if editable_only:
+            singer_bundle.collect(payload, editable=True)
+        return _export_performance(payload, container)
+    return await _native_export(request, container, build)
 
 
 def _validate_export_definitions(definitions, container):
@@ -429,18 +446,43 @@ async def _parse_csd_export_request(
         payload_file.close()
 
 
+@router.post("/export/performance-csd/prepare", status_code=202)
+def prepare_performance_csd_bundle(
+    request: Request,
+    payload: PerformanceCsdExportRequest = Depends(_parse_csd_export_request),
+    x_render_client: str = Header(min_length=16, max_length=128),
+):
+    try:
+        return request.app.state.render_jobs.submit(
+            payload, dict(format="zip", sampleRate=48000), x_render_client
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @router.post("/export/performance-csd")
 def export_performance_csd_bundle(
+    request: Request,
     payload: PerformanceCsdExportRequest = Depends(_parse_csd_export_request),
     container: AppContainer = Depends(get_container),
 ) -> Response:
+    if key := request.headers.get("x-render-job"):
+        output = request.app.state.render_jobs.consume_csd(
+            key, request.headers.get("x-render-token", ""), request.headers.get("x-render-client"), payload
+        )
+        return _archive_response(output)
     exporter = PerformanceExportService(
+        singer_assets=container.session_service.singer_assets,
+        quota=container.settings.render_quota_bytes,
         compiler_service=container.compiler_service,
         gen_asset_service=container.gen_asset_service,
     )
     archive_file = SpooledTemporaryFile(max_size=1024 * 1024)
     try:
         exporter.build_performance_csd_archive(payload, output=archive_file)
+    except PreparationRequired as err:
+        archive_file.close()
+        raise HTTPException(409, str(err), headers={"X-Singer-Preparation": "required"}) from err
     except ValueError as err:
         archive_file.close()
         raise HTTPException(status_code=400, detail=str(err)) from err
@@ -520,16 +562,23 @@ def _build_export_response(
 ) -> Response:
     settings = container.settings
     stored_names = sorted(collect_referenced_gen_audio_stored_names_from_payload(payload))
-    if len(stored_names) + 1 > settings.bundle_import_zip_max_members:
+    refs = singer_bundle.collect(payload)
+    if len(stored_names) + 1 + bool(refs) + len(singer_bundle.audio_names(refs)) > settings.bundle_import_zip_max_members:
         raise HTTPException(413, "Bundle exceeds the import member limit.")
     archive_buffer = SpooledTemporaryFile(max_size=_IMPORT_READ_CHUNK_BYTES)
     try:
-        if not stored_names:
+        if not stored_names and not refs:
             write_json(archive_buffer, payload, min(settings.bundle_import_json_max_bytes, settings.bundle_import_max_bytes))
             return _archive_response(archive_buffer, "json")
         with zipfile.ZipFile(archive_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
             with archive.open(json_entry_name, "w") as target:
                 total_size = write_json(target, payload, settings.bundle_import_json_max_bytes)
+            def reserve(size):
+                nonlocal total_size
+                total_size += size
+                if total_size > settings.bundle_import_zip_max_uncompressed_bytes:
+                    raise HTTPException(413, "Bundle too large. Choose editable-only transfer.")
+            singer_bundle.write(archive, container, refs, reserve)
             for stored_name in stored_names:
                 source_path = container.gen_asset_service.resolve_audio_path(stored_name)
                 if not source_path.exists():
@@ -572,6 +621,8 @@ def _expand_import_payload(
     limit = container.settings.bundle_import_json_max_bytes
     payload = read_json(payload_file, limit, f"Import JSON exceeds maximum size ({limit} bytes).")
     parsed = _normalize_import_payload(payload, container)
+    if singer_bundle.collect(parsed.payload):
+        raise ValueError("Selected Singer takes require a ZIP with verified audio.")
     if sample_manifest_from_payload(parsed.payload):
         raise ValueError("A mapped Sample Player performance requires a ZIP with its original and playback audio.")
     return parsed
@@ -614,14 +665,23 @@ def _expand_zip_import_payload(
             expected = {project_archive.MANIFEST, project_archive.WORKING}
             expected.update(project_archive.version_member(i) for i in range(len(manifest.versions)))
             names = {path[6:] for path in members if path.startswith("audio/")}
-            if set(members) != expected | {f"audio/{name}" for name in names}:
+            if {p for p in members if not p.startswith("singer/")} != expected | {f"audio/{name}" for name in names}:
                 raise ValueError("Project ZIP has missing or unexpected members.")
             for name in names:
                 container.gen_asset_service.resolve_audio_path(name)
             max_json = container.settings.bundle_import_json_max_bytes
             if any(members[path].file_size > max_json for path in expected):
                 raise ImportBundleTooLargeError("A project snapshot exceeds the JSON size limit.")
+            refs = {}
+            for path in expected - {project_archive.MANIFEST}:
+                for key, ref in singer_bundle.collect(_read_zip_json(archive, members[path], max_json)).items():
+                    if refs.setdefault(key, ref) != ref:
+                        raise ValueError("Conflicting project Singer selections")
+            if bool(refs) != (manifest.version == 2):
+                raise ValueError("Incompatible Singer project archive")
             if project_folder is None:
+                with singer_bundle.ingest(archive, members, container, refs, True):
+                    pass
                 if not preview:
                     raise ValueError("Choose a destination folder to import a project with history.")
                 return _ExpandedBundle({"format": manifest.format, "name": manifest.working.name,
@@ -630,7 +690,7 @@ def _expand_zip_import_payload(
             def read_config(path):
                 return _read_zip_json(archive, members[path], max_json)
 
-            with container.gen_asset_service.import_batch(names):
+            with container.gen_asset_service.import_batch(names), singer_bundle.ingest(archive, members, container, refs, False):
                 _assert_zip_audio_members_fit_quota(container=container, member_by_normalized_name=members, referenced_names=names)
                 for name in sorted(names):
                     _import_zip_audio_member(container=container, archive=archive, member=members[f"audio/{name}"], stored_name=name)
@@ -639,7 +699,12 @@ def _expand_zip_import_payload(
             raise ValueError("Expected a project archive with version history.")
 
         bundle = _normalize_import_payload(parsed, container)
-        _process_assets(archive, member_by_normalized_name, bundle.payload, container, preview, asset_names)
+        # All writers acquire GEN ownership before Singer ownership.
+        with (
+            container.gen_asset_service.protect_references(),
+            singer_bundle.ingest(archive, member_by_normalized_name, container, singer_bundle.collect(bundle.payload), preview),
+        ):
+            _process_assets(archive, member_by_normalized_name, bundle.payload, container, preview, asset_names)
         return bundle
 
 

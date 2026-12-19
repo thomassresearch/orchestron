@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { VocalTransfer, type VocalEstimate } from "./VocalTransfer";
+import { useEffect, useState, useRef } from "react";
 import { renderCapabilities, startRender, type AudioOptions } from "../api/renderJobs";
 import { trackAudio } from "../api/audioTasks";
 import { finished, useTasks } from "../store/backgroundTasks";
@@ -30,8 +31,9 @@ type Props = {
   setOpen: (show: boolean) => void;
   language: GuiLanguage;
   name: string;
-  native: () => Promise<void>;
-  csd: (source: "score" | "midiFile", options: CsdExportOptions) => Promise<void>;
+  vocals?: VocalEstimate;
+  native: (editable?: boolean) => Promise<void>;
+  csd: (source: "score" | "midiFile", options: CsdExportOptions, signal?: AbortSignal) => Promise<void>;
   prepare: () => Promise<{ payload: PerformanceCsdExportRequestPayload; filename: string }>;
   duration: () => number;
   controllers: boolean;
@@ -43,12 +45,20 @@ export function PerformanceExport({
   language,
   name,
   native,
+  vocals,
   csd,
   prepare,
   duration,
   controllers
 }: Props) {
   const t = exportCopy(language);
+  const hasVocals = vocals && (vocals.bytes > 0 || vocals.voices.length > 0);
+  const [editable, setEditable] = useState(false);
+  const cancel = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!open) setEditable(false);
+    return () => cancel.current?.abort();
+  }, [open]);
   const [prefs, setPrefs] = useState(() =>
     read(localStorage, prefsKey, { tab: "native", audio: defaults })
   );
@@ -88,13 +98,17 @@ export function PerformanceExport({
         trackAudio(next);
         setOpen(false);
       } else {
-        if (tab === "native") await native();
-        else await csd(source, options ?? {});
+        if (tab === "native") await native(Boolean(hasVocals && editable));
+        else if (hasVocals) {
+          cancel.current = new AbortController();
+          await csd(source, options ?? {}, cancel.current.signal);
+        } else await csd(source, options ?? {});
         setOpen(false);
       }
     } catch (e) {
-      setError(message(e));
+      if (!cancel.current?.signal.aborted) setError(message(e));
     } finally {
+      cancel.current = null;
       setBusy(false);
     }
   }
@@ -149,8 +163,10 @@ export function PerformanceExport({
             <p>{t.backup}</p>
             <p className="font-mono text-cyan-200">.orch.json / .orch.zip</p>
             <p className="text-slate-400">{t.history}</p>
+            {hasVocals && <VocalTransfer language={language} estimate={vocals} editable={editable} change={setEditable} />}
           </div>
         )}
+        {tab === "csd" && hasVocals && <p className="text-sm text-slate-300">{t.baked}</p>}
         {tab === "csd" && (
           <CsoundOptions language={language} controllers={controllers} submit={submit} close={close} />
         )}
@@ -233,6 +249,12 @@ export function PerformanceExport({
           </div>
         )}
       </fieldset>
+      {busy && tab === "csd" && hasVocals && (
+        <div className="mt-3 flex items-center justify-between text-sm">
+          <span role="status">{t.preparing}</span>
+          <button className={button} onClick={() => cancel.current?.abort()}>{t.cancel}</button>
+        </div>
+      )}
       {warning}
     </ModalFrame>
   );

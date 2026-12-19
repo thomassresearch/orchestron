@@ -218,3 +218,34 @@ it("reconnects after an interrupted poll and downloads a fresh result just once"
   expect(download).toHaveBeenCalledTimes(1);
   expect(useTasks.getState().tasks[0].status).toBe("completed");
 });
+
+it("estimates unique vocal files and only omits them by explicit choice", async () => {
+  const { vocalTransfer } = await import("../lib/bundleImportExport");
+  const take = { digest: "d", size: 1048576 - 44 };
+  const vocals = vocalTransfer({
+    instruments: [{ singer: { voices: [{ bankId: "Test", version: "1" }] } }],
+    singerTakes: { selections: [take, take] }
+  });
+  expect(vocals).toEqual({ bytes: 1048576, voices: ["Test 1"] });
+  const { view, ...props } = setup();
+  view.rerender(<PerformanceExport {...props} vocals={vocals} />);
+  expect(screen.getByText("1.00 MiB")).toBeTruthy();
+  const choice = screen.getByLabelText<HTMLInputElement>(/Editable only/);
+  expect(choice.checked).toBe(false);
+  fireEvent.click(choice);
+  expect(screen.getByText("0 MiB")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Export performance" }));
+  await waitFor(() => expect(props.native).toHaveBeenCalledWith(true));
+});
+
+it("can cancel a pending Singer CSD preparation", async () => {
+  const { view, ...props } = setup();
+  props.csd.mockImplementation((_mode, _options, signal: AbortSignal) =>
+    new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()))
+  );
+  view.rerender(<PerformanceExport {...props} vocals={{ bytes: 100, voices: ["Test"] }} />);
+  fireEvent.click(screen.getByText("Csound"));
+  fireEvent.click(screen.getByText("Export CSD"));
+  fireEvent.click(screen.getAllByRole("button", { name: "Cancel" }).find((b) => !b.hasAttribute("disabled") && !b.closest("fieldset"))!);
+  await waitFor(() => expect(props.csd.mock.calls[0][2].aborted).toBe(true));
+});

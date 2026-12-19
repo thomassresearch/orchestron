@@ -1,6 +1,10 @@
 import type { GuiLanguage } from "../types";
 
 const labels = {
+  vocals: ["Selected vocals", "Ausgewählter Gesang", "Voix sélectionnées", "Voces seleccionadas"],
+  editable: ["Editable only · omit rendered vocals", "Nur Bearbeitung · Gesangsaudio weglassen", "Édition seule · exclure le rendu vocal", "Solo edición · omitir el audio vocal"],
+  dependency: ["New or missing takes require the matching voice bank. Prepare vocals before sharing to include the latest edits.", "Neue oder fehlende Aufnahmen brauchen die passende Stimme. Vor dem Teilen Gesang vorbereiten, um Änderungen mitzunehmen.", "Les prises nouvelles ou manquantes nécessitent la banque vocale correspondante. Préparez les voix avant le partage pour inclure les dernières modifications.", "Las tomas nuevas o ausentes requieren el banco de voz correspondiente. Prepara las voces antes de compartir para incluir los últimos cambios."],
+  baked: ["Singer phrases play from audio files. Editing MIDI notes alone cannot change the words.", "Gesang wird aus Audiodateien abgespielt. MIDI-Noten allein ändern den Text nicht.", "Les voix sont lues depuis des fichiers audio. Modifier les notes MIDI seules ne change pas les paroles.", "Las voces se reproducen desde archivos de audio. Cambiar solo las notas MIDI no altera la letra."],
   tasks: ["Background tasks","Hintergrundaufgaben","Tâches en arrière-plan","Tareas en segundo plano"],
   details: ["Details","Details","Détails","Detalles"],
   clear: ["Dismiss","Ausblenden","Masquer","Ocultar"],

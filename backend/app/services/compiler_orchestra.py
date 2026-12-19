@@ -272,14 +272,20 @@ class OrchestraEmitter:
 
             if compiled.spec.name == "singer":
                 # Separate rack width from the graph input, including wired or automated width.
-                width = next((c for k,c in (performance_controllers or {}).items()
-                              if k.startswith("__singer_width") and k not in compiled_nodes), None)
-                if width:
-                    channel = self._format_csound_string(width["channel"])
-                    global_header_lines.append(f"chnset {width['value']:.17g}, {channel}")
-                    instrument_lines.append(f"kvocRackWidth chnget {channel}")
+                width_id = next((k for k in performance_controllers or {}
+                                 if k.startswith("__singer_width") and k not in compiled_nodes), None)
+                if width_id:
+                    width = performance_controllers[width_id]
+                    if width_id in offline_live_controllers:
+                        variable = "gk" + width["channel"]
+                        global_header_lines.append(f"{variable} init {width['value']:.17g}")
+                        instrument_lines.append(f"kvocRackWidth = {variable}")
+                    else:
+                        channel = self._format_csound_string(width["channel"])
+                        global_header_lines.append(f"chnset {width['value']:.17g}, {channel}")
+                        instrument_lines.append(f"kvocRackWidth chnget {channel}")
                     env["kwidth"] = f"({env['kwidth']}) * kvocRackWidth"
-                instrument_lines.extend(singer.node_lines(env))
+                instrument_lines.extend(singer.node_lines(env, live=live_controllers))
                 continue
 
             if compiled.spec.name == "sample_player":
@@ -896,7 +902,11 @@ class OrchestraEmitter:
                         sample_path = self._resolve_gen_audio_asset_path(normalized_stored_name)
             raw_sample_path = config.sample_path
             if sample_path is None and isinstance(raw_sample_path, str) and raw_sample_path.strip():
-                if packaged_asset_paths:
+                alias = re.fullmatch(r"(?:assets/)?soundin\.([0-9]{1,9})", raw_sample_path)
+                if alias and raw_sample_path in packaged_asset_paths:
+                    # Only the exporter's verified GEN01 entries are in the allowlist.
+                    sample_filecode = int(alias[1])
+                elif packaged_asset_paths:
                     sample_path = self._resolve_packaged_asset_path(
                         raw_sample_path.strip(), packaged_asset_paths,
                         node_id=node_id,

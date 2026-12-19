@@ -1,0 +1,150 @@
+{
+  "en": {
+    "singers": 16,
+    "nativeBytes": 3520030,
+    "selected": {
+      "inputKey": "f301d6685a62887ac6074630b2e803eeb4416d7eaff75540e6ce704817145afc",
+      "digest": "20bf5aa93fcbb4d5f39f96f5b26e98228fc09106e08ce2feb008126a7e04938d",
+      "frames": 480069,
+      "anchor": 19200,
+      "size": 3840552,
+      "format": "f32le-stereo-48000",
+      "credit": "Vocal: CHiAKi (DiffSinger) v1.8.1",
+      "recipe": {
+        "version": 1,
+        "build": "singer-2.2",
+        "profiles": [
+          "3fed3be7766f8f5c87be031fa808f74b7fdfa87a5db5fc3577839dcb84668ef8"
+        ]
+      }
+    },
+    "audio48000": {
+      "frames": 576000,
+      "pcmSha256": "8f3c48b1c71ac15c92e83e75eecf50b76ced6fcb5f48ad645b8b47d36cf1f70c",
+      "peak": 0.21427369117736816,
+      "firstFrameAbove1e-5": 102
+    },
+    "audio44100": {
+      "frames": 529200,
+      "pcmSha256": "1eeda4dcb546c63bfe0d6e62f6070ff4704142c9df1b04acfaabab15bdb3e781",
+      "peak": 0.21386663615703583,
+      "firstFrameAbove1e-5": 94
+    },
+    "packages": {
+      "browser-midiFile.csd.zip": {
+        "bytes": 3490861,
+        "asset": "soundin.1000",
+        "dryFrames": 475358,
+        "drySha256": "f41faf3257b9450283953787bd96adea2f3b9734bc77da82ee56ddb4a6752645",
+        "maxAbsError": 0.0,
+        "pcmSha256": "8f3c48b1c71ac15c92e83e75eecf50b76ced6fcb5f48ad645b8b47d36cf1f70c"
+      },
+      "browser-score.csd.zip": {
+        "bytes": 3490829,
+        "asset": "assets/soundin.1000",
+        "dryFrames": 475358,
+        "drySha256": "f41faf3257b9450283953787bd96adea2f3b9734bc77da82ee56ddb4a6752645",
+        "maxAbsError": 0.0,
+        "pcmSha256": "8f3c48b1c71ac15c92e83e75eecf50b76ced6fcb5f48ad645b8b47d36cf1f70c"
+      },
+      "midiFile-flat.csd.zip": {
+        "bytes": 3491220,
+        "asset": "soundin.1000",
+        "dryFrames": 475358,
+        "drySha256": "f41faf3257b9450283953787bd96adea2f3b9734bc77da82ee56ddb4a6752645",
+        "maxAbsError": 0.0,
+        "pcmSha256": "8f3c48b1c71ac15c92e83e75eecf50b76ced6fcb5f48ad645b8b47d36cf1f70c"
+      },
+      "midiFile.csd.zip": {
+        "bytes": 3491243,
+        "asset": "assets/soundin.1000",
+        "dryFrames": 475358,
+        "drySha256": "f41faf3257b9450283953787bd96adea2f3b9734bc77da82ee56ddb4a6752645",
+        "maxAbsError": 0.0,
+        "pcmSha256": "8f3c48b1c71ac15c92e83e75eecf50b76ced6fcb5f48ad645b8b47d36cf1f70c"
+      },
+      "score-flat.csd.zip": {
+        "bytes": 3490836,
+        "asset": "soundin.1000",
+        "dryFrames": 475358,
+        "drySha256": "f41faf3257b9450283953787bd96adea2f3b9734bc77da82ee56ddb4a6752645",
+        "maxAbsError": 0.0,
+        "pcmSha256": "8f3c48b1c71ac15c92e83e75eecf50b76ced6fcb5f48ad645b8b47d36cf1f70c"
+      },
+      "score.csd.zip": {
+        "bytes": 3490860,
+        "asset": "assets/soundin.1000",
+        "dryFrames": 475358,
+        "drySha256": "f41faf3257b9450283953787bd96adea2f3b9734bc77da82ee56ddb4a6752645",
+        "maxAbsError": 0.0,
+        "pcmSha256": "8f3c48b1c71ac15c92e83e75eecf50b76ced6fcb5f48ad645b8b47d36cf1f70c"
+      }
+    }
+  },
+  "de": {
+    "singers": 8,
+    "nativeBytes": 3221244,
+    "selected": {
+      "inputKey": "50ff40f2d90b40ff723472ef8ced3acc0007ea700d3712790aed2b236a4a9a4e",
+      "digest": "376641697ad7953e7d5bffad4e468c5ecd6e9ab8d84993416653d9bf4dcf8153",
+      "frames": 439389,
+      "anchor": 19200,
+      "size": 3515112,
+      "format": "f32le-stereo-48000",
+      "credit": "Vocal: CHiAKi (DiffSinger) v1.8.1",
+      "recipe": {
+        "version": 1,
+        "build": "singer-2.2",
+        "profiles": [
+          "3fed3be7766f8f5c87be031fa808f74b7fdfa87a5db5fc3577839dcb84668ef8"
+        ]
+      }
+    },
+    "audio48000": {
+      "frames": 576000,
+      "pcmSha256": "336b45633e22519469376d7796d4c3c3c669790e5dc0c4eda40e25c9cbaec791",
+      "peak": 0.21287542581558228,
+      "firstFrameAbove1e-5": 141
+    },
+    "audio44100": {
+      "frames": 529200,
+      "pcmSha256": "7aa7f5da586c3ff2b6af0fb5f60f3670f34863de93205d79457b54dc4b6659e1",
+      "peak": 0.21267367899417877,
+      "firstFrameAbove1e-5": 130
+    },
+    "packages": {
+      "midiFile-flat.csd.zip": {
+        "bytes": 3194610,
+        "asset": "soundin.1000",
+        "dryFrames": 435235,
+        "drySha256": "f38387c97dfa7b752d22b7d7658fa694a526cc2ab3f7574e481c8306c10f76eb",
+        "maxAbsError": 0.0,
+        "pcmSha256": "336b45633e22519469376d7796d4c3c3c669790e5dc0c4eda40e25c9cbaec791"
+      },
+      "midiFile.csd.zip": {
+        "bytes": 3194632,
+        "asset": "assets/soundin.1000",
+        "dryFrames": 435235,
+        "drySha256": "f38387c97dfa7b752d22b7d7658fa694a526cc2ab3f7574e481c8306c10f76eb",
+        "maxAbsError": 0.0,
+        "pcmSha256": "336b45633e22519469376d7796d4c3c3c669790e5dc0c4eda40e25c9cbaec791"
+      },
+      "score-flat.csd.zip": {
+        "bytes": 3194222,
+        "asset": "soundin.1000",
+        "dryFrames": 435235,
+        "drySha256": "f38387c97dfa7b752d22b7d7658fa694a526cc2ab3f7574e481c8306c10f76eb",
+        "maxAbsError": 0.0,
+        "pcmSha256": "336b45633e22519469376d7796d4c3c3c669790e5dc0c4eda40e25c9cbaec791"
+      },
+      "score.csd.zip": {
+        "bytes": 3194246,
+        "asset": "assets/soundin.1000",
+        "dryFrames": 435235,
+        "drySha256": "f38387c97dfa7b752d22b7d7658fa694a526cc2ab3f7574e481c8306c10f76eb",
+        "maxAbsError": 0.0,
+        "pcmSha256": "336b45633e22519469376d7796d4c3c3c669790e5dc0c4eda40e25c9cbaec791"
+      }
+    }
+  }
+}

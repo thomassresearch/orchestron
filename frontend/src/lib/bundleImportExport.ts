@@ -497,3 +497,22 @@ export function resolvePerformanceImportOperation(
     payload
   };
 }
+
+export function vocalTransfer(snapshot: unknown) {
+  const sizes = new Map<string, number>();
+  const voices = new Set<string>();
+  function collect(value: unknown) {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) return value.forEach(collect);
+    const node = value as Record<string, unknown>;
+    const takes = node.singerTakes as { selections?: { digest: string; size: number }[] } | undefined;
+    if (Array.isArray(takes?.selections)) for (const take of takes.selections) sizes.set(take.digest, take.size + 44);
+    const singer = node.singer as { voices?: { bankId: string; version: string }[] } | undefined;
+    if (Array.isArray(singer?.voices)) for (const pin of singer.voices) voices.add(pin.bankId + " " + pin.version);
+    for (const [key, child] of Object.entries(node)) {
+      if (!["notes", "steps", "keypoints", "graph"].includes(key)) collect(child);
+    }
+  }
+  collect(snapshot);
+  return { bytes: [...sizes.values()].reduce((sum, size) => sum + size, 0), voices: [...voices] };
+}

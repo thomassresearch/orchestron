@@ -27,7 +27,7 @@ Use the syllable labels or arrow buttons to find a word. Open **Pronunciation â†
 
 Select a note and open **Expression**. Draw pitch, breathiness, tension or dynamics relative to the dashed zero line, or enter a percentage and value with **Add point**. Vibrato has its own delay, rate and depth. Use **New take** to try another rendition. Enter a previous take number to return to it with the same music.
 
-In Arrange, **Apply** commits the edited clip and **Cancel** restores the previous version. Use **Save Performance** to keep your work. You can save unfinished lyrics without a voice installed. Preparing first lets the same installation replay the selected audio even when the renderer is stopped. Changes to the music, tempo or voice may require a new render. Local takes stay on this installation. Singer playback in exported CSD files is unavailable.
+In Arrange, **Apply** commits the edited clip and **Cancel** restores the previous version. Use **Save Performance** to keep your work. You can save unfinished lyrics without a voice installed. Prepare vocals first to [transfer the selected audio](performance_import_export.md#transfer-singer-vocals) and play it even when the renderer is stopped. Changes to the music, tempo or voice may require a new render.
 
 Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Show vocal editor** to keep editing on any Score. Returning to the same Singer reuses matching audio. A missing or ambiguous instrument or an arpeggiator input requires a direct Singer assignment for vocal playback.
 

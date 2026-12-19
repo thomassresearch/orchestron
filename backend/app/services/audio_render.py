@@ -3,7 +3,6 @@
 import json
 import os
 import shutil
-import struct
 import sys
 import time
 from pathlib import Path
@@ -16,6 +15,8 @@ from backend.app.engine.partition_native import NativeCsoundPartition
 from backend.app.engine.rust_worker.bridge import RustBatchLoop
 from backend.app.engine.rust_worker.build import default_library
 from backend.app.models.export import PerformanceCsdExportRequest
+from backend.app.services.singer_assets import SingerAssets
+from backend.app.services.singer_export import stereo_wave_header
 from backend.app.services.compiler_service import CompilerService
 from backend.app.services.gen_asset_service import GenAssetService
 from backend.app.services.opcode_service import OpcodeService
@@ -27,13 +28,6 @@ BATCH = 1024
 def report(**values):
     Path("update.tmp").write_text(json.dumps(values))
     os.replace("update.tmp", "update.json")
-
-
-def stereo_wave_header(rate, frames):
-    size = frames * 8
-    return struct.pack(
-        "<4sI4s4sIHHIIHH4sI", b"RIFF", size + 36, b"WAVE", b"fmt ", 16, 3, 2, rate, rate * 8, 8, 32, b"data", size
-    )
 
 
 def synthesize(plan, rate, frames):
@@ -98,11 +92,30 @@ def render(options):
     store = GenAssetService(audio_dir=Path("inputs").resolve())
     compiler = CompilerService(opcode_service=OpcodeService(icon_prefix="/icons"), gen_asset_service=store)
     request = PerformanceCsdExportRequest.model_validate_json(Path("request.json").read_bytes())
-    plan = PerformanceExportService(compiler, store).prepare_audio(request, rate)
+    singers = SingerAssets(
+        SimpleNamespace(
+            gen_audio_assets_dir=Path("inputs").resolve(),
+            gen_audio_assets_max_count=0,
+            gen_audio_assets_max_total_bytes=0,
+            gen_audio_asset_gc_min_age_seconds=0,
+        )
+    )
+    exporter = PerformanceExportService(
+        compiler, store, singer_assets=singers, infer=True, quota=options["quota"], workdir="."
+    )
+    if options.get("format") == "zip":
+        with open("audio.zip", "wb") as output:
+            exporter.build_performance_csd_archive(request, output=output)
+            if output.tell() > options["quota"]:
+                raise ValueError("CSD exceeds temporary storage quota")
+        report(status="finalizing")
+        return
+    plan = exporter.prepare_audio(request, rate)
     frames = round(plan.duration * rate)
     if frames > options["maxDuration"] * rate:
         raise ValueError("Duration limit exceeded")
     required = frames * 16 + 1048576
+    required += sum(a.source_path.stat().st_size for a in plan.assets if a.source_path.name.startswith("soundin."))
     if required > options["quota"] or shutil.disk_usage(".").free < required:
         raise ValueError("Insufficient render space")
     Path("assets").mkdir()

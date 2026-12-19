@@ -66,6 +66,12 @@ class ExportPerformanceEffectRoute(BaseModel):
 
 
 class ExportPerformanceInstrumentAssignment(BaseModel):
+    @field_validator("singer")
+    @classmethod
+    def validate_singer(cls, value):
+        from backend.app.models.singer import singer_config
+        return singer_config(value) if value is not None else None
+
     singer: dict | None = Field(default=None, exclude_if=lambda value: value is None)
 
     controller_midi_channel: ControllerMidiChannel = Field(default="auto", alias="controllerMidiChannel",
@@ -90,6 +96,12 @@ class ExportPerformanceInstrumentAssignment(BaseModel):
 
 
 class ExportPerformanceConfig(BaseModel):
+    @field_validator("singer_takes")
+    @classmethod
+    def validate_singer_takes(cls, value):
+        from backend.app.models.singer import take_manifest
+        return take_manifest(value) if value is not None else None
+
     @model_validator(mode="before")
     @classmethod
     def validate_scores(cls, value):

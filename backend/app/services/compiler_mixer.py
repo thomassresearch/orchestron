@@ -576,7 +576,7 @@ def lower_mixer_bundle(
     engine_config=None,
     controller_manifest=None,
 ):
-    validate_target_channels(targets)
+    validate_target_channels(targets, phrase_files=profile == CompilationProfile.OFFLINE)
     live_mixer = profile == CompilationProfile.LIVE
     resolved = ResolvedMixerGraph(targets, graph, live_bypass=live_mixer)
     validate_mixer_assignments(resolved.manifest(), mixer)
@@ -615,7 +615,7 @@ def lower_mixer_bundle(
     sample_targets = [target for target in targets if target.assignment_id not in omitted]
     sample_setup, sample_bindings = setup_sample_tables(
         sample_targets, [manifest["instrumentReferences"][target.assignment_id] for target in sample_targets],
-        stored_filecode=service.sample_filecode,
+        stored_filecode=service.sample_filecode, live=live_mixer,
     )
     if sample_setup:
         header.append(SampleTableSetup(tuple(sample_setup)))
