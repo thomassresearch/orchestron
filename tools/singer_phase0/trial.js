@@ -47,6 +47,7 @@ window.trial = async (seconds, vocals, trace, low) => {
         if (read && !start) start = Date.now();
         if (read >= seconds * 48000)
           resolve({start, end: Date.now(), read, underruns: Atomics.load(counters, 2),
+            overruns: Atomics.load(counters, 5), written: Atomics.load(counters, 1),
             latencySettings, sampleRate: ctx.sampleRate, capacityFrames, vocals});
       }, 50);
     });

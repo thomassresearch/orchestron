@@ -31,6 +31,14 @@ In Arrange, **Apply** commits the edited clip and **Cancel** restores the previo
 
 Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Show vocal editor** to keep editing on any Score. Returning to the same Singer reuses matching audio. A missing or ambiguous instrument or an arpeggiator input requires a direct Singer assignment for vocal playback.
 
+## Rehearse without a renderer
+
+Prepare the parts one at a time. Play the whole arrangement, including the first consonant and last release, then save. [Export a full native ZIP](performance_import_export.md#transfer-singer-vocals) for the rehearsal computer. Open that copy and press **Play** before disconnecting. Preserve the tempo, notes and selected takes.
+
+**Singer playback only** means this build can play matching recordings. On an editing installation, **Voice unavailable** means you can still hear saved takes, but a changed phrase needs its original voice. Check the version in **Mix → Rack**, follow the [installation steps](../../INSTALL.docker.md#private-singer-service), then choose **Refresh**.
+
+![Four singers with their original voice version and installation steps in the rack](../../screenshots/singer-offline-rack.png)
+
 ## Prepare a choir
 
 1. Stop the instruments. In **Mix → Rack**, choose the [Singer instance](../supplied/solo_singer.md) assigned to the Score. Set **Number of singers** from 1 to 32. Release the slider or confirm the number with Enter. One singer uses the first voice.

@@ -278,3 +278,12 @@ def test_solo_protocol_bounds_and_revision():
         validate_request(request(dict(p, lexicon="c" * 64)), Toy())
     with pytest.raises(ValueError, match="short_note"):
         validate_request(request(dict(p, notes=[dict(p["notes"][0], end=1)])), Toy())
+
+
+def test_reader_ignores_renderer_socket(monkeypatch, tmp_path):
+    path = str(tmp_path / "renderer.sock")
+    monkeypatch.setenv("ORCHESTRON_SINGER_SOCKET", path)
+    monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "0")
+    assert SingerClient().path is None
+    monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "1")
+    assert SingerClient().path == path

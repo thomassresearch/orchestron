@@ -23,6 +23,8 @@ Open **Variation** to adjust the spreads or use **Reshuffle** to try a different
 
 With multiple compatible banks installed, use **Add voice** to build an ordered roster of up to four profiles. Members cycle through it. For example, a 16-member section with two active profiles assigns eight singers to each. Check the displayed version and supported languages before preparing.
 
+For a rehearsal, finish preparation before starting playback. [Check a saved copy offline](../performance/score_sequencers.md#rehearse-without-a-renderer). Credit the installed voice as **Vocal: CHiAKi (DiffSinger) v1.8.1** and review the [voice terms](https://chiaki.ch/en/character/chiaki#chiaki-terms) before sharing.
+
 Follow [Sing a melody](../performance/score_sequencers.md#sing-a-melody) to try the two examples. Use **Play edited Score** to hear the current notes through the patch. A MIDI keyboard cannot generate syllables.
 
 ![Singer wired to the left and right channels of Stereo Output](../../screenshots/solo-singer.png)

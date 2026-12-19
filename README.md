@@ -90,7 +90,7 @@ docker run --rm --pull=always -p 127.0.0.1:8000:8000 -v orchestron_data:/app/bac
 
 Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument Design**, choose **New instrument → Playable instrument → Create**, click **Audition**, then press **C4** on the on-screen keyboard. Switch on **Autochord** and press C4 again to hear the triad.
 
-The [source Compose stack](INSTALL.docker.md#private-singer-service) includes a private CPU-only Singer renderer. Install the optional CHiAKi voice to prepare new takes. See [Score vocals](documentation/performance/score_sequencers.md#sing-a-melody) for the two demo melodies.
+The [source Compose stack](INSTALL.docker.md#private-singer-service) includes a private CPU-only Singer renderer. Install **Vocal: CHiAKi (DiffSinger) v1.8.1** once, then try the English and German [Score demos](documentation/performance/score_sequencers.md#sing-a-melody) offline. Prepare every part before rehearsal. Save and export the full native ZIP to take your vocals to a playback-only installation.
 
 To play a hardware keyboard or send notes and controllers from a DAW, connect the [host MIDI helper](host-midi-helper/README.md) and [select its input](documentation/configuration/midi_setup_and_inputs.md).
 

@@ -593,6 +593,21 @@ Because this is a standard FastAPI app, `/docs`, `/redoc`, and `/openapi.json` a
 
 ## Endpoint Reference
 
+### Singer and prepared takes
+
+The [Score API](backend/app/api/singer.py) operates on a single authored pad. The app alone connects to the renderer’s Unix socket. There is no public job proxy. The service uses CPU inference and has no access to project files. Keep the two [image revisions](documentation/docker_images.md#qualify-singer-before-tagging) together.
+
+| Endpoint | Contract |
+| --- | --- |
+| `GET /api/singer/status` | Reports `disabled`, `unavailable`, `protocol_mismatch`, `missing_bank`, `invalid_bank` or `ready`. A reachable service includes a busy flag. Health does not imply an installed model. |
+| `GET /api/singer/voices` | Installed, versioned profiles with language, alphabet and control support. |
+| `POST /api/singer/pronounce` and `/review` | Preview syllables and check compatibility. No neural jobs. |
+| `POST /api/singer/prepare` | Supply the patch ID, bound Score track with one pad, tempo and optional instance settings, selections and progress token. Returns phrase alignment, warnings, selected digests and counts. `saved_only` returns an empty list on a selection miss. Disconnect to cancel this request. |
+| `GET /api/singer/progress/{token}` | Completed and total members for the pending request. No private renderer identifiers. |
+| `GET /api/singer/takes/{key}/{identity}` | Verified selected stereo WAV by input key and audio digest, or 404. |
+
+A reader image uses `ORCHESTRON_SINGER_AUTHORING=0` and a matching frontend build flag. This disables renderer access and the vocal and choir editors. Existing native data, saved takes and CSD export remain readable. Source builds default to enabled. A bank or socket failure does not invalidate a stored selection. See [rehearsal and dependency handling](INSTALL.docker.md#rehearse-offline) and [clock ownership](CLOCK_OWNERS.md#prepared-singer-audio).
+
 ### Health, Hosting, and Static Content
 
 | Method | Path | Request body | Response | Notes |

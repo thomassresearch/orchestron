@@ -50,6 +50,23 @@ def check():
     assert np.isclose(controls["gain"][25], 0.5 * 10 ** (-6 / 20))
     assert controls["tension"][22] < 0 < controls["tension"][38]
     assert np.isclose(controls["pitchCents"][30], 77)
+    # A semitone plateau against the same predicted note, then late vibrato.
+    held = Group(60, 100, syll["phones"], syll)
+    held.note = dict(
+        velocity=100,
+        expression=dict(
+            pitchCents=[[0, 100]],
+            dynamicsDb=[[0, -6]],
+            breathiness=[[0, 0.25]],
+            vibrato=dict(rateHz=5, delay=6000, depthCents=20),
+        ),
+    )
+    rendered = envelopes([held], 100)
+    assert np.allclose(rendered["gain"], 10 ** (-6 / 20))
+    assert np.allclose(rendered["breathiness"][1:-1], 0.25)
+    assert np.allclose(rendered["pitchCents"][1:59] / 100, 1)
+    assert np.ptp(rendered["pitchCents"][70:-1]) > 35
+
     with TemporaryDirectory() as scratch:
         # The installed model volume is read-only. A bad archive can only touch staging.
         folder = Path(scratch)

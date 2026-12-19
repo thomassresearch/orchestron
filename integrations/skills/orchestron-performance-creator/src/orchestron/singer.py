@@ -334,3 +334,38 @@ def retain_lyrics(pad):
         value["compatibilityChoices"] = [
             c for c in value["compatibilityChoices"] if c["control"] == "phones" or c["targetId"] in ids
         ]
+
+
+def neural_count(plan):
+    group = plan.get("ensemble")
+    if not group:
+        return 1
+    size = group["count"]
+    if group["mode"] == "independent":
+        return size
+    return min(size, 4) if group["mode"] == "hybrid" else len(group["voices"])
+
+
+def bank_plans(plan):
+    base = {k: v for k, v in plan.items() if k not in ("ensemble", "alternates")}
+    return [base, *plan.get("alternates", [])]
+
+
+def ensemble_plan(plans, settings):
+    """One canonical render request. Inactive roster entries and live mix stay out of its key."""
+    singer_config(settings)
+    size = settings.get("count", 1)
+    if size == 1:
+        return plans[0]
+    group = dict(
+        version=1,
+        voices=settings["voices"][:size],
+        count=size,
+        mode=settings.get("mode", "hybrid"),
+        seed=settings.get("seed", 0),
+        timingSpreadMs=settings.get("timingSpreadMs", 12),
+        pitchSpreadCents=settings.get("pitchSpreadCents", 6),
+        levelSpreadDb=settings.get("levelSpreadDb", 1),
+    )
+    require(len(plans) == len(group["voices"]))
+    return dict(plans[0], ensemble=group, alternates=plans[1:])

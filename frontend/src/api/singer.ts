@@ -21,6 +21,11 @@ export type PhoneRow = {
   manual: boolean;
   nucleus: number;
 };
+// Keep older source builds enabled when Vite has no release switch.
+export function singerAuthoring() {
+  return (import.meta.env.VITE_SINGER_AUTHORING ?? "1") === "1";
+}
+
 export const singerBase = (import.meta.env.VITE_API_BASE ?? "/api") + "/singer";
 export async function singerRequest<T>(endpoint: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(singerBase + "/" + endpoint, {

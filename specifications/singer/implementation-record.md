@@ -1,6 +1,6 @@
 # Singer phase 0 — CPU feasibility on Apple Silicon
 
-[Plan](implementation-plan.md) · [Test harness and reproduction](../../tools/singer_phase0/README.md) · [Measured results](measurements/summary.json) · [Acceptance matrix](acceptance.md)
+[Phase 7 qualification](phase-7.md) · [Plan](implementation-plan.md) · [Test harness and reproduction](../../tools/singer_phase0/README.md) · [Measured results](measurements/summary.json) · [Acceptance matrix](acceptance.md)
 
 **Correction, 19 December 2026.** The [underrun investigation](underruns.md) supersedes the playback conclusions below. The original fixture consumed ten minutes of audio but stopped sequencing backing notes after 312.5 seconds. Its zero counts for prepared playback did not reproduce. Concurrent inference timings in this record therefore include a lighter second half. The original files and numbers are preserved for comparison.
 

@@ -1,0 +1,8 @@
+# Local tags only. Apply after singer/qualification.yaml.
+services:
+  orchestron:
+    image: ${QUALIFICATION_IMAGE:-orchestron:phase7}
+  singer:
+    image: ${QUALIFICATION_SINGER_IMAGE:-orchestron-singer:phase7}
+  singer-install:
+    image: ${QUALIFICATION_SINGER_IMAGE:-orchestron-singer:phase7}

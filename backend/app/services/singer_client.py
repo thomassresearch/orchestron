@@ -40,7 +40,9 @@ class LocalConnection(http.client.HTTPConnection):
 
 class SingerClient:
     def __init__(self, path=None):
-        self.path = path or os.environ.get("ORCHESTRON_SINGER_SOCKET")
+        # Release readers can resolve stored PCM without reaching a synthesis worker.
+        enabled = os.environ.get("ORCHESTRON_SINGER_AUTHORING", "1") == "1"
+        self.path = (path or os.environ.get("ORCHESTRON_SINGER_SOCKET")) if enabled else None
 
     @contextmanager
     def _open(self, method, path, data=None):

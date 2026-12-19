@@ -2,6 +2,16 @@
 
 The repository publishes its root `Dockerfile` to GitHub Container Registry (GHCR). Each release image supports `linux/amd64` and `linux/arm64`; Docker selects the appropriate platform when pulling it.
 
+## Qualify Singer before tagging
+
+The first deployment must understand the saved formats. A published app defaults to **Singer playback only**. It preserves lyrics, choir settings and selected audio. The companion cannot be reached from that build even with a mounted socket. Source builds keep authoring enabled for qualification.
+
+1. Keep a local copy of the last compatible app and companion, their image digests and the exact model and dictionary revisions. Back up the app and model volumes separately. Test on copies. The app retention job can remove older tags.
+2. On Apple Silicon Docker Desktop and native Linux amd64, stage both candidate images from the same revision plus a reader build with `--build-arg SINGER_AUTHORING=0`. Use the [isolated release rehearsal](../tools/singer_qualification/README.md) with locally reviewed voice archives. Test empty volumes, damaged input, offline installation, restart, native transfer, version upgrade and rollback. Render relocated CSD packages outside Docker. Keep the [acceptance evidence](../specifications/singer/phase-7.md) with the tested image IDs.
+3. Deploy readers first. Before publishing an authoring tag, review the full [acceptance matrix](../specifications/singer/acceptance.md), including sustained transport, real voices, listening and attribution. Leave the Actions repository variable `SINGER_AUTHORING` unset until the gates pass. Setting it to `1` enables editing and new inference in **subsequent** release builds. Use a new tag. Verify both revision labels before deploying the pair. Never depend on two independent updates of `latest` being simultaneous.
+
+For rollback, stop new preparations and pin the previous compatible pair in [Compose](../INSTALL.docker.md#private-singer-service). A service-only rollback can produce `protocol_mismatch`. Keep the current app reader and use existing selections while restoring the matching renderer. Only roll back the app to a build tested against the newest stored project, archive and history versions. Preserve every model revision still referenced. Never rewrite project versions to force a downgrade.
+
 ## Publish a Release
 
 Merge both workflow files into the default branch before publishing the first tag. GitHub runs the tag workflow from the tagged commit, and the cleanup workflow must exist on the default branch for its completion and scheduled triggers to work.

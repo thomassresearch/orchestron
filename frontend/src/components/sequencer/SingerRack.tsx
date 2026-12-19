@@ -2,7 +2,7 @@ import { useSingerWait } from "../../lib/singerWait";
 import { neuralPasses, sizeChange, voicePin } from "../../lib/singerChoir";
 import type { SingerConfig } from "../../lib/singer";
 import { useEffect, useState } from "react";
-import { singerRequest, type Profile } from "../../api/singer";
+import { singerAuthoring, singerRequest, type Profile } from "../../api/singer";
 import type { GuiLanguage, SequencerInstrumentBinding } from "../../types";
 import { useAppStore } from "../../store/useAppStore";
 import { vocalCopy, type VocalCopy } from "./vocalCopy";
@@ -34,12 +34,11 @@ export function VoiceMissing({ copy, refresh }: { copy: VocalCopy; refresh: () =
       </button>
       <details>
         <summary className="cursor-pointer">{copy("install")}</summary>
+        <p>{copy("paired")}</p>
         <code className="block break-words">
-          docker compose build singer
-          <br />
           docker compose run --rm singer-install
           <br />
-          docker compose up -d --force-recreate singer
+          docker compose restart singer
         </code>
         <a
           className="underline"
@@ -47,7 +46,7 @@ export function VoiceMissing({ copy, refresh }: { copy: VocalCopy; refresh: () =
           target="_blank"
           rel="noreferrer"
         >
-          CHiAKi
+          Vocal: CHiAKi (DiffSinger) v1.8.1
         </a>
       </details>
     </div>
@@ -63,7 +62,7 @@ export function SingerRack({
   language: GuiLanguage;
   running: boolean;
 }) {
-  const { voices, refresh } = useVoices(true);
+  const { voices, refresh } = useVoices(singerAuthoring());
 
   const copy = vocalCopy(language);
   const config = binding.singer;
@@ -87,6 +86,7 @@ export function SingerRack({
     setDraft(undefined);
     if (n !== count && Number.isInteger(n) && n >= 1 && n <= 32 && base.voices.length) save(sizeChange(base, n));
   }
+  if (!singerAuthoring()) return <p className="text-xs">{copy("reader")}</p>;
   return (
     <section className="singer-rack my-2 min-w-0 w-full max-w-md flex-[1_1_18rem] space-y-1 rounded-md border border-slate-600 bg-slate-950/50 p-2 text-xs text-slate-200">
       <fieldset disabled={running} className="min-w-0 space-y-2">
@@ -238,6 +238,7 @@ export function SingerRack({
           </details>
         )}
       </fieldset>
+      <p className="text-slate-400">{copy("rehearse")}</p>
       {running && <p>{copy("stop")}</p>}
       {voices && (missing || !voices.length) && <VoiceMissing copy={copy} refresh={refresh} />}
     </section>

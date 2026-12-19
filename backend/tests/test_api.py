@@ -14465,6 +14465,15 @@ def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
         assert restored["instruments"][0]["singer"] == config["instruments"][0]["singer"]
 
 
+def test_singer_reader_does_not_connect_even_with_a_mounted_socket(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "0")
+    monkeypatch.setenv("ORCHESTRON_SINGER_SOCKET", str(tmp_path / "renderer.sock"))
+    with _client(tmp_path) as client:
+        assert client.get("/api/singer/status").json() == {"status": "disabled"}
+        assert client.get("/api/singer/voices").json()["detail"]["code"] == "disabled"
+        assert client.get("/api/runtime-config").status_code == 200
+
+
 def test_singer_discovery_is_read_only_and_optional(tmp_path, monkeypatch):
     monkeypatch.delenv("ORCHESTRON_SINGER_SOCKET", raising=False)
     with _client(tmp_path) as client:
@@ -14557,6 +14566,8 @@ def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, lan
             assert client.post(url,json=dict(body, singer=dict(singer,count=33))).status_code==422
         audio = "/api/singer/takes/" + selected["inputKey"] + "/" + selected["digest"]
         assert len(client.get(audio).content) == selected["size"] + 44
+        monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "0")
+        monkeypatch.setenv("ORCHESTRON_SINGER_SOCKET", str(tmp_path / "renderer.sock"))
         body["takes"] = dict(version=1, selections=[selected])
         assert client.post(url, json=body).json() == response.json()
         changed = dict(body, tempo=121)

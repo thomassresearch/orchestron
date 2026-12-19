@@ -1,11 +1,18 @@
 """Test-only concurrent app load. Copy this and phase 0's backing, reader and pull_trace modules to /tmp."""
 
 import json
+import sys
 from threading import Thread
 from time import monotonic, sleep
 
 from backing import Mix
-from backend.tools.singer_qualification import main
+
+if sys.argv[1:2] == ["--choir"]:
+    from backend.tools.singer_choir_qualification import main
+
+    del sys.argv[1]
+else:
+    from backend.tools.singer_qualification import main
 
 if __name__ == "__main__":
     errors = []

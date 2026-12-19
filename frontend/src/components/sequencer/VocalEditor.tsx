@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { singerBase, singerRequest, type Phrase } from "../../api/singer";
+import { singerAuthoring, singerBase, singerRequest, type Phrase } from "../../api/singer";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
 import { readVocals, type Vocals } from "../../lib/singer";
 import {
@@ -51,6 +51,9 @@ export function VocalPanel(props: Props) {
     `vocals:${track.activePad}:${binding?.id ?? "-"}`,
     null,
   );
+  if (!singerAuthoring()) {
+    return binding || pad.vocals ? <p className="singer-panel text-xs">{copy("reader")}</p> : null;
+  }
   const shown = open ?? !!binding;
   return (
     <section className="singer-panel" aria-label={copy("vocals")}>

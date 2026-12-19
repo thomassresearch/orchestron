@@ -12,6 +12,7 @@ afterEach(() => {
   cleanup();
   useAppStore.setState(initial, true);
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 it("commits a section size once on release and pins the ordered roster", async () => {
@@ -52,4 +53,21 @@ it("commits a section size once on release and pins the ordered roster", async (
   fireEvent.click(screen.getByText(/Reshuffle/));
   expect(current().seed).toBe(1);
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a reader build offline and preserves the original roster", () => {
+  vi.stubEnv("VITE_SINGER_AUTHORING", "0");
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const binding = {
+    id: "v",
+    patchId: "p",
+    midiChannel: 1,
+    singer: { version: 1, voices: pins, count: 8 },
+  } as SequencerInstrumentBinding;
+  render(<SingerRack binding={binding} running={false} language="english" />);
+  expect(screen.getByText(/Singer playback only/)).toBeTruthy();
+  expect(screen.queryByRole("slider")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(binding.singer?.voices).toEqual(pins);
 });

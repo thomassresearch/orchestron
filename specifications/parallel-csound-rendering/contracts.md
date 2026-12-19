@@ -62,8 +62,11 @@ Every envelope carries an explicit version, positive epoch, partition identity a
 `engine` is `(sample_rate, ksmps, zero_dbfs, native_sample_type)`. A block identity is `(sequence, sample_start, frame_count, control_revision)`; `sample_end = sample_start + frame_count`. A slot is `(bus_id, slot in {0,1}, generation)`. MIDI includes authoritative sequence, source, clamped target sample, three channel-voice bytes and late flag. Controller writes carry channel and finite value.
 
 The parent resolves sampler ownership, polyphony and source cancellations before sealing
-each k-block. Up to 512 ordered sample commands carry the MIDI channel, mapped note,
-velocity and global slot (0–255). A positive velocity starts the voice and zero cuts it.
+each k-block. The shared envelope admits 528 ordered commands, allowing one cut and
+one attack per sampler slot (256) and per active Singer lane (8). Sampler commands
+carry the MIDI channel, mapped note, velocity and global slot (0–255). Singer commands
+use the Singer channel, its local slot and the alternating reader index in the note field.
+A positive velocity starts the voice and zero cuts it.
 Only the owning worker receives those commands. Its local map supplies the Csound
 instrument, table index, channels and frame count. Both worker loops apply commands
 before the corresponding native synthesis step. Rust worker ABI 2 includes score-event delivery.

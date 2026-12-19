@@ -135,7 +135,15 @@ docker compose run --rm -v "$PWD/archives:/archives:ro" singer-install python -m
 docker compose restart singer
 ```
 
-Wait for `docker compose ps` to show a healthy service. Check `http://localhost:8000/api/singer/status`. A missing bank is expected before installation. Restart Singer after an installation to refresh the catalog. The running renderer has no network and reads the verified models from a dedicated named volume. Never remove the volume while a project could depend on it. See [internal qualification](specifications/singer/phase-2.md) to run the test phrases.
+Wait for `docker compose ps` to show a healthy service. Check `http://localhost:8000/api/singer/status`. A missing bank is expected before installation. Restart Singer after an installation to refresh the catalog. The running renderer has no network and reads the verified models from a dedicated named volume. Never remove the volume while a project could depend on it. The installed model and dictionaries occupy about 495 MiB. Keep another 434 MiB if retaining the three archives. Budget about 22 MiB per minute of distinct prepared stereo audio, plus space for history, transfers and exports. The Docker images are separate.
+
+### Rehearse offline
+
+1. Open the [Solo Singer guide](documentation/supplied/solo_singer.md). With the renderer ready, insert the demo notes in a Score, choose the lyric language and prepare the line. Check **Ready** against the requested section size. Repeat for each harmony part.
+2. Save the performance, then [export its full native ZIP](documentation/performance/performance_import_export.md#transfer-singer-vocals). Keep **Editable only** off. Reopen and press **Play** before going on stage.
+3. For a dry run, stop only the renderer with `docker compose stop singer`. Replay the saved version. To change the melody, tempo, words or choir, start it with `docker compose up -d singer` and prepare the changed parts. Keep other renders out of a critical performance.
+
+A playback-only release displays **Singer playback only** and reports `disabled`. It reads existing selections. Installing a bank alone cannot enable the editor there. An authoring build reports `missing_bank` for an empty model volume, `invalid_bank` for a failed verification, `unavailable` if the service cannot be reached and `protocol_mismatch` for an incompatible pair. Keep the old volume and use the [matching pair and rollback procedure](documentation/docker_images.md#qualify-singer-before-tagging). Do not delete app data or replace a project to fix a missing voice.
 
 For paired releases, set `ORCHESTRON_RELEASE` to a tag containing both images. Use a Compose version supporting `!reset` and `!override`. Add both `-f` options to subsequent commands as well.
 

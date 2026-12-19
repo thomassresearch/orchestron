@@ -1,3 +1,4 @@
+import { singerAuthoring } from "../api/singer";
 import { vocalCopy } from "../components/sequencer/vocalCopy";
 import { ENGINE_STATS_COPY } from "./engineStatsCopy";
 import type { GuiLanguage } from "../types";
@@ -18,6 +19,14 @@ import { collapsiblePanelHelp } from "./helpDocumentationPanels";
 import { performanceControllerHelp } from "./helpDocumentationPerformanceControllers";
 import { audioRoutingHelp } from "./helpDocumentationAudio";
 import type { HelpDocumentAppendixSet, HelpDocumentSet, SequencerHelpDocId } from "./helpDocumentationTypes";
+
+function singerHelp(language: GuiLanguage) {
+  const copy = vocalCopy(language);
+  const text = singerAuthoring()
+    ? [copy("help"), copy("choirHelp"), copy("rehearse"), copy("paired")]
+    : [copy("reader")];
+  return "\n\n" + text.join("\n\n");
+}
 
 const scratchpadHelp = {
   english: "Open Scratchpad in Arrange beside Song Materials. Right-click a keyboard key and choose **Memorize** for the Autochord or root. **Last played** recalls a previous voicing if it changed.\n\nHold a badge or its speaker to hear the saved pitches and velocity through the selected keyboard, even when closed. Release to stop. Space and Enter also work. The engine starts if needed without starting the song.\n\nDrag badges to reorder them, onto a melodic step to replace its note and chord, or into Score to place all pitches at one snapped time for one grid step. **Score only** means a melodic step cannot reproduce the pitches. The list stays in this browser across performances. Use **Copy all** for plain text.",
@@ -52,10 +61,10 @@ export const sequencerHelpDocuments: HelpDocumentSet<SequencerHelpDocId> = {
     spanish: { title: "Arreglador multipista", markdown: clipArrangerHelp.spanish }
   },
   sequencer_score_sequencer: {
-    english: { title: "Score Sequencer", markdown: scoreHelp.english + "\n\n" + vocalCopy("english")("help") + "\n\n" + vocalCopy("english")("choirHelp") },
-    german: { title: "Score-Sequenzer", markdown: scoreHelp.german + "\n\n" + vocalCopy("german")("help") + "\n\n" + vocalCopy("german")("choirHelp") },
-    french: { title: "Séquenceur de partition", markdown: scoreHelp.french + "\n\n" + vocalCopy("french")("help") + "\n\n" + vocalCopy("french")("choirHelp") },
-    spanish: { title: "Secuenciador de partitura", markdown: scoreHelp.spanish + "\n\n" + vocalCopy("spanish")("help") + "\n\n" + vocalCopy("spanish")("choirHelp") }
+    english: { title: "Score Sequencer", markdown: scoreHelp.english + singerHelp("english") },
+    german: { title: "Score-Sequenzer", markdown: scoreHelp.german + singerHelp("german") },
+    french: { title: "Séquenceur de partition", markdown: scoreHelp.french + singerHelp("french") },
+    spanish: { title: "Secuenciador de partitura", markdown: scoreHelp.spanish + singerHelp("spanish") }
   },
   sequencer_instrument_rack: {
     english: {

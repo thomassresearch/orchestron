@@ -57,6 +57,24 @@ const labels = {
   ],
   voice: ["Solo voice", "Solostimme", "Voix solo", "Voz solista"],
   language: ["Lyric language", "Textsprache", "Langue des paroles", "Idioma de la letra"],
+  reader: [
+    "Singer playback only. Use the original notes and tempo to hear saved takes.",
+    "Nur Singer-Wiedergabe. Gespeicherte Aufnahmen mit den ursprünglichen Noten und dem ursprünglichen Tempo abspielen.",
+    "Singer en lecture seule. Gardez les notes et le tempo d’origine pour écouter les prises enregistrées.",
+    "Singer solo admite reproducción. Conserva las notas y el tempo originales para escuchar las tomas guardadas.",
+  ],
+  rehearse: [
+    "Prepare each part before Play. Save the performance and export a full native ZIP for offline playback.",
+    "Vor dem Abspielen jede Stimme vorbereiten. Die Performance speichern und für die Offline-Wiedergabe als vollständiges natives ZIP exportieren.",
+    "Préparez chaque partie avant la lecture. Enregistrez la performance et exportez un ZIP natif complet pour l’écoute hors ligne.",
+    "Prepara cada parte antes de reproducir. Guarda la interpretación y exporta un ZIP nativo completo para escuchar sin conexión.",
+  ],
+  paired: [
+    "Use matching app and Singer versions. Keep the original voice revision installed.",
+    "Passende App- und Singer-Versionen verwenden. Die ursprüngliche Stimmversion installiert lassen.",
+    "Utilisez des versions compatibles de l’application et de Singer. Gardez la version d’origine de la voix.",
+    "Usa versiones compatibles de la aplicación y Singer. Conserva la versión original de la voz.",
+  ],
   offline: [
     "Voice unavailable. Matching saved takes still play.",
     "Stimme fehlt. Passende Aufnahmen bleiben spielbar.",

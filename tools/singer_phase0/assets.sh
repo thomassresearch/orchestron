@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-web=output/singer-phase0/web
+web=${1:-output/singer-phase0/web}
 mkdir -p "$web"
 echo '<!doctype html><script type="module" src="trial.js"></script>' > "$web/index.html"
 cp frontend/src/audio/browserClockProcessor.js "$web/processor.js"

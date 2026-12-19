@@ -42,7 +42,7 @@ class Mix:
         spec = next(row for row in json.loads(FIXTURE.read_text())["cases"] if row["id"] == "realtime_4")
         resonance = spec.pop("filter_resonance")
         case = Workload.model_validate(spec)
-        targets, graph, mixer, request = build_workload_inputs(case, K)
+        targets, graph, mixer, request = self.workload(case, vocals)
         # The fixture's 10,000 transport steps last only 312.5 s at 240 BPM,
         # regardless of the track's local four-step grid.
         self.replay_original = os.getenv("REPLAY_ORIGINAL") == "1"
@@ -83,17 +83,23 @@ class Mix:
         try:
             w.start(artifact.csd, "internal:loopback", "null")
             w.configure_mixer(artifact.manifest, artifact.manifest["initialControls"])
-            self.seq.configure(request)
+            self.configure(request, vocals)
             self.seq.start(0)
             if MODE == "parallel" and w.renderer_diagnostics["selected"] != MODE:
                 raise RuntimeError(w.renderer_diagnostics)
             self.workers = w.renderer_diagnostics["worker_count"] if MODE == "parallel" else 1
             self.csd = hashlib.sha256(artifact.csd.encode()).hexdigest()
-            if vocals:
-                self.voice = Voice(Pages(Path("/results/take.f32"), 0))
         except Exception:
             self.close()
             raise
+
+    def workload(self, case, vocals):
+        return build_workload_inputs(case, K)
+
+    def configure(self, request, vocals):
+        self.seq.configure(request)
+        if vocals:
+            self.voice = Voice(Pages(Path("/results/take.f32"), 0))
 
     def before(self, _index, sample):
         tempo = self.seq.advance_render_block(sample_rate=RATE, ksmps=K, block_start_sample=sample)
@@ -175,7 +181,7 @@ async def pcm(ws: WebSocket, vocals: bool):
     trace = None
     try:
         await ws.accept()
-        mix = await loop.run_in_executor(owner, Mix, vocals)
+        mix = await loop.run_in_executor(owner, getattr(app.state, "mix", Mix), vocals)
         if os.getenv("TRACE_PULLS"):
             trace = Trace(MODE)
         cursor = 0

@@ -79,7 +79,7 @@ Leave **Editable only** unchecked to play matching takes on another installation
 
 **Audio file** and **Csound** use the selected range. Allow a little space before the first sung note to keep its opening consonant. If the range needs new vocals, keep the renderer available until preparation finishes. Use **Cancel** to stop CSD preparation. Later edits belong to the next export.
 
-Both **SCORE** and **MIDI** include dry stereo audio for the audible phrases. Keep the companion files together, then run the command in the package README. Csound applies gain, width and effects without Orchestron or a voice bank. The MIDI melody is included for exchange. To change the sung notes or words, edit the native performance, prepare vocals and export again.
+Both **SCORE** and **MIDI** include dry stereo audio for the audible phrases. Keep the companion files together, then run the command in the package README. Csound applies gain, width and effects without Orchestron or a voice bank. Move the whole extracted folder together. To change the balance or ambience in Csound, keep the dry audio files and their relative paths intact. The MIDI melody is included for exchange. Editing its pitches leaves the recorded vocal unchanged. To change the sung notes or words, edit the native performance, prepare vocals and export again.
 
 ## Transfer a project with its history
 

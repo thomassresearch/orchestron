@@ -444,7 +444,7 @@
           "items": {
             "$ref": "#/$defs/SampleDelivery"
           },
-          "maxItems": 512,
+          "maxItems": 528,
           "title": "Samples",
           "type": "array"
         },
