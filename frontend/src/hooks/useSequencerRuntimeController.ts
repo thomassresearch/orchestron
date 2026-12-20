@@ -438,14 +438,26 @@ export function useSequencerRuntimeController({
         [...status.tracks, ...(status.score_tracks ?? [])],
         sequencerRef.current.drummerTracks as DrummerSequencerTrackState[]
       );
+      // Command replies describe the render cursor, which can already be on the
+      // other side of a seek or loop. Only consumed PCM markers move a playing song.
+      const runtime = useAppStore.getState().sequencerRuntime;
+      const followAudio = effectiveAudioOutputModeRef.current === "browser_clock" &&
+        status.running && (status.arranger_active ?? runtime.arrangerActive);
+      const source = sourceTransportSync(status);
+      const independent = source.independentSources ?? runtime.independentSources;
+      if (followAudio && independent) {
+        source.arrangementPlaybackSubunit = runtime.arrangerTransportSubunit ?? runtime.transportSubunit;
+      }
+      // Legacy arrangements use the shared transport itself as the song clock.
+      const holdTransport = followAudio && !independent;
       syncSequencerRuntime({
         isPlaying: status.running,
-        ...sourceTransportSync(status),
+        ...source,
         arrangerActive: status.arranger_active,
         transportStepCount: status.step_count,
-        playhead: status.current_step,
-        cycle: status.cycle,
-        transportSubunit: status.transport_subunit,
+        playhead: holdTransport ? runtime.playhead : status.current_step,
+        cycle: holdTransport ? runtime.cycle : status.cycle,
+        transportSubunit: holdTransport ? runtime.transportSubunit : status.transport_subunit,
         tracks: melodicTrackStatuses.map((track) => ({
           trackId: track.track_id,
           stepCount: track.step_count,
@@ -1090,7 +1102,9 @@ export function useSequencerRuntimeController({
       // change. Cancel its debounced config update so bounds and seek stay atomic.
       configSyncRef.current?.baseline(sessionId, store.sequencerEditRevision);
       sequencerSeekPendingRef.current = true;
-      moveCursor();
+      if (effectiveAudioOutputModeRef.current !== "browser_clock" || !store.sequencerRuntime.arrangerActive) {
+        moveCursor();
+      }
       try {
         // Both audio modes use the same backend render-driven transport.
         const config = buildBackendSequencerConfig(store.sequencer);
@@ -1111,7 +1125,7 @@ export function useSequencerRuntimeController({
         if (version === transportRequestVersionRef.current) sequencerSeekPendingRef.current = false;
       }
     },
-    [applySequencerStatus, buildBackendSequencerConfig, errors.noActiveInstrumentSessionForSequencer,
+    [applySequencerStatus, buildBackendSequencerConfig, effectiveAudioOutputModeRef, errors.noActiveInstrumentSessionForSequencer,
       invalidateMissingRuntimeSession, resolveSequencerSessionId, setSequencerError, setSequencerTransportAbsoluteStep]
   );
 

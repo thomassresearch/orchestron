@@ -61,6 +61,8 @@ Zoom anywhere in the track window, including instrument headers. Over the fixed 
 
 The ruler and tracks share subdivisions, beats, bars and four-bar accents. Zoom out for longer intervals. Expand a track to see its own meter and speed when its timing differs.
 
+On a Score track connected to **Singer**, each word appears below the notes where its first syllable starts. Zoom in to read words marked with **...**, or hover over the dots to see the text.
+
 ## Select, copy and split clips
 
 Click the clip header to select the whole window. Right-click anywhere inside it for **Duplicate clip** or **Delete clip**. Duplicate uses the next gap that fits on the same track. Click a pattern or group to select its contents. Right-click within a selected range to keep the range.
@@ -169,6 +171,8 @@ Kürzen blendet Inhalte aus. Beim Verlängern werden vorhandene Platzierungen wi
 Du kannst im gesamten Spurfenster zoomen, auch über Instrumentenköpfen. Über der Namensspalte bleibt der erste sichtbare Schlag an seiner Position. Ziehe zwei Finger auf dem Trackpad auseinander oder zusammen oder drehe bei gedrückter **Strg**-Taste das Mausrad. Unter Windows und Linux genügt das Mausrad allein, solange die Zeitleiste der Wiedergabe nicht folgt. Der Schlag bleibt beim Zoomen unter dem Mauszeiger. Der Zoomregler zoomt um die Mitte des sichtbaren Zeitbereichs.
 
 Lineal und Spuren teilen Unterteilungen, Schläge, Takte und Viertaktmarken. Beim Herauszoomen werden größere Abstände sichtbar. Eine aufgeklappte Spur mit anderem Takt oder Tempoverhältnis zeigt zusätzlich ihr eigenes Raster.
+
+Auf einer Score-Spur mit **Singer** steht jedes Wort unter den Noten am Einsatz seiner ersten Silbe. Zoome hinein oder bewege den Mauszeiger über **...**, um den Text zu lesen.
 
 ## Clips auswählen, kopieren und teilen
 
@@ -279,6 +283,8 @@ Zoomez partout dans la zone des pistes, y compris sur les en-têtes des instrume
 
 La règle et les pistes partagent subdivisions, temps, mesures et accents toutes les quatre mesures. Un zoom arrière espace les repères. Dépliez une piste dont la mesure ou la vitesse diffère pour voir sa grille locale.
 
+Sur une piste de partition reliée à **Singer**, chaque mot apparaît sous les notes au début de sa première syllabe. Zoomez ou survolez les **...** pour lire les mots masqués.
+
 ## Sélectionner, copier et scinder les clips
 
 Cliquez sur l’en-tête du clip pour sélectionner toute la fenêtre. Un clic droit dans celle-ci propose **Dupliquer le clip** et **Supprimer le clip**. La copie occupe le prochain espace libre assez grand sur la piste. Cliquez sur un motif ou un groupe pour sélectionner son contenu. Un clic droit dans une plage sélectionnée conserve cette plage.
@@ -387,6 +393,8 @@ Acortar el clip oculta su contenido. Ampliarlo revela las colocaciones conservad
 Puedes cambiar el zoom en toda el área de pistas, incluso sobre las cabeceras de instrumentos. En la columna de nombres, el primer pulso visible permanece en su sitio. Separa o junta dos dedos sobre el panel táctil o mantén pulsada la tecla **Ctrl** y gira la rueda del ratón. En Windows y Linux basta con girar la rueda salvo cuando la línea de tiempo sigue la reproducción. El pulso permanece bajo el puntero al cambiar el zoom. El control de zoom mantiene centrado el punto medio de la zona visible.
 
 La regla y las pistas comparten subdivisiones, pulsos, compases y acentos cada cuatro compases. Al alejar la vista, aumenta la distancia musical entre las marcas. Expande una pista con otro compás o velocidad para ver su cuadrícula local.
+
+En una pista de partitura conectada a **Singer**, cada palabra aparece bajo las notas donde empieza su primera sílaba. Acerca el zoom o coloca el puntero sobre **...** para leer las palabras ocultas.
 
 ## Seleccionar, copiar y dividir clips
 

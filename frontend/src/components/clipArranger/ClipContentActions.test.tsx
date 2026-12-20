@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
 import { useStructureDraft } from '../../lib/clipArranger/structureStore';
 import { migrateClipArrangement } from '../../lib/clipArranger/migration';
+import { defaultScoreTrack } from '../../lib/scoreSequencer';
 import { clipSongPlayback, songDraftPlayback } from '../../lib/clipArranger/songDrafts';
 import { workingSequencer } from "../../lib/clipArranger/editSession";
 import { runtimeSchedule } from '../../lib/clipArranger/runtime';
@@ -340,6 +341,33 @@ it("mutes just the chosen placement and restores it without moving the linked co
   expect(playback().clips[0].content.map(s=>s.pad)).toEqual([0,0]);
   await save();
   expect(lane().clips[0].children).toEqual(clip.children);
+});
+
+it("can apply Mute and Unmute when another track contains vocals", async () => {
+  const sequencer = structuredClone(useAppStore.getState().sequencer);
+  const score = defaultScoreTrack(1, sequencer.timing);
+  score.padLoopEnabled = true;
+  score.padLoopPattern = structuredClone(sequencer.tracks[0].padLoopPattern);
+  score.pads[0].vocals = { version: 1, language: "en", words: [] };
+  sequencer.scoreTracks.push(score);
+  sequencer.clipArrangement = migrateClipArrangement(sequencer).model!;
+  const vocalLane = sequencer.clipArrangement.lanes[1];
+  useAppStore.setState({ sequencer });
+  render(<ClipPerformance language="english" renderEditor={() => null} />);
+  fireEvent.click(screen.getByRole("button", { expanded: false, name: /▸ Melodic/ }));
+
+  for (const name of ["Mute", "Unmute"]) {
+    fireEvent.click(context(patterns()[0]).getByRole("menuitem", { name }));
+    expect(structureSaveButton().hasAttribute("disabled")).toBe(false);
+    await save();
+    const state = useAppStore.getState().sequencer;
+    const arrangement = state.clipArrangement!;
+    expect(arrangement.version).toBe(13);
+    expect(arrangement.lanes[1]).toEqual(vocalLane);
+    expect("muted" in arrangement.lanes[0].clips[0].children[0]).toBe(name === "Mute");
+    const snapshot = JSON.parse(JSON.stringify(buildSequencerConfigSnapshot(state, [])));
+    expect(parseSequencerConfigSnapshot(snapshot, [], null).sequencer.clipArrangement).toEqual(arrangement);
+  }
 });
 
 it.each(["group", "supergroup"] as const)("restores individual child mutes after unmuting a %s", kind => {

@@ -161,6 +161,8 @@ it('calculates nested drop boundaries from the occurrence tree without preview b
  expect(structureInsertionAt(layout,20160*18,0)).toEqual({path:[],index:1});
  expect(structureInsertionAt(layout,20160*18,25)).toEqual({path:['s-use'],index:1});
  expect(structureInsertionAt(layout,20160*18,48)).toEqual({path:['s-use','sg'],index:2});
+ expect(structureInsertionAt(layout,20160*18,99,14)).toEqual({path:['s-use','sg'],index:2});
+ expect(structureInsertionAt(layout,20160*18,99)).toBeNull();
  expect(structureInsertionAt(layout,20160*10,48)).toBeNull(); // another pass
  expect(structureInsertionAt(layout,20160*25,48)).toBeNull(); // outside the clip
 });

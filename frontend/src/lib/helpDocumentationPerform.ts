@@ -21,6 +21,8 @@ Under **History**, enter a **Version name** and choose **Save Version** to keep 
 
 **Play** starts or resumes the song and starts the instruments if needed. **Pause** holds the current position. **Stop** returns to the loop start or the beginning of the song. Rewind and fast-forward move one beat at a time. Enter a beat in **Position** and press Enter to jump there. Enter the tempo in **BPM** and press Enter or leave the field to apply it to the whole performance. Escape restores the previous value. Beside BPM, the clock shows the playhead time and full song length in minutes, seconds and hundredths, even when looping a passage.
 
+During playback, the playhead moves to a new position or loop when you hear the change. With the song stopped, it moves immediately.
+
 ### Repeat a passage
 
 In Arrange, select a clip or a range of patterns inside it, then turn on **Loop** to repeat that passage across all tracks. To repeat several clips, click the first clip header and Shift-click the last. The loop includes the gaps between them. To repeat the whole song, click empty timeline space to clear the selection first. Drag in either direction on the ruler above the tracks to mark a passage. Releasing the mouse turns on Loop. Turning it off clears the range. In older pad-based arrangements, **Loop** toggles whole-song repetition. Drag across the arranger’s loop ruler to repeat a shorter range.`
@@ -40,6 +42,8 @@ Gib unter **Versionsverlauf** einen **Versionsnamen** ein und wähle **Version s
 ### Song abspielen und Position wechseln
 
 Mit der Wiedergabetaste startest du den Song oder setzt ihn fort. Bei Bedarf starten die Instrumente mit. **Pause** hält die aktuelle Position. **Stopp** kehrt zum Schleifenanfang oder zum Songanfang zurück. Mit Rücklauf und Vorlauf springst du jeweils einen Schlag. Gib unter **Position** einen Schlag ein und drücke die Eingabetaste, um dorthin zu springen. Gib das Tempo unter **BPM** ein. Mit der Eingabetaste oder beim Verlassen des Felds übernimmst du es für die gesamte Performance. Escape stellt den bisherigen Wert wieder her. Neben BPM stehen die Zeitposition und die gesamte Songdauer in Minuten, Sekunden und Hundertstelsekunden, auch wenn du eine Passage in Schleife spielst.
+
+Während der Wiedergabe springt der Abspielkopf erst dann zur neuen Position oder Schleife, wenn du den Wechsel hörst. Bei gestopptem Song springt er sofort dorthin.
 
 ### Eine Passage wiederholen
 
@@ -61,6 +65,8 @@ Dans **Historique**, saisissez un **Nom de la version** et choisissez **Enregist
 
 Le bouton de lecture lance ou reprend le morceau et démarre les instruments si nécessaire. **Pause** garde la position actuelle. Le bouton d’arrêt ramène au début de la boucle ou du morceau. Les boutons de recul et d’avance déplacent le curseur d’un temps. Saisissez un temps dans **Position** et appuyez sur Entrée pour le rejoindre. Saisissez le tempo dans **BPM**, puis appuyez sur Entrée ou quittez le champ pour l’appliquer à toute la performance. Échap rétablit la valeur précédente. À côté de BPM, la position de lecture et la durée totale du morceau s’affichent en minutes, secondes et centièmes, même pendant la lecture en boucle d’un passage.
 
+Pendant la lecture, la tête de lecture rejoint la nouvelle position ou la nouvelle boucle au moment où vous entendez le changement. À l’arrêt, elle se déplace immédiatement.
+
 ### Répéter un passage
 
 Dans Arrangement, sélectionnez un clip ou une suite de motifs à l’intérieur du clip, puis activez **Boucle**. Toutes les pistes répètent ce passage. Pour répéter plusieurs clips, cliquez sur le premier en-tête puis faites Maj-clic sur le dernier. La boucle inclut les silences intermédiaires. Pour répéter le morceau entier, cliquez d’abord dans un espace vide de la chronologie pour effacer la sélection. Faites glisser le pointeur dans un sens ou dans l’autre sur la règle au-dessus des pistes pour délimiter votre passage. Relâchez pour activer la boucle. Désactivez-la pour effacer la plage. Dans les anciens arrangements à pads, **Boucle** active ou désactive la répétition du morceau entier. Pour répéter un passage plus court, délimitez-le en faisant glisser le pointeur sur la règle de boucle de l’arrangeur.`
@@ -80,6 +86,8 @@ En **Historial**, escribe un **Nombre de la versión** y pulsa **Guardar versió
 ### Reproducir y cambiar de posición
 
 El botón de reproducción inicia o reanuda la canción y arranca los instrumentos si hace falta. **Pausa** mantiene la posición actual. El botón de parada vuelve al inicio del bucle o de la canción. Los botones de retroceso y avance desplazan el cursor un pulso. Escribe un pulso en **Posición** y pulsa Intro para saltar hasta él. Escribe el tempo en **BPM** y pulsa Intro o sal del campo para aplicarlo a toda la interpretación. Esc restaura el valor anterior. Junto a BPM se muestran la posición de reproducción y la duración total de la canción en minutos, segundos y centésimas, incluso al reproducir un pasaje en bucle.
+
+Durante la reproducción, el cursor salta a la nueva posición o al nuevo bucle cuando oyes el cambio. Con la canción detenida, se mueve de inmediato.
 
 ### Repetir un pasaje
 

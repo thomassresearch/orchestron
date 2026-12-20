@@ -65,6 +65,7 @@ import { definitionAt, clipDisplayName, addClip, convertLaneCycle, editClipWindo
 import { arrangementTimings, sourceKeys } from "../../lib/clipArranger/migration";
 import { TimelineTimeMenu, type TimeMenuLocation } from "./TimelineTimeMenu";
 import { contentColors, contentSymbols } from "./contentAppearance";
+import { LYRIC_HEIGHT } from "./PatternLyrics";
 import { PatternPreview } from "./PatternPreview";
 import { clipCopy } from "./copy";
 import { EditorDetails, usePerformanceEditorState, useRetainedScroll } from "../sequencer/PerformanceEditorState";
@@ -193,6 +194,19 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     const mapped = owner && mappedControlGroups(owner, patches);
     return { ...row, patch, hasMappings: !!mapped?.size && owner?.controllerMidiChannel !== "off" };
   }), [displayModel.lanes, sequencer, bindings, patches, insertOwners]);
+  const lyricLanes = useMemo(() => {
+    const ids = new Set<string>();
+    for (const { patch, lanes } of rows) {
+      if (!patch?.has_singer || patch.is_template || patch.always_on) continue;
+      for (const lane of lanes) {
+        if (lane.source !== "score") continue;
+        const saved = lane.definitions.some(d => d.kind === "pattern" && d.source === "score" && d.payload.vocals?.words.length);
+        const edited = songEdits.some(e => e.draft.target.laneId === lane.id && e.pattern.source === "score" && e.pattern.payload.vocals?.words.length);
+        if (saved || edited) ids.add(lane.id);
+      }
+    }
+    return ids;
+  }, [rows, songEdits]);
   const [automationOpen, setAutomationOpen] = usePerformanceEditorState<Record<string, boolean>>("arranger", "instrumentAutomationOpen", {});
   const [collapsedArps, setCollapsedArps] = usePerformanceEditorState<Record<string, boolean>>("arranger", "collapsedArps", {});
   const [drag, setDrag] = useState<ClipDrag | null>(null);
@@ -933,6 +947,11 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       const visibleLeft = Math.max(0, scroll - laneHeaderWidth - origin - left, clip.start * unit - origin - left);
       const previewWidth = preview && preview !== def ? patternDuration(preview, timings[lane.id]) * unit : duration * unit;
       const visibleRight = Math.min(previewWidth, duration * unit, scroll + viewportWidth - origin - left, (clip.start + clip.length) * unit - origin - left);
+      const lyrics = lyricLanes.has(lane.id) ? {
+        width: previewWidth,
+        start: Math.max(0, clip.start * unit - origin - left),
+        end: Math.min(previewWidth, duration * unit, (clip.start + clip.length) * unit - origin - left),
+      } : undefined;
       const restEnd = Math.min(duration, ((clip.start + clip.length) * unit - origin - left) / unit);
       const headerLeft = Math.max(0, scroll - origin - left, clip.start * unit - origin - left);
       const headerRight = Math.min(duration * unit, scroll + viewportWidth - laneHeaderWidth - origin - left, (clip.start + clip.length) * unit - origin - left);
@@ -953,7 +972,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         onPointerDown={grabItem ? e => structure.pointerDown(e, target, item.id) : undefined}
         data-structure-node={JSON.stringify({ focus: target, index: itemIndex })} key={item.id} onContextMenu={event => {
         event.preventDefault(); event.stopPropagation(); contentMenu(lane, clip, pass, itemPath, event.clientX, event.clientY, repeatOffset, loopIteration);
-      }} data-arrangement-edited={itemChanged || undefined} data-linked-highlight={related || undefined} data-loop-repetition={repeated || undefined} className={`absolute top-0 overflow-hidden rounded border ${color}`} style={{ outline: selectedItem ? "2px solid #67e8f9" : undefined, outlineOffset: -2, left, width: duration * unit, height: (boundCurve ? 108 : 46) + (def && def.kind !== "pattern" ? (2 - depth) * 22 : 0) }}>
+      }} data-arrangement-edited={itemChanged || undefined} data-linked-highlight={related || undefined} data-loop-repetition={repeated || undefined} className={`absolute top-0 overflow-hidden rounded border ${color}`} style={{ outline: selectedItem ? "2px solid #67e8f9" : undefined, outlineOffset: -2, left, width: duration * unit, height: (boundCurve ? 108 : 46) + (lyrics ? LYRIC_HEIGHT : 0) + (def && def.kind !== "pattern" ? (2 - depth) * 22 : 0) }}>
         <div data-arranger-crowded-header={crowdedHeader || undefined} onDoubleClick={editDefinition} className="flex h-5 min-w-0 items-center gap-0.5 overflow-hidden" style={{marginLeft:headerLeft,width:Math.max(0,headerRight-headerLeft-2)}}>
         {structure.boundary(target, itemIndex)}
         {itemChanged && <span aria-hidden className="text-amber-300">✎</span>}
@@ -973,7 +992,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
         {def?.kind === "pattern" ? boundCurve && !grabItem ? visibleRight > visibleLeft && <div style={{ marginLeft: visibleLeft, width: visibleRight - visibleLeft }} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
           {renderAutomation?.(occurrence, [visibleLeft / previewWidth, visibleRight / previewWidth]) ??
             <button className="block w-full" aria-label={`${c.edit}: ${def.name}`} onClick={() => open(lane, clip, itemPath, pass, true, loopIteration, repeatOffset)}><PatternPreview definition={preview ?? def} timing={timings[lane.id]} height={72} visibleRange={[visibleLeft / previewWidth, visibleRight / previewWidth]} /></button>}
-        </div> : <div style={{ width: previewWidth }} onClick={e => { e.stopPropagation(); selectContent(lane, clip, pass, path, item.id, e.shiftKey, repeatOffset, loopIteration); }} onDoubleClick={editDefinition}><PatternPreview definition={preview ?? def} offset={offset} timing={timings[lane.id]} controller={sequencer.controllerSequencers.find(t => t.id === lane.id)} /></div>
+        </div> : <div style={{ width: previewWidth }} onClick={e => { e.stopPropagation(); selectContent(lane, clip, pass, path, item.id, e.shiftKey, repeatOffset, loopIteration); }} onDoubleClick={editDefinition}><PatternPreview definition={preview ?? def} lyrics={lyrics} offset={offset} timing={timings[lane.id]} controller={sequencer.controllerSequencers.find(t => t.id === lane.id)} /></div>
           : def ? <div className="relative mt-px">{tree(lane, clip, def.children, itemPath, pass, depth + 1, origin + left, repeatOffset, undefined, loopPath, iteration, muted)}</div> : null}
         {muted && (!inheritedMute || onlyId) && <span aria-hidden className="arranger-mute-overlay" />}
       </div>;
@@ -1212,13 +1231,16 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const laneName = automation ? savedLabel ?? `CC ${automation.controllerNumber} · ${controlNames?.join(", ")}` : track?.name ?? lane.id;
           const instrument = row.ownerId || isDetached(lane) ? undefined : track && instrumentName?.(track);
           const detailed = expanded === lane.id;
+          const showLyrics = lyricLanes.has(lane.id);
+          const lyricHeight = showLyrics ? LYRIC_HEIGHT : 0;
           const expandedHeight = track && "automationTarget" in track && track.automationTarget && track.controllerMode === "curve"
-            ? lane.clips.some(cl => cl.children.some(item => "definitionId" in item && lane.definitions.find(d => d.id === item.definitionId)?.kind !== "pattern")) ? 198 : 154 : 152;
+            ? lane.clips.some(cl => cl.children.some(item => "definitionId" in item && lane.definitions.find(d => d.id === item.definitionId)?.kind !== "pattern")) ? 198 : 154 : 152 + lyricHeight;
+          const windowHeight = detailed ? expandedHeight - 14 : 40 + lyricHeight;
           const timing = timings[lane.id], localBeat = localBeatTicks(timing);
           const localGrid = detailed && timing && (localBeat !== Q || timing.meterNumerator !== beatsPerBar || timing.meterDenominator !== sequencer.timing.meterDenominator || timing.beatRateNumerator !== timing.beatRateDenominator)
             ? timelineGrid(localBeat, timing.meterNumerator, zoom, fromTick, toTick, timing.stepsPerBeat) : null;
           const titleButton = <button className="truncate text-left text-xs font-semibold text-slate-200" aria-expanded={detailed} aria-description={instrument} onClick={() => { structure.cancelDrag(); setExpanded(detailed ? null : lane.id); if (shell) { structure.clearSelection(); select({ laneId: lane.id }); } }}>{detailed ? "▾" : "▸"} {laneName}{impact?.has(lane.id) && <span className="text-amber-300" aria-label={c.unsaved}> ✎</span>}</button>;
-          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-window-height={detailed ? expandedHeight - 14 : 40} data-instrument-id={row.ownerId} data-child-lane={row.ownerId || arp ? true : undefined} data-expanded={detailed} style={{ ...groupLabelSpace(labelPadding), minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) + labelPadding : shell && fitTracks && !labelPadding ? undefined : 48 + labelPadding }}>
+          return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-window-height={windowHeight} data-lyric-height={lyricHeight || undefined} data-instrument-id={row.ownerId} data-child-lane={row.ownerId || arp ? true : undefined} data-expanded={detailed} style={{ ...groupLabelSpace(labelPadding), minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) + labelPadding : shell && fitTracks && !labelPadding && !showLyrics ? undefined : windowHeight + 8 + labelPadding }}>
             <div style={{ width: laneHeaderWidth }} className={`sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-slate-700 px-2 py-1 ${detailed ? "bg-cyan-950" : "bg-slate-950"}`}>
               <TrackPatternMenu key={generation} lane={model.lanes.find(item => item.id === lane.id)!} name={laneName}
                 language={language} timing={timing} addClip={automation?.automationSuspended ? undefined : () =>
@@ -1250,7 +1272,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
             }}>
               {Array.from(impact?.get(lane.id)?.clips.values() ?? []).map(change => {
                 const old = change.before;
-                return old && (change.kind === "deleted" || change.kind === "moved") && <div key={old.id} aria-hidden className="arranger-old-window" style={{ left: old.start * unit, width: old.length * unit, height: detailed ? expandedHeight - 14 : 40 }} />;
+                return old && (change.kind === "deleted" || change.kind === "moved") && <div key={old.id} aria-hidden className="arranger-old-window" style={{ left: old.start * unit, width: old.length * unit, height: windowHeight }} />;
               })}
               {localGrid && timing && <div className="arranger-local-grid" aria-label={labelsEdit.localGrid}>
                 {localGrid.map(mark => <i key={mark.tick} data-level={mark.level} style={{ left: mark.tick * unit }}>{mark.label}</i>)}
@@ -1258,12 +1280,12 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
               </div>}
               {timelineMarkers}
               {drag && !groupCopy && destination === lane.id && <div className="arranger-clip-drop" data-blocked={!!dropError}
-                style={{ left: (drag.clipStart + drag.delta) * unit, width: Math.max(2, (drag.clipEnd - drag.clipStart) * unit), height: detailed ? expandedHeight - 14 : 40 }}>
+                style={{ left: (drag.clipStart + drag.delta) * unit, width: Math.max(2, (drag.clipEnd - drag.clipStart) * unit), height: windowHeight }}>
                 <span>{drag.copy && !dropError && "＋ "}{dropError ?? `${track?.name ?? lane.id} · ${c.start} ${(drag.clipStart + drag.delta) / Q}`}</span>
               </div>}
               {groupCopy && drag.delta !== 0 && windowsByLane.get(lane.id)?.filter(w => drag.ids.has(w.clip.id)).map(w =>
                 <div key={w.clip.id} className="arranger-clip-drop" data-blocked={!!dropError}
-                  style={{ left: (w.clip.start + drag.delta) * unit, width: (w.end - w.clip.start) * unit, height: detailed ? expandedHeight - 14 : 40 }}>
+                  style={{ left: (w.clip.start + drag.delta) * unit, width: (w.end - w.clip.start) * unit, height: windowHeight }}>
                   <span>{dropError || "＋ " + clipDisplayName(lane, w.clip)}</span>
                 </div>)}
               {(windowsByLane.get(lane.id) ?? []).map(window => {
@@ -1291,7 +1313,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   data-group-highlight={compound && groupHighlight || undefined} data-arranger-clip={compound ? whole.id : undefined} data-selected-window={compound && highlighted || undefined}
                   data-colored-window={compound && !!whole.outlineColor || undefined}
                   style={compound ? {...colourStyle, left: windowStart * unit, width: Math.max(2, (window.end - whole.start + rightTrim - leftTrim) * unit),
-                    height: detailed ? expandedHeight - 14 : 40} : undefined}
+                    height: windowHeight} : undefined}
                   {...(compound ? dragHandlers : {})} onContextMenuCapture={compound ? e => {
                     if ((e.target as Element).closest("[data-transpose-target]") ||
                         (!multiple && (e.target as Element).closest("[data-content-muted]"))) return;
@@ -1389,7 +1411,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                   onPointerDownCapture={event => {
                     if (!shell && !rangeIds.has(whole.id) && !event.shiftKey && event.button === 0) select({ laneId: lane.id, clipId: clip.id });
                     if (grabClip) startDrag(event, lane, clip, "move");
-                  }} onClickCapture={e => { if (!e.shiftKey && (!shell || !(e.target as Element).closest("button, [role=separator]"))) select({ laneId: lane.id, clipId: clip.id }); }} className={`absolute isolate top-1 overflow-hidden rounded border ${!compound && highlighted ? "border-cyan-300 ring-1 ring-cyan-900" : "border-slate-500"} bg-slate-900/90`} style={{ ...(compound ? undefined : colourStyle), left: (left - (compound ? windowStart : 0)) * unit, width: Math.max(2, length * unit), height: detailed ? expandedHeight - 14 : 40 }}>
+                  }} onClickCapture={e => { if (!e.shiftKey && (!shell || !(e.target as Element).closest("button, [role=separator]"))) select({ laneId: lane.id, clipId: clip.id }); }} className={`absolute isolate top-1 overflow-hidden rounded border ${!compound && highlighted ? "border-cyan-300 ring-1 ring-cyan-900" : "border-slate-500"} bg-slate-900/90`} style={{ ...(compound ? undefined : colourStyle), left: (left - (compound ? windowStart : 0)) * unit, width: Math.max(2, length * unit), height: windowHeight }}>
                   <button className="relative z-10 block h-4 w-full cursor-grab active:cursor-grabbing truncate bg-slate-800/90 px-2 text-left text-[10px] font-semibold text-slate-200 touch-none" title={`${title} · ${grabClip ? c.grabClip : c.boundary}`} data-clip-header={!compound || undefined} aria-pressed={highlighted} onKeyDown={e => handleHeaderKey(e, lane, whole)} tabIndex={compound ? -1 : undefined} aria-hidden={compound || undefined} onClick={e => selectHeader(lane, clip, e.shiftKey)}
                     onDoubleClick={event => {
                       const target = headerTarget(event);
@@ -1423,7 +1445,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                       const origin = (clip.start + left) * unit;
                       return <div key={iteration} data-occurrence-repeat={tail ? iteration : undefined} className={`absolute top-0 ${iteration > 0 ? "border-l border-dashed border-slate-400" : ""}`} style={{ left: left * unit, width: (tail ? period : editingStructure && pass === editingStructure.pass ? draftDuration : duration) * unit }}>
                       {detailed ? <><span className="block h-4 px-1 text-[9px] text-slate-500">{c.content} · {tail ? iteration + 1 : (clip.repeatIndexBase ?? 0) + pass + 1}</span><div data-clip-tree className="relative">{tree(lane, { ...source, length }, drawnTail?.siblings ?? source.children, parent, pass, parent.length, origin, repeatOffset, drawnTail?.item.id, scopedLoop?.path, iteration, parentMuted(lane, source, parent))}</div></>
-                        : <CompactContent linkedDefinitionId={structure.selectedTarget?.laneId === lane.id ? structure.selectedDefinition?.id : undefined} loopPath={scopedLoop?.path} iteration={iteration} editedNames={editedNames} changedDefinitions={impact?.get(lane.id)?.definitions} songEdits={songEdits} pass={pass} lane={lane} clip={source} items={drawnTail ? [drawnTail.item] : source.children} parent={parent} windowStart={-left * unit} sequencer={sequencer} unit={unit} from={scroll - origin} to={scroll + viewportWidth - laneHeaderWidth - origin} language={language} onTranspose={openTranspose} onTransposeMenu={showTransposeMenu} onOpen={path => open(lane, clip, path, pass, true, itemFocus(path).loopIteration, repeatOffset)}
+                        : <CompactContent showLyrics={showLyrics} linkedDefinitionId={structure.selectedTarget?.laneId === lane.id ? structure.selectedDefinition?.id : undefined} loopPath={scopedLoop?.path} iteration={iteration} editedNames={editedNames} changedDefinitions={impact?.get(lane.id)?.definitions} songEdits={songEdits} pass={pass} lane={lane} clip={source} items={drawnTail ? [drawnTail.item] : source.children} parent={parent} windowStart={-left * unit} sequencer={sequencer} unit={unit} from={scroll - origin} to={scroll + viewportWidth - laneHeaderWidth - origin} language={language} onTranspose={openTranspose} onTransposeMenu={showTransposeMenu} onOpen={path => open(lane, clip, path, pass, true, itemFocus(path).loopIteration, repeatOffset)}
                           onDragPattern={(event, path) => structure.pointerDown(event, itemFocus(path), path[path.length - 1])}
                           onMenu={(path, x, y) => contentMenu(lane, clip, pass, path, x, y, repeatOffset, itemFocus(path).loopIteration)}
                           onSelect={(path, shift) => structure.select(itemFocus(path), path[path.length-1], shift, () => select({ laneId: lane.id, clipId: clip.id }))}
@@ -1581,11 +1603,12 @@ function parentMuted(lane: ClipLane, clip: Clip, path: string[]) {
 }
 
 function CompactContent({
-  editedNames, changedDefinitions, songEdits, lane, clip, items, parent, windowStart, sequencer, unit, from, to, pass, language,
+  showLyrics, editedNames, changedDefinitions, songEdits, lane, clip, items, parent, windowStart, sequencer, unit, from, to, pass, language,
   onTranspose, onTransposeMenu, onOpen, onMenu, onSelect, onRemove, isSelected, onDragPattern, loopPath, iteration, linkedDefinitionId
 }: {
   editedNames?: ReadonlyMap<string, string>;
   changedDefinitions?: Set<string>;
+  showLyrics: boolean;
   linkedDefinitionId?: string;
   songEdits: SongPatternEdit[];
   lane: ClipLane;
@@ -1626,6 +1649,12 @@ function CompactContent({
     const offset = addOffsets(levels);
     const visibleLeft=Math.max(0,from-left,windowStart-left), visibleWidth=Math.max(0,Math.min(duration*unit,to-left,windowStart+clip.length*unit-left)-visibleLeft);
     const preview = previewPattern(songEdits, occurrence, def);
+    const previewWidth = (preview === def ? duration : patternDuration(preview, timing)) * unit;
+    const lyrics = showLyrics ? {
+      width: previewWidth,
+      start: Math.max(0, windowStart - left),
+      end: Math.min(previewWidth, duration * unit, windowStart + clip.length * unit - left),
+    } : undefined;
     const editedName = editedNames?.get(draftKey({ target: occurrence }));
     const itemChanged = editedName !== undefined || changedDefinitions?.has(def.id);
     const name = editedName ?? def.name;
@@ -1644,11 +1673,11 @@ function CompactContent({
       onClick={event => { event.stopPropagation(); onSelect(itemPath, event.shiftKey); }}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); onMenu(itemPath, event.clientX, event.clientY); }} style={{ left, width: duration * unit }}
       onDoubleClick={event => { event.stopPropagation(); onOpen([...path, item.id]); }}>
-      <div style={{ width: preview === def ? undefined : patternDuration(preview, timing) * unit }}><PatternPreview definition={preview} offset={offset} timing={timing} controller={sequencer.controllerSequencers.find(t => t.id === lane.id)} /></div>
+      <div style={{ width: previewWidth }}><PatternPreview definition={preview} lyrics={lyrics} offset={offset} timing={timing} controller={sequencer.controllerSequencers.find(t => t.id === lane.id)} /></div>
       {muted && <span aria-hidden className="arranger-mute-overlay">
         <VolumeX size={14} className="absolute top-0 rounded bg-slate-900 text-white" style={{left:visibleLeft}} />
       </span>}
-      {visibleWidth > 0 && (clip.children.length > 1 || clip.length > duration || clipDisplayName(lane, clip) !== def.name) && <span className="pointer-events-none absolute bottom-0 truncate rounded bg-slate-950/80 px-1 text-[10px] leading-tight text-slate-100" style={{ left: visibleLeft, maxWidth: visibleWidth }} title={name}>{itemChanged && <span aria-hidden className="text-amber-300">✎ </span>}{name}</span>}
+      {visibleWidth > 0 && (clip.children.length > 1 || clip.length > duration || clipDisplayName(lane, clip) !== def.name) && <span className={`pointer-events-none absolute truncate rounded bg-slate-950/80 px-1 text-[10px] text-slate-100 ${lyrics ? "top-0 leading-none" : "bottom-0 leading-tight"}`} style={{ left: visibleLeft, maxWidth: visibleWidth }} title={name}>{itemChanged && <span aria-hidden className="text-amber-300">✎ </span>}{name}</span>}
       {['sequencer','score','arpeggiator'].includes(lane.source) && visibleWidth>0 && <div className="pointer-events-none absolute top-0 flex justify-end" style={{left:visibleLeft,width:visibleWidth}}><LaneTransposeBadge compact target={occurrence} definition={def} levels={levels} width={visibleWidth} language={language} onMenu={lane.source !== "arpeggiator" ? onTransposeMenu : undefined} onOpen={onTranspose}/></div>}
     </div>];
   });

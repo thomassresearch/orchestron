@@ -17,6 +17,8 @@ German, French or Spanish, following the GUI language. Use it from the Score pat
 
 ![English syllable preview with the last syllable held for two notes](../../screenshots/singer-english-preview.png)
 
+After **Apply lyrics**, check the [words below the notes in Arrange](multitrack_arranger.md#edit-a-pattern). Zoom in to read closely spaced words. A word held over several notes appears once.
+
 ### Edit an existing line
 
 Double-click the Score pattern in **Arrange** and choose **Lyrics**. Click the pencil beside the line under the syllables to edit the words in place. This also works for lyrics imported with a performance.

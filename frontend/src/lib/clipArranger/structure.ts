@@ -500,7 +500,7 @@ function resolveContentCount(lane: ClipLane, items: ContentItem[]): number {
 
 function structureVersion(model: ClipArrangement, draft: StructureDraft, timed: boolean): ClipArrangement["version"] {
   const commands = draft.commands.slice(0, draft.cursor);
-  if (commands.some(c => c.kind === 'mute')) return 12;
+  if (model.version < 12 && commands.some(c => c.kind === 'mute')) return 12;
   if (model.version < 10 && commands.some(c => c.kind === 'repeat' && c.compactCount)) return 10;
   if (model.version >= 4) return model.version;
   const duplicated = commands.some(command => command.kind === "duplicate");

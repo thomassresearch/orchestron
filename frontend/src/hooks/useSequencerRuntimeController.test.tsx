@@ -536,10 +536,63 @@ it("Stop bypasses pending Play and ignores its late acknowledgment", async () =>
   expect(useAppStore.getState().sequencerRuntime.isPlaying).toBe(false);
 });
 
+it.each([true, false])("follows audible markers through a live bass clip loop and seek (independent sources: %s)", async independent => {
+  const unit = sequencerTransportSubunitsPerStep();
+  useAppStore.setState(s => ({ sequencer: { ...s.sequencer, arrangerLoopSelection: null,
+    clipArrangement: { version: 1, revision: 0, end: 896 * unit, lanes: [] } } }));
+  const { result } = setup(true);
+  const song = (step: number) => ({
+    ...status(independent ? 900 + step : step), arranger_active: true, independent_sources: independent,
+    ...(independent ? { arrangement_running: true, arrangement_transport_subunit: step * unit } : {})
+  });
+  const audible = (step: number, kind: "step" | "pad_switches" = "step") => {
+    act(() => audioParams.applyBrowserClockTransportEventsRef.current([{
+      kind, target_frame: 48000, target_frame_offset: 0,
+      payload: { ...song(step), previous_step: step - 1, switches: [] }
+    }]));
+  };
+  const expectPosition = (step: number) => {
+    const runtime = useAppStore.getState().sequencerRuntime;
+    expect(runtime.arrangerTransportSubunit).toBe(step * unit);
+    if (independent) expect(runtime.arrangementPlaybackSubunit).toBe(step * unit);
+  };
+  audible(32);
+  let respond!: (value: SessionSequencerStatus) => void;
+  vi.mocked(api.seekSessionSequencer).mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
+  let seek!: Promise<void>;
+  act(() => {
+    useAppStore.getState().setSequencerArrangerLoopSelection({ startStep: 128, endStep: 256 });
+    seek = result.current.seekSequencerTransport(128);
+  });
+  expectPosition(32);
+  audible(33);
+  await act(async () => { respond(song(128)); await seek; });
+  expectPosition(33);
+  audible(34);
+  expectPosition(34);
+  audible(128, "pad_switches");
+  expectPosition(128);
+  audible(255);
+  act(() => audioParams.applySequencerStatusRef.current(song(129)));
+  expectPosition(255);
+  audible(128);
+  expectPosition(128);
+  vi.mocked(api.seekSessionSequencer).mockRejectedValueOnce(new Error("Preparation failed"));
+  await act(() => result.current.seekSequencerTransport(224));
+  expectPosition(128);
+  expect(setError).toHaveBeenCalledWith("Preparation failed");
+});
+
 it("uses the song marker for the arranger cursor and retains it during independent playback", async () => {
   setup(true);
-  act(() => audioParams.applySequencerStatusRef.current({ ...status(100), independent_sources: true,
-    arranger_active: true, arrangement_running: true, arrangement_transport_subunit: 8 * sequencerTransportSubunitsPerStep() }));
+  const start = { ...status(100), independent_sources: true,
+    arranger_active: true, arrangement_running: true, arrangement_transport_subunit: 8 * sequencerTransportSubunitsPerStep() };
+  const before = useAppStore.getState().sequencerRuntime;
+  act(() => audioParams.applySequencerStatusRef.current(start));
+  expect(useAppStore.getState().sequencerRuntime.arrangerTransportSubunit).toBe(before.arrangerTransportSubunit ?? before.transportSubunit);
+  act(() => audioParams.applyBrowserClockTransportEventsRef.current([{
+    kind: "step", target_frame: 48000, target_frame_offset: 0, payload: { ...start, previous_step: 3 }
+  }]));
   expect(useAppStore.getState().sequencerRuntime.arrangerTransportSubunit).toBe(8 * sequencerTransportSubunitsPerStep());
   act(() => audioParams.applySequencerStatusRef.current({ ...status(101), independent_sources: true,
     arranger_active: false, arrangement_running: false, arrangement_transport_subunit: 9 * sequencerTransportSubunitsPerStep() }));

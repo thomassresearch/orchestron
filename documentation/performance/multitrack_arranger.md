@@ -286,6 +286,10 @@ Double-click a pattern name or its note preview to open the editor. You can also
 
 Press **Play** to hear musical edits at their position in the arrangement. You can keep editing while it plays or switch tracks to hear the result in context.
 
+On a Score track connected to [Singer](score_sequencers.md#sing-a-melody), look below the notes in each pattern to check the lyrics. Each word starts at its first syllable, even when two words share a note. In *Going on a walk*, **Going** spans two notes and **on** starts at the third. If you see **...**, zoom in or hover over the dots to read the words.
+
+![Two repetitions of Going on a walk aligned with the notes in New pattern 2 on a Solo Singer track](../../screenshots/arranger-score-lyrics.png)
+
 Melodic and Score clips use compact Note maps. Drums use step dots with a fixed velocity gradient. Arpeggiators show parameters, because their pitches depend on incoming chords. Controller clips preview curves, step values or gate pulses. Double-click a pattern to edit it in the panel below the timeline. In **Settings**, choose **Curve Mode**, **Step Mode** or **Gate Mode**. Each mode keeps its edits when you switch. For exact curve values, open **Settings → Curve point · Position / Value**.
 
 ![A filter cutoff pattern with a preview in the track and one curve editor below the timeline](../../screenshots/arranger-controller-curve-editor.png)
@@ -348,7 +352,11 @@ Arpeggiator **Play edit** waits for incoming notes or a chord on its input chann
 
 ![Drummer editor highlighting the current step during Play edit](../../screenshots/clip-arranger-edit-playback.png)
 
-Drag left or right on the numbered ruler above the tracks to loop any passage, including part of a pattern or a gap between clips. The amber highlight previews both boundaries. Release the mouse to turn on **Loop** for all tracks. Drag again to replace the range, or turn off **Loop** to clear it. A single click on the ruler still moves the playhead.
+Drag left or right on the numbered ruler above the tracks to loop any passage, including part of a pattern or a gap between clips. The amber highlight previews both boundaries. Release the mouse to turn on **Loop** for all tracks. Drag again to replace the range, or turn off **Loop** to clear it. Click once on the ruler to seek.
+
+During playback, the amber range changes immediately. The cyan playhead, **Position** and song clock follow the audio already in the browser buffer, then jump together when you hear the new passage. With the song stopped, a click moves the playhead immediately.
+
+![The cyan playhead crosses the drums, bass and cutoff lanes at beat 6.4 within a loop from bar 5 through bar 8](../../screenshots/arranger-audible-loop.png)
 
 ![An amber range on the position ruler starts and ends inside a clip, with Loop active in the song transport](../../screenshots/arranger-ruler-loop.png)
 

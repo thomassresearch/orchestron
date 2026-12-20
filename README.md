@@ -43,7 +43,7 @@ Drag a selection rectangle from anywhere on the arranger background, including a
 
 Recover a chorus or drum fill from an earlier take with **Project → History → Browse clips**. Find the take by its full version name and choose **Browse clips** on the right. Select the clips, then paste them into the open arrangement. Copies from a checkpoint keep their own patterns. [Copy clips between versions](documentation/performance/multitrack_arranger.md#copy-clips-between-versions)
 
-Drag across the position ruler above the arranger tracks to loop any passage. Release to enable **Loop**, and turn it off to clear the range. To repeat several clips across all tracks, click the first clip header, Shift-click the last on the same track, and turn on **Loop** in the playback controls. Playback includes any gaps between the clips.
+Drag across the position ruler above the arranger tracks to loop any passage. Release to enable **Loop**, and turn it off to clear the range. To repeat several clips across all tracks, click the first clip header, Shift-click the last on the same track, and turn on **Loop** in the playback controls. Playback includes any gaps between the clips. When you change the loop or seek during playback, the [playhead and song clock](documentation/performance/multitrack_arranger.md#play-and-jam) follow the audio you hear.
 
 To play along, open **Keyboard** and click the MIDI channel and instrument name beside the piano roll name. Choose the instrument you want to play from the channel list. The keyboard follows the tonic and mode of playing patterns, so Db and Db minor agree when both use Aeolian. [Piano roll controls](documentation/performance/piano_rolls.md#piano-roll-controls)
 
@@ -124,7 +124,7 @@ Choose **+ Add track…** below the arrangement to pick a track type and destina
 
 ![Moving a Score track from Studio Piano to Strings](screenshots/arranger-move-track.png)
 
-You can leave unfinished variations in the pattern library and [play the arrangement](documentation/performance/score_sequencers.md#play-after-a-singer-change).
+On a Score track connected to Singer, [Arrange shows each word below the notes](documentation/performance/multitrack_arranger.md#edit-a-pattern) where its first syllable starts. Zoom in to read closely spaced lyrics. You can leave unfinished variations in the pattern library and [play the arrangement](documentation/performance/score_sequencers.md#play-after-a-singer-change).
 
 A **Melodic** sequencer programs steps, chords and strums. **Score** places notes at a resolution of 20,160 ticks per quarter note. **Drummer** adds velocity and ratchets per hit. **Controller** sends stepped MIDI CC values, interpolated curves or [rhythmic gates](documentation/performance/controller_sequencers.md#gate-mode). Set the pulse length once and use **HOLD** to join steps. An **Arpeggiator** turns held chords into rhythmic notes. Choose its input and target instrument once in the ARP header. **Controllers** beside **OUT** adjusts the sound for all its chord lanes. Use **Add chord lane** for a Melodic or Score part, or select the ARP as an existing lane’s destination.
 

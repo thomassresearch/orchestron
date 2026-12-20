@@ -1,12 +1,15 @@
 import { transposePitch, ZERO_OFFSET, type PitchOffset } from "../../lib/clipArranger/transposition";
 import { memo } from "react";
+import { scoreBeatTicks, SCORE_TICKS_PER_QUARTER } from "../../lib/scoreTiming";
+import { PatternLyrics, type LyricWindow } from "./PatternLyrics";
 import { buildControllerCurvePath, buildSequencerStepChordMidiNotes, sampleControllerCurveValue } from "../../lib/sequencer";
 import type { PatternDefinition } from "../../lib/clipArranger/model";
 import type { ControllerSequencerMode, ControllerSequencerState, SequencerTimingConfig } from "../../types";
 
 /** Fixed velocity/pitch scales keep neighboring clips comparable. No audio work lives here. */
-export const PatternPreview = memo(function PatternPreview({ definition, timing, controller, controllerMode = controller?.controllerMode ?? "curve", height = 24, visibleRange, offset = ZERO_OFFSET }: {
+export const PatternPreview = memo(function PatternPreview({ definition, timing, lyrics, controller, controllerMode = controller?.controllerMode ?? "curve", height = lyrics ? 20 : 24, visibleRange, offset = ZERO_OFFSET }: {
   controller?: ControllerSequencerState;
+  lyrics?: LyricWindow;
   definition: PatternDefinition; timing?: SequencerTimingConfig; controllerMode?: ControllerSequencerMode; height?: number; visibleRange?: [number, number]; offset?: PitchOffset;
 }) {
   const pad = definition.payload, width = 320;
@@ -19,7 +22,8 @@ export const PatternPreview = memo(function PatternPreview({ definition, timing,
       {p.pattern.replace(/_/g, " ")} · {p.octaves} oct · {p.rate} · {Math.round(p.gateRatio * 100)}% · {p.steps.length} steps
     </span>;
   }
-  return <svg role="img" aria-label={definition.name} width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="overflow-hidden">
+  const scoreDuration = pad.lengthBeats * (timing ? scoreBeatTicks(timing) : SCORE_TICKS_PER_QUARTER);
+  return <><svg role="img" aria-label={definition.name} width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="overflow-hidden">
     <title>{definition.name}{"scaleRoot" in definition.payload ? ` · ${definition.payload.scaleRoot} ${definition.payload.mode} · MIDI 0–127` : ""}</title>
     {definition.source === "controller" ? controllerMode === "curve"
       ? <path d={visibleRange ? Array.from({ length: 161 }, (_, i) => `${i ? "L" : "M"}${i / 160 * width},${y(sampleControllerCurveValue(definition.payload.keypoints, visibleRange[0] + i / 160 * (visibleRange[1] - visibleRange[0])))}`).join(" ") : buildControllerCurvePath(definition.payload.keypoints, width, height - 2)} fill="none" stroke="#5eead4" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
@@ -42,11 +46,10 @@ export const PatternPreview = memo(function PatternPreview({ definition, timing,
           return <circle key={`${rowIndex}:${i}:${r}`} cx={Math.max(1.5, x)} cy={(rowIndex + .5) / rows.length * height} r={Math.min(2.6, height / rows.length / 3)} fill={`hsl(${30 + velocity / 127 * 20} 90% ${25 + velocity / 127 * 50}%)`}><title>{`${row.rowId} · velocity ${Math.round(velocity)} · ${ratchets}×`}</title></circle>;
         });
       }))
-      : definition.source === "score" ? definition.payload.notes.filter(n => n.startTicks < pad.lengthBeats * 20160 * 4 / (timing?.meterDenominator ?? 4)).map(note => {
+      : definition.source === "score" ? definition.payload.notes.filter(n => n.startTicks < scoreDuration).map(note => {
         const pitch = transposePitch(note.pitch, definition.payload.scaleRoot, definition.payload.mode, offset);
         if (pitch === null) return null;
-        const duration = pad.lengthBeats * 20160 * 4 / (timing?.meterDenominator ?? 4);
-        return <rect key={note.id} x={note.startTicks / duration * width} y={y(pitch)} width={Math.max(1.5, note.durationTicks / duration * width)} height="2.5" rx="1" fill="#a5b4fc" opacity={alpha(note.velocity)}><title>{`${pitch} · velocity ${note.velocity}`}</title></rect>;
+        return <rect key={note.id} x={note.startTicks / scoreDuration * width} y={y(pitch)} width={Math.max(1.5, note.durationTicks / scoreDuration * width)} height="2.5" rx="1" fill="#a5b4fc" opacity={alpha(note.velocity)}><title>{`${pitch} · velocity ${note.velocity}`}</title></rect>;
       }) : definition.payload.steps.slice(0, steps).flatMap((step, i, all) => {
         const p = definition.payload;
         if (step.hold) return [];
@@ -62,5 +65,8 @@ export const PatternPreview = memo(function PatternPreview({ definition, timing,
           return <rect key={`${i}:${j}`} x={Math.max(0, x)} y={y(pitch)} width={Math.max(1.5, duration / steps * width - 1)} height="2.5" rx="1" fill="#6ee7b7" opacity={alpha(step.velocity)}><title>{`${pitch} · velocity ${step.velocity}`}</title></rect>;
         });
       })}
-  </svg>;
+  </svg>
+  {lyrics && definition.source === "score" && !!definition.payload.vocals?.words.length &&
+    <PatternLyrics pad={definition.payload} duration={scoreDuration} {...lyrics} />}
+  </>;
 });
