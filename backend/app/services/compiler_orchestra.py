@@ -26,6 +26,7 @@ from backend.app.services.compiler_common import (
     DEFAULT_CSOUND_HARDWARE_BUFFER_SAMPLES,
     DEFAULT_CSOUND_SOFTWARE_BUFFER_SAMPLES,
     GEN_NODES_LAYOUT_KEY,
+    MIDI_NOTE_READERS,
     OPTIONAL_OMIT_MARKER,
     CompilationError,
     PatchInstrumentTarget,
@@ -528,7 +529,7 @@ class OrchestraEmitter:
             if sampler and performance_input_mode != "score" and compiled.spec.name == "midictrl":
                 instrument_lines.append(f"{env['kval']} ctrl7 {score_midi_channel}, {env['inum']}, {env['imin']}, {env['imax']}")
                 continue
-            if performance_input_mode == "score" or sampler and compiled.spec.name in {"cpsmidi", "notnum", "midi_note", "ampmidi"}:
+            if performance_input_mode == "score" or sampler and compiled.spec.name in MIDI_NOTE_READERS:
                 rendered_score_opcode = self._render_score_midi_opcode(
                     compiled,
                     env,
@@ -555,7 +556,24 @@ class OrchestraEmitter:
                     for controller, value in zip(compiled.spec.inputs[2::2], compiled.spec.inputs[3::2]):
                         if env[value.id] == OPTIONAL_OMIT_MARKER:
                             template = template.replace(f", {{{controller.id}}}, {{{value.id}}}", "")
-                rendered = template.format(**env)
+                if compiled.spec.name in {"cpstmid", "cpstuni", "cpstun"}:
+                    rendered = self._render_tuning_table(template, env, live=compiled.spec.name == "cpstun")
+                elif compiled.spec.name == "cpsxpch" and gen_number(env["iequal"], default=0) <= 0:
+                    # A negative division count selects a multiplier table.
+                    # Csound 6 indexes it using the signed fractional pitch.
+                    out = env["icps"]
+                    pitch, divisions = out + "_pitch", out + "_divisions"
+                    rendered = "\n".join([
+                        f"{pitch} = {env['ipch']}",
+                        f"{divisions} = {env['iequal']}",
+                        f"if {divisions} > 0 || ({divisions} < 0 && frac({pitch}) >= 0) then",
+                        "  " + template.format(**dict(env, ipch=pitch, iequal=divisions)),
+                        "else",
+                        f"  {out} = 0",
+                        "endif",
+                    ])
+                else:
+                    rendered = template.format(**env)
             except KeyError as err:
                 raise CompilationError([f"Template value missing for node '{compiled.node.id}': {err}"]) from err
 
@@ -635,6 +653,13 @@ class OrchestraEmitter:
         opcode = compiled.spec.name
         if opcode == "cpsmidi":
             return f"{env['kfreq']} = cpsmidinn(p4)"
+        if opcode == "cpstmid":
+            return self._render_tuning_table("{icps} cpstuni p4, {ifn}", env, live=False)
+        if opcode in {"cpsmidib", "cpsmidib_i"}:
+            # Score, sampler and legato voices have no native MIDI bend state.
+            warnings.append(f"{opcode} node '{compiled.node.id}' uses the unbent note in this voice.")
+            output = "kcps" if opcode == "cpsmidib" else "icps"
+            return f"{env[output]} = cpsmidinn(p4)"
         if opcode == "notnum":
             return f"{env['inote']} = p4"
         if opcode == "midi_note":
@@ -1216,6 +1241,42 @@ class OrchestraEmitter:
         if input_port.default is not None:
             return OrchestraEmitter._format_literal(input_port.default, input_port.signal_type), True
         return "", False
+
+    @staticmethod
+    def _render_tuning_table(template: str, env: dict[str, str], *, live: bool) -> str:
+        # Csound 6 takes the note modulo the first entry and indexes past
+        # the four header fields without checking the divisor or table size.
+        out = env["kcps" if live else "icps"]
+        port = "kfn" if live else "ifn"
+        length, grades = out + "_length", out + "_grades"
+        lookup = "tablekt" if live else "table"
+        lines = []
+        # Evaluate expressions once so the guard checks the exact table used.
+        env = env.copy()
+        for key in (port, "ktrig") if live else (port,):
+            if not re.fullmatch(r"[a-zA-Z0-9_]+", env[key]):
+                var = out + "_" + key
+                lines.append(f"{var} = {env[key]}")
+                env[key] = var
+        if live:
+            # A zero trigger must hold the last value even if kfn changes.
+            lines.extend([f"{out} init 0", f"if ({env['ktrig']}) != 0 then"])
+        body = [
+            f"{out} = 0",
+            f"{length} tableng {env[port]}",
+            f"if {length} >= 5 then",
+            f"  {grades} {lookup} 0, {env[port]}",
+            f"  if {grades} >= 1 && {grades} <= {length} - 4 && {grades} == int({grades}) then",
+            f"    {template.format(**env)}",
+            "  endif",
+            "endif",
+        ]
+        if live:
+            lines.extend("  " + line for line in body)
+            lines.append("endif")
+        else:
+            lines.extend(body)
+        return "\n".join(lines)
 
     @staticmethod
     def _guard_zfilter2_coefficients(node_id: str, env: dict[str, str], rendered: str) -> str:

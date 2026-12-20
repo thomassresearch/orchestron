@@ -9,6 +9,8 @@ from backend.app.models.patch import Connection, NodeInstance, PatchDocument
 from backend.app.models.opcode import OpcodeSpec
 from backend.app.models.audio import AudioDiagnostic
 
+# Native MIDI readers that also have a note/velocity p-field representation.
+MIDI_NOTE_READERS = frozenset({"cpsmidi", "cpsmidib", "cpsmidib_i", "cpstmid", "ampmidi", "midi_note", "notnum"})
 OPTIONAL_OMIT_MARKER = "__VS_OPTIONAL_OMIT__"
 INPUT_FORMULAS_LAYOUT_KEY = "input_formulas"
 GEN_NODES_LAYOUT_KEY = "gen_nodes"

@@ -3452,6 +3452,9 @@ def test_performance_csd_score_export_inlines_score_and_rewrites_midi_opcodes(tm
     graph = payload["performanceExport"]["patch_definitions"][0]["graph"]  # type: ignore[index]
     graph["nodes"].extend(
         [
+            {"id": "tuned", "opcode": "cpstmid", "params": {"ifn": 10}},
+            {"id": "bend", "opcode": "cpsmidib", "params": {"irange": 2}},
+            {"id": "initial", "opcode": "cpsmidib_i", "params": {}},
             {"id": "pitch", "opcode": "cpsmidi", "params": {}, "position": {"x": 20, "y": 120}},
             {"id": "note", "opcode": "notnum", "params": {}, "position": {"x": 20, "y": 180}},
             {"id": "amp", "opcode": "ampmidi", "params": {"iscal": 1, "ifn": 1}, "position": {"x": 20, "y": 240}},
@@ -3480,7 +3483,9 @@ def test_performance_csd_score_export_inlines_score_and_rewrites_midi_opcodes(tm
             assert "-F Offline_Export.mid" not in csd
             assert "csound -d -W -o Offline_Export.wav" not in csd
             assert "massign" not in csd
-            assert "cpsmidinn(p4)" in csd
+            assert csd.count("cpsmidinn(p4)") == 4
+            assert " cpstuni p4, 10" in csd
+            assert " cpsmidib" not in csd
             assert "tablei(p5 / 128, 1, 1)" in csd
             assert "gk_vcs_score_cc[] init 2048" in csd
             assert "instr 9000" in csd
@@ -3501,6 +3506,8 @@ def test_performance_csd_score_export_inlines_score_and_rewrites_midi_opcodes(tm
 
             warnings = archive.read("Offline_Export/WARNINGS.txt").decode("utf-8")
             assert "approximates ampmidi node 'amp'" in warnings
+            assert "cpsmidib node 'bend' uses the unbent note" in warnings
+            assert "cpsmidib_i node 'initial' uses the unbent note" in warnings
 
 
 @pytest.mark.parametrize("tempo, beats_per_measure, start_step, end_step, headers", [
@@ -13308,6 +13315,35 @@ def test_controller_gate_saved_performance_and_recovery_versions(tmp_path):
         assert client.put(endpoint, json={"config": {**config, "version": 36}}).status_code == 422
         track["pads"][0]["gateSteps"][1] = "invalid"
         assert client.put(endpoint, json={"config": config}).status_code == 422
+
+
+def test_pitch_opcode_catalog(tmp_path):
+    with _client(tmp_path) as client:
+        catalog = {item["name"]: item for item in client.get("/api/opcodes").json()}
+    signatures = {
+        "cpstuni": ("index ifn", "ii", "icps"),
+        "cpstun": ("ktrig kindex kfn", "kkk", "kcps"),
+        "cpstmid": ("ifn", "i", "icps"),
+        "cpsxpch": ("ipch iequal irepeat ibase", "iiii", "icps"),
+        "cpsmidinn": ("midinn", "k", "kcps"),
+        "cpsmidinn_i": ("midinn", "i", "icps"),
+        "cpspch": ("pch", "k", "kcps"),
+        "cpspch_i": ("pch", "i", "icps"),
+        "cpsmidib": ("irange", "i", "kcps"),
+        "cpsmidib_i": ("irange", "i", "icps"),
+    }
+    for name, (ports, rates, output) in signatures.items():
+        spec = catalog[name]
+        assert spec["documentation_url"] == f"https://csound.com/docs/manual/{name.removesuffix('_i')}.html"
+        assert [p["id"] for p in spec["inputs"]] == ports.split()
+        assert "".join(p["signal_type"] for p in spec["inputs"]) == rates
+        assert [(p["id"], p["signal_type"]) for p in spec["outputs"]] == [(output, output[0])]
+        for port in spec["inputs"]:
+            assert port["required"] == (port["id"] != "irange")
+            if port["id"] in {"ifn", "kfn", "irange"}:
+                assert port["default"] is None
+            if port["signal_type"] == "k":
+                assert set(port["accepted_signal_types"]) == {"k", "i"}
 
 
 def test_timing_and_comparison_opcode_catalog(tmp_path):

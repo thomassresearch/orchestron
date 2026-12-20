@@ -18868,5 +18868,373 @@
       "sample-and-hold"
     ],
     "icon_filename": "oscili.svg"
+  },
+  {
+    "name": "cpsmidib",
+    "category": "midi",
+    "description": "Read the incoming MIDI note with pitch bend at control rate.",
+    "documentation_markdown": "### `cpsmidib`\n\nRead the incoming MIDI note with pitch bend at control rate.\n\n[Csound reference](https://csound.com/docs/manual/cpsmidib.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpsmidib.html",
+    "inputs": [
+      {
+        "id": "irange",
+        "name": "Bend range",
+        "signal_type": "i",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "kcps",
+        "name": "Hz",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{kcps} cpsmidib {irange}",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "MIDI",
+      "bend",
+      "wheel"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpsmidib_i",
+    "category": "midi",
+    "description": "Read the incoming MIDI note with pitch bend at initialization.",
+    "documentation_markdown": "### `cpsmidib_i`\n\nRead the incoming MIDI note with pitch bend at initialization.\n\n[Csound reference](https://csound.com/docs/manual/cpsmidib.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpsmidib.html",
+    "inputs": [
+      {
+        "id": "irange",
+        "name": "Bend range",
+        "signal_type": "i",
+        "required": false
+      }
+    ],
+    "outputs": [
+      {
+        "id": "icps",
+        "name": "Hz",
+        "signal_type": "i"
+      }
+    ],
+    "template": "{icps} cpsmidib {irange}",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "MIDI",
+      "bend",
+      "wheel"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpsmidinn",
+    "category": "midi",
+    "description": "Convert a MIDI note number to Hz at control rate.",
+    "documentation_markdown": "### `cpsmidinn`\n\nConvert a MIDI note number to Hz at control rate.\n\n[Csound reference](https://csound.com/docs/manual/cpsmidinn.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpsmidinn.html",
+    "inputs": [
+      {
+        "id": "midinn",
+        "name": "Note number",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 69
+      }
+    ],
+    "outputs": [
+      {
+        "id": "kcps",
+        "name": "Hz",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{kcps} = cpsmidinn({midinn})",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "MIDI",
+      "note",
+      "conversion"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpsmidinn_i",
+    "category": "midi",
+    "description": "Convert a MIDI note number to Hz at initialization.",
+    "documentation_markdown": "### `cpsmidinn_i`\n\nConvert a MIDI note number to Hz at initialization.\n\n[Csound reference](https://csound.com/docs/manual/cpsmidinn.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpsmidinn.html",
+    "inputs": [
+      {
+        "id": "midinn",
+        "name": "Note number",
+        "signal_type": "i",
+        "default": 69
+      }
+    ],
+    "outputs": [
+      {
+        "id": "icps",
+        "name": "Hz",
+        "signal_type": "i"
+      }
+    ],
+    "template": "{icps} = cpsmidinn({midinn})",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "MIDI",
+      "note",
+      "conversion"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpspch",
+    "category": "math",
+    "description": "Convert octave.pitch-class notation to Hz at control rate.",
+    "documentation_markdown": "### `cpspch`\n\nConvert octave.pitch-class notation to Hz at control rate.\n\n[Csound reference](https://csound.com/docs/manual/cpspch.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpspch.html",
+    "inputs": [
+      {
+        "id": "pch",
+        "name": "Pitch class",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 8.09
+      }
+    ],
+    "outputs": [
+      {
+        "id": "kcps",
+        "name": "Hz",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{kcps} = cpspch({pch})",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "octave",
+      "conversion"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpspch_i",
+    "category": "math",
+    "description": "Convert octave.pitch-class notation to Hz at initialization.",
+    "documentation_markdown": "### `cpspch_i`\n\nConvert octave.pitch-class notation to Hz at initialization.\n\n[Csound reference](https://csound.com/docs/manual/cpspch.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpspch.html",
+    "inputs": [
+      {
+        "id": "pch",
+        "name": "Pitch class",
+        "signal_type": "i",
+        "default": 8.09
+      }
+    ],
+    "outputs": [
+      {
+        "id": "icps",
+        "name": "Hz",
+        "signal_type": "i"
+      }
+    ],
+    "template": "{icps} = cpspch({pch})",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "octave",
+      "conversion"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpstmid",
+    "category": "midi",
+    "description": "Tune the incoming MIDI note with a custom scale table.",
+    "documentation_markdown": "### `cpstmid`\n\nTune the incoming MIDI note with a custom scale table.\n\n[Csound reference](https://csound.com/docs/manual/cpstmid.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpstmid.html",
+    "inputs": [
+      {
+        "id": "ifn",
+        "name": "Tuning table",
+        "signal_type": "i"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "icps",
+        "name": "Hz",
+        "signal_type": "i"
+      }
+    ],
+    "template": "{icps} cpstmid {ifn}",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "microtuning",
+      "GEN02",
+      "MIDI"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpstun",
+    "category": "math",
+    "description": "Look up a scale degree whenever the trigger is nonzero.",
+    "documentation_markdown": "### `cpstun`\n\nLook up a scale degree whenever the trigger is nonzero.\n\n[Csound reference](https://csound.com/docs/manual/cpstun.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpstun.html",
+    "inputs": [
+      {
+        "id": "ktrig",
+        "name": "Trigger",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 1
+      },
+      {
+        "id": "kindex",
+        "name": "Index",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ],
+        "default": 60
+      },
+      {
+        "id": "kfn",
+        "name": "Tuning table",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "k",
+          "i"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "id": "kcps",
+        "name": "Hz",
+        "signal_type": "k"
+      }
+    ],
+    "template": "{kcps} cpstun {ktrig}, {kindex}, {kfn}",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "microtuning",
+      "GEN02"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpstuni",
+    "category": "math",
+    "description": "Look up a scale degree in a tuning table at initialization.",
+    "documentation_markdown": "### `cpstuni`\n\nLook up a scale degree in a tuning table at initialization.\n\n[Csound reference](https://csound.com/docs/manual/cpstuni.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpstuni.html",
+    "inputs": [
+      {
+        "id": "index",
+        "name": "Index",
+        "signal_type": "i",
+        "default": 60
+      },
+      {
+        "id": "ifn",
+        "name": "Tuning table",
+        "signal_type": "i"
+      }
+    ],
+    "outputs": [
+      {
+        "id": "icps",
+        "name": "Hz",
+        "signal_type": "i"
+      }
+    ],
+    "template": "{icps} cpstuni {index}, {ifn}",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "microtuning",
+      "GEN02"
+    ],
+    "icon_filename": "cpsmidi.svg"
+  },
+  {
+    "name": "cpsxpch",
+    "category": "math",
+    "description": "Convert a pitch class to Hz using equal divisions of a chosen interval.",
+    "documentation_markdown": "### `cpsxpch`\n\nConvert a pitch class to Hz using equal divisions of a chosen interval.\n\n[Csound reference](https://csound.com/docs/manual/cpsxpch.html)",
+    "documentation_url": "https://csound.com/docs/manual/cpsxpch.html",
+    "inputs": [
+      {
+        "id": "ipch",
+        "name": "Pitch class",
+        "signal_type": "i",
+        "default": 8.09
+      },
+      {
+        "id": "iequal",
+        "name": "Divisions",
+        "signal_type": "i",
+        "default": 12
+      },
+      {
+        "id": "irepeat",
+        "name": "Period ratio",
+        "signal_type": "i",
+        "default": 2
+      },
+      {
+        "id": "ibase",
+        "name": "Base Hz",
+        "signal_type": "i",
+        "default": 1.02197503906
+      }
+    ],
+    "outputs": [
+      {
+        "id": "icps",
+        "name": "Hz",
+        "signal_type": "i"
+      }
+    ],
+    "template": "{icps} cpsxpch {ipch}, {iequal}, {irepeat}, {ibase}",
+    "tags": [
+      "pitch",
+      "frequency",
+      "Hz",
+      "microtuning",
+      "temperament"
+    ],
+    "icon_filename": "cpsmidi.svg"
   }
 ]

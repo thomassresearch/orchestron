@@ -1416,7 +1416,78 @@ def test_adsyn_packaged_paths_are_export_only(tmp_path, path, allowed):
             compiler.compile_patch_bundle(**kwargs)
 
 
+@pytest.mark.parametrize("grades, expected", [(2, [440, 660, 880]), (0, [0, 0, 0]), (6, [0, 0, 0])])
+def test_tuning_nodes_read_gen02_and_guard_invalid_counts(tmp_path, grades, expected):
+    import re
+    import shutil
+    import subprocess
+
+    from backend.app.services.compiler_common import PatchInstrumentTarget
+
+    csound = shutil.which("csound")
+    if not csound:
+        pytest.skip("Csound executable is unavailable")
+    patch = PatchDocument(name="Tuning", graph=PatchGraph(
+        nodes=[
+            NodeInstance(id="scale", opcode="GEN"),
+            NodeInstance(id="base", opcode="cpstuni", params={"index": 69}),
+            NodeInstance(id="step", opcode="cpstun", params={"kindex": 70}),
+            NodeInstance(id="key", opcode="cpstmid"),
+            NodeInstance(id="osc", opcode="oscili", params={"ifn": -1}),
+            NodeInstance(id="out", opcode="outs"),
+        ],
+        connections=[
+            *[Connection(from_node_id="scale", from_port_id="ift", to_node_id=node, to_port_id=port)
+              for node, port in [("base", "ifn"), ("step", "kfn"), ("key", "ifn")]],
+            Connection(from_node_id="step", from_port_id="kcps", to_node_id="osc", to_port_id="freq"),
+            *[Connection(from_node_id="osc", from_port_id="asig", to_node_id="out", to_port_id=side)
+              for side in ("left", "right")],
+        ],
+        ui_layout={"gen_nodes": {"scale": {"routineNumber": 2, "normalize": False, "tableSize": 8,
+                                            "mode": "ftgenonce", "valueList": [grades, 2, 440, 69, 1, 1.5]}}},
+    ))
+    artifact = CompilerService(OpcodeService("/static/icons")).compile_patch_bundle(
+        [PatchInstrumentTarget(patch, 1)], "0", "none", performance_input_mode="score",
+    )
+    values = [re.search(rf"\b[ik]_{node}_[ik]cps_\d+\b", artifact.orc)[0] for node in ("base", "step", "key")]
+    probe = 'printks "TUNING %.3f %.3f %.3f\\n", 1, ' + ", ".join(values)
+    orc = tmp_path / "tuning.orc"
+    before, end, after = artifact.orc.rpartition("endin")
+    orc.write_text(before + probe + "\n" + end + after)
+    score = tmp_path / "tuning.sco"
+    score.write_text("i 1 0 0.01 71 100\ne\n")
+    result = subprocess.run([csound, "-n", "-d", str(orc), str(score)], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    match = re.search(r"TUNING ([\d. ]+)", result.stdout + result.stderr)
+    assert match and [float(value) for value in match[1].split()] == pytest.approx(expected), result.stderr
+
+
+@pytest.mark.parametrize("opcode,port,rate", [
+    ("cpsmidinn", "midinn", "a"), ("cpspch_i", "pch", "k"), ("cpsmidib", "irange", "k"),
+    ("cpstmid", "ifn", "k"), ("cpstuni", "ifn", "k"), ("cpstun", "kfn", "a"),
+])
+def test_pitch_nodes_reject_invalid_rates(opcode, port, rate):
+    patch = PatchDocument(name="Pitch rates", graph=PatchGraph(
+        nodes=[NodeInstance(id="source", opcode="const_" + rate), NodeInstance(id="pitch", opcode=opcode),
+               NodeInstance(id="out", opcode="outs", params={"left": 0, "right": 0})],
+        connections=[Connection(from_node_id="source", from_port_id=rate + "out", to_node_id="pitch", to_port_id=port)],
+    ))
+    with pytest.raises(CompilationError) as error:
+        CompilerService(OpcodeService("/static/icons")).compile_patch(patch, "0", "none")
+    assert any("Signal type mismatch" in diagnostic for diagnostic in error.value.diagnostics)
+
+
 @pytest.mark.parametrize("opcode,params,statement", [
+    ("cpsmidinn", {}, "= cpsmidinn(69)"),
+    ("cpsmidinn_i", {"midinn": 60.5}, "= cpsmidinn(60.5)"),
+    ("cpspch", {"pch": 8.11}, "= cpspch(8.11)"),
+    ("cpspch_i", {}, "= cpspch(8.09)"),
+    ("cpsxpch", {"ipch": 5.03, "iequal": 19, "irepeat": 3, "ibase": 2}, "cpsxpch 5.03, 19, 3, 2"),
+    ("cpsmidib", {}, "cpsmidib"),
+    ("cpsmidib_i", {"irange": 12}, "cpsmidib 12"),
+    ("cpstuni", {"index": 65, "ifn": 12}, "cpstuni 65, 12"),
+    ("cpstun", {"ktrig": 0, "kindex": 71, "kfn": 11}, "cpstun 0, 71, 11"),
+    ("cpstmid", {"ifn": 10}, "cpstmid 10"),
     ("metro", {}, "metro 2, 0"),
     ("metro", {"kfreq": 5, "initphase": .25}, "metro 5, 0.25"),
     ("changed2", {}, "changed2 0"),
@@ -1430,7 +1501,7 @@ def test_adsyn_packaged_paths_are_export_only(tmp_path, path, allowed):
     *[(op + "_i", {}, f"{op} 0, 1") for op in ("min", "max")],
     *[(op + "_a", {"ain1": 0, "ain2": 1}, f"{op} a(0), a(1)") for op in ("min", "max")],
 ])
-def test_timing_and_comparison_opcode_statements(opcode, params, statement):
+def test_timing_comparison_and_pitch_opcode_statements(opcode, params, statement):
     service = OpcodeService("/static/icons")
     output = service.get_opcode(opcode).outputs[0]
     nodes = [NodeInstance(id="probe", opcode=opcode, params=params), NodeInstance(id="out", opcode="outs")]

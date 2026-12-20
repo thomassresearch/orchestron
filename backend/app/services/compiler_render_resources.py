@@ -14,11 +14,11 @@ from pathlib import Path
 import re
 
 from backend.app.models.opcode import SignalType
-from backend.app.models.patch import GenNodeConfig, validate_gen_node_layout_config
+from backend.app.models.patch import GenNodeConfig, gen_number, validate_gen_node_layout_config
 from backend.app.models.render_plan import (
     DX7_VOICE_RESERVE, RenderCoLocation, RenderHelper, RenderPlanDiagnostic, RenderResourceAccess,
 )
-from backend.app.services.compiler_common import CompilationError
+from backend.app.services.compiler_common import CompilationError, MIDI_NOTE_READERS
 from backend.app.services.compiler_formula import lookup_input_formula_config, resolve_input_expression
 from backend.app.models.dx7 import DX7_PREVIEW_KEYS
 from backend.app.services.compiler_fm6 import preview_channel
@@ -47,7 +47,7 @@ RANDOM_STATE_USERS = frozenset({"STKSaxofony", "jitter", "random", "randomh", "r
     "swept_gate", "pluck", "marimba", "wgclar", "wgflute", "wgbow", "wgbowedbar", "prepiano"})
 TABLE_PORTS = frozenset({"ifn", "ifn1", "ifn2", "ifn3", "ifn4", "ifna", "ifnb", "ifnenv",
     "ivfn", "ivibfn", "igfn", "iwfn", "kfn", "iafn", "ioctfn", "imp", "irattles", "irubbers"})
-MIDI_READERS = frozenset({"cpsmidi", "ampmidi", "notnum", "midi_note", "midi_legato", "ctrl7", "midictrl"})
+MIDI_READERS = MIDI_NOTE_READERS | {"midi_legato", "ctrl7", "midictrl"}
 PURE_EXPRESSION_NAMES = frozenset({"sr", "kr", "ksmps", "nchnls", "0dbfs", "A4", "i", "k", "a",
     "abs", "ceil", "floor", "int", "frac", "round", "sqrt", "exp", "log", "log10", "log2",
     "sin", "cos", "tan", "sinh", "cosh", "tanh", "sininv", "cosinv", "taninv", "ampdb", "ampdbfs",
@@ -233,12 +233,13 @@ def analyze_render_resources(targets, opcode_service, *, ksmps=None, gen_asset_s
                     # Validate the pure expression grammar even when the value is dynamic.
                     resolve_input_expression(layout, node.id, port.id,
                         context.inbound_index.get((node.id, port.id), []), variables)
-                if name in {"pvsanal", "pvsosc"} and port.id == "iwintype":
-                    value, static = _static_input(node, port, context, layout)
-                    if not static:
+                # Negative window types and cpsxpch divisions select a table.
+                if (name, port.id) in {("pvsanal", "iwintype"), ("pvsosc", "iwintype"), ("cpsxpch", "iequal")}:
+                    number = gen_number(value, default=None) if static else None
+                    if number is None:
                         table("tables:*", node, "read")
-                    elif isinstance(value, (int, float)) and value < 0:
-                        table(f"table:{int(abs(value))}", node, "read")
+                    elif number < 0:
+                        table(f"table:{int(-number)}", node, "read")
                 if port.id in TABLE_PORTS and name != "GEN":
                     links = context.inbound_index.get((node.id, port.id), [])
                     if len(links) == 1 and links[0].from_node_id in private_tables:

@@ -1,4 +1,280 @@
 {
+  "cpstuni": {
+    "description": {
+      "english": "Read a custom scale once at initialization, without a MIDI event.",
+      "german": "Liest die eigene Skala einmal bei der Initialisierung ohne MIDI-Ereignis aus.",
+      "french": "Lit une gamme personnalisée à l’initialisation, sans événement MIDI.",
+      "spanish": "Consulta una escala personalizada al inicializar, sin evento MIDI."
+    },
+    "inputs": {
+      "index": {
+        "english": "Integer scale index. The base key gives the base frequency.",
+        "german": "Ganzzahliger Skalenindex. Die Basistaste liefert die Grundfrequenz.",
+        "french": "Indice entier dans la gamme. La note de base donne la fréquence de base.",
+        "spanish": "Índice entero de la escala. La tecla base da la frecuencia base."
+      },
+      "ifn": {
+        "english": "Connect GEN02 with normalization off. Enter the step count, period ratio, base Hz and base key, then a ratio for each step. Example for two steps per octave: 2, 2, 440, 69, 1, 1.5.",
+        "german": "GEN02 ohne Normalisierung anschließen. Stufenzahl, Periodenverhältnis, Grundfrequenz in Hz und Basistaste eingeben, dann ein Verhältnis pro Stufe. Beispiel mit zwei Stufen pro Oktave: 2, 2, 440, 69, 1, 1.5.",
+        "french": "Reliez GEN02 sans normalisation. Saisissez le nombre de degrés, le rapport de période, la fréquence de base en Hz et la note de base, puis un rapport par degré. Exemple à deux degrés par octave : 2, 2, 440, 69, 1, 1.5.",
+        "spanish": "Conecta GEN02 sin normalizar. Introduce el número de grados, la razón del período, la frecuencia base en Hz y la tecla base, y después una razón por grado. Ejemplo con dos grados por octava: 2, 2, 440, 69, 1, 1.5."
+      }
+    },
+    "outputs": {
+      "icps": {
+        "english": "Frequency in Hz at initialization, held for the note.",
+        "german": "Frequenz in Hz bei der Initialisierung, für die Note gehalten.",
+        "french": "Fréquence en Hz à l’initialisation, conservée pendant la note.",
+        "spanish": "Frecuencia en Hz al inicializar, fija durante la nota."
+      }
+    }
+  },
+  "cpstun": {
+    "description": {
+      "english": "Retune a sounding note by changing the index or tuning table.",
+      "german": "Ändere den Index oder die Stimmungstabelle, um einen klingenden Ton umzustimmen.",
+      "french": "Changez l’indice ou la table d’accord pour réaccorder une note tenue.",
+      "spanish": "Cambia el índice o la tabla de afinación para reafinar una nota sostenida."
+    },
+    "inputs": {
+      "ktrig": {
+        "english": "A nonzero value updates the frequency each control cycle. Zero holds the last result.",
+        "german": "Bei einem Wert ungleich null wird die Frequenz in jedem Steuerzyklus aktualisiert. Null hält den letzten Wert.",
+        "french": "Une valeur non nulle actualise la fréquence à chaque cycle de contrôle. Zéro conserve la dernière valeur.",
+        "spanish": "Un valor distinto de cero actualiza la frecuencia en cada ciclo de control. Cero mantiene el último valor."
+      },
+      "kindex": {
+        "english": "Integer scale index. The base key gives the base frequency.",
+        "german": "Ganzzahliger Skalenindex. Die Basistaste liefert die Grundfrequenz.",
+        "french": "Indice entier dans la gamme. La note de base donne la fréquence de base.",
+        "spanish": "Índice entero de la escala. La tecla base da la frecuencia base."
+      },
+      "kfn": {
+        "english": "Connect GEN02 with normalization off. Enter the step count, period ratio, base Hz and base key, then a ratio for each step. Example for two steps per octave: 2, 2, 440, 69, 1, 1.5.",
+        "german": "GEN02 ohne Normalisierung anschließen. Stufenzahl, Periodenverhältnis, Grundfrequenz in Hz und Basistaste eingeben, dann ein Verhältnis pro Stufe. Beispiel mit zwei Stufen pro Oktave: 2, 2, 440, 69, 1, 1.5.",
+        "french": "Reliez GEN02 sans normalisation. Saisissez le nombre de degrés, le rapport de période, la fréquence de base en Hz et la note de base, puis un rapport par degré. Exemple à deux degrés par octave : 2, 2, 440, 69, 1, 1.5.",
+        "spanish": "Conecta GEN02 sin normalizar. Introduce el número de grados, la razón del período, la frecuencia base en Hz y la tecla base, y después una razón por grado. Ejemplo con dos grados por octava: 2, 2, 440, 69, 1, 1.5."
+      }
+    },
+    "outputs": {
+      "kcps": {
+        "english": "Frequency in Hz at control rate. Connect to an oscillator’s frequency input.",
+        "german": "Frequenz in Hz mit Steuerrate. Mit dem Frequenzeingang eines Oszillators verbinden.",
+        "french": "Fréquence en Hz au rythme de contrôle. Reliez-la à l’entrée de fréquence d’un oscillateur.",
+        "spanish": "Frecuencia en Hz a tasa de control. Conéctala a la entrada de frecuencia de un oscilador."
+      }
+    }
+  },
+  "cpstmid": {
+    "description": {
+      "english": "Use the incoming MIDI key as an index into a custom scale at note start.",
+      "german": "Verwendet die eingehende MIDI-Taste bei Notenbeginn als Index für eine eigene Skala.",
+      "french": "Utilise la touche MIDI reçue comme indice de gamme au début de la note.",
+      "spanish": "Usa la tecla MIDI recibida como índice de una escala personalizada al inicio de la nota."
+    },
+    "inputs": {
+      "ifn": {
+        "english": "Connect GEN02 with normalization off. Enter the step count, period ratio, base Hz and base key, then a ratio for each step. Example for two steps per octave: 2, 2, 440, 69, 1, 1.5.",
+        "german": "GEN02 ohne Normalisierung anschließen. Stufenzahl, Periodenverhältnis, Grundfrequenz in Hz und Basistaste eingeben, dann ein Verhältnis pro Stufe. Beispiel mit zwei Stufen pro Oktave: 2, 2, 440, 69, 1, 1.5.",
+        "french": "Reliez GEN02 sans normalisation. Saisissez le nombre de degrés, le rapport de période, la fréquence de base en Hz et la note de base, puis un rapport par degré. Exemple à deux degrés par octave : 2, 2, 440, 69, 1, 1.5.",
+        "spanish": "Conecta GEN02 sin normalizar. Introduce el número de grados, la razón del período, la frecuencia base en Hz y la tecla base, y después una razón por grado. Ejemplo con dos grados por octava: 2, 2, 440, 69, 1, 1.5."
+      }
+    },
+    "outputs": {
+      "icps": {
+        "english": "Frequency in Hz at initialization, held for the note.",
+        "german": "Frequenz in Hz bei der Initialisierung, für die Note gehalten.",
+        "french": "Fréquence en Hz à l’initialisation, conservée pendant la note.",
+        "spanish": "Frecuencia en Hz al inicializar, fija durante la nota."
+      }
+    }
+  },
+  "cpsxpch": {
+    "description": {
+      "english": "Convert a pitch class to Hz in a custom temperament. Try 19 divisions of an octave.",
+      "german": "Wandelt eine Tonklasse in einer eigenen Stimmung in Hz um. Probiere 19 Stufen pro Oktave.",
+      "french": "Convertit une classe de hauteur en Hz selon le tempérament choisi. Essayez 19 divisions de l’octave.",
+      "spanish": "Convierte una clase de altura a Hz con una afinación propia. Prueba 19 divisiones de la octava."
+    },
+    "inputs": {
+      "ipch": {
+        "english": "Period number and step. For example, 8.03 selects step 3 of period 8.",
+        "german": "Periode und Stufe. 8.03 wählt Stufe 3 der Periode 8.",
+        "french": "Période et degré. La valeur 8.03 désigne le degré 3 de la période 8.",
+        "spanish": "Período y grado. El valor 8.03 selecciona el grado 3 del período 8."
+      },
+      "iequal": {
+        "english": "Use up to 100 equal divisions per period. A negative table number selects frequency multipliers instead.",
+        "german": "Bis zu 100 gleich große Stufen pro Periode. Eine negative Tabellennummer wählt Frequenzfaktoren aus.",
+        "french": "Jusqu’à 100 divisions égales par période. Un numéro de table négatif sélectionne des multiplicateurs de fréquence.",
+        "spanish": "Hasta 100 divisiones iguales por período. Un número de tabla negativo selecciona multiplicadores de frecuencia."
+      },
+      "irepeat": {
+        "english": "Positive ratio between periods. Use 2 for an octave or 3 for a twelfth.",
+        "german": "Positives Frequenzverhältnis der Perioden. 2 ergibt eine Oktave, 3 eine Duodezime.",
+        "french": "Rapport positif entre périodes. Utilisez 2 pour une octave ou 3 pour une douzième.",
+        "spanish": "Razón positiva entre períodos. Usa 2 para una octava o 3 para una duodécima."
+      },
+      "ibase": {
+        "english": "Frequency in Hz for pitch 0.00.",
+        "german": "Frequenz in Hz für die Tonhöhe 0.00.",
+        "french": "Fréquence en Hz pour la hauteur 0.00.",
+        "spanish": "Frecuencia en Hz para la altura 0.00."
+      }
+    },
+    "outputs": {
+      "icps": {
+        "english": "Frequency in Hz at initialization, held for the note.",
+        "german": "Frequenz in Hz bei der Initialisierung, für die Note gehalten.",
+        "french": "Fréquence en Hz à l’initialisation, conservée pendant la note.",
+        "spanish": "Frecuencia en Hz al inicializar, fija durante la nota."
+      }
+    }
+  },
+  "cpsmidinn": {
+    "description": {
+      "english": "Convert a note number to Hz without needing a MIDI event.",
+      "german": "Wandelt eine Notennummer ohne MIDI-Ereignis in Hz um.",
+      "french": "Convertit un numéro de note en Hz sans événement MIDI.",
+      "spanish": "Convierte un número de nota a Hz sin un evento MIDI."
+    },
+    "inputs": {
+      "midinn": {
+        "english": "MIDI note number. 69 gives A4 and 69.5 is a quarter tone higher.",
+        "german": "MIDI-Notennummer. 69 ergibt A4, 69.5 liegt einen Viertelton höher.",
+        "french": "Numéro de note MIDI. 69 donne un la à 440 Hz et 69.5 monte d’un quart de ton.",
+        "spanish": "Número de nota MIDI. 69 da un la de 440 Hz y 69.5 sube un cuarto de tono."
+      }
+    },
+    "outputs": {
+      "kcps": {
+        "english": "Frequency in Hz at control rate. Connect to an oscillator’s frequency input.",
+        "german": "Frequenz in Hz mit Steuerrate. Mit dem Frequenzeingang eines Oszillators verbinden.",
+        "french": "Fréquence en Hz au rythme de contrôle. Reliez-la à l’entrée de fréquence d’un oscillateur.",
+        "spanish": "Frecuencia en Hz a tasa de control. Conéctala a la entrada de frecuencia de un oscilador."
+      }
+    }
+  },
+  "cpsmidinn_i": {
+    "description": {
+      "english": "Convert a note number to Hz without needing a MIDI event.",
+      "german": "Wandelt eine Notennummer ohne MIDI-Ereignis in Hz um.",
+      "french": "Convertit un numéro de note en Hz sans événement MIDI.",
+      "spanish": "Convierte un número de nota a Hz sin un evento MIDI."
+    },
+    "inputs": {
+      "midinn": {
+        "english": "MIDI note number. 69 gives A4 and 69.5 is a quarter tone higher.",
+        "german": "MIDI-Notennummer. 69 ergibt A4, 69.5 liegt einen Viertelton höher.",
+        "french": "Numéro de note MIDI. 69 donne un la à 440 Hz et 69.5 monte d’un quart de ton.",
+        "spanish": "Número de nota MIDI. 69 da un la de 440 Hz y 69.5 sube un cuarto de tono."
+      }
+    },
+    "outputs": {
+      "icps": {
+        "english": "Frequency in Hz at initialization, held for the note.",
+        "german": "Frequenz in Hz bei der Initialisierung, für die Note gehalten.",
+        "french": "Fréquence en Hz à l’initialisation, conservée pendant la note.",
+        "spanish": "Frecuencia en Hz al inicializar, fija durante la nota."
+      }
+    }
+  },
+  "cpspch": {
+    "description": {
+      "english": "Convert an octave and pitch class to Hz in twelve-tone equal temperament.",
+      "german": "Wandelt Oktave und Tonklasse in gleichstufiger Zwölftonstimmung in Hz um.",
+      "french": "Convertit une octave et une classe de hauteur en Hz en tempérament égal à douze sons.",
+      "spanish": "Convierte una octava y una clase de altura a Hz en temperamento igual de doce tonos."
+    },
+    "inputs": {
+      "pch": {
+        "english": "The first two digits after the point count semitones from C. Try 8.00 for middle C and 8.09 for A4.",
+        "german": "Die ersten beiden Nachkommastellen zählen Halbtöne ab C. 8.00 ist das mittlere C und 8.09 ist A4.",
+        "french": "Les deux premiers chiffres après le point comptent les demi-tons depuis do. Essayez 8.00 pour le do central et 8.09 pour le la à 440 Hz.",
+        "spanish": "Los dos primeros dígitos tras el punto cuentan semitonos desde do. Prueba 8.00 para el do central y 8.09 para el la de 440 Hz."
+      }
+    },
+    "outputs": {
+      "kcps": {
+        "english": "Frequency in Hz at control rate. Connect to an oscillator’s frequency input.",
+        "german": "Frequenz in Hz mit Steuerrate. Mit dem Frequenzeingang eines Oszillators verbinden.",
+        "french": "Fréquence en Hz au rythme de contrôle. Reliez-la à l’entrée de fréquence d’un oscillateur.",
+        "spanish": "Frecuencia en Hz a tasa de control. Conéctala a la entrada de frecuencia de un oscilador."
+      }
+    }
+  },
+  "cpspch_i": {
+    "description": {
+      "english": "Convert an octave and pitch class to Hz in twelve-tone equal temperament.",
+      "german": "Wandelt Oktave und Tonklasse in gleichstufiger Zwölftonstimmung in Hz um.",
+      "french": "Convertit une octave et une classe de hauteur en Hz en tempérament égal à douze sons.",
+      "spanish": "Convierte una octava y una clase de altura a Hz en temperamento igual de doce tonos."
+    },
+    "inputs": {
+      "pch": {
+        "english": "The first two digits after the point count semitones from C. Try 8.00 for middle C and 8.09 for A4.",
+        "german": "Die ersten beiden Nachkommastellen zählen Halbtöne ab C. 8.00 ist das mittlere C und 8.09 ist A4.",
+        "french": "Les deux premiers chiffres après le point comptent les demi-tons depuis do. Essayez 8.00 pour le do central et 8.09 pour le la à 440 Hz.",
+        "spanish": "Los dos primeros dígitos tras el punto cuentan semitonos desde do. Prueba 8.00 para el do central y 8.09 para el la de 440 Hz."
+      }
+    },
+    "outputs": {
+      "icps": {
+        "english": "Frequency in Hz at initialization, held for the note.",
+        "german": "Frequenz in Hz bei der Initialisierung, für die Note gehalten.",
+        "french": "Fréquence en Hz à l’initialisation, conservée pendant la note.",
+        "spanish": "Frecuencia en Hz al inicializar, fija durante la nota."
+      }
+    }
+  },
+  "cpsmidib": {
+    "description": {
+      "english": "Read MIDI pitch including bend. The host MIDI helper skips bend messages. SCORE, legato and Sample Player voices use the unbent note.",
+      "german": "Liest die MIDI-Tonhöhe mit Pitch Bend. Der Host-MIDI-Helfer überspringt Pitch Bend. SCORE, Legato und Sample Player verwenden die unveränderte Tonhöhe.",
+      "french": "Lit la hauteur MIDI avec pitch bend. L’utilitaire MIDI hôte ignore ces messages. SCORE, le legato et Sample Player utilisent la note sans inflexion.",
+      "spanish": "Lee la altura MIDI con pitch bend. El asistente MIDI del equipo omite estos mensajes. SCORE, legato y Sample Player usan la nota sin inflexión."
+    },
+    "inputs": {
+      "irange": {
+        "english": "Maximum bend in semitones in each direction. Leave blank for the MIDI channel setting.",
+        "german": "Maximale Beugung in Halbtönen je Richtung. Leer lassen für die Einstellung des MIDI-Kanals.",
+        "french": "Écart maximal en demi-tons dans chaque sens. Laissez vide pour utiliser le réglage du canal MIDI.",
+        "spanish": "Desviación máxima en semitonos en cada dirección. Deja el campo vacío para usar el ajuste del canal MIDI."
+      }
+    },
+    "outputs": {
+      "kcps": {
+        "english": "Frequency in Hz at control rate. Connect to an oscillator’s frequency input.",
+        "german": "Frequenz in Hz mit Steuerrate. Mit dem Frequenzeingang eines Oszillators verbinden.",
+        "french": "Fréquence en Hz au rythme de contrôle. Reliez-la à l’entrée de fréquence d’un oscillateur.",
+        "spanish": "Frecuencia en Hz a tasa de control. Conéctala a la entrada de frecuencia de un oscilador."
+      }
+    }
+  },
+  "cpsmidib_i": {
+    "description": {
+      "english": "Read MIDI pitch including bend. The host MIDI helper skips bend messages. SCORE, legato and Sample Player voices use the unbent note.",
+      "german": "Liest die MIDI-Tonhöhe mit Pitch Bend. Der Host-MIDI-Helfer überspringt Pitch Bend. SCORE, Legato und Sample Player verwenden die unveränderte Tonhöhe.",
+      "french": "Lit la hauteur MIDI avec pitch bend. L’utilitaire MIDI hôte ignore ces messages. SCORE, le legato et Sample Player utilisent la note sans inflexion.",
+      "spanish": "Lee la altura MIDI con pitch bend. El asistente MIDI del equipo omite estos mensajes. SCORE, legato y Sample Player usan la nota sin inflexión."
+    },
+    "inputs": {
+      "irange": {
+        "english": "Maximum bend in semitones in each direction. Leave blank for the MIDI channel setting.",
+        "german": "Maximale Beugung in Halbtönen je Richtung. Leer lassen für die Einstellung des MIDI-Kanals.",
+        "french": "Écart maximal en demi-tons dans chaque sens. Laissez vide pour utiliser le réglage du canal MIDI.",
+        "spanish": "Desviación máxima en semitonos en cada dirección. Deja el campo vacío para usar el ajuste del canal MIDI."
+      }
+    },
+    "outputs": {
+      "icps": {
+        "english": "Frequency in Hz at initialization, held for the note.",
+        "german": "Frequenz in Hz bei der Initialisierung, für die Note gehalten.",
+        "french": "Fréquence en Hz à l’initialisation, conservée pendant la note.",
+        "spanish": "Frecuencia en Hz al inicializar, fija durante la nota."
+      }
+    }
+  },
   "instance_noise": {
     "description": {
       "english": "Repeatable white noise with a separate sequence for each rack instrument and node. Each new note advances its instrument’s sequence.",

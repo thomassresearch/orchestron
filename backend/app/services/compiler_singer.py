@@ -1,6 +1,6 @@
 """Singer is a host-fed phrase instrument, never a MIDI note instrument."""
 
-from backend.app.services.compiler_common import CompilationError
+from backend.app.services.compiler_common import CompilationError, MIDI_NOTE_READERS
 
 SLOTS = 4
 PREFIX = "__vcs_singer_"
@@ -9,10 +9,7 @@ NOTE_OPS = frozenset(
     {
         "sample_player",
         "midi_legato",
-        "cpsmidi",
-        "ampmidi",
-        "notnum",
-        "midi_note",
+        *MIDI_NOTE_READERS,
         "midictrl",
         "ampmidicurve",
         "ampmidid",
