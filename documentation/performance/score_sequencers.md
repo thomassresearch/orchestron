@@ -99,11 +99,11 @@ After a language change, **Review compatibility** lets you retain unsupported se
 
 ### Shape expression in the piano roll
 
-Finish or cancel any lyric edit. Beside **Vocals**, choose **Dynamics (dB)**, **Pitch (ct)** or **Vibrato**. CHiAKi also offers **Breathiness** and **Tension**. The curve appears over the notes, with the syllables above them. Drag the divider above **Vocals** down for more room. Use **Time zoom** to spread out short notes.
+Finish or cancel any lyric edit. Beside **Vocals**, choose **Dynamics (dB)**, **Pitch (ct)** or **Vibrato**. CHiAKi also offers **Breathiness** and **Tension**. The curve appears over the notes, with the syllables above them. Scroll up or down and the curve, its points and the scale move with the notes. Drag the divider above **Vocals** down for more room. Use **Time zoom** to spread out short notes.
 
 **Shape a whole phrase.** Choose **Dynamics (dB)** and click **Phrase**. The number beside it tells you how many notes are highlighted. With one note selected, the range extends to phrase breaks or rests of at least one second. To choose a different passage, use **Select** first and drag a box around several notes. Reopen **Dynamics (dB)** and choose **Phrase**.
 
-1. Place a point near the start at −12 dB, one halfway through at 0 dB and a third near the end at −12 dB. The voice swells and fades across all the highlighted notes. Read the dB scale on the right.
+1. Place a point near the start at −12 dB, one halfway through at 0 dB and a third near the end at −12 dB. The voice swells and fades across all the highlighted notes. Read the dB scale at the right of the highlighted phrase. The phrase has one zero line halfway between its highest and lowest notes.
 2. Drag the middle point across a note boundary to move the peak. **Position (%)** measures time from the start of the first note to the end of the last, including any rests. The curve continues through syllable changes.
 3. To accent a word, switch to **Note** and add a point at +4 dB on its note. The solid line is the curve you are editing. The white dashed curve shows the combined adjustment, limited to the control’s range. In the example, *light* has its own accent.
 
@@ -111,7 +111,7 @@ Finish or cancel any lyric edit. Beside **Vocals**, choose **Dynamics (dB)**, **
 
 The first point saves the range. Click any syllable in it to return to that curve. **Reset phrase** removes only the current phrase curve and keeps your note accents. To change the range of an existing curve, reset it before selecting another passage. Phrase curves also work for pitch offsets in cents, breathiness and tension. Vibrato stays on individual notes.
 
-**Shape a single note.** Choose **Dynamics (dB)** and **Note**, then click the syllable beneath the note you want to shape. The dashed zero line means no change.
+**Shape a single note.** Choose **Dynamics (dB)** and **Note**, then click the syllable beneath the note you want to shape. The dashed zero line runs through the centre of each note and means no change. Read the dB scale at the right edge of the selected note.
 
 1. Click near the start of the note at −12 dB, then near the middle at +3 dB and near the end at 0 dB. A smooth spline joins the three points. Each click or drag in empty space adds one point.
 2. Drag a point to move it. The point stays on its note, between its neighbours. Press **Escape** during a drag to cancel. Right-click a point to remove it.
@@ -125,7 +125,7 @@ If a curve has more than eight points, **Simplify** shows the point count before
 
 ![Teal pitch curves and gold vibrato waves aligned to the piano keys, with Sun and day sharing a G sharp](../../screenshots/score-expression-pitch.png)
 
-**Add vibrato.** Choose **Vibrato**. Drag sideways to set the start and away from the centre to increase depth. For a gentle entry, try **Delay (%)** of 26, **Rate (Hz)** of 5.5 and **Depth (ct)** of 38, then choose **Apply** beside the fields.
+**Add vibrato.** Choose **Vibrato**. Drag sideways to set the start and away from the centre of the note to increase depth. For a gentle entry, try **Delay (%)** of 26, **Rate (Hz)** of 5.5 and **Depth (ct)** of 38, then choose **Apply** beside the fields.
 
 ![Vibrato on the selected G4 with its delay, rate and depth below the piano roll](../../screenshots/score-expression-vibrato.png)
 

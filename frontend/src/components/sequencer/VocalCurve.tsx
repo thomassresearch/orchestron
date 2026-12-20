@@ -43,6 +43,7 @@ type Props = VocalLane & {
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 const signed = (value: number) => (value > 0 ? "+" : "") + value;
+const centreY = (pitch: number, row: number, top: number) => (127.5 - pitch) * row + 2 - top;
 
 // A nested SVG's bounding box includes offscreen notes and clipped handles.
 // Use the viewport transform so a drag stays in the piano roll's coordinates.
@@ -56,8 +57,10 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
   // The nested viewport starts after the fixed piano keys and bar ruler.
   const plot = Math.max(1, width - 64), height = Math.max(1, roll.height - 26);
   const pitch = control === "pitchCents" && !phrase;
-  const scale = pitch ? roll.row / 100 : Math.max(1, height - 28) / (hi - lo);
-  const baseline = (s: Segment) => pitch ? s.centre : 14 + hi * scale;
+  // Zero follows the note. Leave room for the longer side of asymmetric
+  // ranges (dynamics reaches -36 dB) when the note is centred.
+  const scale = pitch ? roll.row / 100 : Math.max(1, height / 2 - 14) / Math.max(hi, -lo);
+  const guides = control === "dynamicsDb" && height > 150 ? [hi, 0, -12, -24, lo] : [hi, 0, lo];
   const drag = useRef<Gesture>();
   const [preview, show] = useState<{ row: Expression; pitch: number; position: number; value: number; x: number; y: number }>();
   const segments = useMemo(() => {
@@ -68,7 +71,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
       const x = note.startTicks * pixels - left, span = note.durationTicks * pixels;
       if (x >= plot || visible.length >= 256) break;
       if (x + span <= 0 || silent.has(note.id)) continue;
-      const centre = (127.5 - note.pitch) * roll.row + 2 - roll.top;
+      const centre = centreY(note.pitch, roll.row, roll.top);
       if (pitch && (centre + 3 * roll.row < 0 || centre - 3 * roll.row > height)) continue;
       visible.push({ note, x, span, centre, words: labels.get(note.id) ?? [], row: rows.get(note.id) ?? { noteId: note.id } });
     }
@@ -78,8 +81,9 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
     if (!phrase) return;
     const note = notes.find(n => n.id === active);
     if (!note) return;
-    return { note, row: phrase.row, words: [], centre: 0, x: phrase.start * pixels - left, span: (phrase.end - phrase.start) * pixels };
-  }, [phrase, notes, active, pixels, left]);
+    return { note, row: phrase.row, words: [], centre: centreY(phrase.centrePitch, roll.row, roll.top),
+      x: phrase.start * pixels - left, span: (phrase.end - phrase.start) * pixels };
+  }, [phrase, notes, active, pixels, left, roll.row, roll.top]);
 
   function cancel() {
     drag.current = undefined;
@@ -109,7 +113,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
     const { row, x, span } = segment;
     const pointer = localPoint(e);
     let position = (pointer.x - x) / span * 10000;
-    let value = (baseline(segment) - pointer.y) / scale;
+    let value = (segment.centre - pointer.y) / scale;
     if (control !== "vibrato" && point !== undefined) {
       // Grab anywhere on a handle without nudging its exact value on a click.
       const dx = pointer.x - current.startX, dy = pointer.y - current.startY;
@@ -157,7 +161,9 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
     const samples = overlay && phrase ? sharedSamples(phrase) :
       control !== "vibrato" && row.splines?.includes(control) ? sampleSpline(points, control) : points;
     const px = (at: number) => x + span * at / 10000;
-    const y = (value: number) => baseline(segment) - value * scale;
+    // Keep the dashed sum on the same scale as the continuous phrase curve.
+    const baseline = shared && range ? centreY(range.centrePitch, roll.row, roll.top) : centre;
+    const y = (value: number) => baseline - value * scale;
     const curve = [[0, points[0]?.[1] ?? 0], ...samples, [10000, points[points.length - 1]?.[1] ?? 0]]
       .map(([at, v]) => px(at) + "," + y(v)).join(" ");
     // The solid line and handles always belong to the current layer. A thin
@@ -185,12 +191,20 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
         return screenX + "," + y(value);
       }).join(" ");
     }
-    const top = pitch ? y(hi) - 5 : 0, bottom = pitch ? y(lo) + 5 : height;
+    const top = Math.min(y(hi) - 5, centre - roll.row / 2);
+    const bottom = Math.max(y(lo) + 5, centre + roll.row / 2);
+    const scaleX = clamp(x + span, 36, plot) - 10;
     return (
       <g key={note.id} data-vocal-note={overlay ? undefined : note.id} data-vocal-phrase={overlay || undefined} data-current={selected}>
         <rect className="singer-hit" x={x} y={top} width={span} height={bottom - top}
           fill="currentColor" fillOpacity={selected ? overlay ? 0.04 : 0.09 : 0.015} />
         <path d={`M${x} ${top}V${bottom} M${x + span} ${top}V${bottom}`} stroke={overlay ? "currentColor" : "#64748b"} strokeOpacity=".6" />
+        {!pitch && editable && guides.map(value => (
+          <g key={value} pointerEvents="none">
+            <line x1={x} x2={x + span} y1={y(value)} y2={y(value)} stroke={value ? "#64748b" : "#cbd5e1"} strokeDasharray={value ? "2 5" : "6 4"} />
+            {selected && <text className="singer-scale" textAnchor="end" x={scaleX} y={y(value) - 7}>{signed(value)}</text>}
+          </g>
+        ))}
         {words.map(({ part, position, held }, i) => {
           const space = px(words[i + 1]?.position ?? 10000) - px(position);
           const label = held ? "+" : part.text;
@@ -210,7 +224,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
         </>}
         {wave && <polyline className="singer-line-curve" points={wave} fill="none" stroke="#fbbf24" strokeWidth={pitch ? 1.4 : 2} />}
         {control === "vibrato" && v && <>
-          <path d={`M${px(v.delay)} 0v${height} M${px(v.delay)} ${y(v.depthCents)}H${x + span}`} stroke="currentColor" strokeDasharray="4 3" />
+          <path d={`M${px(v.delay)} ${top}V${bottom} M${px(v.delay)} ${y(v.depthCents)}H${x + span}`} stroke="currentColor" strokeDasharray="4 3" />
           <circle cx={px(v.delay)} cy={y(v.depthCents)} r="5" fill="currentColor" />
         </>}
         {editable && points.map(([at, value], i) => (
@@ -264,13 +278,6 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
         commit(withCurve(row, control, row[control]!.filter((_, i) => i !== Number(target.dataset.point))));
       }}>
       <rect width="100%" height="100%" fill="transparent" />
-      {!pitch && (control === "dynamicsDb" && height > 150 ? [hi, 0, -12, -24, lo] : [hi, 0, lo]).map(value => {
-        const y = 14 + (hi - value) * scale;
-        return <g key={value} pointerEvents="none">
-          <line x2="100%" y1={y} y2={y} stroke={value ? "#64748b" : "#cbd5e1"} strokeDasharray={value ? "2 5" : "6 4"} />
-          <text className="singer-scale" textAnchor="end" x={plot - 7} y={y + 4}>{signed(value)}</text>
-        </g>;
-      })}
       {segments.map(draw)}
       {shared && draw(shared)}
       {preview && <text className="singer-readout" x={clamp(preview.x, Math.min(plot / 2, 124), Math.max(plot / 2, plot - 124))}

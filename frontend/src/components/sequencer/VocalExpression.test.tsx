@@ -44,10 +44,10 @@ it("offers the active voice's controls and keeps unsupported expression on a voi
   const extended = [...standard, "tension", "breathiness"];
   const layer = document.createElementNS("http://www.w3.org/2000/svg", "g");
   const roll = { layer, top: 1300, height: 360, row: 24, editing: true, toggle: vi.fn() };
-  function lane(controls: string[], left = 0, beatWidth = 64) {
+  function lane(controls: string[], left = 0, beatWidth = 64, top = roll.top) {
     return <VocalExpression header={null} trackId="lead" controls={controls} disabled={false}
       notes={prior.notes} vocals={vocals} noteId="first" labels={links(vocals)} copy={vocalCopy("english")}
-      left={left} width={700} pixels={beatWidth / 20160} roll={roll} secondsPerTick={1 / 40320}
+      left={left} width={700} pixels={beatWidth / 20160} roll={{ ...roll, top }} secondsPerTick={1 / 40320}
       save={save} selectNote={vi.fn()}><div className="singer-strip" /></VocalExpression>;
   }
   const view = render(lane(extended));
@@ -61,9 +61,16 @@ it("offers the active voice's controls and keeps unsupported expression on a voi
   view.rerender(lane(extended, 50, 128));
   expect(button("Tension").getAttribute("aria-pressed")).toBe("true");
   expect(layer.querySelector("circle[data-point]")?.getAttribute("cx")).toBe("206");
+  const pointY = () => Number(layer.querySelector("circle[data-point]")!.getAttribute("cy"));
+  const tensionY = pointY();
+  view.rerender(lane(extended, 50, 128, roll.top + 15));
+  expect(pointY()).toBe(tensionY - 15);
+  fireEvent.click(button("Breathiness"));
+  const breathY = pointY();
+  view.rerender(lane(extended, 50, 128));
+  expect(pointY()).toBe(breathY + 15);
   expect(save).not.toHaveBeenCalled();
   expect(readVocals(vocals, prior.notes).vocals).toEqual(original);
-  fireEvent.click(button("Breathiness"));
   fireEvent.click(button("Reset to automatic"));
   expect(save).toHaveBeenCalledWith({ noteId: "first", tension: [[5000, 0.75]] }, "breathiness");
 });

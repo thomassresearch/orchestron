@@ -667,9 +667,12 @@ it("edits a single sparse phrase across multiple notes, preserving accents on re
     for (let x = start; x <= end; x++) fireEvent.pointerMove(chart(), { clientX: x, clientY: y });
     fireEvent.pointerUp(chart(), { clientX: end, clientY: y });
   };
-  move(phrase(), 0, 0, 167);
-  move(phrase(), 48, 128, 65);
-  move(phrase(), 256, 256, 167);
+  const grid = document.querySelector(".ws-score-grid")!;
+  // Centre the phrase (halfway between MIDI 73 and 76) at y=167.
+  fireEvent.scroll(grid, { target: { scrollTop: 1107 } });
+  move(phrase(), 0, 0, 218);
+  move(phrase(), 48, 128, 150);
+  move(phrase(), 256, 256, 218);
   expect(commit).toHaveBeenCalledTimes(5);
   expect(latest().phraseExpression).toEqual([{
     noteIds: ["a", "b", "c", "d"], control: "dynamicsDb", points: [[0, -12], [5000, 4], [10000, -12]],
@@ -677,9 +680,13 @@ it("edits a single sparse phrase across multiple notes, preserving accents on re
   expect(chart().querySelectorAll(".singer-combined")).toHaveLength(1);
   expect(chart().querySelectorAll("[data-point]")).toHaveLength(3);
   const handle = () => chart().querySelector('[data-point="1"]')!;
-  move(handle(), 128, 224, 65);
+  expect(handle().getAttribute("cy")).toBe("150");
+  fireEvent.scroll(grid, { target: { scrollTop: 1138 } });
+  expect(handle().getAttribute("cy")).toBe("119");
+  expect(commit).toHaveBeenCalledTimes(5);
+  move(handle(), 128, 224, 119);
   expect(latest().phraseExpression![0].points[1]).toEqual([8750, 4]);
-  move(handle(), 224, 224, 65);
+  move(handle(), 224, 224, 119);
   expect(field("Position (%)").value).toBe("87.5");
   fireEvent.change(field("Position (%)"), { target: { value: "32" } });
   click("Update point");
@@ -746,9 +753,18 @@ it("edits sparse expression in the piano roll across shared syllables and commit
   fireEvent.contextMenu(point());
   expect(latest().vocals?.expression?.[0].pitchCents).toEqual([[2500, -100], [7500, 100]]);
   fireEvent.click(button("Vibrato"));
+  const grid = document.querySelector(".ws-score-grid")!;
+  fireEvent.scroll(grid, { target: { scrollTop: 1071 } });
   fireEvent.pointerDown(area("last"), { button: 0, clientX: 96, clientY: 14 });
   fireEvent.pointerUp(chart(), { clientX: 96, clientY: 14 });
   expect(latest().vocals?.expression?.[1]).toEqual({ noteId: "last", vibrato: { delay: 2500, rateHz: 5, depthCents: 100 } });
+  const last = (selector: string) => chart().querySelector(`[data-vocal-note="last"] ${selector}`)!;
+  const waveStart = () => last("polyline").getAttribute("points")!.split(" ")[0];
+  expect(waveStart()).toBe("80,167");
+  expect(last("circle").getAttribute("cy")).toBe("14");
+  fireEvent.scroll(grid, { target: { scrollTop: 1047 } });
+  expect(waveStart()).toBe("80,191");
+  expect(last("circle").getAttribute("cy")).toBe("38");
   fireEvent.change(screen.getByRole("spinbutton", { name: "Rate (Hz)" }), { target: { value: "6.5" } });
   fireEvent.click(button("Apply vibrato"));
   expect(latest().vocals?.expression?.[1].vibrato?.rateHz).toBe(6.5);
@@ -756,13 +772,20 @@ it("edits sparse expression in the piano roll across shared syllables and commit
   fireEvent.change(screen.getByRole("spinbutton", { name: "Dynamics (dB)" }), { target: { value: "-7" } });
   fireEvent.click(button("Add point"));
   expect(latest().vocals?.expression?.[1].dynamicsDb).toEqual([[5000, -7]]);
-  fireEvent.pointerDown(area("last"), { button: 0, clientX: 85, clientY: 50 });
-  for (let x = 86; x < 96; x++) fireEvent.pointerMove(chart(), { clientX: x, clientY: x });
-  fireEvent.pointerUp(chart(), { clientX: 96, clientY: 167 });
+  expect(last("circle").getAttribute("cy")).toBe("220.75");
+  const scaleY = () => Number(last(".singer-scale").getAttribute("y"));
+  const beforeScroll = scaleY();
+  fireEvent.scroll(grid, { target: { scrollTop: 1095 } });
+  expect(last("circle").getAttribute("cy")).toBe("172.75");
+  expect(last(".singer-hit").getAttribute("y")).toBe("87");
+  expect(scaleY()).toBe(beforeScroll - 48);
+  fireEvent.pointerDown(area("last"), { button: 0, clientX: 85, clientY: 105 });
+  for (let x = 86; x < 96; x++) fireEvent.pointerMove(chart(), { clientX: x, clientY: x + 20 });
+  fireEvent.pointerUp(chart(), { clientX: 96, clientY: 194 });
   expect(latest().vocals?.expression?.[1].dynamicsDb).toEqual([[2500, -12], [5000, -7]]);
   const oldCount = commit.mock.calls.length;
-  fireEvent.pointerDown(point(), { button: 0, clientX: 112, clientY: 135 });
-  fireEvent.pointerUp(chart(), { clientX: 113, clientY: 136 });
+  fireEvent.pointerDown(point(), { button: 0, clientX: 112, clientY: 173 });
+  fireEvent.pointerUp(chart(), { clientX: 113, clientY: 174 });
   expect(commit.mock.calls).toHaveLength(oldCount);
   const field = screen.getByRole("spinbutton", { name: "Dynamics (dB)" }) as HTMLInputElement;
   expect(field.value).toBe("-7");
