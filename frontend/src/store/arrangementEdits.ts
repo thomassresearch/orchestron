@@ -15,6 +15,8 @@ import { remapMusicalTarget, targetsOtherVariationPass } from "../lib/clipArrang
 import { draftKey } from "../lib/clipArranger/editorAdapter";
 import { saveTransposeEdits, transposeFingerprint } from "../lib/clipArranger/transposeEdits";
 import { definitionRelationships, effectiveScope } from "../lib/clipArranger/relationships";
+import { patternLibraryCopy } from "../lib/clipArranger/patternLibraryCopy";
+import { LIVE_LAUNCH_GESTURE } from "../lib/livePads";
 import { editCopy } from "../lib/clipArranger/editCopy";
 import type { SequencerState } from "../types";
 import { clipSongPlayback, songDraftPlayback, previewIdFactory } from "../lib/clipArranger/songDrafts";
@@ -67,11 +69,29 @@ function assertCurrentBasis(state: AppStore) {
   if (session && !equalContent(state.sequencer.clipArrangement, session.basis)) throw Error(editCopy(state.guiLanguage).stale);
 }
 
+export function patternSlotsBusy(state: AppStore, laneId: string) {
+  const live = state.performanceAuditions[laneId];
+  return !!live?.preview_gesture || live?.workspace_gesture === LIVE_LAUNCH_GESTURE;
+}
+
+// The backend holds active and queued Live sequences by slot until their launch ends.
+function checkLiveSlots(state: AppStore, before: ClipArrangement, after: ClipArrangement) {
+  for (const id of Object.keys(state.performanceAuditions)) {
+    if (!patternSlotsBusy(state, id)) continue;
+    const patterns = (model: ClipArrangement) => model.lanes.find(l => l.id === id)?.definitions.filter(d => d.kind === "pattern");
+    const old = patterns(before), next = patterns(after);
+    if (old && next && old.some((d, i) => next[i]?.id !== d.id)) {
+      throw Error(patternLibraryCopy[state.guiLanguage].busy);
+    }
+  }
+}
+
 export function stageArrangement(model: ClipArrangement) {
   const state = useAppStore.getState(), before = frame(state);
   assertCurrentBasis(state);
   validateArrangement(model, arrangementTimings(state.sequencer));
   if (sameArrangement(before.model, model)) return;
+  checkLiveSlots(state, before.model, model);
   record(before, model);
   atomic(() => {
     // Removed windows can own an open editor. Keep unrelated drafts and close vanished targets.
@@ -251,6 +271,8 @@ export function saveArrangementEdits() {
 }
 export function cancelArrangementEdits() {
   const state = useAppStore.getState();
+  const session = useArrangementEdits.getState().session;
+  if (session) checkLiveSlots(state, session.model, session.basis);
   atomic(() => {
     useArrangementEdits.setState({ session: null, vocalDraft: undefined });
     useStructureDraft.setState({ draft: null });
@@ -263,6 +285,7 @@ export function arrangementHistoryStep(redo: boolean) {
   if (!session) {
     const update = arrangementReplayUpdate(state, redo);
     const { sequencer } = update;
+    if (sequencer.clipArrangement) checkLiveSlots(state, state.sequencer.clipArrangement!, sequencer.clipArrangement);
     if (sequencer !== state.sequencer) atomic(() => {
       useStructureDraft.setState({ draft: null });
       useAppStore.setState({ ...update, ...cleanEditors(frame(state), sequencer.clipArrangement!, new Map()),
@@ -272,6 +295,7 @@ export function arrangementHistoryStep(redo: boolean) {
   }
   const current = frame(state), stack = redo ? session.future : session.past, target = stack[stack.length - 1];
   if (!target) return;
+  checkLiveSlots(state, current.model, target.model);
   atomic(() => {
     useArrangementEdits.setState({ session: { ...session, model: target.model,
       past: redo ? [...session.past, current] : stack.slice(0, -1), future: redo ? stack.slice(0, -1) : [...session.future, current] } });

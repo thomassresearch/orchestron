@@ -64,6 +64,21 @@ export function beginStructure(model: ClipArrangement, laneId: string, clipId: s
   const editorTarget = owner && { laneId, clipId, pass, path: owner.path, loopIteration };
   return { laneId, clipId, pass, editorTarget, basis: copy(lane), roots, history: [copy(roots)], commands: [], cursor: 0, emptied: [], emptyHistory: [[]] };
 }
+export function structureDependencies(draft: StructureDraft) {
+  const ids = new Set<string>(), profiles = new Set<string>();
+  function visit(nodes: StructureNode[]) {
+    for (const node of nodes) {
+      if (node.definition) ids.add(node.definition.id);
+      if (node.variationOf) ids.add(node.variationOf);
+      if (node.definition?.transposeProfileId) profiles.add(node.definition.transposeProfileId);
+      if (node.children) visit(node.children);
+    }
+  }
+  draft.history.forEach(visit);
+  visit(draft.roots);
+  return { ids, profiles };
+}
+
 /** Rebase onto current lane data only when the draft still owns the same clip content
  * and definitions. Include adopted content and Undo/Redo snapshots in its dependencies. */
 export function currentStructureDraft(model: ClipArrangement, draft: StructureDraft): StructureDraft | undefined {
@@ -77,16 +92,7 @@ export function currentStructureDraft(model: ClipArrangement, draft: StructureDr
   const content = ({start: _start, length: _length, offset: _offset, name: _name, nameIsExplicit: _explicit, ...rest}: Clip) => rest;
   if (!equalContent(content(clip), content(original))) return;
 
-  const ids = new Set<string>(), profiles = new Set<string>();
-  function visit(nodes: StructureNode[]) {
-    for (const node of nodes) {
-      if (node.definition) ids.add(node.definition.id);
-      if (node.variationOf) ids.add(node.variationOf);
-      if (node.definition?.transposeProfileId) profiles.add(node.definition.transposeProfileId);
-      if (node.children) visit(node.children);
-    }
-  }
-  draft.history.forEach(visit);
+  const { ids, profiles } = structureDependencies(draft);
   const previous = definitionMap(basis), current = definitionMap(lane);
   for (const id of ids) {
     if (!equalContent(previous.get(id), current.get(id))) return;

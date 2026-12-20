@@ -146,6 +146,8 @@ Right-click a pattern, group or supergroup in Arrange and choose **Mute** to hea
 
 The **Add content** picker uses the timeline colours and symbols for patterns, groups and supergroups. Group and supergroup previews show their children in playback order.
 
+Open **⋮ → [Manage patterns](documentation/performance/multitrack_arranger.md#manage-patterns)** beside a track name to see how often each pattern appears. Remove unused variations individually or in one batch. **Undo** restores them together.
+
 Drag a single clip header to free space on another track of the same sequencer type. A vertical drag keeps its start beat, and one **Undo** returns it to the original track. Hold **Option** (Mac) or **Alt** (Windows/Linux) before dragging to place a copy on the same track or another compatible track.
 
 To copy several clips across tracks, rectangle-select them and Option/Alt-drag any selected header horizontally. The copies keep their tracks and spacing. For an exact passage, drag across the ruler and right-click the highlighted range to **Copy section** or **Close time**. Right-click the playhead at the destination to **Insert time**, **Paste and insert**, or **Paste and overwrite**.

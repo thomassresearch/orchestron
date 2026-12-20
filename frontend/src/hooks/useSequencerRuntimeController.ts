@@ -2,6 +2,7 @@ import { withSingerProgress } from "../lib/singerWait";
 import { rememberTakes } from "../store/singerTakes";
 import { receiveMixerAutomation } from "../lib/liveAutomation";
 import type { MixerAutomation } from "../types";
+import { workingArrangement } from "../lib/clipArranger/editSession";
 import { arrangementPlayback } from "../store/arrangementEdits";
 import { useStructureDraft } from "../lib/clipArranger/structureStore";
 import { syncTransposeStatus } from "../lib/clipArranger/transposeStatus";
@@ -164,7 +165,7 @@ function auditionContext(id: string) {
 
 // Clip runtime slots follow the saved pattern definitions, before any temporary draft slots.
 function livePatternSequence(state: SequencerState, laneId: string, patternId: string): number[] {
-  const lane = state.clipArrangement?.lanes.find(lane => lane.id === laneId);
+  const lane = workingArrangement(state)?.lanes.find(lane => lane.id === laneId);
   const slot = lane?.definitions.filter(d => d.kind === "pattern").findIndex(d => d.id === patternId);
   if (slot === undefined || slot < 0) throw new Error("The pattern is no longer in this lane.");
   return [slot];

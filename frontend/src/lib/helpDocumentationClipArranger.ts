@@ -99,6 +99,8 @@ New, Load and Import ask before replacing pending work.
 
 ## Patterns and variations
 
+Open **⋮ → Manage patterns** beside the track name. **Uses** includes repeats. Trimmed clips, saved groups and pending edits can protect a pattern even at zero uses. Choose **Unused only**, then **Delete selected** or **Delete all unused**. Confirm and choose **Apply**. **Undo** restores the batch.
+
 Each melodic sequencer gets one vote for the scale and mode of a new pattern. Its vote comes from the most common combination among its distinct patterns used in clips. A sequencer with a tie or no placed patterns skips the vote. If the song has no clear winner, the new pattern starts in C major (Ionian).
 
 Right-click a pattern, group or supergroup and choose **Mute**. Grey stripes mark the silent span. Timing stays unchanged. Expand the track and choose **Unmute** on the same item to restore it. Individually muted children stay silent. Use **Apply** to keep the change.
@@ -205,6 +207,8 @@ Bei ausstehenden Änderungen erhält die Bearbeitungsleiste im Arranger einen be
 Neu, Laden und Importieren fragen vor dem Ersetzen eines Entwurfs nach.
 
 ## Patterns und Variationen
+
+Öffne neben dem Spurnamen **⋮ → Patterns verwalten**. **Einsätze** zählt auch Wiederholungen. Gekürzte Clips, gespeicherte Gruppen und offene Änderungen können ein Pattern selbst bei null Einsätzen schützen. Wähle **Nur ungenutzte**, dann **Auswahl löschen** oder **Alle ungenutzten löschen**. Bestätige und wähle **Anwenden**. **Rückgängig** stellt alle gelöschten Patterns zusammen wieder her.
 
 Jeder melodische Sequencer hat eine Stimme für Tonleiter und Modus eines neuen Patterns. Dafür zählt die häufigste Kombination seiner in Clips verwendeten Patterns. Jedes Pattern zählt dabei nur einmal. Bei Gleichstand oder ohne platzierte Patterns enthält sich der Sequencer. Gibt es im Song keinen eindeutigen Sieger, gilt C-Dur (Ionisch).
 
@@ -313,6 +317,8 @@ Nouveau, Charger et Importer demandent confirmation avant de remplacer les modif
 
 ## Motifs et variations
 
+À côté du nom de la piste, ouvrez **⋮ → Gérer les motifs**. Les **Utilisations** incluent les répétitions. Les clips raccourcis, les groupes enregistrés et les modifications en attente peuvent protéger un motif même à zéro utilisation. Cochez **Inutilisés uniquement**, puis choisissez **Supprimer la sélection** ou **Supprimer tous les inutilisés**. Confirmez et choisissez **Appliquer**. **Annuler** restaure le lot.
+
 Chaque séquenceur mélodique a une voix pour choisir la gamme et le mode du nouveau motif. Il vote pour la combinaison la plus fréquente parmi ses motifs distincts utilisés dans des clips. Il s’abstient en cas d’égalité ou sans motif placé. Si aucune combinaison ne l’emporte dans le morceau, le motif commence en do majeur (ionien).
 
 Faites un clic droit sur un motif, un groupe ou un supergroupe et choisissez **Couper le son**. Des hachures grises indiquent le passage silencieux. Le rythme reste inchangé. Dépliez la piste et choisissez **Rétablir le son** sur le même élément. Les éléments coupés séparément restent muets. Choisissez **Appliquer** pour garder la modification.
@@ -419,6 +425,8 @@ Un borde ámbar rodea los controles de edición del arreglador cuando hay cambio
 Nuevo, Cargar e Importar piden confirmación antes de sustituir los cambios pendientes.
 
 ## Patrones y variaciones
+
+Junto al nombre de la pista, abre **⋮ → Gestionar patrones**. Los **Usos** incluyen repeticiones. Los clips recortados, los grupos guardados y las ediciones pendientes pueden proteger un patrón incluso con cero usos. Marca **Solo sin usar** y elige **Eliminar selección** o **Eliminar todos los no usados**. Confirma y pulsa **Aplicar**. **Deshacer** restaura el lote completo.
 
 Cada secuenciador melódico tiene un voto para elegir la escala y el modo del nuevo patrón. Vota por la combinación más frecuente entre sus patrones distintos usados en clips. Si hay empate o no tiene patrones colocados, se abstiene. Si no hay un ganador claro en la canción, se usa do mayor (jónico).
 

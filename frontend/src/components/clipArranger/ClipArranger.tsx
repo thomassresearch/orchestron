@@ -5,6 +5,7 @@ import { VolumeX } from "lucide-react";
 import { placementCopy } from './placementCopy';
 import { ClipGroupFrames, groupText, layoutGroupFrames } from "./ClipGroupFrames";
 import { clipMemberships, createClipGroup, editClipGroup, sameMembership } from "../../lib/clipArranger/clipGroups";
+import { TrackPatternMenu } from "./TrackPatternMenu";
 import { TrackMove } from "./TrackDestination";
 import type { TrackDestination } from "../../store/clipActions";
 import { ArpTrackHeader } from "./ArpTrackHeader";
@@ -1110,7 +1111,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
       suppressClipClick.current = false;
       if(dragged || structure.consumeGestureClick()){e.stopPropagation();return;}
       const target = e.target as Element;
-      if (target.closest("dialog")) return;
+      if (target.closest("dialog, [data-track-menu], [role=menu]")) return;
       if (e.detail === 0 && target.closest("[data-ruler-range]")) return;
       if (!target.closest("[data-clip-group], [data-playhead-handle], [data-arranger-cut], [data-arranger-clip], [data-instrument-header], [data-instrument-overview], [data-lane-controllers], [data-track-routing]")) { select(null); structure.clearSelection(); }
     }} onContextMenuCapture={e => {
@@ -1219,10 +1220,14 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
           const titleButton = <button className="truncate text-left text-xs font-semibold text-slate-200" aria-expanded={detailed} aria-description={instrument} onClick={() => { structure.cancelDrag(); setExpanded(detailed ? null : lane.id); if (shell) { structure.clearSelection(); select({ laneId: lane.id }); } }}>{detailed ? "▾" : "▸"} {laneName}{impact?.has(lane.id) && <span className="text-amber-300" aria-label={c.unsaved}> ✎</span>}</button>;
           return <div key={lane.id}><div className="relative flex border-b border-slate-800 data-[expanded=true]:bg-cyan-400/15" data-clip-lane={lane.id} data-window-height={detailed ? expandedHeight - 14 : 40} data-instrument-id={row.ownerId} data-child-lane={row.ownerId || arp ? true : undefined} data-expanded={detailed} style={{ ...groupLabelSpace(labelPadding), minHeight: detailed ? expandedHeight + (localGrid ? 18 : 0) + labelPadding : shell && fitTracks && !labelPadding ? undefined : 48 + labelPadding }}>
             <div style={{ width: laneHeaderWidth }} className={`sticky left-0 z-20 flex shrink-0 flex-col justify-center border-r border-slate-700 px-2 py-1 ${detailed ? "bg-cyan-950" : "bg-slate-950"}`}>
-              {track && !automation ? <PerformanceDeviceName kind={sourceKeys[lane.source]} device={track} fallback={lane.id}
-                sequencer={sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice}>
-                {titleButton}
-              </PerformanceDeviceName> : titleButton}
+              <TrackPatternMenu key={generation} lane={model.lanes.find(item => item.id === lane.id)!} name={laneName}
+                language={language} timing={timing} addClip={automation?.automationSuspended ? undefined : () =>
+                  createEmpty(lane, Math.max(0, ...lane.clips.map(cl => cl.start + cl.length)))}>
+                {track && !automation ? <PerformanceDeviceName kind={sourceKeys[lane.source]} device={track} fallback={lane.id}
+                  sequencer={sequencer} guiLanguage={language} onRename={useAppStore.getState().renamePerformanceDevice}>
+                  {titleButton}
+                </PerformanceDeviceName> : titleButton}
+              </TrackPatternMenu>
               {!row.ownerId && !arp && !isDetached(lane) && <div data-track-routing className="flex min-w-0 items-center gap-1">
                 <ArrangeTrackRouting id={lane.id} kind={lane.source} language={language} moved={selectMovedTrack} />
                 {instrument && <div className="truncate text-[11px] leading-tight text-slate-300" title={instrument}>{instrument}</div>}

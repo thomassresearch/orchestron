@@ -316,6 +316,20 @@ Double-click any pattern placement to edit its shared definition. The toolbar sh
 
 Double-clicking the clip header opens the top-level item at the clicked beat. See [Edit and save](pattern_pads_and_pad_looper.md#edit-and-save) to change one occurrence or all linked uses. A variation within a loop can split its window into before, edited and after parts while preserving the song's timing.
 
+### Manage patterns
+
+Removing a placement leaves its pattern available in **Add content** and **Live**. To remove the pattern itself, open **⋮** beside the track name and choose **Manage patterns**. You can also right-click the track name or focus it and press Shift+F10.
+
+**Uses** counts placements within clip boundaries, including repeats, muted placements and patterns inside groups. A lock means the pattern is still needed. For example, the *Bridge* below has zero uses because the clip ends before it plays. Lengthening the clip can bring it back. *Outro* belongs to a saved group. Pending edits can also protect a pattern.
+
+![Manage patterns for Lead vocal with Verse variation 1 selected, two unused patterns and locks on the saved Outro and hidden Bridge](../../screenshots/arranger-manage-patterns.png)
+
+1. Check **Unused only** to show the patterns you can delete. If you are previewing or launching a pattern on this track in Live, stop it first.
+2. Select the variations to remove and choose **Delete selected**, or choose **Delete all unused** for the whole track. Check the names and confirm **Delete patterns**.
+3. Choose **Apply** in Arrange to keep the change, then **Save Performance**. The patterns disappear from this track’s picker and Live launcher. Physical pads and patterns on other tracks stay intact.
+
+One **Undo** restores the batch in its original order, including any lyrics. **Redo** removes it again. Before applying, **Cancel** discards all pending arrangement edits.
+
 ## Play and jam
 
 Beside **BPM**, the transport shows playhead time / total song length in `mm:ss.ff`, where `ff` is hundredths of a second. The total includes trailing silence up to **Song end**. When a passage loops, the first time follows the playhead back to the loop start and the second still shows the full song length. Changing BPM recalculates both times.

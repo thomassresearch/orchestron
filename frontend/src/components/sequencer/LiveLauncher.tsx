@@ -61,7 +61,8 @@ export function LiveLauncher({ sequencer, language, engineRunning, actions, add,
   const authored = useAppStore(s => s.sequencer);
   const song = useSongPlaybackState();
   const names = useMemo(() => new Map(authored.clipArrangement?.lanes.map(lane =>
-    [lane.id, livePatternNames(lane)])), [authored.clipArrangement]);
+    [lane.id, livePatternNames(lane, song.clipArrangement?.lanes.find(l => l.id === lane.id))])),
+    [authored.clipArrangement, song.clipArrangement]);
   const runtime = useAppStore(s => s.sequencerRuntime);
   const auditions = useAppStore(s => s.performanceAuditions);
   const draft = useAppStore(s => s.clipAuditionDraft);
