@@ -41,14 +41,53 @@
 }
 .singer-strip button[data-active=true] { background: #115e59; color: #f0fdfa; }
 .singer-strip button[data-shared=true] { border-left: 2px solid #fbbf24; }
-.singer-strip button:disabled { opacity: 1; }
+.singer-panel .singer-strip button:disabled { opacity: 1; }
 .singer-strip button[data-silent=true] { opacity: .45; }
 .singer-strip button[data-silent=false] { z-index: 1; }
+.singer-strip button[data-missing=true] { background: #431f12; color: #fed7aa; border: 1px dashed #fb923c; font-weight: 700; }
 .singer-strip button:focus-visible { outline-offset: -2px; }
 .singer-strip .singer-marker {
   position: absolute; top: 0; height: 100%; padding: 7px 4px; font-variant-numeric: tabular-nums;
   pointer-events: none; z-index: 2; border-left: 2px solid #fbbf24; color: #fef3c7; background: #020617e6;
 }
+
+.singer-panel .singer-lane-tools { gap: 5px; }
+.singer-panel .singer-expression-toggle, .singer-panel .singer-reset,
+.singer-parameters button { display: inline-flex; align-items: center; gap: 6px; }
+.singer-panel .singer-expression-toggle { background: transparent; border-color: transparent; }
+.singer-panel .singer-expression-toggle[aria-expanded=true] { color: #99f6e4; }
+.singer-parameters { display: flex; gap: 2px; flex-wrap: wrap; }
+.singer-parameters button { padding: 3px 8px; color: #cbd5e1; background: transparent; border-color: transparent; }
+.singer-parameters button span { height: 7px; width: 7px; border-radius: 50%; }
+.singer-parameters button:hover:not(:disabled) { background: #1e293b; }
+.singer-parameters button[aria-pressed=true] { background: #24344a; border-color: #475e76; color: #fff; }
+.singer-expression { margin: -4px 0 7px; border-bottom: 1px solid #334155; }
+.singer-curve {
+  position: relative; margin: 0 -9px 0 55px; background: #060d1d;
+  font-variant-numeric: tabular-nums; user-select: none;
+}
+.singer-axis { position: absolute; right: 100%; width: 60px; font-size: 11px; }
+.singer-axis span { position: absolute; right: 9px; transform: translateY(-50%); }
+.singer-curve svg {
+  display: block; overflow: hidden; touch-action: none;
+  background-image: linear-gradient(90deg, #27354a 1px, transparent 1px);
+}
+.singer-curve g { cursor: crosshair; }
+.singer-curve g:hover rect { fill-opacity: .16; }
+.singer-curve g:not([data-current=true]):not(:hover) { opacity: .75; }
+.singer-curve circle[data-point] { cursor: grab; }
+.singer-curve circle[data-point]:hover { fill: currentColor; }
+.singer-curve output {
+  position: absolute; top: 2px; right: 6px; pointer-events: none;
+  border-radius: 3px; padding: 1px 5px; background: #020617ea;
+}
+.singer-panel .singer-values { gap: 5px 10px; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+.singer-values strong { width: 46px; text-align: right; padding-right: 4px; }
+.singer-values form { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.singer-values input[type=number] { width: 68px; padding: 3px 5px; }
+.singer-values button { padding: 3px 7px; }
+.singer-values .singer-reset { border-color: transparent; background: transparent; }
+.singer-curve-hint { color: #a4b5ca; font-size: 11px; }
 
 .singer-progress[value] { appearance: none; border: none; background: #334155; }
 .singer-progress[value]::-webkit-progress-bar { background: #334155; }

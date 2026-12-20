@@ -3,14 +3,15 @@ import { singerAuthoring } from "../../api/singer";
 import { VocalPanel } from "./VocalEditor";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
 import { scoreBinding } from "../../lib/clipArranger/instrumentLanes";
-import { pasteScoreNotes, retainLyrics } from "../../lib/singer";
+import { pasteScoreNotes, retainLyrics, type Vocals } from "../../lib/singer";
+import { links } from "../../lib/singerLyrics";
 import { draggedBadge, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { GuiLanguage, ScoreNoteState, ScorePadState, ScoreTrackState } from "../../types";
 import { buildSequencerChordOptions, scaleDegreeForNote } from "../../lib/sequencer";
-import { SCORE_TICKS_PER_QUARTER, scoreBeatTicks, scoreLengthTicks } from "../../lib/scoreSequencer";
+import { SCORE_TICKS_PER_QUARTER, scoreBeatTicks, scoreLengthTicks, scorePitchLabel } from "../../lib/scoreSequencer";
 import { SubdivisionSelect } from "./SequencerTimingControls";
 import { usePatternEditor } from "./PatternEditor";
 import { usePerformanceEditorState } from "./PerformanceEditorState";
@@ -18,8 +19,6 @@ import { scoreCopy } from "./scoreCopy";
 import { ScoreTransportContext } from "./ScoreTransportContext";
 import { useAppStore } from "../../store/useAppStore";
 
-const names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-export const scorePitchLabel = (pitch: number) => `${names[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 const colors = ["#fb7185", "#fb923c", "#facc15", "#4ade80", "#22d3ee", "#60a5fa", "#c084fc"];
 const button = "rounded border border-slate-600 bg-slate-900 px-2 py-1 text-xs text-slate-200 hover:border-cyan-300 disabled:opacity-40";
 type Gesture = { kind: "draw" | "move" | "start" | "end" | "select"; x: number; pitch: number; ids: string[]; initial: ScoreNoteState[]; note?: ScoreNoteState };
@@ -47,8 +46,9 @@ function ScorePlayhead({ track, pad, width, height, readPosition }: {
   return <line ref={ref} y1={0} y2={height} stroke="#f8fafc" strokeWidth={1.5} pointerEvents="none" />;
 }
 
-export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, language, onCommit, onError, readPosition, soundingPad, onSubdivision }: {
+export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, language, onCommit, onError, readPosition, soundingPad, onSubdivision, pastPads }: {
   track: ScoreTrackState; padIndex: number; pad: ScorePadState; language: GuiLanguage;
+  pastPads?: ScorePadState[];
   onError?: (message: string) => void;
   onSubdivision?: (value: number) => void; onCommit: (pad: ScorePadState) => boolean; readPosition?: () => number | null; soundingPad: number;
 }) {
@@ -63,7 +63,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
     const duration = scoreLengthTicks(pad, track.timing);
     const first = compact && pad.notes.reduce<ScoreNoteState | undefined>((earliest, note) =>
       note.startTicks < duration && (!earliest || note.startTicks < earliest.startTicks) ? note : earliest, undefined);
-    return first ? { left: Math.floor(first.startTicks / beatTicks * zoom), top: (127 - first.pitch) * row }
+    return first ? { left: Math.floor(first.startTicks / beatTicks * zoom), top: Math.max(0, 127 - first.pitch - (pad.vocals ? 2 : 0)) * row }
       : { left: 0, top: 50 * 24 };
   });
   const [tool, setTool] = usePerformanceEditorState<"draw" | "select">(owner, "scoreTool", "draw");
@@ -111,6 +111,12 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   const width = pad.lengthBeats * zoom, height = 128 * row + 28;
   const snap = (x: number) => Math.round(x / step) * step;
   const points = preview ?? pad.notes;
+  const [lyricPreview, setLyricPreview] = useState<Vocals>();
+  const vocals = lyricPreview ?? pad.vocals;
+  const assigned = useMemo(() => {
+    if (!singer) return;
+    return new Set([...(vocals ? links(vocals).keys() : []), ...(vocals?.silentNoteIds ?? [])]);
+  }, [singer, vocals]);
   const property = pad.notes.find(n => n.id === propertyId);
   const chordOptions = useMemo(() => buildSequencerChordOptions(property?.pitch ?? null, pad.scaleRoot, pad.mode), [property?.pitch, pad.scaleRoot, pad.mode]);
   useEffect(() => {
@@ -264,6 +270,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       <button className={button} onClick={() => { confirmDelete(c.delete, scorePitchLabel(property.pitch), () => { onCommit(retainLyrics({ ...pad, notes: pad.notes.filter(n => n.id !== property.id) })); setPropertyId(null); }); }}>{c.delete}</button>
       <button className={button} aria-label={c.close} onClick={() => setPropertyId(null)}>×</button>
     </div>}
+    <div className="ws-score-panes">
     <div ref={scroll} className="ws-score-grid relative h-[360px] overflow-auto rounded border border-slate-700 bg-slate-950" onScroll={e => {
       const next = { left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }; saveScroll(next); setView(v => ({ ...v, ...next }));
     }}>
@@ -294,9 +301,16 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
           {beats.map(b => <g key={b}><line x1={64 + b * zoom} x2={64 + b * zoom} y1={view.top} y2={view.top + view.height} stroke={b % track.timing.meterNumerator === 0 ? "#64748b" : "#334155"} />
             {b < pad.lengthBeats && zoom / track.timing.stepsPerBeat > 6 && Array.from({ length: track.timing.stepsPerBeat - 1 }, (_, j) => <line key={j} x1={64 + (b + (j + 1) / track.timing.stepsPerBeat) * zoom} x2={64 + (b + (j + 1) / track.timing.stepsPerBeat) * zoom} y1={view.top} y2={view.top + view.height} stroke="#1e293b" />)}</g>)}
           <line data-pattern-end="true" x1={64 + width} x2={64 + width} y1={view.top} y2={view.top + view.height} stroke="#64748b" />
-          {visible.map(n => { const x = 64 + n.startTicks / beat * zoom, y = (127 - n.pitch) * row + 29, w = Math.max(3, (Math.min(length, n.startTicks + n.durationTicks) - n.startTicks) / beat * zoom), degree = scaleDegreeForNote(n.pitch, pad.scaleRoot, pad.mode); return <g key={n.id} data-note={n.id}>
+          {visible.map(n => { const x = 64 + n.startTicks / beat * zoom, y = (127 - n.pitch) * row + 29, w = Math.max(3, (Math.min(length, n.startTicks + n.durationTicks) - n.startTicks) / beat * zoom), degree = scaleDegreeForNote(n.pitch, pad.scaleRoot, pad.mode);
+            const missing = assigned && n.velocity > 0 && !assigned.has(n.id);
+            return <g key={n.id} data-note={n.id} data-missing-lyric={missing || undefined}>
+            {missing && <title>{scorePitchLabel(n.pitch)} · {vocalCopy(language)("missing")}</title>}
             <rect data-note={n.id} x={x} y={y} width={w} height={row - 2} rx={3} fill={degree ? colors[degree - 1] : "#94a3b8"} opacity={0.55 + n.velocity / 127 * 0.4} stroke={selectedSet.has(n.id) ? "#fff" : "#0f172a"} strokeWidth={selectedSet.has(n.id) ? 2 : 1} />
-            {w > 28 && <text x={x + 7} y={y + row * 0.65} fontSize={10} fill="#0f172a" pointerEvents="none">{scorePitchLabel(n.pitch)}</text>}
+            {w > (missing ? 44 : 28) && <text x={x + 7} y={y + row * 0.65} fontSize={10} fill="#0f172a" pointerEvents="none">{scorePitchLabel(n.pitch)}</text>}
+            {missing && <g pointerEvents="none">
+              <rect x={x + 1} y={y + 1} width={w - 2} height={row - 4} rx={3} fill="none" stroke="#f97316" strokeWidth={3} strokeDasharray="6 2" />
+              {w >= 16 && <text x={x + w - 9} y={y + row * 0.67} textAnchor="middle" fill="#431407" stroke="#ffedd5" strokeWidth={2} paintOrder="stroke" fontWeight={900} fontSize={13}>!</text>}
+            </g>}
             <rect data-note={n.id} data-edge="start" x={x} y={y} width={Math.min(6, w / 3)} height={row - 2} fill="transparent" style={{ cursor: "ew-resize" }} />
             <rect data-note={n.id} data-edge="end" x={x + w - Math.min(6, w / 3)} y={y} width={Math.min(6, w / 3)} height={row - 2} fill="transparent" style={{ cursor: "ew-resize" }} />
           </g>; })}
@@ -342,15 +356,17 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
         </svg>
       </div>
     </div>
-    <VocalPanel showLyrics={showLyrics} binding={singer} track={track} pad={pad} language={language} selected={selected} position={position}
-      select={ids => {
+    <VocalPanel showLyrics={showLyrics} binding={singer} track={track} pad={pad} language={language} selected={selected} position={position} pastPads={pastPads} onPreview={setLyricPreview}
+      select={(ids, reveal = true) => {
         setSelected(ids);
+        if (!reveal) return;
         const note=pad.notes.find(n=>n.id===ids[0]), el=scroll.current;
         if (!note || !el) return;
         const x=note.startTicks/beat*zoom, y=(127-note.pitch)*row;
         if(x<el.scrollLeft || x>=el.scrollLeft+view.width-64) el.scrollLeft=Math.max(0,x-view.width/3);
         if(y<el.scrollTop || y+row>=el.scrollTop+view.height-28) el.scrollTop=Math.max(0,y-view.height/2);
       }} onCommit={onCommit} beat={beat} length={length} left={view.left} width={view.width} zoom={zoom}/>
+    </div>
     {!pad.notes.length && <p className="text-xs text-slate-500">{c.empty}</p>}
   </div>;
 });

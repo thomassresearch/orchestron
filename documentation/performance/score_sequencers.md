@@ -31,6 +31,25 @@ To replace just a few words, select the corresponding notes and type in **Lyrics
 
 An installed English or German voice suggests syllables and supplies phonemes automatically. Use a hyphen to choose the spelling boundary yourself. If the dictionary cannot find a word, mark the syllables and correct the phones after applying. On a playback-only installation, open the performance in an authoring build to edit it.
 
+### Repair lyrics after editing notes
+
+When you replace a note, some syllables can lose their place. An orange outline and **!** mark each note that still needs lyrics. Click the warning in **Vocals** to select the note and bring it into view. The pitch, bar and beat refer to the pattern, starting at bar 1.
+
+![The final G sharp in bar 4 needs lyrics. The first two syllables of melody are unassigned.](../../screenshots/score-repair-line.png)
+
+1. Choose **Repair line** or the pencil beside the saved line. Both open the whole linked line, including the missing syllables of partially linked words. You can leave the words as they are.
+2. Leave **Share notes between syllables** checked when there are more syllables than notes. In this example, `Sum-mer mel-o-dy` places two syllables on each of the first two notes and the last syllable on the final note.
+3. Check the starts under the notes. Orchestron keeps compatible manual starts and looks for missing ones in the available Undo history of this pattern. If a start is no longer available, check the suggested spacing and adjust it after applying. Notes, durations and expression stay in place.
+4. Choose **Apply lyrics** to update the draft in one edit, or **Cancel** to leave it unchanged. Choose **Prepare vocals** to check the result. In Arrange, use **Apply** to commit the pending arrangement edits, then **Save Performance**.
+
+![The repaired line places mer at 37.08% and o at 76.67% of their notes.](../../screenshots/score-repair-preview.png)
+
+A partial selection still needs the whole word. If a word extends onto a hidden or muted note, restore the pattern length or the note's velocity before replacing it. Completely unassigned words stay in **Unassigned**. Use **Sing selected notes only** for pitches that should stay silent in the vocal part.
+
+### Resize the piano roll and Vocals
+
+Drag the divider above the pattern toolbar up to enlarge the whole editor. **Expand** temporarily hides the overview. With **Vocals** open, drag the second divider above it down for more pitches or up for more lyrics. Scroll each area separately. Focus either divider and press Up or Down to resize, hold Shift for fine changes, or press Home or End to reach a limit. Escape cancels a drag.
+
 ### Time two words on one note
 
 1. Select one long note. Type `comes down` in **Lyrics**, leave **Share notes between syllables** checked and choose **Apply lyrics**. Both words now share the same pitch. The second starts halfway through the note.
@@ -64,7 +83,22 @@ After a language change, **Review compatibility** lets you retain unsupported se
 
 ![German pronunciation and onset correction for Über, with a prepared phrase ready to play](../../screenshots/singer-german-lyrics.png)
 
-Select a note and open **Expression**. Draw pitch, breathiness, tension or dynamics relative to the dashed zero line, or enter a percentage and value with **Add point**. Vibrato has its own delay, rate and depth. Use **New take** to try another rendition. Enter a previous take number to return to it with the same music.
+### Shape expression under the syllables
+
+Choose **Pitch (ct)**, **Dynamics (dB)** or **Vibrato** beside **Vocals**. CHiAKi also offers **Breathiness** and **Tension**. The graph follows the piano roll as you scroll and zoom. Click **Expression** to hide the graph or bring it back. Finish or cancel a lyric edit first.
+
+![Pitch adjustments in teal and the vibrato guide in gold under the syllables of Summer melody](../../screenshots/score-expression-pitch.png)
+
+1. Select a syllable or note. Solid vertical lines mark note boundaries. Dashed gold lines mark syllable starts within a note. In the example, *mel* and *o* share the same A sharp. Both use one curve across the note.
+2. Draw on the graph under a note. The dashed horizontal line is zero adjustment. For instance, draw a little below zero at the start, then rise to zero to slide into pitch. A hundred cents equals one semitone. For an exact point, enter **Position (%)** and a value, then choose **Add point**.
+3. Drag a point to move it or right-click it to remove it. Each stroke stays on the note where you started. Press Escape while dragging to cancel the stroke. **Reset to automatic** clears only the selected control on that note. Your notes and syllable timing stay in place.
+4. Choose **Vibrato** and drag sideways to set its start. Drag away from the centre to increase depth. For a gentle entry, try **Delay (%)** of 26, **Rate (Hz)** of 5.5 and **Depth (ct)** of 38, then choose **Apply** beside the fields.
+
+![Vibrato on three notes with the A sharp selected and its delay, rate and depth shown below](../../screenshots/score-expression-vibrato.png)
+
+In **Pitch (ct)** the teal line shows your pitch adjustment. The gold wave previews the effect of vibrato. The voice adds its own pitch and pronunciation during rendering. Choose **Prepare vocals** and **Audition phrase** to hear the result.
+
+Use **New take** to try another rendition. Enter a previous take number to return to it with the same music.
 
 In Arrange, **Apply** commits the edited clip and **Cancel** restores the previous version. Use **Save Performance** to keep your work. You can save unfinished lyrics without a voice installed. Prepare vocals first to [transfer the selected audio](performance_import_export.md#transfer-singer-vocals) and play it even when the renderer is stopped.
 

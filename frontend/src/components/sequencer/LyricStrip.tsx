@@ -133,6 +133,7 @@ export function LyricStrip({
           data-attack={!!label && !label.held && !disabled}
           data-shared={position > 0}
           data-silent={!label && silent.has(note.id)}
+          data-missing={!label && !silent.has(note.id)}
           style={{ left: Math.max(0, x), width: Math.max(3, end - Math.max(0, x) - 1) }}
           onPointerDown={(e) => begin(e, note, label)}
           onPointerMove={(e) => slide(e, false)}
@@ -180,7 +181,7 @@ export function LyricStrip({
                 label.part.text
             : silent.has(note.id)
               ? "–"
-              : "·"}
+              : "!"}
         </button>,
       );
     }

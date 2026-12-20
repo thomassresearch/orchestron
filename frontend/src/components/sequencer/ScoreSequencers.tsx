@@ -146,6 +146,7 @@ const ScoreCard = memo(function ScoreCard({ track, language, readPosition, sound
       onSourceChange={source => attempt(() => useAppStore.getState().commitArrangerEdit("source", [{ id: track.id, kind: "score", source }]))} />
     </PatternSettings>
     {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
-    <ScoreEditor onSubdivision={compact ? setSubdivision : undefined} track={track} padIndex={padIndex} pad={pad} language={language} onCommit={changePad} onError={setError} readPosition={readPosition} soundingPad={soundingPad} />
+    <ScoreEditor onSubdivision={compact ? setSubdivision : undefined} track={track} padIndex={padIndex} pad={pad} language={language} onCommit={changePad} onError={setError} readPosition={readPosition} soundingPad={soundingPad}
+      pastPads={!clipEditing && history.basis === basis ? history.past : undefined} />
   </article>;
 });

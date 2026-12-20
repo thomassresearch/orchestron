@@ -1,194 +1,108 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { AudioWaveform, ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { expressionBounds } from "../../lib/singer";
+import { defaultVibrato, paintCurve, type Control } from "../../lib/singerExpression";
 import type { Expression } from "../../lib/singerLyrics";
-import type { VocalCopy } from "./vocalCopy";
+import { scorePitchLabel } from "../../lib/scoreSequencer";
+import { usePerformanceEditorState } from "./PerformanceEditorState";
+import { VocalCurve, type VocalLane } from "./VocalCurve";
 
-const ranges = { pitchCents: [-200, 200], dynamicsDb: [-36, 12], breathiness: [-1, 1], tension: [-1, 1] } as const;
-type Control = keyof typeof ranges;
-type Point = [number, number];
+const colors = {
+  pitchCents: "#5eead4", dynamicsDb: "#7dd3fc", vibrato: "#fbbf24", breathiness: "#c4b5fd", tension: "#f9a8d4",
+};
 
-export function VocalExpression({
-  row,
-  save,
-  copy,
-  controls,
-}: {
-  row: Expression;
-  save: (r: Expression) => void;
-  copy: VocalCopy;
+type Props = VocalLane & {
+  header: ReactNode;
+  children: ReactNode;
+  trackId: string;
+  noteId?: string;
   controls?: string[];
-}) {
-  const [control, change] = useState<Control>("pitchCents");
-  const [lo, hi] = ranges[control];
-  const [position, setPosition] = useState(50);
-  const [level, setLevel] = useState(0);
-  const drawing = useRef<Point[]>();
-  const [draft, show] = useState<Point[]>();
-  const points = draft ?? row[control] ?? [];
-  const vibrato = row.vibrato ?? { delay: 0, rateHz: 5, depthCents: 0 };
-  const y = (n: number) => (100 * (hi - n)) / (hi - lo);
-  const enabled = !controls || controls.includes(control);
-  function trace(e: PointerEvent<SVGSVGElement>) {
-    if (!drawing.current) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
-    const value = Math.max(lo, Math.min(hi, hi - ((hi - lo) * (e.clientY - box.top)) / box.height));
-    const next: Point = [Math.round((Math.round(x * 63) * 10000) / 63), Math.round(value * 100) / 100];
-    drawing.current = [...drawing.current.filter((p) => p[0] !== next[0]), next].sort((a, b) => a[0] - b[0]);
-    show(drawing.current);
-  }
-  function reset() {
-    const next = { ...row };
-    delete next[control];
-    save(next);
-  }
-  const line = points.length ? [[0, points[0][1]], ...points, [10000, points[points.length - 1][1]]] : [];
+  disabled: boolean;
+  save: (row: Expression, control: Control) => void;
+};
+
+export function VocalExpression({ header, children, trackId, noteId, controls, disabled, save, ...lane }: Props) {
+  const { copy, notes, vocals } = lane;
+  const [preferred, choose] = usePerformanceEditorState<Control>(`device:${trackId}`, "expressionControl", "pitchCents");
+  const [expanded, toggle] = usePerformanceEditorState(`device:${trackId}`, "expressionOpen", !!vocals.expression?.length);
+  const available = (Object.keys(colors) as Control[]).filter(k => !controls || controls.includes(k));
+  const control = available.includes(preferred) ? preferred : available[0];
+  const open = expanded && !disabled && !!control && !!notes.length;
+  const active = notes.find(n => n.id === noteId) ?? notes.find(n => !vocals.silentNoteIds?.includes(n.id));
+  const row = active && (vocals.expression?.find(e => e.noteId === active.id) ?? { noteId: active.id });
+  const id = useId();
+  const commit = (next: Expression) => save(next, control);
+  const Arrow = open ? ChevronDown : ChevronRight;
   return (
-    <details>
-      <summary>
-        {copy("expression")} · {copy(control)}
-      </summary>
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label={copy("expression")}
-          value={control}
-          onChange={(e) => {
-            change(e.target.value as Control);
-            setLevel(0);
-          }}
-        >
-          {(Object.keys(ranges) as Control[]).map((c) => (
-            <option key={c} value={c}>
-              {copy(c)}
-            </option>
-          ))}
-        </select>
-        <span>
-          {copy("offset")} · {lo} … {hi}
-        </span>
-        <button onClick={reset}>{copy("reset")}</button>
+    <>
+      <div className="singer-row singer-lane-tools">
+        {header}
+        {!!notes.length && !!available.length && <>
+          <button className="singer-expression-toggle" aria-expanded={open} aria-controls={id} disabled={disabled}
+            onClick={() => toggle(!open)}>
+            <AudioWaveform size={15} aria-hidden="true" />{copy("expression")}<Arrow size={14} aria-hidden="true" />
+          </button>
+          <div className="singer-parameters" role="group" aria-label={copy("expression")}>
+            {available.map(key => (
+              <button key={key} disabled={disabled} aria-pressed={open && key === control} aria-controls={id}
+                onClick={() => { choose(key); toggle(true); }}>
+                <span style={{ backgroundColor: colors[key] }} />{copy(key)}
+              </button>
+            ))}
+          </div>
+        </>}
       </div>
-      <svg
-        className="my-1 w-full touch-none rounded bg-slate-950"
-        height={100}
-        viewBox="0 0 400 100"
-        preserveAspectRatio="none"
-        aria-label={copy("offset")}
-        onPointerDown={(e) => {
-          if (enabled && e.button === 0) {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            drawing.current = [];
-            trace(e);
-          }
-        }}
-        onPointerMove={trace}
-        onPointerCancel={() => {
-          drawing.current = undefined;
-          show(undefined);
-        }}
-        onPointerUp={() => {
-          if (drawing.current) save({ ...row, [control]: drawing.current });
-          drawing.current = undefined;
-          show(undefined);
-        }}
-      >
-        <line x2={400} y1={y(0)} y2={y(0)} stroke="#94a3b8" strokeDasharray="4 4" />
-        <polyline
-          fill="none"
-          stroke="#2dd4bf"
-          strokeWidth={2}
-          points={line.map(([x, v]) => `${x / 25},${y(v)}`).join(" ")}
-        />
-        {points.map(([x, v]) => (
-          <circle key={x} cx={x / 25} cy={y(v)} r="2.5" fill="#99f6e4">
-            <title>
-              {x / 100}% · {v}
-            </title>
-          </circle>
-        ))}
-      </svg>
-      <div className="flex flex-wrap items-center gap-2">
-        <label>
-          %{" "}
-          <input
-            type="number"
-            min={0}
-            max={100}
-            value={position}
-            onChange={(e) => setPosition(Number(e.target.value))}
-          />
-        </label>
-        <label>
-          {copy(control)}{" "}
-          <input
-            type="number"
-            step="any"
-            min={lo}
-            max={hi}
-            value={level}
-            onChange={(e) => setLevel(Number(e.target.value))}
-          />
-        </label>
-        <button
-          disabled={!enabled || position < 0 || position > 100 || level < lo || level > hi || points.length >= 64}
-          onClick={() => {
-            const x = Math.round(position * 100);
-            save({
-              ...row,
-              [control]: [...points.filter((p) => p[0] !== x), [x, level] as Point].sort((a, b) => a[0] - b[0]),
-            });
-          }}
-        >
-          {copy("point")}
-        </button>
-      </div>
-      <form
-        className="mt-2 flex flex-wrap items-center gap-2"
-        key={JSON.stringify(row.vibrato)}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const f = new FormData(e.currentTarget);
-          save({
-            ...row,
-            vibrato: {
-              delay: Math.round(Number(f.get("delay")) * 100),
-              depthCents: Number(f.get("depth")),
-              rateHz: Number(f.get("hz")),
-            },
-          });
-        }}
-      >
-        Vibrato
-        <label>
-          {copy("delay")}{" "}
-          <input
-            name="delay"
-            required
-            type="number"
-            min={0}
-            max={100}
-            step={0.01}
-            defaultValue={vibrato.delay / 100}
-          />
-        </label>
-        <label>
-          Hz <input name="hz" required type="number" min={3} max={9} step="any" defaultValue={vibrato.rateHz} />
-        </label>
-        <label>
-          {copy("depth")}{" "}
-          <input name="depth" required type="number" min={0} max={100} step="any" defaultValue={vibrato.depthCents} />
-        </label>
-        <button disabled={!!controls && !controls.includes("vibrato")}>{copy("accept")}</button>
-        <button
-          type="button"
-          onClick={() => {
-            const next = { ...row };
-            delete next.vibrato;
-            save(next);
-          }}
-        >
-          {copy("reset")}
-        </button>
+      {children}
+      {open && <section className="singer-expression" id={id} aria-label={copy("expression")} style={{ color: colors[control] }}>
+        <VocalCurve {...lane} active={active?.id} control={control} commit={commit} />
+        {row && active && !vocals.silentNoteIds?.includes(active.id) &&
+          <div className="singer-row singer-values">
+            <strong style={{ color: colors[control] }}>{scorePitchLabel(active.pitch)}</strong>
+            <Values key={JSON.stringify([row.noteId, control, row[control]])} row={row} control={control} copy={copy} commit={commit} />
+            <button className="singer-reset" disabled={!row[control]} onClick={() => {
+              const next = { ...row };
+              delete next[control];
+              commit(next);
+            }}><RotateCcw size={12} aria-hidden="true" />{copy("reset")}</button>
+            <span className="singer-curve-hint">{copy(control === "vibrato" ? "vibratoHelp" : "curveHelp")}</span>
+          </div>}
+      </section>}
+    </>
+  );
+}
+
+function Values({ row, control, copy, commit }: {
+  row: Expression; control: Control; copy: VocalLane["copy"]; commit: (next: Expression) => void;
+}) {
+  if (control === "vibrato") {
+    const v = row.vibrato ?? defaultVibrato;
+    return (
+      <form onSubmit={e => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        commit({ ...row, vibrato: { delay: Math.round(Number(data.get("delay")) * 100),
+          depthCents: Number(data.get("depth")), rateHz: Number(data.get("rate")) } });
+      }}>
+        <label>{copy("delay")} <input name="delay" required type="number" min={0} max={100} step={0.01} defaultValue={v.delay / 100} /></label>
+        <label>{copy("rate")} <input name="rate" required type="number" min={3} max={9} step="any" defaultValue={v.rateHz} /></label>
+        <label>{copy("depth")} <input name="depth" required type="number" min={0} max={100} step="any" defaultValue={v.depthCents} /></label>
+        <button className="singer-action" aria-label={copy("applyVibrato")}>{copy("accept")}</button>
       </form>
-    </details>
+    );
+  }
+  const [lo, hi] = expressionBounds[control];
+  const points = row[control] ?? [];
+  return (
+    <form onSubmit={e => {
+      e.preventDefault();
+      const data = new FormData(e.currentTarget);
+      const at = Math.round(Number(data.get("at")) * 100);
+      const next = paintCurve(points, [[at, Number(data.get("value"))]]);
+      if (next !== points) commit({ ...row, [control]: next });
+    }}>
+      <label>{copy("atPercent")} <input name="at" required type="number" min={0} max={100} step={0.01} defaultValue={50} /></label>
+      <label>{copy(control)} <input name="value" required type="number" min={lo} max={hi} step="any" defaultValue={0} /></label>
+      <button className="singer-action" disabled={points.length >= 64}>{copy("point")}</button>
+    </form>
   );
 }

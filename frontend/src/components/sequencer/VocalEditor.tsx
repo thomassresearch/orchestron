@@ -1,11 +1,14 @@
 import { Pencil } from "lucide-react";
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { singerAuthoring, singerBase, singerRequest, type Phrase } from "../../api/singer";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
+import { previousScoreVocals } from "../../lib/clipArranger/history";
+import { describeSingerIssue } from "../../lib/singerReadiness";
 import { readVocals, type Vocals } from "../../lib/singer";
 import {
   alphabetFor,
   assignLyrics,
+  audibleNotes,
   byTime,
   demoLyrics,
   demoNotes,
@@ -13,15 +16,18 @@ import {
   lyricLine,
   previewLyrics,
   readiness,
+  recoverStarts,
   singOnly,
   type Word,
 } from "../../lib/singerLyrics";
-import { scoreTrackConfig } from "../../lib/scoreSequencer";
+import { SCORE_TICKS_PER_QUARTER, scoreTrackConfig } from "../../lib/scoreSequencer";
+import { changeExpression } from "../../lib/singerExpression";
 import { useAppStore } from "../../store/useAppStore";
 import { rememberTakes } from "../../store/singerTakes";
 import type { GuiLanguage, ScorePadState, ScoreTrackState, SequencerInstrumentBinding } from "../../types";
 import { vocalCopy } from "./vocalCopy";
 import { LyricStrip } from "./LyricStrip";
+import { clampDock, DockDivider, DIVIDER_HEIGHT } from "./DockDivider";
 import { moveAttack } from "../../lib/singerTiming";
 import { useLyricTranscription } from "./useLyricTranscription";
 import { SingerPronunciation } from "./SingerPronunciation";
@@ -34,11 +40,13 @@ import "./vocals.css";
 type Props = {
   track: ScoreTrackState;
   pad: ScorePadState;
+  pastPads?: ScorePadState[];
+  onPreview: (vocals: Vocals | undefined) => void;
   binding?: SequencerInstrumentBinding;
   language: GuiLanguage;
   position: number;
   selected: string[];
-  select: (ids: string[]) => void;
+  select: (ids: string[], reveal?: boolean) => void;
   onCommit: (pad: ScorePadState) => boolean;
   beat: number;
   length: number;
@@ -49,6 +57,29 @@ type Props = {
 };
 type Choices = NonNullable<Vocals["compatibilityChoices"]>;
 
+function* earlierVocals(trackId: string, key: string | null, pastPads?: ScorePadState[]) {
+  if (pastPads) {
+    for (const pad of [...pastPads].reverse()) if (pad.vocals) yield pad.vocals;
+    return;
+  }
+  if (!key) return;
+  const { clipDrafts, sequencer } = useAppStore.getState();
+  const pattern = clipDrafts[key]?.definition;
+  if (pattern?.kind !== "pattern" || pattern.source !== "score") return;
+  const past = useArrangementEdits.getState().session?.past ?? [];
+  for (const frame of [...past].reverse()) {
+    const prior = frame.drafts[key]?.definition;
+    if (prior?.id === pattern.id && prior.kind === "pattern" && prior.source === "score" && prior.payload.vocals)
+      yield prior.payload.vocals;
+  }
+  // A freshly imported Score may have a committed definition but no Undo entries yet.
+  const committed = sequencer.clipArrangement?.lanes.find(l => l.id === trackId)
+    ?.definitions.find(d => d.id === pattern.id);
+  if (committed?.kind === "pattern" && committed.source === "score" && committed.payload.vocals)
+    yield committed.payload.vocals;
+  yield* previousScoreVocals(sequencer.clipHistory, trackId, pattern.id);
+}
+
 export function VocalPanel(props: Props) {
   const { pad, binding, language, track } = props;
   const copy = vocalCopy(language);
@@ -58,34 +89,60 @@ export function VocalPanel(props: Props) {
     null,
   );
   const panel = useRef<HTMLElement>(null);
+  const panelId = useId();
+  const shown = open ?? !!binding;
+  const [preferred, resize] = usePerformanceEditorState<number | null>(`device:${track.id}`, "vocalsHeight", null);
+  const [size, measure] = useState({ width: 0, height: 0, grip: DIVIDER_HEIGHT });
+  useLayoutEffect(() => {
+    const split = panel.current?.parentElement;
+    if (!shown || !split) return;
+    const read = () => measure({ width: split.clientWidth, height: split.clientHeight,
+      grip: window.matchMedia?.("(pointer: coarse)").matches ? 24 : DIVIDER_HEIGHT });
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(split);
+    return () => observer.disconnect();
+  }, [shown]);
+  const max = Math.max(96, size.height - size.grip - 96);
+  const height = clampDock(preferred ?? Math.min(340, size.height * 0.55), max, 96);
   useImperativeHandle(props.showLyrics, () => () => {
     toggle(true);
     requestAnimationFrame(() => {
       const el = panel.current;
       el?.scrollIntoView?.({ block: "nearest" });
-      el?.querySelector<HTMLElement>("[data-edit-line], textarea")?.focus({ preventScroll: true });
+      const field = el?.querySelector<HTMLElement>("[data-edit-line], textarea");
+      field?.scrollIntoView?.({ block: "nearest" });
+      field?.focus({ preventScroll: true });
     });
   });
   if (!singerAuthoring()) {
     return binding || pad.vocals ? <p className="singer-panel text-xs">{copy("reader")}</p> : null;
   }
-  const shown = open ?? !!binding;
+  const header = <>
+    <button aria-expanded={shown} onClick={() => toggle(!shown)}>
+      {shown ? "▾ " + copy("vocals") : "▸ " + copy("show")}
+    </button>
+    {!binding && pad.vocals && <span>{copy("stored")}</span>}
+    {shown && !binding && <span>{copy("route")}</span>}
+  </>;
   return (
-    <section ref={panel} className="singer-panel" aria-label={copy("vocals")}>
-      <div className="singer-row">
-        <button aria-expanded={shown} onClick={() => toggle(!shown)}>
-          {shown ? "▾ " + copy("vocals") : "▸ " + copy("show")}
-        </button>
-        {!binding && pad.vocals && <span>{copy("stored")}</span>}
-        {shown && !binding && <span>{copy("route")}</span>}
-      </div>
-      {shown && <VocalEditor key={track.activePad + ":" + (binding?.id ?? "-")} {...props} />}
-    </section>
+    <>
+      {shown && <DockDivider label={copy("resize")} controls={panelId} height={height} min={96} max={max}
+        layoutWidth={size.width} layoutHeight={size.height} onCommit={resize} />}
+      <section id={panelId} ref={panel} className="singer-panel" aria-label={copy("vocals")}
+        style={shown ? { height: `var(--drag-height, ${height}px)` } : undefined}>
+        {shown ? <VocalEditor key={track.activePad + ":" + (binding?.id ?? "-")} {...props} header={header} />
+          : <div className="singer-row">{header}</div>}
+      </section>
+    </>
   );
 }
 
 function VocalEditor({
+  header,
   pad,
+  pastPads,
+  onPreview,
   track,
   language,
   binding,
@@ -98,7 +155,7 @@ function VocalEditor({
   left,
   width,
   zoom,
-}: Props) {
+}: Props & { header: ReactNode }) {
   const copy = vocalCopy(language);
   const clipKey = useAppStore((s) => s.clipEditingKey);
   const field = clipKey ?? track.activePad;
@@ -117,6 +174,9 @@ function VocalEditor({
   const pin = roster[0];
   const [progress, report] = useState({ completed: 0, total: 0 });
   const voice = voices?.find((p) => !pin || pin.digest === p.digest);
+  const controls = roster.length > 1 && voices?.length
+    ? voices.filter(p => roster.some(member => member.digest === p.digest)).flatMap(p => p.controls)
+    : voice?.controls;
   const alphabet = voice?.languages[v.language] ?? alphabetFor(v.language);
   const tempo = useAppStore((s) => s.sequencer.timing.tempoBPM);
   const committed = useAppStore((s) => s.sequencer.singerTakes);
@@ -139,6 +199,8 @@ function VocalEditor({
   const [phrases, show] = useState<Phrase[]>([]);
   const [phrase, index] = useState(0);
   const request = useRef<AbortController>();
+  const notes = useMemo(() => audibleNotes(pad.notes, length), [pad.notes, length]);
+  const problem = useMemo(() => readiness(notes, v), [notes, v]);
   const wire = useMemo(
     () =>
       !binding || !pad.vocals
@@ -156,7 +218,7 @@ function VocalEditor({
     [binding, pad, tempo, track],
   );
   useEffect(() => {
-    if (!wire || !stored?.selections.length || busy || phrases.length) return;
+    if (!wire || problem || !stored?.selections.length || busy || phrases.length) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       singerRequest<{ phrases: Phrase[] }>(
@@ -175,7 +237,7 @@ function VocalEditor({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [wire, stored, busy, phrases.length]);
+  }, [wire, problem, stored, busy, phrases.length]);
 
   useEffect(() => {
     setError("");
@@ -187,13 +249,6 @@ function VocalEditor({
   }, [pad, tempo, binding?.singer, track.timing]);
 
   const all = useMemo(() => [...pad.notes].sort(byTime), [pad.notes]);
-  const notes = useMemo(
-    () =>
-      all
-        .filter((n) => n.startTicks < length && n.velocity > 0)
-        .map((n) => (n.startTicks + n.durationTicks > length ? { ...n, durationTicks: length - n.startTicks } : n)),
-    [all, length],
-  );
   const choice = useMemo(() => {
     const ids = new Set(selected);
     return notes.filter((n) => ids.has(n.id));
@@ -210,22 +265,24 @@ function VocalEditor({
     [notes, position, choice, full, silent],
   );
   const map = useMemo(() => links(v), [v]);
-  const problem = useMemo(() => readiness(notes, v), [notes, v]);
   const linkedWords = useMemo(() => {
     const ids = new Set(notes.map((n) => n.id));
     return v.words.filter((w) => w.syllables.some((s) => s.noteIds.some((id) => ids.has(id))));
   }, [v, notes]);
   const transcription = useLyricTranscription(line, v.language, voice);
+  const recovered = useMemo(() => full ? recoverStarts(linkedWords, earlierVocals(track.id, clipKey, pastPads)) : undefined,
+    [full, linkedWords, track.id, clipKey, pastPads]);
   const [queued, queue] = useState<{ line: string; target: typeof target; vocals: Vocals }>();
   const [fit, setFit] = usePerformanceEditorState(`device:${track.id}`, `lyricFit:${field}`, true);
   const preview = useMemo(
     () =>
       previewLyrics(line, target, alphabet, {
         existing: full ? linkedWords : undefined,
+        recovered,
         counts: transcription.counts,
         fit,
       }),
-    [line, target, alphabet, full, linkedWords, transcription.counts, fit],
+    [line, target, alphabet, full, linkedWords, transcription.counts, fit, recovered],
   );
   const parts = useMemo(() => v.words.flatMap((word) => word.syllables.map((part) => ({ word, part }))), [v]);
   const selectedLabels = choice.length ? map.get(choice[0].id) : undefined;
@@ -244,17 +301,24 @@ function VocalEditor({
   const proposed = useMemo(
     () =>
       preview.words?.length && !transcription.pending
-        ? assignLyrics(v, all, target, preview.words, full ? target.length : preview.offset)
+        ? assignLyrics(v, all, target, preview.words, full ? target.length : preview.offset, full)
         : undefined,
     [preview, all, target, v, full, transcription.pending],
   );
   const stripLabels = useMemo(() => (proposed ? links(proposed) : map), [map, proposed]);
+  useLayoutEffect(() => {
+    if (!proposed) return;
+    onPreview(proposed);
+    return () => onPreview(undefined);
+  }, [proposed, onPreview]);
+  const issue = useMemo(() => proposed ? readiness(notes, proposed) : problem, [proposed, notes, problem]);
   const replacing = target.slice(0, preview.offset).some((n) => map.has(n.id));
   const canRelink =
     choice.length && row && choice.every((n) => !map.get(n.id)?.some((l) => l.part.id !== row.part.id));
   function editLine() {
     setFull(true);
-    type(lyricLine(linkedWords));
+    if (!line) type(lyricLine(linkedWords));
+    requestAnimationFrame(() => input.current?.scrollIntoView?.({ block: "nearest" }));
   }
   function finishLine() {
     type("");
@@ -401,24 +465,35 @@ function VocalEditor({
   );
   return (
     <>
-      <LyricStrip
-        notes={notes}
-        vocals={v}
-        labels={stripLabels}
-        copy={copy}
-        left={left}
-        width={width}
-        pixels={zoom / beat}
-        active={row?.part.id}
-        disabled={!!line}
-        save={save}
-        select={(id, part) => {
-          select([id]);
-          inspect(part);
-        }}
-        edit={editLine}
-        inspect={openPronunciation}
-      />
+      <VocalExpression header={header} trackId={track.id} controls={controls} disabled={!!line || full || busy}
+        notes={notes} vocals={v} noteId={noteId} labels={stripLabels} copy={copy} left={left} width={width}
+        pixels={zoom / beat} beatWidth={zoom}
+        secondsPerTick={60 * track.timing.beatRateDenominator / (tempo * SCORE_TICKS_PER_QUARTER * track.timing.beatRateNumerator)}
+        save={(entry, control) => {
+          if (save(changeExpression(v, entry, control)) && choice[0]?.id !== entry.noteId) {
+            select([entry.noteId], false);
+            inspect(map.get(entry.noteId)?.[0].part.id ?? "");
+          }
+        }}>
+        <LyricStrip
+          notes={notes}
+          vocals={v}
+          labels={stripLabels}
+          copy={copy}
+          left={left}
+          width={width}
+          pixels={zoom / beat}
+          active={row?.part.id}
+          disabled={!!line}
+          save={save}
+          select={(id, part) => {
+            select([id]);
+            inspect(part);
+          }}
+          edit={editLine}
+          inspect={openPronunciation}
+        />
+      </VocalExpression>
       {full ? lyricInput : linkedWords.length > 0 && !line && (
         <div className="singer-row singer-line-row">
           <span className="singer-line">{linkedWords.map((w) => w.text).join(" ")}</span>
@@ -435,7 +510,23 @@ function VocalEditor({
           </button>
         </div>
       )}
-      <p className="text-slate-300">{copy("dragHelp")}</p>
+      {issue ? (
+        <div className="singer-row" role="status">
+          <button className="singer-warn" onClick={() => {
+            select([issue.note.id]);
+            input.current?.focus({ preventScroll: true });
+          }}>
+            {describeSingerIssue(issue, track.timing, copy)} · #{notes.indexOf(issue.note) + 1}
+          </button>
+          {!full && !proposed && linkedWords.length > 0 && issue.problem !== "overlap" &&
+            <button className="singer-action" onClick={editLine}>{copy("repair")}</button>}
+        </div>
+      ) : full && problem && proposed ? <p role="status" className="text-teal-200">
+        {copy("repaired")}
+        {preview.words?.flatMap(w => w.syllables).filter(s => s.startPosition).slice(0, 8)
+          .map(s => <span key={s.id}> · {s.text} {s.startPosition! / 100}%</span>)}
+      </p>
+        : <p className="text-slate-300">{copy("dragHelp")}</p>}
       <div className="singer-row">
         <label>
           {copy("language")}{" "}
@@ -537,8 +628,8 @@ function VocalEditor({
                   <input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} /> {copy("share")}
                 </label>
               )}
-              {!proposed && !transcription.pending && <span>{copy("invalid")}</span>}
-              {replacing && <span className="text-amber-300">{copy("replace")}</span>}
+              {!proposed && !transcription.pending && <span>{copy(full ? "outside" : "invalid")}</span>}
+              {replacing && proposed && <span className="text-amber-300">{copy("replace")}</span>}
             </>
           )}
         </div>
@@ -554,17 +645,6 @@ function VocalEditor({
         <button disabled={!!line || !choice.length} onClick={() => save(singOnly(v, notes, selected))}>
           {copy("solo")}
         </button>
-        {!line && problem && (
-          <button
-            className="singer-warn"
-            onClick={() => {
-              select([problem.note.id]);
-              input.current?.focus();
-            }}
-          >
-            {copy(problem.problem)} · #{notes.indexOf(problem.note) + 1}
-          </button>
-        )}
       </div>
       {!line && unsung.length > 0 && (
         <div className="singer-row">
@@ -646,24 +726,6 @@ function VocalEditor({
             save={updateWord}
           />
         </>
-      )}
-      {!line && noteId && (
-        <VocalExpression
-          key={noteId}
-          controls={voice?.controls}
-          copy={copy}
-          row={v.expression?.find((e) => e.noteId === noteId) ?? { noteId }}
-          save={(entry) => {
-            const expression = (v.expression ?? []).filter((e) => e.noteId !== entry.noteId);
-            if (Object.keys(entry).length > 1) expression.push(entry);
-            const next = { ...v, expression };
-            if (next.compatibilityChoices)
-              next.compatibilityChoices = next.compatibilityChoices.filter(
-                (c) => c.targetId !== entry.noteId || c.control === "phones",
-              );
-            save(next);
-          }}
-        />
       )}
       {(roster.length > 1 ||
         incompatible.length > 0 ||

@@ -7,6 +7,8 @@ import { SCORE_MAX_BEATS, SCORE_MAX_PAD_NOTES, SCORE_MAX_TOTAL_NOTES, SCORE_TICK
 export { SCORE_MAX_BEATS, SCORE_MAX_PAD_NOTES, SCORE_MAX_TOTAL_NOTES, SCORE_TICKS_PER_QUARTER, scoreBeatTicks } from "./scoreTiming";
 
 export const scoreLengthTicks = (pad: ScorePadState, timing: SequencerTimingConfig) => pad.lengthBeats * scoreBeatTicks(timing);
+const pitchNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+export const scorePitchLabel = (pitch: number) => `${pitchNames[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 export const scoreHasContent = (pad: ScorePadState, timing: SequencerTimingConfig) => pad.notes.some(n => n.velocity > 0 && n.startTicks < scoreLengthTicks(pad, timing));
 
 export function defaultScoreTrack(index: number, timing: SequencerTimingConfig): ScoreTrackState {

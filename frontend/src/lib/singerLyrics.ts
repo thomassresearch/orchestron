@@ -6,6 +6,12 @@ export type Part = Word["syllables"][number];
 export type Expression = NonNullable<Vocals["expression"]>[number];
 export const byTime = (a: ScoreNoteState, b: ScoreNoteState) =>
   a.startTicks - b.startTicks || (a.id < b.id ? -1 : a.id === b.id ? 0 : 1);
+
+export function audibleNotes(notes: ScoreNoteState[], length: number) {
+  return notes.filter(n => n.startTicks < length && n.velocity > 0)
+    .map(n => n.startTicks + n.durationTicks > length ? { ...n, durationTicks: length - n.startTicks } : n)
+    .sort(byTime);
+}
 export function alphabetFor(language: Vocals["language"]) {
   return language === "en" ? "arpabet-1" : "marzipan-1";
 }
@@ -48,6 +54,13 @@ export function readiness(notes: ScoreNoteState[], v: Vocals) {
     }
     last = note;
   }
+  // The renderer skips completely unused words but needs every part of a sung word.
+  const audible = new Map(notes.map(n => [n.id, n]));
+  for (const word of v.words) {
+    const attacks = word.syllables.map(s => audible.get(s.noteIds[0]));
+    const note = attacks.find(n => n !== undefined);
+    if (note && attacks.includes(undefined)) return { problem: "incomplete" as const, note, word };
+  }
 }
 
 export function lyricLine(words: Word[]) {
@@ -77,7 +90,61 @@ function fragments(word: string, count: number) {
   return [...pieces, chars.slice(start).join("")];
 }
 
-type PreviewOptions = { counts?: Map<string, number>; existing?: Word[]; fit?: boolean };
+// Read only missing attacks, newest first. Never bring historical notes or text into the draft.
+export function recoverStarts(words: Word[], revisions: Iterable<Vocals>) {
+  const missing = new Map<string, string>();
+  for (const w of words) for (const s of w.syllables) {
+    if (!s.noteIds.length || s.needsAttack) missing.set(s.id, w.id);
+  }
+  const starts = new Map<string, number>();
+  if (!missing.size) return starts;
+  for (const v of revisions) {
+    for (const w of v.words) for (const s of w.syllables) {
+      if (!s.noteIds.length || s.needsAttack || missing.get(s.id) !== w.id) continue;
+      starts.set(s.id, s.startPosition ?? 0);
+      missing.delete(s.id);
+    }
+    if (!missing.size) break;
+  }
+  return starts;
+}
+
+type PreviewOptions = { counts?: Map<string, number>; existing?: Word[]; fit?: boolean; recovered?: Map<string, number> };
+
+function coversInOrder(parts: Part[], notes: ScoreNoteState[]) {
+  let index = -1;
+  for (const part of parts) {
+    if (part.needsAttack || !part.noteIds.length) return false;
+    for (const [i, id] of part.noteIds.entries()) {
+      if (id === notes[index]?.id) continue;
+      const previous = notes[index];
+      const next = notes[++index];
+      if (next?.id !== id || (i > 0 && previous.startTicks + previous.durationTicks !== next.startTicks)) return false;
+    }
+  }
+  return index + 1 === notes.length;
+}
+
+// Interpolate new attacks between compatible manual starts. A continuation
+// (null) always owns the beginning of its note.
+function spaceAttacks(slot: (Part | null)[], positions: Map<Part, number>) {
+  let anchor = 0, start = 0;
+  const head = slot[0];
+  const first = head && positions.get(head);
+  if (first && head.noteIds.length && first <= 10000 - slot.length) {
+    head.startPosition = first;
+    start = first;
+  }
+  for (let i = 1; i <= slot.length; i++) {
+    const end = i === slot.length ? 10000 : positions.get(slot[i]!);
+    if (end === undefined || end - start < i - anchor || 10000 - end < slot.length - i) continue;
+    for (let j = anchor + 1; j <= i && j < slot.length; j++) {
+      slot[j]!.startPosition = start + Math.round(((end - start) * (j - anchor)) / (i - anchor));
+    }
+    anchor = i;
+    start = end;
+  }
+}
 
 export function previewLyrics(
   line: string,
@@ -116,15 +183,13 @@ export function previewLyrics(
   }
   const parts = words.flatMap((w) => w.syllables);
   const old = options.existing?.flatMap((w) => w.syllables);
-  // Spelling edits keep hand-placed starts, holds, and any gaps in the original line.
+  // Spelling edits keep hand-placed starts and holds if the old mapping still fits.
   const internal = new Set(words.flatMap((w) => w.syllables.slice(0, -1)));
   if (
     old &&
     old.length === parts.length &&
-    old.every(
-      (s, i) =>
-        s.noteIds.length && (internal.has(parts[i]) || s.noteIds.length === 1 + (holds.get(parts[i])?.length ?? 0)),
-    )
+    coversInOrder(old, notes) &&
+    old.every((s, i) => internal.has(parts[i]) || s.noteIds.length === 1 + (holds.get(parts[i])?.length ?? 0))
   ) {
     parts.forEach((s, i) => {
       s.noteIds = [...old[i].noteIds];
@@ -140,15 +205,36 @@ export function previewLyrics(
   const canShare = surplus > 0 && notes.length > held;
   const extra = options.fit && canShare ? surplus : 0;
   const duration = extra ? notes.reduce((sum, note) => sum + note.durationTicks, 0) : 0;
+  // Refit broken links while keeping compatible hand-placed boundaries.
+  const positions = new Map<Part, number>();
+  if (old) {
+    let index = 0;
+    for (const [wordIndex, word] of words.entries()) {
+      const prior = options.existing?.[wordIndex];
+      const same = prior?.text.toLowerCase() === word.text.toLowerCase() ? prior : undefined;
+      for (const [i, part] of word.syllables.entries()) {
+        const s = old.length === parts.length ? old[index] : same?.syllables[i];
+        const at = s && (s.startPosition ?? options.recovered?.get(s.id));
+        if (at) positions.set(part, at);
+        index++;
+      }
+    }
+  }
+  // A change in the relative duration of two notes must not move a timed
+  // syllable to a different group just because the other note is longer now.
+  let reserved = parts.slice(1).filter(p => positions.has(p)).length;
   const slots: (Part | null)[][] = [];
   let elapsed = 0,
     shared = 0;
   for (const [i, part] of parts.entries()) {
+    const timed = i > 0 && positions.has(part);
+    if (timed) reserved--;
     // Prefer longer notes. Reserve enough remaining attacks to fit all the holds.
     if (
       shared < extra &&
       i &&
-      (parts.length - i === extra - shared || Math.round((elapsed / duration) * extra) > shared)
+      (timed || parts.length - i === extra - shared ||
+        (extra - shared > reserved && Math.round((elapsed / duration) * extra) > shared))
     ) {
       slots[slots.length - 1].push(part);
       shared++;
@@ -168,11 +254,7 @@ export function previewLyrics(
       slots.push([null]);
     }
   }
-  for (const slot of slots) {
-    slot.forEach((part, i) => {
-      if (i && part) part.startPosition = Math.round((10000 * i) / slot.length);
-    });
-  }
+  for (const slot of slots) spaceAttacks(slot, positions);
   return { words, offset: slots.length, canShare };
 }
 
@@ -183,16 +265,24 @@ export function assignLyrics(
   targets: ScoreNoteState[],
   words: Word[],
   count: number,
+  fullLine = false,
 ) {
   const ids = new Set(targets.slice(0, count).map((n) => n.id));
   const v = structuredClone(source);
   const before = v.words.flatMap((w) => w.syllables).filter((s) => s.noteIds.some((id) => ids.has(id)));
   if (before.some((s) => s.noteIds.some((id) => !ids.has(id)))) return;
   const touched = new Set(before.map((s) => s.id));
-  if (
-    v.words.some((w) => w.syllables.some((s) => touched.has(s.id)) && !w.syllables.every((s) => touched.has(s.id)))
-  )
-    return;
+  for (const w of v.words) {
+    if (!w.syllables.some(s => touched.has(s.id))) continue;
+    for (const s of w.syllables) {
+      if (touched.has(s.id)) continue;
+      // Only the full-line editor owns orphaned siblings. A linked sibling
+      // outside the visible range (e.g. a shortened pattern) stays protected.
+      if (!fullLine || s.noteIds.length) return;
+      touched.add(s.id);
+    }
+  }
+  const replaced = v.words.filter(w => touched.has(w.syllables[0].id));
   v.words = v.words.filter((w) => !touched.has(w.syllables[0].id));
   if (v.silentNoteIds) v.silentNoteIds = v.silentNoteIds.filter((id) => !ids.has(id));
   const order = new Map(all.map((n, i) => [n.id, i]));
@@ -200,7 +290,25 @@ export function assignLyrics(
     (order.get(w.syllables[0].noteIds[0]) ?? Infinity) + (w.syllables[0].startPosition ?? 0) / 10000;
   const attack = (w: Word) => JSON.stringify([w.syllables[0].noteIds[0], w.syllables[0].startPosition ?? 0]);
   const originals = new Map(source.words.filter((w) => w.syllables[0].noteIds.length).map((w) => [attack(w), w]));
-  for (const word of words) {
+  for (const [index, word] of words.entries()) {
+    const prior = replaced[index];
+    // Preserve pronunciation, phrase breaks and take choices when repairing the same word.
+    if (fullLine && replaced.length === words.length && touched.has(prior.syllables[0].id) &&
+        prior.text.toLowerCase() === word.text.toLowerCase() &&
+        prior.syllables.length === word.syllables.length && word.syllables.every(s => !s.overrides)) {
+      prior.text = word.text;
+      prior.syllables.forEach((s, i) => {
+        const part = word.syllables[i];
+        s.text = part.text;
+        s.noteIds = part.noteIds.slice();
+        delete s.needsAttack;
+        delete s.startPosition;
+        if (part.startPosition) s.startPosition = part.startPosition;
+        touched.delete(s.id);
+      });
+      v.words.push(prior);
+      continue;
+    }
     const old = originals.get(attack(word));
     // Reapplying a spelling correction must not reset every other word.
     const keep =
@@ -219,7 +327,7 @@ export function assignLyrics(
           s.startPosition === old.syllables[i].startPosition &&
           JSON.stringify(s.noteIds) === JSON.stringify(old.syllables[i].noteIds),
       );
-    if (keep) {
+    if (keep && touched.has(old.syllables[0].id)) {
       v.words.push(structuredClone(old));
       for (const part of old.syllables) touched.delete(part.id);
     } else v.words.push(word);

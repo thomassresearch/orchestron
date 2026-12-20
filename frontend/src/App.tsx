@@ -436,7 +436,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
       const current = useAppStore.getState();
       return compileSequencerConfig(compilation, current.sequencerInstruments, mode,
         arrangerActive || !!current.sequencerRuntime.independentSources, appCopy.errors.tooManySequencerTracks,
-        previews, mode === "runtime" ? current.padAudition : null);
+        previews, mode === "runtime" ? current.padAudition : null,
+        { patches: current.patches, guiLanguage: current.guiLanguage });
     },
     [appCopy.errors]
   );

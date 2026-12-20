@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 export const DIVIDER_HEIGHT = 12;
 export const MIN_DOCK = 180;
-export const maxDockHeight = (height: number, overview: number, divider: number, min = MIN_DOCK) => Math.max(min, Math.min(Math.floor(height * .6), height - overview - divider));
+export const maxDockHeight = (height: number, overview: number, divider: number, min = MIN_DOCK) => Math.max(min, height - overview - divider);
 export const clampDock = (height: number, max: number, min = MIN_DOCK) => Math.max(min, Math.min(max, Math.round(height)));
 
 export function DockDivider({ label, controls, height, max, min = MIN_DOCK, layoutWidth, layoutHeight, onCommit }: {

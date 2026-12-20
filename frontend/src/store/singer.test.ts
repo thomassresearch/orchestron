@@ -245,3 +245,26 @@ it("marks a newly prepared choir take as saveable without a musical edit", async
     useAppStore.setState(initial, true);
   }
 });
+
+it("checks the actual arranged Singer pattern before playback and names its pitch and beat", () => {
+  const doc = structuredClone(fixture.config);
+  const { sequencer, instruments } = parseSequencerConfigSnapshot(
+    { ...doc, sequencer: { ...doc.sequencer, clipArrangement: structuredClone(fixture.clip) } }, patches, null);
+  const def = sequencer.clipArrangement!.lanes[0].definitions[0];
+  if (def.kind !== "pattern" || def.source !== "score") throw new Error("Expected a Score");
+  const track = sequencer.scoreTracks[0];
+  track.name = "Lead";
+  const extra = { id: "unlinked", startTicks: 0, durationTicks: 100, velocity: 100, pitch: 56 };
+  def.payload.notes = [extra];
+  def.payload.vocals = { version: 1, language: "en", words: [] };
+  const compile = (guiLanguage: "english" | "german" = "english") =>
+    compileSequencerConfig(sequencer, instruments, "runtime", true, () => "limit", undefined, null, { patches, guiLanguage });
+  instruments[0].patchId = "piano";
+  expect(compile().score_tracks![0].pads[0].notes).toHaveLength(1);
+  instruments[0].patchId = "voice";
+  expect(() => compile()).toThrow("Lead · Verse · Lyrics · G♯3 · Bar 1, beat 1 · Assign a syllable or silence");
+  expect(() => compile("german")).toThrow(/G♯3 · Takt 1, Schlag 1 · Silbe oder Pause zuweisen/);
+  def.payload.vocals.silentNoteIds = ["unlinked"];
+  def.payload.notes.push({ ...extra, id: "muted", velocity: 0 }, { ...extra, id: "hidden", startTicks: 999999 });
+  expect(compile().score_tracks![0].pads[0].notes).toHaveLength(3);
+});

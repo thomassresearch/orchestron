@@ -43,6 +43,7 @@ type Word = {
   syllables: Syllable[];
 };
 const bounds = { pitchCents: [-200, 200], breathiness: [-1, 1], tension: [-1, 1], dynamicsDb: [-36, 12] } as const;
+export { bounds as expressionBounds };
 type Expression = { noteId: string; vibrato?: { delay: number; rateHz: number; depthCents: number } } & Partial<
   Record<keyof typeof bounds, [number, number][]>
 >;

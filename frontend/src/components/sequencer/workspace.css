@@ -464,16 +464,29 @@
 
 .ws-panes:not([data-scope-only]) .ws-pattern-surface { container: pattern-surface / size; }
 .ws-pattern-surface .ws-curve-editor { --curve-height: clamp(28px, calc(100cqh - 42px), 160px); }
-.ws-pattern-surface .ws-score-grid { height: clamp(52px, calc(100cqh - 40px), 360px); }
+.ws-pattern-surface .ws-score-editor { display: flex; flex-direction: column; height: 100cqh; }
+.ws-score-panes { --drag-height: initial; display: flex; flex-direction: column; min-width: 0; }
+.ws-pattern-surface .ws-score-panes { flex: 1 0 0; height: auto; min-height: 96px; }
+.ws-score-panes:has(> .ws-divider) { min-height: 236px; }
+.ws-score-editor:not(.ws-pattern-surface *) .ws-score-panes:has(> .ws-divider) { height: 640px; }
+.ws-score-panes > .ws-divider { flex: 0 0 12px; }
+.ws-score-panes > .singer-panel { flex: none; overflow: auto; overscroll-behavior: contain; }
+.ws-pattern-surface .ws-score-tools { flex: none; }
+.ws-score-panes:has(> .ws-divider) > .ws-score-grid,
+.ws-pattern-surface .ws-score-grid { height: auto; flex: 1 1 0; min-height: 52px; }
+@media (pointer: coarse) {
+  .ws-score-panes > .ws-divider { flex-basis: 24px; }
+}
 @container pattern-surface (max-height: 125px) {
   .ws-controller-steps [data-step-number] { padding-block: 0; line-height: 1.2; }
   .ws-controller-steps input { height: 28px; }
   .ws-curve-editor { padding-block: 2px; }
   .ws-curve-editor > div[aria-hidden] { display: none; }
   .ws-pattern-surface .ws-curve-editor { --curve-height: clamp(20px, calc(100cqh - 10px), 160px); }
-  .ws-score-editor { display: grid; grid-template-columns: minmax(0,1fr) minmax(70px,20%); gap: 4px; }
+  .ws-pattern-surface .ws-score-editor { display: grid; grid-template-columns: minmax(0,1fr) minmax(70px,20%); gap: 4px; }
   .ws-score-editor > * { grid-column: 1 / -1; }
-  .ws-score-editor .ws-score-grid { grid-area: 1 / 1; height: max(38px, calc(100cqh - 4px)); margin: 0; }
+  .ws-score-editor .ws-score-panes { grid-area: 1 / 1; height: max(38px, calc(100cqh - 4px)); min-height: 0; margin: 0; }
+  .ws-score-editor .ws-score-panes:has(> .ws-divider) { min-height: 260px; }
   .ws-score-editor .ws-score-tools { grid-area: 1 / 2; flex-direction: column; align-items: stretch; overflow: auto; max-height: 100cqh; }
   [data-beat-group] { padding-block: 0; font-size: .625rem; line-height: 1; }
 }

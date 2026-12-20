@@ -1,3 +1,4 @@
+import { singerRepairFixture } from "../../tests/singerRepairFixture";
 import { describe, expect, it } from "vitest";
 import { pasteScoreNotes, readVocals, retainLyrics, type Vocals } from "./singer";
 import { moveAttack } from "./singerTiming";
@@ -9,6 +10,7 @@ import {
   lyricLine,
   previewLyrics,
   readiness,
+  recoverStarts,
   singOnly,
 } from "./singerLyrics";
 import { defaultScoreTrack } from "./scoreSequencer";
@@ -164,5 +166,97 @@ describe("Lyrics within notes", () => {
     expect(() => readVocals({ ...v, silentNoteIds: ["0"] }, notes)).toThrow();
     second.noteIds = [];
     expect(() => readVocals(v, notes)).toThrow();
+  });
+});
+
+describe("Repairing a broken lyric line", () => {
+  const base = defaultScoreTrack(1, defaultSequencerState().timing).pads[0];
+  it("repairs only the full line, keeps surviving starts without history and protects hidden links", () => {
+    const { current } = singerRepairFixture(base);
+    const { notes } = current;
+    const v = current.vocals!;
+    const saved = structuredClone(current);
+    const p = previewLyrics("Sun-day Aft-ern-oon", notes, "arpabet-1", { existing: v.words, fit: true });
+    expect(assignLyrics(v, notes, notes, p.words!, 3)).toBeUndefined();
+    const result = assignLyrics(v, notes, notes, p.words!, 3, true)!;
+    expect(result.words[0]).toEqual(v.words[0]);
+    expect(result.words[1]).toMatchObject({ id: "two", text: "Afternoon", breakBefore: true });
+    expect(result.words[1].syllables[1].startPosition).toBe(5000);
+    expect(readiness(notes, result)).toBeUndefined();
+    expect(current).toEqual(saved);
+    v.words[1].syllables[0].noteIds = ["hidden"];
+    expect(assignLyrics(v, notes, notes, p.words!, 3, true)).toBeUndefined();
+    v.words[1].syllables[0].noteIds = [];
+    v.words[1].syllables[2].noteIds.push("hidden");
+    expect(assignLyrics(v, notes, notes, p.words!, 3, true)).toBeUndefined();
+  });
+
+  it("preserves unused words, silent notes, corrections and shared boundaries when durations change", () => {
+    const { prior, current } = singerRepairFixture(base);
+    const v = current.vocals!;
+    const targets = current.notes.map((n, i) => ({ ...n, startTicks: [0, 100, 200][i], durationTicks: i === 2 ? 1500 : 100 }));
+    const unused = { id: "later", text: "hi", syllables: [{ id: "hi", text: "hi", noteIds: [] }] };
+    const correction = [{ alphabet: "arpabet-1", phones: ["uw", "n"] }];
+    v.words[1].syllables[2].overrides = correction;
+    const existing = v.words.slice();
+    v.words.push(unused);
+    v.silentNoteIds = ["other"];
+    const recovered = recoverStarts(existing, [prior.vocals!]);
+    const p = previewLyrics("Sun-day aft-ern-oon", targets, "arpabet-1", { existing, recovered, fit: true });
+    const all = [...targets, { ...notes[0], id: "other" }];
+    const result = assignLyrics(v, all, targets, p.words!, 3, true)!;
+    expect(result.words[2]).toEqual(unused);
+    expect(result.words[1].syllables[2].overrides).toEqual(correction);
+    expect(result.silentNoteIds).toEqual(["other"]);
+    expect(result.words.flatMap(w => w.syllables.slice(1, 2).map(s => [s.noteIds[0], s.startPosition])))
+      .toEqual([["first", 3708], ["middle", 7667]]);
+    expect(readVocals(result, all).vocals).toEqual(result);
+    expect(readiness(all, result)).toBeUndefined();
+  });
+
+  it("detects a partial word even when every audible note has a label or an explicit silence", () => {
+    const { current } = singerRepairFixture(base);
+    const v = current.vocals!;
+    expect(readiness(current.notes, v)).toMatchObject({ problem: "missing", note: { id: "final" } });
+    v.silentNoteIds = ["final"];
+    expect(readiness(current.notes, v)).toMatchObject({ problem: "incomplete", word: { text: "afternoon" } });
+  });
+
+  it("uses the latest matching identity and never resurrects a deliberately reset start", () => {
+    const { prior, current } = singerRepairFixture(base);
+    const other = structuredClone(prior.vocals!);
+    other.words[1].id = "unrelated";
+    other.words[1].syllables[1].startPosition = 7000;
+    expect(recoverStarts(current.vocals!.words, [other, prior.vocals!]).get("ern")).toBe(7667);
+    other.words[1].id = "two";
+    delete other.words[1].syllables[1].startPosition;
+    expect(recoverStarts(current.vocals!.words, [other, prior.vocals!]).get("ern")).toBe(0);
+  });
+
+  it("recovers the timed start of a syllable whose only surviving link is a hold", () => {
+    const prior = { ...blank, words: parse("sky +") };
+    prior.words[0].syllables[0].startPosition = 2450;
+    const remaining = [notes[1]];
+    const v = retainLyrics({ ...base, notes: remaining, vocals: prior }).vocals!;
+    expect(readiness(remaining, v)?.problem).toBe("attack");
+    const recovered = recoverStarts(v.words, [v, prior]);
+    const p = previewLyrics(lyricLine(v.words), remaining, "a", { existing: v.words, recovered, fit: true });
+    const result = assignLyrics(v, remaining, remaining, p.words!, 1, true)!;
+    expect(result.words[0].syllables[0]).toMatchObject({ noteIds: ["1"], startPosition: 2450 });
+    expect(readiness(remaining, result)).toBeUndefined();
+  });
+
+  it("repairs crossings after notes change order and keeps starts off detached surplus text", () => {
+    const target = notes.slice(0, 2);
+    const swapped = previewLyrics("sun-day", [...target].reverse(), "a").words!;
+    const refit = previewLyrics("sun-day", target, "a", { existing: swapped });
+    expect(refit.words![0].syllables.map(s => s.noteIds)).toEqual([["0"], ["1"]]);
+    const { prior, current } = singerRepairFixture(base);
+    const existing = current.vocals!.words;
+    const recovered = recoverStarts(existing, [prior.vocals!]);
+    const p = previewLyrics(lyricLine(existing), current.notes, "a", { existing, recovered, fit: false });
+    expect(p.words![1].syllables[1].noteIds).toEqual([]);
+    expect(p.words![1].syllables[1]).not.toHaveProperty("startPosition");
+    expect(readVocals({ ...blank, words: p.words! }, current.notes).vocals?.words).toEqual(p.words);
   });
 });

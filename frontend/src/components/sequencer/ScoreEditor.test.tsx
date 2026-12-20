@@ -1,4 +1,9 @@
 // @vitest-environment jsdom
+import { singerRepairFixture } from "../../../tests/singerRepairFixture";
+import { maxDockHeight } from "./DockDivider";
+import { emptyClipHistory, recordClipEdit, replayClipEdit } from "../../lib/clipArranger/history";
+import type { ClipArrangement } from "../../lib/clipArranger/model";
+import { readiness } from "../../lib/singerLyrics";
 import { badgeMime, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { useState } from "react";
@@ -517,4 +522,158 @@ it("edits lyrics in place beside the pencil and restores the saved line on Escap
   expect(screen.getByText(saved)).toBeTruthy();
   expect(lyrics().value).toBe("");
   expect(commit).toHaveBeenCalledTimes(2);
+});
+
+it("repairs the existing Score in one draft edit, recovering manual timing without reverting the note edit", () => {
+  const sequencer = defaultSequencerState();
+  const track = defaultScoreTrack(1, sequencer.timing);
+  const { prior, current } = singerRepairFixture(track.pads[0]);
+  const model = (payload: ScorePadState, revision: number): ClipArrangement => ({
+    version: 13, revision, end: 16 * 20160, lanes: [{
+      id: track.id, source: "score", cycleTicks: null, clips: [], instrumentId: "lead",
+      definitions: [{ kind: "pattern", id: "verse", name: "Verse", revision, source: "score", payload }],
+    }],
+  });
+  const before = model(prior, 1), after = model(current, 2);
+  const history = JSON.parse(JSON.stringify(recordClipEdit(emptyClipHistory(), before, after, "Edit notes")));
+  const initial = structuredClone(history);
+  const commit = vi.fn();
+  const binding = { id: "lead", patchId: "voice", midiChannel: track.midiChannel, level: 10, effectRoutes: [], effectSourceIds: [] };
+  useAppStore.setState({
+    sequencer: { ...sequencer, scoreTracks: [track], clipArrangement: after, clipHistory: history },
+    sequencerInstruments: [binding],
+    patches: [{ id: "voice", name: "Voice", description: "", is_template: false, always_on: false, has_singer: true,
+      instrument_type: "melody", audio_inlet_names: [], audio_outlet_names: [], schema_version: 1, updated_at: "" }],
+    clipEditingKey: "edit",
+    clipDrafts: { edit: { target: { laneId: track.id, clipId: "clip", pass: 0, path: ["verse"] },
+      definition: after.lanes[0].definitions[0], baseRevision: 2 } },
+  });
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  function Editor() {
+    const [pad, update] = useState(current);
+    return <ScoreEditor track={track} padIndex={0} pad={pad} soundingPad={-1} language="english"
+      onCommit={next => { commit(next); update(next); return true; }} />;
+  }
+  render(<PerformanceEditorProvider><Editor /></PerformanceEditorProvider>);
+  const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
+  expect(button("Prepare vocals").disabled).toBe(true);
+  expect(document.querySelector(".singer-strip [data-missing=true]")?.textContent).toBe("!");
+  fireEvent.click(button(/G♯3 · Bar 4, beat 1 · Assign a syllable or silence/));
+  fireEvent.scroll(document.querySelector(".ws-score-grid")!);
+  expect(document.querySelector("[data-missing-lyric]")?.getAttribute("data-note")).toBe("final");
+  fireEvent.click(button("Edit full line"));
+  expect(button("Apply lyrics").disabled).toBe(false);
+  expect(document.querySelector("[data-missing-lyric]")).toBeNull();
+  expect(screen.getByText(/ern 76.67%/)).toBeTruthy();
+  fireEvent.click(button("Cancel"));
+  expect(document.querySelector("[data-missing-lyric]")?.getAttribute("data-note")).toBe("final");
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.click(button("Repair line"));
+  expect((screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement).value).toBe("Sun-day aft-ern-oon");
+  expect(document.querySelectorAll(".singer-strip [data-missing=true]")).toHaveLength(0);
+  fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "Sun-day Aft-ern-oon" } });
+  fireEvent.click(button("Apply lyrics"));
+  expect(commit).toHaveBeenCalledTimes(1);
+  const saved: ScorePadState = commit.mock.calls[0][0];
+  expect(saved.notes).toEqual(current.notes);
+  expect(saved.vocals?.expression).toEqual(current.vocals?.expression);
+  expect(saved.vocals?.takeRevision).toBe(3);
+  expect(saved.vocals?.words.flatMap(w => w.syllables.map(s => [s.noteIds, s.startPosition ?? 0]))).toEqual([
+    [["first"], 0], [["first"], 3708], [["middle"], 0], [["middle"], 7667], [["final"], 0],
+  ]);
+  expect(readiness(saved.notes, saved.vocals!)).toBeUndefined();
+  expect(button("Prepare vocals").disabled).toBe(false);
+  expect(document.querySelector("[data-missing-lyric]")).toBeNull();
+  expect(history).toEqual(initial);
+  const next = model(saved, 3);
+  const undo = replayClipEdit(recordClipEdit(history, after, next, "Repair"), next, false);
+  expect(undo.model).toEqual(after);
+  expect(replayClipEdit(undo.history, undo.model, true).model).toEqual(next);
+});
+
+it("allows more than 60% while reserving the overview, divider and minimum height", () => {
+  expect(maxDockHeight(1000, 245, 12)).toBe(743);
+  expect(maxDockHeight(1000, 312, 24)).toBe(664);
+  expect(maxDockHeight(390, 245, 12)).toBe(180);
+});
+
+it("resizes the independent vocal pane without losing the lyric draft or editing the Score", () => {
+  const commit = vi.fn();
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(700);
+  render(<Harness initial={[note()]} commit={commit} />);
+  const open = () => fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
+  open();
+  const input = () => screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement;
+  fireEvent.change(input(), { target: { value: "one two" } });
+  const split = () => screen.getByRole("separator", { name: "Resize piano roll and vocals" });
+  const press = (key: string) => fireEvent.keyDown(split(), { key });
+  press("End");
+  expect(split().getAttribute("aria-valuenow")).toBe("592");
+  press("Home");
+  press("ArrowUp");
+  expect(split().getAttribute("aria-valuenow")).toBe("106");
+  fireEvent.click(screen.getByRole("button", { name: /▾ Vocals/ }));
+  expect(screen.queryByRole("separator")).toBeNull();
+  open();
+  expect(split().getAttribute("aria-valuenow")).toBe("106");
+  expect(input().value).toBe("one two");
+  expect(commit).not.toHaveBeenCalled();
+});
+
+it("draws expression in note time across shared syllables and commits once without changing their timing", () => {
+  const commit = vi.fn();
+  const initial = [note(), { ...note("last", 76), startTicks: 25200 }];
+  render(<Harness initial={initial} commit={commit} />);
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  fireEvent.click(button(/Show vocal editor/));
+  fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "la-di da" } });
+  expect((button("Expression") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(button("Apply lyrics"));
+  const latest = () => commit.mock.calls[commit.mock.calls.length - 1][0] as ScorePadState;
+  const words = structuredClone(latest().vocals!.words);
+  expect(words[0].syllables[1].startPosition).toBe(5000);
+  const chart = () => document.querySelector(".singer-curve svg")!;
+  const area = (id: string) => document.querySelector(`[data-vocal-note="${id}"] rect`)!;
+  fireEvent.click(button("Pitch (ct)"));
+  expect(area("root").getAttribute("x")).toBe("16");
+  expect(area("last").getAttribute("x")).toBe("80");
+  const begin = () => {
+    fireEvent.pointerDown(area("root"), { button: 0, clientX: 32, clientY: 63 });
+    fireEvent.pointerMove(chart(), { clientX: 48, clientY: 45 });
+  };
+  begin();
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.pointerUp(chart(), { clientX: 64, clientY: 27 });
+  begin();
+  fireEvent.pointerCancel(chart());
+  begin();
+  expect(commit).toHaveBeenCalledTimes(1);
+  fireEvent.pointerUp(chart(), { clientX: 64, clientY: 27 });
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(latest().vocals?.expression).toEqual([{ noteId: "root", pitchCents: [[2500, -100], [5000, 0], [7500, 100]] }]);
+  const point = () => chart().querySelector('[data-point="1"]')!;
+  fireEvent.pointerDown(point(), { button: 0, clientX: 48, clientY: 45 });
+  fireEvent.pointerUp(chart(), { clientX: 56, clientY: 36 });
+  expect(latest().vocals?.expression?.[0].pitchCents?.[1]).toEqual([6250, 50]);
+  fireEvent.contextMenu(point());
+  expect(latest().vocals?.expression?.[0].pitchCents).toEqual([[2500, -100], [7500, 100]]);
+  fireEvent.click(button("Vibrato"));
+  fireEvent.pointerDown(area("last"), { button: 0, clientX: 96, clientY: 27 });
+  fireEvent.pointerUp(chart(), { clientX: 96, clientY: 27 });
+  expect(latest().vocals?.expression?.[1]).toEqual({ noteId: "last", vibrato: { delay: 2500, rateHz: 5, depthCents: 50 } });
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Rate (Hz)" }), { target: { value: "6.5" } });
+  fireEvent.click(button("Apply vibrato"));
+  expect(latest().vocals?.expression?.[1].vibrato?.rateHz).toBe(6.5);
+  fireEvent.click(button("Dynamics (dB)"));
+  fireEvent.change(screen.getByRole("spinbutton", { name: "Dynamics (dB)" }), { target: { value: "-7" } });
+  fireEvent.click(button("Add point"));
+  expect(latest().vocals?.expression?.[1].dynamicsDb).toEqual([[5000, -7]]);
+  fireEvent.click(within(screen.getByRole("region", { name: "Expression" })).getByRole("button", { name: "Reset to automatic" }));
+  expect(latest().vocals?.expression?.[1]).toEqual({ noteId: "last", vibrato: { delay: 2500, rateHz: 6.5, depthCents: 50 } });
+  expect(latest().notes).toEqual(initial);
+  expect(latest().vocals?.words).toEqual(words);
+  fireEvent.click(button("Expression"));
+  expect(chart()).toBeNull();
+  fireEvent.click(button("Expression"));
+  expect(button("Dynamics (dB)").getAttribute("aria-pressed")).toBe("true");
 });

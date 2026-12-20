@@ -181,7 +181,10 @@ export default function WorkspaceShell({ diagnostics, view, navigate, language, 
     if (single && !showOverview && (document.activeElement === document.body || overview?.contains(document.activeElement))) back.current?.focus({ preventScroll: true });
   }, [single, showOverview, compactArrangeEditor, view]);
   const max = maxDockHeight(size.mainHeight, trackMinimum, grip, dockMinimum);
-  const height = clampDock(layout.preferredDockHeight ?? (patternDock ? patternHeight : 260), max, dockMinimum);
+  const vocalScore = patternDock && currentDraft?.definition.kind === "pattern" &&
+    currentDraft.definition.source === "score" && currentDraft.definition.payload.vocals;
+  const defaultHeight = vocalScore ? 580 : patternDock ? patternHeight : 260;
+  const height = clampDock(layout.preferredDockHeight ?? defaultHeight, max, dockMinimum);
   useLayoutEffect(() => {
     if (!compactControls || single) return;
     const overview = main.current?.querySelector<HTMLElement>(".ws-overview");

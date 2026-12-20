@@ -37,6 +37,11 @@ function child(value: unknown, key: string | number, allowMissing = false): unkn
 
 function applyEntry(model: ClipArrangement, entry: ClipHistoryEntry, forward: boolean): ClipArrangement {
   const next = clone(model);
+  applyChanges(next, entry, forward);
+  return next;
+}
+
+function applyChanges(next: ClipArrangement, entry: ClipHistoryEntry, forward: boolean) {
   for (const change of forward ? entry.changes : [...entry.changes].reverse()) {
     if (!Array.isArray(change.path) || !change.path.length || change.path.length > 64) conflict();
     const expected = forward ? change.before : change.after, replacement = forward ? change.after : change.before;
@@ -61,7 +66,19 @@ function applyEntry(model: ClipArrangement, entry: ClipHistoryEntry, forward: bo
       }
     } else conflict();
   }
-  return next;
+}
+
+/** Visit only committed ancestors, without undoing a gesture or allocating a song per revision. */
+export function* previousScoreVocals(history: ClipHistory | undefined, laneId: string, patternId: string) {
+  if (!history?.basis) return;
+  const model = clone(history.basis);
+  for (let i = history.cursor - 1; i >= 0; i--) {
+    applyChanges(model, history.entries[i], false);
+    const pattern = model.lanes.find(l => l.id === laneId)?.definitions.find(d => d.id === patternId);
+    if (pattern?.kind !== "pattern" || pattern.source !== "score") return;
+    // The next reverse delta mutates this private copy. Never expose mutable history to the editor.
+    if (pattern.payload.vocals) yield clone(pattern.payload.vocals);
+  }
 }
 
 export function recordClipEdit(history: ClipHistory, before: ClipArrangement, after: ClipArrangement, label: string, timings: LaneTiming = {}, deviceChange?: LaneDeviceChange): ClipHistory {

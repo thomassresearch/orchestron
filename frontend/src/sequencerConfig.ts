@@ -1,6 +1,7 @@
 import { instrumentPlaybackState } from "./lib/clipArranger/instrumentLanes";
 import { withPadAudition, clipRuntimeView, attachClipSchedules, type LivePreviews } from "./lib/clipArranger/runtime";
 import { scoreTrackConfig } from "./lib/scoreSequencer";
+import { validateSingerPlayback } from "./lib/singerReadiness";
 import { normalizeControllerTargetChannels } from "./lib/midiControllerChannels";
 import { compileArrangerTransportSequence } from "./lib/arrangerTransport";
 import { buildSequencerStepChordMidiNotes } from "./lib/sequencer";
@@ -24,8 +25,10 @@ export function compileSequencerConfig(
   tooMany: (count: number, max: number) => string,
   previews?: LivePreviews,
   pad: Parameters<typeof withPadAudition>[1] = null,
+  singer?: Parameters<typeof validateSingerPlayback>[2],
 ): SessionSequencerConfigRequest {
   const resolvedState = withPadAudition(instrumentPlaybackState(clipRuntimeView(compilation, previews), bindings), pad);
+  if (mode === "runtime" && singer) validateSingerPlayback(resolvedState, bindings, singer);
   const transportStepCount = transportStepCountFromPerformanceSequencers(
     resolvedState.timing,
     resolvedState.tracks,
