@@ -3,20 +3,12 @@ services:
   orchestron:
     build: !reset null
     image: ${ORCHESTRON_REPOSITORY:-ghcr.io/thomassresearch/orchestron}:${ORCHESTRON_RELEASE:?Set a paired release tag}
-  singer-init:
-    image: &companion ${ORCHESTRON_REPOSITORY:-ghcr.io/thomassresearch/orchestron}-singer:${ORCHESTRON_RELEASE}
-    pull_policy: missing
-    command:
-      - sh
-      - -ec
-      - |
-        if [ "$$SINGER_AUTO_INSTALL" = 1 ]; then
-          python -m singer.provision || echo "Some voices are unavailable. See INSTALL.docker.md to retry." >&2
-        fi
   singer:
     build: !reset null
-    image: *companion
+    image: &companion ${ORCHESTRON_REPOSITORY:-ghcr.io/thomassresearch/orchestron}-singer:${ORCHESTRON_RELEASE}
+    environment:
+      SINGER_INSTALL_MODULE: &installer singer.provision
   singer-install:
     build: !reset null
     image: *companion
-    command: ["python", "-m", "singer.provision"]
+    command: ["python", "-m", *installer]

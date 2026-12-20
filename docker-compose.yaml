@@ -1,10 +1,3 @@
-x-singer-installer: &singer-installer
-  image: orchestron-singer:local
-  read_only: true
-  tmpfs: ["/tmp:size=64m,mode=1777"]
-  volumes:
-    - singer_models:/models
-
 services:
   orchestron:
     init: true
@@ -64,9 +57,21 @@ services:
       dockerfile: singer/Dockerfile
       target: ${SINGER_TARGET:-private}
     init: true
-    depends_on:
-      singer-init:
-        condition: service_completed_successfully
+    environment:
+      SINGER_AUTO_INSTALL: ${SINGER_AUTO_INSTALL:-1}
+      SINGER_INSTALL_MODULE: &installer singer.install
+    # Compose removes the installer. Only this step gets a network and writable models.
+    pre_start:
+      - network_mode: bridge
+        volumes: !override
+          - singer_models:/models
+        command:
+          - sh
+          - -ec
+          - |
+            if [ "$$SINGER_AUTO_INSTALL" = 1 ]; then
+              python -m "$$SINGER_INSTALL_MODULE" || echo "Some voices are unavailable. See INSTALL.docker.md to retry." >&2
+            fi
     network_mode: none
     read_only: true
     cap_drop: [ALL]
@@ -86,28 +91,18 @@ services:
       retries: 3
     restart: unless-stopped
 
-  # Use the image built by singer. An offline first start still supports saved takes.
-  singer-init:
-    <<: *singer-installer
-    pull_policy: never
-    environment:
-      SINGER_AUTO_INSTALL: ${SINGER_AUTO_INSTALL:-1}
-    command:
-      - sh
-      - -ec
-      - |
-        if [ "$$SINGER_AUTO_INSTALL" = 1 ]; then
-          python -m singer.install || echo "CHiAKi setup failed. See INSTALL.docker.md to retry." >&2
-        fi
-
   singer-install:
-    <<: *singer-installer
+    image: orchestron-singer:local
     profiles: [setup]
     build:
       context: .
       dockerfile: singer/Dockerfile
       target: ${SINGER_TARGET:-private}
-    command: ["python", "-m", "singer.install"]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    volumes:
+      - singer_models:/models
+    command: ["python", "-m", *installer]
 
 volumes:
   singer_models:

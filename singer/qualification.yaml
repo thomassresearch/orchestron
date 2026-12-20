@@ -4,9 +4,8 @@ services:
     image: orchestron:phase2
     ports: !override ["127.0.0.1::8000"]
     restart: "no"
-  singer-init: !reset null
   singer:
-    depends_on: !reset {}
+    pre_start: !reset []
     image: orchestron-singer:phase2
     restart: "no"
   singer-install:

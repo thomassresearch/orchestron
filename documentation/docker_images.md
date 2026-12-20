@@ -1,12 +1,12 @@
 # Docker Image Publishing and Retention
 
-The repository publishes its root `Dockerfile` to GitHub Container Registry (GHCR). Each release image supports `linux/amd64` and `linux/arm64`; Docker selects the appropriate platform when pulling it.
+The repository publishes the [Orchestron app](../Dockerfile) and [Singer renderer](../singer/Dockerfile) to GitHub Container Registry (GHCR). Both images support `linux/amd64` and `linux/arm64`. Docker selects the appropriate platform when pulling them.
 
 ## Qualify Singer before tagging
 
 The first deployment must understand the saved formats. A published app defaults to **Singer playback only**. It preserves lyrics, choir settings and selected audio. The companion cannot be reached from that build even with a mounted socket. Source builds keep authoring enabled for qualification.
 
-1. Keep a local copy of the last compatible app and companion, their image digests and the exact model and dictionary revisions. Back up the app and model volumes separately. Test on copies. The app retention job can remove older tags.
+1. Keep a local copy of the last compatible app and companion, their image digests and the exact model and dictionary revisions. Back up [`orchestron_data` and `singer_models`](../INSTALL.docker.md#3-create-the-persistent-docker-volume) separately. Test on copies. The app retention job can remove older tags.
 2. On Apple Silicon Docker Desktop and native Linux amd64, stage both candidate images from the same revision plus a reader build with `--build-arg SINGER_AUTHORING=0`. Use the [isolated release rehearsal](../tools/singer_qualification/README.md) with locally reviewed voice archives. Test empty volumes, damaged input, offline installation, restart, native transfer, version upgrade and rollback. Render relocated CSD packages outside Docker. Keep the [acceptance evidence](../specifications/singer/phase-7.md) with the tested image IDs.
 3. Deploy readers first. Before publishing an authoring tag, review the full [acceptance matrix](../specifications/singer/acceptance.md), including sustained transport, real voices, listening and attribution. Leave the Actions repository variable `SINGER_AUTHORING` unset until the gates pass. Setting it to `1` enables editing and new inference in **subsequent** release builds. Use a new tag. Verify both revision labels before deploying the pair. Never depend on two independent updates of `latest` being simultaneous.
 
@@ -25,26 +25,28 @@ automatically wait for that separate workflow. Retain the paired benchmark and r
 browser stress results described in [compiled playback](../BACKEND.md#compiled-sequencer-playback),
 and keep buffer defaults unchanged unless their own playback validation supports a change.
 
-Push a new tag that contains the workflows, for example:
+Use a numeric release tag without a `v` prefix. Replace `1.2.3` with the new version in both commands.
 
 ```bash
 git push origin main
-git tag v1.2.3
-git push origin v1.2.3
+git tag 1.2.3
+git push origin 1.2.3
 ```
 
 Push the branch containing the workflows before the release tag, and push one release tag at a time. Avoid `git push --tags` for releases: if more than three tags are pushed together, GitHub does not generate the tag events needed to start these workflows.
 
-The [Publish Docker image workflow](../.github/workflows/docker-publish.yml) builds both platforms with QEMU and Docker Buildx, then publishes:
+The [Publish Docker image workflow](../.github/workflows/docker-publish.yml) builds both platforms with QEMU and Docker Buildx. For a release containing [Singer](../specifications/singer/phase-2.md), it publishes both images with the same release tag and revision label.
 
-- `ghcr.io/thomassresearch/orchestron:v1.2.3`
-- `ghcr.io/thomassresearch/orchestron:latest`
+| Service | Release image | Rolling tag |
+| --- | --- | --- |
+| App | `ghcr.io/thomassresearch/orchestron:1.2.3` | `ghcr.io/thomassresearch/orchestron:latest` |
+| Singer | `ghcr.io/thomassresearch/orchestron-singer:1.2.3` | `ghcr.io/thomassresearch/orchestron-singer:latest` |
 
-Releases containing [Singer](../specifications/singer/phase-2.md) also build a separate `ghcr.io/thomassresearch/orchestron-singer` image for both platforms with the same release tag and revision label. The public target contains no voicebanks. The [paired Compose setup](../INSTALL.docker.md#published-images) downloads CHiAKi and the six UFR voices on first startup and verifies the installed revisions on later starts. Review the linked voice terms before starting. Test both an empty model volume and a restart without network access before tagging. The existing app package cleanup below applies only to the app package.
+The public Singer image contains no voicebanks. The [paired Compose setup](../INSTALL.docker.md#published-images) uses a temporary [`pre_start` container](https://docs.docker.com/reference/compose-file/services/#pre_start) to download CHiAKi and the six UFR voices on first startup. Review the linked voice terms before starting. Before tagging, test an empty model volume and a restart without network access. Check that only the app and renderer remain in `docker compose ps -a` after setup and that the renderer can reuse the installed voices.
 
 The publish workflow disables Docker's automatic build-record artifact upload. The GHCR image remains available, while each run no longer adds a `.dockerbuild` artifact to Actions storage. The Buildx cache uses GitHub's separate Actions cache storage.
 
-Every pushed Git tag is eligible, including prerelease tags. `latest` follows the last successfully published build, including prereleases; it does not select the highest semantic version. Tag names are preserved when valid Docker tags; the workflow replaces unsupported characters such as `/` with `-` and rejects names that still do not meet Docker's tag format or 128-character limit. Prefer Docker-compatible release tags such as `v1.2.3` to avoid naming collisions. Tag deletion does not publish an image.
+Every pushed Git tag is eligible, including prerelease tags. `latest` follows publication order, including prereleases. The workflow preserves valid Docker tags exactly, replaces unsupported characters such as `/` with `-` and rejects names that still fail Docker's tag format or 128-character limit. Tag deletion does not publish an image.
 
 The image namespace is derived from the lowercase GitHub repository name, so a fork publishes to its own GHCR package. Both workflows use the built-in `GITHUB_TOKEN`; no Docker Hub account or registry password secret is needed.
 
@@ -59,6 +61,8 @@ Tag and commit checkouts normally have a detached HEAD. Metadata uses workflow c
 Refresh the Actions page if newly added workflows are not yet listed. Pushing an unchanged tag again returns `Everything up-to-date` and does not create another push event. Use the manual trigger to recover an existing release without moving or deleting its tag.
 
 ## Pull and Run
+
+For vocal rendering, use the [paired Compose instructions](../INSTALL.docker.md#published-images) and pin both images to the same release. The following command starts the app alone. It can play saved takes, but cannot install voices or render new vocals.
 
 ```bash
 docker pull ghcr.io/thomassresearch/orchestron:latest
@@ -80,7 +84,7 @@ The [Clean up Docker images workflow](../.github/workflows/docker-cleanup.yml) r
 
 Cleanup also deletes this repository's `.dockerbuild` build-record artifacts, including records from older runs. A manual dry run leaves both images and artifacts untouched; automatic runs and manual runs with dry run disabled delete the build records. The publish workflow no longer creates new build records. Actions caches remain untouched.
 
-Cleanup keeps the two newest tagged image versions by GHCR's last-updated timestamp, rather than sorting their tag names. Multiple tags pointing to the same image, such as `v1.2.3` and `latest`, count as one image. Older tagged images and unreferenced untagged images are deleted. Architecture and attestation manifests needed by either retained image are preserved, including manifests shared with older images. The package UI can therefore show more than two manifest entries even though only two release images remain. Git tags and GitHub releases are unaffected.
+Cleanup applies only to the app package. It keeps the two newest tagged image versions by GHCR's last-updated timestamp. Multiple tags pointing to the same image, such as `1.2.3` and `latest`, count as one image. Older tagged images and unreferenced untagged images are deleted. Architecture and attestation manifests needed by either retained image are preserved, including manifests shared with older images. The package UI can therefore show more than two manifest entries even though only two release images remain. Git tags and GitHub releases are unaffected.
 
 Publishing and cleanup share a concurrency group with `queue: max`, so cleanup cannot delete uploads while these workflows are publishing. GitHub permits up to 100 pending runs in that group. Keep other publishers of this package under the same lock to avoid races.
 

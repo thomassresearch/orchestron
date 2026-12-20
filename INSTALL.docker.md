@@ -1,14 +1,14 @@
 # Orchestron Installation Manual (Docker)
 
-This guide runs Orchestron in Docker using the unified browser-clock runtime.
+Docker Compose starts two services by default. `orchestron` serves the app on port 8000 and runs Csound in browser-clock mode. `singer` renders vocals on the CPU and communicates with the app over a private socket. It has no published port and cannot access your projects.
 
-Prebuilt release images are also published to `ghcr.io/thomassresearch/orchestron` for Linux AMD64 and ARM64. See [Docker image publishing and retention](documentation/docker_images.md) for pull/run commands and the two-image retention policy. The Compose instructions below build from your local source checkout.
+Follow steps 1–6 to build from source. For Linux AMD64 or ARM64 [published images](#published-images), complete steps 1–3 and use the paired release commands below. To run just the app and play saved vocals, see [Pull and Run](documentation/docker_images.md#pull-and-run).
 
 ## 1. Prerequisites
 
 Install:
 
-- Docker Engine with Docker Compose support, or Docker Desktop
+- Docker Engine or Docker Desktop with Docker Compose supporting [`pre_start`](https://docs.docker.com/reference/compose-file/services/#pre_start) and its network and volume overrides. We tested Compose 5.8.1.
 - Rust toolchain on the Docker host only if you want to run `host-midi-helper` for external MIDI devices
 
 Confirm Docker is available:
@@ -35,11 +35,21 @@ cd Orchestron
 
 ## 3. Create the persistent Docker volume
 
-The Compose setup uses an external volume for persistent `backend/data` storage.
+Create the external app volume once. If you already have `orchestron_data`, reuse it.
 
 ```bash
 docker volume create orchestron_data
 ```
+
+Compose creates the other two volumes automatically. Docker prefixes their names with the Compose project name. For example, a project called `visualcsound` uses `visualcsound_singer_models` and `visualcsound_singer_ipc`.
+
+| Volume | Contents | What to back up |
+| --- | --- | --- |
+| `orchestron_data` | Saved instruments, performances, audio assets and prepared vocal takes | Back up regularly to preserve your work. |
+| `singer_models` | Downloaded voices and dictionaries. The default source build stores CHiAKi here. Paired published images store all seven voices here. | Keep a private copy after installation or updates for offline recovery. |
+| `singer_ipc` | The socket and lock used by the two services | Skip this volume. Singer recreates them at startup. |
+
+If you can reinstall the same voice versions, **`orchestron_data` is the only volume you need to back up for your projects**. For a fully offline restore of the [private source build](#private-source-builds), also keep the private Singer image with its six UFR voices. Use the same Compose project name when restoring so Compose finds the existing model volume.
 
 ## 4. Start the Docker stack
 
@@ -47,7 +57,7 @@ Before building, review the [six voicebanks and their terms](#private-singer-ser
 
 On first startup, Compose downloads about 434 MiB for [CHiAKi and its pronunciation dictionaries](#private-singer-service). Review the [voice terms](https://chiaki.ch/en/character/chiaki#chiaki-terms) before starting. To skip automatic CHiAKi installation, set `SINGER_AUTO_INSTALL=0` in the project’s `.env` file.
 
-Run the backend in browser-clock mode with Docker Compose:
+To skip both voice downloads and run only the app from source, use `docker compose up --build orchestron`. To start both services, run the following commands from the repository root.
 
 ```bash
 export VISUALCSOUND_HOST_MIDI_TOKEN=dev-midi-token
@@ -61,7 +71,9 @@ $env:VISUALCSOUND_HOST_MIDI_TOKEN = "dev-midi-token"
 docker compose up --build
 ```
 
-The image builds and includes the Cython sequencer component; no host compiler
+During setup, a temporary installer runs before Singer starts. Compose removes it automatically. In another terminal, run `docker compose ps -a` after setup. You should see only `orchestron` and `singer`. The `singer-install` service runs only when you request a [manual installation](#chiaki-installation).
+
+The app image includes the Cython sequencer component. No host compiler
 is needed. Startup logs show the selected implementation. To diagnose playback
 or roll back to Python, set `VISUALCSOUND_SEQUENCER_IMPLEMENTATION=python` in your
 shell and recreate the service with `docker compose up -d`. Restore `auto` to
@@ -75,7 +87,9 @@ After startup, open:
 - Backend API: `http://localhost:8000`
 - Backend-served frontend: `http://localhost:8000/client`
 
-After updating the source, use `docker compose up --build` to rebuild and recreate the service. If an existing browser tab still shows the previous UI, open `http://localhost:8000/client/?refresh=1` once (use a new value if already visited). This bypasses an older cached entry page without clearing application data. The server now requires entry-page revalidation on reload, while versioned assets remain cacheable.
+On an authoring build, check [Singer status](http://localhost:8000/api/singer/status). A `ready` status means at least one voice is available. Check [installed voices](http://localhost:8000/api/singer/voices) or choose **Refresh** in **Mix → Rack** to confirm which ones. A [playback-only release](#rehearse-offline) reports `disabled` even when the Singer container is healthy.
+
+After updating the source, use `docker compose up --build` to rebuild both services. If an existing browser tab still shows the previous UI, open `http://localhost:8000/client/?refresh=1` once (use a new value if already visited). This bypasses an older cached entry page without clearing application data. The server now requires entry-page revalidation on reload, while versioned assets remain cacheable.
 
 The Compose setup runs Csound in `browser_clock` mode. The browser owns the PCM queue through `AudioContext` + `AudioWorklet`, and the backend renders Csound blocks on demand over a controller WebSocket. The Config page exposes the main browser-clock latency controls whenever this runtime mode is active.
 
@@ -113,6 +127,8 @@ When you are done:
 docker compose down
 ```
 
+This removes both containers and keeps the volumes. Avoid [`docker compose down -v`](https://docs.docker.com/reference/cli/docker/compose/down/) if you want to keep downloaded voices. It deletes the two Compose-managed volumes, including `singer_models`. The external `orchestron_data` volume survives.
+
 ## 7. Additional notes
 
 For implementation details and latency tuning, see [Browser-Clock Latency](documentation/configuration/browser_clock_latency.md).
@@ -121,7 +137,7 @@ If you do not need external MIDI hardware or DAW routing, you can ignore Rust en
 
 ## Private Singer service
 
-Compose starts the optional CPU renderer alongside the app. Orchestron starts independently even if the voice is missing or the service is stopped. You can still edit [Score vocals](documentation/performance/score_sequencers.md#sing-a-melody) and play matching takes saved locally or [imported in native bundles](documentation/performance/performance_import_export.md#transfer-singer-vocals). Only the app exposes a port. The app connects over a private Unix socket. Allow 4 GiB for the renderer and about 1 GiB of temporary disk space for installation. Set `SINGER_CPUS=2` on a four-CPU Docker VM before starting the stack. The default quota is four CPUs.
+Orchestron starts independently even if a voice is missing or Singer is stopped. You can still edit [Score vocals](documentation/performance/score_sequencers.md#sing-a-melody) on an authoring build and play matching takes saved locally or [imported in native bundles](documentation/performance/performance_import_export.md#transfer-singer-vocals). Allow 4 GiB of memory for the renderer and about 1 GiB of temporary disk space for CHiAKi installation. Set `SINGER_CPUS=2` on a four-CPU Docker VM before starting the stack. The default quota is four CPUs.
 
 ### Private source builds
 
@@ -144,11 +160,13 @@ To add the voices to an existing source installation, stop playback and run `doc
 
 **Vocal: CHiAKi (DiffSinger) v1.8.1** · [Creator’s terms](https://chiaki.ch/en/character/chiaki#chiaki-terms) · [Official voicebank](https://huggingface.co/chiakic/chiaki-diffsinger)
 
-In a source checkout, `docker compose up` runs `singer-init` before starting Singer. The installer downloads the pinned archives from the official sources, checks the files and saves the voice in the `singer_models` volume. Later starts verify and reuse the installed revision offline. Other revisions stay in the volume. Only the installer needs internet access for the voice.
+When `docker compose up` creates Singer, Compose runs a temporary installer before starting the renderer. It downloads the pinned archives from the official sources, checks the files and saves the voice in the `singer_models` volume. Compose removes the installer as soon as it finishes. The renderer verifies and reuses installed voices offline on each start.
 
-The app can open while the voice downloads. Follow progress with `docker compose logs -f singer-init`. When [Singer status](http://localhost:8000/api/singer/status) reports `ready`, choose **Refresh** in **Mix → Rack** if the rack was already open.
+The app can open while the voice downloads. To follow progress, run `docker compose up` in the foreground and watch the `singer pre_start` output.
 
-If the download fails, Singer still starts and matching saved takes remain playable. To retry after restoring connectivity, or to install manually with automatic installation disabled, run these commands from the checkout.
+If you upgraded from an older setup and see a stopped `singer-init-1` in Docker Desktop, you can delete that container once. Keep the `singer_models` volume.
+
+If the download fails, Singer still starts and matching saved takes remain playable. A simple restart skips the installer. To retry after restoring connectivity, or to install manually with automatic installation disabled, run these commands from the checkout.
 
 ```sh
 docker compose run --rm singer-install
@@ -162,7 +180,7 @@ docker compose run --rm -v "$PWD/archives:/archives:ro" singer-install python -m
 docker compose restart singer
 ```
 
-After a manual install, check for `ready` at `http://localhost:8000/api/singer/status`. The Docker health check only confirms the service responds. The running renderer has no network and reads the verified models from a dedicated named volume. Never remove the volume while a project could depend on it. The installed model and dictionaries occupy about 495 MiB. Keep another 434 MiB if retaining the three archives. Budget about 22 MiB per minute of distinct prepared stereo audio, plus space for history, transfers and exports. The Docker images are separate.
+After a manual install, check for CHiAKi in [installed voices](http://localhost:8000/api/singer/voices). The Docker health check only confirms the service responds. The running renderer has no network and mounts `singer_models` read-only. The installed CHiAKi model and dictionaries occupy about 495 MiB. Keep another 434 MiB if retaining the three archives. Budget about 22 MiB per minute of distinct prepared stereo audio, plus space for history, transfers and exports. The Docker images are separate.
 
 ### Rehearse offline
 
@@ -170,24 +188,36 @@ After a manual install, check for `ready` at `http://localhost:8000/api/singer/s
 2. Save the performance, then [export its full native ZIP](documentation/performance/performance_import_export.md#transfer-singer-vocals). Keep **Editable only** off. Reopen and press **Play** before going on stage.
 3. For a dry run, stop only the renderer with `docker compose stop singer`. Replay the saved version. To change the melody, tempo, words or choir, start it with `docker compose up -d singer` and prepare the changed parts. Keep other renders out of a critical performance.
 
-A playback-only release displays **Singer playback only** and reports `disabled`. It reads existing selections. Installing a bank alone cannot enable the editor there. An authoring build reports `missing_bank` for an empty model volume, `invalid_bank` for a failed verification, `unavailable` if the service cannot be reached and `protocol_mismatch` for an incompatible pair. Keep the old volume and use the [matching pair and rollback procedure](documentation/docker_images.md#qualify-singer-before-tagging). Do not delete app data or replace a project to fix a missing voice.
+A playback-only release displays **Singer playback only** and reports `disabled`. It reads existing selections. Installing a bank alone cannot enable the editor there. An authoring build reports `missing_bank` if no voice is installed, `invalid_bank` if verification leaves no usable voice, `unavailable` if the service cannot be reached and `protocol_mismatch` for an incompatible pair. Keep the old volume and use the [matching pair and rollback procedure](documentation/docker_images.md#qualify-singer-before-tagging). Do not delete app data or replace a project to fix a missing voice.
 
 ### Published images
 
-Use both Compose files from the same release as the images. Set `ORCHESTRON_RELEASE` to the matching tag and use a Compose version supporting `!reset` and `!override`. Review the [six UFR voice terms](#private-source-builds) and [CHiAKi terms](#chiaki-installation) before starting. The published images contain no models.
+Choose a release that publishes both `ghcr.io/thomassresearch/orchestron` and `ghcr.io/thomassresearch/orchestron-singer`. Use `docker-compose.yaml` and `docker-compose.release.yaml` from that release. In the same directory, set `ORCHESTRON_RELEASE` in `.env` to the exact numeric tag. For example, replace `1.2.3` below with your chosen release.
 
-On first startup, `singer-init` downloads CHiAKi and the six UFR voices, checks the archives and files, and stores them in `singer_models`. Allow about 1.46 GiB of downloads and 3 GiB of free disk space during installation. The renderer starts after the installer finishes. Later starts verify and reuse the same versions offline. Keep the volume private. Set `SINGER_AUTO_INSTALL=0` before startup to skip both downloads.
+```dotenv
+ORCHESTRON_RELEASE=1.2.3
+```
+
+Review the [six UFR voice terms](#private-source-builds) and [CHiAKi terms](#chiaki-installation) before starting. The published images contain no models.
+
+On first startup, the temporary installer downloads CHiAKi and the six UFR voices, checks the archives and files, and stores them in `singer_models`. Allow about 1.46 GiB of downloads and 3 GiB of free disk space during installation. Compose removes the installer and starts the renderer. Later starts verify and reuse the same versions offline. Keep the volume private. Set `SINGER_AUTO_INSTALL=0` before startup to skip both downloads.
 
 The installer also runs with playback-only app builds. Choose an authoring release to select voices and prepare new takes. A plain app container started without the paired Compose services cannot install voices.
 
 ```sh
 docker compose -f docker-compose.yaml -f docker-compose.release.yaml up -d --pull always
-docker compose -f docker-compose.yaml -f docker-compose.release.yaml logs -f singer-init
+docker compose -f docker-compose.yaml -f docker-compose.release.yaml ps -a
 ```
 
-Look for both `Verified CHiAKi` and `Verified UFR`. If one download fails, the other pack can still run. To retry after restoring connectivity, run
+Open [Orchestron](http://localhost:8000/client/). To watch the first installation, omit `-d` and look for both `Verified CHiAKi` and `Verified UFR` in the startup output. If one download fails, the other pack can still run. To retry after restoring connectivity, run
 
 ```sh
 docker compose -f docker-compose.yaml -f docker-compose.release.yaml run --rm singer-install
 docker compose -f docker-compose.yaml -f docker-compose.release.yaml restart singer
+```
+
+To stop both services and keep the [volumes](#3-create-the-persistent-docker-volume), run
+
+```sh
+docker compose -f docker-compose.yaml -f docker-compose.release.yaml down
 ```

@@ -94,7 +94,7 @@ With [paired published images](INSTALL.docker.md#published-images), the first Co
 
 The [private Docker Compose build](INSTALL.docker.md#private-singer-service) downloads six singing voices for local use. Choose **Lenz Blair**, **Triton**, **Shirane Kan**, **Luther**, **Yura Sashoune** or **Mimosa AI** in **Mix → Rack → Voice**. Review the linked terms before building and keep the image and its build cache private.
 
-The [source Compose stack](INSTALL.docker.md#private-singer-service) automatically downloads and verifies **Vocal: CHiAKi (DiffSinger) v1.8.1** on first startup (434 MiB). The private CPU renderer can then sing the English and German [Score demos](documentation/performance/score_sequencers.md#sing-a-melody) offline. Prepare every part before rehearsal. Save and export the full native ZIP to take your vocals to a playback-only installation.
+The [source Compose stack](INSTALL.docker.md#chiaki-installation) automatically downloads and verifies **Vocal: CHiAKi (DiffSinger) v1.8.1** on first startup (434 MiB). Compose removes the temporary installer and keeps the voice for offline use. The private CPU renderer can then sing the English and German [Score demos](documentation/performance/score_sequencers.md#sing-a-melody) offline. Prepare every part before rehearsal. Save and export the full native ZIP to take your vocals to a playback-only installation.
 
 To play a hardware keyboard or send notes and controllers from a DAW, connect the [host MIDI helper](host-midi-helper/README.md) and [select its input](documentation/configuration/midi_setup_and_inputs.md).
 
