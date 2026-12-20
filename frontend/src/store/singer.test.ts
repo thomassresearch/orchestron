@@ -10,7 +10,8 @@ import {
 } from "./appStoreModel";
 import { authoredFormatVersions } from "./authoredFormats";
 import { singerCapability, scoreBinding } from "../lib/clipArranger/instrumentLanes";
-import { attachClipSchedules } from "../lib/clipArranger/runtime";
+import { beginDraft } from "../lib/clipArranger/operations";
+import { attachClipSchedules, clipAuditionState } from "../lib/clipArranger/runtime";
 import { compileSequencerConfig } from "../sequencerConfig";
 import { readVocals, retainLyrics, pasteScoreNotes, readTakes, readSinger } from "../lib/singer";
 import { toPatchListItem } from "../lib/patchCatalog";
@@ -267,4 +268,89 @@ it("checks the actual arranged Singer pattern before playback and names its pitc
   def.payload.vocals.silentNoteIds = ["unlinked"];
   def.payload.notes.push({ ...extra, id: "muted", velocity: 0 }, { ...extra, id: "hidden", startTicks: 999999 });
   expect(compile().score_tracks![0].pads[0].notes).toHaveLength(3);
+});
+
+function singerVariations() {
+  const doc = structuredClone(fixture.config);
+  const { sequencer, instruments } = parseSequencerConfigSnapshot(
+    { ...doc, sequencer: { ...doc.sequencer, clipArrangement: structuredClone(fixture.clip) } }, patches, null);
+  instruments[0].patchId = "voice";
+  const lane = sequencer.clipArrangement!.lanes[0];
+  const verse = lane.definitions[0];
+  if (verse.kind !== "pattern" || verse.source !== "score") throw new Error("Expected a Score");
+  const unused = { ...structuredClone(verse), id: "unused", name: "Variation 1" };
+  unused.payload.notes.push({ id: "extra", pitch: 70, startTicks: 60480, durationTicks: 10080, velocity: 100 });
+  lane.definitions.unshift(unused);
+  const context = { patches, guiLanguage: "english" as const };
+  return { sequencer, instruments, lane, unused, verse, context };
+}
+
+it("skips an unplaced Singer variation without changing saved lyrics, slot numbers or export", () => {
+  const { sequencer, instruments, lane, unused, verse, context } = singerVariations();
+  const snapshot = structuredClone(lane);
+  const compile = (mode: "runtime" | "export" = "runtime") =>
+    compileSequencerConfig(sequencer, instruments, mode, true, () => "limit", undefined, null, context).score_tracks![0];
+  const wire = compile();
+  expect(wire.pads[0].vocals).toBeUndefined();
+  expect(wire.pads[1].vocals).toEqual(verse.payload.vocals);
+  expect(wire.clip_schedule!.clips[0].content[0].pad).toBe(1);
+  expect(compile("export").pads[0].vocals).toEqual(unused.payload.vocals);
+  expect(lane).toEqual(snapshot);
+
+  lane.definitions.push({ kind: "group", id: "group", name: "Group", revision: 0,
+    children: [{ id: "nested", definitionId: unused.id }] });
+  expect(compile().pads[0].vocals).toBeUndefined();
+  const clip = lane.clips[0];
+  clip.children.push({ id: "second", definitionId: "group" });
+  expect(compile().pads[0].vocals).toBeUndefined(); // Cropped out
+  clip.offset = clip.length;
+  expect(() => compile()).toThrow("Variation 1 · Lyrics · A♯4 · Bar 1, beat 4");
+  clip.children[1] = { id: "second", definitionId: "group", muted: true };
+  expect(compile().pads[0].vocals).toBeUndefined();
+});
+
+it("checks repeated Singer content only while a placement intersects the clip", () => {
+  const { sequencer, instruments, lane, unused, context } = singerVariations();
+  const clip = lane.clips[0];
+  clip.children.push({ id: "second", definitionId: unused.id });
+  clip.mode = "loop";
+  clip.offset = 3 * clip.length;
+  clip.placementCount = 1;
+  const compile = () => compileSequencerConfig(sequencer, instruments, "runtime", true, () => "limit", undefined, null, context);
+  expect(compile().score_tracks![0].pads[0].vocals).toBeUndefined();
+  clip.placementCount = 2;
+  expect(compile).toThrow("Variation 1 · Lyrics");
+});
+
+it("checks a temporary clip audition while the arranged original stays valid", () => {
+  const { sequencer, instruments, lane, unused, context } = singerVariations();
+  const clip = lane.clips[0];
+  const draft = beginDraft(sequencer.clipArrangement!, {
+    laneId: lane.id, clipId: clip.id, pass: 0, path: [clip.children[0].id],
+  });
+  draft.definition = { ...unused, id: draft.definition.id, name: "Edit" };
+  const { state } = clipAuditionState(sequencer, draft);
+  expect(() => compileSequencerConfig(state, instruments, "runtime", true, () => "limit", undefined, null, context))
+    .toThrow("Edit · Lyrics · A♯4");
+});
+
+it("checks Singer lyrics on named Live launches, speaker previews and temporary audition pads", () => {
+  const { sequencer, instruments, lane, unused, context } = singerVariations();
+  const compile = (previews?: Parameters<typeof compileSequencerConfig>[5],
+    pad?: Parameters<typeof compileSequencerConfig>[6], extra = {}) =>
+    compileSequencerConfig(sequencer, instruments, "runtime", false, () => "limit", previews, pad, { ...context, ...extra });
+  const pattern = { patternId: unused.id };
+  const workspaces = new Map([[lane.id, { command: pattern }]]);
+  expect(() => compile(undefined, null, { workspaces })).toThrow("Variation 1 · Lyrics");
+  expect(() => compile(new Map([[lane.id, pattern]]))).toThrow("Variation 1 · Lyrics");
+  expect(() => compile(undefined, { deviceId: lane.id, pattern: unused })).toThrow("A♯4 · Bar 1, beat 4");
+  sequencer.scoreTracks[0].pads[0] = unused.payload;
+  expect(() => compile(new Map([[lane.id, { padIndex: 0 }]]))).toThrow("A♯4 · Bar 1, beat 4");
+  unused.payload.vocals!.silentNoteIds!.push("extra");
+  expect(compile().score_tracks![0].pads[0].vocals).toBeUndefined();
+  expect(compile(undefined, null, { workspaces }).score_tracks![0].pads[0].vocals).toEqual(unused.payload.vocals);
+  for (const key of ["workspace_sequence", "workspace_pending_sequence"]) {
+    const auditions = { [lane.id]: { active: true, queued: null, workspace_gesture: "live-launcher", [key]: [0] } };
+    expect(compile(undefined, null, { auditions }).score_tracks![0].pads[0].vocals).toEqual(unused.payload.vocals);
+  }
 });

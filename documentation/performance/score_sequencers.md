@@ -129,6 +129,8 @@ Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Sho
 
 ### Play after a Singer change
 
+In Arrange, you can keep unfinished variations in the pattern library. **Play** checks the Singer patterns used by the song. If you put an unfinished variation back in a clip, launch it in Live or preview it, [repair any missing lyrics](#repair-lyrics-after-editing-notes) before playing it. The warning gives the bar and beat within that pattern.
+
 After changing the voice, choir size, tempo or notes, press **Play** once. If Orchestron needs time to prepare new audio, **Rendering vocals** appears over the workspace. Playback starts automatically when the vocals are ready.
 
 The bar counts completed voice parts across all phrases. For example, four singers singing two phrases give eight parts. For a single part, the counter can stay at **0 / 1** until the phrase is ready. Use **Stop** if you no longer want playback to start.

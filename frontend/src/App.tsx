@@ -72,7 +72,7 @@ import {
 } from "./lib/sequencer";
 import { drummerRowRuntimeTrackId } from "./lib/sequencerRuntime";
 import { useImportDialogs } from "./hooks/useImportDialogs";
-import { useSequencerRuntimeController, type PreviewGestures } from "./hooks/useSequencerRuntimeController";
+import { useSequencerRuntimeController, type PreviewGestures, type WorkspaceGestures } from "./hooks/useSequencerRuntimeController";
 import { useAppStore } from "./store/useAppStore";
 import orchestronIcon from "./assets/orchestron-icon.png";
 import {
@@ -421,6 +421,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     [activeMidiInput, midiInputs]
   );
   const instrumentsRunning = activeSessionState === "running";
+  const workspaceGestures = useRef<WorkspaceGestures>(new Map());
   const previewGestures = useRef<PreviewGestures>(new Map());
   const buildBackendSequencerConfig = useCallback(
     (
@@ -437,7 +438,8 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
       return compileSequencerConfig(compilation, current.sequencerInstruments, mode,
         arrangerActive || !!current.sequencerRuntime.independentSources, appCopy.errors.tooManySequencerTracks,
         previews, mode === "runtime" ? current.padAudition : null,
-        { patches: current.patches, guiLanguage: current.guiLanguage });
+        { patches: current.patches, guiLanguage: current.guiLanguage,
+          workspaces: workspaceGestures.current, auditions: current.performanceAuditions });
     },
     [appCopy.errors]
   );
@@ -477,7 +479,7 @@ export default function App({ performWorkspace = true }: { performWorkspace?: bo
     stopSequencerTransport,
     cancelPendingArpeggiatorEdits,
   } = useSequencerRuntimeController({
-    previewGestures,
+    previewGestures, workspaceGestures,
     activePage,
     melodicVisualsVisible: !collapsedPanels.melodic,
     drummerVisualsVisible: !collapsedPanels.drummer,

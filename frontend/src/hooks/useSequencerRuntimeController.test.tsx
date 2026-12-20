@@ -2,6 +2,7 @@ import { sequencerTransportSubunitsPerStep } from "../lib/sequencer";
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import singerFixture from "../../../backend/tests/fixtures/singer/contract.json";
 import fixture from "../../../backend/tests/fixtures/performances/arranger_seek.json";
 import configFixture from "../../../backend/tests/fixtures/sequencers/arranger_seek.json";
 import { LIVE_LAUNCH_GESTURE } from "../lib/livePads";
@@ -41,9 +42,10 @@ function setup(playing: boolean, builders?: {
 }) {
   useAppStore.getState().setSequencerPlaying(playing);
   const previewGestures = { current: new Map() };
+  const workspaceGestures = { current: new Map() };
   return renderHook(() => {
     const store = useAppStore();
-    return useSequencerRuntimeController({ ...store, previewGestures, activePage: "sequencer",
+    return useSequencerRuntimeController({ ...store, previewGestures, workspaceGestures, activePage: "sequencer",
       sequencer: mergedSequencerState(store.sequencer, store.sequencerRuntime), sequencerConfig: store.sequencer,
       buildBackendSequencerConfig: builders?.sequencer ?? buildConfig, buildBackendArpeggiatorConfig: builders?.arpeggiators ?? buildArpeggiators,
       errors, setSequencerError: setError });
@@ -775,4 +777,25 @@ it("sends Pause separately and keeps a composer-started engine until Stop", asyn
   expect(start).toHaveBeenCalledTimes(1);
   await act(() => result.current.transportDevice(null, false, true));
   expect(stop).toHaveBeenCalledTimes(1);
+});
+
+it("prepares a newly requested vocal variation even when Live already prepared the song", async () => {
+  useAppStore.setState({ activeSessionState: "idle" });
+  const doc = structuredClone(singerFixture.config);
+  useAppStore.getState().applySequencerConfigSnapshot({
+    ...doc, sequencer: { ...doc.sequencer, clipArrangement: structuredClone(singerFixture.clip) }
+  });
+  const lane = useAppStore.getState().sequencer.clipArrangement!.lanes[0];
+  const verse = lane.definitions[0];
+  const variation = { ...structuredClone(verse), id: "unused" };
+  lane.definitions.push(variation);
+  useAppStore.setState({ activeSessionState: "running" });
+  const { result } = setup(false);
+  const launch = (patternId: string) => act(() => result.current.auditionDevice(lane.id, {
+    action: "workspace_start", gestureId: LIVE_LAUNCH_GESTURE, patternId,
+  }));
+  await launch(verse.id);
+  await launch(variation.id);
+  expect(api.configureSessionSequencer).toHaveBeenCalledTimes(2);
+  expect(audition).toHaveBeenLastCalledWith("session", expect.objectContaining({ sequence: [1] }));
 });

@@ -10,7 +10,7 @@ import { arrangementTimings, sourceKeys } from "./migration";
 import { CLIP_LIMITS, localBeatTicks, occurrenceLoop, resolveClip, resolveContent, validateArrangement, type ClipLane, type PatternTiming, type DefinitionDraft, type PatternDefinition } from "./model";
 
 export type RuntimeClipSchedule = { version: 1 | 2 | 3 | 4; transpose_plans?: OffsetPlan[]; end: number; cycle_ticks: number | null; clips: { id: string; start: number; length: number; offset: number; mode: "once" | "loop"; repeat_index_base?: number; placement_count?: number; loop_start?: number; loop_transpose_by_iteration?: true; content: { pad: number | null; length: number; transpose_refs?: number[] }[] }[] };
-export type LivePreviews = ReadonlyMap<string, { padIndex?: number }>;
+export type LivePreviews = ReadonlyMap<string, { padIndex?: number; patternId?: string }>;
 type AuditionContext = { laneId: string; schedule: RuntimeClipSchedule };
 type AuditionState = SequencerState & { livePreviewSlots?: Record<string, number>; clipAuditionContext?: AuditionContext; padAuditionContext?: AuditionContext };
 /** The standalone arpeggiator update must carry the same session-only schedule. */

@@ -89,9 +89,11 @@ function acknowledgeConfiguration(id: string, result: { configuration_generation
   }
 }
 
-export type PreviewGestures = Map<string, { gesture: string; generation: number; session?: string; padIndex?: number; definition?: AuditionDefinition }>;
+export type WorkspaceGestures = Map<string, { gesture: string; generation: number; session?: string; preparedRevision?: number; command: WorkspaceCommand; resume?: WorkspaceCommand }>;
+export type PreviewGestures = Map<string, { gesture: string; generation: number; session?: string; padIndex?: number; patternId?: string; definition?: AuditionDefinition }>;
 
 interface UseSequencerRuntimeControllerParams {
+  workspaceGestures: MutableRefObject<WorkspaceGestures>;
   previewGestures: MutableRefObject<PreviewGestures>;
   melodicVisualsVisible?: boolean;
   drummerVisualsVisible?: boolean;
@@ -169,7 +171,7 @@ function livePatternSequence(state: SequencerState, laneId: string, patternId: s
 }
 
 export function useSequencerRuntimeController({
-  previewGestures,
+  previewGestures, workspaceGestures,
   activePage,
   melodicVisualsVisible,
   drummerVisualsVisible,
@@ -202,7 +204,6 @@ export function useSequencerRuntimeController({
   const pendingArrangerStop = useRef<Promise<void> | null>(null);
   const arrangerStartedSession = useRef<string | null>(null);
   const clipEditorStartedSession = useRef<string | null>(null);
-  const workspaceGestures = useRef(new Map<string, { gesture: string; generation: number; session?: string; preparedRevision?: number; command: WorkspaceCommand; resume?: WorkspaceCommand }>());
   const refreshAuditions = useRef<(sessionId: string) => Promise<void>>(async () => {});
   const workspaceGeneration = useAppStore(state => state.performanceWorkspaceGeneration);
   const previewLifecycle = useRef({ id: activeSessionId, state: activeSessionState, generation: workspaceGeneration });
@@ -237,7 +238,7 @@ export function useSequencerRuntimeController({
       for (const id of workspaceGestures.current.keys()) if (!startingWorkspaces.has(id)) workspaceGestures.current.delete(id);
       if (!startingPreviews.size) cancelArrangerPreviewGestures();
     }
-  }, [activeSessionId, activeSessionState, workspaceGeneration, previewGestures]);
+  }, [activeSessionId, activeSessionState, workspaceGeneration, previewGestures, workspaceGestures]);
   useEffect(() => {
     auditionDefinitions.current.clear();
     for (const [id, entry] of previewGestures.current) {
@@ -1245,7 +1246,12 @@ export function useSequencerRuntimeController({
           previewGestures.current.delete(deviceId);
           auditionCommandVersion.current.set(deviceId, (auditionCommandVersion.current.get(deviceId) ?? 0) + 1);
         }
-        const preparedLaunch = command.gestureId === LIVE_LAUNCH_GESTURE && previous?.gesture === LIVE_LAUNCH_GESTURE &&
+        // A newly launched Singer pattern may have been outside the previous playback schedule.
+        const target = command.patternId === undefined ? undefined : store.sequencer.clipArrangement?.lanes
+          .find(lane => lane.id === deviceId)?.definitions.find(d => d.id === command.patternId);
+        const needsVocals = target?.kind === "pattern" && target.source === "score" && target.payload.vocals &&
+          previous?.command.patternId !== target.id;
+        const preparedLaunch = !needsVocals && command.gestureId === LIVE_LAUNCH_GESTURE && previous?.gesture === LIVE_LAUNCH_GESTURE &&
           previous.session === session && previous.preparedRevision === store.sequencerEditRevision;
         if (command.action === "workspace_start" && !preparedLaunch) {
           // This config includes the temporary audition pads for every lane. A pending
@@ -1307,6 +1313,7 @@ export function useSequencerRuntimeController({
     auditionCommandVersion.current.set(deviceId, version);
     const generation = useAppStore.getState().performanceWorkspaceGeneration;
     if (preview?.action === "preview_start") previewGestures.current.set(deviceId, { gesture: preview.gestureId, generation,
+      patternId: preview.patternId,
       padIndex: preview.patternId === undefined && preview.item?.type === "pad" ? preview.item.padIndex : undefined });
     else previewGestures.current.delete(deviceId);
     let commandSession: string | null = null;
@@ -1372,6 +1379,9 @@ export function useSequencerRuntimeController({
       sequencerSessionIdRef.current = sessionId;
       applySequencerStatus(status);
     } catch (error) {
+      if (preview?.action === "preview_start" && auditionCommandVersion.current.get(deviceId) === version) {
+        previewGestures.current.delete(deviceId);
+      }
       if (useAppStore.getState().performanceWorkspaceGeneration === generation && auditionCommandVersion.current.get(deviceId) === version && (!commandSession || useAppStore.getState().activeSessionId === commandSession)) setSequencerError(error instanceof Error ? error.message : String(error));
     }
   }, [applySequencerStatus, browserClockClientRef, buildBackendSequencerConfig, effectiveAudioOutputModeRef, errors.noActiveRuntimeSession, setSequencerError]);

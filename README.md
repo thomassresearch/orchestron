@@ -124,6 +124,8 @@ Choose **+ Add track…** below the arrangement to pick a track type and destina
 
 ![Moving a Score track from Studio Piano to Strings](screenshots/arranger-move-track.png)
 
+You can leave unfinished variations in the pattern library and [play the arrangement](documentation/performance/score_sequencers.md#play-after-a-singer-change).
+
 A **Melodic** sequencer programs steps, chords and strums. **Score** places notes at a resolution of 20,160 ticks per quarter note. **Drummer** adds velocity and ratchets per hit. **Controller** sends stepped MIDI CC values, interpolated curves or [rhythmic gates](documentation/performance/controller_sequencers.md#gate-mode). Set the pulse length once and use **HOLD** to join steps. An **Arpeggiator** turns held chords into rhythmic notes. Choose its input and target instrument once in the ARP header. **Controllers** beside **OUT** adjusts the sound for all its chord lanes. Use **Add chord lane** for a Melodic or Score part, or select the ARP as an existing lane’s destination.
 
 ![Arpeggiator on CH05 with Melodic and Score chord lanes driving a synth on CH06](screenshots/arranger-arp-routing.png)

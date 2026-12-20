@@ -1,7 +1,7 @@
 import { instrumentPlaybackState } from "./lib/clipArranger/instrumentLanes";
 import { withPadAudition, clipRuntimeView, attachClipSchedules, type LivePreviews } from "./lib/clipArranger/runtime";
 import { scoreTrackConfig } from "./lib/scoreSequencer";
-import { validateSingerPlayback } from "./lib/singerReadiness";
+import { prepareSingerPlayback } from "./lib/singerReadiness";
 import { normalizeControllerTargetChannels } from "./lib/midiControllerChannels";
 import { compileArrangerTransportSequence } from "./lib/arrangerTransport";
 import { buildSequencerStepChordMidiNotes } from "./lib/sequencer";
@@ -25,10 +25,9 @@ export function compileSequencerConfig(
   tooMany: (count: number, max: number) => string,
   previews?: LivePreviews,
   pad: Parameters<typeof withPadAudition>[1] = null,
-  singer?: Parameters<typeof validateSingerPlayback>[2],
+  singer?: Parameters<typeof prepareSingerPlayback>[2],
 ): SessionSequencerConfigRequest {
   const resolvedState = withPadAudition(instrumentPlaybackState(clipRuntimeView(compilation, previews), bindings), pad);
-  if (mode === "runtime" && singer) validateSingerPlayback(resolvedState, bindings, singer);
   const transportStepCount = transportStepCountFromPerformanceSequencers(
     resolvedState.timing,
     resolvedState.tracks,
@@ -185,7 +184,7 @@ export function compileSequencerConfig(
   if (transportTracks.length > MAX_BACKEND_SEQUENCER_NOTE_TRACKS) {
     throw new Error(tooMany(transportTracks.length, MAX_BACKEND_SEQUENCER_NOTE_TRACKS));
   }
-  return attachClipSchedules(
+  const config: SessionSequencerConfigRequest = attachClipSchedules(
     resolvedState,
     {
       timing: {
@@ -213,4 +212,6 @@ export function compileSequencerConfig(
     },
     bindings,
   );
+  if (!exportMode && singer) prepareSingerPlayback(resolvedState, bindings, singer, config, previews);
+  return config;
 }
