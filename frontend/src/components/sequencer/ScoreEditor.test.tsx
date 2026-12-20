@@ -2,8 +2,10 @@
 import { badgeMime, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useScoreKeyboardPreview } from "../../hooks/useScoreKeyboardPreview";
+import { PianoPreview } from "../../lib/pianoPreview";
 import { ScoreEditor } from "./ScoreEditor";
 import { ScoreSequencers } from "./ScoreSequencers";
 import { ScoreTransportContext, type PreviewScoreNote } from "./ScoreTransportContext";
@@ -26,7 +28,7 @@ beforeEach(() => {
   SVGElement.prototype.setPointerCapture = vi.fn();
   useAppStore.setState(useAppStore.getInitialState(), true);
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 const note = (id = "root", pitch = 74): ScoreNoteState => ({ id, pitch, velocity: 90, startTicks: 5040, durationTicks: 20160 });
 const editorStore = () => createPerformanceEditorStore();
 function Harness({ initial = [], commit = vi.fn(), store = editorStore(), visible = true, length = 16, timing, previewNote,
@@ -165,6 +167,50 @@ function ScoreGroup({ language = "english", clip = false }: { language?: GuiLang
     {help && <HelpDocumentationModal helpDocId={help} guiLanguage={language} onClose={() => setHelp(null)} />}
   </ClipEditingContext.Provider></PerformanceEditorProvider>;
 }
+
+it("previews Singer locally and switches the same key back to instrument MIDI even with stored vocals", async () => {
+  vi.stubEnv("VITE_SINGER_AUTHORING", "0");
+  const state = useAppStore.getState(), track = defaultScoreTrack(1, state.sequencer.timing);
+  track.midiChannel = 3;
+  track.pads[0].vocals = { version: 1, language: "en", words: [] };
+  const binding = { id: "lead", patchId: "voice", midiChannel: 3, level: 10, effectRoutes: [], effectSourceIds: [] };
+  const startSession = vi.fn(), prime = vi.fn().mockResolvedValue(undefined), sendManualMidi = vi.fn().mockResolvedValue(undefined);
+  const piano = vi.spyOn(PianoPreview.prototype, "play").mockImplementation((_pitch, released) => released);
+  useAppStore.setState({
+    startSession, sequencer: { ...state.sequencer, scoreTracks: [track] }, sequencerInstruments: [binding],
+    patches: ["voice", "strings"].map(id => ({
+      id, name: id, description: "", is_template: false, always_on: false, has_singer: id === "voice",
+      instrument_type: "melody", audio_inlet_names: [], audio_outlet_names: [], schema_version: 1, updated_at: ""
+    }))
+  });
+  const { result } = renderHook(() => useScoreKeyboardPreview({ current: { prime, sendManualMidi } }, vi.fn()));
+  render(<ScoreTransportContext.Provider value={{ previewNote: result.current, play: vi.fn(), queue: vi.fn() }}>
+    <ScoreGroup />
+  </ScoreTransportContext.Provider>);
+  const before = useAppStore.getState().sequencer;
+  fireEvent.pointerDown(pianoKey(), { button: 0, pointerId: 1 });
+  expect(pianoKey().getAttribute("aria-pressed")).toBe("true");
+  expect(piano).toHaveBeenCalledWith(74, expect.any(Promise));
+  expect(prime).not.toHaveBeenCalled();
+  expect(startSession).not.toHaveBeenCalled();
+  expect(sendManualMidi).not.toHaveBeenCalled();
+  expect(useAppStore.getState().sequencer).toBe(before);
+
+  const ended = vi.fn();
+  void piano.mock.calls[0][1].then(ended);
+  await act(async () => useAppStore.setState({
+    sequencerInstruments: [{ ...binding, patchId: "strings" }], activeSessionId: "band", activeSessionState: "running"
+  }));
+  expect(ended).toHaveBeenCalledOnce();
+  expect(pianoKey().getAttribute("aria-pressed")).toBe("false");
+  await act(async () => { fireEvent.keyDown(pianoKey(), { key: "Enter" }); });
+  await act(async () => { fireEvent.keyUp(pianoKey(), { key: "Enter" }); });
+  expect(piano).toHaveBeenCalledOnce();
+  expect(sendManualMidi.mock.calls.map(([session, message]) => [session, message])).toEqual([
+    ["band", expect.objectContaining({ type: "note_on", channel: 3, note: 74, velocity: 100 })],
+    ["band", expect.objectContaining({ type: "note_off", channel: 3, note: 74 })]
+  ]);
+});
 
 it("appends to the editing pad and keeps insertions atomic through undo, redo and collapse", () => {
   const state = useAppStore.getState(), track = defaultScoreTrack(1, state.sequencer.timing);

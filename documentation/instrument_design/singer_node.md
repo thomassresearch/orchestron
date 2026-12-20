@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](orchestron_nodes.md) | [Previous](sample_player_node.md) | [Next](editor_constructs.md)
 
-The Orchestron virtual opcode `singer` plays a prepared solo or [choir phrase](../performance/score_sequencers.md#prepare-a-choir) from a Score. Find it in **oscillator**. A direct assignment reveals [Vocals in Score](../performance/score_sequencers.md#sing-a-melody). Add notes and assign syllables there. Individual MIDI keys stay silent.
+The Orchestron virtual opcode `singer` plays a prepared solo or [choir phrase](../performance/score_sequencers.md#prepare-a-choir) from a Score. Find it in **oscillator**. A direct assignment reveals [Vocals in Score](../performance/score_sequencers.md#sing-a-melody). Add notes and assign syllables there. The [Score keyboard](../performance/score_sequencers.md#draw-and-edit-notes) plays a piano preview for composing. Individual MIDI notes cannot start a vocal phrase.
 
 ## Route a phrase
 

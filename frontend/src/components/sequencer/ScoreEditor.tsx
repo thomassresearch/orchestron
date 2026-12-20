@@ -85,8 +85,9 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   }, []);
   const pressKey = (input: string, pitch: number) => {
     releaseKey(input);
-    if (!transport || singer) return;
+    if (!transport) return;
     const release = transport.previewNote({ trackId: track.id, pitch, midiChannel: track.midiChannel,
+      piano: !!singer,
       scaleRoot: pad.scaleRoot, scaleType: pad.scaleType, mode: pad.mode }, () => {
       heldKeys.current.delete(input);
       setPressedPitches([...heldKeys.current.values()].map(held => held.pitch));
@@ -99,7 +100,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
     window.addEventListener("blur", releaseKeys);
     document.addEventListener("visibilitychange", hide);
     return () => { window.removeEventListener("blur", releaseKeys); document.removeEventListener("visibilitychange", hide); releaseKeys(); };
-  }, [track.id, track.midiChannel, padIndex, clipKey, releaseKeys]);
+  }, [track.id, track.midiChannel, singer?.id, padIndex, clipKey, releaseKeys]);
   useEffect(() => { setAppendOverflow(false); }, [pad]);
   const [propertyId, setPropertyId] = useState<string | null>(null);
   const [preview, setPreview] = useState<ScoreNoteState[] | null>(null);

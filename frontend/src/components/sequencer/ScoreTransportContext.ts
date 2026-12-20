@@ -4,7 +4,7 @@ import type { ScorePadState } from "../../types";
 export type ScoreKeyboardNote = Pick<ScorePadState, "scaleRoot" | "scaleType" | "mode"> & {
   pitch: number;
   midiChannel: number;
-} & ({ trackId: string } | { keyboardId: string; velocity: number });
+} & ({ trackId: string; piano?: boolean } | { keyboardId: string; velocity: number });
 export type PreviewScoreNote = (note: ScoreKeyboardNote, onRelease: () => void) => () => void;
 
 // Shared with App without importing the deferred score editor and its UI dependencies.
