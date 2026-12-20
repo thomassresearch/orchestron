@@ -52,7 +52,7 @@
 }
 
 .singer-panel .singer-lane-tools { gap: 5px; }
-.singer-panel .singer-expression-toggle, .singer-panel .singer-reset,
+.singer-panel .singer-expression-toggle, .singer-panel .singer-reset, .singer-panel .singer-simplify,
 .singer-parameters button { display: inline-flex; align-items: center; gap: 6px; }
 .singer-panel .singer-expression-toggle { background: transparent; border-color: transparent; }
 .singer-panel .singer-expression-toggle[aria-expanded=true] { color: #99f6e4; }
@@ -61,28 +61,29 @@
 .singer-parameters button span { height: 7px; width: 7px; border-radius: 50%; }
 .singer-parameters button:hover:not(:disabled) { background: #1e293b; }
 .singer-parameters button[aria-pressed=true] { background: #24344a; border-color: #475e76; color: #fff; }
+.singer-scope { display: inline-flex; margin-left: auto; padding: 2px; background: #020617; border-radius: 6px; }
+.singer-scope button { padding: 3px 10px; border-color: transparent; color: #a4b5ca; font-variant-numeric: tabular-nums; }
+.singer-scope button[aria-pressed=true] { background: #134e4a; border-color: #0d9488; color: #f0fdfa; }
 .singer-expression { margin: -4px 0 7px; border-bottom: 1px solid #334155; }
 .singer-curve {
-  position: relative; margin: 0 -9px 0 55px; background: #060d1d;
-  font-variant-numeric: tabular-nums; user-select: none;
+  overflow: hidden; touch-action: none; user-select: none; font-variant-numeric: tabular-nums;
 }
-.singer-axis { position: absolute; right: 100%; width: 60px; font-size: 11px; }
-.singer-axis span { position: absolute; right: 9px; transform: translateY(-50%); }
-.singer-curve svg {
-  display: block; overflow: hidden; touch-action: none;
-  background-image: linear-gradient(90deg, #27354a 1px, transparent 1px);
-}
-.singer-curve g { cursor: crosshair; }
-.singer-curve g:hover rect { fill-opacity: .16; }
-.singer-curve g:not([data-current=true]):not(:hover) { opacity: .75; }
+.singer-curve :is([data-vocal-note],[data-vocal-phrase]) { cursor: crosshair; }
+.singer-curve [data-vocal-note]:hover .singer-hit { fill-opacity: .13; }
 .singer-curve circle[data-point] { cursor: grab; }
-.singer-curve circle[data-point]:hover { fill: currentColor; }
-.singer-curve output {
-  position: absolute; top: 2px; right: 6px; pointer-events: none;
-  border-radius: 3px; padding: 1px 5px; background: #020617ea;
+@media (pointer: coarse) {
+  .singer-curve circle[data-point] { r: 7px; }
 }
+.singer-curve circle[data-point]:hover { fill: currentColor; stroke: #0f172a; }
+.singer-curve .singer-line-curve { filter: drop-shadow(0 1px 1px #020617); stroke-linejoin: round; }
+.singer-curve text {
+  font-size: 12px; font-weight: 600; fill: #f1f5f9; paint-order: stroke; stroke: #020617; stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.singer-curve .singer-scale, .singer-curve .singer-readout { fill: currentColor; }
+.singer-curve .singer-scale { font-size: 11px; }
 .singer-panel .singer-values { gap: 5px 10px; color: #cbd5e1; font-variant-numeric: tabular-nums; }
-.singer-values strong { width: 46px; text-align: right; padding-right: 4px; }
+.singer-values strong { min-width: 46px; text-align: right; padding-right: 4px; }
 .singer-values form { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
 .singer-values input[type=number] { width: 68px; padding: 3px 5px; }
 .singer-values button { padding: 3px 7px; }

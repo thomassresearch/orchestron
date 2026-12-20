@@ -1,7 +1,8 @@
-import { AudioWaveform, ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { AudioWaveform, ChevronUp, ChevronRight, RotateCcw, Spline } from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { expressionBounds } from "../../lib/singer";
-import { defaultVibrato, paintCurve, type Control } from "../../lib/singerExpression";
+import { defaultVibrato, expressionSpans, putPoint, simplifyCurve, withCurve, type Control, type Point } from "../../lib/singerExpression";
 import type { Expression } from "../../lib/singerLyrics";
 import { scorePitchLabel } from "../../lib/scoreSequencer";
 import { usePerformanceEditorState } from "./PerformanceEditorState";
@@ -16,23 +17,49 @@ type Props = VocalLane & {
   children: ReactNode;
   trackId: string;
   noteId?: string;
+  selected?: string[];
   controls?: string[];
   disabled: boolean;
-  save: (row: Expression, control: Control) => void;
+  selectNote: (id: string) => void;
+  save: (row: Expression, control: Control, noteIds?: string[]) => void;
 };
 
-export function VocalExpression({ header, children, trackId, noteId, controls, disabled, save, ...lane }: Props) {
-  const { copy, notes, vocals } = lane;
+export function VocalExpression({ header, children, trackId, noteId, selected, controls, disabled, save, selectNote, ...lane }: Props) {
+  const { copy, notes, vocals, roll, secondsPerTick } = lane;
   const [preferred, choose] = usePerformanceEditorState<Control>(`device:${trackId}`, "expressionControl", "pitchCents");
-  const [expanded, toggle] = usePerformanceEditorState(`device:${trackId}`, "expressionOpen", !!vocals.expression?.length);
+  const [phraseMode, setPhraseMode] = usePerformanceEditorState(`device:${trackId}`, "phraseExpression", false);
+  const { editing, toggle } = roll;
   const available = (Object.keys(colors) as Control[]).filter(k => !controls || controls.includes(k));
   const control = available.includes(preferred) ? preferred : available[0];
-  const open = expanded && !disabled && !!control && !!notes.length;
-  const active = notes.find(n => n.id === noteId) ?? notes.find(n => !vocals.silentNoteIds?.includes(n.id));
-  const row = active && (vocals.expression?.find(e => e.noteId === active.id) ?? { noteId: active.id });
+  const open = editing && !disabled && !!control && !!notes.length;
+  useLayoutEffect(() => {
+    if (editing && !open) toggle(false);
+  }, [editing, open, toggle]);
+  const spans = useMemo(() => open && control !== "vibrato"
+    ? expressionSpans(notes, vocals, control, selected ?? [], secondsPerTick) : undefined,
+    [open, notes, vocals, control, selected, secondsPerTick]);
+  const active = useMemo(() => {
+    const silent = new Set(vocals.silentNoteIds);
+    return notes.find(n => n.id === noteId && !silent.has(n.id)) ??
+      notes.find(n => selected?.includes(n.id) && !silent.has(n.id)) ?? notes.find(n => !silent.has(n.id));
+  }, [notes, vocals.silentNoteIds, noteId, selected]);
+  const span = active && spans?.get(active.id);
+  const phrase = phraseMode ? span : undefined;
+  const combined = control !== "vibrato" && span && (phrase
+    ? vocals.expression?.some(e => e[control] && spans?.get(e.noteId) === phrase)
+    : span.row[control]);
+  const hint = control === "vibrato" ? "vibratoHelp" : combined ? "combinedHelp" : phrase ? "phraseHelp" : "curveHelp";
+  const row = phrase?.row ?? (active && (vocals.expression?.find(e => e.noteId === active.id) ?? { noteId: active.id }));
   const id = useId();
-  const commit = (next: Expression) => save(next, control);
-  const Arrow = open ? ChevronDown : ChevronRight;
+  const [picked, pick] = useState<Point>();
+  const index = picked && row && control !== "vibrato" ? row[control]?.indexOf(picked) : undefined;
+  const point = index !== undefined && index >= 0 ? index : undefined;
+  const commit = (next: Expression) => {
+    pick(undefined);
+    if (phrase) save(next, control, phrase.noteIds);
+    else save(next, control);
+  };
+  const Arrow = open ? ChevronUp : ChevronRight;
   return (
     <>
       <div className="singer-row singer-lane-tools">
@@ -50,29 +77,44 @@ export function VocalExpression({ header, children, trackId, noteId, controls, d
               </button>
             ))}
           </div>
+          {open && control !== "vibrato" && <div className="singer-scope" role="group" aria-label={copy("scope")}>
+            <button aria-pressed={!phraseMode} onClick={() => { pick(undefined); setPhraseMode(false); }}>{copy("singleNote")}</button>
+            <button aria-pressed={phraseMode} title={copy("phraseRange")} disabled={!span} onClick={() => { pick(undefined); setPhraseMode(true); }}>
+              {copy("wholePhrase") + (span ? " · " + span.count : "")}
+            </button>
+          </div>}
         </>}
       </div>
       {children}
       {open && <section className="singer-expression" id={id} aria-label={copy("expression")} style={{ color: colors[control] }}>
-        <VocalCurve {...lane} active={active?.id} control={control} commit={commit} />
-        {row && active && !vocals.silentNoteIds?.includes(active.id) &&
+        {roll.layer && createPortal(
+          <VocalCurve {...lane} color={colors[control]} active={active?.id} control={control} commit={commit} spans={spans} phrase={phrase}
+            picked={point === undefined ? undefined : picked} pick={(note, anchor) => {
+              if (!phrase || !phrase.noteIds.includes(note)) selectNote(note);
+              pick(anchor);
+            }} />,
+          roll.layer,
+        )}
+        {row && active &&
           <div className="singer-row singer-values">
-            <strong style={{ color: colors[control] }}>{scorePitchLabel(active.pitch)}</strong>
-            <Values key={JSON.stringify([row.noteId, control, row[control]])} row={row} control={control} copy={copy} commit={commit} />
+            <strong style={{ color: colors[control] }}>{phrase ? copy("wholePhrase") : scorePitchLabel(active.pitch)}</strong>
+            <Values key={JSON.stringify([row.noteId, !!phrase, control, row[control], point])} row={row} control={control}
+              copy={copy} commit={commit} index={point} clear={() => pick(undefined)} />
             <button className="singer-reset" disabled={!row[control]} onClick={() => {
-              const next = { ...row };
-              delete next[control];
+              const next = control === "vibrato" ? { ...row } : withCurve(row, control, []);
+              if (control === "vibrato") delete next.vibrato;
               commit(next);
-            }}><RotateCcw size={12} aria-hidden="true" />{copy("reset")}</button>
-            <span className="singer-curve-hint">{copy(control === "vibrato" ? "vibratoHelp" : "curveHelp")}</span>
+            }}><RotateCcw size={12} aria-hidden="true" />{copy(phrase ? "resetPhrase" : "reset")}</button>
+            <span className="singer-curve-hint">{copy(hint)}</span>
           </div>}
       </section>}
     </>
   );
 }
 
-function Values({ row, control, copy, commit }: {
+function Values({ row, control, copy, commit, index, clear }: {
   row: Expression; control: Control; copy: VocalLane["copy"]; commit: (next: Expression) => void;
+  index?: number; clear: () => void;
 }) {
   if (control === "vibrato") {
     const v = row.vibrato ?? defaultVibrato;
@@ -92,17 +134,30 @@ function Values({ row, control, copy, commit }: {
   }
   const [lo, hi] = expressionBounds[control];
   const points = row[control] ?? [];
+  const anchor = index === undefined ? undefined : points[index];
+  const min = index === undefined ? 0 : (points[index - 1]?.[0] ?? -1) + 1;
+  const max = index === undefined ? 10000 : (points[index + 1]?.[0] ?? 10001) - 1;
+  const simplified = points.length > 8 ? simplifyCurve(points, control) : undefined;
   return (
     <form onSubmit={e => {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
       const at = Math.round(Number(data.get("at")) * 100);
-      const next = paintCurve(points, [[at, Number(data.get("value"))]]);
-      if (next !== points) commit({ ...row, [control]: next });
+      const next = putPoint(points, [at, Number(data.get("value"))], index);
+      if (next !== points) commit(withCurve(row, control, next));
+      else clear();
     }}>
-      <label>{copy("atPercent")} <input name="at" required type="number" min={0} max={100} step={0.01} defaultValue={50} /></label>
-      <label>{copy(control)} <input name="value" required type="number" min={lo} max={hi} step="any" defaultValue={0} /></label>
-      <button className="singer-action" disabled={points.length >= 64}>{copy("point")}</button>
+      <label>{copy("atPercent")} <input name="at" required type="number" min={min / 100} max={max / 100}
+        step={0.01} defaultValue={anchor ? anchor[0] / 100 : 50} /></label>
+      <label>{copy(control)} <input name="value" required type="number" min={lo} max={hi} step="any" defaultValue={anchor?.[1] ?? 0} /></label>
+      <button className="singer-action" disabled={!anchor && points.length >= 64}>{copy(anchor ? "updatePoint" : "point")}</button>
+      {anchor && <>
+        <button type="button" onClick={() => commit(withCurve(row, control, points.filter(p => p !== anchor)))}>{copy("removePoint")}</button>
+        <button type="button" onClick={clear}>{copy("cancel")}</button>
+      </>}
+      {simplified && <button className="singer-simplify" type="button" onClick={() => commit(withCurve(row, control, simplified))}>
+        <Spline size={14} aria-hidden="true" />{copy("simplify")} · {points.length} → {simplified.length}
+      </button>}
     </form>
   );
 }

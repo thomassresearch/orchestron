@@ -44,9 +44,18 @@ type Word = {
 };
 const bounds = { pitchCents: [-200, 200], breathiness: [-1, 1], tension: [-1, 1], dynamicsDb: [-36, 12] } as const;
 export { bounds as expressionBounds };
-type Expression = { noteId: string; vibrato?: { delay: number; rateHz: number; depthCents: number } } & Partial<
+type Expression = {
+  noteId: string;
+  splines?: (keyof typeof bounds)[];
+  vibrato?: { delay: number; rateHz: number; depthCents: number };
+} & Partial<
   Record<keyof typeof bounds, [number, number][]>
 >;
+export type PhraseCurve = {
+  noteIds: string[];
+  control: keyof typeof bounds;
+  points: [number, number][];
+};
 export type Vocals = {
   version: 1;
   language: "en" | "de";
@@ -54,6 +63,7 @@ export type Vocals = {
   silentNoteIds?: string[];
   takeRevision?: number;
   expression?: Expression[];
+  phraseExpression?: PhraseCurve[];
   compatibilityChoices?: {
     profileDigest: string;
     targetId: string;
@@ -111,6 +121,10 @@ export function pasteScoreNotes(
   for (const e of source.expression ?? []) {
     const noteId = mapping.get(e.noteId);
     if (noteId) (v.expression ??= []).push({ ...structuredClone(e), noteId });
+  }
+  for (const curve of source.phraseExpression ?? []) {
+    const noteIds = curve.noteIds.flatMap(id => mapping.get(id) ?? []);
+    if (noteIds.length) (v.phraseExpression ??= []).push({ ...structuredClone(curve), noteIds });
   }
   for (const id of source.silentNoteIds ?? [])
     if (mapping.has(id)) (v.silentNoteIds ??= []).push(mapping.get(id)!);
@@ -199,7 +213,7 @@ export function readTakes(raw: unknown) {
 export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
   if (raw === undefined) return {};
   const value = raw as Vocals;
-  shape(value, "version language words expression silentNoteIds takeRevision compatibilityChoices");
+  shape(value, "version language words expression phraseExpression silentNoteIds takeRevision compatibilityChoices");
   check(value.version === 1, "unsupported_singer_version");
   check(value.language === "en" || value.language === "de");
   revision(value.takeRevision);
@@ -250,11 +264,28 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
         }
     }
   }
+  function validateCurve(curve: PhraseCurve["points"], key: PhraseCurve["control"]) {
+    let prev = -1;
+    for (const point of list(curve, 64, 1)) {
+      list(point, 2, 2);
+      range(point[0], prev + 1, 10000, true);
+      prev = point[0];
+      range(point[1], bounds[key][0], bounds[key][1]);
+      check(++points <= 100000, "singer_limit");
+    }
+  }
   if (value.expression !== undefined)
     for (const e of list(value.expression, 10000)) {
-      shape(e, "noteId vibrato pitchCents breathiness tension dynamicsDb");
+      shape(e, "noteId splines vibrato pitchCents breathiness tension dynamicsDb");
       check(ids.has(e.noteId), "dangling_singer_note");
       unique(expressed, e.noteId);
+      if (e.splines !== undefined) {
+        const seen = new Set<string>();
+        for (const key of list(e.splines, Object.keys(bounds).length, 1)) {
+          check(Object.keys(bounds).includes(key) && e[key] !== undefined);
+          unique(seen, key);
+        }
+      }
       if (e.vibrato !== undefined) {
         shape(e.vibrato, "delay rateHz depthCents");
         range(e.vibrato.delay, 0, 10000, true);
@@ -263,17 +294,22 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
       }
       for (const key of Object.keys(bounds) as (keyof typeof bounds)[]) {
         const curve = e[key];
-        if (curve === undefined) continue;
-        let prev = -1;
-        for (const point of list(curve, 64, 1)) {
-          list(point, 2, 2);
-          range(point[0], prev + 1, 10000, true);
-          prev = point[0];
-          range(point[1], bounds[key][0], bounds[key][1]);
-          check(++points <= 100000, "singer_limit");
-        }
+        if (curve !== undefined) validateCurve(curve, key);
       }
     }
+  if (value.phraseExpression !== undefined) {
+    const members = new Set<string>();
+    for (const entry of list(value.phraseExpression, 10000 * Object.keys(bounds).length)) {
+      shape(entry, "noteIds control points");
+      check(Object.keys(bounds).includes(entry.control));
+      for (const id of list(entry.noteIds, 10000, 1)) {
+        check(ids.has(id), "dangling_singer_note");
+        unique(members, JSON.stringify([id, entry.control]));
+      }
+      expressed.add(entry.noteIds[0]);
+      validateCurve(entry.points, entry.control);
+    }
+  }
   const choices = new Set<string>();
   if (value.compatibilityChoices !== undefined)
     for (const c of list(value.compatibilityChoices, 10000)) {
@@ -321,6 +357,10 @@ export function retainLyrics(pad: ScorePadState): ScorePadState {
       if (s.noteIds.length && s.noteIds[0] !== attack) s.needsAttack = true;
     }
   if (v.expression) v.expression = v.expression.filter((e) => ids.has(e.noteId));
+  if (v.phraseExpression) {
+    for (const curve of v.phraseExpression) curve.noteIds = curve.noteIds.filter(id => ids.has(id));
+    v.phraseExpression = v.phraseExpression.filter(curve => curve.noteIds.length);
+  }
   if (v.silentNoteIds) v.silentNoteIds = v.silentNoteIds.filter((id) => ids.has(id));
   if (v.compatibilityChoices)
     v.compatibilityChoices = v.compatibilityChoices.filter((c) => c.control === "phones" || ids.has(c.targetId));

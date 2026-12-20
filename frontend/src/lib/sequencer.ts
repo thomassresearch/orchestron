@@ -475,7 +475,7 @@ function controllerCurveControlPoints(keypoints: ControllerCurvePoint[]): Contro
   }));
 }
 
-function catmullRom1d(p0: number, p1: number, p2: number, p3: number, t: number): number {
+export function catmullRom1d(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const t2 = t * t;
   const t3 = t2 * t;
   return 0.5 * (

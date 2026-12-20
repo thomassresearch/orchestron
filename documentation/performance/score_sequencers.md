@@ -83,20 +83,43 @@ After a language change, **Review compatibility** lets you retain unsupported se
 
 ![German pronunciation and onset correction for Über, with a prepared phrase ready to play](../../screenshots/singer-german-lyrics.png)
 
-### Shape expression under the syllables
+<a id="shape-expression-under-the-syllables"></a>
 
-Choose **Pitch (ct)**, **Dynamics (dB)** or **Vibrato** beside **Vocals**. CHiAKi also offers **Breathiness** and **Tension**. The graph follows the piano roll as you scroll and zoom. Click **Expression** to hide the graph or bring it back. Finish or cancel a lyric edit first.
+### Shape expression in the piano roll
 
-![Pitch adjustments in teal and the vibrato guide in gold under the syllables of Summer melody](../../screenshots/score-expression-pitch.png)
+Finish or cancel any lyric edit. Beside **Vocals**, choose **Dynamics (dB)**, **Pitch (ct)** or **Vibrato**. CHiAKi also offers **Breathiness** and **Tension**. The curve appears over the notes, with the syllables above them. Drag the divider above **Vocals** down for more room. Use **Time zoom** to spread out short notes.
 
-1. Select a syllable or note. Solid vertical lines mark note boundaries. Dashed gold lines mark syllable starts within a note. In the example, *mel* and *o* share the same A sharp. Both use one curve across the note.
-2. Draw on the graph under a note. The dashed horizontal line is zero adjustment. For instance, draw a little below zero at the start, then rise to zero to slide into pitch. A hundred cents equals one semitone. For an exact point, enter **Position (%)** and a value, then choose **Add point**.
-3. Drag a point to move it or right-click it to remove it. Each stroke stays on the note where you started. Press Escape while dragging to cancel the stroke. **Reset to automatic** clears only the selected control on that note. Your notes and syllable timing stay in place.
-4. Choose **Vibrato** and drag sideways to set its start. Drag away from the centre to increase depth. For a gentle entry, try **Delay (%)** of 26, **Rate (Hz)** of 5.5 and **Depth (ct)** of 38, then choose **Apply** beside the fields.
+**Shape a whole phrase.** Choose **Dynamics (dB)** and click **Phrase**. The number beside it tells you how many notes are highlighted. With one note selected, the range extends to phrase breaks or rests of at least one second. To choose a different passage, use **Select** first and drag a box around several notes. Reopen **Dynamics (dB)** and choose **Phrase**.
 
-![Vibrato on three notes with the A sharp selected and its delay, rate and depth shown below](../../screenshots/score-expression-vibrato.png)
+1. Place a point near the start at −12 dB, one halfway through at 0 dB and a third near the end at −12 dB. The voice swells and fades across all the highlighted notes. Read the dB scale on the right.
+2. Drag the middle point across a note boundary to move the peak. **Position (%)** measures time from the start of the first note to the end of the last, including any rests. The curve continues through syllable changes.
+3. To accent a word, switch to **Note** and add a point at +4 dB on its note. The solid line is the curve you are editing. The white dashed curve shows the combined adjustment, limited to the control’s range. In the example, *light* has its own accent.
 
-In **Pitch (ct)** the teal line shows your pitch adjustment. The gold wave previews the effect of vibrato. The voice adds its own pitch and pronunciation during rendering. Choose **Prepare vocals** and **Audition phrase** to hear the result.
+![Three blue points shape the dynamics of five notes. A dashed line shows the extra accent on light.](../../screenshots/score-expression-phrase.png)
+
+The first point saves the range. Click any syllable in it to return to that curve. **Reset phrase** removes only the current phrase curve and keeps your note accents. To change the range of an existing curve, reset it before selecting another passage. Phrase curves also work for pitch offsets in cents, breathiness and tension. Vibrato stays on individual notes.
+
+**Shape a single note.** Choose **Dynamics (dB)** and **Note**, then click the syllable beneath the note you want to shape. The dashed zero line means no change.
+
+1. Click near the start of the note at −12 dB, then near the middle at +3 dB and near the end at 0 dB. A smooth spline joins the three points. Each click or drag in empty space adds one point.
+2. Drag a point to move it. The point stays on its note, between its neighbours. Press **Escape** during a drag to cancel. Right-click a point to remove it.
+3. For an exact edit, click a point, change **Position (%)** or its value and choose **Update point**. You can also choose **Remove point** here. To place a new point by number, use **Add point**.
+
+![Dynamics over the notes of Sunday light on the sea, with a swell on Sunday and a fade on sea](../../screenshots/score-expression-dynamics.png)
+
+If a curve has more than eight points, **Simplify** shows the point count before and after reduction. It keeps the ends and approximates the shape with up to eight points. Use **Undo** to restore the original. Existing straight segments keep their sound until you edit that curve. **Reset to automatic** clears just the chosen control on the selected note.
+
+**Bend a pitch.** Choose **Pitch (ct)** and **Note**. The dashed line through each note is its original pitch. Place a point one key below the start, then another on the line to slide up a semitone (100 cents). Increase **Pitch zoom** for finer control. The teal line shows your adjustment and the gold wave adds a preview of vibrato. A dashed gold line marks the start of *day* within the first note. Both syllables share one curve.
+
+![Teal pitch curves and gold vibrato waves aligned to the piano keys, with Sun and day sharing a G sharp](../../screenshots/score-expression-pitch.png)
+
+**Add vibrato.** Choose **Vibrato**. Drag sideways to set the start and away from the centre to increase depth. For a gentle entry, try **Delay (%)** of 26, **Rate (Hz)** of 5.5 and **Depth (ct)** of 38, then choose **Apply** beside the fields.
+
+![Vibrato on the selected G4 with its delay, rate and depth below the piano roll](../../screenshots/score-expression-vibrato.png)
+
+Click **Expression** to hide the curve or bring it back. **Draw** and **Select** return to editing notes. The voice adds its own pitch and pronunciation during rendering. Choose **Prepare vocals** and **Audition phrase** to hear the result.
+
+When sharing a performance with phrase curves, use an Orchestron version that supports them on both computers. Older versions cannot open these edits, even if they support single-note splines.
 
 Use **New take** to try another rendition. Enter a previous take number to return to it with the same music.
 

@@ -7,7 +7,7 @@ import { pasteScoreNotes, retainLyrics, type Vocals } from "../../lib/singer";
 import { links } from "../../lib/singerLyrics";
 import { draggedBadge, useScratchpad } from "../../lib/keyboardScratchpad";
 import { confirmDelete } from "../../lib/confirmDelete";
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { GuiLanguage, ScoreNoteState, ScorePadState, ScoreTrackState } from "../../types";
 import { buildSequencerChordOptions, scaleDegreeForNote } from "../../lib/sequencer";
@@ -57,6 +57,8 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   const [clipboard, setClipboard] = usePerformanceEditorState<Pick<ScorePadState,"notes"|"vocals">>(owner, "scoreClipboard", { notes: [] });
   const [zoom, setZoom] = usePerformanceEditorState(owner, `${key}:zoom`, 64);
   const [row, setRow] = usePerformanceEditorState(owner, `${key}:row`, 24);
+  const [expression, setExpression] = usePerformanceEditorState(owner, "expressionOpen", false);
+  const [curveLayer, setCurveLayer] = useState<SVGGElement | null>(null);
   const compact = usePatternEditor();
   const [savedScroll, saveScroll] = usePerformanceEditorState(owner, `${key}:scroll`, () => {
     const beatTicks = scoreBeatTicks(track.timing);
@@ -107,6 +109,11 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   const [marquee, setMarquee] = useState<{ a: number; b: number; low: number; high: number } | null>(null);
   const [view, setView] = useState({ ...savedScroll, width: 900, height: 360 });
   const scroll = useRef<HTMLDivElement>(null), gesture = useRef<Gesture | null>(null), previewRef = useRef<ScoreNoteState[] | null>(null);
+  const zoomTop = useRef<number>();
+  useLayoutEffect(() => {
+    if (scroll.current && zoomTop.current !== undefined) scroll.current.scrollTop = zoomTop.current;
+    zoomTop.current = undefined;
+  }, [row]);
   const beat = scoreBeatTicks(track.timing), step = beat / track.timing.stepsPerBeat, length = scoreLengthTicks(pad, track.timing);
   const width = pad.lengthBeats * zoom, height = 128 * row + 28;
   const snap = (x: number) => Math.round(x / step) * step;
@@ -131,6 +138,26 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   const cancel = () => { gesture.current = null; previewRef.current = null; setPreview(null); setMarquee(null); };
   useEffect(() => { setPropertyId(null); cancel(); }, [padIndex]);
   const selectedSet = new Set(selected);
+  function toggleExpression(open: boolean) {
+    if (open && !expression && scroll.current) {
+      cancel();
+      setPropertyId(null);
+      const silent = new Set(vocals?.silentNoteIds);
+      const sung = pad.notes.filter(n => n.velocity && !silent.has(n.id) && n.startTicks < length);
+      const inView = sung.filter(n => n.startTicks / beat * zoom < view.left + view.width - 64 &&
+        (n.startTicks + n.durationTicks) / beat * zoom > view.left);
+      const focus = inView.find(n => selectedSet.has(n.id)) ?? inView[0] ?? sung[0];
+      if (focus) {
+        if (!inView.length) scroll.current.scrollLeft = focus.startTicks / beat * zoom;
+        // Centre the phrase when it fits. Otherwise keep the selected note in reach.
+        const pitches = inView.map(n => n.pitch);
+        const low = Math.min(focus.pitch, ...pitches), high = Math.max(focus.pitch, ...pitches);
+        const middle = (high - low + 5) * row <= view.height - 28 ? (high + low) / 2 : focus.pitch;
+        scroll.current.scrollTop = (127.5 - middle) * row - (view.height - 28) / 2;
+      }
+    }
+    setExpression(open);
+  }
   const visible = points.filter(n => n.startTicks < length && 64 + n.startTicks / beat * zoom <= view.left + view.width &&
     64 + Math.min(length, n.startTicks + n.durationTicks) / beat * zoom >= view.left + 64 &&
     (127 - n.pitch) * row + 28 >= view.top - row && (127 - n.pitch) * row + 28 < view.top + view.height);
@@ -175,7 +202,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
     }
   };
   const down = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0 || (e.target as Element).closest("[data-keyboard]")) return;
+    if (expression || e.button !== 0 || (e.target as Element).closest("[data-keyboard]")) return;
     const bounds = e.currentTarget.getBoundingClientRect();
     if (e.clientX - bounds.left + view.left >= 64 + width && !(e.target as Element).closest("[data-note]")) return;
     e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId);
@@ -250,13 +277,18 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   };
   return <div className="ws-score-editor space-y-2">
     <div className="ws-score-tools flex flex-wrap items-center gap-2">
-      {(["draw", "select"] as const).map(t => <button key={t} className={`${button} ${tool === t ? "!border-cyan-300 !text-cyan-200" : ""}`} aria-pressed={tool === t} onClick={() => setTool(t)}>{c[t]}</button>)}
+      {(["draw", "select"] as const).map(t => <button key={t} className={`${button} ${!expression && tool === t ? "!border-cyan-300 !text-cyan-200" : ""}`} aria-pressed={!expression && tool === t} onClick={() => { setExpression(false); setTool(t); }}>{c[t]}</button>)}
       {singerAuthoring() && (singer || pad.vocals) && <button className={button + " !border-teal-600 !text-teal-200"} onClick={() => showLyrics.current?.()}>{vocalCopy(language)("lyrics")}</button>}
       {onSubdivision && <SubdivisionSelect timing={track.timing} language={language} onChange={onSubdivision} />}
       <button className={button} onClick={copy} disabled={!selected.length}>{c.copy}</button><button className={button} onClick={paste} disabled={!clipboard.notes.length}>{c.paste}</button>
       <button className={button} onClick={() => { setZoom(Math.max(0.0625, (view.width - 64) / pad.lengthBeats)); if (scroll.current) scroll.current.scrollLeft = 0; }}>{c.fit}</button>
       <label className="text-xs text-slate-400">{c.zoom} <input aria-label={c.zoom} type="range" min={-4} max={8} step={0.1} value={Math.log2(zoom)} onChange={e => setZoom(2 ** Number(e.target.value))} /></label>
-      <label className="text-xs text-slate-400">{c.height} <input aria-label={c.height} type="range" min={14} max={40} value={row} onChange={e => setRow(Number(e.target.value))} /></label>
+      <label className="text-xs text-slate-400">{c.height} <input aria-label={c.height} type="range" min={14} max={72} value={row} onChange={e => {
+        const next = Number(e.target.value);
+        const centre = (view.height - 28) / 2;
+        zoomTop.current = (view.top + centre) * next / row - centre;
+        setRow(next);
+      }} /></label>
     </div>
     {appendOverflow && <p role="alert" className="text-sm text-amber-300">{c.appendOverflow}</p>}
     {property && <div className="flex flex-wrap items-end gap-3 rounded border border-cyan-800 bg-slate-900 p-2" role="group" aria-label={c.properties}>
@@ -283,7 +315,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
           onPointerUp={() => { const next = previewRef.current; cancel(); if (next) onCommit({ ...pad, notes: next }); }}
           onContextMenu={e => { e.preventDefault(); const id = (e.target as Element).closest("[data-note]")?.getAttribute("data-note"); if (id) { setSelected([id]); setPropertyId(id); } }}
           onKeyDown={e => {
-            if ((e.target as Element).closest("[data-keyboard]")) return;
+            if (expression || (e.target as Element).closest("[data-keyboard]")) return;
             if (e.key === "Escape") { cancel(); setPropertyId(null); }
             if (e.key === "F10" && e.shiftKey && selected[0]) { e.preventDefault(); setPropertyId(selected[0]); }
             if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (selectedSet.size) confirmDelete(c.delete, selectedSet.size, () => onCommit(retainLyrics({ ...pad, notes: pad.notes.filter(n => !selectedSet.has(n.id)) }))); }
@@ -303,10 +335,10 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
           <line data-pattern-end="true" x1={64 + width} x2={64 + width} y1={view.top} y2={view.top + view.height} stroke="#64748b" />
           {visible.map(n => { const x = 64 + n.startTicks / beat * zoom, y = (127 - n.pitch) * row + 29, w = Math.max(3, (Math.min(length, n.startTicks + n.durationTicks) - n.startTicks) / beat * zoom), degree = scaleDegreeForNote(n.pitch, pad.scaleRoot, pad.mode);
             const missing = assigned && n.velocity > 0 && !assigned.has(n.id);
-            return <g key={n.id} data-note={n.id} data-missing-lyric={missing || undefined}>
+            return <g key={n.id} data-note={n.id} data-missing-lyric={missing || undefined} opacity={expression ? 0.45 : 1}>
             {missing && <title>{scorePitchLabel(n.pitch)} · {vocalCopy(language)("missing")}</title>}
             <rect data-note={n.id} x={x} y={y} width={w} height={row - 2} rx={3} fill={degree ? colors[degree - 1] : "#94a3b8"} opacity={0.55 + n.velocity / 127 * 0.4} stroke={selectedSet.has(n.id) ? "#fff" : "#0f172a"} strokeWidth={selectedSet.has(n.id) ? 2 : 1} />
-            {w > (missing ? 44 : 28) && <text x={x + 7} y={y + row * 0.65} fontSize={10} fill="#0f172a" pointerEvents="none">{scorePitchLabel(n.pitch)}</text>}
+            {!expression && w > (missing ? 44 : 28) && <text x={x + 7} y={y + row * 0.65} fontSize={10} fill="#0f172a" pointerEvents="none">{scorePitchLabel(n.pitch)}</text>}
             {missing && <g pointerEvents="none">
               <rect x={x + 1} y={y + 1} width={w - 2} height={row - 4} rx={3} fill="none" stroke="#f97316" strokeWidth={3} strokeDasharray="6 2" />
               {w >= 16 && <text x={x + w - 9} y={y + row * 0.67} textAnchor="middle" fill="#431407" stroke="#ffedd5" strokeWidth={2} paintOrder="stroke" fontWeight={900} fontSize={13}>!</text>}
@@ -320,6 +352,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
               width={step / beat * zoom} height={row - 2} rx={3} fill="#5eead488" stroke="#99f6e4" />)}
           </g>}
           {marquee && <rect x={64 + marquee.a / beat * zoom} y={(127 - marquee.high) * row + 28} width={(marquee.b - marquee.a) / beat * zoom} height={(marquee.high - marquee.low + 1) * row} fill="#22d3ee22" stroke="#22d3ee" pointerEvents="none" />}
+          <g ref={setCurveLayer} />
           {soundingPad === padIndex && <ScorePlayhead track={track} pad={pad} width={width} height={height} readPosition={readPosition} />}
           {rows.map(i => { const pitch = 127 - i, degree = scaleDegreeForNote(pitch, pad.scaleRoot, pad.mode), black = [1,3,6,8,10].includes(pitch % 12), pressed = pressedPitches.includes(pitch); return <g key={i} data-keyboard="true"
             role="button" tabIndex={0} aria-label={scorePitchLabel(pitch)} aria-pressed={pressed} className="cursor-pointer focus:outline focus:outline-2 focus:outline-cyan-300"
@@ -357,6 +390,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       </div>
     </div>
     <VocalPanel showLyrics={showLyrics} binding={singer} track={track} pad={pad} language={language} selected={selected} position={position} pastPads={pastPads} onPreview={setLyricPreview}
+      roll={{ layer: curveLayer, row, top: view.top, height: view.height, editing: expression, toggle: toggleExpression }}
       select={(ids, reveal = true) => {
         setSelected(ids);
         if (!reveal) return;

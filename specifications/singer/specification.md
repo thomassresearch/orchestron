@@ -93,6 +93,13 @@ The following example covers two contiguous notes, `n7` and `n8`, on the last wo
         "vibrato": {"delay": 4000, "rateHz": 5.5, "depthCents": 18}
       }
     ],
+    "phraseExpression": [
+      {
+        "noteIds": ["n7", "n8"],
+        "control": "dynamicsDb",
+        "points": [[0, -12], [5000, 0], [10000, -12]]
+      }
+    ],
     "silentNoteIds": [],
     "takeRevision": 0
   }
@@ -106,6 +113,7 @@ The following example covers two contiguous notes, `n7` and `n8`, on the last wo
 | `syllables` | Ordered stable IDs, display fragments and an ordered list of existing note IDs. First note attacks, later notes continue. Set `needsAttack` when a deletion or partial paste leaves only continuations. Preserve their links until repaired. Optional `breakBefore` requests a phrase boundary before the first syllable of a word. |
 | `overrides` | At most one set per versioned phone alphabet per syllable. Tokens replace automatic pronunciation. Optional `onsetMs` adjusts the consonant start and optional positive `weights` allocate relative phone durations, one value per token. |
 | `expression` | Sparse per-note records. Absent controls mean neutral adjustments to the selected voice's predictions. |
+| `phraseExpression` | Optional shared splines. Each entry has nonempty `noteIds`, one curve `control` and ordered `points`. Each note belongs to at most one shared curve for a given control. Both layers count towards the pad point budget. |
 | `silentNoteIds` | Explicitly skip these notes for Singer only. They continue to play on an ordinary patch. |
 | `takeRevision` | Nonnegative revision for the pattern. **New take** advances it deliberately. Allow an optional per-word `takeRevision` to vary one phrase, anchored to its first word. Undo restores the previous choice. |
 | `compatibilityChoices` | Optional acknowledgements scoped to the destination profile digest, affected syllable or curve and authored value digest. Permit automatic phones or neutral control values on that profile only. Any edit to the affected value requires a new review. |
@@ -124,7 +132,11 @@ The following example covers two contiguous notes, `n7` and `n8`, on the last wo
 
 ### Vocal expression
 
-Store sorted unique `[position, value]` points with integer position 0–10,000 over a note. Interpolate linearly and hold the nearest endpoint outside the drawn span. Stretch with note duration. Sample on the voice frame grid with a short transition between adjacent targets. All ranges below are proposed editor bounds. Voice adapters must additionally validate their safe physical ranges.
+In **Phrase** mode, normalize positions to the elapsed time of the entire passage, including rests. Suggest the selected range or the phrase delimited by lyric breaks and rests of at least one second. Store the member note IDs on the first edit. Moving or resizing those notes stretches the curve. Copy remaps the included members. Deletion removes the corresponding references and discards an empty group. Hidden or silent members keep their references but do not determine the audible extent.
+
+Sample the shared spline before splitting notes, syllables or render groups. Add it to the note adjustments and clamp the sum to the control bounds. Editing or clearing either layer preserves the other. Vibrato remains note-local.
+
+Store sorted unique `[position, value]` points with integer position 0–10,000 over a note. Interpolate linearly unless the control is listed in the expression row’s optional `splines` array. For those controls, sample the controller Catmull–Rom spline within the control bounds before dividing the note into syllables. Hold the nearest endpoint outside the authored span. Stretch with note duration. Sample on the voice frame grid with a short transition between adjacent targets. All ranges below are proposed editor bounds. Voice adapters must additionally validate their safe physical ranges.
 
 | Control | Range and meaning | Applied at |
 | --- | --- | --- |

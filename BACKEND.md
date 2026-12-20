@@ -615,6 +615,25 @@ each segment at the next attack or note release, sampling note expression over
 that interval. The Score notes and MIDI retain their original IDs and durations.
 Older readers reject the optional field, so use matching versions for timed lyrics.
 
+An expression row may list the curve names in `splines`. Each entry must be unique
+and refer to an existing pitch, dynamics, breathiness or tension curve in that row.
+The saved points are anchors. During phrase preparation the planner samples the
+controller Catmull–Rom spline within the control bounds, retaining every anchor
+within the renderer’s 64-point limit before splitting syllables. Unchanged linear
+curves retain their interpolation and existing take keys. The renderer receives
+ordinary point lists. Earlier readers reject rows containing `splines`.
+
+Optional `vocals.phraseExpression` entries store `noteIds`, one curve `control`
+and sparse `points`. A note belongs to at most one phrase curve per control.
+The same point limits apply to both layers. Positions span the first audible
+member’s start to the last member’s release, including rests. Preparation
+samples the spline once before slicing it at note and syllable boundaries,
+even across render groups. Add local offsets, clamp to the control bounds
+and limit the combined samples to 64 per segment. Vibrato remains note-local.
+An unsupported phrase control is reviewed under the first stored note ID,
+together with any local adjustment to the same control there. Earlier readers
+reject `phraseExpression`.
+
 Both performance CSD endpoints accept `singerAudioFormat` at the request root. The default `wav` writes 48 kHz stereo float32 directly. After slicing, fades and PCM deduplication, FFmpeg encodes each unique phrase once for `flac` (24-bit), `opus` (Ogg, 160 kbps) or `mp3` (256 kbps). Numeric `soundin.N` references stay unchanged. Compressed packages list the source PCM and encoded file hashes separately. Storage checks still budget for uncompressed audio. Audio render jobs always use float WAV phrases.
 
 A reader image uses `ORCHESTRON_SINGER_AUTHORING=0` and a matching frontend build flag. This disables renderer access and the vocal and choir editors. Existing native data, saved takes and CSD export remain readable. Source builds default to enabled. A bank or socket failure does not invalidate a stored selection. See [rehearsal and dependency handling](INSTALL.docker.md#rehearse-offline) and [clock ownership](CLOCK_OWNERS.md#prepared-singer-audio).

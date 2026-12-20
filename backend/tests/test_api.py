@@ -14449,6 +14449,42 @@ def test_singer_dormant_data_and_invalid_updates_are_atomic(tmp_path):
         assert client.get(endpoint).json()["config"] == before
 
 
+def test_singer_spline_anchors_round_trip_without_expansion(tmp_path):
+    config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
+    row = config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["expression"][0]
+    row.update(dynamicsDb=[[0, -12], [5000, 0], [10000, -12]], splines=["dynamicsDb"])
+    with _client(tmp_path) as client:
+        response = client.post("/api/performances", json={"name": "Crescendo", "config": config})
+        assert response.status_code == 201, response.text
+        endpoint = f"/api/performances/{response.json()['id']}"
+        for invalid in [[], ["pitchCents", "pitchCents"], ["tension"], ["vibrato"], [None], "dynamicsDb"]:
+            row["splines"] = invalid
+            assert client.put(endpoint, json={"config": config}).status_code == 422
+        row["splines"] = ["dynamicsDb"]
+        saved = client.get(endpoint).json()["config"]
+        assert saved["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["expression"] == [row]
+
+
+def test_singer_phrase_expression_validates_shared_ownership_and_keeps_sparse_points(tmp_path):
+    config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
+    vocals = config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]
+    curve = dict(noteIds=["n1", "n2"], control="dynamicsDb", points=[[0, -12], [5000, 3], [10000, -6]])
+    vocals["phraseExpression"] = [curve, dict(curve, control="pitchCents")]
+    with _client(tmp_path) as client:
+        saved = client.post("/api/performances", json={"name": "Swell", "config": config})
+        assert saved.status_code == 201, saved.text
+        endpoint = f"/api/performances/{saved.json()['id']}"
+        for invalid in [
+            [curve, dict(curve, noteIds=["n2"])], [dict(curve, noteIds=[])], [dict(curve, noteIds=["n3"])],
+            [dict(curve, noteIds=["n1", "n1"])], [dict(curve, control="vibrato")], [dict(curve, points=[])],
+            [dict(curve, points=[[0, 13]])], [dict(curve, points=[[5000, 0], [5000, 1]])],
+        ]:
+            vocals["phraseExpression"] = invalid
+            assert client.put(endpoint, json={"config": config}).status_code == 422
+        result = client.get(endpoint).json()["config"]["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]
+        assert result["phraseExpression"] == [curve, dict(curve, control="pitchCents")]
+
+
 def test_singer_shared_note_positions_round_trip_and_reject_conflicts(tmp_path):
     config = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())["config"]
     words = config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["words"]
@@ -14469,6 +14505,9 @@ def test_singer_shared_note_positions_round_trip_and_reject_conflicts(tmp_path):
 def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
     fixture = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())
     config = fixture["config"]
+    vocal = fixture["clip"]["lanes"][0]["definitions"][0]["payload"]["vocals"]
+    vocal["expression"][0]["splines"] = ["pitchCents"]
+    vocal["phraseExpression"] = [dict(noteIds=["n1", "n2"], control="dynamicsDb", points=[[0, -9], [8000, 2]])]
     config["sequencer"]["clipArrangement"] = fixture["clip"]
     payload = _performance_csd_export_payload()["performanceExport"]
     config["instruments"][0]["patchId"] = payload["patch_definitions"][0]["sourcePatchId"]

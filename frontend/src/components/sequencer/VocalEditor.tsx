@@ -33,6 +33,7 @@ import { useLyricTranscription } from "./useLyricTranscription";
 import { SingerPronunciation } from "./SingerPronunciation";
 import { VoiceMissing, useVoices } from "./SingerRack";
 import { VocalExpression } from "./VocalExpression";
+import type { VocalRoll } from "./VocalCurve";
 import { usePerformanceEditorState } from "./PerformanceEditorState";
 import { useMarkovAudition as usePatternAudition } from "./useMarkovAudition";
 import "./vocals.css";
@@ -53,6 +54,7 @@ type Props = {
   left: number;
   width: number;
   zoom: number;
+  roll: VocalRoll;
   showLyrics: React.Ref<() => void>;
 };
 type Choices = NonNullable<Vocals["compatibilityChoices"]>;
@@ -91,6 +93,10 @@ export function VocalPanel(props: Props) {
   const panel = useRef<HTMLElement>(null);
   const panelId = useId();
   const shown = open ?? !!binding;
+  const { editing, toggle: toggleExpression } = props.roll;
+  useLayoutEffect(() => {
+    if (editing && (!shown || !singerAuthoring())) toggleExpression(false);
+  }, [editing, shown, toggleExpression]);
   const [preferred, resize] = usePerformanceEditorState<number | null>(`device:${track.id}`, "vocalsHeight", null);
   const [size, measure] = useState({ width: 0, height: 0, grip: DIVIDER_HEIGHT });
   useLayoutEffect(() => {
@@ -155,6 +161,7 @@ function VocalEditor({
   left,
   width,
   zoom,
+  roll,
 }: Props & { header: ReactNode }) {
   const copy = vocalCopy(language);
   const clipKey = useAppStore((s) => s.clipEditingKey);
@@ -440,6 +447,11 @@ function VocalEditor({
   }
   const playing = phrases[phrase];
   const revision = v.takeRevision ?? 0;
+  function selectExpression(id: string) {
+    if (choice[0]?.id === id) return;
+    select([id], false);
+    inspect(map.get(id)?.[0].part.id ?? "");
+  }
   const lyricInput = (
     <textarea
       ref={input}
@@ -466,14 +478,11 @@ function VocalEditor({
   return (
     <>
       <VocalExpression header={header} trackId={track.id} controls={controls} disabled={!!line || full || busy}
-        notes={notes} vocals={v} noteId={noteId} labels={stripLabels} copy={copy} left={left} width={width}
-        pixels={zoom / beat} beatWidth={zoom}
+        notes={notes} vocals={v} noteId={noteId} selected={selected} labels={stripLabels} copy={copy} left={left} width={width}
+        pixels={zoom / beat} roll={roll} selectNote={selectExpression}
         secondsPerTick={60 * track.timing.beatRateDenominator / (tempo * SCORE_TICKS_PER_QUARTER * track.timing.beatRateNumerator)}
-        save={(entry, control) => {
-          if (save(changeExpression(v, entry, control)) && choice[0]?.id !== entry.noteId) {
-            select([entry.noteId], false);
-            inspect(map.get(entry.noteId)?.[0].part.id ?? "");
-          }
+        save={(entry, control, noteIds) => {
+          if (save(changeExpression(v, entry, control, noteIds)) && !noteIds) selectExpression(entry.noteId);
         }}>
         <LyricStrip
           notes={notes}
@@ -729,8 +738,9 @@ function VocalEditor({
       )}
       {(roster.length > 1 ||
         incompatible.length > 0 ||
+        v.phraseExpression?.some(e => voice && !voice.controls.includes(e.control)) ||
         v.expression?.some(
-          (e) => voice && Object.keys(e).some((k) => k !== "noteId" && !voice.controls.includes(k)),
+          (e) => voice && Object.keys(e).some((k) => k !== "noteId" && k !== "splines" && !voice.controls.includes(k)),
         )) && (
         <div className="singer-row">
           {incompatible

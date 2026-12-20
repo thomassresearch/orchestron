@@ -21,7 +21,7 @@ from backend.app.services.compiler_singer import bindings, validate_singer_graph
 from backend.app.services.opcode_service import OpcodeService
 from backend.app.services.sequencer_preparation import _prepare, SupersededConfigurationError
 from backend.app.services.sequencer_runtime import SessionSequencerRuntime
-from backend.app.services.singer_phrases import phrases
+from backend.app.services.singer_phrases import _combine_curves, _spline, compatibility, phrases
 from backend.app.services.singer_playback import SoloPlayback
 from backend.tests.test_sequencer_note_timing import Capture
 from backend.tools.singer_playback_qualification import Signal, INSTRUMENT, score
@@ -152,6 +152,119 @@ def test_shared_note_attacks_preserve_pitch_duration_and_expression(player):
     assert moved.score_notes == pad.score_notes
     (phrase,) = phrases(moved, v, 120, solo.voices[0])
     assert phrase.plan["notes"][1]["start"] == 25200
+
+
+def test_expression_splines_are_sampled_before_syllables_and_only_for_edited_controls(player):
+    _, _, solo, prepare, _ = player
+    request = basic()
+    lyrics = request.score_tracks[0].pads[0].vocals
+    anchors = [[0, -12], [5000, 0], [10000, -12]]
+    row = dict(noteId="a", dynamicsDb=anchors, pitchCents=anchors)
+    lyrics["expression"] = [row]
+    lyrics["words"].append(dict(id="x", text="rise", syllables=[
+        dict(id="y", text="rise", noteIds=["a"], startPosition=2500)
+    ]))
+    linear = prepare(request).tracks["lead"].pads[0]
+    row["splines"] = ["dynamicsDb"]
+    pad = prepare(request).tracks["lead"].pads[0]
+    assert linear.phrases[0].take.key != pad.phrases[0].take.key
+    (phrase,) = phrases(pad, lyrics, 120, solo.voices[0])
+    first, second = [n["expression"] for n in phrase.plan["notes"]]
+    assert set(first) == set(second) == {"dynamicsDb", "pitchCents"}
+    assert first["dynamicsDb"][-1] == [10000, -5.25]
+    assert second["dynamicsDb"][0] == [0, -5.25]
+    assert first["pitchCents"] == [[0, -12], [10000, -6]]
+    assert row["dynamicsDb"] == [[0, -12], [5000, 0], [10000, -12]]
+    profile = dict(solo.voices[0], controls=["pitchCents"])
+    (choice,) = compatibility(lyrics, profile)
+    assert choice["control"] == "dynamicsDb"
+    lyrics["compatibilityChoices"] = [choice]
+    assert not compatibility(lyrics, profile)
+    del row["splines"]
+    assert compatibility(lyrics, profile)
+
+
+def test_phrase_expression_uses_elapsed_time_across_attacks_notes_and_render_groups(player):
+    _, _, solo, prepare, _ = player
+    request = basic()
+    source = request.score_tracks[0].pads[0]
+    v = source.vocals
+    source.notes.append(source.notes[0].model_copy(update=dict(id="b", start_ticks=2 * Q, pitch=65)))
+    v["words"].extend([
+        dict(id="x", text="rise", syllables=[dict(id="t", text="rise", noteIds=["a"], startPosition=5000)]),
+        dict(id="y", text="now", breakBefore=True, syllables=[dict(id="u", text="now", noteIds=["b"])]),
+    ])
+    baseline = prepare(request).tracks["lead"].pads[0]
+    curve = dict(noteIds=["a", "b"], control="dynamicsDb", points=[[0, -12], [5000, 0], [10000, -12]])
+    v["phraseExpression"] = [curve]
+    pad = prepare(request).tracks["lead"].pads[0]
+    assert all(new.take.key != old.take.key for new, old in zip(pad.phrases, baseline.phrases, strict=True))
+
+    def dynamics(pad):
+        return [n["expression"]["dynamicsDb"] for p in phrases(pad, v, 120, solo.voices[0]) for n in p.plan["notes"]]
+
+    a, b, c = dynamics(pad)
+    assert a[0] == [0, -12] and a[-1] == [10000, -5.25]
+    assert b[0] == [0, -5.25] and b[-1] == [10000, 0]
+    assert c[0] == [0, 0] and c[-1] == [10000, -12]
+    v["expression"] = [dict(noteId="a", dynamicsDb=[[0, 2]])]
+    first, second, last = dynamics(pad)
+    assert first[0] == [0, -10] and second[-1] == [10000, 2] and last == c
+    assert len(curve["points"]) == 3
+    profile = dict(solo.voices[0], controls=["pitchCents"])
+    (choice,) = compatibility(v, profile)
+    v["compatibilityChoices"] = [choice]
+    assert not compatibility(v, profile)
+    assert all("expression" not in n for p in phrases(pad, v, 120, profile) for n in p.plan["notes"])
+    curve["points"][0][1] = -10
+    assert compatibility(v, profile)
+
+
+def test_shared_dynamics_follow_unequal_notes_and_rests_without_sounding_silent_members(player):
+    _, _, solo, prepare, _ = player
+    request = basic()
+    source = request.score_tracks[0].pads[0]
+    source.notes.extend([
+        source.notes[0].model_copy(update=dict(id="silent", start_ticks=0)),
+        source.notes[0].model_copy(update=dict(id="b", start_ticks=2 * Q)),
+        source.notes[0].model_copy(update=dict(id="hidden", start_ticks=5 * Q)),
+    ])
+    source.notes[0].duration_ticks = Q // 2
+    v = source.vocals
+    v["silentNoteIds"] = ["silent"]
+    v["words"].append(dict(id="y", text="now", syllables=[dict(id="u", text="now", noteIds=["b"])]))
+    members = ["silent", "a", "b", "hidden"]
+    v["phraseExpression"] = [
+        dict(noteIds=members, control="dynamicsDb", points=[[0, -12], [5000, 0], [10000, -12]]),
+        dict(noteIds=members, control="pitchCents", points=[[0, 20]]),
+    ]
+    pad = prepare(request).tracks["lead"].pads[0]
+    (phrase,) = phrases(pad, v, 120, solo.voices[0])
+    assert phrase.note_ids == ("a", "b")
+    first, second = (n["expression"] for n in phrase.plan["notes"])
+    assert first["dynamicsDb"][0] == [0, -12] and first["dynamicsDb"][-1] == [10000, -5.25]
+    assert second["dynamicsDb"][0] == [0, 0] and second["dynamicsDb"][-1] == [10000, -12]
+    assert all(y == 20 for e in (first, second) for _, y in e["pitchCents"])
+    assert members == ["silent", "a", "b", "hidden"]
+
+
+def test_combined_expression_limits_samples_and_values():
+    phrase = [[100 * i, 12] for i in range(64)]
+    accent = [[100 * i + 50, -36 if i % 2 else 3] for i in range(64)]
+    samples = _combine_curves(phrase, accent, (-36, 12))
+    assert len(samples) == 64 and samples[0] == [0, 12] and samples[-1] == [6350, -24]
+    assert all(-36 <= v <= 12 for _, v in samples)
+    assert all(a[0] < b[0] for a, b in zip(samples, samples[1:]))
+
+
+def test_spline_sampling_preserves_anchors_and_respects_renderer_limits():
+    for count in range(1, 65):
+        points = [[i if i < 3 else i * 101, 12 if i % 3 else -36] for i in range(count)]
+        samples = _spline(points, (-36, 12))
+        assert len(samples) <= 64
+        assert all(p in samples for p in points)
+        assert all(a[0] < b[0] for a, b in zip(samples, samples[1:]))
+        assert all(-36 <= y <= 12 for x, y in samples)
 
 
 def test_chase_cut_ownership_pause_and_unmute(player):

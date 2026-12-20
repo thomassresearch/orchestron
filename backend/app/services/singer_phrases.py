@@ -1,9 +1,11 @@
 """Deterministic, phrase-local requests built from *untruncated* Score attacks."""
 
+from bisect import bisect_left
 from dataclasses import dataclass, replace
 from fractions import Fraction
 
-from backend.app.models.singer import input_key
+from backend.app.models.controller_curve import catmull_rom_1d
+from backend.app.models.singer import CURVES, input_key
 from backend.app.services.singer_client import MAX_FRAMES
 from backend.app.services.score_sequencer import vocal_attacks
 
@@ -41,10 +43,18 @@ def compatibility(vocals, profile):
             phones = part.get("overrides", [])
             if phones and all(o["alphabet"] != alphabet for o in phones):
                 pending.append(decision(part["id"], "phones", phones))
+    unsupported = {}
     for row in vocals.get("expression", ()):
         for name, value in row.items():
-            if name != "noteId" and name not in profile.get("controls", row):
-                pending.append(decision(row["noteId"], name, value))
+            if name not in ("noteId", "splines") and name not in profile.get("controls", row):
+                authored = {"spline": value} if name in row.get("splines", ()) else value
+                unsupported[row["noteId"], name] = authored
+    for curve in vocals.get("phraseExpression", ()):
+        key = (curve["noteIds"][0], curve["control"])
+        if key[1] not in profile.get("controls", CURVES):
+            # One review choice even if the first note also has a local accent.
+            unsupported[key] = dict(phrase=curve, note=unsupported.get(key))
+    pending.extend(decision(target, name, value) for (target, name), value in unsupported.items())
     return [c for c in pending if c]
 
 
@@ -68,7 +78,41 @@ def _segments(attacks, vocals):
     return segments
 
 
-def _expression_slice(expression, source, note):
+def _spline(points, bounds, *, shared=False):
+    """Sample controller-style Catmull-Rom in note or phrase time, before splitting syllables.
+
+    Keep every anchor and distribute the renderer's 63 intervals across the spans.
+    Mirror sampleSpline in singerExpression.ts, including half-up position rounding.
+    """
+    low, high = bounds
+    spans = len(points) - 1
+    result = [points[0]]
+    for i, ((x, b), (end, c)) in enumerate(zip(points, points[1:])):
+        a = points[max(0, i - 1)][1]
+        d = points[min(spans, i + 2)][1]
+        count = min(24 if shared else 12, end - x, (i + 1) * 63 // spans - i * 63 // spans)
+        for j in range(1, count):
+            offset = (2 * j * (end - x) + count) // (2 * count)
+            value = catmull_rom_1d(a, b, c, d, offset / (end - x))
+            result.append([x + offset, max(low, min(high, value))])
+        result.append(points[i + 1])
+    return result
+
+
+def _sample(points, x, exact=True):
+    index = bisect_left(points, [x])
+    if not index:
+        return points[0][1]
+    if index == len(points):
+        return points[-1][1]
+    p, y = points[index - 1]
+    q, z = points[index]
+    if exact and x == q:
+        return z
+    return float(y + (z - y) * (x - p) / (q - p))
+
+
+def _expression_slice(expression, source, note, *, shared=False):
     """Keep curve time relative to the whole note across new syllable boundaries."""
     if note == source:
         return expression
@@ -77,14 +121,6 @@ def _expression_slice(expression, source, note):
 
     def local(x):
         return round(10000 * (x - a) / (b - a))
-
-    def sample(points, x):
-        if x <= points[0][0]:
-            return points[0][1]
-        for (p, y), (q, z) in zip(points, points[1:]):
-            if x <= q:
-                return float(y + (z - y) * (x - p) / (q - p))
-        return points[-1][1]
 
     result = {}
     for name, values in expression.items():
@@ -95,10 +131,52 @@ def _expression_slice(expression, source, note):
         points = [[local(x), y] for x, y in values if a < x < b and 0 < local(x) < 10000]
         # Constant extrapolation needs no extra endpoint. This also preserves the 64-point limit.
         if values[0][0] <= a or not points:
-            points.insert(0, [0, sample(values, a)])
+            # Preserve legacy interpolation rounding in the keys of saved note-only takes.
+            points.insert(0, [0, _sample(values, a, shared)])
         if values[-1][0] >= b:
-            points.append([10000, sample(values, b)])
+            points.append([10000, _sample(values, b, shared)])
         result[name] = points
+    return result
+
+
+def _phrase_curves(pad, vocals, profile):
+    """Index shared splines once, independent of syllable and renderer boundaries."""
+    curves = {}
+    if not vocals.get("phraseExpression"):
+        return curves
+    attacks = vocal_attacks(pad, vocals)
+    for entry in vocals["phraseExpression"]:
+        key = entry["control"]
+        if key not in profile.get("controls", CURVES):
+            continue
+        members = [attacks[n] for n in entry["noteIds"] if n in attacks]
+        if not members:
+            continue
+        start = min(n.start for n in members)
+        end = max(n.end for n in members)
+        source = replace(members[0], start=start, end=end)
+        samples = _spline(entry["points"], CURVES[key], shared=True)
+        for note in members:
+            curves.setdefault(note.id, {})[key] = source, samples
+    return curves
+
+
+def _combine_curves(phrase, accent, bounds):
+    if not accent:
+        return phrase
+    low, high = bounds
+    positions = sorted({x for x, _ in phrase} | {x for x, _ in accent})
+    result = [[x, min(high, max(low, _sample(phrase, x) + _sample(accent, x)))] for x in positions]
+    # Keep both ends and the sharpest changes when the combined samples exceed
+    # the renderer's per-control budget. Authored points are never discarded.
+    if len(result) > 64:
+        def deviation(i):
+            a, b = result[i - 1], result[i + 1]
+            x, y = result[i]
+            return abs(y - _sample([a, b], x))
+
+        remove = set(sorted(range(1, len(result) - 1), key=deviation)[:len(result) - 64])
+        result = [p for i, p in enumerate(result) if i not in remove]
     return result
 
 
@@ -160,15 +238,17 @@ def phrase_groups(pad, vocals, tempo):
 
 def phrases(pad, vocals, tempo, profile, *, groups=None):
     scale = Fraction(60 * RATE, TICKS * tempo)
-    expressions = {
-        e["noteId"]: {k: v for k, v in e.items() if k != "noteId" and k in profile.get("controls", e)}
-        for e in vocals.get("expression", ())
-    }
+    expressions = {e["noteId"]: e for e in vocals.get("expression", ())}
     language = vocals["language"]
     alphabet = profile["languages"].get(language)
     if not alphabet:
         raise ValueError(f"Unsupported Singer language {language}")
-    pending = {c["targetId"] for c in compatibility(vocals, profile)}
+    unresolved = {(c["targetId"], c["control"]) for c in compatibility(vocals, profile)}
+    pending = {target for target, _ in unresolved}
+    shared = _phrase_curves(pad, vocals, profile)
+    for entry in vocals.get("phraseExpression", ()):
+        if (entry["noteIds"][0], entry["control"]) in unresolved:
+            pending.update(entry["noteIds"])
     for start, end, origin, group in phrase_groups(pad, vocals, tempo) if groups is None else groups:
         notes, words, overrides, ids, revisions = [], [], [], [], []
         index = 0
@@ -202,8 +282,17 @@ def phrases(pad, vocals, tempo, profile, *, groups=None):
                         syllable=index + ordinal,
                     )
                 )
-                if expressions.get(note.id):
-                    controls = _expression_slice(expressions[note.id], pad.score_by_id[note.id], note)
+                row = expressions.get(note.id, {})
+                if row or note.id in shared:
+                    curves = {
+                        k: _spline(v, CURVES[k]) if k in row.get("splines", ()) else v
+                        for k, v in row.items()
+                        if k not in ("noteId", "splines") and k in profile.get("controls", row)
+                    }
+                    controls = _expression_slice(curves, pad.score_by_id[note.id], note)
+                    for key, (source, samples) in shared.get(note.id, {}).items():
+                        phrase = _expression_slice({key: samples}, source, note, shared=True)[key]
+                        controls[key] = _combine_curves(phrase, controls.get(key), CURVES[key])
                     if controls:
                         notes[-1]["expression"] = controls
             index += len(syllables)

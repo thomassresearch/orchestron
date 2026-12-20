@@ -85,7 +85,7 @@ CURVES = {"pitchCents": (-200, 200), "breathiness": (-1, 1), "tension": (-1, 1),
 
 
 def vocals(value, notes):
-    obj(value, "version language words", "expression silentNoteIds takeRevision compatibilityChoices")
+    obj(value, "version language words", "expression phraseExpression silentNoteIds takeRevision compatibilityChoices")
     require(value["language"] in ("en", "de"))
     number(value.get("takeRevision", 0), integer=True)
     ids = set()
@@ -133,25 +133,44 @@ def vocals(value, notes):
                     for weight in items(override["weights"], len(phones), len(phones)):
                         number(weight, 0.1, 10)
     total = 0
+
+    def curve(points, bounds):
+        nonlocal total
+        previous = -1
+        for point in items(points, 64, 1):
+            pos, y = items(point, 2, 2)
+            previous = number(pos, previous + 1, 10000, True)
+            number(y, *bounds)
+            total += 1
+            require(total <= 100000, "singer_limit")
+
     for e in items(value.get("expression", []), 10000):
-        obj(e, "noteId", "vibrato " + " ".join(CURVES))
+        obj(e, "noteId", "vibrato splines " + " ".join(CURVES))
         require(text(e["noteId"]) in ids, "dangling_singer_note")
         unique(expressed, e["noteId"])
+        if "splines" in e:
+            seen = set()
+            for key in items(e["splines"], len(CURVES), 1):
+                require(text(key) in CURVES and key in e)
+                unique(seen, key)
         if "vibrato" in e:
             v = obj(e["vibrato"], "delay rateHz depthCents")
             number(v["delay"], 0, 10000, True)
             number(v["rateHz"], 3, 9)
             number(v["depthCents"], 0, 100)
         for key, bounds in CURVES.items():
-            if key not in e:
-                continue
-            previous = -1
-            for point in items(e[key], 64, 1):
-                pos, y = items(point, 2, 2)
-                previous = number(pos, previous + 1, 10000, True)
-                number(y, *bounds)
-                total += 1
-                require(total <= 100000, "singer_limit")
+            if key in e:
+                curve(e[key], bounds)
+    members = set()
+    for entry in items(value.get("phraseExpression", []), 10000 * len(CURVES)):
+        obj(entry, "noteIds control points")
+        key = text(entry["control"])
+        require(key in CURVES)
+        for note in items(entry["noteIds"], 10000, 1):
+            require(text(note) in ids, "dangling_singer_note")
+            unique(members, (note, key))
+        expressed.add(entry["noteIds"][0])
+        curve(entry["points"], CURVES[key])
     choices = set()
     for c in items(value.get("compatibilityChoices", []), 10000):
         obj(c, "profileDigest targetId control valueDigest")
@@ -336,6 +355,10 @@ def retain_lyrics(pad):
         value["silentNoteIds"] = [n for n in value["silentNoteIds"] if n in ids]
     if "expression" in value:
         value["expression"] = [e for e in value["expression"] if e["noteId"] in ids]
+    if "phraseExpression" in value:
+        for entry in value["phraseExpression"]:
+            entry["noteIds"] = [n for n in entry["noteIds"] if n in ids]
+        value["phraseExpression"] = [e for e in value["phraseExpression"] if e["noteIds"]]
     if "compatibilityChoices" in value:
         value["compatibilityChoices"] = [
             c for c in value["compatibilityChoices"] if c["control"] == "phones" or c["targetId"] in ids
