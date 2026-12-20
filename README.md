@@ -90,7 +90,7 @@ docker run --rm --pull=always -p 127.0.0.1:8000:8000 -v orchestron_data:/app/bac
 
 Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument Design**, choose **New instrument → Playable instrument → Create**, click **Audition**, then press **C4** on the on-screen keyboard. Switch on **Autochord** and press C4 again to hear the triad.
 
-With [paired published images](INSTALL.docker.md#published-images), the first Compose startup downloads all seven voices into a persistent Docker volume. Later starts reuse them offline. Choose an authoring release to prepare new vocals. Playback-only releases can play saved takes.
+[Paired release images](INSTALL.docker.md#published-images) enable Singer authoring by default. The first Compose startup downloads all seven voices into a persistent Docker volume. You can then edit lyrics and render new vocals offline.
 
 The [private Docker Compose build](INSTALL.docker.md#private-singer-service) downloads six singing voices for local use. Choose **Lenz Blair**, **Triton**, **Shirane Kan**, **Luther**, **Yura Sashoune** or **Mimosa AI** in **Mix → Rack → Voice**. Review the linked terms before building and keep the image and its build cache private.
 

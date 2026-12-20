@@ -1,4 +1,4 @@
-# Both stages consume the same release switch. Source builds exercise the editor.
+# Release and local builds share this default. Set to 0 for a playback-only app.
 ARG SINGER_AUTHORING=1
 FROM node:24.23.0-bookworm AS frontend-build
 WORKDIR /build/frontend

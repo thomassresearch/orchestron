@@ -87,7 +87,7 @@ After startup, open:
 - Backend API: `http://localhost:8000`
 - Backend-served frontend: `http://localhost:8000/client`
 
-On an authoring build, check [Singer status](http://localhost:8000/api/singer/status). A `ready` status means at least one voice is available. Check [installed voices](http://localhost:8000/api/singer/voices) or choose **Refresh** in **Mix → Rack** to confirm which ones. A [playback-only release](#rehearse-offline) reports `disabled` even when the Singer container is healthy.
+Check [Singer status](http://localhost:8000/api/singer/status). A `ready` status means at least one voice is available. Check [installed voices](http://localhost:8000/api/singer/voices) or choose **Refresh** in **Mix → Rack** to confirm which ones. A [playback-only build](#rehearse-offline) reports `disabled` even when the Singer container is healthy.
 
 After updating the source, use `docker compose up --build` to rebuild both services. If an existing browser tab still shows the previous UI, open `http://localhost:8000/client/?refresh=1` once (use a new value if already visited). This bypasses an older cached entry page without clearing application data. The server now requires entry-page revalidation on reload, while versioned assets remain cacheable.
 
@@ -188,7 +188,7 @@ After a manual install, check for CHiAKi in [installed voices](http://localhost:
 2. Save the performance, then [export its full native ZIP](documentation/performance/performance_import_export.md#transfer-singer-vocals). Keep **Editable only** off. Reopen and press **Play** before going on stage.
 3. For a dry run, stop only the renderer with `docker compose stop singer`. Replay the saved version. To change the melody, tempo, words or choir, start it with `docker compose up -d singer` and prepare the changed parts. Keep other renders out of a critical performance.
 
-A playback-only release displays **Singer playback only** and reports `disabled`. It reads existing selections. Installing a bank alone cannot enable the editor there. An authoring build reports `missing_bank` if no voice is installed, `invalid_bank` if verification leaves no usable voice, `unavailable` if the service cannot be reached and `protocol_mismatch` for an incompatible pair. Keep the old volume and use the [matching pair and rollback procedure](documentation/docker_images.md#qualify-singer-before-tagging). Do not delete app data or replace a project to fix a missing voice.
+A [custom playback-only build](documentation/docker_images.md#qualify-singer-before-tagging) displays **Singer playback only** and reports `disabled`. It reads existing selections. Installing a bank alone cannot enable the editor there. An authoring build reports `missing_bank` if no voice is installed, `invalid_bank` if verification leaves no usable voice, `unavailable` if the service cannot be reached and `protocol_mismatch` for an incompatible pair. Keep the old volume and use the [matching pair and rollback procedure](documentation/docker_images.md#qualify-singer-before-tagging). Do not delete app data or replace a project to fix a missing voice.
 
 ### Published images
 
@@ -202,7 +202,7 @@ Review the [six UFR voice terms](#private-source-builds) and [CHiAKi terms](#chi
 
 On first startup, the temporary installer downloads CHiAKi and the six UFR voices, checks the archives and files, and stores them in `singer_models`. Allow about 1.46 GiB of downloads and 3 GiB of free disk space during installation. Compose removes the installer and starts the renderer. Later starts verify and reuse the same versions offline. Keep the volume private. Set `SINGER_AUTO_INSTALL=0` before startup to skip both downloads.
 
-The installer also runs with playback-only app builds. Choose an authoring release to select voices and prepare new takes. A plain app container started without the paired Compose services cannot install voices.
+Release images enable Singer authoring by default. Once a voice is ready, you can select it and prepare new takes without setting any additional flags. Running the app container alone lets you play saved takes but cannot install voices or render new vocals.
 
 ```sh
 docker compose -f docker-compose.yaml -f docker-compose.release.yaml up -d --pull always

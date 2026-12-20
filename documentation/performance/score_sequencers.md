@@ -151,7 +151,7 @@ Stop the instruments. In Arrange, open **Compact rack**, select the Singer assig
 
 ![Solo Singer selected in the compact rack with the voice roster and eight singers in Hybrid mode below the timeline](../../screenshots/singer-arrange-controls.png)
 
-Choose a name under **Solo voice** or **Voice roster** to keep that voice and version with the performance. The [private Docker build](../../INSTALL.docker.md#private-singer-service) and [paired authoring releases](../../INSTALL.docker.md#published-images) offer Lenz Blair, Triton, Shirane Kan, Luther, Yura Sashoune and Mimosa AI alongside CHiAKi. Allow time for the first download. Return to **Vocals** and prepare the line again.
+Choose a name under **Solo voice** or **Voice roster** to keep that voice and version with the performance. The [private Docker build](../../INSTALL.docker.md#private-singer-service) and [paired release images](../../INSTALL.docker.md#published-images) offer Lenz Blair, Triton, Shirane Kan, Luther, Yura Sashoune and Mimosa AI alongside CHiAKi. Allow time for the first download. Return to **Vocals** and prepare the line again.
 
 All six sing English and German and support pitch, dynamics and vibrato. Review any breathiness or tension edits when switching from CHiAKi. The six voices cannot apply those two controls. For a mixed choir, choose **Add voice** and select up to four different voices. Set the singer count at least as high as the number of voices you want to hear.
 

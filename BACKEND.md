@@ -636,7 +636,7 @@ reject `phraseExpression`.
 
 Both performance CSD endpoints accept `singerAudioFormat` at the request root. The default `wav` writes 48 kHz stereo float32 directly. After slicing, fades and PCM deduplication, FFmpeg encodes each unique phrase once for `flac` (24-bit), `opus` (Ogg, 160 kbps) or `mp3` (256 kbps). Numeric `soundin.N` references stay unchanged. Compressed packages list the source PCM and encoded file hashes separately. Storage checks still budget for uncompressed audio. Audio render jobs always use float WAV phrases.
 
-A reader image uses `ORCHESTRON_SINGER_AUTHORING=0` and a matching frontend build flag. This disables renderer access and the vocal and choir editors. Existing native data, saved takes and CSD export remain readable. Source builds default to enabled. A bank or socket failure does not invalidate a stored selection. See [rehearsal and dependency handling](INSTALL.docker.md#rehearse-offline) and [clock ownership](CLOCK_OWNERS.md#prepared-singer-audio).
+Release and local builds enable Singer authoring by default. Building the app with `--build-arg SINGER_AUTHORING=0` sets both `VITE_SINGER_AUTHORING=0` for the frontend build and `ORCHESTRON_SINGER_AUTHORING=0` for the backend. This disables renderer access and the vocal and choir editors. Existing native data, saved takes and CSD export remain readable. A bank or socket failure does not invalidate a stored selection. See [rehearsal and dependency handling](INSTALL.docker.md#rehearse-offline) and [clock ownership](CLOCK_OWNERS.md#prepared-singer-audio).
 
 ### Health, Hosting, and Static Content
 
