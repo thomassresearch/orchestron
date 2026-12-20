@@ -88,13 +88,17 @@ Prepare the parts one at a time. Play the whole arrangement, including the first
 
 ## Choose a singing voice
 
-Stop playback and open **Mix → Rack**. On the Singer assigned to your Score, choose **Voice**. The [private Docker build](../../INSTALL.docker.md#private-singer-service) and [paired authoring releases](../../INSTALL.docker.md#published-images) offer Lenz Blair, Triton, Shirane Kan, Luther, Yura Sashoune and Mimosa AI alongside CHiAKi. Allow time for the first download. Choose a name to keep that voice and version with the performance. Return to **Vocals** and prepare the line again.
+Stop the instruments. In Arrange, open **Compact rack**, select the Singer assigned to your Score and click **Instrument controls**. The voice and choir settings open below the timeline. You can also find them on the instrument card in **Mix → Rack**.
+
+![Solo Singer selected in the compact rack with the voice roster and eight singers in Hybrid mode below the timeline](../../screenshots/singer-arrange-controls.png)
+
+Choose a name under **Solo voice** or **Voice roster** to keep that voice and version with the performance. The [private Docker build](../../INSTALL.docker.md#private-singer-service) and [paired authoring releases](../../INSTALL.docker.md#published-images) offer Lenz Blair, Triton, Shirane Kan, Luther, Yura Sashoune and Mimosa AI alongside CHiAKi. Allow time for the first download. Return to **Vocals** and prepare the line again.
 
 All six sing English and German and support pitch, dynamics and vibrato. Review any breathiness or tension edits when switching from CHiAKi. The six voices cannot apply those two controls. For a mixed choir, choose **Add voice** and select up to four different voices. Set the singer count at least as high as the number of voices you want to hear.
 
 ## Prepare a choir
 
-1. Stop the instruments. In **Mix → Rack**, choose the [Singer instance](../supplied/solo_singer.md) assigned to the Score. Set **Number of singers** from 1 to 32. Release the slider or confirm the number with Enter. One singer uses the first voice.
+1. Stop the instruments and [open the voice settings](#choose-a-singing-voice) for the [Singer instance](../supplied/solo_singer.md) assigned to the Score. Set **Number of singers** from 1 to 32. Release the slider or confirm the number with Enter. One singer uses the first voice.
 2. Start with **Hybrid**. The rack estimates neural takes per phrase as you drag. All singers follow the same melody. Use a separate Score for each harmony part, for example soprano, alto, tenor and bass.
 3. Return to **Vocals** and choose **Prepare vocals**. The progress bar counts completed members across phrases. **Requested** and **Ready** show the size of the section and the current complete take. **Cancel** stops preparation without selecting a partial choir.
 4. Choose **Play edited Score** to hear the mixer and live **Stereo width** control. The phrase player auditions the dry stereo mix. Use **Save Performance** to keep the selected recording locally.

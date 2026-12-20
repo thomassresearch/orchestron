@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, it, expect, vi } from "vitest";
 import { useAppStore } from "../../store/useAppStore";
 import { useSingerWait } from "../../lib/singerWait";
 import { SingerRack, SingerWait } from "./SingerRack";
+import { PerformanceEditorProvider } from "./PerformanceEditorState";
+import WorkspaceShell from "./WorkspaceShell";
 import { neuralPasses, sizeChange } from "../../lib/singerChoir";
 import type { SequencerInstrumentBinding } from "../../types";
 
@@ -15,6 +17,41 @@ afterEach(() => {
   useAppStore.setState(initial, true);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+it("shows Singer settings only in the Arrange panel opened from Instrument controls", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const voices = [{ ...pins[0], languages: { en: "test" } }];
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ voices })));
+  vi.stubGlobal("fetch", fetch);
+  useAppStore.setState({
+    patches: [{
+      id: "p", name: "Solo Singer", has_singer: true, description: "", is_template: false, always_on: false,
+      instrument_type: "melody", audio_inlet_names: [], audio_outlet_names: [], schema_version: 1, updated_at: "",
+    }],
+    sequencerInstruments: [{ id: "v", patchId: "p", midiChannel: 1, level: 10, effectSourceIds: [], effectRoutes: [] }],
+  });
+  render(
+    <PerformanceEditorProvider>
+      <WorkspaceShell view="arrange" language="english" navigate={vi.fn()} onSeek={vi.fn()} onTempo={vi.fn()}
+        name="" midi="" session="" error={null} project={null} save={null} engine={null} transport={null} keyboard={null}>
+        Timeline
+      </WorkspaceShell>
+    </PerformanceEditorProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Compact rack" }));
+  fireEvent.click(screen.getByRole("button", { name: /Solo Singer/ }));
+  const count = { name: "Number of singers" };
+  expect(screen.queryByRole("slider", count)).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Instrument controls" }));
+  const panel = within(screen.getByRole("region", { name: "Instrument controls" }));
+  expect(screen.getByRole("slider", count)).toBe(panel.getByRole("slider", count));
+  await panel.findByRole("option", { name: "a 1 · EN" });
+  fireEvent.click(panel.getByRole("button", { name: /Close|Back to overview/ }));
+  expect(screen.queryByRole("slider", count)).toBeNull();
 });
 
 it("commits a section size once on release and pins the ordered roster", async () => {
