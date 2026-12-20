@@ -69,7 +69,7 @@ class SingerPreparation:
             work = self.active.get((owner, key))
             return work.completed if work else 0
 
-    def prepare(self, owner, plan, *, priority=1, timeout=None):
+    def prepare(self, owner, plan, *, priority=1, timeout=None, syllable_indices=None):
         limit = 120 * neural_count(plan)
         if timeout is None:
             timeout = limit
@@ -77,9 +77,15 @@ class SingerPreparation:
             isinstance(owner, str) and owner and 0 < timeout <= limit and type(priority) is int and 0 <= priority <= 3
         )
         require(type(plan["frames"]) is int and 0 < plan["frames"] <= MAX_FRAMES and 1 <= len(plan["notes"]) <= 256)
-        require(len(json.dumps(plan, ensure_ascii=False, allow_nan=False).encode()) <= MAX_REQUEST)
         plan = deepcopy(plan)
+        # Selections must remain discoverable without a running dictionary.
+        # The private renderer verifies the actual resolved score separately.
         key = input_key(plan)
+        if syllable_indices is not None:
+            for part in (plan, *plan.get("alternates", ())):
+                for note, index in zip(part["notes"], syllable_indices, strict=True):
+                    note["syllable"] = index
+        require(len(json.dumps(plan, ensure_ascii=False, allow_nan=False).encode()) <= MAX_REQUEST)
         scope = (owner, key)
         future = Future()
         with self.lock:
@@ -102,7 +108,7 @@ class SingerPreparation:
                     protocol=1,
                     owner=hashlib.sha256(owner.encode()).hexdigest(),
                     request=uuid4().hex,
-                    inputKey=key,
+                    inputKey=input_key(plan) if syllable_indices is not None else key,
                     plan=plan,
                     priority=priority,
                     deadlineMs=max(1, int(timeout * 1000)),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { phoneExamples } from "../../lib/singerPhones";
 import { PhonePicker } from "./PhonePicker";
 import type { Vocals } from "../../lib/singer";
-import type { Word, Part } from "../../lib/singerLyrics";
+import { splitHeldWord, type Word, type Part } from "../../lib/singerLyrics";
 import { singerRequest, type PhoneRow, type Profile } from "../../api/singer";
 import type { VocalCopy } from "./vocalCopy";
 
@@ -26,6 +26,7 @@ export function SingerPronunciation({
   save: (word: Word) => void;
 }) {
   const [preview, setPreview] = useState<PhoneRow[]>([]);
+  const [split, setSplit] = useState<Word>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const serial = useRef(0);
@@ -51,13 +52,15 @@ export function SingerPronunciation({
     serial.current++;
     setBusy(false);
     setPreview([]);
+    setSplit(undefined);
     setError("");
   }
   function spelling() {
     const syllables = word.syllables.map((s) => (s === part ? { ...s, text: text.trim() } : s));
     return { ...word, text: syllables.map((s) => s.text).join(""), syllables };
   }
-  async function inspect(apply: boolean) {
+  async function inspect(mode: "preview" | "spelling" | "phones") {
+    const apply = mode === "phones";
     pristine.current = false;
     const revision = ++serial.current;
     setBusy(true);
@@ -93,6 +96,15 @@ export function SingerPronunciation({
             : [],
         });
         if (serial.current !== revision) return;
+        if (!apply) {
+          const fitted = splitHeldWord(next, syllables.length);
+          if (mode === "spelling") {
+            save(fitted ?? next);
+            return;
+          }
+          setSplit(fitted);
+          if (fitted) return;
+        }
         setPreview(syllables);
         if (
           syllables.length !== word.syllables.length ||
@@ -109,7 +121,11 @@ export function SingerPronunciation({
           syllables: next.syllables.map((s, i) => ({ ...s, overrides: [...clean(s), changes[i]] })),
         });
     } catch (e) {
-      if (serial.current === revision) setError(String(e));
+      if (serial.current === revision) {
+        // Spelling remains editable without a dictionary or for unknown words.
+        if (mode === "spelling") save(spelling());
+        else setError(String(e));
+      }
     } finally {
       if (serial.current === revision) setBusy(false);
     }
@@ -118,7 +134,7 @@ export function SingerPronunciation({
     <details
       className="singer-pronunciation"
       onToggle={(e) => {
-        if (e.currentTarget.open && voice && !manual.some(Boolean) && pristine.current) void inspect(false);
+        if (e.currentTarget.open && voice && !manual.some(Boolean) && pristine.current) void inspect("preview");
       }}
     >
       <summary>
@@ -135,9 +151,15 @@ export function SingerPronunciation({
             }}
           />
         </label>
-        <button disabled={!text.trim()} onClick={() => save(spelling())}>
+        <button disabled={!text.trim()} onClick={() => {
+          if (split) save(split);
+          else if (voice && word.syllables.length === 1 && part.noteIds.length > 1 && !part.overrides?.length)
+            void inspect("spelling");
+          else save(spelling());
+        }}>
           {copy("accept")}
         </button>
+        {split && <span className="text-teal-200">{copy("syllables")} · {split.syllables.map(s => s.text).join("-")}</span>}
         <label>
           <input
             type="checkbox"
@@ -146,7 +168,7 @@ export function SingerPronunciation({
           />{" "}
           {copy("phrase")}
         </label>
-        <button disabled={busy || !voice || !text.trim()} onClick={() => void inspect(false)}>
+        <button disabled={busy || !voice || !text.trim()} onClick={() => void inspect("preview")}>
           {copy("preview")}
         </button>
       </div>
@@ -219,7 +241,7 @@ export function SingerPronunciation({
             }}
           />
         </label>
-        <button disabled={busy || !text.trim() || Math.abs(onset) > 150} onClick={() => void inspect(true)}>
+        <button disabled={busy || !text.trim() || Math.abs(onset) > 150} onClick={() => void inspect("phones")}>
           {copy("accept")} · {copy("phones")}
         </button>
         <button

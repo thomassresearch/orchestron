@@ -22,7 +22,7 @@ from backend.app.services.opcode_service import OpcodeService
 from backend.app.services.sequencer_preparation import _prepare, SupersededConfigurationError
 from backend.app.services.sequencer_runtime import SessionSequencerRuntime
 from backend.app.services.singer_phrases import _combine_curves, _spline, compatibility, phrases
-from backend.app.services.singer_playback import SoloPlayback
+from backend.app.services.singer_playback import SingerWordError, SoloPlayback, validate_words
 from backend.tests.test_sequencer_note_timing import Capture
 from backend.tools.singer_playback_qualification import Signal, INSTRUMENT, score
 
@@ -581,6 +581,33 @@ def test_require_syllable_or_explicit_silence_and_check_each_word(player):
     with pytest.raises(ValueError, match="Incompatible"):
         prepare(req)
     assert not solo.service.cache
+
+
+def test_dictionary_split_preserves_other_holds_and_rejects_ambiguous_links():
+    notes = [dict(syllable=i) for i in (0, 0, 1, 1, 2, 3, 3)]
+    plan = dict(voice="one", words=["Still", "Going", "over"], notes=notes)
+    phrase = SimpleNamespace(plan=plan, syllables=(1, 1, 2), note_ids=tuple("abcdefg"))
+    lookup = {"one": [0, 1, 1, 2, 2], "two": [0, 1, 2, 2]}
+    client = SimpleNamespace(pronounce=lambda part: {"syllables": [dict(word=i) for i in lookup[part["voice"]]]})
+
+    def resolve():
+        return validate_words(client, phrase, lambda: None, "Score 3 · Verse")
+
+    assert resolve() == [0, 0, 1, 2, 3, 4, 4]
+    assert [n["syllable"] for n in notes] == [0, 0, 1, 1, 2, 3, 3]
+    plan["alternates"] = [dict(voice="two")]
+    with pytest.raises(SingerWordError, match="Voices disagree.*Going"):
+        resolve()
+    lookup["two"] = lookup["one"]
+    assert resolve() == [0, 0, 1, 2, 3, 4, 4]
+    plan["overrides"] = [dict(word=1)]
+    with pytest.raises(SingerWordError, match="Score 3 · Verse.*Going"):
+        resolve()
+    del plan["overrides"], plan["alternates"]
+    lookup["one"] = [0, 1, 1, 1, 2, 2]
+    with pytest.raises(SingerWordError, match="Going") as failure:
+        resolve()
+    assert failure.value.note == "c"
 
 
 def test_singer_preflight_budget_rejects_excess_lanes(player):

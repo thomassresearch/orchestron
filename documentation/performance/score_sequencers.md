@@ -72,6 +72,12 @@ For a chord, select the complete melody and choose **Sing selected notes only**.
 
 Right-click a label or focus it and press Shift+F10. Choose **Pronunciation · Phones**. You can also select a syllable with the arrow buttons and open **Pronunciation** below. An installed voice fills in the automatic phones when you first open the word. To correct spelling alone, edit **Spelling** and choose **Apply**.
 
+Suppose you held *Goin* over two notes, then changed the spelling to *Going*. The voice sings **Go** on the first note and **ing** on the second. The next word stays in place. If an older pattern still shows a hold, playback and export use the split automatically. Choose **Apply** beside **Spelling** to keep the suggested split in the pattern.
+
+![Pronunciation suggests Go-ing for Going held across two notes](../../screenshots/singer-held-word.png)
+
+This works when a single syllable spans exactly as many notes as the voice needs, all singers agree and the word uses automatic pronunciation. If you see **Check syllable links**, select the notes for that word and enter its syllables with hyphens, such as `Go-ing`. Check any manual phones before applying the change.
+
 ![The second word starts at 62.5 percent of G4 and its automatic phones are d aw n](../../screenshots/singer-lyric-timing.png)
 
 Each sound has a button with its symbol and an example word. The underlined letters show what to listen for. For instance, the vowel in *down* is `aw` as in *now*. Examples follow **Lyric language**. English `ih` sounds like the vowel in *sit*, while German `ih` sounds like the vowel in *Lied*.

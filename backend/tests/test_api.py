@@ -14650,6 +14650,47 @@ def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypat
         assert playback.closed and not playback.pages.thread.is_alive()
 
 
+def test_singer_held_spelling_uses_existing_notes_and_reopens_offline(tmp_path, monkeypatch):
+    from backend.app.services.singer_client import SingerClient
+    from backend.app.services.singer_preparation import SingerPreparation
+    from backend.tests.test_singer_assets import LocalSignal, VOICE
+    from backend.app.models.singer import input_key
+
+    rendered = []
+
+    def fetch(self, work, *, allow_reattach):
+        plan = work.body["plan"]
+        assert work.body["inputKey"] == input_key(plan)
+        rendered.append(plan)
+        take = LocalSignal.prepare(self, "local", plan).result()
+        return take.path, take.metadata
+
+    notes = [dict(id=str(i), pitch=p, start_ticks=i * 10080, duration_ticks=10080)
+             for i, p in enumerate([70, 68, 70, 68, 70])]
+    words = [dict(id=w, text=w, syllables=[dict(id="s" + w, text=w, noteIds=ids)])
+             for w, ids in zip(["Going", "on", "a", "walk"], [["0", "1"], ["2"], ["3"], ["4"]], strict=True)]
+    pad = dict(pad_index=0, notes=notes, vocals=dict(version=1, language="en", words=words))
+    track = dict(track_id="score", instrument_id="voice", pads=[pad])
+    with _client(tmp_path) as client:
+        payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
+        patch = client.post("/api/patches", json=payload).json()
+        body = dict(track=track, tempo=120, patch=patch["id"])
+        url = "/api/singer/prepare"
+        with monkeypatch.context() as m:
+            m.setattr(SingerClient, "voices", lambda self: {"voices": [VOICE]})
+            m.setattr(SingerClient, "pronounce", lambda self, request: {
+                "syllables": [dict(word=i) for i in (0, 0, 1, 2, 3)]
+            })
+            m.setattr(SingerPreparation, "_fetch", fetch)
+            response = client.post(url, json=body)
+            assert response.status_code == 200, response.text
+            assert [n["syllable"] for n in rendered[0]["notes"]] == [0, 1, 2, 3, 4]
+            assert [n["start"] for n in rendered[0]["notes"]] == [19200 + i * 12000 for i in range(5)]
+        monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "0")
+        takes = dict(version=1, selections=[response.json()["phrases"][0]["selection"]])
+        assert client.post(url, json=dict(body, takes=takes, saved_only=True)).json() == response.json()
+
+
 def test_singer_prepare_reports_exact_held_note_and_word(tmp_path, monkeypatch):
     from concurrent.futures import Future
     from backend.app.services import singer_playback

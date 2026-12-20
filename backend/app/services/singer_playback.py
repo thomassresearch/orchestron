@@ -84,7 +84,11 @@ def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None):
 
 
 def validate_words(client, phrase, check, location):
+    """Resolve automatic held words only when every voice agrees on one syllable per note."""
+    expected = None
+    manual = set()
     for part in bank_plans(phrase.plan):
+        manual.update(row["word"] for row in part.get("overrides", ()))
         fields = ("voice", "language", "words", "lexicon", "overrides")
         try:
             result = client.pronounce({k: part[k] for k in fields if k in part})
@@ -92,11 +96,32 @@ def validate_words(client, phrase, check, location):
             if isinstance(error.index, int) and 0 <= error.index < len(phrase.syllables):
                 raise SingerWordError(phrase, error.index, error.code, location=location) from error
             raise
-        counts = Counter(row["word"] for row in result["syllables"])
-        for index, count in enumerate(phrase.syllables):
-            if count != counts[index]:
-                raise SingerWordError(phrase, index, "Check syllable links for", location=location)
         check()
+        counts = Counter(row["word"] for row in result["syllables"])
+        current = tuple(counts[i] for i in range(len(phrase.syllables)))
+        if expected is not None and current != expected:
+            index = next(i for i, n in enumerate(current) if n != expected[i])
+            raise SingerWordError(phrase, index, "Voices disagree on syllables for", location=location)
+        expected = current
+    if expected == phrase.syllables:
+        return None
+
+    # Keep the exact boundaries, pitches and expression. Only promote a hold
+    # to an attack inside its own word. Never borrow notes from a neighbour.
+    lengths = Counter(note["syllable"] for note in phrase.plan["notes"])
+    indices = []
+    original = resolved = 0
+    for index, (linked, spoken) in enumerate(zip(phrase.syllables, expected, strict=True)):
+        if linked == spoken:
+            for offset in range(linked):
+                indices.extend([resolved + offset] * lengths[original + offset])
+        elif linked == 1 and spoken == lengths[original] and index not in manual:
+            indices.extend(range(resolved, resolved + spoken))
+        else:
+            raise SingerWordError(phrase, index, "Check syllable links for", location=location)
+        original += linked
+        resolved += spoken
+    return indices
 
 
 class SoloPlayback:
@@ -260,8 +285,10 @@ class SoloPlayback:
         # The service also checks total syllables. Validate each word so a missing
         # nucleus cannot silently move the rest of a line to different notes.
         if key not in self.attacks and hasattr(self.service.client, "pronounce"):
-            validate_words(self.service.client, phrase, check, location)
-        future = self.service.prepare(self.owner, phrase.plan)
+            indices = validate_words(self.service.client, phrase, check, location)
+            future = self.service.prepare(self.owner, phrase.plan, syllable_indices=indices)
+        else:
+            future = self.service.prepare(self.owner, phrase.plan)
         try:
             while True:
                 check()

@@ -275,8 +275,8 @@ class SingerTimeline:
                     require(selection(take, profiles) == ref, "Selected Singer voice differs")
                 elif infer:
                     with phrase_errors(phrase, label):
-                        validate_words(service.client, phrase, lambda: None, label)
-                        take = service.prepare(owner, phrase.plan, priority=2).result()
+                        indices = validate_words(service.client, phrase, lambda: None, label)
+                        take = service.prepare(owner, phrase.plan, priority=2, syllable_indices=indices).result()
                 else:
                     raise PreparationRequired(f"Prepare Singer vocals for {label} before exporting.")
                 require(

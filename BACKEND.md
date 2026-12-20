@@ -624,6 +624,13 @@ Optional Score `track_name` and pad `pattern_name` identify errors and stay
 outside the take key. Renderer timing indices refer to segments, while
 pronunciation indices refer to words.
 
+During pronunciation lookup, a single automatic syllable held over multiple
+notes can expand to one syllable per note when every active bank returns
+exactly that count for the word. Other mismatches still require editing.
+Keep the authored plan key for offline selection and session reuse. The
+renderer verifies a separate key over the resolved plan, with the same
+syllable indices across all banks. Pitches, timing and expression stay intact.
+
 An expression row may list the curve names in `splines`. Each entry must be unique
 and refer to an existing pitch, dynamics, breathiness or tension curve in that row.
 The saved points are anchors. During phrase preparation the planner samples the

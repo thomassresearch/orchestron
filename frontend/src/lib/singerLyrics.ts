@@ -90,6 +90,23 @@ function fragments(word: string, count: number) {
   return [...pieces, chars.slice(start).join("")];
 }
 
+// A spelling change can turn one sustained sound into one syllable per note.
+// Keep the first attack and its timing, and leave explicit pronunciations alone.
+export function splitHeldWord(word: Word, count: number): Word | undefined {
+  const [part] = word.syllables;
+  if (word.syllables.length !== 1 || count < 2 || part.noteIds.length !== count ||
+      part.needsAttack || part.overrides?.length) return;
+  const labels = fragments(word.text, count);
+  if (labels.length !== count) return;
+  return {
+    ...word,
+    syllables: labels.map((text, i) => ({
+      ...(i ? { id: crypto.randomUUID() } : part),
+      text, noteIds: [part.noteIds[i]],
+    })),
+  };
+}
+
 // Read only missing attacks, newest first. Never bring historical notes or text into the draft.
 export function recoverStarts(words: Word[], revisions: Iterable<Vocals>) {
   const missing = new Map<string, string>();
@@ -182,7 +199,22 @@ export function previewLyrics(
     words.push({ id: crypto.randomUUID(), text: parts.join(""), syllables });
   }
   const parts = words.flatMap((w) => w.syllables);
-  const old = options.existing?.flatMap((w) => w.syllables);
+  const old = options.existing?.flatMap((w, i) => {
+    const next = words[i];
+    // The full-line editor writes + for an existing hold. Once the dictionary
+    // splits that word, the same notes must not be reserved a second time.
+    if (words.length === options.existing?.length && options.counts?.get(next.text) === next.syllables.length &&
+        !next.syllables.some(s => s.overrides)) {
+      const last = next.syllables[next.syllables.length - 1];
+      const split = splitHeldWord({ ...w, text: next.text }, next.syllables.length);
+      if (split && holds.get(last)?.length === next.syllables.length - 1) {
+        holds.delete(last);
+        words[i] = { ...split, syllables: next.syllables };
+        return split.syllables;
+      }
+    }
+    return w.syllables;
+  });
   // Spelling edits keep hand-placed starts and holds if the old mapping still fits.
   const internal = new Set(words.flatMap((w) => w.syllables.slice(0, -1)));
   if (

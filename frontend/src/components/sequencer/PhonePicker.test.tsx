@@ -63,6 +63,27 @@ function editor(profile?: Profile) {
   return save;
 }
 
+it("relinks a spelling correction only when its dictionary syllables fit the held notes exactly", async () => {
+  const save = vi.fn();
+  const part = { id: "s", text: "Goin", noteIds: ["first", "second"], startPosition: 750 };
+  const word = { id: "word", text: part.text, syllables: [part], breakBefore: true };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    syllables: [{ word: 0, phones: ["g", "ow"] }, { word: 0, phones: ["ih", "ng"] }],
+  })));
+  render(<SingerPronunciation word={word} part={part} voice={voice} save={save}
+    copy={vocalCopy("english")} language="en" alphabet="arpabet-1" />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Spelling" }), { target: { value: "Going" } });
+  click("Apply");
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const next = save.mock.calls[0][0];
+  expect(next).toMatchObject({ id: "word", text: "Going", breakBefore: true, syllables: [
+    { id: "s", text: "Go", noteIds: ["first"], startPosition: 750 },
+    { text: "ing", noteIds: ["second"] },
+  ] });
+  expect(next.syllables[1].startPosition).toBeUndefined();
+  expect(part.noteIds).toEqual(["first", "second"]);
+});
+
 it("searches by word, edits the right sound, and keeps the weights, onset and note position", () => {
   const save = editor();
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "SEE" } });

@@ -115,6 +115,22 @@ describe("Lyrics within notes", () => {
     expect(second.startPosition).toBe(5000);
     expect(readVocals(updated, notes).vocals).toEqual(updated);
   });
+  it("consumes the old hold once when reopening a line whose word now has two syllables", () => {
+    const existing = parse("Going + on +");
+    existing[0].breakBefore = true;
+    existing[0].syllables[0].startPosition = 1750;
+    const line = lyricLine(existing);
+    const preview = previewLyrics(line, notes, "a", { existing, counts: new Map([["Going", 2]]), fit: true });
+    expect(preview.offset).toBe(4);
+    const updated = assignLyrics({ ...blank, words: existing }, notes, notes, preview.words!, 4, true)!;
+    expect(updated.words[0]).toMatchObject({ breakBefore: true, syllables: [
+      { text: "Go", noteIds: ["0"], startPosition: 1750 }, { text: "ing", noteIds: ["1"] },
+    ] });
+    expect(updated.words[1]).toEqual(existing[1]);
+    expect(lyricLine(existing)).toBe("Going + on +");
+    expect(lyricLine(updated.words)).toBe("Go-ing on +");
+    expect(readiness(notes, updated)).toBeUndefined();
+  });
   it("moves across pitches and back by transferring only touching holds", () => {
     const v = { ...blank, words: parse("when the sun +") };
     const id = v.words[1].syllables[0].id;

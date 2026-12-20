@@ -8,6 +8,11 @@ import re
 import unicodedata
 
 
+def acoustic_frame(frame, sample_rate=44100, hop=512):
+    """Singer v1 converts phrase-local 48 kHz boundaries to model frames."""
+    return round(frame * (sample_rate / hop / 48000))
+
+
 def require(ok, code="invalid_singer"):
     if not ok:
         raise ValueError(code)
