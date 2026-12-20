@@ -24,9 +24,10 @@
 .singer-panel .singer-action { background: #134e4a; border-color: #0d9488; }
 .singer-panel .singer-warn { color: #fde68a; border-color: #b45309; }
 .singer-panel summary { padding: 5px 0; color: #a5f3fc; border-top: 1px solid #334155; }
-.singer-panel .singer-line {
-  flex: 1 1 16rem; max-height: 4.5em; overflow: auto; color: #e2e8f0; font-size: 14px; line-height: 1.5;
-}
+.singer-panel .singer-line-row { flex-wrap: nowrap; }
+.singer-panel .singer-line { color: #e2e8f0; font-size: 14px; line-height: 1.5; }
+.singer-panel span.singer-line { min-width: 0; max-height: 4.5em; overflow: auto; }
+.singer-panel textarea.singer-line { field-sizing: content; max-height: 12em; }
 .singer-strip {
   height: 34px; position: relative; margin: 0 -9px 6px 55px; overflow: hidden; background: #020617;
 }

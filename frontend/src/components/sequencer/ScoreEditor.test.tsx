@@ -441,9 +441,34 @@ it("places two words on one note, cancels and commits a drag, then edits the rig
   fireEvent.click(screen.getByText("Apply · Phones"));
   expect(last().vocals!.words[1].syllables[0].overrides![0].phones).toEqual(["d","aw","n"]);
   expect(last().vocals!.words[0].syllables[0].overrides).toBeUndefined();
-  fireEvent.click(screen.getByText("Edit full line"));
-  expect((input as HTMLTextAreaElement).value).toBe("goes down");
-  fireEvent.change(input,{target:{value:"come down"}});
+  fireEvent.click(screen.getByRole("button", { name: "Edit full line" }));
+  const inline = screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement;
+  expect(inline.value).toBe("goes down");
+  fireEvent.change(inline, { target: { value: "come down" } });
   fireEvent.click(screen.getByText("Apply lyrics"));
+  expect(screen.getByText("come down")).toBeTruthy();
   expect(last().vocals!.words[1].syllables[0]).toMatchObject({startPosition:4000,overrides:[{phones:["d","aw","n"]}]});
+});
+
+it("edits lyrics in place beside the pencil and restores the saved line on Escape", () => {
+  const commit = vi.fn();
+  render(<Harness commit={commit} />);
+  fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
+  fireEvent.click(screen.getByText("Insert demo notes"));
+  const lyrics = () => screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement;
+  const original = lyrics().value;
+  fireEvent.click(screen.getByText("Apply lyrics"));
+  const saved = "When the sun goes down we can sail across the sky";
+  const pencil = within(screen.getByText(saved).parentElement!).getByRole("button", { name: "Edit full line" });
+  expect(pencil.textContent).toBe("");
+  fireEvent.click(pencil);
+  const inline = lyrics();
+  expect(inline.previousElementSibling?.classList.contains("singer-strip")).toBe(true);
+  expect(document.activeElement).toBe(inline);
+  expect(inline.value).toBe(original);
+  fireEvent.change(inline, { target: { value: "" } });
+  fireEvent.keyDown(inline, { key: "Escape" });
+  expect(screen.getByText(saved)).toBeTruthy();
+  expect(lyrics().value).toBe("");
+  expect(commit).toHaveBeenCalledTimes(2);
 });

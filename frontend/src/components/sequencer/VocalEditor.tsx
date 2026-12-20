@@ -1,3 +1,4 @@
+import { Pencil } from "lucide-react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { singerAuthoring, singerBase, singerRequest, type Phrase } from "../../api/singer";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
@@ -128,6 +129,7 @@ function VocalEditor({
   );
   const [line, type] = usePerformanceEditorState(`device:${track.id}`, `lyrics:${field}`, "");
   const input = useRef<HTMLTextAreaElement>(null);
+  const pencil = useRef<HTMLButtonElement>(null);
   const [partId, inspect] = useState("");
   const [error, setError] = useState("");
   const [errorNote, focusError] = useState<string>();
@@ -253,7 +255,11 @@ function VocalEditor({
   function editLine() {
     setFull(true);
     type(lyricLine(linkedWords));
-    input.current?.focus();
+  }
+  function finishLine() {
+    type("");
+    setFull(false);
+    if (full) requestAnimationFrame(() => pencil.current?.focus({ preventScroll: true }));
   }
   function openPronunciation() {
     requestAnimationFrame(() => {
@@ -300,8 +306,7 @@ function VocalEditor({
       return;
     }
     if (proposed && save(proposed)) {
-      type("");
-      setFull(false);
+      finishLine();
       inspect(stripLabels.get(target[0]?.id)?.[0].part.id ?? "");
       select([]);
     }
@@ -371,6 +376,29 @@ function VocalEditor({
   }
   const playing = phrases[phrase];
   const revision = v.takeRevision ?? 0;
+  const lyricInput = (
+    <textarea
+      ref={input}
+      autoFocus={full}
+      className={full ? "singer-line" : undefined}
+      rows={line || !linkedWords.length ? 2 : 1}
+      aria-label={copy("lyrics")}
+      value={line}
+      placeholder={full ? copy("editLine") : copy("hint")}
+      maxLength={65536}
+      onChange={(e) => type(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          finishLine();
+        }
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          apply();
+        }
+      }}
+    />
+  );
   return (
     <>
       <LyricStrip
@@ -391,12 +419,20 @@ function VocalEditor({
         edit={editLine}
         inspect={openPronunciation}
       />
-      {linkedWords.length > 0 && !line && !full && (
-        <div className="singer-row">
-          <button data-edit-line className="singer-action" onClick={editLine}>
-            {copy("editLine")}
-          </button>
+      {full ? lyricInput : linkedWords.length > 0 && !line && (
+        <div className="singer-row singer-line-row">
           <span className="singer-line">{linkedWords.map((w) => w.text).join(" ")}</span>
+          <button
+            ref={pencil}
+            type="button"
+            data-edit-line
+            className="singer-action shrink-0"
+            aria-label={copy("editLine")}
+            title={copy("editLine")}
+            onClick={editLine}
+          >
+            <Pencil size={14} aria-hidden="true" />
+          </button>
         </div>
       )}
       <p className="text-slate-300">{copy("dragHelp")}</p>
@@ -462,26 +498,7 @@ function VocalEditor({
       </div>
       {unrouted && <p className="text-amber-200">{copy("connect")}</p>}
       {binding && voices && !voice && <VoiceMissing copy={copy} refresh={refresh} />}
-      <textarea
-        ref={input}
-        rows={line || !linkedWords.length ? 2 : 1}
-        aria-label={copy("lyrics")}
-        value={line}
-        placeholder={full ? copy("editLine") : copy("hint")}
-        maxLength={65536}
-        onChange={(e) => type(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            type("");
-            setFull(false);
-          }
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            apply();
-          }
-        }}
-      />
+      {!full && lyricInput}
       {transcription.pending && <span role="status">{copy("transcribing")}</span>}
       {transcription.error && (
         <span role="alert" className="text-amber-200">
@@ -530,16 +547,7 @@ function VocalEditor({
         <button className="singer-action" disabled={!proposed} onClick={apply}>
           {copy("apply")}
         </button>
-        {(line || full) && (
-          <button
-            onClick={() => {
-              type("");
-              setFull(false);
-            }}
-          >
-            {copy("cancel")}
-          </button>
-        )}
+        {(line || full) && <button onClick={finishLine}>{copy("cancel")}</button>}
         <button disabled={!target.length} onClick={() => type(target.map(() => "la").join(" "))}>
           {copy("la")}
         </button>

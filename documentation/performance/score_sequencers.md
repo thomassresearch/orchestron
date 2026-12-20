@@ -19,7 +19,13 @@ German, French or Spanish, following the GUI language. Use it from the Score pat
 
 ### Edit an existing line
 
-Double-click the Score pattern in **Arrange** and choose **Lyrics → Edit full line**. This recalls the words linked to the melody, including lyrics imported with a performance. Keep the same number of syllables and holds to preserve their timing. If the count changes, check the new placement under the piano roll before choosing **Apply lyrics**.
+Double-click the Score pattern in **Arrange** and choose **Lyrics**. Click the pencil beside the line under the syllables to edit the words in place. This also works for lyrics imported with a performance.
+
+![Pencil beside the saved lyric line under the syllables](../../screenshots/singer-lyric-pencil.png)
+
+Keep the same number of syllables and holds to preserve their timing. For example, change *goes down* to *comes down*. Check the placement under the piano roll, then choose **Apply lyrics** or press Ctrl+Enter or Command+Enter. Press **Escape** to restore the original line.
+
+![Editing the line in place with the revised words above Apply lyrics and Cancel](../../screenshots/singer-lyric-inline.png)
 
 To replace just a few words, select the corresponding notes and type in **Lyrics**. Include the whole word and any notes that sustain it. To start at the cursor instead, click empty space with the selection tool. Alternatively, choose **Fill with la**.
 
