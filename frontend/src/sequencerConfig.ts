@@ -200,7 +200,10 @@ export function compileSequencerConfig(
       ...playbackRange,
       tracks: transportTracks,
       ...(resolvedState.singerTakes ? { singer_takes: structuredClone(resolvedState.singerTakes) } : {}),
-      score_tracks: resolvedState.scoreTracks.map((t) => scoreTrackConfig(t, exportMode)),
+      score_tracks: resolvedState.scoreTracks.map((t) => {
+        const lane = resolvedState.clipArrangement?.lanes.find(l => l.id === t.id);
+        return scoreTrackConfig(t, exportMode, lane?.definitions.filter(d => d.kind === "pattern").map(d => d.name));
+      }),
       controller_tracks: controllerTracks,
       arpeggiators: buildBackendArpeggiatorConfigs(compilation, previews, bindings).map((arp, index) => ({
         ...arp,

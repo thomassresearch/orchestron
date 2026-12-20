@@ -10,7 +10,7 @@ export function tickAt({ note, position }: Attack) {
 
 // Drag the boundary between syllables. Only the two adjacent syllables may
 // trade continuations. Other lyrics, rests, expression and Score notes stay put.
-export function moveAttack(v: Vocals, notes: ScoreNoteState[], id: string, target: Attack): Vocals | undefined {
+export function moveAttack(v: Vocals, notes: ScoreNoteState[], id: string, target: Attack, secondsPerTick?: number): Vocals | undefined {
   if (!Number.isInteger(target.position) || target.position < 0 || target.position >= 10000) return;
   const byId = new Map(notes.map((n) => [n.id, n]));
   const parts = v.words.flatMap((w) => w.syllables).filter((s) => byId.has(s.noteIds[0]));
@@ -22,7 +22,6 @@ export function moveAttack(v: Vocals, notes: ScoreNoteState[], id: string, targe
   const start = (s: Part) => tickAt({ note: byId.get(s.noteIds[0])!, position: s.startPosition ?? 0 });
   const at = tickAt(target);
   if ((previous && at <= start(previous)) || (next && at >= start(next))) return;
-  if (target.note.id === current.noteIds[0] && target.position === (current.startPosition ?? 0)) return v;
 
   const affected = new Set([...(previous?.noteIds ?? []), ...current.noteIds, target.note.id]);
   if ([...affected].some((key) => !byId.has(key))) return;
@@ -49,6 +48,14 @@ export function moveAttack(v: Vocals, notes: ScoreNoteState[], id: string, targe
     last = n;
   }
   if (!after.length || (previous && !before.length)) return;
+  // Reserve one Singer model frame for a new hold, independent of zoom.
+  // Never remove a syllable's first note or a deliberate gap before a word.
+  if (secondsPerTick && before.length > 1 && before[before.length - 1] === target.note.id &&
+      (at - target.note.startTicks) * secondsPerTick < 512 / 44100) {
+    before.pop();
+    target = { ...target, position: 0 };
+  }
+  if (target.note.id === current.noteIds[0] && target.position === (current.startPosition ?? 0)) return v;
   const updated = structuredClone(v);
   // A later attack can still own the tail of a vacated note.
   for (const s of parts) {

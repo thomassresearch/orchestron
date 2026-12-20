@@ -14,6 +14,7 @@ type Props = {
   left: number;
   width: number;
   pixels: number;
+  secondsPerTick: number;
   active?: string;
   disabled: boolean;
   select: (note: string, part: string) => void;
@@ -32,6 +33,7 @@ export function LyricStrip({
   left,
   width,
   pixels,
+  secondsPerTick,
   active,
   disabled,
   select,
@@ -56,7 +58,7 @@ export function LyricStrip({
   }, [vocals, left, pixels, disabled]);
 
   function move(part: string, target: Attack) {
-    const next = moveAttack(vocals, notes, part, target);
+    const next = moveAttack(vocals, notes, part, target, secondsPerTick);
     warn(!next);
     if (next && next !== vocals && save(next)) select(target.note.id, part);
   }

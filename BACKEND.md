@@ -615,6 +615,15 @@ each segment at the next attack or note release, sampling note expression over
 that interval. The Score notes and MIDI retain their original IDs and durations.
 Older readers reject the optional field, so use matching versions for timed lyrics.
 
+The editor reserves one acoustic frame (512 samples at 44.1 kHz) for a new
+continuation. Preparation checks the rounded phrase-relative boundaries of
+existing holds, including the lead-in. When a shared continuation occupies
+zero frames, the next syllable takes the whole prefix before expression
+slicing and take lookup. Independent attacks and complete notes remain intact.
+Optional Score `track_name` and pad `pattern_name` identify errors and stay
+outside the take key. Renderer timing indices refer to segments, while
+pronunciation indices refer to words.
+
 An expression row may list the curve names in `splines`. Each entry must be unique
 and refer to an existing pitch, dynamics, breathiness or tension curve in that row.
 The saved points are anchors. During phrase preparation the planner samples the

@@ -165,6 +165,7 @@ function VocalEditor({
 }: Props & { header: ReactNode }) {
   const copy = vocalCopy(language);
   const clipKey = useAppStore((s) => s.clipEditingKey);
+  const patternName = useAppStore((s) => clipKey && s.clipDrafts[clipKey]?.definition.name);
   const field = clipKey ?? track.activePad;
   const [fallback, changeLanguage] = usePerformanceEditorState<Vocals["language"]>(
     `device:${track.id}`,
@@ -186,6 +187,7 @@ function VocalEditor({
     : voice?.controls;
   const alphabet = voice?.languages[v.language] ?? alphabetFor(v.language);
   const tempo = useAppStore((s) => s.sequencer.timing.tempoBPM);
+  const secondsPerTick = 60 * track.timing.beatRateDenominator / (tempo * SCORE_TICKS_PER_QUARTER * track.timing.beatRateNumerator);
   const committed = useAppStore((s) => s.sequencer.singerTakes);
   const stored = useArrangementEdits((s) => s.vocalDraft) ?? committed;
   const unrouted = useAppStore(
@@ -214,7 +216,8 @@ function VocalEditor({
         ? undefined
         : {
             track: {
-              ...scoreTrackConfig({ ...track, pads: [pad], activePad: 0, padLoopEnabled: false }, true),
+              ...scoreTrackConfig({ ...track, pads: [pad], activePad: 0, padLoopEnabled: false }, true,
+                [patternName || "#" + (track.activePad + 1)]),
               instrument_id: binding.id,
               midi_channel: binding.midiChannel,
             },
@@ -222,7 +225,7 @@ function VocalEditor({
             patch: binding.patchId,
             singer: binding.singer,
           },
-    [binding, pad, tempo, track],
+    [binding, pad, tempo, track, patternName],
   );
   useEffect(() => {
     if (!wire || problem || !stored?.selections.length || busy || phrases.length) return;
@@ -480,11 +483,12 @@ function VocalEditor({
       <VocalExpression header={header} trackId={track.id} controls={controls} disabled={!!line || full || busy}
         notes={notes} vocals={v} noteId={noteId} selected={selected} labels={stripLabels} copy={copy} left={left} width={width}
         pixels={zoom / beat} roll={roll} selectNote={selectExpression}
-        secondsPerTick={60 * track.timing.beatRateDenominator / (tempo * SCORE_TICKS_PER_QUARTER * track.timing.beatRateNumerator)}
+        secondsPerTick={secondsPerTick}
         save={(entry, control, noteIds) => {
           if (save(changeExpression(v, entry, control, noteIds)) && !noteIds) selectExpression(entry.noteId);
         }}>
         <LyricStrip
+          secondsPerTick={secondsPerTick}
           notes={notes}
           vocals={v}
           labels={stripLabels}
@@ -715,8 +719,11 @@ function VocalEditor({
                   onBlur={(e) => {
                     const field = e.currentTarget;
                     const position = Math.round(field.valueAsNumber * 100);
-                    const next = moveAttack(v, notes, row.part.id, { note: attack, position });
-                    if (next === v) return;
+                    const next = moveAttack(v, notes, row.part.id, { note: attack, position }, secondsPerTick);
+                    if (next === v) {
+                      field.value = field.defaultValue;
+                      return;
+                    }
                     if (!next) setError(copy("moveError"));
                     if (!next || !save(next)) field.value = field.defaultValue;
                   }}

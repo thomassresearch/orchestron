@@ -598,6 +598,7 @@ class SessionScoreNoteConfig(BaseModel):
 
 
 class SessionScorePadConfig(BaseModel):
+    pattern_name: str | None = Field(default=None, max_length=256, exclude_if=lambda value: value is None)
     vocals: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     pad_index: int = Field(ge=0, lt=MAX_RUNTIME_CLIP_PADS)
     length_beats: int = Field(default=16, ge=1, le=8192, strict=True)
@@ -617,6 +618,7 @@ class SessionScorePadConfig(BaseModel):
 
 
 class SessionScoreSequencerTrackConfig(SessionSequencerTrackConfig):
+    track_name: str | None = Field(default=None, max_length=256, exclude_if=lambda value: value is None)
     timing: SessionSequencerTimingConfig = Field(default_factory=lambda: SessionSequencerTimingConfig(beat_unit="meter"))
     length_beats: int = Field(default=16, ge=1, le=8192, strict=True)
     gate_ratio: float = 1.0

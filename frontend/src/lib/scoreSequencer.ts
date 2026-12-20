@@ -57,9 +57,10 @@ export function validateScoreTracks(tracks: ScoreTrackState[]) {
   tracks.forEach(t => normalizeScoreTrack(t, 1, t.timing));
 }
 
-export function scoreTrackConfig(track: ScoreTrackState, exportMode = false): SessionScoreTrackConfig {
+export function scoreTrackConfig(track: ScoreTrackState, exportMode = false, patternNames: string[] = []): SessionScoreTrackConfig {
   const t = track.timing;
   return { track_id: track.id, midi_channel: track.midiChannel,
+    ...(track.pads.some(p => p.vocals) ? { track_name: track.name.slice(0, 256) } : {}),
     timing: { tempo_bpm: t.tempoBPM, meter_numerator: t.meterNumerator, meter_denominator: t.meterDenominator,
       steps_per_beat: t.stepsPerBeat, beat_rate_numerator: t.beatRateNumerator, beat_rate_denominator: t.beatRateDenominator, beat_unit: "meter" },
     length_beats: track.lengthBeats, active_pad: track.activePad, queued_pad: exportMode ? null : track.queuedPad,
@@ -69,6 +70,7 @@ export function scoreTrackConfig(track: ScoreTrackState, exportMode = false): Se
     pad_loop_enabled: track.padLoopEnabled, pad_loop_repeat: track.padLoopRepeat,
     pad_loop_sequence: compileArrangerTransportSequence(track.padLoopPattern, track.activePad),
     pads: track.pads.map((p, pad_index) => ({ ...readVocals(p.vocals,p.notes), pad_index, length_beats: p.lengthBeats, scale_root: p.scaleRoot, scale_type: p.scaleType, mode: p.mode,
+      ...(p.vocals && patternNames[pad_index] ? { pattern_name: patternNames[pad_index].slice(0, 256) } : {}),
       notes: p.notes.map(n => ({ id: n.id, pitch: n.pitch, velocity: n.velocity, start_ticks: n.startTicks, duration_ticks: n.durationTicks })) })) };
 }
 

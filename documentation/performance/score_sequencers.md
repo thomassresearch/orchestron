@@ -62,6 +62,10 @@ Drag the divider above the pattern toolbar up to enlarge the whole editor. **Exp
 
 You can move a syllable between its neighbours, including across a pitch change. When two notes touch, the previous syllable can continue until the new start. A dash marks a silent note. A separate `+` in the text holds a syllable onto the next touching note. With a label focused, use Left or Right for steps of 5% of the note. Escape cancels a drag.
 
+If the previous syllable would carry over too briefly to sing, the next syllable snaps to the start of the note. For example, at 120 BPM, setting **ol** in *Car-ol-ine* to `0.38` on a quarter note leaves less than two milliseconds for **Car**. **Start within note (%)** returns to `0`. Playback and export also handle these tiny holds in older patterns without changing the saved lyrics or MIDI notes.
+
+![The ol syllable in Caroline starts at zero percent on the second G4](../../screenshots/singer-syllable-snap.png)
+
 For a chord, select the complete melody and choose **Sing selected notes only**. The other pitches remain available to ordinary instruments. To keep surplus words for later, clear **Share notes between syllables** before applying. Select free notes, choose an unassigned syllable and use **Link to selected notes**. A broken continuation needs an explicit attack.
 
 ### Correct the performance
@@ -132,6 +136,8 @@ Moving to a piano collapses Vocals and displays **Vocal data stored**. Use **Sho
 ### Play after a Singer change
 
 In Arrange, you can keep unfinished variations in the pattern library. **Play** checks the Singer patterns used by the song. If you put an unfinished variation back in a clip, launch it in Live or preview it, [repair any missing lyrics](#repair-lyrics-after-editing-notes) before playing it. The warning gives the bar and beat within that pattern.
+
+If a note or syllable is still too short to sing, the error names the track, pattern and word. Open that pattern and find the word in **Lyrics**. For `short_note`, lengthen the note or move the syllable boundary. For `short_syllable`, give the syllable more time for its sounds. In the vocal editor, click the error to select the affected note.
 
 After changing the voice, choir size, tempo or notes, press **Play** once. If Orchestron needs time to prepare new audio, **Rendering vocals** appears over the workspace. Playback starts automatically when the vocals are ready.
 

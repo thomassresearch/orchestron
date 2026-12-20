@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from backend.app.models.controller_curve import catmull_rom_1d
-from backend.app.models.singer import CURVES, input_key
+from backend.app.models.singer import CURVES, acoustic_frame, input_key
 from backend.app.services.singer_client import MAX_FRAMES
 from backend.app.services.score_sequencer import vocal_attacks
 
@@ -71,8 +71,10 @@ def _segments(attacks, vocals):
                 position = 0 if i else part.get("startPosition", 0)
                 start = note.start + round(Fraction(position * (note.end - note.start), 10000))
                 end = following.get(identity, note.end)
-                if start >= end:
-                    raise ValueError(f"Separate Singer attacks at {identity}")
+                # A continuation can round to zero ticks. Resolve it once we
+                # know the phrase origin, but never discard a syllable attack.
+                if start >= end and not (i and start == end):
+                    raise ValueError(f"Separate Singer attacks for {word['text']} at {identity}")
                 following[identity] = start
                 segments[part["id"], identity] = replace(note, start=start, end=end)
     return segments
@@ -203,9 +205,9 @@ def phrase_groups(pad, vocals, tempo):
                 if note is None:
                     continue
                 if j and (not entries or entries[-1][0] != i or entries[-1][1].end != note.start):
-                    raise ValueError(f"Broken Singer continuation at {identity}")
+                    raise ValueError(f"Broken Singer continuation for {word['text']} at {identity}")
                 if note.start < (entries[-1][1].end if entries else previous):
-                    raise ValueError(f"Overlapping Singer notes at {identity}")
+                    raise ValueError(f"Overlapping Singer notes for {word['text']} at {identity}")
                 entries.append((i, note))
         if not entries:
             continue
@@ -228,9 +230,28 @@ def phrase_groups(pad, vocals, tempo):
         previous = end
         count += len(entries)
 
+    # Only a held prefix shared with the next attack may disappear. A whole
+    # short note or a separate syllable must still reach renderer validation.
+    # Use the same phrase-relative rounding as the renderer, including lead-in.
     previous = 0
+    snap = None
     for group in groups:
-        origin = round(group[0][1][0][1].start * scale) - LEAD
+        first = group[0][1][0][1]
+        origin = round((attacks[first.id].start if first.id == snap else first.start) * scale) - LEAD
+        for _, entries in group:
+            kept = []
+            for ordinal, note in entries:
+                if note.id == snap:
+                    note = replace(note, start=attacks[note.id].start)
+                    snap = None
+                if kept and kept[-1][0] == ordinal and note.end < attacks[note.id].end:
+                    left = acoustic_frame(round(note.start * scale) - origin)
+                    right = acoustic_frame(round(note.end * scale) - origin)
+                    if left == right:
+                        snap = note.id
+                        continue
+                kept.append((ordinal, note))
+            entries[:] = kept
         start = max(previous, origin)
         previous = round(group[-1][1][-1][1].end * scale)
         yield start, previous, origin, group

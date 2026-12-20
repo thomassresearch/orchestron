@@ -1,6 +1,7 @@
 """Session-local selection and preflight. Never call this on a render boundary."""
 
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import replace
 from threading import Lock
 from weakref import ref
@@ -16,17 +17,46 @@ from backend.app.services.singer_phrases import RATE, phrases
 from backend.app.services.singer_preparation import SingerPreparation
 
 
+def score_location(track, pad):
+    pattern = pad.pattern_name or f"#{pad.pad_index + 1}"
+    return f"{track.track_name or track.track_id} · {pattern}"
+
+
+_TIMING_ERRORS = {
+    "short_note": "Note too short",
+    "short_syllable": "Syllable too short",
+    "invalid_continuation": "Invalid syllable continuation",
+}
+
+
 class SingerWordError(ValueError):
     """Map the renderer’s word ordinal back to a stable, selectable Score note."""
 
-    def __init__(self, phrase, index, reason):
-        first = sum(phrase.syllables[:index])
-        self.note = next(
-            note_id
-            for note_id, note in zip(phrase.note_ids, phrase.plan["notes"], strict=True)
-            if note["syllable"] == first
-        )
-        super().__init__(f"{reason} {phrase.plan['words'][index]}")
+    def __init__(self, phrase, index, reason, *, note_index=None, location=""):
+        if note_index is None:
+            first = sum(phrase.syllables[:index])
+            note_index = next(i for i, n in enumerate(phrase.plan["notes"]) if n["syllable"] == first)
+        self.note = phrase.note_ids[note_index]
+        word = phrase.plan["words"][index]
+        detail = f"{word} · {_TIMING_ERRORS[reason]} ({reason})" if reason in _TIMING_ERRORS else f"{reason} {word}"
+        super().__init__(f"{location} · {detail}" if location else detail)
+
+
+@contextmanager
+def phrase_errors(phrase, location):
+    """Pronunciation reports word indices, timing reports rendered segment indices."""
+    try:
+        yield
+    except RendererError as error:
+        i = error.index
+        if error.code not in _TIMING_ERRORS or type(i) is not int or not 0 <= i < len(phrase.note_ids):
+            raise
+        syllable = phrase.plan["notes"][i]["syllable"]
+        for word, count in enumerate(phrase.syllables):
+            if syllable < count:
+                raise SingerWordError(phrase, word, error.code, note_index=i, location=location) from error
+            syllable -= count
+        raise
 
 
 def resolve_roster(settings, profiles):
@@ -53,19 +83,19 @@ def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None):
         yield main
 
 
-def validate_words(client, phrase, check):
+def validate_words(client, phrase, check, location):
     for part in bank_plans(phrase.plan):
         fields = ("voice", "language", "words", "lexicon", "overrides")
         try:
             result = client.pronounce({k: part[k] for k in fields if k in part})
         except RendererError as error:
             if isinstance(error.index, int) and 0 <= error.index < len(phrase.syllables):
-                raise SingerWordError(phrase, error.index, error.code) from error
+                raise SingerWordError(phrase, error.index, error.code, location=location) from error
             raise
         counts = Counter(row["word"] for row in result["syllables"])
         for index, count in enumerate(phrase.syllables):
             if count != counts[index]:
-                raise SingerWordError(phrase, index, "Check syllable links for")
+                raise SingerWordError(phrase, index, "Check syllable links for", location=location)
         check()
 
 
@@ -147,18 +177,22 @@ class SoloPlayback:
             track = config.tracks[source.track_id]
             config.singers[ch, slots[ch]] = track
             slots[ch] += 1
-            lyrics = {p.pad_index: p.vocals for p in source.pads if p.vocals}
+            lyrics = {p.pad_index: p for p in source.pads if p.vocals}
             for table in (track.pads, track.transpose_variants):
                 for key, pad in table.items():
                     index = key if isinstance(key, int) else key[0]
                     if index not in lyrics:
                         continue
-                    planned = tuple(plan_section(pad, lyrics[index], config.timing.tempo_bpm, profile, settings))
+                    location = score_location(source, lyrics[index])
+                    try:
+                        planned = tuple(plan_section(pad, lyrics[index].vocals, config.timing.tempo_bpm, profile, settings))
+                    except ValueError as error:
+                        raise ValueError(f"{location} · {error}") from error
                     self.total += len(planned)
-                    plans.append((table, key, pad, planned, profile))
+                    plans.append((table, key, pad, planned, profile, location))
 
         if self.assets:
-            planned_keys = {input_key(p.plan) for _, _, _, batch, _ in plans for p in batch}
+            planned_keys = {input_key(p.plan) for _, _, _, batch, _, _ in plans for p in batch}
             if self.saved_only and not planned_keys.issubset(selections):
                 raise ValueError("No matching selection")
             if len(planned_keys) > 16:
@@ -178,16 +212,17 @@ class SoloPlayback:
                         self.attacks.pop(key, None)
         # Validate the entire revision before submitting the first synthesis job.
         self.member_total = sum(
-            p.plan.get("ensemble", {}).get("count", 1) for _, _, _, batch, _ in plans for p in batch
+            p.plan.get("ensemble", {}).get("count", 1) for _, _, _, batch, _, _ in plans for p in batch
         )
         self.member_done = 0
         self.progress(0, self.member_total)
         selected = {}
-        for table, key, pad, planned, profile in plans:
+        for table, key, pad, planned, profile, location in plans:
             clips = []
             for phrase in planned:
                 check()
-                clip = self._select(phrase, selections, check, profile)
+                with phrase_errors(phrase, location):
+                    clip = self._select(phrase, selections, check, profile, location)
                 selected[clip.take.key] = clip.take.metadata["digest"]
                 clips.append(clip)
                 self.completed += 1
@@ -197,7 +232,7 @@ class SoloPlayback:
         check()
         config.singer_selection = tuple(selected.items())
 
-    def _select(self, phrase, selections, check, profile):
+    def _select(self, phrase, selections, check, profile, location):
         key = input_key(phrase.plan)
         selected = selections.get(key)
         expected = selected["digest"] if selected else None
@@ -225,7 +260,7 @@ class SoloPlayback:
         # The service also checks total syllables. Validate each word so a missing
         # nucleus cannot silently move the rest of a line to different notes.
         if key not in self.attacks and hasattr(self.service.client, "pronounce"):
-            validate_words(self.service.client, phrase, check)
+            validate_words(self.service.client, phrase, check, location)
         future = self.service.prepare(self.owner, phrase.plan)
         try:
             while True:

@@ -18,7 +18,9 @@ from backend.app.services.compiler_singer import has_singer
 from backend.app.services.singer_assets import selection
 from backend.app.services.singer_client import RendererError
 from backend.app.services.singer_phrases import RATE, phrase_groups
-from backend.app.services.singer_playback import plan_section, resolve_roster, validate_words
+from backend.app.services.singer_playback import (
+    SingerWordError, phrase_errors, plan_section, resolve_roster, score_location, validate_words,
+)
 from backend.app.services.singer_preparation import SingerPreparation
 
 
@@ -131,7 +133,7 @@ class SingerTimeline:
                 continue
             track = config.tracks[identity]
             self.active[identity] = track
-            vocals = {p.pad_index: p.vocals for p in source.pads if p.vocals}
+            vocals = {p.pad_index: p for p in source.pads if p.vocals}
             for table in (track.pads, track.transpose_variants):
                 for key, pad in table.items():
                     self.lyrics[identity, id(pad)] = vocals.get(key if isinstance(key, int) else key[0])
@@ -197,7 +199,7 @@ class SingerTimeline:
                 # including windows after the last word, need no installation.
                 groups = [
                     g
-                    for g in phrase_groups(span.pad, self.lyrics[token], self.tempo)
+                    for g in phrase_groups(span.pad, self.lyrics[token].vocals, self.tempo)
                     if any(start < g[1] and end > g[0] for start, end in ranges[token])
                 ]
                 if not groups:
@@ -214,7 +216,7 @@ class SingerTimeline:
                 require(profiles, f"Install the pinned Singer voice for {span.track} and prepare vocals.")
                 plans[token] = [
                     (input_key(p.plan), p, profiles)
-                    for p in plan_section(span.pad, self.lyrics[token], self.tempo, profiles, settings, groups=groups)
+                    for p in plan_section(span.pad, self.lyrics[token].vocals, self.tempo, profiles, settings, groups=groups)
                 ]
             for key, phrase, profiles in plans[token]:
                 start = max(span.start, span.origin + phrase.start)
@@ -232,7 +234,7 @@ class SingerTimeline:
                     overhead = 44 if audio_format == "wav" else 16 * 1024
                     bytes_needed += (end - start) * 8 + overhead
                 events[key].append((binding.id, start, end, offset))
-                self.locations[key] = (phrase, profiles, span.track)
+                self.locations.setdefault(key, (phrase, profiles, score_location(track, self.lyrics[token])))
         pending = [p.plan for k, (p, _, _) in self.locations.items() if k not in self.selections]
         require(len(events) <= 4096 and sum(map(neural_count, pending)) <= 4096, "Shorten the Singer export range.")
         if events:
@@ -265,16 +267,16 @@ class SingerTimeline:
             ordered = sorted(events, key=lambda k: k not in self.selections)
             for key in ordered:
                 occurrences = events[key]
-                phrase, profiles, track = self.locations[key]
-                label = f"{track}, note {phrase.note_ids[0]}"
+                phrase, profiles, label = self.locations[key]
                 ref = self.selections.get(key)
                 if ref:
                     require(assets is not None, "Missing managed Singer storage")
                     take = assets.restore(key, folder, ref)
                     require(selection(take, profiles) == ref, "Selected Singer voice differs")
                 elif infer:
-                    validate_words(service.client, phrase, lambda: None)
-                    take = service.prepare(owner, phrase.plan, priority=2).result()
+                    with phrase_errors(phrase, label):
+                        validate_words(service.client, phrase, lambda: None, label)
+                        take = service.prepare(owner, phrase.plan, priority=2).result()
                 else:
                     raise PreparationRequired(f"Prepare Singer vocals for {label} before exporting.")
                 require(
@@ -315,7 +317,7 @@ class SingerTimeline:
                     service.discard(owner, key)
             self.notes.extend(sorted(credits))
             return sorted(lines), files
-        except (PreparationRequired, SingerEncodingError):
+        except (PreparationRequired, SingerEncodingError, SingerWordError):
             raise
         except (RendererError, ValueError, TimeoutError) as exc:
             raise ValueError(f"Singer {label} · {exc}. Check the voice installation and prepare vocals again.") from exc

@@ -291,6 +291,9 @@ it("skips an unplaced Singer variation without changing saved lyrics, slot numbe
   const compile = (mode: "runtime" | "export" = "runtime") =>
     compileSequencerConfig(sequencer, instruments, mode, true, () => "limit", undefined, null, context).score_tracks![0];
   const wire = compile();
+  expect(wire.track_name).toBe(sequencer.scoreTracks[0].name);
+  expect(wire.pads[1].pattern_name).toBe(verse.name);
+  expect(compile("export").pads[0].pattern_name).toBe(unused.name);
   expect(wire.pads[0].vocals).toBeUndefined();
   expect(wire.pads[1].vocals).toEqual(verse.payload.vocals);
   expect(wire.clip_schedule!.clips[0].content[0].pad).toBe(1);

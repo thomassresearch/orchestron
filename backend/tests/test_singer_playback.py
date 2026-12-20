@@ -127,6 +127,61 @@ def test_plans_before_midi_suppression_and_dormant_routes(player):
     assert prepare(request).tracks["lead"].pads[0].phrases[0].take.key != clip.take.key
 
 
+def test_collapsed_hold_snaps_only_the_singer_copy_and_reuses_aligned_take(player):
+    _, _, solo, prepare, _ = player
+    request = basic()
+    source = request.score_tracks[0].pads[0]
+    source.length_beats = 8
+    source.notes = [
+        source.notes[0].model_copy(update=dict(id=name, start_ticks=start, duration_ticks=length))
+        for name, start, length in [
+            ("intro", 0, 4 * Q), ("a", 4 * Q, Q // 2), ("b", 9 * Q // 2, Q), ("c", 11 * Q // 2, Q)
+        ]
+    ]
+    v = source.vocals
+    v["words"][0]["syllables"][0]["noteIds"] = ["intro"]
+    car = dict(id="car", text="Car", noteIds=["a", "b"])
+    middle = dict(id="ol", text="ol", noteIds=["b"], startPosition=38)
+    v["words"].append(dict(id="name", text="Caroline", syllables=[
+        car, middle, dict(id="ine", text="ine", noteIds=["c"])
+    ]))
+    v["expression"] = [dict(noteId="b", pitchCents=[[0, -18], [10000, 12]])]
+    original = request.model_dump()
+    pad = prepare(request).tracks["lead"].pads[0]
+    (phrase,) = phrases(pad, v, 120, solo.voices[0])
+    assert phrase.note_ids == ("intro", "a", "b", "c")
+    assert phrase.plan["notes"][2]["start"] == 127200
+    assert phrase.plan["notes"][2]["expression"]["pitchCents"] == [[0, -18], [10000, 12]]
+    assert request.model_dump() == original
+    key = pad.phrases[0].take.key
+    # A short but representable continuation crosses a frame boundary.
+    middle["startPosition"] = 100
+    assert prepare(request).tracks["lead"].pads[0].phrases[0].take.key != key
+    car["noteIds"].pop()
+    del middle["startPosition"]
+    aligned = prepare(request).tracks["lead"].pads[0]
+    assert aligned.phrases[0].take.key == key
+    assert aligned.score_notes == pad.score_notes
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_hold_rounded_to_zero_ticks_between_words(player, split):
+    _, _, solo, prepare, _ = player
+    request = basic()
+    source = request.score_tracks[0].pads[0]
+    source.notes.append(source.notes[0].model_copy(update=dict(id="b", start_ticks=2 * Q, duration_ticks=4000)))
+    v = source.vocals
+    v["words"][0]["syllables"][0]["noteIds"].append("b")
+    v["words"].append(dict(id="next", text="rise", breakBefore=split, syllables=[
+        dict(id="rise", text="rise", noteIds=["b"], startPosition=1)
+    ]))
+    pad = prepare(request).tracks["lead"].pads[0]
+    planned = list(phrases(pad, v, 120, solo.voices[0]))
+    assert len(planned) == 1 + split
+    assert [n for part in planned for n in part.note_ids] == ["a", "b"]
+    assert planned[-1].plan["notes"][-1]["start"] == (19200 if split else 43200)
+
+
 def test_shared_note_attacks_preserve_pitch_duration_and_expression(player):
     _, _, solo, prepare, _ = player
     request = basic()
@@ -152,6 +207,10 @@ def test_shared_note_attacks_preserve_pitch_duration_and_expression(player):
     assert moved.score_notes == pad.score_notes
     (phrase,) = phrases(moved, v, 120, solo.voices[0])
     assert phrase.plan["notes"][1]["start"] == 25200
+    # Even an impossibly short independent syllable must not be swallowed.
+    second["startPosition"] = 1
+    (phrase,) = phrases(moved, v, 120, solo.voices[0])
+    assert [n["syllable"] for n in phrase.plan["notes"]] == [0, 1]
 
 
 def test_expression_splines_are_sampled_before_syllables_and_only_for_edited_controls(player):

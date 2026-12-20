@@ -14629,11 +14629,53 @@ def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypat
         assert ready.json()["singer_playback"]["state"] == "ready"
         playback = runtime.singer_playback
         previous = runtime.sequencer._config
+        from backend.app.services.singer_client import RendererError
+
+        def reject(owner, plan):
+            raise RendererError("short_note", index=2)
+
+        track = draft["score_tracks"][0]
+        track["track_name"] = "Lead Singer"
+        track["pads"][0]["pattern_name"] = "Verse"
+        with monkeypatch.context() as m:
+            m.setattr(playback.service, "prepare", reject)
+            failed = client.put(url, json=draft)
+            assert failed.status_code == 422
+            assert "Lead Singer · Verse · den · Note too short (short_note)" in failed.json()["detail"]
+            assert runtime.sequencer._config is previous
         draft["score_tracks"][0]["pads"][0]["notes"][1]["start_ticks"] = 0
         assert client.put(url, json=draft).status_code == 422
         assert runtime.sequencer._config is previous and playback.status == "failed"
         assert client.post(path + "/stop").status_code == 200
         assert playback.closed and not playback.pages.thread.is_alive()
+
+
+def test_singer_prepare_reports_exact_held_note_and_word(tmp_path, monkeypatch):
+    from concurrent.futures import Future
+    from backend.app.services import singer_playback
+    from backend.app.services.singer_client import RendererError
+    from backend.tests.test_singer_assets import LocalSignal
+    from backend.tools.singer_playback_qualification import score
+
+    def reject(self, owner, plan):
+        result = Future()
+        result.set_exception(RendererError("short_syllable", index=len(plan["notes"]) - 1))
+        return result
+
+    monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
+    monkeypatch.setattr(LocalSignal, "prepare", reject)
+    with _client(tmp_path) as client:
+        payload = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
+        patch = client.post("/api/patches", json=payload).json()
+        track = score("en").model_dump(mode="json")
+        track["track_name"] = "Lead"
+        pad = track["pads"][0]
+        pad["pattern_name"] = "Chorus"
+        response = client.post("/api/singer/prepare", json=dict(track=track, tempo=120, patch=patch["id"]))
+        assert response.status_code == 422
+        assert response.json()["detail"] == dict(
+            code="Lead · Chorus · sky · Syllable too short (short_syllable)", note=pad["notes"][-1]["id"]
+        )
 
 
 @pytest.mark.parametrize("language", ["en", "de"])

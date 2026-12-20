@@ -978,9 +978,11 @@ export interface SessionSequencerTrackConfig {
 }
 
 export interface SessionScoreTrackConfig extends Omit<SessionSequencerTrackConfig, "pads" | "length_beats"> {
+  track_name?: string;
   length_beats: number;
   launch_quantization: "bar" | "score";
   pads: Array<{ pad_index: number; length_beats: number; scale_root: SequencerScaleRoot; scale_type: SequencerScaleType; mode: SequencerMode;
+    pattern_name?: string;
     vocals?: import("../lib/singer").Vocals;
     notes: Array<{ id: string; pitch: number; velocity: number; start_ticks: number; duration_ticks: number }> }>;
 }

@@ -6,7 +6,7 @@ import re
 import unicodedata
 
 from backend.app.models.singer import CURVES, digest, input_key, items, number, obj, require, text, vocals
-from backend.app.models.singer import bank_plans, neural_count, singer_config
+from backend.app.models.singer import acoustic_frame, bank_plans, neural_count, singer_config
 from .install import CREDIT, TERMS, LEXICON, DIGEST
 
 SOCKET = Path("/run/orchestron-singer/renderer.sock")
@@ -185,11 +185,13 @@ def validate_part(plan, adapter):
     syllables = pronunciation(plan, adapter)
     require(len(syllables) == previous + 1, "syllable_count")
     # Reject collapsed notes or impossible syllables before invoking an acoustic model.
-    rate = adapter.profile["sampleRate"] / adapter.profile["hop"] / 48000
+    def frame(value):
+        return acoustic_frame(value, adapter.profile["sampleRate"], adapter.profile["hop"])
+
     for i, n in enumerate(plan["notes"]):
-        require(round(n["end"] * rate) > round(n["start"] * rate), f"short_note:{i}")
+        require(frame(n["end"]) > frame(n["start"]), f"short_note:{i}")
         if i == 0 or n["syllable"] != plan["notes"][i - 1]["syllable"]:
-            start = round(n["start"] * rate)
+            start = frame(n["start"])
         if i + 1 == len(plan["notes"]) or n["syllable"] != plan["notes"][i + 1]["syllable"]:
-            require(round(n["end"] * rate) - start >= len(syllables[n["syllable"]]["phones"]), f"short_syllable:{i}")
+            require(frame(n["end"]) - start >= len(syllables[n["syllable"]]["phones"]), f"short_syllable:{i}")
     return syllables

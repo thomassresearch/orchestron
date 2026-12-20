@@ -1550,7 +1550,7 @@ class SessionService:
             await asyncio.to_thread(runtime.singer_playback.prepare, prepared, request, runtime.instruments,
                                     lambda: generation == runtime.configuration_generation)
         except (ValueError, RendererError) as exc:
-            raise HTTPException(status_code=422, detail=f"Singer preparation failed ({exc}).") from exc
+            raise HTTPException(status_code=422, detail=f"Singer preparation failed · {exc}.") from exc
 
     async def _prepare_session_configuration(
         self, runtime: RuntimeSession, request: SessionSequencerConfigRequest,

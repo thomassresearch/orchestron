@@ -501,6 +501,30 @@ it("places two words on one note, cancels and commits a drag, then edits the rig
   expect(last().vocals!.words[1].syllables[0]).toMatchObject({startPosition:4000,overrides:[{phones:["d","aw","n"]}]});
 });
 
+it("snaps only an unrenderably short hold when editing the syllable percentage", () => {
+  const commit = vi.fn();
+  const initial = [note(), { ...note("second"), startTicks: 25200 }];
+  render(<Harness initial={initial} commit={commit} />);
+  fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "Car-ol" } });
+  fireEvent.click(screen.getByText("Apply lyrics"));
+  fireEvent.click(screen.getByRole("button", { name: /·ol/ }));
+  const percent = () => screen.getByRole("spinbutton", { name: "Start within note (%)" }) as HTMLInputElement;
+  const move = (value: string) => {
+    fireEvent.change(percent(), { target: { value } });
+    fireEvent.blur(percent());
+  };
+  move("0.38");
+  expect(percent().value).toBe("0");
+  move("10");
+  expect(percent().value).toBe("10");
+  move("0.38");
+  expect(percent().value).toBe("0");
+  const last = commit.mock.calls[commit.mock.calls.length - 1][0] as ScorePadState;
+  expect(last.notes).toEqual(initial);
+  expect(last.vocals!.words[0].syllables.map(s => s.noteIds)).toEqual([["root"], ["second"]]);
+});
+
 it("edits lyrics in place beside the pencil and restores the saved line on Escape", () => {
   const commit = vi.fn();
   render(<Harness commit={commit} />);
