@@ -9,7 +9,7 @@ The app can request a bounded English or German solo phrase over a private socke
 ## Deployment and installation
 
 - The [Compose stack](../../docker-compose.yaml) starts the app and renderer independently. The app can run alone. Its only new browser route is `GET /api/singer/status`. This reports disabled, unavailable, protocol mismatch, missing or invalid bank, or ready, with a busy indication when connected. No external render, model, socket, job or audio proxy is exposed.
-- The [companion image](../../singer/Dockerfile) uses a separate [hash lock](../../singer/requirements.lock). Regenerate from the repository root with `uv pip compile --python-version 3.12 --universal --generate-hashes --no-emit-index-url --no-header -o singer/requirements.lock singer/requirements.in`. No weights, prototype, GPU stack or project data are copied. Shared phase 1 validation is the only backend module copied. The [publication workflow](../../.github/workflows/docker-publish.yml) builds the companion for both Linux architectures for tags with a renderer. The [release overlay](../../docker-compose.release.yaml) removes the builds and uses an explicit matching tag.
+- The [companion image](../../singer/Dockerfile) uses a separate [hash lock](../../singer/requirements.lock). Regenerate from the repository root with `uv pip compile --python-version 3.12 --universal --generate-hashes --no-emit-index-url --no-header -o singer/requirements.lock singer/requirements.in`. No weights, prototype, GPU stack or project data are copied. Shared phase 1 validation is the only backend module copied. The [publication workflow](../../.github/workflows/docker-publish.yml) builds the companion for both Linux architectures for tags with a renderer. The [standalone release file](../../docker-compose.release.yaml) pulls both published `:latest` images.
 - The standalone [installer](../../singer/install.py) accepts only three pinned archives from official locations or a local directory. It bounds and hashes each copy before inspecting the ZIP, rejects traversal and links, and verifies the [file inventory and ONNX signatures](../../singer/manifest.json) before renaming a complete directory. The bank revision is `507f6be1e8275c59522da86e8727a561b207a5e9`. German OpenUtau packs are pinned to `1d5480d20c81f1e2c35ca28693b35310ada0fb21`. The installer verifies the CMU dictionary from the pinned wheel. Bank credits, terms, vocoder Apache license and notice stay intact. Only the installer needs outbound access for an online install. Models have no removal API. Restart the service to verify and rescan the supported version. New revisions require explicit manifest and adapter review.
 - Docker Desktop inspection confirmed no network, no published port, UID and GID 10001, read-only root and models, a 256 MiB temporary filesystem and a separate IPC volume. The app mounts IPC read-only. Each image can initialize directory ownership. The server holds an exclusive lock, refuses non-sockets and live listeners and replaces a refused stale socket. The socket is mode 0660 in a 0750 directory. The default deployment allows four CPUs and 4 GiB. Inference caps threads by quota and affinity, uses sequential CPU ONNX sessions with spinning disabled and limits other math pools.
 
@@ -60,7 +60,7 @@ A real active cancellation reached terminal state in 21 ms including polling. Th
 
 ## Reproduction
 
-From the root of a local checkout on a Docker Desktop Mac, supply the reviewed archives in `archives/`. These commands target a separate test project. Choose a fresh project name for a new empty-volume trial. The release overlay is exercised against locally tagged images with pulling disabled.
+From the root of a local checkout on a Docker Desktop Mac, supply the reviewed archives in `archives/`. These commands target a separate test project. Choose a fresh project name for a new empty-volume trial. Apply the qualification overlay last to isolate volumes, ports and locally tagged images when testing the release file.
 
 ```sh
 qual() {
@@ -70,9 +70,8 @@ qual build singer orchestron
 qual up -d --no-build --wait singer
 qual run --rm --no-deps -v "$PWD/archives:/archives:ro" singer-install python -m singer.install --offline
 qual restart singer
-ORCHESTRON_REPOSITORY=orchestron ORCHESTRON_RELEASE=phase2 \
-  docker compose -p orch-singer-qual -f docker-compose.yaml -f singer/qualification.yaml \
-  -f docker-compose.release.yaml up -d --wait --pull never
+docker compose -p orch-singer-qual -f docker-compose.release.yaml \
+  -f singer/qualification.yaml up -d --wait --pull never
 qual exec -T singer python - < singer/tests/check_cpu.py
 for source in tools/singer_phase0/backing.py tools/singer_phase0/reader.py tools/singer_phase0/pull_trace.py singer/tests/with_csound.py
 do

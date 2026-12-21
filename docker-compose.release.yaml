@@ -1,14 +1,94 @@
-# Use a matching pair of published tags without building either image.
+# Save as compose.yaml. Create the library once with docker volume create orchestron_data.
+# Start both services with docker compose up -d.
+# The release uses published images only. See INSTALL.docker.md for voice terms.
 services:
   orchestron:
-    build: !reset null
-    image: ${ORCHESTRON_REPOSITORY:-ghcr.io/thomassresearch/orchestron}:${ORCHESTRON_RELEASE:?Set a paired release tag}
-  singer:
-    build: !reset null
-    image: &companion ${ORCHESTRON_REPOSITORY:-ghcr.io/thomassresearch/orchestron}-singer:${ORCHESTRON_RELEASE}
+    init: true
+    image: ghcr.io/thomassresearch/orchestron:latest
+    pull_policy: always
+    ports:
+      - "127.0.0.1:8000:8000"
+    command:
+      - .venv/bin/python
+      - -m
+      - backend.app.main
+      - --audio-output-mode
+      - browser_clock
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --no-reload
+      - --log-level
+      - info
     environment:
+      ORCHESTRON_SINGER_SOCKET: /run/orchestron-singer/renderer.sock
+      VISUALCSOUND_AUDIO_OUTPUT_MODE: browser_clock
+      VISUALCSOUND_SEQUENCER_IMPLEMENTATION: ${VISUALCSOUND_SEQUENCER_IMPLEMENTATION:-auto}
+      VISUALCSOUND_PARALLEL_RENDER_BATCH_FRAMES: ${VISUALCSOUND_PARALLEL_RENDER_BATCH_FRAMES:-256}
+      VISUALCSOUND_CSOUND_PERFORMANCE_LOGGING: "false"
+      VISUALCSOUND_HOST_MIDI_TOKEN: ${VISUALCSOUND_HOST_MIDI_TOKEN:-}
+      VISUALCSOUND_DEFAULT_RTMIDI_MODULE: "null"
+      VISUALCSOUND_CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","http://localhost:8000","http://127.0.0.1:8000"]'
+    volumes:
+      - orchestron_data:/app/backend/data
+      - singer_ipc:/run/orchestron-singer:ro
+    group_add: ["10001"]
+    restart: unless-stopped
+
+  singer:
+    image: &companion ghcr.io/thomassresearch/orchestron-singer:latest
+    pull_policy: always
+    init: true
+    environment:
+      SINGER_AUTO_INSTALL: ${SINGER_AUTO_INSTALL:-1}
       SINGER_INSTALL_MODULE: &installer singer.provision
+    # Compose removes the installer. Only this step gets a network and writable models.
+    pre_start:
+      - network_mode: bridge
+        volumes: !override
+          - singer_models:/models
+        command:
+          - sh
+          - -ec
+          - |
+            if [ "$$SINGER_AUTO_INSTALL" = 1 ]; then
+              python -m "$$SINGER_INSTALL_MODULE" || echo "Some voices are unavailable. See INSTALL.docker.md to retry." >&2
+            fi
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: ${SINGER_CPUS:-4}
+    mem_limit: 4g
+    pids_limit: 128
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    volumes:
+      - singer_ipc:/run/orchestron-singer
+      - singer_models:/models:ro
+    healthcheck:
+      test: ["CMD", "python", "-m", "singer.health"]
+      interval: 30s
+      start_period: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
   singer-install:
-    build: !reset null
     image: *companion
+    # Manual and offline installs use the renderer image already pulled by up.
+    pull_policy: never
+    profiles: [setup]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    volumes:
+      - singer_models:/models
     command: ["python", "-m", *installer]
+
+volumes:
+  singer_models:
+  singer_ipc:
+  orchestron_data:
+    # Keep the library outside the lifecycle of this Compose project.
+    name: orchestron_data
+    external: true

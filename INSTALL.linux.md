@@ -1,193 +1,138 @@
 # Orchestron Installation Manual (Linux)
 
-This guide installs and runs Orchestron on Linux with the unified browser-clock runtime and optional native host MIDI bridge support.
+This installs the app and Csound directly on Linux. Audio plays in the browser. Run the commands in a terminal.
+
+**To render new vocals, use [Docker Compose](INSTALL.docker.md).** It starts Orchestron and Singer together and shares the renderer socket between them. The native setup below starts only the app. You can still play matching takes from a [full performance ZIP](documentation/performance/performance_import_export.md#transfer-singer-vocals). Leave **Editable only** unchecked when exporting from the installation with Singer.
 
 ## 1. Prerequisites
 
-Install required tools (Debian/Ubuntu example; adjust package names for your distro):
+This example uses the dependencies from the [Ubuntu 24.04 build](.github/workflows/application.yml). Adjust package names for other distributions. Use double-precision Csound 6 with its plugins. FFmpeg and FFprobe support sample imports and audio export.
 
 ```bash
 sudo apt update
-sudo apt install -y nodejs npm alsa-utils
-sudo apt install -y --no-install-recommends \
-  csound \
-  build-essential \
-  pkg-config \
-  cmake \
-  libasound2-dev \
-  libjack-jackd2-dev
-curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
+sudo apt install -y git curl build-essential pkg-config libasound2-dev alsa-utils \
+  csound csound-plugins libcsound64-dev libcsnd-dev libjack-jackd2-0 stk ffmpeg libsndfile1
 ```
 
-Install Rust to build the parallel worker (also used by the optional external MIDI helper):
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), [Rust with Cargo](https://rustup.rs/) and [nvm](https://github.com/nvm-sh/nvm#installing-and-updating) if missing. Rust builds the parallel worker even when you use no external MIDI devices. The project tests Rust 1.90. You can use another Node version manager with the version in [`.nvmrc`](.nvmrc).
+
+Open a new terminal and check the installed tools.
 
 ```bash
-curl https://sh.rustup.rs -sSf | sh -s -- -y
-source "$HOME/.cargo/env"
-```
-
-Confirm versions:
-
-```bash
+git --version
 uv --version
-node --version
-npm --version
+cargo --version
 csound --version
+ffmpeg -version
+ffprobe -version
 ```
-
-Project requirements:
-- Python `>= 3.13,< 3.14`
-- Node + npm (Node 20+ recommended)
-- Csound runtime (for realtime synthesis via `ctcsound`)
-- ALSA sequencer support (`/dev/snd/seq`) if you later choose to use native `mido` MIDI device discovery
-- Rust toolchain (`cargo`, tested with Rust 1.90) to build the parallel worker
-
-The backend can still start with a mock engine if `ctcsound` is not available, but realtime audio synthesis will be disabled.
 
 ## 2. Get the source
 
-If you already have the repository, skip this section.
+If you already have the intended checkout, open its root directory. Otherwise clone the repository.
 
 ```bash
 git clone https://github.com/thomassresearch/orchestron.git Orchestron
 cd Orchestron
 ```
 
-## 3. Install backend dependencies
+Select the Node version pinned in [`.nvmrc`](.nvmrc), currently `24.23.0`. With nvm, run these commands from the repository root.
 
-Create a Python 3.13 environment and sync backend dependencies:
+```bash
+nvm install
+nvm use
+node --version
+npm --version
+```
+
+## 3. Install the backend
+
+Use Python 3.13 and the project lockfile. These commands create `.venv` and build the Rust worker. `uv run` uses the environment automatically.
 
 ```bash
 uv python install 3.13
-uv sync --extra dev
-source .venv/bin/activate
+uv sync --locked --python 3.13 --extra dev
+uv run --locked --extra dev python -c "from backend.app.engine.ctcsound_loader import load_ctcsound_module; print(load_ctcsound_module().libcsound.csoundGetVersion())"
 ```
 
-This builds the Rust parallel worker and the Cython sequencer component using the prerequisites.
-Require compilation with `VISUALCSOUND_BUILD_CYTHON=required uv sync --extra dev`.
-The sequencer supports a Python fallback; select it for diagnosis with
-`VISUALCSOUND_SEQUENCER_IMPLEMENTATION=python` when starting the backend.
-See [compiled playback and benchmarks](BACKEND.md#compiled-sequencer-playback).
+The last command checks the Csound library that the app loads. Expect a value in the 6000s, such as `6181`. The install also builds the Cython sequencer, with a Python fallback. To require compilation, set `VISUALCSOUND_BUILD_CYTHON=required` before syncing. For diagnosis, set `VISUALCSOUND_SEQUENCER_IMPLEMENTATION=python` before starting. See [compiled playback](BACKEND.md#compiled-sequencer-playback).
 
-## 4. Install frontend dependencies
+## 4. Build the frontend and run
+
+From the repository root, install the locked frontend dependencies, build the UI and start one server.
 
 ```bash
-cd frontend
-npm ci
-cd ..
+npm --prefix frontend ci
+npm --prefix frontend run build
+uv run --locked --extra dev uvicorn backend.app.main:app --ws-per-message-deflate false
 ```
 
-## 5. Recommended run mode (single URL)
+Open [Orchestron](http://127.0.0.1:8000/client/). Press **Ctrl+C** in the server terminal to stop. For later starts, repeat just the `uv run` command. After updating the source, repeat the dependency sync and frontend build steps.
 
-Build the frontend once, then serve it from FastAPI at `/client`.
+Native installations keep the library and audio assets in `backend/data/`. Stop the server before backing up that directory. Docker uses a separate volume. To move a song between installations, use [performance export and import](documentation/performance/performance_import_export.md). Stop the native server before using Docker on port 8000.
+
+## 5. Verify the installation
+
+In a second terminal, check the running server.
 
 ```bash
-cd frontend
-npm run build
-cd ..
-uv run uvicorn backend.app.main:app --reload
+curl -fsS http://127.0.0.1:8000/api/health
+curl -fsS http://127.0.0.1:8000/api/health/realtime
+curl -fsS http://127.0.0.1:8000/api/singer/status
+curl -fsS http://127.0.0.1:8000/api/render-jobs/capabilities
 ```
 
-Open:
-- API health: `http://localhost:8000/api/health`
-- App UI: `http://localhost:8000/client`
+- Both health endpoints should report `ok`. To test sound, choose **Instrument Design → New instrument → Playable instrument → Create**, click **Audition** and play **C4**.
+- Singer reports `disabled` by default because the native server has no `ORCHESTRON_SINGER_SOCKET`. Starting just the Singer container leaves its socket inside Docker. Use the [full stack](INSTALL.docker.md) to prepare new takes.
+- Check the list of [audio export formats](BACKEND.md#offline-audio-export). If empty, confirm FFmpeg, FFprobe, double-precision Csound and the Rust worker are available, then restart the server.
 
-## 6. Optional dev mode (separate frontend + backend)
+## 6. Optional development mode
 
-Use this mode if you want Vite hot reload.
-
-Start backend:
+For hot reload, stop the previous server and run the backend from the repository root.
 
 ```bash
-uv run uvicorn backend.app.main:app --reload
+uv run --locked --extra dev uvicorn backend.app.main:app --reload --ws-per-message-deflate false
 ```
 
-In a second terminal:
+Set these values in `frontend/.env.development.local` so Vite uses the local backend during development.
+
+```dotenv
+VITE_API_BASE=http://127.0.0.1:8000/api
+VITE_BACKEND_BASE=http://127.0.0.1:8000
+VITE_WS_BASE=ws://127.0.0.1:8000
+```
+
+In a second terminal at the repository root, start Vite with the pinned Node version.
 
 ```bash
-cd frontend
-cat > .env.local << 'EOF'
-VITE_API_BASE=http://localhost:8000/api
-VITE_BACKEND_BASE=http://localhost:8000
-VITE_WS_BASE=ws://localhost:8000
-EOF
-npm run dev
+npm --prefix frontend run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Open:
-- Frontend dev server: `http://localhost:5173`
-- Backend API: `http://localhost:8000`
+Open [the development UI](http://127.0.0.1:5173/). Restart Vite after changing the settings. The [Makefile](Makefile) also provides `make frontend-build`, `make run` and `make run-debug`.
 
-## 7. MIDI setup on Linux (ALSA/JACK + host bridge)
+## 7. Optional external MIDI
 
-Internal sequencers, piano rolls, and controller lanes work immediately through VisualCSound's built-in `internal:loopback` path and do not need any ALSA or JACK device.
+The built-in keyboard and sequencers use `internal:loopback` without a helper. For a hardware keyboard, check access to `/dev/snd/seq` and list ALSA ports with `aconnect -l`. For a DAW, route MIDI to a virtual ALSA input. Enable a JACK/ALSA bridge first if your DAW uses JACK.
 
-For external DAW/controller MIDI into VisualCSound:
-
-1. Confirm the ALSA sequencer device exists: `ls -l /dev/snd/seq`
-2. List available MIDI ports: `aconnect -l`
-3. If you use JACK, enable the JACK/ALSA bridge before starting the helper.
-4. Start the backend with a host bridge token:
+Stop the native server and restart it with a private token. Replace the example value in both terminals.
 
 ```bash
-VISUALCSOUND_HOST_MIDI_TOKEN=dev-midi-token uv run uvicorn backend.app.main:app --reload
+export VISUALCSOUND_HOST_MIDI_TOKEN="replace-with-your-token"
+uv run --locked --extra dev uvicorn backend.app.main:app --ws-per-message-deflate false
 ```
 
-5. In a second terminal, run the host bridge:
+In another terminal at the repository root, start the [host MIDI helper](host-midi-helper/README.md).
 
 ```bash
-cargo run --manifest-path host-midi-helper/Cargo.toml -- \
-  --backend-ws ws://127.0.0.1:8000/ws/host-midi \
-  --token dev-midi-token
+export VISUALCSOUND_HOST_MIDI_TOKEN="replace-with-your-token"
+cargo run --manifest-path host-midi-helper/Cargo.toml -- --backend-ws ws://127.0.0.1:8000/ws/host-midi
 ```
 
-6. Route your DAW or controller output to an ALSA MIDI input exposed by the helper.
-7. In the Runtime panel, bind the desired helper-provided MIDI input for the active session.
+Choose the helper input in [Instrument Design → Runtime → MIDI Input](documentation/configuration/midi_setup_and_inputs.md). If the port is missing, check the routing, the token in both terminals and the helper’s connection messages.
 
-## 8. Verification checklist
+## 8. Troubleshooting
 
-After startup, verify:
-
-```bash
-curl http://localhost:8000/api/health
-curl http://localhost:8000/api/health/realtime
-```
-
-Expected: JSON responses with `"status": "ok"`.
-
-## 9. Troubleshooting
-
-### `ctcsound not available; using mock realtime engine`
-- Ensure Csound is installed (`csound --version` works).
-- Reinstall Python bindings:
-
-```bash
-uv pip install --force-reinstall ctcsound mido
-```
-
-### `/client` returns frontend build not found
-Build frontend first:
-
-```bash
-cd frontend && npm run build
-```
-
-### Frontend dev mode cannot reach API/icons/websocket
-- Ensure `frontend/.env.local` contains:
-  - `VITE_API_BASE=http://localhost:8000/api`
-  - `VITE_BACKEND_BASE=http://localhost:8000`
-  - `VITE_WS_BASE=ws://localhost:8000`
-- Restart `npm run dev` after editing `.env.local`.
-
-### No MIDI inputs available on Linux
-- Internal app MIDI still works through `internal:loopback`.
-- Ensure `/dev/snd/seq` exists and is accessible.
-- Install `alsa-utils`, then confirm MIDI devices appear in `aconnect -l`.
-- Confirm the backend and helper use the same `VISUALCSOUND_HOST_MIDI_TOKEN`.
-- Reconnect the device or recreate the virtual ALSA/JACK MIDI route, then restart the helper.
-
-## 10. Linux-specific notes
-
-- `make` is an optional shortcut for `cd frontend && npm run build`.
-- `make run` is an optional shortcut for `uv run uvicorn backend.app.main:app --reload --log-level error --no-access-log`.
-- `make midi-pulse-build` / `make midi-stats-build` are macOS-specific (`CoreMIDI`/`CoreFoundation`) and will not build on Linux as-is.
+- **Mock engine or silent audio** — Check the Csound 6 runtime, plugins and development libraries in step 1. If an STK instrument cannot find its samples, check that `/usr/share/stk/rawwaves` exists and set `export RAWWAVE_PATH=/usr/share/stk/rawwaves` before starting the server. Repeat the library check in step 3. The API can report healthy even when the mock engine produces silence.
+- **Missing compiler or linker** — Check `build-essential` and `cargo --version`. Repeat the sync in step 3.
+- **Frontend build missing** — Run `npm --prefix frontend run build` from the repository root and reopen `/client/`.
+- **Development UI cannot reach the backend** — Verify the three Vite settings in step 6 and restart Vite. Check older `frontend/.env.local` files for conflicting values.

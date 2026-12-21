@@ -85,6 +85,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push the private Singer companion
+        id: singer
         if: ${{ hashFiles('singer/Dockerfile') != '' }}
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
         env:
@@ -119,3 +120,37 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
           cache-from: type=gha,scope=orchestron-release
           cache-to: type=gha,mode=max,scope=orchestron-release
+
+      - name: Check public access to published images
+        shell: bash
+        env:
+          APP_IMAGE: ${{ steps.image.outputs.name }}
+          RELEASE_TAG: ${{ steps.image.outputs.tag }}
+          SINGER_PUBLISHED: ${{ steps.singer.outcome == 'success' }}
+        run: |
+          # Isolate the probe from docker/login-action and credential helpers.
+          anonymous_config=$(mktemp -d)
+          echo '{"auths":{"ghcr.io":{}}}' > "$anonymous_config/config.json"
+
+          check_access() {
+            local ref="$1" delay
+            for delay in 0 5 5; do
+              sleep "$delay"
+              if timeout 20s docker --config "$anonymous_config" buildx imagetools inspect "$ref" >/dev/null; then
+                echo "Publicly accessible: $ref"
+                return 0
+              fi
+            done
+            echo "::warning title=Public image access unverified::Could not read $ref anonymously. Check GHCR availability and set the package visibility to Public in GitHub Package settings."
+          }
+
+          images=("$APP_IMAGE")
+          if [[ "$SINGER_PUBLISHED" == true ]]; then
+            images+=("$APP_IMAGE-singer")
+          fi
+          for image in "${images[@]}"; do
+            check_access "$image:latest"
+            if [[ "$RELEASE_TAG" != latest ]]; then
+              check_access "$image:$RELEASE_TAG"
+            fi
+          done

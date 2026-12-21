@@ -8,11 +8,11 @@ Release and local builds enable **Singer authoring** by default. The [publish wo
 
 To build a playback-only app locally, run `docker build --build-arg SINGER_AUTHORING=0 -t orchestron:reader .` from the repository root. This build preserves lyrics, choir settings and saved takes. It disables the vocal editors and renderer access even when the Singer socket is mounted.
 
-1. Keep a local copy of the last compatible app and companion, their image digests and the exact model and dictionary revisions. Back up [`orchestron_data` and `singer_models`](../INSTALL.docker.md#3-create-the-persistent-docker-volume) separately. Test on copies. The app retention job can remove older tags.
+1. Keep a local copy of the last compatible app and companion, their image digests and the exact model and dictionary revisions. Back up [`orchestron_data` and `singer_models`](../INSTALL.docker.md#storage-and-backups) separately. Test on copies. The app retention job can remove older tags.
 2. On Apple Silicon Docker Desktop and native Linux amd64, stage both candidate images from the same revision plus a reader build with `--build-arg SINGER_AUTHORING=0`. Use the [isolated release rehearsal](../tools/singer_qualification/README.md) with locally reviewed voice archives. Test empty volumes, damaged input, offline installation, restart, native transfer, version upgrade and rollback. Render relocated CSD packages outside Docker. Keep the [acceptance evidence](../specifications/singer/phase-7.md) with the tested image IDs.
 3. Before tagging, review the full [acceptance matrix](../specifications/singer/acceptance.md), including sustained transport, real voices, listening and attribution. Check the [outstanding qualification findings](../specifications/singer/phase-7.md#release-decision). Use a new tag. Verify both revision labels before deploying the pair. Never depend on two independent updates of `latest` being simultaneous.
 
-For rollback, stop new preparations and pin the previous compatible pair in [Compose](../INSTALL.docker.md#private-singer-service). A service-only rollback can produce `protocol_mismatch`. Keep the current app reader and use existing selections while restoring the matching renderer. Only roll back the app to a build tested against the newest stored project, archive and history versions. Preserve every model revision still referenced. Never rewrite project versions to force a downgrade.
+For rollback rehearsal, stop new preparations and use the [isolated test stack](../tools/singer_qualification/README.md) with the previous compatible pair. A service-only rollback can produce `protocol_mismatch`. Keep the current app reader and use existing selections while restoring the matching renderer. Only roll back the app to a build tested against the newest stored project, archive and history versions. Preserve every model revision still referenced. Never rewrite project versions to force a downgrade.
 
 ## Publish a Release
 
@@ -37,7 +37,7 @@ git push origin 1.2.3
 
 Push the branch containing the workflows before the release tag, and push one release tag at a time. Avoid `git push --tags` for releases: if more than three tags are pushed together, GitHub does not generate the tag events needed to start these workflows.
 
-The [Publish Docker image workflow](../.github/workflows/docker-publish.yml) builds both platforms with QEMU and Docker Buildx. For a release containing [Singer](../specifications/singer/phase-2.md), it publishes both images with the same release tag and revision label.
+The [Publish Docker image workflow](../.github/workflows/docker-publish.yml) checks out the tagged commit. When that commit contains [`singer/Dockerfile`](../singer/Dockerfile), the workflow publishes its model-free `public` target first, then the app. Each build targets Linux AMD64 and ARM64 and uses the same release tag, `latest` and commit revision label. Wait for both steps to succeed before announcing the release. If the app build fails after Singer publishes, the two `latest` images can temporarily point to different revisions.
 
 | Service | Release image | Rolling tag |
 | --- | --- | --- |
@@ -64,21 +64,11 @@ Refresh the Actions page if newly added workflows are not yet listed. Pushing an
 
 ## Pull and Run
 
-For vocal rendering, use the [paired Compose instructions](../INSTALL.docker.md#published-images) and pin both images to the same release. The following command starts the app alone. It can play saved takes, but cannot install voices or render new vocals.
+Follow the [Docker installation guide](../INSTALL.docker.md#published-images). Save the [standalone release file](../docker-compose.release.yaml) as `compose.yaml` in an empty folder. If you have no existing library, run `docker volume create orchestron_data` once. Run `docker compose up -d` to pull both `:latest` images. Compose manages the voice and socket volumes and leaves the library external. Check [both services and the installed voices](../INSTALL.docker.md#verify-the-installation) after startup.
 
-```bash
-docker pull ghcr.io/thomassresearch/orchestron:latest
-docker volume create orchestron_data
-docker run --rm --name orchestron \
-  -p 8000:8000 \
-  -e VISUALCSOUND_DEFAULT_RTMIDI_MODULE=null \
-  -v orchestron_data:/app/backend/data \
-  ghcr.io/thomassresearch/orchestron:latest
-```
+After publishing, the workflow checks anonymous access to the release tag and `latest` for each published image. If it cannot read a manifest after three attempts, it names the affected image and tag in a workflow warning. The release job still succeeds.
 
-Open `http://localhost:8000/client`. Replace `latest` with a retained release tag to use that release. For external MIDI and local Compose builds, see the [Docker installation guide](../INSTALL.docker.md).
-
-GHCR initially creates packages with private visibility. To allow anonymous pulls, change the package visibility to public in its GitHub package settings. For private images, authenticate Docker to GHCR with an account that has package read access.
+On first publication, [GHCR defaults new packages to private](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). Check **both** `orchestron` and `orchestron-singer` in GitHub Packages. For a public release, set each package’s visibility to public and verify `docker compose pull` from a signed-out Docker client. For private images, authenticate Docker to GHCR with an account that can read both packages.
 
 ## Keep the Two Newest Images
 

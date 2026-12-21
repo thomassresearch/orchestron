@@ -83,20 +83,20 @@ In *Sunlit Strings*, two instances of the same physical guitar model play a duet
 
 ## Install and open Orchestron
 
-[Download Docker](https://docs.docker.com/get-docker/) for your platform and start it. Run these two commands in a terminal. The first creates a volume for your library and performances. The second downloads the prebuilt image from GitHub Container Registry and starts *Orchestron*.
+Start [Docker](https://docs.docker.com/get-docker/) and review the [voice terms and download options](INSTALL.docker.md#before-you-start). If upgrading from a single container, stop it first. Compose reuses your `orchestron_data` library.
+
+[Download docker-compose.release.yaml](https://raw.githubusercontent.com/thomassresearch/orchestron/main/docker-compose.release.yaml) as **`compose.yaml`** in an empty folder. In that folder, create the external library volume once, then start the latest Orchestron and Singer images. Skip the first command if the volume already exists.
 
 ```sh
 docker volume create orchestron_data
-docker run --rm --pull=always -p 127.0.0.1:8000:8000 -v orchestron_data:/app/backend/data -e VISUALCSOUND_DEFAULT_RTMIDI_MODULE=null ghcr.io/thomassresearch/orchestron:latest
+docker compose up -d
 ```
+
+See the [Docker installation guide](INSTALL.docker.md#published-images) for macOS, Linux and PowerShell download commands.
 
 Open [Orchestron on localhost](http://localhost:8000/client/). In **Instrument Design**, choose **New instrument → Playable instrument → Create**, click **Audition**, then press **C4** on the on-screen keyboard. Switch on **Autochord** and press C4 again to hear the triad.
 
-[Paired release images](INSTALL.docker.md#published-images) enable Singer authoring by default. The first Compose startup downloads all seven voices into a persistent Docker volume. You can then edit lyrics and render new vocals offline.
-
-The [private Docker Compose build](INSTALL.docker.md#private-singer-service) downloads six singing voices for local use. Choose **Lenz Blair**, **Triton**, **Shirane Kan**, **Luther**, **Yura Sashoune** or **Mimosa AI** in **Mix → Rack → Voice**. Review the linked terms before building and keep the image and its build cache private.
-
-The [source Compose stack](INSTALL.docker.md#chiaki-installation) automatically downloads and verifies **Vocal: CHiAKi (DiffSinger) v1.8.1** on first startup (434 MiB). Compose removes the temporary installer and keeps the voice for offline use. The private CPU renderer can then sing the English and German [Score demos](documentation/performance/score_sequencers.md#sing-a-melody) offline. Prepare every part before rehearsal. Save and export the full native ZIP to take your vocals to a playback-only installation.
+Once [Singer is ready](INSTALL.docker.md#verify-the-installation), choose **CHiAKi**, **Lenz Blair**, **Triton**, **Shirane Kan**, **Luther**, **Yura Sashoune** or **Mimosa AI** in **Mix → Rack**. Try the English and German [Score demos](documentation/performance/score_sequencers.md#sing-a-melody) offline. Prepare every part before rehearsal and [export the full native ZIP](documentation/performance/performance_import_export.md#transfer-singer-vocals) to play the vocals on another installation.
 
 To play a hardware keyboard or send notes and controllers from a DAW, connect the [host MIDI helper](host-midi-helper/README.md) and [select its input](documentation/configuration/midi_setup_and_inputs.md).
 
@@ -106,7 +106,7 @@ If several instruments or performances have the same name in the destination, [i
 
 Orchestron processes native imports and exports in chunks. Performance bundles can contain up to 128 MiB of JSON by default, including instrument definitions. See [import and export limits](documentation/performance/performance_import_export.md#assets-and-export-limits).
 
-Press **Ctrl+C** in the terminal to stop Orchestron. Run the same `docker run` command to reopen your saved work. [First-song walkthrough](documentation/getting_started.md) · [macOS](INSTALL.macos.md) · [Linux](INSTALL.linux.md) · [Windows](INSTALL.windows.md)
+In the same folder, use `docker compose stop` to stop both services and `docker compose start` to reopen your saved work. Run `docker compose up -d` to [update both images](INSTALL.docker.md#stop-restart-and-update). [First-song walkthrough](documentation/getting_started.md) · [Native macOS](INSTALL.macos.md) · [Native Linux](INSTALL.linux.md) · [Native Windows](INSTALL.windows.md)
 
 ## Built With Codex
 

@@ -37,13 +37,17 @@ class Pair:
             "-p",
             self.project,
             "-f",
-            "docker-compose.yaml",
+            "docker-compose.release.yaml",
             "-f",
             "singer/qualification.yaml",
             "-f",
-            "docker-compose.release.yaml",
+            "tools/singer_qualification/images.yaml",
             *args,
-            env=dict(os.environ, ORCHESTRON_RELEASE=self.tag, ORCHESTRON_REPOSITORY=self.args.repository),
+            env=dict(
+                os.environ,
+                QUALIFICATION_IMAGE=f"{self.args.repository}:{self.tag}",
+                QUALIFICATION_SINGER_IMAGE=f"{self.args.repository}-singer:{self.tag}",
+            ),
         )
 
     def start(self, tag, expected):

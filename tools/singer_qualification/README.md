@@ -4,6 +4,8 @@ Run from the repository root on a dedicated machine with Docker Compose supporti
 
 ## Fresh install and upgrade
 
+The [driver](rehearse.py) loads the [standalone release file](../../docker-compose.release.yaml) first. It then applies [disposable storage and ports](../../singer/qualification.yaml) and [local image names](images.yaml). Keep these overrides last so the rehearsal never uses the live `orchestron_data` volume.
+
 Stage three local pairs under the same repository name. The companion name adds `-singer` before the tag. Use a previous release known to read Singer selections, a candidate built with `--build-arg SINGER_AUTHORING=0` and the same candidate with authoring enabled. For example, with the previous pair already tagged `orch-check:previous` and `orch-check-singer:previous`, run
 
 ```sh
