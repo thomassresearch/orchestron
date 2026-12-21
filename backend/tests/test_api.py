@@ -11838,17 +11838,18 @@ def test_public_parallel_worker_rollback_and_startup_failure(tmp_path, monkeypat
         assert not worker._coordinator.process_ids and not admission.leases
 
 
-def test_grain_of_salt_public_parallel_selection_and_default(tmp_path, monkeypatch):
+@pytest.mark.parametrize("rack, workers", [("grain_of_salt", 6), ("dronie_boy", 3)])
+def test_granular_rack_public_parallel_selection_and_default(tmp_path, monkeypatch, rack, workers):
     from backend.tests.session_parallel_support import unpinned_test_workers
     unpinned_test_workers(monkeypatch)
     from dataclasses import replace
     from backend.app.engine.csound_worker import CsoundWorker
-    from backend.tests.grain_render_support import grain_inputs
+    from backend.tests.grain_render_support import dronie_inputs, grain_inputs
     from backend.tests.session_parallel_support import options
 
     with _client(tmp_path) as client:
         monkeypatch.setenv('VISUALCSOUND_FORCE_MOCK_ENGINE', 'false')
-        targets, graph, mixer = grain_inputs()
+        targets, graph, mixer = dronie_inputs() if rack == "dronie_boy" else grain_inputs()
         assignments, saved = [], {}
         for target in targets:
             if target.patch.id not in saved:
@@ -11875,7 +11876,8 @@ def test_grain_of_salt_public_parallel_selection_and_default(tmp_path, monkeypat
         assert started.status_code == 200, started.text
         info = client.get(f'/api/sessions/{identity}').json()
         assert info['renderer']['selected'] == 'parallel', info['renderer']
-        assert info['renderer']['worker_count'] == 6
+        assert info['renderer']['worker_count'] == workers
+        assert info['renderer']['fallback_reason'] is None
         assert info['renderer']['coordination_frames'] == 256
         with client.websocket_connect(f'/ws/sessions/{identity}/browser-clock') as socket:
             socket.send_json({'type': 'claim_controller', 'audio_context_sample_rate': 48000,

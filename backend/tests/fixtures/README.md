@@ -1,5 +1,12 @@
 # Test fixtures
 
+`parallel_render/dronie_boy.json.gz` freezes the saved rack, patch graphs, routing,
+mixer and instance overrides from 2026-12-21. It excludes the arrangement and history.
+`grain_render_support.py` supplies overlapping notes on all four channels at the
+saved engine defaults of 48 kHz and ksmps=32. Both Reed Cloud Stereo instances
+use fixed GEN10/20 tables and share random state with the drumkit. Gleissendes
+Licht reads the built-in sine table in a separate worker.
+
 `parallel_render/grain_of_salt.json` freezes the live rack, routing, mixer and per-instance
 controller overrides captured read-only on 2026-11-08. `grain_render_support.py` adds a
 deterministic overlapping-note/CC sequence for native resource-ownership parity tests;

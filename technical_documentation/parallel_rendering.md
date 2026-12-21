@@ -81,7 +81,8 @@ The [resource analyzer](../backend/app/services/compiler_render_resources.py) co
 | Resource or relationship | Ownership rule |
 | --- | --- |
 | Voices, instrument strip, bypass and private inserts | Stay with their instrument owner. |
-| Shared mutable numbered tables | Group declarations, readers and writers in one process. Dynamic table references and automatic `ftgenonce` allocation join the table domain. |
+| Shared mutable numbered tables | Group declarations, readers and writers in one process. Dynamic table references join the table domain. |
+| Private automatic tables | Structured GEN10/20 in `ftgenonce` mode and standalone `ftgenonce` can stay local when their handles only reach audited read-only inputs. See [ownership and cache limits](../specifications/parallel-csound-rendering/private-granular-resources.md). |
 | Built-in sine tables | Table 1 can be replicated read-only under the canonical wrapper; native sine table -1 is private/read-only. A writer to table 1 requires shared ownership. |
 | Shared native random stream | Group its consumers, including `rnd`/`birnd` in scalar expressions, to preserve relative random consumption. |
 | MIDI controller initialization | Keep `initc7` with writers and readers that can access the same channel and CC. `ctrl7` specifies its channel explicitly. `midictrl` uses the note's channel. An unresolved channel or CC can match any value in that dimension. Note pitch and velocity readers stay independent. |

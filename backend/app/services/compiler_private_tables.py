@@ -74,19 +74,28 @@ def input_bounds(node, port, context, layout):
         return None
 
 
-def private_table_size(compiled, context, layout, audited):
+def private_table_size(compiled, context, layout, audited, *, gen_config=None):
     """Only auto-numbered, deterministic GEN10/20 tables with direct read-only handles."""
     node, spec = compiled.node, compiled.spec
-    if node.opcode != 'ftgenonce' or not audited(spec):
+    if node.opcode not in {'ftgenonce', 'GEN'} or not audited(spec):
         return None
-    values = {p.id: input_bounds(node, p, context, layout) for p in spec.inputs[:4]}
-    if values['ip1'] != (0, 0) or values['igen'] not in ((10, 10), (-10, -10), (20, 20), (-20, -20)):
-        return None
-    size = values['isize']
-    if size is None or size[0] != size[1] or not 1 <= size[0] <= 1048576 or int(size[0]) != size[0]:
+    if node.opcode == 'GEN':
+        if (gen_config is None or gen_config.mode != 'ftgenonce' or gen_config.table_number != 0
+                or gen_config.routine_name or gen_config.routine_number not in (10, 20)
+                or gen_config.raw_args or gen_config.raw_args_text):
+            return None
+        count = gen_config.table_size
+    else:
+        values = {p.id: input_bounds(node, p, context, layout) for p in spec.inputs[:4]}
+        if values['ip1'] != (0, 0) or values['igen'] not in ((10, 10), (-10, -10), (20, 20), (-20, -20)):
+            return None
+        size = values['isize']
+        if size is None or size[0] != size[1] or int(size[0]) != size[0]:
+            return None
+        count = int(size[0])
+    if not 1 <= count <= 1048576:
         return None
     # Positive Csound table sizes must be a power of two (or power + guard point).
-    count = int(size[0])
     if count & (count - 1) and (count - 1) & (count - 2):
         return None
     for (target_id, port_id), links in context.inbound_index.items():

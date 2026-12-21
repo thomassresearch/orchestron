@@ -110,7 +110,9 @@ def compile_realtime_partitions(service, targets, audio_graph, mixer, plan: Rend
         if count:
             sample_tables = {r.resource for r in actual.resources
                              if r.stage in partition.stages and r.resource.startswith("sample-table:")}
-            limit = AUTO_TABLE_BASE + len(sample_tables) + count * TABLE_CACHE_ENTRIES
+            fixed = sum(r.resource.startswith("private-gen:") and r.access == "read_write"
+                        for r in actual.resources if r.stage in partition.stages)
+            limit = AUTO_TABLE_BASE + len(sample_tables) + fixed + count * TABLE_CACHE_ENTRIES
             table_limits.update({stage: limit for stage in partition.stages})
     lowered = lower_mixer_bundle(service, targets, audio_graph, mixer,
                                 midi_input="internal:loopback", rtmidi_module="null", private_table_limits=table_limits, engine_config=engine_config)
