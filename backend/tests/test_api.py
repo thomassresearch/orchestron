@@ -169,12 +169,39 @@ def test_parallel_capacity_denial_starts_no_children_and_preserves_canonical(tmp
             info = client.get(f"/api/sessions/{session}").json()["renderer"]
             assert info["selected"] == "single" and info["fallback_reason"] == "insufficient_cpu_capacity"
             assert info["effective_cpus"] == 2 and info["capacity_known"]
+            assert info["capacity_error"] is None
             assert [lease.workers for lease in admission.leases] == [1]
         else:
             assert response.status_code == 500 and "insufficient_cpu_capacity" in response.text
             assert not admission.leases
         assert client.delete(f"/api/sessions/{session}").status_code == 204
         assert not admission.leases
+
+
+def test_parallel_capacity_error_reaches_engine_stats(tmp_path, monkeypatch):
+    from backend.app.engine.render_capacity import detect_render_capacity
+    from backend.tests.session_parallel_support import options, create_session
+
+    def read(path):
+        if path == "/proc/meminfo":
+            return "MemAvailable: 8388608 kB"
+        if path == "/proc/self/cgroup":
+            return "0::/session"
+        if path == "/proc/self/mountinfo":
+            return "1 0 0:1 / /sys/fs/cgroup rw - cgroup2 cgroup rw"
+        raise FileNotFoundError(2, "No such file or directory", path)
+
+    policy = options()
+    policy.admission.probe = lambda: detect_render_capacity(
+        read=read, platform="linux", affinity=set(range(12)), shared_available=2**26, descriptors_available=512)
+    with _client(tmp_path, renderer_options=policy) as client:
+        monkeypatch.setenv("VISUALCSOUND_FORCE_MOCK_ENGINE", "false")
+        session = create_session(client)
+        for suffix in ("", "/engine-stats"):
+            info = client.get(f"/api/sessions/{session}{suffix}").json()["renderer"]
+            assert info["selected"] == "single" and info["fallback_reason"] == "capacity_unknown"
+            assert info["capacity_known"] is False
+            assert info["capacity_error"] == "FileNotFoundError: [Errno 2] No such file or directory: '/sys/fs/cgroup/session/cpu.max'"
 
 
 def test_parallel_session_admission_counts_suffix_other_sessions_and_releases_on_stop(tmp_path, monkeypatch):

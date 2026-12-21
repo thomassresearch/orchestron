@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { BrowserClockWorkerDiagnostics } from "../audio/browserClockWorkerProtocol";
 import { api } from "../api/client";
 import { ENGINE_STATS_COPY } from "../lib/engineStatsCopy";
+import { rendererFallback } from "../lib/rendererFallback";
 import { useAppStore } from "../store/useAppStore";
 import type { EngineStats } from "../types";
 
@@ -35,6 +36,39 @@ function BufferMeter({ data, label, underruns }: {
     </span>
     <span>{depth}</span>
     {data && <span>{underruns} {data.underrunCount}</span>}
+  </span>;
+}
+
+function FallbackIndicator({ reason, capacityError }: { reason: string; capacityError?: string | null }) {
+  const language = useAppStore(s => s.guiLanguage);
+  const id = useId();
+  const [left, setLeft] = useState<number | null>(null);
+  const open = left !== null;
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLeft(null);
+    };
+    document.addEventListener("keydown", dismiss);
+    return () => document.removeEventListener("keydown", dismiss);
+  }, [open]);
+
+  return <span className="relative shrink-0"
+    onMouseEnter={event => setLeft(event.currentTarget.getBoundingClientRect().left)}
+    onMouseLeave={event => { if (!event.currentTarget.matches(":focus-within")) setLeft(null); }}
+    onFocus={event => setLeft(event.currentTarget.getBoundingClientRect().left)}
+    onBlur={() => setLeft(null)}>
+    <span tabIndex={0} aria-describedby={open ? id : undefined}
+      className="cursor-help underline decoration-dotted underline-offset-2">
+      {ENGINE_STATS_COPY[language].fallback}
+    </span>
+    {open && <span role="tooltip" id={id} className="engine-fallback-tooltip"
+      style={{ left: `clamp(8px - ${left}px, 0px, 100vw - ${left}px - 26rem - 8px)` }}>
+      {rendererFallback(reason, language)}
+      <code className="mt-1 block text-slate-300">{reason}</code>
+      {reason === "capacity_unknown" && capacityError &&
+        <code className="mt-1 block text-amber-200">{capacityError}</code>}
+    </span>}
   </span>;
 }
 
@@ -91,7 +125,7 @@ export function EngineStatusLine({ embedded = false, diagnostics }: {
   const renderer = current?.renderer;
   const selection = !current && state === "running" ? copy.pending : renderer?.selected === "parallel" ? `${copy.parallel} (${renderer.worker_count})`
     : renderer?.fallback_reason === "parallel_disabled" ? copy.disabled
-    : renderer?.fallback_reason ? copy.fallback : copy.single;
+    : renderer?.fallback_reason ? <FallbackIndicator reason={renderer.fallback_reason} capacityError={renderer.capacity_error} /> : copy.single;
   const value = (percent: number | null) => <span className={`inline-block min-w-[6ch] text-right ${cpuLoadColor(percent)}`}>{percent === null ? "—" : `${Number(percent.toFixed(1))}%`}</span>;
 
   const Container = embedded ? "div" : "footer";

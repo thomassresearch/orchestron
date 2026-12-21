@@ -166,7 +166,7 @@ Python coordinates the workers and schedules events. Inside each worker, a Rust 
 
 Parallel playback also supports the STK saxophone and SoundFont instruments that connect `sfload` directly to `sfinstr3`. For small ensembles, compare both modes before choosing one. Coordinating workers can take longer than rendering the instruments together.
 
-The Perform footer uses the available space for worker CPU readings, with **Playback buffer** next to **Parallel playback** on the right. Independent voices can use an extra CPU during heavy chords and return it for another instrument after sustained low load. [Live status and troubleshooting](documentation/performance/live_status_and_safety_controls.md#footer-status-bar)
+The Perform footer uses the available space for worker CPU readings, with **Playback buffer** next to **Parallel playback** on the right. Hover over **Single fallback** or focus it with Tab to see why parallel playback was unavailable, including any error the server encountered while checking resources. Independent voices can use an extra CPU during heavy chords and return it for another instrument after sustained low load. [Live status and troubleshooting](documentation/performance/live_status_and_safety_controls.md#footer-status-bar)
 
 ### Export a performance or render audio
 

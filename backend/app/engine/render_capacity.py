@@ -30,6 +30,7 @@ class RenderCapacity:
     provenance: tuple[str, ...] = ()
     throttling: tuple[tuple[str, int, int], ...] = ()
     descriptors_available: int = 256
+    error: str | None = None
 
 
 def _cpu_set(text):
@@ -57,7 +58,15 @@ def detect_render_capacity(*, read=None, affinity=None, platform=None, shared_av
     kernel's effective cpuset/affinity, and monitor throttling at later starts.
     Injection makes v1/v2, delegated mounts and permission failures testable.
     """
-    read = read or (lambda path: Path(path).read_text())
+    read_text = read or (lambda path: Path(path).read_text())
+    source = ""
+
+    def read(path):
+        # Keep the file name for parsing errors as well as failed system calls.
+        nonlocal source
+        source = path
+        return read_text(path)
+
     platform = platform or sys.platform
     notes, throttling = [], []
     cpus, memory, shared = 1., 0, 0
@@ -65,6 +74,7 @@ def detect_render_capacity(*, read=None, affinity=None, platform=None, shared_av
         if platform != "linux":
             raise ValueError("platform capacity unavailable; conservative one-CPU fallback")
         import resource
+        source = "sched_getaffinity"
         allowed = set(affinity if affinity is not None else os.sched_getaffinity(0))
         if not allowed:
             raise ValueError("empty affinity")
@@ -73,11 +83,14 @@ def detect_render_capacity(*, read=None, affinity=None, platform=None, shared_av
         info = dict(line.split(":", 1) for line in read("/proc/meminfo").splitlines() if ":" in line)
         memory = int(info["MemAvailable"].split()[0]) * 1024
         if shared_available is None:
+            source = "/dev/shm"
             stat = os.statvfs("/dev/shm")
             shared_available = stat.f_bavail * stat.f_frsize
         shared = max(0, shared_available)
         if descriptors_available is None:
+            source = "RLIMIT_NOFILE"
             limit = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+            source = "/proc/self/fd"
             descriptors_available = (1_000_000 if limit == resource.RLIM_INFINITY else limit) - len(os.listdir("/proc/self/fd"))
         memberships = {}
         for line in read("/proc/self/cgroup").splitlines():
@@ -92,6 +105,8 @@ def detect_render_capacity(*, read=None, affinity=None, platform=None, shared_av
                 mounts.append((options[0], _unescape(fields[3]), _unescape(fields[4]), set(options[2].split(","))))
 
         def hierarchy(controller):
+            nonlocal source
+            source = ""
             # Hybrid hosts may use v1 for individual controllers.
             v1 = controller in memberships
             group = memberships.get(controller if v1 else "")
@@ -133,8 +148,8 @@ def detect_render_capacity(*, read=None, affinity=None, platform=None, shared_av
                     limit = None if quota == "max" else int(quota)
                 else:
                     quota = read(str(path / "cpu.cfs_quota_us")).strip()
-                    period = read(str(path / "cpu.cfs_period_us")).strip()
                     limit = None if quota == "-1" else int(quota)
+                    period = read(str(path / "cpu.cfs_period_us")).strip()
             except FileNotFoundError:
                 if path == root:
                     continue
@@ -170,26 +185,34 @@ def detect_render_capacity(*, read=None, affinity=None, platform=None, shared_av
                 if path == root:
                     continue
                 raise
+            limit_bytes = None if limit == "max" else int(limit)
             used = int(read(str(path / names[1])).strip())
             if used < 0:
                 raise ValueError("invalid memory usage")
-            if limit != "max":
-                memory = min(memory, max(0, int(limit) - used))
+            if limit_bytes is not None:
+                memory = min(memory, max(0, limit_bytes - used))
             if kind == "cgroup2":
                 high = read(str(path / "memory.high")).strip()
                 if high != "max":
                     memory = min(memory, max(0, int(high) - used))
             notes.append(f"{path}:memory_limit={limit},used={used}")
         if not math.isfinite(cpus) or cpus <= 0:
+            source = ""
             raise ValueError("no effective CPU capacity")
         return RenderCapacity(cpus, True, memory, shared, tuple(notes), tuple(throttling), max(0, descriptors_available))
     except (OSError, ValueError, KeyError, IndexError, AttributeError) as exc:
-        notes.append(f"capacity unknown: {exc}")
-        return RenderCapacity(min(cpus, 1.), False, max(0, memory), shared, tuple(notes), tuple(throttling))
+        detail = f"{type(exc).__name__}: {exc}"
+        if source and source not in detail:
+            detail = f"{source}: {detail}"
+        notes.append(f"capacity unknown: {detail}")
+        return RenderCapacity(min(cpus, 1.), False, max(0, memory), shared, tuple(notes), tuple(throttling),
+                              error=" ".join(detail.split())[:512])
 
 
 class RenderAdmissionError(RuntimeError):
-    pass
+    def __init__(self, reason: str, capacity: RenderCapacity | None = None):
+        super().__init__(reason)
+        self.capacity = capacity
 
 
 @dataclass(frozen=True)
@@ -231,11 +254,11 @@ class RenderAdmission:
                         capacity.effective_cpus, capacity.known, capacity.memory_available,
                         capacity.shared_available, capacity.provenance)
             if not capacity.known:
-                raise RenderAdmissionError("capacity_unknown")
+                raise RenderAdmissionError("capacity_unknown", capacity)
             available = math.floor(capacity.effective_cpus - self._cpu_headroom())
             available -= sum(lease.workers for key, lease in self._leases.items() if key is not owner)
             if available < 3:
-                raise RenderAdmissionError("insufficient_cpu_capacity")
+                raise RenderAdmissionError("insufficient_cpu_capacity", capacity)
             return min(MAX_RENDER_LANES, configured_limit, available)
 
     @property
@@ -286,7 +309,7 @@ class RenderAdmission:
             elif 32 + 8 * (workers + sum(lease.workers for lease in others)) > capacity.descriptors_available:
                 reason = "insufficient_descriptor_capacity"
             if reason:
-                raise RenderAdmissionError(reason)
+                raise RenderAdmissionError(reason, capacity)
             lease = RenderLease(workers, memory_bytes, shared_bytes, capacity)
             self._leases[owner] = lease
             return lease

@@ -201,6 +201,7 @@ class RendererDiagnostics(BaseModel):
     published_sample: int = 0
     effective_cpus: float | None = None
     capacity_known: bool | None = None
+    capacity_error: str | None = None
     render_requests: int = 0
     slow_requests: int = 0
     max_render_audio_ratio: float = 0.

@@ -125,6 +125,11 @@ change controls or refresh idle retention. The fixed Perform status line suspend
 when hidden and rejects stale session responses. Its counters are separate from worklet
 underruns and render/audio ratios; they do not control admission or playback timing.
 
+When `renderer.fallback_reason` is `capacity_unknown`, session and engine stats responses
+include the failed probe’s exception and resource path when available in `renderer.capacity_error`
+(up to 512 characters). Other selections return `null` for that field. The full probe history
+stays on the server.
+
 The facade drains parent events and controls once per block and maps partition meters to the
 canonical mixer identities. Live preparation, auditions and device commands use the existing
 parent boundary queue, including while PCM requests pause. Explicit Stop/delete/shutdown signal

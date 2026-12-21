@@ -1246,6 +1246,7 @@ export interface RendererDiagnostics {
   published_sample: number;
   effective_cpus?: number | null;
   capacity_known?: boolean | null;
+  capacity_error?: string | null;
   render_requests?: number;
   slow_requests?: number;
   max_render_audio_ratio?: number;
