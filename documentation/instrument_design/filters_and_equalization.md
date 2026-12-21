@@ -18,6 +18,8 @@ Connect the audio outputs of `atone` and `atonex` to downstream audio nodes or b
 
 ## ZDF filters
 
+To hear one and two high-pass stages on the same part, try the [Stereo Highpass Filter](../supplied/stereo_highpass_filter.md) insert and switch **24 dB/oct** on and off.
+
 Search for `zdf` in the `filter` category. All five nodes accept audio input `ain`; `xcf` accepts init, control, or audio rate and starts at 1200 Hz. The two-pole and ladder filters also expose `xq` (0.5–25, default 1) at the same rates.
 
 - [`zdf_1pole`](https://csound.com/docs/manual/zdf_1pole.html): 6 dB/oct, with `kmode` 0 = low-pass, 1 = high-pass, 2 = allpass.

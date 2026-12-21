@@ -23,6 +23,7 @@ Choose a name to open its guide or select the category to compare related effect
 | [Stereo Chorus](stereo_chorus.md) | [Modulation and Movement](categories/movement.md) |
 | [Stereo Delay](../instrument_design/stereo_delay.md) | [Delay and Reverb](categories/delay_reverb.md) |
 | [Stereo Flanger](../instrument_design/stereo_flanger.md) | [Modulation and Movement](categories/movement.md) |
+| [Stereo Highpass Filter](stereo_highpass_filter.md) | [Filters and Equalization](categories/filters_eq.md) |
 | [Stereo Moog Filter](../instrument_design/stereo_moog_filter.md) | [Filters and Equalization](categories/filters_eq.md) |
 | [Stereo Widener](stereo_widener.md) | [Stereo and Spatial Processing](categories/spatial.md) |
 | [Trance Gate](../instrument_design/trance_gate.md) | [Modulation and Movement](categories/movement.md) |

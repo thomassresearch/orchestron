@@ -1,0 +1,350 @@
+{
+  "sourcePatchId": "stereo-highpass-filter-v1",
+  "name": "Stereo Highpass Filter",
+  "description": "Stereo low cut for pads, guitars and effects returns. Start at 120 Hz to leave room for kick and bass. Raise Cutoff until the part starts to thin, then back it off. Switch on 24 dB/oct for a steeper cut. Both controls are live and linked across independent left and right channels. Fully filtered output, 12 dB/oct by default.",
+  "isTemplate": false,
+  "alwaysOn": true,
+  "instrumentType": "continuous",
+  "schema_version": 1,
+  "graph": {
+    "nodes": [
+      {
+        "id": "hp_cutoff",
+        "opcode": "perf_controller",
+        "position": {
+          "x": 0,
+          "y": 215
+        },
+        "params": {
+          "controller_type": "float",
+          "label": "Cutoff (Hz)",
+          "min": 20,
+          "max": 2000,
+          "default": 120,
+          "scale": "logarithmic"
+        }
+      },
+      {
+        "id": "hp_steep",
+        "opcode": "perf_controller",
+        "position": {
+          "x": 700,
+          "y": 355
+        },
+        "params": {
+          "controller_type": "bool",
+          "label": "24 dB/oct",
+          "default": 0
+        }
+      },
+      {
+        "id": "hp_slew",
+        "opcode": "linseg",
+        "position": {
+          "x": 0,
+          "y": 510
+        },
+        "params": {
+          "ia": 1e-06,
+          "idur1": 0.02,
+          "ib": 0.008
+        }
+      },
+      {
+        "id": "hp_cutoff_smooth",
+        "opcode": "portk",
+        "position": {
+          "x": 315,
+          "y": 305
+        },
+        "params": {
+          "isig": 0
+        }
+      },
+      {
+        "id": "hp_steep_smooth",
+        "opcode": "portk",
+        "position": {
+          "x": 1030,
+          "y": 432
+        },
+        "params": {
+          "isig": 0
+        }
+      },
+      {
+        "id": "hp_in_left",
+        "opcode": "inleta",
+        "position": {
+          "x": 315,
+          "y": 665
+        },
+        "params": {
+          "sname": "left"
+        }
+      },
+      {
+        "id": "hp_in_right",
+        "opcode": "inleta",
+        "position": {
+          "x": 315,
+          "y": 860
+        },
+        "params": {
+          "sname": "right"
+        }
+      },
+      {
+        "id": "hp_first_left",
+        "opcode": "zdf_2pole",
+        "position": {
+          "x": 700,
+          "y": 0
+        },
+        "params": {
+          "xq": 0.7071067811865476,
+          "kmode": 1,
+          "istor": 0
+        }
+      },
+      {
+        "id": "hp_second_left",
+        "opcode": "zdf_2pole",
+        "position": {
+          "x": 1030,
+          "y": 160
+        },
+        "params": {
+          "xq": 0.7071067811865476,
+          "kmode": 1,
+          "istor": 0
+        }
+      },
+      {
+        "id": "hp_select_left",
+        "opcode": "ntrpol",
+        "position": {
+          "x": 1370,
+          "y": 0
+        },
+        "params": {}
+      },
+      {
+        "id": "hp_first_right",
+        "opcode": "zdf_2pole",
+        "position": {
+          "x": 700,
+          "y": 895
+        },
+        "params": {
+          "xq": 0.7071067811865476,
+          "kmode": 1,
+          "istor": 0
+        }
+      },
+      {
+        "id": "hp_second_right",
+        "opcode": "zdf_2pole",
+        "position": {
+          "x": 1030,
+          "y": 635
+        },
+        "params": {
+          "xq": 0.7071067811865476,
+          "kmode": 1,
+          "istor": 0
+        }
+      },
+      {
+        "id": "hp_select_right",
+        "opcode": "ntrpol",
+        "position": {
+          "x": 1370,
+          "y": 895
+        },
+        "params": {}
+      },
+      {
+        "id": "hp_out_left",
+        "opcode": "outleta",
+        "position": {
+          "x": 1680,
+          "y": 465
+        },
+        "params": {
+          "sname": "left"
+        }
+      },
+      {
+        "id": "hp_out_right",
+        "opcode": "outleta",
+        "position": {
+          "x": 1680,
+          "y": 685
+        },
+        "params": {
+          "sname": "right"
+        }
+      }
+    ],
+    "connections": [
+      {
+        "from_node_id": "hp_cutoff",
+        "from_port_id": "iout",
+        "to_node_id": "hp_cutoff_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "hp_slew",
+        "from_port_id": "kenv",
+        "to_node_id": "hp_cutoff_smooth",
+        "to_port_id": "khtim"
+      },
+      {
+        "from_node_id": "hp_steep",
+        "from_port_id": "iout",
+        "to_node_id": "hp_steep_smooth",
+        "to_port_id": "ksig"
+      },
+      {
+        "from_node_id": "hp_slew",
+        "from_port_id": "kenv",
+        "to_node_id": "hp_steep_smooth",
+        "to_port_id": "khtim"
+      },
+      {
+        "from_node_id": "hp_in_left",
+        "from_port_id": "asignal",
+        "to_node_id": "hp_first_left",
+        "to_port_id": "ain"
+      },
+      {
+        "from_node_id": "hp_cutoff_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "hp_first_left",
+        "to_port_id": "xcf"
+      },
+      {
+        "from_node_id": "hp_first_left",
+        "from_port_id": "aout",
+        "to_node_id": "hp_second_left",
+        "to_port_id": "ain"
+      },
+      {
+        "from_node_id": "hp_cutoff_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "hp_second_left",
+        "to_port_id": "xcf"
+      },
+      {
+        "from_node_id": "hp_first_left",
+        "from_port_id": "aout",
+        "to_node_id": "hp_select_left",
+        "to_port_id": "asig1"
+      },
+      {
+        "from_node_id": "hp_second_left",
+        "from_port_id": "aout",
+        "to_node_id": "hp_select_left",
+        "to_port_id": "asig2"
+      },
+      {
+        "from_node_id": "hp_steep_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "hp_select_left",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "hp_in_right",
+        "from_port_id": "asignal",
+        "to_node_id": "hp_first_right",
+        "to_port_id": "ain"
+      },
+      {
+        "from_node_id": "hp_cutoff_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "hp_first_right",
+        "to_port_id": "xcf"
+      },
+      {
+        "from_node_id": "hp_first_right",
+        "from_port_id": "aout",
+        "to_node_id": "hp_second_right",
+        "to_port_id": "ain"
+      },
+      {
+        "from_node_id": "hp_cutoff_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "hp_second_right",
+        "to_port_id": "xcf"
+      },
+      {
+        "from_node_id": "hp_first_right",
+        "from_port_id": "aout",
+        "to_node_id": "hp_select_right",
+        "to_port_id": "asig1"
+      },
+      {
+        "from_node_id": "hp_second_right",
+        "from_port_id": "aout",
+        "to_node_id": "hp_select_right",
+        "to_port_id": "asig2"
+      },
+      {
+        "from_node_id": "hp_steep_smooth",
+        "from_port_id": "kout",
+        "to_node_id": "hp_select_right",
+        "to_port_id": "kpoint"
+      },
+      {
+        "from_node_id": "hp_select_left",
+        "from_port_id": "aout",
+        "to_node_id": "hp_out_left",
+        "to_port_id": "asignal"
+      },
+      {
+        "from_node_id": "hp_select_right",
+        "from_port_id": "aout",
+        "to_node_id": "hp_out_right",
+        "to_port_id": "asignal"
+      }
+    ],
+    "ui_layout": {
+      "audio_blocks": {
+        "hp_input": true,
+        "hp_output": true
+      }
+    },
+    "audio_interface": {
+      "role": "effect",
+      "groups": [
+        {
+          "id": "hp_input",
+          "name": "Stereo Input",
+          "direction": "input",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        },
+        {
+          "id": "hp_output",
+          "name": "Stereo Output",
+          "direction": "output",
+          "layout": "stereo",
+          "ports": [
+            "left",
+            "right"
+          ],
+          "purpose": "main"
+        }
+      ],
+      "mainInput": "hp_input",
+      "mainOutput": "hp_output",
+      "guided": false
+    },
+    "control_flow": {}
+  }
+}

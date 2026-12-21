@@ -136,6 +136,8 @@ Automate a Continuous effect from a MIDI controller or draw curves in [Arrange](
 
 ![Three Autopanner automation lanes beneath Tidal Glass](screenshots/effect_midi_automation.png)
 
+To leave room for kick and bass, add [Stereo Highpass Filter](documentation/supplied/stereo_highpass_filter.md) as an insert on a pad or reverb return. Adjust the cutoff and switch between 12 and 24 dB/oct while listening to the full mix.
+
 In Arrange, **Apply** keeps pending edits together and **Cancel** discards them. An asterisk beside the performance name marks unsaved changes. **Save Performance** writes the song, rack and mix to the library and leaves pending drafts open. [Saving a performance](documentation/performance/performance.md)
 
 The instrument editor checks your graph without creating library entries or playback sessions. If another tab saved the instrument first, use **Clone** to preserve your draft.

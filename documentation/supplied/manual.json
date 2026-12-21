@@ -446,6 +446,11 @@
                 "routing": "Insert"
               },
               {
+                "path": "supplied/stereo_highpass_filter.md",
+                "summary": "Cut lows from a pad, guitar or reverb return to leave room for kick and bass.",
+                "routing": "Insert"
+              },
+              {
                 "path": "instrument_design/stereo_moog_filter.md",
                 "summary": "Sweep away upper harmonics and emphasise the cutoff.",
                 "routing": "Insert"
