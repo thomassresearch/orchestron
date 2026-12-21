@@ -3,7 +3,7 @@
 import re
 from typing import Literal
 
-InstrumentType = Literal["percussion", "melody", "bass", "effects_noise", "continuous"]
+InstrumentType = Literal["percussion", "melody", "bass", "drones", "effects_noise", "continuous"]
 
 # Keep these rules aligned with frontend/src/lib/instrumentTypes.ts and the
 # shared regression cases in backend/tests/fixtures/instrument_types.json.
@@ -11,7 +11,8 @@ _RULES: list[tuple[InstrumentType, str]] = [
     ("percussion", r"\b(percussion|drums?|drumkit|drumset|kicks?|snares?|hi[ -]?hats?|cymbals?|claps?|toms?|tr[ -]?(808|909))\b"),
     ("bass", r"\b(bass|bassline|sub[ -]?bass|tb[ -]?303)\b"),
     ("melody", r"\b(melod(y|ic)|leads?|pads?|plucks?|organs?|pianos?|bells?|keys|brass|strings|supersaw|voice)\b"),
-    ("effects_noise", r"\b(effects?|fx|noise|risers?|sweeps?|lasers?|zaps?|bleeps?|chirps?|bubbles?|whooshes?|impacts?|textures?|drones?)\b"),
+    ("drones", r"\bdrones?\b"),
+    ("effects_noise", r"\b(effects?|fx|noise|risers?|sweeps?|lasers?|zaps?|bleeps?|chirps?|bubbles?|whooshes?|impacts?|textures?)\b"),
 ]
 
 

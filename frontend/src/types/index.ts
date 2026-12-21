@@ -1195,7 +1195,7 @@ export interface SessionSequencerStatus {
   arpeggiators: SessionArpeggiatorStatus[];
 }
 
-export type InstrumentType = "percussion" | "melody" | "bass" | "effects_noise" | "continuous";
+export type InstrumentType = "percussion" | "melody" | "bass" | "drones" | "effects_noise" | "continuous";
 
 export interface Patch {
   midi_inputs?: { node_id: string; cc: number; label: string }[];

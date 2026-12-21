@@ -1,6 +1,6 @@
 # Undertow Motion Pad
 
-**Navigation:** [Up](categories/pads.md) | [Previous](synth_pad.md) | [Next](categories/keys.md) | [Instruments A–Z](instrument_index.md)
+**Navigation:** [Up](categories/pads.md) | [Previous](synth_pad.md) | [Next](veil_comb_swarm.md) | [Instruments A–Z](instrument_index.md)
 
 Use this dark pad under a sustained melody. Hold a chord around MIDI 43–79 and listen for the pulse width and brightness moving together.
 
@@ -30,4 +30,4 @@ A triangle and a pulse wave share the pitch. One slow sine wave changes both the
 
 See the [filter nodes](../instrument_design/supported_opcodes.md#filter) in the Opcode and Building Block Reference.
 
-**Navigation:** [Up](categories/pads.md) | [Previous](synth_pad.md) | [Next](categories/keys.md) | [Instruments A–Z](instrument_index.md)
+**Navigation:** [Up](categories/pads.md) | [Previous](synth_pad.md) | [Next](veil_comb_swarm.md) | [Instruments A–Z](instrument_index.md)

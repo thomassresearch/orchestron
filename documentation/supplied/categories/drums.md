@@ -10,6 +10,7 @@ Choose a kit for a full pattern or a single kick to layer under another rhythm. 
 | [Analog Drumkit](../analog_drumkit.md) | Build a full groove from synthesised drum and cymbal voices. |
 | [Bass Drum](../bass_drum.md) | A rounded kick made from filtered noise. |
 | [Distorted BD](../distorted_bd.md) | A rougher kick with a pronounced pitch drop. |
+| [Tabla](../tabla.md) | Play a low bayan stroke and bend its pitch as the drum rings. |
 | [Roland TR808](../roland_tr808.md) | A sampled electronic kit with General MIDI drum assignments. |
 | [World Drumkit](../world_drumkit.md) | A custom map of 55 hand drum, metal, wood and shaker strokes. |
 

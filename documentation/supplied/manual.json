@@ -170,6 +170,10 @@
               {
                 "path": "supplied/undertow_motion_pad.md",
                 "summary": "A dark, dry pulse with a slow sweep independent of tempo."
+              },
+              {
+                "path": "supplied/veil_comb_swarm.md",
+                "summary": "Hold a key to draw a ringing drone out of filtered noise."
               }
             ]
           },
@@ -335,6 +339,10 @@
               {
                 "path": "supplied/distorted_bd.md",
                 "summary": "A rougher kick with a pronounced pitch drop."
+              },
+              {
+                "path": "supplied/tabla.md",
+                "summary": "Play a low bayan stroke and bend its pitch as the drum rings."
               },
               {
                 "path": "supplied/roland_tr808.md",

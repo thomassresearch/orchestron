@@ -2,6 +2,16 @@
 
 **Navigation:** [Up](csound_opcodes.md) | [Previous](oscillators_and_resynthesis.md) | [Next](stk_instruments.md)
 
+## Shape a drum stroke
+
+Feed a short pulse into the native Csound [mode](https://csound.com/docs/manual/mode.html) node. Frequency sets the pitch and a higher Q extends the ring. In [Tabla](../supplied/tabla.md), four resonators share one strike and follow the same pitch bend.
+
+## Tune a delay loop
+
+The native Csound [wguide1](https://csound.com/docs/manual/wguide1.html) node feeds its delayed sound back through a low-pass filter. Connect noise to **Excitation**, set **Frequency** in Hz and raise **Feedback** slowly towards 1. Lower **Cutoff** to soften the high harmonics. Use a low output level while tuning the loop.
+
+[Veil · Comb Swarm](../supplied/veil_comb_swarm.md) uses six loops. Hold a key and vary Feedback to hear how the harmonics separate from the noise.
+
 ## Play a prepared piano
 
 Use `prepiano` to hear how objects touching a piano string change its sound. Start at low gain with the unprepared model. Try one preparation at a time so you can hear what it adds.

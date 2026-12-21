@@ -14810,3 +14810,29 @@ def test_singer_discovery_preserves_private_voice_choices(tmp_path, monkeypatch)
         voices = client.get("/api/singer/voices").json()["voices"]
         assert voices == catalog
         assert len({v["digest"] for v in voices}) == 7
+
+
+def test_wguide1_opcode_and_midi_drone(tmp_path):
+    with _client(tmp_path) as client:
+        spec = client.get("/api/opcodes/wguide1").json()
+        assert spec["category"] == "physical_modeling"
+        assert spec["documentation_url"] == "https://csound.com/docs/manual/wguide1.html"
+        assert [(port["id"], port["signal_type"], port["default"]) for port in spec["inputs"]] == [
+            ("asig", "a", None), ("xfreq", "k", 220), ("kcutoff", "k", 10000), ("kfeedback", "k", 0.8)
+        ]
+        assert [(port["id"], port["signal_type"]) for port in spec["outputs"]] == [("aout", "a")]
+        draft = {"name": "Swell", "instrument_type": "drones", "graph": {
+            "nodes": [{"id": "air", "opcode": "noise"}, {"id": "loop", "opcode": "wguide1"},
+                      {"id": "out", "opcode": "outleta", "params": {"sname": "left"}}],
+            "connections": [
+                {"from_node_id": "air", "from_port_id": "aout", "to_node_id": "loop", "to_port_id": "asig"},
+                {"from_node_id": "loop", "from_port_id": "aout", "to_node_id": "out", "to_port_id": "asignal"},
+            ],
+        }}
+        saved = client.post("/api/patches", json=draft)
+        assert saved.status_code == 201, saved.text
+        assert saved.json()["instrument_type"] == "drones"
+        assert saved.json()["always_on"] is False
+        artifact = client.post("/api/patches/compile", json={"patch": draft})
+        assert artifact.status_code == 200, artifact.text
+        assert " wguide1 a_air_aout_" in artifact.json()["orc"]

@@ -10620,6 +10620,77 @@
     "icon_filename": "vco.svg"
   },
   {
+    "name": "wguide1",
+    "category": "physical_modeling",
+    "description": "Tune a single delay loop with low-pass damping and feedback.",
+    "documentation_markdown": "### `wguide1`\n\nTune a single delay loop with low-pass damping and feedback.\n\n[Csound reference](https://csound.com/docs/manual/wguide1.html)",
+    "documentation_url": "https://csound.com/docs/manual/wguide1.html",
+    "inputs": [
+      {
+        "id": "asig",
+        "name": "Excitation",
+        "signal_type": "a",
+        "accepted_signal_types": [],
+        "required": true,
+        "default": null,
+        "description": ""
+      },
+      {
+        "id": "xfreq",
+        "name": "Frequency",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "a",
+          "i"
+        ],
+        "required": true,
+        "default": 220,
+        "description": ""
+      },
+      {
+        "id": "kcutoff",
+        "name": "Cutoff",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "i"
+        ],
+        "required": true,
+        "default": 10000,
+        "description": ""
+      },
+      {
+        "id": "kfeedback",
+        "name": "Feedback",
+        "signal_type": "k",
+        "accepted_signal_types": [
+          "i"
+        ],
+        "required": true,
+        "default": 0.8,
+        "description": ""
+      }
+    ],
+    "outputs": [
+      {
+        "id": "aout",
+        "name": "aOut",
+        "signal_type": "a",
+        "accepted_signal_types": [],
+        "required": true,
+        "default": null,
+        "description": ""
+      }
+    ],
+    "template": "{aout} wguide1 {asig}, {xfreq}, {kcutoff}, {kfeedback}",
+    "tags": [
+      "physical-modeling",
+      "waveguide",
+      "comb",
+      "resonator"
+    ],
+    "icon_filename": "vco.svg"
+  },
+  {
     "name": "wguide2",
     "category": "physical_modeling",
     "description": "Two-point waveguide resonator.",

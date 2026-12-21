@@ -71,12 +71,14 @@ Choose a name to open its guide or select the category to compare related instru
 | [Steel String Guitar — Polyphonic](steel_string_polyphonic.md) | [Guitars and Wind Instruments](categories/guitars_winds.md) |
 | [Synth Bass](synth_bass.md) | [Bass](categories/bass.md) |
 | [Synth Pad](synth_pad.md) | [Pads and Atmospheres](categories/pads.md) |
+| [Tabla](tabla.md) | [Drums and Percussion](categories/drums.md) |
 | [TB303](tb303.md) | [Bass](categories/bass.md) |
 | [TB303 Style Bass](tb303_style_bass.md) | [Bass](categories/bass.md) |
 | [TB303 Using VCO](tb303_using_vco.md) | [Bass](categories/bass.md) |
 | [Tenor Saxophone — Expressive Legato](tenor_saxophone.md) | [Guitars and Wind Instruments](categories/guitars_winds.md) |
 | [The Real TB303](the_real_tb303.md) | [Bass](categories/bass.md) |
 | [Undertow Motion Pad](undertow_motion_pad.md) | [Pads and Atmospheres](categories/pads.md) |
+| [Veil · Comb Swarm](veil_comb_swarm.md) | [Pads and Atmospheres](categories/pads.md) |
 | [World Drumkit](world_drumkit.md) | [Drums and Percussion](categories/drums.md) |
 <!-- manual-contents:end -->
 

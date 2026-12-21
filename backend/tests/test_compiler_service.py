@@ -53,6 +53,9 @@ def test_altamax_opcode_templates_and_optional_segments(name, params, suffix):
 
 
 @pytest.mark.parametrize("opcode,port,rate,allowed", [
+    ("wguide1", "xfreq", "a", True), ("wguide1", "xfreq", "k", True),
+    ("wguide1", "xfreq", "i", True), ("wguide1", "kcutoff", "a", False),
+    ("wguide1", "kfeedback", "a", False), ("wguide1", "asig", "k", False),
     ("samphold_a", "agate", "a", True), ("samphold_a", "agate", "k", True),
     ("samphold_a", "agate", "i", True), ("samphold_a", "asig", "k", False),
     ("samphold_a", "asig", "a", True), ("delay1", "asig", "k", False),
@@ -65,7 +68,7 @@ def test_altamax_opcode_templates_and_optional_segments(name, params, suffix):
 def test_audio_opcode_signal_rates(opcode, port, rate, allowed):
     service = OpcodeService("/static/icons")
     patch = PatchDocument(name="rate probe", graph=PatchGraph(nodes=[
-        NodeInstance(id="probe", opcode=opcode, params={"asig": .5} if opcode in {"mirror", "samphold_a"} else {}),
+        NodeInstance(id="probe", opcode=opcode, params={"asig": .5} if opcode in {"mirror", "samphold_a", "wguide1"} else {}),
         NodeInstance(id="source", opcode="const_" + rate, params={"value": .25}),
         NodeInstance(id="out", opcode="outs")], connections=[
             Connection(from_node_id="source", from_port_id=rate + "out", to_node_id="probe", to_port_id=port),
@@ -77,6 +80,21 @@ def test_audio_opcode_signal_rates(opcode, port, rate, allowed):
     else:
         with pytest.raises(CompilationError):
             compiler.compile_patch(patch, "0", "none")
+
+
+def test_wguide1_uses_the_excitation_frequency_cutoff_feedback_order():
+    graph = PatchGraph(nodes=[
+        NodeInstance(id="air", opcode="noise"),
+        NodeInstance(id="comb", opcode="wguide1", params={"xfreq": 135, "kcutoff": 5800, "kfeedback": 0.92}),
+        NodeInstance(id="out", opcode="outleta", params={"sname": "left"}),
+    ], connections=[
+        Connection(from_node_id="air", from_port_id="aout", to_node_id="comb", to_port_id="asig"),
+        Connection(from_node_id="comb", from_port_id="aout", to_node_id="out", to_port_id="asignal"),
+    ])
+    compiler = CompilerService(OpcodeService("/static/icons"))
+    artifact = compiler.compile_patch(PatchDocument(name="Single loop", graph=graph), "0", "none")
+    assert any(" wguide1 a_air_aout_" in line and line.endswith(", 135, 5800, 0.92")
+               for line in orc_code_lines(artifact.orc))
 
 
 def _prepiano_patch(preparations=(), params=None) -> PatchDocument:

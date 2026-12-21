@@ -2,7 +2,7 @@
 
 **Navigation:** [Up](instrument_design.md) | [Previous](instrument_import_export.md) | [Next](../performance/performance.md)
 
-The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **228** building blocks. Find a name in its category below. Linked names open a guide or example.
+The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **229** building blocks. Find a name in its category below. Linked names open a guide or example.
 
 <a id="how-to-use-this-appendix"></a>
 
@@ -36,7 +36,7 @@ The [Opcode Catalog](opcode_catalog_and_documentation.md) contains **228** build
 | noise | 4 |
 | oscillator | 24 |
 | output | 1 |
-| physical_modeling | 31 |
+| physical_modeling | 32 |
 | reverb | 4 |
 | routing | 4 |
 | soundfont | 3 |
@@ -141,7 +141,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | diode_ladder | Csound | 6 (a, k, k, i, i, i) | 1 (a) | Diode ladder low-pass filter model. |
 | exciter | Csound | 5 (a, k, k, k, k) | 1 (a) | Harmonic exciter that adds controlled upper partials. |
 | fofilter | Csound | 5 (a, k, k, k, i) | 1 (a) | Formant filter. |
-| mode | Csound | 4 (a, k, k, i) | 1 (a) | Mass-spring-damper resonator for acoustic body modes. |
+| [mode](physical_modeling.md#shape-a-drum-stroke) | Csound | 4 (a, k, k, i) | 1 (a) | Mass-spring-damper resonator for acoustic body modes. |
 | moogladder | Csound | 3 (a, k, k) | 1 (a) | Moog ladder low-pass filter. |
 | moogladder2 | Csound | 3 (a, k, k) | 1 (a) | Nonlinear Moog-style ladder filter with audio-rate modulation support. |
 | moogvcf | Csound | 5 (a, k, k, i, i) | 1 (a) | Moog ladder voltage-controlled filter emulation. |
@@ -329,6 +329,7 @@ These nodes generate structured Csound conditionals; they are not ordinary opcod
 | wgflute | Csound | 10 (k, k, k, i, i, k, k, k, i, i) | 1 (a) | Waveguide flute model. |
 | [waveguide_string](waveguide_string.md#excite-a-string) | Orchestron | 10 (a, i, i, i, i, i, i, i, i, k) | 2 (a, a) | Virtual string model with separate string and bridge outputs. |
 | wgpluck2 | Csound | 5 (i, k, i, k, k) | 1 (a) | Waveguide plucked string model with pick and reflection controls. |
+| [wguide1](physical_modeling.md#tune-a-delay-loop) | Csound | 4 (a, k, k, k) | 1 (a) | Tune a single delay loop with low-pass damping and feedback. |
 | wguide2 | Csound | 4 (a, k, k, k) | 1 (a) | Two-point waveguide resonator. |
 
 ### reverb

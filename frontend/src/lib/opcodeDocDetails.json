@@ -1,4 +1,46 @@
 {
+  "wguide1": {
+    "description": {
+      "english": "A delay loop and low-pass filter turn noise or a short sound into a pitched resonance.",
+      "german": "Eine Verzögerungsschleife mit Tiefpass macht aus Rauschen oder einem kurzen Klang eine gestimmte Resonanz.",
+      "french": "Une boucle de retard avec filtre passe-bas transforme un bruit ou un son bref en résonance accordée.",
+      "spanish": "Un bucle de retardo con filtro paso bajo convierte el ruido o un sonido breve en una resonancia afinada."
+    },
+    "inputs": {
+      "asig": {
+        "english": "Feed the loop an audio signal, such as noise or a pluck.",
+        "german": "Audiosignal zur Anregung, etwa Rauschen oder ein Zupfklang.",
+        "french": "Signal audio qui excite la boucle, par exemple un bruit ou une corde pincée.",
+        "spanish": "Señal de audio para excitar el bucle, por ejemplo ruido o una cuerda pulsada."
+      },
+      "xfreq": {
+        "english": "Positive frequency in Hz. Its reciprocal sets the delay in seconds. Accepts audio-rate modulation.",
+        "german": "Positive Frequenz in Hz. Ihr Kehrwert ist die Verzögerung in Sekunden. Modulation mit Audiorate ist möglich.",
+        "french": "Fréquence positive en Hz. Son inverse fixe le retard en secondes. Accepte la modulation à fréquence audio.",
+        "spanish": "Frecuencia positiva en Hz. Su inversa fija el retardo en segundos. Admite modulación a frecuencia de audio."
+      },
+      "kcutoff": {
+        "english": "Low-pass cutoff in Hz. Lower it to damp bright overtones.",
+        "german": "Grenzfrequenz des Tiefpasses in Hz. Niedrigere Werte dämpfen hohe Obertöne.",
+        "french": "Fréquence de coupure du passe-bas en Hz. Réduisez-la pour atténuer les aigus.",
+        "spanish": "Frecuencia de corte del paso bajo en Hz. Redúzcala para atenuar los agudos."
+      },
+      "kfeedback": {
+        "english": "Fraction fed back into the loop. Approach 1 from below for longer ringing.",
+        "german": "Anteil der Rückkopplung. Werte knapp unter 1 verlängern das Nachklingen.",
+        "french": "Part réinjectée dans la boucle. Une valeur juste sous 1 prolonge la résonance.",
+        "spanish": "Fracción que vuelve al bucle. Un valor justo por debajo de 1 alarga la resonancia."
+      }
+    },
+    "outputs": {
+      "aout": {
+        "english": "Mono audio from the resonator.",
+        "german": "Monosignal des Resonators.",
+        "french": "Signal audio mono du résonateur.",
+        "spanish": "Señal de audio mono del resonador."
+      }
+    }
+  },
   "cpstuni": {
     "description": {
       "english": "Read a custom scale once at initialization, without a MIDI event.",

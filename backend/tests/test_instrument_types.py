@@ -14,7 +14,7 @@ from backend.app.storage.db import Database
 from backend.tests.api_test_support import _client
 
 CASES = json.loads((Path(__file__).parent / "fixtures/instrument_types.json").read_text())
-TYPES = ["percussion", "melody", "bass", "effects_noise", "continuous"]
+TYPES = ["percussion", "melody", "bass", "drones", "effects_noise", "continuous"]
 
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["name"] or "empty")
