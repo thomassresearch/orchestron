@@ -133,7 +133,7 @@ Click **Expression** to hide the curve or bring it back. **Draw** and **Select**
 
 When sharing a performance with phrase curves, use an Orchestron version that supports them on both computers. Older versions cannot open these edits, even if they support single-note splines.
 
-Use **New take** to try another rendition. Enter a previous take number to return to it with the same music.
+Use **New take** to try another rendition. For a solo, listen for changes in pitch inflection and vocal tone. The notes and lyrics stay the same. Enter a previous **Take** number and choose **Prepare vocals** to reproduce that delivery, even after clearing the cache. Keep the Score, voice, renderer version and rendering environment unchanged. To preserve an older recording or move it between computers, transfer the prepared audio.
 
 In Arrange, **Apply** commits the edited clip and **Cancel** restores the previous version. Use **Save Performance** to keep your work. You can save unfinished lyrics without a voice installed. Prepare vocals first to [transfer the selected audio](performance_import_export.md#transfer-singer-vocals) and play it even when the renderer is stopped.
 

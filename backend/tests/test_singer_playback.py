@@ -101,6 +101,23 @@ def test_compiled_graph_ownership_and_midi_exclusion():
         compile()
 
 
+def test_solo_take_revision_is_stable_across_edits(player):
+    _, _, solo, prepare, _ = player
+    request = basic()
+    pad = prepare(request).tracks["lead"].pads[0]
+    vocals = request.score_tracks[0].pads[0].vocals
+
+    def revision(take):
+        vocals["takeRevision"] = take - 1
+        (phrase,) = phrases(pad, vocals, 120, solo.voices[0])
+        return phrase.plan.get("takeRevision", 0)
+
+    third = revision(3)
+    assert third != revision(2)
+    assert revision(1) == 0
+    assert third == revision(3)
+
+
 def test_plans_before_midi_suppression_and_dormant_routes(player):
     _, _, solo, prepare, _ = player
     request = basic()

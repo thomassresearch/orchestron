@@ -14746,6 +14746,13 @@ def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, lan
             phrase = response.json()["phrases"][0]
             assert (phrase["members"], phrase["neural"]) == (count,min(count,4))
             selected = phrase["selection"]
+            if count == 1:
+                vocals = track["pads"][0]["vocals"]
+                vocals["takeRevision"] = 2
+                alternate = client.post(url, json=body).json()["phrases"][0]["selection"]
+                assert alternate["inputKey"] != selected["inputKey"]
+                vocals.pop("takeRevision")
+                assert client.post(url, json=body).json()["phrases"][0]["selection"] == selected
             assert client.get("/api/singer/progress/unknown").json() == {"completed":0,"total":0}
             assert client.post(url,json=dict(body, singer=dict(singer,count=33))).status_code==422
         audio = "/api/singer/takes/" + selected["inputKey"] + "/" + selected["digest"]
@@ -14758,7 +14765,7 @@ def test_singer_score_authoring_and_offline_selection(tmp_path, monkeypatch, lan
         assert client.post(url, json=dict(changed, saved_only=True)).json()["phrases"] == []
         assert client.post(url, json=changed).status_code == 422
         root = client.app.state.container.session_service.singer_assets.root
-        next(root.glob("*.wav")).write_bytes(b"corrupt")
+        (root / f"{selected['inputKey']}-{selected['digest']}.wav").write_bytes(b"corrupt")
         assert client.get(audio).status_code == 404
         assert client.post(url, json=body).status_code == 422
         assert client.post(url, json=dict(body, path="/etc/passwd")).status_code == 422

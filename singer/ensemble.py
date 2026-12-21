@@ -69,7 +69,7 @@ class Ensemble:
             samples, metadata = self.cache.pop(key)
         else:
             engine = self.engines[part["voice"]]
-            pcm, metadata = engine.render(performance, syllables[bank], progress)
+            pcm, metadata = engine.render(performance, syllables[bank], progress, solo=False)
             samples = np.frombuffer(pcm, "<f4").reshape(part["frames"], 2)[:, 0].copy()
             while self.cache and (self.used + samples.nbytes > self.budget or len(self.cache) >= 64):
                 self.used -= self.cache.popitem(last=False)[1][0].nbytes

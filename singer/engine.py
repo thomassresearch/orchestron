@@ -10,6 +10,7 @@ import yaml
 
 import soxr
 from dataclasses import dataclass
+from backend.app.models.singer import input_key
 from .install import ROOT, VERSION, DIGEST
 from . import ufr
 from .protocol import threads
@@ -84,13 +85,14 @@ class Singer:
         self.embeds = {}
         self.stage_tokens = {}
 
-        def load(name, path):
-            self.models[name] = ort.InferenceSession(
-                str(path), sess_options=options, providers=["CPUExecutionProvider"]
-            )
+        self.options = options
+        self.random_models = {}
 
-            if self.models[name].get_providers() != ["CPUExecutionProvider"]:
-                raise ValueError("unexpected_provider")
+        def load(name, path):
+            if name in ("pitch", "variance", "acoustic", "vocoder"):
+                self.random_models[name] = path
+            else:
+                self.models[name] = self._session(path)
 
         for stage in ("dur", "pitch", "variance", "acoustic"):
             if shared and stage == "variance":
@@ -116,7 +118,26 @@ class Singer:
         else:
             load("vocoder", vocoder / voc["model"])
 
-    def render(self, plan, syllables, progress):
+    def _session(self, path):
+        session = ort.InferenceSession(str(path), sess_options=self.options, providers=["CPUExecutionProvider"])
+        if session.get_providers() != ["CPUExecutionProvider"]:
+            raise ValueError("unexpected_provider")
+        return session
+
+    def _model(self, stage, plan, solo):
+        if stage in self.random_models:
+            if solo:
+                # ONNX random kernels own advancing state from session creation.
+                # Each worker runs one job at a time, so seeding here is isolated.
+                seed = input_key([plan["voice"], plan.get("takeRevision", 0), stage])
+                self.models.pop(stage, None)
+                ort.set_seed(int(seed[:7], 16))
+                return self._session(self.random_models[stage])
+            if stage not in self.models:
+                self.models[stage] = self._session(self.random_models[stage])
+        return self.models[stage]
+
+    def render(self, plan, syllables, progress, *, solo=True):
         if "onset" in plan:
             syllables = [dict(s, onsetMs=s["onsetMs"] + plan["onset"][s["word"]]) for s in syllables]
         groups = layout(plan, syllables)
@@ -126,7 +147,7 @@ class Singer:
         def run(stage, **inputs):
             progress(stage)
             start = perf_counter()
-            result = self.models[stage].run(None, inputs)
+            result = self._model(stage, plan, solo).run(None, inputs)
             times[stage] = perf_counter() - start
             return result
 

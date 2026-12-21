@@ -18,7 +18,8 @@ class Synth(Toy):
         self.profile = dict(Toy.profile, bankId=f"test{n}", version="1", adapterRevision="v1", digest=str(n) * 64)
         self.calls = []
 
-    def render(self, p, syllables, progress):
+    def render(self, p, syllables, progress, *, solo=True):
+        assert not solo
         assert p["voice"] == self.profile["digest"] and syllables[0]["ids"] == [7, 11]
         self.calls.append(p)
         t = np.linspace(0, 1, p["frames"])
