@@ -41,6 +41,55 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("identifies a subpixel automation overlap on a group copy and accepts an exact 9.1 boundary", async () => {
+  const seq = structuredClone(useAppStore.getState().sequencer);
+  const model = seq.clipArrangement!, [notes, automation] = model.lanes;
+  const note = notes.clips[0], curve = automation.clips[0], span = 16 * QUARTER_TICKS;
+  automation.cycleTicks = null;
+  note.start = curve.start = span;
+  note.length = span;
+  curve.length = span + 358;
+  model.end = 4 * span;
+  seq.clipArrangement = createClipGroup(model, new Set([note.id, curve.id]), arrangementTimings(seq));
+  useAppStore.setState({ sequencer: seq });
+  const view = render(<ClipPerformance language="english" renderEditor={() => null} />);
+  const working = () => workingArrangement(useAppStore.getState().sequencer)!;
+  const drag = () => {
+    const handle = screen.getByRole("button", { name: "Move clip group · Clip Group" });
+    const clientX = 100 + parseFloat(view.container.querySelector<HTMLElement>(`[data-arranger-clip="${note.id}"]`)!.style.width);
+    fireEvent.pointerDown(handle, { button: 0, altKey: true, clientX: 100 });
+    fireEvent.pointerMove(handle, { clientX });
+    return () => fireEvent.pointerUp(handle, { clientX });
+  };
+  const release = drag();
+  const detail = curve.name + " · Overlap 0.01776 master beats";
+  expect(view.container.querySelector(".arranger-clip-overlap")?.textContent).toContain(detail);
+  expect(view.container.querySelector(".arranger-clip-overlap")?.closest("[data-clip-lane]")?.getAttribute("data-clip-lane")).toBe(automation.id);
+  release();
+  expect(screen.getByRole("alert").textContent).toContain(detail);
+  expect(working()).toBe(seq.clipArrangement);
+
+  const toggle = screen.getByRole("button", { name: "Automation" });
+  fireEvent.click(toggle);
+  const hiddenRelease = drag();
+  expect(view.container.querySelector(".arranger-clip-drop")?.textContent).toContain(detail);
+  hiddenRelease();
+  expect(working()).toBe(seq.clipArrangement);
+  fireEvent.click(toggle);
+
+  fireEvent.click(view.container.querySelector(`[data-arranger-clip="${curve.id}"] [data-clip-header]`)!);
+  const length = screen.getByRole("spinbutton", { name: "Length · master beats" });
+  fireEvent.change(length, { target: { value: "16" } });
+  fireEvent.blur(length);
+  const place = drag();
+  expect(view.container.querySelector(".arranger-clip-overlap")).toBeNull();
+  place();
+  expect(working().clipGroups).toHaveLength(2);
+  for (const lane of working().lanes.slice(0, 2)) expect(lane.clips.map(c => c.start)).toEqual([span, 2 * span]);
+  expect(working().lanes[1].definitions).toEqual(automation.definitions);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })));
+});
+
 it("moves hidden automation with the group and blocks the whole move on a hidden collision", async () => {
   const seq = structuredClone(useAppStore.getState().sequencer);
   const model = seq.clipArrangement!, [notes, automation] = model.lanes;

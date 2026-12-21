@@ -117,6 +117,12 @@ Drag a group label to move its members along their lanes. With the label focused
 
 Hold **Option/Alt** while dragging the label to copy the group's placements. Every group whose members were all copied gets a new label and outline. If two copied groups share a clip, they share its new placement too. Copies on their original lanes share the original patterns.
 
+If the copy looks adjacent but the preview turns red, check the overlap shown on the blocking lane. The message names the track and clip and gives the overlap in master beats. Hidden automation can also block the drop. Choose **Automation** to reveal its lane.
+
+For example, a four-bar group in 4/4 starts at **5.1**. Its Cutoff clip extends **0.01776** master beats past **9.1**. To end it exactly at **9.1**, click the Cutoff clip header and set **Length · master beats** to **16** in the Inspector. Press Tab, then Option/Alt-drag the group label again. Trimming the window preserves the underlying [automation curve](instrument_automation.md#edit-a-slow-curve-inside-its-clip).
+
+![A red marker at 9.1 shows where the copy overlaps the Cutoff clip by 0.01776 master beats](../../screenshots/arranger-group-overlap.png)
+
 Drag a clip’s own name to move it individually. Splitting it gives both pieces all its memberships. Merging requires the selected clips to belong to exactly the same groups. Right-click a label and choose **Ungroup clips** to remove that group. Deleting a clip removes it from every group. A group dissolves when fewer than two members remain. Group edits support **Apply**, **Cancel**, **Undo** and **Redo**.
 
 ![Overlapping clip groups with stacked labels, separate outlines and the two Pulse members highlighted](../../screenshots/arranger-named-clip-groups.png)

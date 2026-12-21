@@ -5,7 +5,7 @@ import { SCORE_MAX_BEATS, SCORE_TICKS_PER_QUARTER } from "../scoreSequencer";
 import { equalContent } from "./comparison";
 import { arrangementTimings, sourceKeys } from "./migration";
 import { clipWindows, definitionMap, localBeatTicks, newClipId, validateArrangement, type Clip, type ClipArrangement, type ClipLane, type ContentItem } from "./model";
-import { copyClipWindows, clipFor, laneFor, pasteClipRange, type ClipSection } from "./operations";
+import { clipDisplayName, copyClipWindows, clipFor, laneFor, pasteClipRange, type ClipSection } from "./operations";
 
 function trackContext(state: SequencerState, lane: ClipLane) {
   const track = state[sourceKeys[lane.source]].find(t => t.id === lane.id);
@@ -68,8 +68,9 @@ export function captureClips(model: ClipArrangement, state: SequencerState, sect
 type Captured = ReturnType<typeof captureClips>;
 type ClipboardLane = Captured["lanes"][number];
 export type TransferIssue = "track" | "timing" | "controller" | "drums" | "typeMismatch" | "scoreTiming" | "occupied" | "cycle" | "groupLane";
+type ClipOverlap = { laneId: string; clipName: string; start: number; end: number };
 export class TransferError extends Error {
-  constructor(public issue: TransferIssue, public track: string) { super(track); }
+  constructor(public issue: TransferIssue, public track: string, public overlap?: ClipOverlap) { super(track); }
 }
 
 type ScoreMoveTiming = { from: SequencerTimingConfig; to: SequencerTimingConfig };
@@ -157,21 +158,27 @@ export function independentClips(model: ClipArrangement, state: SequencerState, 
 }
 
 /** Build the lane intervals once. Each pointer sample tests the proposed horizontal offset. */
-export function selectionDropCheck(model: ClipArrangement, ids: ReadonlySet<string>, copy: boolean) {
+export function selectionDropCheck(model: ClipArrangement, state: SequencerState, ids: ReadonlySet<string>, copy: boolean) {
   const lanes = model.lanes.flatMap(lane => {
     const windows = clipWindows(lane);
     const selected = windows.filter(w => ids.has(w.clip.id));
     if (!selected.length) return [];
-    return [{ selected, occupied: copy ? windows : windows.filter(w => !ids.has(w.clip.id)), cycle: lane.cycleTicks }];
+    const track = state[sourceKeys[lane.source]].find(t => t.id === lane.id)?.name ?? lane.id;
+    return [{ lane, track, selected, occupied: copy ? windows : windows.filter(w => !ids.has(w.clip.id)) }];
   });
   return (delta: number) => {
-    for (const { selected, occupied, cycle } of lanes) {
+    for (const { lane, track, selected, occupied } of lanes) {
       let index = 0;
       for (const { clip, end } of selected) {
         const left = clip.start + delta, right = end + delta;
-        if (cycle !== null && right > cycle) return "cycle";
+        if (lane.cycleTicks !== null && right > lane.cycleTicks) return { issue: "cycle" as const, track };
         while (index < occupied.length && occupied[index].end <= left) index++;
-        if (index < occupied.length && occupied[index].clip.start < right) return "occupied";
+        const blocker = occupied[index];
+        if (blocker && blocker.clip.start < right) {
+          const overlap = { laneId: lane.id, clipName: clipDisplayName(lane, blocker.clip),
+            start: Math.max(left, blocker.clip.start), end: Math.min(right, blocker.end) };
+          return { issue: "occupied" as const, track, overlap };
+        }
       }
     }
   };
@@ -183,10 +190,10 @@ export function prepareSelectionCopy(model: ClipArrangement, state: SequencerSta
   const lanes = section.lanes.map(entry => ({ lane: laneFor(model, entry.id), clips: entry.clips }));
   const first = lanes[0];
   const start = clipFor(first.lane, first.clips[0].id).start - first.clips[0].start;
-  const issueAt = selectionDropCheck(model, ids, true);
+  const conflictAt = selectionDropCheck(model, state, ids, true);
   function place(delta: number) {
-    const issue = issueAt(delta);
-    if (issue) throw new TransferError(issue, first.lane.id);
+    const conflict = conflictAt(delta);
+    if (conflict) throw new TransferError(conflict.issue, conflict.track, conflict.overlap);
     const next = pasteClipRange(model, section, start + delta, "place", arrangementTimings(state));
     const selection = lanes.flatMap(({ lane }) => {
       const existing = new Set(lane.clips.map(c => c.id));
@@ -194,7 +201,7 @@ export function prepareSelectionCopy(model: ClipArrangement, state: SequencerSta
     });
     return { model: next, selection };
   }
-  return { issueAt, place };
+  return { conflictAt, issueAt: (delta: number) => conflictAt(delta)?.issue, place };
 }
 
 /** Import the window's content once per destination. Pointer movement only checks its new interval. */

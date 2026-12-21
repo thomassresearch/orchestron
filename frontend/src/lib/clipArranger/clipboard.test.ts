@@ -99,6 +99,10 @@ it("copies selected windows on several tracks, checking each interval including 
   const placement = prepareSelectionCopy(model, state, ids);
   // The first copy fits at beat 6 only until its second part reaches the later clip.
   expect(placement.issueAt(6 * Q)).toBe("occupied");
+  expect(placement.conflictAt(6 * Q)).toMatchObject({
+    issue: "occupied", overlap: { laneId: lane.id, start: 8 * Q, end: 10 * Q },
+  });
+  expect(placement.conflictAt(4 * Q + 1)?.overlap).toMatchObject({ start: 8 * Q, end: 8 * Q + 1 });
   expect(() => placement.place(6 * Q)).toThrow(TransferError);
   // The original at beat 8 fits exactly between the two new windows.
   const { model: next, selection } = placement.place(4 * Q);

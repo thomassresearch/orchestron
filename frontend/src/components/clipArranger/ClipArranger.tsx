@@ -88,8 +88,19 @@ type ClipDrag = {
   clipStart: number; clipEnd: number; delta: number;
 };
 
+function dropMessage({ issue, track, overlap }: Pick<TransferError, "issue" | "track" | "overlap">, language: GuiLanguage) {
+  const text = clipboardCopy[language];
+  if (!overlap) return text[issue];
+  const { clipName, start, end } = overlap;
+  const target = track === clipName || track.endsWith(" · " + clipName) ? track : track + " · " + clipName;
+  const locale = { english: "en", german: "de", french: "fr", spanish: "es" }[language];
+  // Five decimal places keep even a one-tick intersection visible.
+  const beats = ((end - start) / Q).toLocaleString(locale, { maximumFractionDigits: 5 });
+  return `${target} · ${text.overlap} ${beats} ${clipCopy(language).beats}`;
+}
+
 function transferMessage(error: unknown, language: GuiLanguage) {
-  if (error instanceof TransferError) return clipboardCopy[language][error.issue];
+  if (error instanceof TransferError) return dropMessage(error, language);
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -310,10 +321,13 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     }
     catch (cause) { return { error: transferMessage(cause, language) }; }
   }, [model, sequencer, dragIds, destination, copy, groupCopy, language]);
-  const moveCheck = useMemo(() => drag?.namedGroup && dragIds && !copy ? selectionDropCheck(model, dragIds, false) : undefined,
-    [model, dragIds, drag?.namedGroup, copy]);
-  const dropIssue = drag && ((transfer?.group ?? transfer?.placement)?.issueAt(drag.delta) ?? moveCheck?.(drag.delta));
-  const dropError = transfer?.error ?? (dropIssue && clipboardCopy[language][dropIssue]);
+  const moveCheck = useMemo(() => drag?.namedGroup && dragIds && !copy ? selectionDropCheck(model, sequencer, dragIds, false) : undefined,
+    [model, sequencer, dragIds, drag?.namedGroup, copy]);
+  const conflict = drag && (transfer?.group?.conflictAt(drag.delta) ?? moveCheck?.(drag.delta));
+  const overlap = conflict?.overlap;
+  const visibleOverlap = overlap && frameRows.forLane.get(overlap.laneId) === "lane:" + overlap.laneId;
+  const dropIssue = drag && transfer?.placement?.issueAt(drag.delta);
+  const dropError = transfer?.error ?? (conflict ? dropMessage(conflict, language) : dropIssue && clipboardCopy[language][dropIssue]);
   const canScroll = drag?.mode === "right" || drag?.mode === "move";
   const timelineWidth = viewportWidth - laneHeaderWidth;
   const songEnd = projected?.end ?? model.end;
@@ -913,7 +927,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     if (current.ids.size > 1) viewport.current?.focus({ preventScroll: true });
     else if (current.mode === "move") selectHeader(lane, clip);
     const issue = moveCheck?.(current.delta);
-    if (issue) { setError(clipboardCopy[language][issue]); return; }
+    if (issue) { setError(dropMessage(issue, language)); return; }
     editWindows(current.ids, current.mode, current.delta);
   };
   const cancelDrag = (event: React.PointerEvent) => {
@@ -1279,6 +1293,10 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
                 <span style={{ left: scroll }}>{labelsEdit.localGrid} · {timing.meterNumerator}/{timing.meterDenominator} · {timing.beatRateNumerator}/{timing.beatRateDenominator}×</span>
               </div>}
               {timelineMarkers}
+              {overlap?.laneId === lane.id && <div aria-hidden className="arranger-clip-overlap"
+                style={{ left: overlap.start * unit, width: (overlap.end - overlap.start) * unit, height: windowHeight }}>
+                <span>{dropError}</span>
+              </div>}
               {drag && !groupCopy && destination === lane.id && <div className="arranger-clip-drop" data-blocked={!!dropError}
                 style={{ left: (drag.clipStart + drag.delta) * unit, width: Math.max(2, (drag.clipEnd - drag.clipStart) * unit), height: windowHeight }}>
                 <span>{drag.copy && !dropError && "＋ "}{dropError ?? `${track?.name ?? lane.id} · ${c.start} ${(drag.clipStart + drag.delta) / Q}`}</span>
@@ -1286,7 +1304,7 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
               {groupCopy && drag.delta !== 0 && windowsByLane.get(lane.id)?.filter(w => drag.ids.has(w.clip.id)).map(w =>
                 <div key={w.clip.id} className="arranger-clip-drop" data-blocked={!!dropError}
                   style={{ left: (w.clip.start + drag.delta) * unit, width: (w.end - w.clip.start) * unit, height: windowHeight }}>
-                  <span>{dropError || "＋ " + clipDisplayName(lane, w.clip)}</span>
+                  <span>{dropError && !visibleOverlap ? dropError : "＋ " + clipDisplayName(lane, w.clip)}</span>
                 </div>)}
               {(windowsByLane.get(lane.id) ?? []).map(window => {
                 const moving = drag?.ids.has(window.clip.id) ? drag : null;
