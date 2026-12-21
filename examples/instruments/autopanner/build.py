@@ -1,4 +1,4 @@
-"""Build the continuous stereo Autopanner and its native instrument export."""
+"""Rebuild the original three-control Autopanner for comparison with the current insert."""
 
 import json
 from pathlib import Path
@@ -82,10 +82,12 @@ def build_patch() -> PatchDocument:
 if __name__ == "__main__":
     patch = build_patch()
     CompilerService(OpcodeService(icon_prefix="/static/icons")).compile_patch(patch, "0", "none")
-    folder = Path(__file__).resolve().parent
+    # The supplied native instrument also contains the independently authored 3D path.
+    folder = Path("output/autopanner/classic")
+    folder.mkdir(parents=True, exist_ok=True)
     raw = patch.model_dump(mode="json", by_alias=True, exclude={"created_at", "updated_at"})
     (folder / "autopanner.patch.json").write_text(json.dumps(raw, indent=2, ensure_ascii=False) + "\n")
     native = ExportedPatchDefinition(sourcePatchId=patch.id, **patch.model_dump(exclude={"id"}))
-    (folder.parent / "Autopanner.orch.instrument.json").write_text(
+    (folder / "Autopanner.orch.instrument.json").write_text(
         json.dumps(native.model_dump(mode="json", by_alias=True), indent=2, ensure_ascii=False) + "\n")
-    print("Compiled and wrote Autopanner.orch.instrument.json and autopanner.patch.json")
+    print(f"Compiled and wrote Classic-only Autopanner files to {folder}")

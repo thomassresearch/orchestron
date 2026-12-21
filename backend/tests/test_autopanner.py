@@ -77,6 +77,21 @@ def rms(signal):
     return np.sqrt(np.mean(signal ** 2, axis=0))
 
 
+def test_default_binaural_level_matches_classic_over_full_motion_cycle():
+    # At 120 BPM all four LFOs return to their starting phases after 12 seconds.
+    seconds = 12
+    t = np.arange(seconds * SAMPLE_RATE) / SAMPLE_RATE
+    chord = sum(0.05 * np.sin(2 * np.pi * hz * t) for hz in (110, 165, 220))
+    source = np.column_stack([chord + 0.04 * np.sin(2 * np.pi * hz * t) for hz in (440, 660)])
+    classic = audition(source, seconds)
+    spatial = audition(source, seconds, values=dict(ap_3d=1))
+
+    # Compare total stereo energy. Distance and direction should still change each ear's level.
+    delta_db = 10 * np.log10(np.mean(spatial ** 2) / np.mean(classic ** 2))
+    assert abs(delta_db) < 1.5
+    assert np.max(np.abs(spatial)) < 1
+
+
 @pytest.mark.parametrize("ksmps,mode", [(32, "midi"), (1, "score"), (1, "midi")])
 def test_binaural_direction_downmix_and_distance(ksmps, mode):
     source = noise(.2)
