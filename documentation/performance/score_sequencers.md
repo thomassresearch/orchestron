@@ -91,11 +91,30 @@ Each sound has a button with its symbol and an example word. The underlined lett
 
 You can also type symbols directly in **Phones** or enter a single syllable as `/w eh n/` in the lyric line. **Preview phones** requests a fresh prediction. **Phone weights** adjust relative sound lengths from 0.1 to 10. Replacing a sound in the picker keeps its weight. **Word onset (ms)** nudges the first consonant up to 150 ms earlier or later. Use **Start within note (%)** for the musical placement.
 
-After a language change, **Review compatibility** lets you retain unsupported settings and use automatic values for the new language.
+After a language change, use **Review compatibility** to check pronunciation. You can keep your phonetic overrides and use automatic pronunciation for the new language.
 
 ![Manual German pronunciation for Über with the onset set to −8 ms](../../screenshots/singer-german-lyrics.png)
 
 <a id="shape-expression-under-the-syllables"></a>
+
+### Choose who sings a curve
+
+Open **Vocals** and choose an expression control. **All singers** shares your edits across the melody and harmonies. Each singer uses the controls its voice supports. For example, **Tension 4/12** means four of twelve singers can use Tension. Expand **Applied to 4/12** to see which ones. You can prepare the whole choir without clearing the curve.
+
+![The support list shows four CHiAKi singers using Tension while the Lenz Blair and Triton sections skip it](../../screenshots/score-expression-support.png)
+
+To change the delivery of just the backing singers, choose their part under **Expression for**. You can also select the part in **Harmony** and choose **Edit expression**. Even if you selected an individual singer there, expression applies to the part. The curves follow the original Score notes across any pitch subdivisions.
+
+1. Choose **Note** or **Phrase**. Vibrato always belongs to a note.
+2. Drag a point on the inherited curve. The part now has its own **Override** for that control and range. You can also click **Override** to keep the current shape before changing the shared curve. **Show shared curve** displays the original as a dotted line.
+3. Choose **Off** to suppress just this contribution. For example, turning off a note accent leaves the phrase swell in place. Choose **Inherited** to follow the current shared curve again.
+4. Choose **Prepare vocals** and listen. The piano preview plays the pitches only.
+
+![Part 2 has its own falling Tension curve in pink while the dotted shared curve rises](../../screenshots/score-expression-part.png)
+
+**Copy to…** copies the current control and range to another part. Confirm the destination before replacing its setting. If a different phrase overlaps there, reset that phrase first. **Reset part expression** returns every expression control in that part to the shared settings. It keeps your pitch edits.
+
+Changing the voice or reducing the choir preserves your curves. An inactive curve becomes audible again when a compatible voice returns. A question mark means voice support is unknown. To use a different lineup, map the parts in **Harmony**.
 
 ### Shape expression in the piano roll
 
@@ -169,7 +188,7 @@ Stop the instruments. In Arrange, open **Compact rack**, select the Singer assig
 
 Choose a name under **Solo voice** or **Voice roster** to keep that voice and version with the performance. The [private Docker build](../../INSTALL.docker.md#private-singer-service) and [paired release images](../../INSTALL.docker.md#published-images) offer Lenz Blair, Triton, Shirane Kan, Luther, Yura Sashoune and Mimosa AI alongside CHiAKi. Allow time for the first download. Return to **Vocals** and prepare the line again.
 
-All six sing English and German and support pitch, dynamics and vibrato. Review any breathiness or tension edits when switching from CHiAKi. The six voices cannot apply those two controls. For a mixed choir, choose **Add voice** and select up to four different voices. In Unison, set the singer count at least as high as the number of voices you want to hear.
+All six sing English and German and support pitch, dynamics and vibrato. These six voices skip Breathiness and Tension. [Check the singer count for each control](#choose-who-sings-a-curve) when mixing them with CHiAKi. For a mixed choir, choose **Add voice** and select up to four different voices. In Unison, set the singer count at least as high as the number of voices you want to hear.
 
 ## Prepare a choir
 
@@ -180,7 +199,7 @@ All six sing English and German and support pitch, dynamics and vibrato. Review 
 
 ![German lyrics in Score with eight singers requested before choosing Prepare vocals](../../screenshots/singer-choir-score.png)
 
-If a voice is unavailable, its matching saved recording can still play. Install that version to change the music, or explicitly choose a replacement and review pronunciation and expression compatibility. A performance can use the same patch twice with different settings for a solo verse and a choral refrain.
+If a voice is unavailable, its matching saved recording can still play. Install that version to change the music, or explicitly choose a replacement and review pronunciation. A performance can use the same patch twice with different settings for a solo verse and a choral refrain.
 
 ## Generate harmony from one Score
 

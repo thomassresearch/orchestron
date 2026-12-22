@@ -32,7 +32,7 @@ def musical_layout(settings, owner):
     if len(parts) == 1:
         result[0]["levelDb"] = 0
         return dict(method="diatonic", lineupId=(h or {}).get("lineupId", owner), parts=result)
-    return dict(h, parts=result)
+    return dict(h, lineupId=h.get("lineupId", owner), parts=result)
 
 
 class EditIndex(dict):

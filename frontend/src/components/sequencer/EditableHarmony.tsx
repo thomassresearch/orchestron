@@ -12,7 +12,7 @@ import {
   spanKey,
   type Action,
 } from "../../lib/harmonyEdits";
-import { activeParts, readVocals, type SingerHarmony } from "../../lib/singer";
+import { activeParts, packEdits, readVocals, type SingerHarmony } from "../../lib/singer";
 import { activeMembers, partKey, lineup as memberLineup } from "../../lib/singerChoir";
 import { scorePitchLabel } from "../../lib/scoreSequencer";
 import type { ScorePadState, ScoreTrackState, SequencerInstrumentBinding, GuiLanguage } from "../../types";
@@ -20,6 +20,7 @@ import { vocalCopy } from "./vocalCopy";
 import { timedSpans, useHarmonyPiano, useHarmonyPreview, type TimedSpan } from "./useHarmonyPreview";
 
 type Props = {
+  editExpression?: (partId: string, noteId?: string) => void;
   binding: SequencerInstrumentBinding;
   track: ScoreTrackState;
   pad: ScorePadState;
@@ -35,6 +36,7 @@ type Props = {
 const colors = ["#67e8f9", "#5eead4", "#fbbf24", "#c4b5fd"];
 const toggle = (ids: string[], id: string) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
 export function EditableHarmony({
+  editExpression,
   binding,
   track,
   pad,
@@ -134,10 +136,11 @@ export function EditableHarmony({
   const split =
     !!current && part.some((s) => s.noteId === current.noteId && s.segmentId !== current.segmentId);
   const piano = useHarmonyPiano(track, pad, tempo, plan);
-  const owner = pad.vocals?.harmonyEdits?.lineupId;
+  const owner = pad.vocals?.harmonyEdits?.lineupId ?? pad.vocals?.expressionOverrides?.lineupId;
   const mismatch =
     !!owner &&
     (owner !== lineup ||
+      !!pad.vocals?.expressionOverrides?.layers.some(l => !h.parts.some(p => p.partId === l.target.partId)) ||
       !!pad.vocals?.harmonyEdits?.edits.some(({ target }) => {
         const p = h.parts.find((row) => row.partId === target.partId);
         return !p || (target.kind === "member" && !p.memberIds?.includes(target.memberId));
@@ -416,6 +419,7 @@ export function EditableHarmony({
         >
           {compact ? "▸" : "▾"}
         </button>
+        {editExpression && <button disabled={!!mismatch} onClick={() => editExpression(primary, current?.noteId)}>{copy("editExpression")}</button>}
         <button onClick={regenerate} disabled={!!mismatch} title={copy("regenerateHint")}>{copy("generateParts")}</button>
         <select
           className="harmony-select"
@@ -1004,16 +1008,18 @@ function MapParts({
 }: Pick<Props, "pad" | "language" | "onCommit"> & { h: SingerHarmony; lineup: string }) {
   const copy = vocalCopy(language);
   const [mapping, setMapping] = useState(new Map<string, string>());
-  const stored = pad.vocals!.harmonyEdits!;
-  const old = Array.from(new Set(stored.edits.map((e) => e.target.partId)));
+  const stored = pad.vocals!.harmonyEdits;
+  const expressions = pad.vocals!.expressionOverrides;
+  const original = stored?.edits ?? [];
+  const old = Array.from(new Set([...original, ...expressions?.layers ?? []].map((e) => e.target.partId)));
   const targets = h.parts.map(partKey);
   const [members, mapMembers] = useState(new Map<string, string>());
   const sources = new Map<string, string>();
-  for (const { target } of stored.edits)
+  for (const { target } of original)
     if (target.kind === "member") sources.set(target.memberId, target.partId);
   const destinations = (part: string) => h.parts.find((p) => p.partId === mapping.get(part))?.memberIds ?? [];
   const options = (source: string) =>
-    stored.edits.some((e) => e.target.kind === "part" && e.target.partId === source)
+    original.some((e) => e.target.kind === "part" && e.target.partId === source)
       ? targets.slice(1)
       : targets;
   const valid =
@@ -1023,15 +1029,15 @@ function MapParts({
     new Set(old.map((id) => mapping.get(id))).size === old.length;
   function adopt() {
     if (!valid) return;
-    const edits = stored.edits.map((e) => ({
-      ...e,
-      target: {
-        ...e.target,
-        partId: mapping.get(e.target.partId)!,
-        ...(e.target.kind === "member" ? { memberId: members.get(e.target.memberId)! } : {}),
-      },
-    }));
-    const lyrics = { ...pad.vocals, harmonyEdits: { ...stored, lineupId: lineup, edits } };
+    const edits = structuredClone(original);
+    for (const {target} of edits) {
+      target.partId = mapping.get(target.partId)!;
+      if (target.kind === "member") target.memberId = members.get(target.memberId)!;
+    }
+    const lyrics = { ...pad.vocals! };
+    if (stored) lyrics.harmonyEdits = packEdits(lineup, edits);
+    if (expressions) lyrics.expressionOverrides = { ...expressions, lineupId: lineup,
+      layers: expressions.layers.map(l => ({ ...l, target:{...l.target, partId:mapping.get(l.target.partId)!} })) };
     onCommit({ ...pad, ...readVocals(lyrics, pad.notes) });
   }
   return (

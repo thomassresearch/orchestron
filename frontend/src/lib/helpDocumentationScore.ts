@@ -17,6 +17,8 @@ Use **Piano · phrase** to check the blend. **M** and **S** affect piano preview
 
 Expand a part in **Harmony** and choose a singer, including a melody or Unison singer. A pitch edit overrides just that segment. Splitting or moving a boundary gives this singer an independent rhythm inside the melody note. **Inherit pitch** keeps that rhythm. **Reset to part** restores the shared note. **Singer priority** in the rack controls who stays active when you reduce the choir.
 
+Choose **Edit expression** for the selected part or use **All singers** in Vocals. A count such as **4/12** means only four singers apply this control. Dragging a point in a part overrides that control for the selected note or phrase. **Off** suppresses it at that scope. Choose **Inherited** to follow the shared curve again. Prepare vocals to hear the change.
+
 ## Draw, select and edit
 
 - Draw: drag empty space to create a note. Drag a note to move it; drag either edge to resize it. These gestures snap to the selected subdivision. Changing subdivision leaves existing notes in place.
@@ -53,6 +55,8 @@ Wähle eine Harmonie im Singer-Rack und öffne **Harmonie** neben **Liedtext**. 
 Höre mit **Klavier · Phrase** vor. **M** und **S** betreffen nur die Klaviervorschau. Bereite den Gesang erneut vor. Eine kleinere Sängerzahl behält die übrigen Stimmen für später.
 
 Klappe eine Stimme auf und wähle einen Sänger, auch bei Melodie oder Unisono. Eine Tonhöhenänderung gilt nur für das gewählte Segment. Teilen oder Verschieben einer Grenze erzeugt einen eigenen Rhythmus innerhalb der Melodienote. **Tonhöhe übernehmen** behält diesen Rhythmus. **Auf Stimme zurücksetzen** stellt die gemeinsame Note wieder her. Die **Sängerpriorität** im Rack bestimmt, wer bei kleinerem Chor aktiv bleibt.
+
+Mit **Ausdruck bearbeiten** bearbeitest du die gewählte Stimme. **Alle Sänger** unter Gesang gilt für den ganzen Chor. **4/12** bedeutet, dass vier Sänger diesen Parameter unterstützen. Ziehe einen Punkt, um den Parameter für die Note oder Phrase der Stimme zu überschreiben. **Aus** setzt ihn dort aus. **Geerbt** folgt wieder der gemeinsamen Kurve. Bereite den Gesang erneut vor.
 
 ## Zeichnen, auswählen und bearbeiten
 
@@ -91,6 +95,8 @@ Choisissez une harmonie dans le rack Singer puis ouvrez **Harmonie** près de **
 
 Dépliez une partie et choisissez un choriste, y compris pour la mélodie ou l’unisson. Modifier la hauteur ne change que le segment choisi. Diviser la note ou déplacer un bord crée un rythme individuel. **Hériter de la hauteur** conserve ce rythme. **Reprendre la partie** rétablit la note commune. La **Priorité des choristes** détermine qui reste actif si vous réduisez le chœur.
 
+Choisissez **Modifier l’expression** pour la partie sélectionnée ou **Tous les chanteurs** dans Chant. **4/12** indique que quatre chanteurs gèrent ce paramètre. Déplacez un point pour remplacer ce paramètre dans la partie pour la note ou la phrase. **Désactivé** le coupe à cette échelle. **Hérité** rétablit la courbe commune. Préparez le chant pour écouter le résultat.
+
 ## Dessiner, sélectionner et modifier
 
 - Dessiner : glissez dans le vide pour créer une note. Déplacez une note ou tirez l’un de ses bords pour modifier sa durée. Ces gestes suivent la subdivision choisie ; changer celle-ci ne déplace pas les notes existantes.
@@ -127,6 +133,8 @@ Elige una armonía en el rack de Singer y abre **Armonía** junto a **Letra**. E
 Escucha con **Piano · frase**. **M** y **S** solo afectan al piano. Prepara las voces para escuchar el canto. Reducir el número de cantantes conserva las partes inactivas.
 
 Despliega una parte y elige un cantante, incluso en la melodía o al unísono. El cambio de altura afecta solo al segmento elegido. Dividir o mover un borde crea un ritmo propio. **Heredar altura** conserva ese ritmo. **Volver a la parte** recupera la nota compartida. La **Prioridad de cantantes** determina quién sigue activo al reducir el coro.
+
+Usa **Editar expresión** para la parte seleccionada o **Todos los cantantes** en Voces. **4/12** indica que cuatro cantantes admiten el parámetro. Arrastra un punto para sustituir ese parámetro en la nota o frase de la parte. **Desactivado** lo anula en ese ámbito. **Heredado** vuelve a la curva común. Prepara las voces para escuchar los cambios.
 
 ## Dibujar, seleccionar y editar
 

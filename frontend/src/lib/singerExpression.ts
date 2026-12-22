@@ -60,10 +60,11 @@ export function expressionSpans(notes: ScoreNoteState[], vocals: Vocals, control
     if (!members.length) return;
     const noteIds = saved?.noteIds ?? members.map(n => n.id);
     const row = { noteId: noteIds[0] };
-    const span = {
+    const span: ExpressionSpan = {
       noteIds, count: members.length, ...phraseGeometry(members),
       row: saved ? withCurve(row, control, saved.points) : row,
     };
+    if (saved && "interpolation" in saved && saved.interpolation === "linear") delete span.row.splines;
     for (const note of members) spans.set(note.id, span);
   }
   for (const curve of vocals.phraseExpression ?? []) {

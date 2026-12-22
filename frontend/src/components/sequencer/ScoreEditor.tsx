@@ -74,12 +74,13 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   });
   const [tool, setTool] = usePerformanceEditorState<"draw" | "select">(owner, "scoreTool", "draw");
   const [position, setPosition] = useState(0);
-  const showLyrics = useRef<() => void>(null);
+  const showLyrics = useRef<(focus?: boolean) => void>(null);
   const draftArrangement = useArrangementEdits(s=>s.session?.model);
   const singer = useAppStore(state => {
     const binding = scoreBinding(track.id,draftArrangement ? {...state.sequencer,clipArrangement:draftArrangement} : state.sequencer,state.sequencerInstruments);
     return binding && state.patches.some(p=>p.id===binding.patchId && p.has_singer && !p.is_template && !p.always_on) ? binding : undefined;
   });
+  const [target, setTarget] = usePerformanceEditorState(owner, "expressionTarget:" + (singer?.singer?.harmony?.lineupId ?? singer?.id), "");
   const editingHarmony=!!(singerAuthoring() && singer?.singer && harmony);
   const transport = useContext(ScoreTransportContext);
   const clipKey = useAppStore(s => s.clipEditingKey);
@@ -349,7 +350,12 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       <button className={button} onClick={() => { confirmDelete(c.delete, scorePitchLabel(property.pitch), () => { onCommit(retainLyrics({ ...pad, notes: pad.notes.filter(n => n.id !== property.id) })); setPropertyId(null); }); }}>{c.delete}</button>
       <button className={button} aria-label={c.close} onClick={() => setPropertyId(null)}>×</button>
     </div>}
-    {editingHarmony&&singer&&<EditableHarmony key={JSON.stringify([singer.id,track.id,padIndex,clipKey])} {...{binding:singer,track,pad,view,row,zoom,beat,length,layer,onCommit,language}}/>}
+    {editingHarmony&&singer&&<EditableHarmony editExpression={(partId, noteId) => {
+      setTarget(partId);
+      if (noteId) setSelected([noteId]);
+      showLyrics.current?.(false);
+      toggleExpression(true);
+    }} key={JSON.stringify([singer.id,track.id,padIndex,clipKey])} {...{binding:singer,track,pad,view,row,zoom,beat,length,layer,onCommit,language}}/>}
     <div className="ws-score-panes">
     <div ref={scroll} className="ws-score-grid relative h-[360px] overflow-auto rounded border border-slate-700 bg-slate-950" onScroll={e => {
       const next = { left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }; saveScroll(next); setView(v => ({ ...v, ...next }));
@@ -439,7 +445,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       </div>
     </div>
     <VocalPanel showLyrics={showLyrics} binding={singer} track={track} pad={pad} language={language} selected={selected} position={position} pastPads={pastPads} onPreview={setLyricPreview}
-      roll={{ layer: curveLayer, row, top: view.top, height: view.height, editing: expression, toggle: toggleExpression }}
+      roll={{ target, setTarget, layer: curveLayer, row, top: view.top, height: view.height, editing: expression, toggle: toggleExpression }}
       select={(ids, reveal = true) => {
         setSelected(ids);
         if (!reveal) return;

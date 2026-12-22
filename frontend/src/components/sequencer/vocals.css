@@ -86,6 +86,11 @@
 .singer-curve .singer-scale, .singer-curve .singer-readout { fill: currentColor; }
 .singer-curve .singer-scale { font-size: 11px; }
 .singer-panel .singer-values { gap: 5px 10px; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+.singer-values .singer-scope { margin-left: 0; }
+.singer-values .singer-scope button[aria-pressed=true] { opacity: 1; }
+.singer-values label { display: inline-flex; align-items: center; gap: 6px; }
+.singer-values input[type=checkbox] { accent-color: #5eead4; }
+.singer-expression summary { cursor: pointer; }
 .singer-values strong { min-width: 46px; text-align: right; padding-right: 4px; }
 .singer-values form { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
 .singer-values input[type=number] { width: 68px; padding: 3px 5px; }

@@ -9,6 +9,7 @@ from weakref import ref
 from backend.app.engine.singer_bus import Clip, Pages
 from backend.app.models.singer import active_singer, input_key, ensemble_plan, bank_plans
 from backend.app.services.singer_assets import selection
+from backend.app.services.singer_expression import part_layers, section_expressions
 from backend.app.services.singer_layers import edit_index, musical_layout, needs_guide, plan_harmony, source_bounds
 from backend.app.services.singer_harmony import HarmonyRangeError, layout
 from backend.app.services.singer_voicing import resolve_guide, SingerReferenceError
@@ -87,22 +88,45 @@ def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None, origina
     if rows and groups is None:
         groups = tuple(phrase_groups(pad, lyrics, tempo, edits=edits))
 
-    def bank_phrases(index, profile):
+    layers = part_layers(lyrics, h)
+
+    def bank_phrases(index, profile, layer):
         try:
-            yield from phrases(pad, lyrics, tempo, profile, groups=groups)
+            yield from phrases(pad, lyrics, tempo, profile, groups=groups, layers=(layer,) if layer else ())
         except ValueError as error:
             if not rows:
                 raise
             affected = ", ".join(str(i + 1) for i, row in enumerate(rows) if index in row)
             raise ValueError(f"Harmony {affected} · {profile['bankId']} · {error}") from error
 
-    per_bank = [bank_phrases(i, profile) for i, profile in enumerate(profiles)]
-    for parts in zip(*per_bank, strict=True):
+    # Multiple sections can use the same model with different expression.
+    # Share the unmodified generator, and compile each distinct part/bank just once.
+    streams = {}
+    first = {}
+    assignments = []
+    for part, banks in zip(h["parts"], rows or [range(len(profiles))], strict=True):
+        layer = layers.get(part["partId"])
+        by_bank = {}
+        for bank in sorted(set(banks)):
+            key = (bank, part["partId"] if layer else None)
+            if key not in streams:
+                streams[key] = bank_phrases(bank, profiles[bank], layer)
+            first.setdefault(bank, key)
+            by_bank[bank] = key
+        assignments.append(by_bank)
+
+    for batch in zip(*streams.values(), strict=True):
+        lines = dict(zip(streams, batch, strict=True))
+        parts = [lines[first[i]] for i in range(len(profiles))]
         main = parts[0]
         if settings:
             sections = plan_harmony(pad, main, h, rows, original or pad, pair,
                                     guide, profiles, tempo, edits, bounds or {}) if rows else None
             plans = [p.plan for p in parts]
+            if sections and layers:
+                section_expressions(plans, sections, [
+                    {bank: lines[key].plan for bank, key in row.items()} for row in assignments
+                ])
             if sections and len(sections) == 1:
                 plan = ensemble_plan(plans, settings)
                 if "variants" in sections[0]:

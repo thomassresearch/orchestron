@@ -58,7 +58,7 @@ type Props = {
   width: number;
   zoom: number;
   roll: VocalRoll;
-  showLyrics: React.Ref<() => void>;
+  showLyrics: React.Ref<(focus?: boolean) => void>;
 };
 type LyricDraft = { full: boolean; whole: string; partial: string };
 type Choices = NonNullable<Vocals["compatibilityChoices"]>;
@@ -115,8 +115,9 @@ export function VocalPanel(props: Props) {
   }, [shown]);
   const max = Math.max(96, size.height - size.grip - 96);
   const height = clampDock(preferred ?? Math.min(340, size.height * 0.55), max, 96);
-  useImperativeHandle(props.showLyrics, () => () => {
+  useImperativeHandle(props.showLyrics, () => (focus = true) => {
     toggle(true);
+    if (!focus) return;
     requestAnimationFrame(() => {
       const el = panel.current;
       el?.scrollIntoView?.({ block: "nearest" });
@@ -507,7 +508,7 @@ function VocalEditor({
   );
   return (
     <>
-      <VocalExpression header={header} trackId={track.id} layout={layout} controls={voice?.controls} disabled={!!draft || busy}
+      <VocalExpression saveVocals={save} header={header} trackId={track.id} layout={layout} controls={voice?.controls} disabled={!!draft || busy}
         notes={notes} vocals={v} noteId={noteId} selected={selected} labels={stripLabels} copy={copy} left={left} width={width}
         pixels={zoom / beat} roll={roll} selectNote={selectExpression}
         secondsPerTick={secondsPerTick}

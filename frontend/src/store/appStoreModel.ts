@@ -3183,7 +3183,7 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39 && payload.version !== 40 && payload.version !== 41 && payload.version !== 42 && payload.version !== 43
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39 && payload.version !== 40 && payload.version !== 41 && payload.version !== 42 && payload.version !== 43 && payload.version !== 44
   ) {
     throw new Error("Unsupported sequencer config version.");
   }

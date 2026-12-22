@@ -19,7 +19,9 @@ export function affectedPatterns(owner: string, partId?: string) {
       function inspect(pad: ScorePadState, name: string) {
         const edits = pad.vocals?.harmonyEdits;
         const used = partId
-          ? edits?.lineupId === lineup && edits.edits.some((e) => e.target.partId === partId)
+          ? (edits?.lineupId === lineup && edits.edits.some((e) => e.target.partId === partId)) ||
+            (pad.vocals?.expressionOverrides?.lineupId === lineup &&
+              pad.vocals.expressionOverrides.layers.some(l => l.target.partId === partId))
           : assigned &&
             pad.vocals &&
             requiresGuide(config, owner, pad.vocals, pad.notes, scoreLengthTicks(pad, track.timing));

@@ -14567,10 +14567,16 @@ def test_singer_shared_note_positions_round_trip_and_reject_conflicts(tmp_path):
         assert saved["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["words"] == words
 
 
-def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
+@pytest.mark.parametrize("format_version", [41, 44])
+def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path, format_version):
     fixture = json.loads((Path(__file__).parent / "fixtures/singer/contract.json").read_text())
     config = fixture["config"]
     vocal = fixture["clip"]["lanes"][0]["definitions"][0]["payload"]["vocals"]
+    if format_version == 44:
+        config["version"] = 44
+        fixture["clip"]["version"] = 16
+        layers = Path(__file__).parent / "fixtures/singer/expression.json"
+        vocal["expressionOverrides"] = json.loads(layers.read_text().replace('"a"', '"n1"'))
     vocal["expression"][0]["splines"] = ["pitchCents"]
     vocal["phraseExpression"] = [dict(noteIds=["n1", "n2"], control="dynamicsDb", points=[[0, -9], [8000, 2]])]
     config["sequencer"]["clipArrangement"] = fixture["clip"]
@@ -14589,7 +14595,7 @@ def test_singer_native_bundle_preserves_dormant_clip_and_roster(tmp_path):
         )
         assert response.status_code == 200, response.text
         restored = response.json()["performance"]["config"]
-        assert restored["version"] == 41
+        assert restored["version"] == format_version
         assert restored["sequencer"] == config["sequencer"]
         assert "singerTakes" not in restored
         assert restored["instruments"][0]["singer"] == config["instruments"][0]["singer"]
@@ -14947,3 +14953,23 @@ def test_singer_preview_without_renderer_and_recovery_gate(tmp_path):
         assert [s["pitch"] for s in line] == [64, 71, 67]
         assert [s["end"] for s in line] == [[1, 3], [2, 3], [1, 1]]
         assert [s["soundingPitch"] for s in line] == [66, 73, 69]
+
+
+def test_singer_part_expression_format_and_recovery(tmp_path):
+    folder = Path(__file__).parent / "fixtures/singer"
+    song = json.loads((folder / "contract.json").read_text())["config"]
+    pad = song["sequencer"]["scoreTracks"][0]["pads"][0]
+    data = json.loads((folder / "expression.json").read_text().replace('"a"', json.dumps(pad["notes"][0]["id"])))
+    pad["vocals"]["expressionOverrides"] = data
+    song["version"] = 43
+    doc = dict(version=25, sequencer=song["sequencer"], sequencerInstruments=song["instruments"])
+    with _client(tmp_path) as client:
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 422
+        assert client.post("/api/performances", json=dict(name="Old", config=song)).status_code == 422
+        song["version"], doc["version"] = 44, 26
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 200
+        response = client.post("/api/performances", json=dict(name="Layers", config=song))
+        assert response.status_code == 201, response.text
+        assert response.json()["config"]["sequencer"]["scoreTracks"][0]["pads"][0] == pad
+        data["version"] = 2
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 422

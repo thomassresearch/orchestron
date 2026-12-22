@@ -225,8 +225,66 @@ def take_manifest(manifest):
 CURVES = {"pitchCents": (-200, 200), "breathiness": (-1, 1), "tension": (-1, 1), "dynamicsDb": (-36, 12)}
 
 
+def expression_overrides(data, ids, curve, *, allow_members=False):
+    """Version 2 member targets are reserved for the individual expression editor."""
+    obj(data, "version lineupId layers", versions=(1, 2) if allow_members else (1,))
+    text(data["lineupId"], 256)
+    targets = set()
+    total = 0
+
+    def check_value(control, value):
+        require(isinstance(value, dict))
+        if value.get("mode") == "off":
+            obj(value, "mode")
+        elif control == "vibrato":
+            obj(value, "mode delay rateHz depthCents")
+            require(value["mode"] == "override")
+            vibrato(value)
+        else:
+            obj(value, "mode points interpolation")
+            require(value["mode"] == "override" and value["interpolation"] in ("spline", "linear"))
+            curve(value["points"], CURVES[control])
+
+    for layer in items(data["layers"], 132 if data["version"] == 2 else 4, 1):
+        obj(layer, "target", "notes phrases")
+        target = obj(layer["target"], "kind partId", "memberId")
+        if target["kind"] == "member":
+            require(data["version"] == 2 and text(target.get("memberId")))
+        else:
+            require(target["kind"] == "part" and "memberId" not in target)
+        unique(targets, (text(target["partId"]), target.get("memberId")))
+        require("notes" in layer or "phrases" in layer)
+        seen = set()
+        for row in items(layer.get("notes", []), 10000, int("notes" in layer)):
+            obj(row, "noteId controls")
+            require(text(row["noteId"]) in ids, "dangling_singer_note")
+            unique(seen, row["noteId"])
+            controls = obj(row["controls"], "", "vibrato " + " ".join(CURVES))
+            require(bool(controls))
+            total += len(controls)
+            for key, value in controls.items():
+                check_value(key, value)
+        members = set()
+        for entry in items(layer.get("phrases", []), 40000, int("phrases" in layer)):
+            obj(entry, "control noteIds value")
+            key = text(entry["control"])
+            require(key in CURVES)
+            for identity in items(entry["noteIds"], 10000, 1):
+                require(text(identity) in ids, "dangling_singer_note")
+                unique(members, (key, identity))
+                total += 1
+            check_value(key, entry["value"])
+        require(total <= 100000, "singer_limit")
+
+
+def vibrato(value):
+    number(value["delay"], 0, 10000, True)
+    number(value["rateHz"], 3, 9)
+    number(value["depthCents"], 0, 100)
+
+
 def vocals(value, notes):
-    obj(value, "version language words", "expression phraseExpression silentNoteIds takeRevision compatibilityChoices harmonyEdits")
+    obj(value, "version language words", "expression phraseExpression silentNoteIds takeRevision compatibilityChoices harmonyEdits expressionOverrides")
     require(value["language"] in ("en", "de"))
     number(value.get("takeRevision", 0), integer=True)
     ids = set()
@@ -298,9 +356,7 @@ def vocals(value, notes):
                 unique(seen, key)
         if "vibrato" in e:
             v = obj(e["vibrato"], "delay rateHz depthCents")
-            number(v["delay"], 0, 10000, True)
-            number(v["rateHz"], 3, 9)
-            number(v["depthCents"], 0, 100)
+            vibrato(v)
         for key, bounds in CURVES.items():
             if key in e:
                 curve(e[key], bounds)
@@ -314,6 +370,10 @@ def vocals(value, notes):
             unique(members, (note, key))
         expressed.add(entry["noteIds"][0])
         curve(entry["points"], CURVES[key])
+    if "expressionOverrides" in value:
+        expression_overrides(value["expressionOverrides"], ids, curve)
+        if "harmonyEdits" in value:
+            require(value["expressionOverrides"]["lineupId"] == value["harmonyEdits"]["lineupId"], "different_singer_lineup")
     choices = set()
     for c in items(value.get("compatibilityChoices", []), 10000):
         obj(c, "profileDigest targetId control valueDigest")
@@ -335,10 +395,11 @@ def _validate_clip(clip):
             pad = definition.get("payload")
             if isinstance(pad, dict) and "vocals" in pad:
                 require(
-                    lane.get("source") == definition.get("source") == "score" and clip.get("version") in (13, 14, 15)
+                    lane.get("source") == definition.get("source") == "score" and clip.get("version") in (13, 14, 15, 16)
                     and isinstance(pad["vocals"], dict)
                     and (clip["version"] >= 14 or "harmonyEdits" not in pad["vocals"])
-                    and (clip["version"] >= 15 or not member_harmony(pad["vocals"])),
+                    and (clip["version"] >= 15 or not member_harmony(pad["vocals"]))
+                    and (clip["version"] >= 16 or "expressionOverrides" not in pad["vocals"]),
                     "singer_clip_version",
                 )
                 vocals(pad["vocals"], pad.get("notes", []))
@@ -383,6 +444,17 @@ def _replay_vocals(clip, history):
                     else:
                         parent[key] = deepcopy(replacement)
             _validate_clip(current)
+
+
+def part_expression(node):
+    if isinstance(node, list):
+        return any(part_expression(x) for x in node)
+    if not isinstance(node, dict):
+        return False
+    if "expressionOverrides" in node or (isinstance(node.get("path"), list) and "expressionOverrides" in node["path"]):
+        return True
+    return any(part_expression(v) for k, v in node.items()
+               if k not in ("steps", "notes", "keypoints", "words", "expression", "singerTakes", "patch"))
 
 
 def member_harmony(node):
@@ -542,6 +614,22 @@ def retain_lyrics(pad):
         for entry in value["phraseExpression"]:
             entry["noteIds"] = [n for n in entry["noteIds"] if n in ids]
         value["phraseExpression"] = [e for e in value["phraseExpression"] if e["noteIds"]]
+    if layers := value.get("expressionOverrides"):
+        kept = []
+        for layer in layers["layers"]:
+            for entry in layer.get("phrases", []):
+                entry["noteIds"] = [n for n in entry["noteIds"] if n in ids]
+            for field, key in (("notes", "noteId"), ("phrases", "noteIds")):
+                rows = layer.pop(field, [])
+                valid = [e for e in rows if e[key] in ids] if field == "notes" else [e for e in rows if e[key]]
+                if valid:
+                    layer[field] = valid
+            if "notes" in layer or "phrases" in layer:
+                kept.append(layer)
+        if kept:
+            layers["layers"] = kept
+        else:
+            del value["expressionOverrides"]
     if "compatibilityChoices" in value:
         value["compatibilityChoices"] = [
             c for c in value["compatibilityChoices"] if c["control"] == "phones" or c["targetId"] in ids

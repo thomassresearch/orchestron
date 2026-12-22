@@ -132,7 +132,7 @@ def project_clips(config):
     sequencer = result["sequencer"]
     model = sequencer.pop("clipArrangement")
     version = model.get("version")
-    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 44):
+    if type(version) is not int or version not in PERFORMANCE_FORMATS or config.get("version") not in range(23, 45):
         raise ValueError("Unsupported clip arrangement version.")
     minimum = requirements(config, check_mixer).minimum(version)
     if config["version"] < minimum:

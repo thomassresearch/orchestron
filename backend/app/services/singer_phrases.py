@@ -7,6 +7,7 @@ from fractions import Fraction
 from backend.app.models.controller_curve import catmull_rom_1d
 from backend.app.models.singer import CURVES, acoustic_frame, input_key
 from backend.app.services.singer_client import MAX_FRAMES
+from backend.app.services.singer_expression import apply_notes
 from backend.app.services.score_sequencer import vocal_attacks
 
 RATE = 48000
@@ -134,25 +135,39 @@ def _expression_slice(expression, source, note, *, shared=False):
     return result
 
 
-def _phrase_curves(pad, vocals, profile):
-    """Index shared splines once, independent of syllable and renderer boundaries."""
+def _phrase_curves(pad, vocals, profile, layers):
+    # Evaluate each range on its own original domain. Overriding the middle
+    # notes must never stretch the remaining portion of a parent curve.
     curves = {}
-    if not vocals.get("phraseExpression"):
+    if not vocals.get("phraseExpression") and not any(layer.get("phrases") for layer in layers):
         return curves
     attacks = vocal_attacks(pad, vocals)
-    for entry in vocals["phraseExpression"]:
+
+    def apply(entry, value):
         key = entry["control"]
         if key not in profile.get("controls", CURVES):
-            continue
+            return
         members = [attacks[n] for n in entry["noteIds"] if n in attacks]
         if not members:
-            continue
+            return
+        if value.get("mode") == "off":
+            for note in members:
+                curves.get(note.id, {}).pop(key, None)
+            return
         start = min(n.start for n in members)
         end = max(n.end for n in members)
         source = replace(members[0], start=start, end=end)
-        samples = _spline(entry["points"], CURVES[key], shared=True)
+        samples = value["points"]
+        if value.get("interpolation", "spline") == "spline":
+            samples = _spline(samples, CURVES[key], shared=True)
         for note in members:
             curves.setdefault(note.id, {})[key] = source, samples
+
+    for entry in vocals.get("phraseExpression", ()):
+        apply(entry, entry)
+    for layer in layers:
+        for entry in layer.get("phrases", ()):
+            apply(entry, entry["value"])
     return curves
 
 
@@ -256,7 +271,7 @@ def phrase_groups(pad, vocals, tempo, *, edits=None):
         yield start, previous, origin, group
 
 
-def phrases(pad, vocals, tempo, profile, *, groups=None):
+def phrases(pad, vocals, tempo, profile, *, groups=None, layers=()):
     scale = Fraction(60 * RATE, TICKS * tempo)
     expressions = {e["noteId"]: e for e in vocals.get("expression", ())}
     language = vocals["language"]
@@ -264,7 +279,9 @@ def phrases(pad, vocals, tempo, profile, *, groups=None):
     if not alphabet:
         raise ValueError(f"Unsupported Singer language {language}")
     pending = {c["targetId"] for c in compatibility(vocals, profile)}
-    shared = _phrase_curves(pad, vocals, profile)
+    for layer in layers:
+        apply_notes(expressions, layer)
+    shared = _phrase_curves(pad, vocals, profile, layers)
     for start, end, origin, group in phrase_groups(pad, vocals, tempo) if groups is None else groups:
         notes, words, overrides, ids, revisions = [], [], [], [], []
         index = 0

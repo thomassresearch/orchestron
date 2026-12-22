@@ -48,6 +48,16 @@ The preview returns shared spans plus replacements for individual notes with edi
 
 [Source allocation](../../backend/app/models/singer.py) covers each distinct bank and resolved line within a section first. Hybrid fills the remaining baseline slots in order. Independent schedules every member. [Mixing](../../singer/ensemble.py) preserves the original section width, member position and gain law. Only the stereo take is persisted. [Shared fixtures](../../backend/tests/fixtures/singer/members.json) cover a beat-two exception and private thirds.
 
+## Part expression
+
+The shared note and phrase curves remain in `vocals.expression` and `vocals.phraseExpression`. An optional [expressionOverrides v1](../../backend/tests/fixtures/singer/expression.json) belongs to one lineup, with one sparse layer per stable part ID including melody. The layer targets a part, independent of model, order, pitch edits or active count. Inactive layers remain authored. Mapping a different lineup transfers pitch and expression targets together.
+
+- A note row addresses a Score note ID and a map of controls. A phrase row names one control and its explicit note IDs. Within a target, same-control phrases cannot overlap.
+- Omission inherits. An override replaces one contribution with linear or spline points, or note-only vibrato parameters. Off suppresses only that contribution. Resolve note and phrase separately and combine with the existing bounds. A partial override leaves the rest of the parent curve on its original time axis.
+- [Resolution](../../backend/app/services/singer_expression.py) precedes syllable slicing and pitch cuts. Skip unsupported controls per model. Pronunciation review remains independent. The first use of a bank carries the canonical expression. Sections differing from that bank send sparse replacement maps indexed by original phrase note, including an empty map to clear expression. Only those jobs require `harmonyExpression: 1`. Apply replacements before member variants and cache by effective audio inputs.
+- Performance 44, recovery 26 and clip 16 protect authored overrides, including undo history. Shared-only edits retain the existing formats. Copy and deletion remap note IDs and prune empty layers.
+- Version 2 reserves a member target containing both part and member IDs. The member would inherit from its part per control and scope, with the same note and phrase records. Public readers reject v2 until member rendering and editing are enabled. The internal validator tests the future shape separately.
+
 ## Reference patterns and voice leading
 
 The optional fields below extend harmony v1. Omission retains the original parallel pitches and audio keys. See the [listening exercise](../../documentation/performance/score_sequencers.md#follow-a-bassline-or-chords) and [rack reference](../../documentation/supplied/solo_singer.md#guide-the-backing-singers).

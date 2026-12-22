@@ -75,6 +75,14 @@ class Ensemble:
             count = len(section["banks"])
             base = bank_plans(plan)[bank]
             part = dict(base, notes=[dict(n, pitch=p) for n, p in zip(base["notes"], line["pitches"], strict=True)])
+            for entry in section.get("expressions", ()):
+                if entry["bank"] == bank:
+                    for row in entry["notes"]:
+                        note = part["notes"][row["index"]]
+                        if row["expression"]:
+                            note["expression"] = row["expression"]
+                        else:
+                            note.pop("expression", None)
             if "cuts" in line:
                 part["cuts"] = line["cuts"]
             level = section["levelDb"]

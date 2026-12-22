@@ -112,7 +112,24 @@ export type PhraseCurve = {
   control: keyof typeof bounds;
   points: [number, number][];
 };
+export type CurveOverride = {mode: "off"} | {
+  mode: "override";
+  points: PhraseCurve["points"];
+  interpolation: "linear" | "spline";
+};
+export type VibratoOverride = {mode:"off"} | ({mode:"override"} & NonNullable<Expression["vibrato"]>);
+export type ExpressionControls = Partial<Record<PhraseCurve["control"], CurveOverride>> & {vibrato?: VibratoOverride};
+export type ExpressionLayer<T extends PartTarget | MemberTarget = PartTarget> = {
+  target: T;
+  notes?: {noteId:string; controls: ExpressionControls}[];
+  phrases?: {noteIds:string[]; control:PhraseCurve["control"]; value:CurveOverride}[];
+};
+export type ExpressionOverrides = {version:1; lineupId:string; layers:ExpressionLayer[]};
+// The public performance reader only accepts v1 until individual expression is enabled.
+export type MemberExpressionOverrides = {version:2; lineupId:string; layers:ExpressionLayer<PartTarget|MemberTarget>[]};
+
 export type Vocals = {
+  expressionOverrides?: ExpressionOverrides;
   harmonyEdits?: HarmonyEdits | MemberEdits;
   version: 1;
   language: "en" | "de";
@@ -197,6 +214,21 @@ export function pasteScoreNotes(
     }
     if (pending.length)
       v.harmonyEdits = packEdits(layers.lineupId, [...(v.harmonyEdits?.edits ?? []), ...pending]);
+  }
+  if (source.expressionOverrides) {
+    const copied = mapExpressionNotes(source.expressionOverrides, mapping);
+    if (copied) {
+      check(!v.expressionOverrides || v.expressionOverrides.lineupId === copied.lineupId, "different_singer_lineup");
+      const data = v.expressionOverrides ??= {version:1, lineupId:copied.lineupId, layers:[]};
+      for (const layer of copied.layers) {
+        const prior = data.layers.find(l => l.target.partId === layer.target.partId);
+        if (!prior) data.layers.push(layer);
+        else {
+          if (layer.notes) (prior.notes ??= []).push(...layer.notes);
+          if (layer.phrases) (prior.phrases ??= []).push(...layer.phrases);
+        }
+      }
+    }
   }
   for (const e of source.expression ?? []) {
     const noteId = mapping.get(e.noteId);
@@ -450,7 +482,7 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
   const value = raw as Vocals;
   shape(
     value,
-    "version language words expression phraseExpression silentNoteIds takeRevision compatibilityChoices harmonyEdits",
+    "version language words expression phraseExpression silentNoteIds takeRevision compatibilityChoices harmonyEdits expressionOverrides",
   );
   check(value.version === 1, "unsupported_singer_version");
   check(value.language === "en" || value.language === "de");
@@ -551,6 +583,62 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
       validateCurve(entry.points, entry.control);
     }
   }
+  if (value.expressionOverrides !== undefined) {
+    const owners = value.expressionOverrides;
+    shape(owners, "version lineupId layers");
+    check(owners.version === 1, "unsupported_singer_version");
+    bytes(owners.lineupId, 256);
+    check(!value.harmonyEdits || owners.lineupId === value.harmonyEdits.lineupId, "different_singer_lineup");
+    const seen = new Set<string>();
+    let count = 0;
+    function validateValue(key: keyof ExpressionControls, v: CurveOverride | VibratoOverride) {
+      check(v && (v.mode === "off" || v.mode === "override"));
+      if (v.mode === "off") return shape(v, "mode");
+      if (key === "vibrato") {
+        shape(v, "mode delay rateHz depthCents");
+        check("delay" in v);
+        if ("delay" in v) {
+          range(v.delay, 0, 10000, true);
+          range(v.rateHz, 3, 9);
+          range(v.depthCents, 0, 100);
+        }
+      } else {
+        shape(v, "mode points interpolation");
+        check("points" in v && (v.interpolation === "linear" || v.interpolation === "spline"));
+        if ("points" in v) validateCurve(v.points, key);
+      }
+    }
+    for (const layer of list(owners.layers, 4, 1)) {
+      shape(layer, "target notes phrases");
+      shape(layer.target, "kind partId");
+      check(layer.target.kind === "part" && !!(layer.notes || layer.phrases));
+      bytes(layer.target.partId);
+      unique(seen, layer.target.partId);
+      const local = new Set<string>();
+      if (layer.notes !== undefined) for (const row of list(layer.notes, 10000, 1)) {
+        shape(row, "noteId controls");
+        check(ids.has(row.noteId), "dangling_singer_note");
+        unique(local, row.noteId);
+        shape(row.controls, "vibrato dynamicsDb pitchCents breathiness tension");
+        const keys = Object.keys(row.controls) as (keyof ExpressionControls)[];
+        check(keys.length > 0);
+        for (const k of keys) validateValue(k, row.controls[k]!);
+        count += keys.length;
+      }
+      const ranges = new Set<string>();
+      if (layer.phrases !== undefined) for (const row of list(layer.phrases, 40000, 1)) {
+        shape(row, "control noteIds value");
+        check(Object.keys(bounds).includes(row.control));
+        for (const id of list(row.noteIds, 10000, 1)) {
+          check(ids.has(id), "dangling_singer_note");
+          unique(ranges, JSON.stringify([id, row.control]));
+          count++;
+        }
+        validateValue(row.control, row.value);
+      }
+      check(count <= 100000, "singer_limit");
+    }
+  }
   const choices = new Set<string>();
   if (value.compatibilityChoices !== undefined)
     for (const c of list(value.compatibilityChoices, 10000)) {
@@ -590,6 +678,23 @@ export function singerHistory(node: unknown): boolean {
   );
 }
 
+function mapExpressionNotes(source: ExpressionOverrides, ids: Map<string,string>) {
+  const data = structuredClone(source);
+  data.layers = data.layers.filter(layer => {
+    if (layer.notes) {
+      layer.notes = layer.notes.flatMap(row => ids.has(row.noteId) ? [{...row,noteId:ids.get(row.noteId)!}] : []);
+      if (!layer.notes.length) delete layer.notes;
+    }
+    if (layer.phrases) {
+      for (const row of layer.phrases) row.noteIds = row.noteIds.flatMap(id => ids.get(id) ?? []);
+      layer.phrases = layer.phrases.filter(row => row.noteIds.length);
+      if (!layer.phrases.length) delete layer.phrases;
+    }
+    return layer.notes || layer.phrases;
+  });
+  return data.layers.length ? data : undefined;
+}
+
 export function retainLyrics(pad: ScorePadState): ScorePadState {
   if (!pad.vocals) return pad;
   const ids = new Set(pad.notes.map((n) => n.id));
@@ -607,6 +712,10 @@ export function retainLyrics(pad: ScorePadState): ScorePadState {
       v.harmonyEdits.edits.filter((e) => ids.has(e.noteId)),
     );
     if (!v.harmonyEdits.edits.length) delete v.harmonyEdits;
+  }
+  if (v.expressionOverrides) {
+    v.expressionOverrides = mapExpressionNotes(v.expressionOverrides, new Map(Array.from(ids, id => [id,id])));
+    if (!v.expressionOverrides) delete v.expressionOverrides;
   }
   if (v.expression) v.expression = v.expression.filter((e) => ids.has(e.noteId));
   if (v.phraseExpression) {

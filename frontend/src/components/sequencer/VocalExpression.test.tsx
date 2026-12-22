@@ -77,3 +77,39 @@ it("offers the active voice's controls and keeps unsupported expression on a voi
   fireEvent.click(button("Reset to automatic"));
   expect(save).toHaveBeenCalledWith({ noteId: "first", tension: [[5000, 0.75]] }, "breathiness");
 });
+
+it("reports partial support, edits only the chosen part and restores inheritance", () => {
+  const { prior } = singerRepairFixture(defaultScoreTrack(1, defaultSequencerState().timing).pads[0]);
+  const vocals = prior.vocals!;
+  vocals.expression!.push({noteId:"first",tension:[[5000,0.6]]});
+  const save = vi.fn(), saveVocals = vi.fn<(next: typeof vocals) => boolean>(() => true);
+  const layout = {lineupId:"lead", parts:["A","B"].map((bank, ordinal) => ({
+    partId:bank, ordinal, label:bank, color:undefined, slots:[{memberId:bank,bank,controls:ordinal ? ["tension"] : ["vibrato"]}],
+  }))};
+  function editor(v = vocals) {
+    return <VocalExpression header={null} trackId="lead" disabled={false} layout={layout}
+      notes={prior.notes} vocals={v} noteId="first" labels={links(v)} copy={vocalCopy("english")}
+      left={0} width={900} pixels={64/20160} secondsPerTick={1/40320} selectNote={vi.fn()}
+      roll={{layer:null, top:1300, height:360, row:24, editing:true, toggle:vi.fn()}}
+      save={save} saveVocals={saveVocals}>{null}</VocalExpression>;
+  }
+  const view = render(editor());
+  const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button",{name}));
+  click(/Tension\s*1\/2/);
+  const choose = (id: string) => fireEvent.change(screen.getByRole("combobox",{name:"Expression for"}),{target:{value:id}});
+  choose("A");
+  expect(screen.getByText(/Inactive/)).toBeTruthy();
+  choose("B");
+  click("Override");
+  expect(saveVocals).toHaveBeenCalledWith(expect.objectContaining({expressionOverrides:expect.objectContaining({
+    layers:[{target:{kind:"part",partId:"B"},notes:[{noteId:"first",controls:{
+      tension:{mode:"override",points:[[5000,0.6]],interpolation:"linear"},
+    }}]}],
+  })}));
+  click("Off");
+  const off = saveVocals.mock.lastCall!;
+  view.rerender(editor(off[0]));
+  click("Inherited");
+  expect(saveVocals).toHaveBeenLastCalledWith(vocals);
+  expect(save).not.toHaveBeenCalled();
+});

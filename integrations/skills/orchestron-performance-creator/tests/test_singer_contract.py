@@ -141,3 +141,16 @@ def test_edited_harmony_clip_and_baked_transposition(members):
         assert private[2]["overrides"][0]["pitch"] == 70
         assert private[3]["segments"][1]["pitch"] == 72
         assert "pitch" not in private[3]["segments"][0]
+
+
+def test_part_expression_clip_format_and_runtime():
+    folder = Path(__file__).resolve().parents[4] / "backend/tests/fixtures/singer"
+    config = deepcopy(FIXTURE["config"])
+    clip = config["sequencer"]["clipArrangement"] = deepcopy(FIXTURE["clip"])
+    layer = json.loads((folder / "expression.json").read_text().replace('"a"', '"n0"'))
+    clip["lanes"][0]["definitions"][0]["payload"]["vocals"]["expressionOverrides"] = layer
+    clip["version"] = 16
+    set_authored_version(config)
+    assert config["version"] == 44
+    normalize_performance_config(config, [{"id": "voice", "name": "Voice", "always_on": False}])
+    assert build_runtime_config(config)["score_tracks"][0]["pads"][0]["vocals"]["expressionOverrides"] == layer

@@ -157,7 +157,7 @@ def validate_sections(group, notes):
     total = 0
     melody = [n["pitch"] for n in notes]
     for i, part in enumerate(items(group["sections"], 4, 1)):
-        obj(part, "pitches banks levelDb", "cuts variants" if i else "variants")
+        obj(part, "pitches banks levelDb", "cuts variants expressions" if i else "variants expressions")
         if "cuts" in part:
             validate_cuts(part["cuts"], notes)
         number(part["levelDb"], -36, 0)
@@ -170,6 +170,17 @@ def validate_sections(group, notes):
             total += 1
             if bank not in used:
                 used.append(bank)
+        if "expressions" in part:
+            seen = set()
+            for entry in items(part["expressions"], len(set(banks)), 1):
+                obj(entry, "bank notes")
+                bank = number(entry["bank"], 0, len(group["voices"]) - 1, True)
+                require(bank in banks and bank not in seen)
+                seen.add(bank)
+                last = -1
+                for row in items(entry["notes"], len(notes), 1):
+                    obj(row, "index expression")
+                    last = number(row["index"], last + 1, len(notes) - 1, True)
         if "variants" in part:
             used_slots = set()
             for variant in items(part["variants"], len(banks), 1):
@@ -230,6 +241,10 @@ def validate_request(body, adapter):
         for section in (group or {}).get("sections", []):
             if i not in section["banks"]:
                 continue
+            for entry in section.get("expressions", ()):
+                if entry["bank"] == i:
+                    for row in entry["notes"]:
+                        validate_expression(row["expression"], current, plan["language"])
             lines = [section] * len(section["banks"])
             for variant in section.get("variants", ()):
                 for slot in variant["members"]:
@@ -250,6 +265,11 @@ def resolve_adapter(adapter, voice):
     return adapter
 
 
+def validate_expression(controls, adapter, language):
+    require(isinstance(controls, dict) and controls.keys() <= set(adapter.profile["controls"]), "unsupported_control")
+    vocals(dict(version=1, language=language, words=[], expression=[dict(noteId="n", **controls)]), [dict(id="n")])
+
+
 def validate_part(plan, adapter):
     plan = obj(plan, IDENTITY + " frames notes recipe quality", "overrides takeRevision cuts")
     require(plan["quality"] == "final" and plan["recipe"] == adapter.profile["recipe"], "unsupported_recipe")
@@ -267,15 +287,7 @@ def validate_part(plan, adapter):
         require(idx == previous + 1 or (idx == previous and start == last), f"invalid_continuation:{i}")
         previous, last = idx, end
         if "expression" in note:
-            controls = note["expression"]
-            require(
-                isinstance(controls, dict) and controls.keys() <= set(adapter.profile["controls"]),
-                "unsupported_control",
-            )
-            vocals(
-                dict(version=1, language=plan["language"], words=[], expression=[dict(noteId="n", **controls)]),
-                [dict(id="n")],
-            )
+            validate_expression(note["expression"], adapter, plan["language"])
     syllables = pronunciation(plan, adapter)
     require(len(syllables) == previous + 1, "syllable_count")
     # Reject collapsed notes or impossible syllables before invoking an acoustic model.

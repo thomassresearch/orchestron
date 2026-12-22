@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { expressionBounds, type Vocals } from "../../lib/singer";
 import { combinedSamples, curveAt, defaultVibrato, phraseGeometry, putPoint, sampleSpline, vibratoAt, withCurve, type Control, type ExpressionSpan, type Point } from "../../lib/singerExpression";
+import { layerValue, phraseSamples } from "../../lib/singerExpressionLayers";
+import type { ExpressionLayer } from "../../lib/singer";
 import type { Expression, LyricLink } from "../../lib/singerLyrics";
 import { scorePitchLabel } from "../../lib/scoreSequencer";
 import type { ScoreNoteState } from "../../types";
@@ -8,6 +10,8 @@ import { Breakpoint } from "../BreakpointEditor";
 import type { VocalCopy } from "./vocalCopy";
 
 export type VocalRoll = {
+  target?: string;
+  setTarget?: (id: string) => void;
   layer: SVGGElement | null;
   top: number;
   height: number;
@@ -31,6 +35,10 @@ export type VocalLane = {
 type Segment = { note: ScoreNoteState; row: Expression; x: number; span: number; centre: number; words: LyricLink[] };
 type Gesture = { id: number; segment: Segment; point?: number; startX: number; startY: number; moved?: boolean; preview?: Expression };
 type Props = VocalLane & {
+  inherited?: boolean;
+  parent?: Vocals;
+  overrides?: ExpressionLayer;
+  inactive?: boolean;
   control: Control;
   colors: Record<Control, string>;
   available: Control[];
@@ -79,7 +87,7 @@ function localPoint(e: PointerEvent<SVGSVGElement>) {
   return matrix ? new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse()) : { x: e.clientX, y: e.clientY };
 }
 
-export function VocalCurve({ notes, vocals, labels, active, phrase, spans, control, colors, available, copy, left, width, pixels, roll, secondsPerTick, commit, picked, pick }: Props) {
+export function VocalCurve({ parent, overrides, inherited, inactive, notes, vocals, labels, active, phrase, spans, control, colors, available, copy, left, width, pixels, roll, secondsPerTick, commit, picked, pick }: Props) {
   const [lo, hi] = control === "vibrato" ? [-100, 100] : expressionBounds[control];
   // The nested viewport starts after the fixed piano keys and bar ruler.
   const plot = Math.max(1, width - 64), height = Math.max(1, roll.height - 26);
@@ -112,30 +120,40 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
   }, [phrase, notes, active, pixels, left, roll.row, roll.top]);
 
   const ranges = useMemo(() => {
-    if (!vocals.phraseExpression?.length) return [];
+    if (!vocals.phraseExpression?.length && !parent?.phraseExpression?.length) return [];
     const silent = new Set(vocals.silentNoteIds);
     const byId = new Map(notes.filter(n => !silent.has(n.id)).map(n => [n.id, n]));
-    return vocals.phraseExpression.flatMap(curve => {
+    const curves = [...new Set([...vocals.phraseExpression ?? [], ...parent?.phraseExpression?.filter(c => c.control === control) ?? []])];
+    return curves.flatMap(curve => {
+      if (!curve.points.length) return [];
       const members = curve.noteIds.flatMap(id => byId.get(id) ?? []);
-      return members.length ? [{ ...curve, ...phraseGeometry(members) }] : [];
+      return members.length ? [{ ...curve, comparison:parent?.phraseExpression?.includes(curve), ...phraseGeometry(members) }] : [];
     });
-  }, [notes, vocals]);
+  }, [notes, vocals, parent, control]);
   // Draw only authored lines behind the active editor. Keep their scales
   // independent of the selected control and reuse them during pointer movement.
   const references = useMemo(() => {
     const lines = [];
     for (const range of ranges) {
       const key = range.control;
-      if (!available.includes(key) || (key === control && range.noteIds === phrase?.noteIds)) continue;
+      if (!available.includes(key) || (!range.comparison && key === control && range.noteIds === phrase?.noteIds)) continue;
       const x = range.start * pixels - left, span = (range.end - range.start) * pixels;
       if (x >= plot || x + span <= 0) continue;
-      const points = curveLine(sampleSpline(range.points, key, true), x, span,
+      const points = curveLine(phraseSamples(range), x, span,
         centreY(range.centrePitch, roll.row, roll.top), curveScale(key, roll.row, height, true));
-      lines.push(<polyline key={key + ":" + range.noteIds[0]} data-reference-phrase={key}
+      lines.push(<polyline key={(range.comparison ? "parent:" : "") + key + ":" + range.noteIds[0]} strokeDasharray={range.comparison ? "2 4" : undefined} data-reference-phrase={key}
         stroke={colors[key]} points={points} />);
     }
+    const parents = new Map(parent?.expression?.map(r => [r.noteId, r]));
     for (const segment of segments) {
       const { row, centre, x, span } = segment;
+      const source = parents.get(row.noteId);
+      if (!phrase && source?.[control]) {
+        const points = control === "vibrato"
+          ? vibratoLine(segment, source.vibrato!, plot, secondsPerTick, scale)
+          : curveLine(source.splines?.includes(control) ? sampleSpline(source[control]!, control) : source[control]!, x, span, centre, scale);
+        lines.push(<polyline key={"parent:" + row.noteId} strokeDasharray="2 4" stroke={colors[control]} points={points}/>);
+      }
       for (const key of available) {
         if (!row[key] || (key === control && !phrase) || (pitch && key === "vibrato")) continue;
         const unit = curveScale(key, roll.row, height, false);
@@ -147,7 +165,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
       }
     }
     return lines;
-  }, [ranges, segments, available, colors, control, phrase, pitch, pixels, left, plot, height, roll.row, roll.top, secondsPerTick]);
+  }, [ranges, segments, parent, scale, available, colors, control, phrase, pitch, pixels, left, plot, height, roll.row, roll.top, secondsPerTick]);
 
   function cancel() {
     drag.current = undefined;
@@ -209,7 +227,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
     const cached = sampled.get(range);
     if (cached) return cached;
     const row = range === phrase && preview ? preview.row : range.row;
-    const points = control !== "vibrato" ? sampleSpline(row[control] ?? [], control, true) : [];
+    const points = control === "vibrato" ? [] : row.splines?.includes(control) ? sampleSpline(row[control] ?? [], control, true) : row[control] ?? [];
     sampled.set(range, points);
     return points;
   }
@@ -219,6 +237,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
     if (pitch && (centre + 3 * roll.row < 0 || centre - 3 * roll.row > height)) return null;
     const overlay = segment === shared;
     const editable = !shared || overlay;
+    const dash = inherited && !layerValue(overrides, control, note.id, overlay) && preview?.row.noteId !== saved.noteId ? "9 3" : undefined;
     const range = spans?.get(note.id);
     const row = editable && preview?.row.noteId === saved.noteId ? preview.row : saved;
     const selected = shared ? overlay || range === phrase : (preview?.row.noteId ?? active) === note.id;
@@ -273,9 +292,9 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
         {combined && <polyline className="singer-combined" points={combined} fill="none" stroke="#f1f5f9" strokeWidth="1.6" strokeDasharray="4 4" />}
         {editable && points.length > 0 && <>
           <polygon points={`${x},${y(0)} ${curve} ${x + span},${y(0)}`} fill="currentColor" fillOpacity=".14" />
-          <polyline className="singer-line-curve" points={curve} fill="none" stroke="currentColor" strokeWidth="2.5" />
+          <polyline className="singer-line-curve" strokeDasharray={dash} points={curve} fill="none" stroke="currentColor" strokeWidth="2.5" />
         </>}
-        {wave && <polyline className="singer-line-curve" points={wave} fill="none" stroke={colors.vibrato}
+        {wave && <polyline className="singer-line-curve" strokeDasharray={dash} points={wave} fill="none" stroke={colors.vibrato}
           data-reference-note={pitch ? "vibrato" : undefined} pointerEvents="none" strokeWidth={pitch ? 1.5 : 2} />}
         {control === "vibrato" && v && <>
           <path d={`M${px(v.delay)} ${top}V${bottom} M${px(v.delay)} ${y(v.depthCents)}H${x + span}`} stroke="currentColor" strokeDasharray="4 3" />
@@ -295,7 +314,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
     <svg className="singer-curve" x={left + 64} y={roll.top + 26} width={plot} height={height}
       style={{ color: colors[control] }} aria-label={control === "vibrato" ? copy("vibratoHelp") : copy("offset")}
       onPointerDown={e => {
-        if (drag.current || e.button !== 0) return;
+        if (inactive || drag.current || e.button !== 0) return;
         const target = e.target as SVGElement;
         const id = target.closest("[data-vocal-note]")?.getAttribute("data-vocal-note");
         if (shared && id && spans?.get(id) !== phrase) {
@@ -326,7 +345,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
       onContextMenu={e => {
         e.preventDefault();
         const target = e.target as SVGElement;
-        if (control === "vibrato" || target.dataset.point === undefined) return;
+        if (inactive || control === "vibrato" || target.dataset.point === undefined) return;
         const row = shared?.row ?? segments.find(s => s.note.id === target.closest("[data-vocal-note]")?.getAttribute("data-vocal-note"))?.row;
         if (!row) return;
         commit(withCurve(row, control, row[control]!.filter((_, i) => i !== Number(target.dataset.point))));

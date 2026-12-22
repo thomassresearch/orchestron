@@ -38,12 +38,15 @@ export function withLineupIds(seq: SequencerState, bindings: SequencerInstrument
   const owners = new Set<string>();
   for (const track of seq.scoreTracks)
     for (const pad of track.pads) {
+      if (pad.vocals?.expressionOverrides) owners.add(pad.vocals.expressionOverrides.lineupId);
       if (pad.vocals?.harmonyEdits) owners.add(pad.vocals.harmonyEdits.lineupId);
     }
   for (const lane of seq.clipArrangement?.lanes ?? [])
     for (const def of lane.definitions) {
-      if (def.kind === "pattern" && def.source === "score" && def.payload.vocals?.harmonyEdits)
-        owners.add(def.payload.vocals.harmonyEdits.lineupId);
+      if (def.kind === "pattern" && def.source === "score") {
+        if (def.payload.vocals?.harmonyEdits) owners.add(def.payload.vocals.harmonyEdits.lineupId);
+        if (def.payload.vocals?.expressionOverrides) owners.add(def.payload.vocals.expressionOverrides.lineupId);
+      }
     }
   return bindings.map((b) =>
     b.singer && b.singer.harmony?.version !== 2 && owners.has(b.id)
