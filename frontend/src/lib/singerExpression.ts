@@ -39,6 +39,15 @@ export type ExpressionSpan = {
   row: Expression;
 };
 
+export function phraseGeometry(members: ScoreNoteState[]) {
+  const pitches = members.map(n => n.pitch);
+  return {
+    start: Math.min(...members.map(n => n.startTicks)),
+    end: Math.max(...members.map(n => n.startTicks + n.durationTicks)),
+    centrePitch: (Math.min(...pitches) + Math.max(...pitches)) / 2,
+  };
+}
+
 // Resolve saved membership before suggesting a new range. A change of tempo or
 // lyric boundaries must never split an authored curve into independent copies.
 export function expressionSpans(notes: ScoreNoteState[], vocals: Vocals, control: Curve,
@@ -51,11 +60,8 @@ export function expressionSpans(notes: ScoreNoteState[], vocals: Vocals, control
     if (!members.length) return;
     const noteIds = saved?.noteIds ?? members.map(n => n.id);
     const row = { noteId: noteIds[0] };
-    const pitches = members.map(n => n.pitch);
     const span = {
-      noteIds, count: members.length, start: Math.min(...members.map(n => n.startTicks)),
-      end: Math.max(...members.map(n => n.startTicks + n.durationTicks)),
-      centrePitch: (Math.min(...pitches) + Math.max(...pitches)) / 2,
+      noteIds, count: members.length, ...phraseGeometry(members),
       row: saved ? withCurve(row, control, saved.points) : row,
     };
     for (const note of members) spans.set(note.id, span);

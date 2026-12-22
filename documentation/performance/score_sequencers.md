@@ -21,7 +21,7 @@ After **Apply lyrics**, check the [words below the notes in Arrange](multitrack_
 
 ### Edit an existing line
 
-Double-click the Score pattern in **Arrange** and choose **Lyrics**. Click the pencil beside the line under the syllables to edit the words in place. This also works for lyrics imported with a performance.
+Double-click the Score pattern in **Arrange** and choose **Lyrics**. Click the pencil under the syllables to open the lyrics field. On a new line, select notes first or start at the cursor. On a saved or imported line, the field opens with the **Whole line** ready to edit.
 
 ![Pencil beside the saved lyric line under the syllables](../../screenshots/singer-lyric-pencil.png)
 
@@ -29,7 +29,7 @@ Keep the same number of syllables and holds to preserve their timing. For exampl
 
 ![Editing the line in place with the revised words above Apply lyrics and Cancel](../../screenshots/singer-lyric-inline.png)
 
-To replace just a few words, select the corresponding notes and type in **Lyrics**. Include the whole word and any notes that sustain it. To start at the cursor instead, click empty space with the selection tool. Alternatively, choose **Fill with la**.
+To replace just a few words, select the corresponding notes, click the pencil and choose **Selected notes**. Include the whole word and any notes that sustain it. To start at the cursor, click empty space with **Select**, click the pencil and choose **From cursor**. Type the new words or choose **Fill with la**. **Apply lyrics** and **Cancel** both close the field.
 
 An installed English or German voice suggests syllables and supplies phonemes automatically. Use a hyphen to choose the spelling boundary yourself. If the dictionary cannot find a word, mark the syllables and correct the phones after applying. On a playback-only installation, open the performance in an authoring build to edit it.
 
@@ -37,14 +37,14 @@ An installed English or German voice suggests syllables and supplies phonemes au
 
 When you replace a note, some syllables can lose their place. An orange outline and **!** mark each note that still needs lyrics. Click the warning in **Vocals** to select the note and bring it into view. The pitch, bar and beat refer to the pattern, starting at bar 1.
 
-![The final G sharp in bar 4 needs lyrics. The first two syllables of melody are unassigned.](../../screenshots/score-repair-line.png)
+![The final G sharp in bar 4 needs lyrics. The first two syllables of afternoon are unassigned.](../../screenshots/score-repair-line.png)
 
 1. Choose **Repair line** or the pencil beside the saved line. Both open the whole linked line, including the missing syllables of partially linked words. You can leave the words as they are.
-2. Leave **Share notes between syllables** checked when there are more syllables than notes. In this example, `Sum-mer mel-o-dy` places two syllables on each of the first two notes and the last syllable on the final note.
+2. Leave **Share notes between syllables** checked when there are more syllables than notes. In this example, `Sun-day aft-ern-oon` places two syllables on each of the first two notes and the last syllable on the final note.
 3. Check the starts under the notes. Orchestron keeps compatible manual starts and looks for missing ones in the available Undo history of this pattern. If a start is no longer available, check the suggested spacing and adjust it after applying. Notes, durations and expression stay in place.
 4. Choose **Apply lyrics** to update the draft in one edit, or **Cancel** to leave it unchanged. Choose **Prepare vocals** to check the result. In Arrange, use **Apply** to commit the pending arrangement edits, then **Save Performance**.
 
-![The repaired line places mer at 37.08% and o at 76.67% of their notes.](../../screenshots/score-repair-preview.png)
+![The repaired line places day at 37.08% and ern at 76.67% of their notes.](../../screenshots/score-repair-preview.png)
 
 A partial selection still needs the whole word. If a word extends onto a hidden or muted note, restore the pattern length or the note's velocity before replacing it. Completely unassigned words stay in **Unassigned**. Use **Sing selected notes only** for pitches that should stay silent in the vocal part.
 
@@ -54,7 +54,7 @@ Drag the divider above the pattern toolbar up to enlarge the whole editor. **Exp
 
 ### Time two words on one note
 
-1. Select one long note. Type `comes down` in **Lyrics**, leave **Share notes between syllables** checked and choose **Apply lyrics**. Both words now share the same pitch. The second starts halfway through the note.
+1. Select one long note and click the pencil in **Lyrics**. If the line already has words, choose **Selected notes**. Type `comes down`, leave **Share notes between syllables** checked and choose **Apply lyrics**. Both words now share the same pitch. The second starts halfway through the note.
 2. Drag **down** to the right to hold **comes** longer. The gold edge marks a start inside the note. To place it exactly, select **down**, set **Start within note (%)** to `62.5` and press Enter. The two words keep their proportions when you resize the note.
 3. Choose **Prepare vocals** and listen with **Audition phrase**. If the consonants sound rushed, move the boundary earlier or lengthen the note.
 
@@ -93,13 +93,15 @@ You can also type symbols directly in **Phones** or enter a single syllable as `
 
 After a language change, **Review compatibility** lets you retain unsupported settings and use automatic values for the new language.
 
-![German pronunciation and onset correction for Über, with a prepared phrase ready to play](../../screenshots/singer-german-lyrics.png)
+![Manual German pronunciation for Über with the onset set to −8 ms](../../screenshots/singer-german-lyrics.png)
 
 <a id="shape-expression-under-the-syllables"></a>
 
 ### Shape expression in the piano roll
 
-Finish or cancel any lyric edit. Beside **Vocals**, choose **Dynamics (dB)**, **Pitch (ct)** or **Vibrato**. CHiAKi also offers **Breathiness** and **Tension**. The curve appears over the notes, with the syllables above them. Scroll up or down and the curve, its points and the scale move with the notes. Drag the divider above **Vocals** down for more room. Use **Time zoom** to spread out short notes.
+Finish or cancel any lyric edit. Beside **Vocals**, choose **Dynamics (dB)**, **Pitch (ct)** or **Vibrato**. CHiAKi also offers **Breathiness** and **Tension**. All the curves you’ve edited for the voice appear together over the notes. The selected control has a strong line and editable handles. Lighter lines show the other edits, including phrase curves. Choose a different control beside **Vocals** to work on its curve.
+
+Scroll up or down and the curves, points and scale move with the notes. Drag the divider above **Vocals** down for more room. Pinch or use **Ctrl** and the wheel over the piano roll to spread out short notes.
 
 **Shape a whole phrase.** Choose **Dynamics (dB)** and click **Phrase**. The number beside it tells you how many notes are highlighted. With one note selected, the range extends to phrase breaks or rests of at least one second. To choose a different passage, use **Select** first and drag a box around several notes. Reopen **Dynamics (dB)** and choose **Phrase**.
 
@@ -117,7 +119,7 @@ The first point saves the range. Click any syllable in it to return to that curv
 2. Drag a point to move it. The point stays on its note, between its neighbours. Press **Escape** during a drag to cancel. Right-click a point to remove it.
 3. For an exact edit, click a point, change **Position (%)** or its value and choose **Update point**. You can also choose **Remove point** here. To place a new point by number, use **Add point**.
 
-![Dynamics over the notes of Sunday light on the sea, with a swell on Sunday and a fade on sea](../../screenshots/score-expression-dynamics.png)
+![Blue dynamics with editable points over Sunday light on the sea, with lighter teal pitch bends and gold vibrato waves](../../screenshots/score-expression-dynamics.png)
 
 If a curve has more than eight points, **Simplify** shows the point count before and after reduction. It keeps the ends and approximates the shape with up to eight points. Use **Undo** to restore the original. Existing straight segments keep their sound until you edit that curve. **Reset to automatic** clears just the chosen control on the selected note.
 
@@ -129,7 +131,7 @@ If a curve has more than eight points, **Simplify** shows the point count before
 
 ![Vibrato on the selected G4 with its delay, rate and depth below the piano roll](../../screenshots/score-expression-vibrato.png)
 
-Click **Expression** to hide the curve or bring it back. **Draw** and **Select** return to editing notes. The voice adds its own pitch and pronunciation during rendering. Choose **Prepare vocals** and **Audition phrase** to hear the result.
+Click **Expression** to hide the curves or bring them back. **Draw** and **Select** return to editing notes. The voice adds its own pitch and pronunciation during rendering. Choose **Prepare vocals** and **Audition phrase** to hear the result.
 
 When sharing a performance with phrase curves, use an Orchestron version that supports them on both computers. Older versions cannot open these edits, even if they support single-note splines.
 
@@ -176,7 +178,7 @@ All six sing English and German and support pitch, dynamics and vibrato. Review 
 3. Return to **Vocals** and choose **Prepare vocals**. The progress bar counts completed members across phrases. **Requested** and **Ready** show the size of the section and the current complete take. **Cancel** stops preparation without selecting a partial choir.
 4. Choose **Play edited Score** to hear the mixer and live **Stereo width** control. The phrase player auditions the dry stereo mix. Use **Save Performance** to keep the selected recording locally.
 
-![Eight German voices ready from four neural takes in Score](../../screenshots/singer-choir-score.png)
+![German lyrics in Score with eight singers requested before choosing Prepare vocals](../../screenshots/singer-choir-score.png)
 
 If a voice is unavailable, its matching saved recording can still play. Install that version to change the music, or explicitly choose a replacement and review pronunciation and expression compatibility. A performance can use the same patch twice with different settings for a solo verse and a choral refrain.
 
@@ -208,7 +210,7 @@ Press and hold a key on the vertical keyboard to try a pitch. Release it to stop
 - **Select:** drag a rectangle around notes. Cmd/Ctrl-click adds or removes a note from the selection; dragging selected notes moves them together.
 - **Copy / Paste:** copy selected notes and paste them at the last clicked score position. In Live, you can also paste between physical pads on the same device.
 - **Note properties:** right-click a note, or select it and press **Shift+F10**. Set velocity or add a chord from **In scale** or **Out of scale**. Added tones inherit the root's start, duration and velocity, and remain independently editable. Identical pitch/start/duration combinations are not added again.
-- **Time zoom**, **Pitch zoom**, and **Fit score** control the view. Scroll to reach other pitches or later passages. The white playhead follows audible time on the sounding pattern, independently of editing another pattern.
+- Pinch or hold **Ctrl** and turn the wheel over the piano roll to change **Time zoom** around the pointer. The piano keys stay the same height. Turn the wheel alone to scroll through pitches. Use **Pitch zoom** to change the key height or **Fit score** to see the full timeline. The white playhead follows audible time on the sounding pattern, independently of editing another pattern.
 - **− ♪ / + ♪** transpose notes by a scale degree using the same calculation as melodic sequencers. Hold Shift for an octave. To copy the entire score in Live, open **Pad actions**, select the source pad, choose a destination under **Copy pad to…** and confirm the copy. This includes the length, scale and mode.
 
 Keyboard commands apply within the focused editor: Delete/Backspace removes

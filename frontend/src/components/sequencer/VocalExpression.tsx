@@ -29,7 +29,7 @@ export function VocalExpression({ header, children, trackId, noteId, selected, c
   const [preferred, choose] = usePerformanceEditorState<Control>(`device:${trackId}`, "expressionControl", "pitchCents");
   const [phraseMode, setPhraseMode] = usePerformanceEditorState(`device:${trackId}`, "phraseExpression", false);
   const { editing, toggle } = roll;
-  const available = (Object.keys(colors) as Control[]).filter(k => !controls || controls.includes(k));
+  const available = useMemo(() => (Object.keys(colors) as Control[]).filter(k => !controls || controls.includes(k)), [controls]);
   const control = available.includes(preferred) ? preferred : available[0];
   const open = editing && !disabled && !!control && !!notes.length;
   useLayoutEffect(() => {
@@ -88,7 +88,7 @@ export function VocalExpression({ header, children, trackId, noteId, selected, c
       {children}
       {open && <section className="singer-expression" id={id} aria-label={copy("expression")} style={{ color: colors[control] }}>
         {roll.layer && createPortal(
-          <VocalCurve {...lane} color={colors[control]} active={active?.id} control={control} commit={commit} spans={spans} phrase={phrase}
+          <VocalCurve {...lane} colors={colors} available={available} active={active?.id} control={control} commit={commit} spans={spans} phrase={phrase}
             picked={point === undefined ? undefined : picked} pick={(note, anchor) => {
               if (!phrase || !phrase.noteIds.includes(note)) selectNote(note);
               pick(anchor);

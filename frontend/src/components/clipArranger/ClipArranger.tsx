@@ -21,6 +21,7 @@ import { setClipClipboard } from "../../store/clipClipboard";
 import { clipboardCopy } from "./clipboardCopy";
 import { PerformanceDeviceName } from "../sequencer/PerformanceDeviceName";
 import { mergeClips, splitClip } from "../../lib/clipArranger/clipWindows";
+import { useTimelineZoom } from "../../hooks/useTimelineZoom";
 import { useRulerLoop } from "./useRulerLoop";
 import { sequencerTransportSubunitsPerStep } from "../../lib/sequencer";
 import { useClipMarquee } from "./useClipMarquee";
@@ -361,31 +362,15 @@ export function ClipArranger({ editedNames, projected, impact, songEdits = [], o
     resumeFollowAt.current = 0;
     zoomAt(minZoom * zoomRatio ** (value / 100), following ? null : timelineWidth / 2);
   };
-  useLayoutEffect(() => {
-    const node = viewport.current;
-    if (!node) return;
-    const mac = /Mac/.test(navigator.platform);
-    const wheel = (event: WheelEvent) => {
-      const target = event.target;
-      if (event.defaultPrevented || event.shiftKey || event.altKey || event.metaKey) return;
-      if (!event.ctrlKey && target instanceof Element && target.closest("input, select, textarea")) return;
-      const mode = event.deltaMode;
-      // Follow owns horizontal movement. Leave vertical scrolling native and keep Ctrl+wheel (pinch) for zoom.
-      if (!event.ctrlKey && (following || mac || !event.deltaY || Math.abs(event.deltaX) >= Math.abs(event.deltaY))) return;
-      const timelineX = event.clientX - node.getBoundingClientRect().left - node.clientLeft - laneHeaderWidth;
-      const offset = Math.max(0, Math.min(timelineWidth, timelineX));
-      event.preventDefault();
-      if (!event.deltaY) return;
-      const unit = mode === WheelEvent.DOM_DELTA_LINE ? 16 : mode === WheelEvent.DOM_DELTA_PAGE ? node.clientHeight : 1;
-      const factor = Math.exp(-event.deltaY * unit / (event.ctrlKey ? 100 : 500));
-      const scale = Math.max(minZoom, Math.min(MAX_ZOOM, (pendingZoom.current?.scale ?? zoom) * factor));
-      // Let the pointer own the view through a burst of wheel events, including during playback.
-      if (following) resumeFollowAt.current = performance.now() + 180;
-      zoomAt(scale, offset);
-    };
-    node.addEventListener("wheel", wheel, { passive: false });
-    return () => node.removeEventListener("wheel", wheel);
-  }, [viewport, laneHeaderWidth, timelineWidth, minZoom, zoom, zoomAt, following]);
+  useTimelineZoom(viewport, (factor, clientX) => {
+    const node = viewport.current!;
+    const timelineX = clientX - node.getBoundingClientRect().left - node.clientLeft - laneHeaderWidth;
+    const offset = Math.max(0, Math.min(timelineWidth, timelineX));
+    const scale = Math.max(minZoom, Math.min(MAX_ZOOM, (pendingZoom.current?.scale ?? zoom) * factor));
+    // Let the pointer own the view through a burst of wheel events, including during playback.
+    if (following) resumeFollowAt.current = performance.now() + 180;
+    zoomAt(scale, offset);
+  }, { ruler: "[data-arranger-ruler]" });
   useLayoutEffect(() => {
     const node = viewport.current, anchor = pendingZoom.current;
     if (!node || !anchor) return;

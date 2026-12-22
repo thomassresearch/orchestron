@@ -57,6 +57,7 @@ type Props = {
   roll: VocalRoll;
   showLyrics: React.Ref<() => void>;
 };
+type LyricDraft = { full: boolean; whole: string; partial: string };
 type Choices = NonNullable<Vocals["compatibilityChoices"]>;
 
 function* earlierVocals(trackId: string, key: string | null, pastPads?: ScorePadState[]) {
@@ -196,7 +197,12 @@ function VocalEditor({
       !s.audioGraph.routes.some((r) => r.sourceId === binding.id) &&
       !s.patches.find((p) => p.id === binding.patchId)?.has_direct_output,
   );
-  const [line, type] = usePerformanceEditorState(`device:${track.id}`, `lyrics:${field}`, "");
+  const [draft, setDraft] = usePerformanceEditorState<LyricDraft | null>(`device:${track.id}`, `lyrics:${field}`, null);
+  const full = draft?.full ?? false;
+  const line = draft ? (full ? draft.whole : draft.partial) : "";
+  function type(text: string) {
+    if (draft) setDraft({ ...draft, [full ? "whole" : "partial"]: text });
+  }
   const input = useRef<HTMLTextAreaElement>(null);
   const pencil = useRef<HTMLButtonElement>(null);
   const [partId, inspect] = useState("");
@@ -263,7 +269,6 @@ function VocalEditor({
     const ids = new Set(selected);
     return notes.filter((n) => ids.has(n.id));
   }, [notes, selected]);
-  const [full, setFull] = usePerformanceEditorState(`device:${track.id}`, `lyricLine:${field}`, false);
   const silent = useMemo(() => new Set(v.silentNoteIds), [v.silentNoteIds]);
   const target = useMemo(
     () =>
@@ -326,18 +331,17 @@ function VocalEditor({
   const canRelink =
     choice.length && row && choice.every((n) => !map.get(n.id)?.some((l) => l.part.id !== row.part.id));
   function editLine() {
-    setFull(true);
-    if (!line) type(lyricLine(linkedWords));
+    setDraft({ full: !!linkedWords.length, whole: lyricLine(linkedWords), partial: "" });
     requestAnimationFrame(() => input.current?.scrollIntoView?.({ block: "nearest" }));
   }
   function finishLine() {
-    type("");
-    setFull(false);
-    if (full) requestAnimationFrame(() => pencil.current?.focus({ preventScroll: true }));
+    setDraft(null);
+    queue(undefined);
+    requestAnimationFrame(() => pencil.current?.focus({ preventScroll: true }));
   }
   function openPronunciation() {
     requestAnimationFrame(() => {
-      const inspector = input.current
+      const inspector = pencil.current
         ?.closest("section")
         ?.querySelector<HTMLDetailsElement>(".singer-pronunciation");
       if (inspector) {
@@ -458,9 +462,9 @@ function VocalEditor({
   const lyricInput = (
     <textarea
       ref={input}
-      autoFocus={full}
-      className={full ? "singer-line" : undefined}
-      rows={line || !linkedWords.length ? 2 : 1}
+      autoFocus
+      className="singer-line"
+      rows={2}
       aria-label={copy("lyrics")}
       value={line}
       placeholder={full ? copy("editLine") : copy("hint")}
@@ -480,7 +484,7 @@ function VocalEditor({
   );
   return (
     <>
-      <VocalExpression header={header} trackId={track.id} controls={controls} disabled={!!line || full || busy}
+      <VocalExpression header={header} trackId={track.id} controls={controls} disabled={!!draft || busy}
         notes={notes} vocals={v} noteId={noteId} selected={selected} labels={stripLabels} copy={copy} left={left} width={width}
         pixels={zoom / beat} roll={roll} selectNote={selectExpression}
         secondsPerTick={secondsPerTick}
@@ -497,7 +501,7 @@ function VocalEditor({
           width={width}
           pixels={zoom / beat}
           active={row?.part.id}
-          disabled={!!line}
+          disabled={!!draft}
           save={save}
           select={(id, part) => {
             select([id]);
@@ -507,16 +511,16 @@ function VocalEditor({
           inspect={openPronunciation}
         />
       </VocalExpression>
-      {full ? lyricInput : linkedWords.length > 0 && !line && (
+      {draft ? lyricInput : (
         <div className="singer-row singer-line-row">
-          <span className="singer-line">{linkedWords.map((w) => w.text).join(" ")}</span>
+          <span className="singer-line">{linkedWords.length ? linkedWords.map((w) => w.text).join(" ") : copy("lyrics")}</span>
           <button
             ref={pencil}
             type="button"
             data-edit-line
             className="singer-action shrink-0"
-            aria-label={copy("editLine")}
-            title={copy("editLine")}
+            aria-label={copy(linkedWords.length ? "editLine" : "addLyrics")}
+            title={copy(linkedWords.length ? "editLine" : "addLyrics")}
             onClick={editLine}
           >
             <Pencil size={14} aria-hidden="true" />
@@ -527,11 +531,11 @@ function VocalEditor({
         <div className="singer-row" role="status">
           <button className="singer-warn" onClick={() => {
             select([issue.note.id]);
-            input.current?.focus({ preventScroll: true });
+            (input.current ?? pencil.current)?.focus({ preventScroll: true });
           }}>
             {describeSingerIssue(issue, track.timing, copy)} · #{notes.indexOf(issue.note) + 1}
           </button>
-          {!full && !proposed && linkedWords.length > 0 && issue.problem !== "overlap" &&
+          {!draft && linkedWords.length > 0 && issue.problem !== "overlap" &&
             <button className="singer-action" onClick={editLine}>{copy("repair")}</button>}
         </div>
       ) : full && problem && proposed ? <p role="status" className="text-teal-200">
@@ -539,7 +543,7 @@ function VocalEditor({
         {preview.words?.flatMap(w => w.syllables).filter(s => s.startPosition).slice(0, 8)
           .map(s => <span key={s.id}> · {s.text} {s.startPosition! / 100}%</span>)}
       </p>
-        : <p className="text-slate-300">{copy("dragHelp")}</p>}
+        : !draft && <p className="text-slate-300">{copy("dragHelp")}</p>}
       <div className="singer-row">
         <label>
           {copy("language")}{" "}
@@ -559,9 +563,8 @@ function VocalEditor({
           <button
             onClick={() => {
               if (onCommit(demoNotes(pad, v.language, beat, track.timing.stepsPerBeat))) {
-                type(demoLyrics[v.language]);
+                setDraft({ full: false, whole: "", partial: demoLyrics[v.language] });
                 select([]);
-                input.current?.focus();
               }
             }}
           >
@@ -602,7 +605,6 @@ function VocalEditor({
       </div>
       {unrouted && <p className="text-amber-200">{copy("connect")}</p>}
       {binding && voices && !voice && <VoiceMissing copy={copy} refresh={refresh} />}
-      {!full && lyricInput}
       {transcription.pending && <span role="status">{copy("transcribing")}</span>}
       {transcription.error && (
         <span role="alert" className="text-amber-200">
@@ -648,18 +650,27 @@ function VocalEditor({
         </div>
       )}
       <div className="singer-row">
-        <button className="singer-action" disabled={!proposed} onClick={apply}>
-          {copy("apply")}
-        </button>
-        {(line || full) && <button onClick={finishLine}>{copy("cancel")}</button>}
-        <button disabled={!target.length} onClick={() => type(target.map(() => "la").join(" "))}>
-          {copy("la")}
-        </button>
-        <button disabled={!!line || !choice.length} onClick={() => save(singOnly(v, notes, selected))}>
+        {draft ? <>
+          <button className="singer-action" disabled={!proposed} onClick={apply}>{copy("apply")}</button>
+          <button onClick={finishLine}>{copy("cancel")}</button>
+          <button disabled={!target.length} onClick={() => type(target.map(() => "la").join(" "))}>
+            {copy("la")}
+          </button>
+          {linkedWords.length > 0 && <div className="singer-scope" role="group" aria-label={copy("lyrics")}>
+            {[true, false].map(whole => (
+              <button key={String(whole)} aria-pressed={full === whole} onClick={() => {
+                setDraft({ ...draft, full: whole });
+                input.current?.focus();
+              }}>
+                {copy(whole ? "wholeLine" : choice.length ? "selectedNotes" : "fromCursor")}
+              </button>
+            ))}
+          </div>}
+        </> : <button disabled={!choice.length} onClick={() => save(singOnly(v, notes, selected))}>
           {copy("solo")}
-        </button>
+        </button>}
       </div>
-      {!line && unsung.length > 0 && (
+      {!draft && unsung.length > 0 && (
         <div className="singer-row">
           {copy("unused")} · {unsung.length}{" "}
           {unsung.slice(0, 32).map(({ part }) => (
@@ -675,7 +686,7 @@ function VocalEditor({
           ))}
         </div>
       )}
-      {!line && row && (
+      {!draft && row && (
         <>
           <div className="singer-row">
             <button aria-label={copy("prev")} disabled={!current} onClick={() => navigate(current - 1)}>
@@ -800,7 +811,7 @@ function VocalEditor({
           </button>
           <button
             className="singer-action"
-            disabled={busy || !!problem || !v.words.length || !!line}
+            disabled={busy || !!problem || !v.words.length || !!draft}
             onClick={() => void prepare()}
           >
             {copy("prepare")}
@@ -816,7 +827,7 @@ function VocalEditor({
             </button>
           )}
           <button
-            disabled={!audio.playing && (!audio.available || busy || !!problem || !v.words.length || !!line)}
+            disabled={!audio.playing && (!audio.available || busy || !!problem || !v.words.length || !!draft)}
             aria-pressed={audio.playing}
             onClick={() => (audio.playing ? void audio.stop() : void audio.send({ source: "score", payload: pad }))}
           >
@@ -869,7 +880,7 @@ function VocalEditor({
             if (errorNote && map.has(errorNote)) {
               select([errorNote]);
               openPronunciation();
-            } else input.current?.focus();
+            } else (input.current ?? pencil.current)?.focus();
           }}
         >
           {copy("problem")} · {error}

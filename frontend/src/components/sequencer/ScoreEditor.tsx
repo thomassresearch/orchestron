@@ -1,3 +1,4 @@
+import { useTimelineZoom } from "../../hooks/useTimelineZoom";
 import { vocalCopy } from "./vocalCopy";
 import { singerAuthoring } from "../../api/singer";
 import { VocalPanel } from "./VocalEditor";
@@ -116,6 +117,9 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   }, [row]);
   const beat = scoreBeatTicks(track.timing), step = beat / track.timing.stepsPerBeat, length = scoreLengthTicks(pad, track.timing);
   const width = pad.lengthBeats * zoom, height = 128 * row + 28;
+  const fitZoom = Math.max(2 ** -4, (view.width - 64) / pad.lengthBeats);
+  // A short pattern can already exceed 256 px per beat after Fit score.
+  const maxZoomPower = Math.max(8, Math.ceil(Math.log2(Math.max(fitZoom, zoom))));
   const snap = (x: number) => Math.round(x / step) * step;
   const points = preview ?? pad.notes;
   const [lyricPreview, setLyricPreview] = useState<Vocals>();
@@ -137,6 +141,37 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   }, [padIndex]);
   const cancel = () => { gesture.current = null; previewRef.current = null; setPreview(null); setMarquee(null); };
   useEffect(() => { setPropertyId(null); cancel(); }, [padIndex]);
+  const anchor = useRef<{ beat: number; offset: number; left?: number; scale: number }>();
+  useTimelineZoom(scroll, (factor, clientX) => {
+    const el = scroll.current!;
+    const offset = Math.max(0, Math.min(view.width - 64, clientX - el.getBoundingClientRect().left - el.clientLeft - 64));
+    const last = anchor.current;
+    // Retain the exact beat across small pinch increments and rounded DOM scroll positions.
+    const same = last && last.scale === zoom && last.offset === offset && last.left === el.scrollLeft;
+    const beat = same ? last.beat : (el.scrollLeft + offset) / zoom;
+    const scale = Math.max(2 ** -4, Math.min(2 ** maxZoomPower, (last && last.left === undefined ? last.scale : zoom) * factor));
+    anchor.current = scale === zoom ? undefined : { beat, offset, scale };
+    setZoom(scale);
+  }, { cancelTouchEdit: () => {
+    cancel();
+    setSelected(selected);
+    setPosition(position);
+  } });
+  useLayoutEffect(() => {
+    const el = scroll.current, target = anchor.current;
+    if (!el || !target || target.left !== undefined || target.scale !== zoom) {
+      anchor.current = undefined;
+      return;
+    }
+    const left = target.beat * zoom - target.offset;
+    const max = Math.max(0, width + 64 - view.width);
+    el.scrollLeft = Math.max(0, Math.min(max, left));
+    target.left = el.scrollLeft;
+    if (left < 0 || left > max) anchor.current = undefined;
+    const next = { left: el.scrollLeft, top: el.scrollTop };
+    saveScroll(next);
+    setView(v => ({ ...v, ...next }));
+  }, [zoom, width, view.width, saveScroll]);
   const selectedSet = new Set(selected);
   function toggleExpression(open: boolean) {
     if (open && !expression && scroll.current) {
@@ -281,8 +316,8 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       {singerAuthoring() && (singer || pad.vocals) && <button className={button + " !border-teal-600 !text-teal-200"} onClick={() => showLyrics.current?.()}>{vocalCopy(language)("lyrics")}</button>}
       {onSubdivision && <SubdivisionSelect timing={track.timing} language={language} onChange={onSubdivision} />}
       <button className={button} onClick={copy} disabled={!selected.length}>{c.copy}</button><button className={button} onClick={paste} disabled={!clipboard.notes.length}>{c.paste}</button>
-      <button className={button} onClick={() => { setZoom(Math.max(0.0625, (view.width - 64) / pad.lengthBeats)); if (scroll.current) scroll.current.scrollLeft = 0; }}>{c.fit}</button>
-      <label className="text-xs text-slate-400">{c.zoom} <input aria-label={c.zoom} type="range" min={-4} max={8} step={0.1} value={Math.log2(zoom)} onChange={e => setZoom(2 ** Number(e.target.value))} /></label>
+      <button className={button} onClick={() => { setZoom(fitZoom); if (scroll.current) scroll.current.scrollLeft = 0; }}>{c.fit}</button>
+      <label className="text-xs text-slate-400">{c.zoom} <input aria-label={c.zoom} type="range" min={-4} max={maxZoomPower} step={0.1} value={Math.log2(zoom)} onChange={e => setZoom(2 ** Number(e.target.value))} /></label>
       <label className="text-xs text-slate-400">{c.height} <input aria-label={c.height} type="range" min={14} max={72} value={row} onChange={e => {
         const next = Number(e.target.value);
         const centre = (view.height - 28) / 2;

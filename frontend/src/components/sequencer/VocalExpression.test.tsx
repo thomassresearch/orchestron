@@ -53,10 +53,13 @@ it("offers the active voice's controls and keeps unsupported expression on a voi
   const view = render(lane(extended));
   const button = (name: string) => screen.getByRole("button", { name });
   fireEvent.click(button("Tension"));
+  expect(layer.querySelectorAll('[data-reference-note="breathiness"]')).toHaveLength(1);
+  expect(layer.querySelectorAll('[data-reference-note="tension"]')).toHaveLength(0);
   expect(layer.querySelector("circle[data-point]")?.getAttribute("cx")).toBe("128");
   view.rerender(lane(standard));
   expect(screen.queryByRole("button", { name: "Tension" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Breathiness" })).toBeNull();
+  expect(layer.querySelector('[data-reference-note="breathiness"], [data-reference-note="tension"]')).toBeNull();
   expect(button("Pitch (ct)").getAttribute("aria-pressed")).toBe("true");
   view.rerender(lane(extended, 50, 128));
   expect(button("Tension").getAttribute("aria-pressed")).toBe("true");

@@ -9,6 +9,7 @@ import { sequencerTransportSubunitsPerStep } from "../lib/sequencer";
 import { ArrangerLane } from "./ArrangerLane";
 import { arrangerTransportExtent } from "../lib/arrangerTransport";
 import { ArrangerFollowPlayhead, followPlayheadOffset } from "./sequencer/ArrangerFollowPlayhead";
+import { useTimelineZoom } from "../hooks/useTimelineZoom";
 import { useArrangementRangeEditing } from "./sequencer/useArrangementRangeEditing";
 import { arrangementRangeLanes, type ArrangementRangeUpdate } from "../lib/arrangementRange";
 import { sequencerTransportSubunitsPerBeat } from "../lib/sequencer";
@@ -82,14 +83,16 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
   const { sequencer, copy } = props;
   const c = arrangementCopy(props.guiLanguage);
   const quantum = sequencerTransportStepsPerBeat(sequencer.timing);
-  const [zoom] = usePerformanceEditorState("arranger", "stepPixelWidth", DEFAULT_STEP_PIXEL_WIDTH);
+  const [zoom, setZoom] = usePerformanceEditorState("arranger", "stepPixelWidth", DEFAULT_STEP_PIXEL_WIDTH);
   const [scroll, setScroll] = usePerformanceEditorState("arranger", "timelineScrollLeft", 0);
   const [viewportWidth, setViewportWidth] = usePerformanceEditorState("arranger", "timelineViewportWidth", 0);
-  const [, setMetrics] = usePerformanceEditorState("arranger", "metrics", { minStepPixelWidth: DEFAULT_STEP_PIXEL_WIDTH, fitStepPixelWidth: DEFAULT_STEP_PIXEL_WIDTH });
+  const [{ minStepPixelWidth }, setMetrics] = usePerformanceEditorState("arranger", "metrics", { minStepPixelWidth: DEFAULT_STEP_PIXEL_WIDTH, fitStepPixelWidth: DEFAULT_STEP_PIXEL_WIDTH });
   const [selectedLane, selectLane] = usePerformanceEditorState<string | null>("arranger", "selectedLane", null);
   const viewport = useRef<HTMLDivElement>(null);
   const ruler = useRef<HTMLDivElement>(null);
   const scrollbar = useRef<HTMLDivElement>(null);
+  const tracks = useRef<HTMLDivElement>(null);
+  const resumeFollowAt = useRef(0);
   const gesture = useRef<{ id: number; x: number; start: number; moved: boolean } | null>(null);
   const [rangePreview, setRangePreview] = useState<ArrangerLoopSelection | null>(null);
   const lanes: Lane[] = [
@@ -117,6 +120,15 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
     setMetrics(old => old.fitStepPixelWidth === fit ? old : { minStepPixelWidth: Math.min(DEFAULT_STEP_PIXEL_WIDTH, fit), fitStepPixelWidth: fit });
   }, [viewportWidth, totalSteps, setMetrics]);
   useLayoutEffect(() => { if (scrollbar.current && scrollbar.current.scrollLeft !== scroll) scrollbar.current.scrollLeft = scroll; }, [scroll]);
+  useTimelineZoom(tracks, (factor, clientX) => {
+    const next = Math.max(minStepPixelWidth, Math.min(MAX_STEP_PIXEL_WIDTH, zoom * factor));
+    if (next === zoom || !viewport.current) return;
+    const offset = Math.max(0, Math.min(viewportWidth, clientX - viewport.current.getBoundingClientRect().left));
+    const max = (visibleSteps + quantum * 4) * next - viewportWidth;
+    if (props.following) resumeFollowAt.current = performance.now() + 180;
+    setZoom(next);
+    setScroll(Math.max(0, Math.min(max, (scroll + offset) * next / zoom - offset)));
+  }, { ruler: "[data-range-ruler], [data-loop-ruler]" });
   const rawPosition = (x: number) => Math.max(0, (x - (ruler.current?.getBoundingClientRect().left ?? 0) - (ruler.current?.clientLeft ?? 0) + scroll) / zoom);
   const snapped = (x: number) => Math.min(totalSteps, Math.floor(rawPosition(x) / quantum) * quantum);
   const rangeAt = (x: number): ArrangerLoopSelection => {
@@ -136,7 +148,7 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
   const playhead = (arrangerPosition !== undefined
     ? arrangerPosition / sequencerTransportSubunitsPerStep() : sequencer.cycle * sequencer.stepCount + sequencer.playhead) * zoom;
   useLayoutEffect(() => {
-    if (props.following && viewportWidth > 0 && viewport.current?.clientWidth) {
+    if (props.following && performance.now() >= resumeFollowAt.current && viewportWidth > 0 && viewport.current?.clientWidth) {
       setScroll(Math.round(followPlayheadOffset(playhead, songEndSteps * zoom, viewportWidth)));
     }
   }, [props.following, playhead, songEndSteps, zoom, viewportWidth, setScroll]);
@@ -145,7 +157,7 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
     useAppStore.getState().commitArrangerEdit(action, [{ id: lane.id, kind: lane.kind, pattern, copyPad,
       source: pattern.rootSequence.length > 0 && (lane.source || lane.pattern.rootSequence.length === 0) }]);
   };
-  return <>
+  return <div ref={tracks}>
     <div className="mb-2 grid grid-cols-[204px_minmax(0,1fr)] gap-2 border border-transparent px-2 text-xs text-slate-400"><div>{copy.instrumentColumn}</div><div>{copy.timelineColumn}</div></div>
     <div ref={rangeEditor.surface} tabIndex={0} role="group" aria-label={rangeEditor.c.actions} className="focus-visible:outline focus-visible:outline-1 focus-visible:outline-cyan-400" {...rangeEditor.bindings}>
     <div ref={viewport} data-range-ruler tabIndex={0} role="group" aria-label={rangeEditor.c.ruler} title={rangeEditor.c.hint} className="ml-[222px] mr-[10px] touch-none select-none overflow-hidden"><div className="relative h-6" style={{ width, transform: `translateX(${-scroll}px)` }}>
@@ -154,7 +166,9 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
     </div></div>
     <div className="space-y-1">{lanes.map(lane => <ArrangerLane key={lane.id} lane={lane} props={props} selected={selectedLane === lane.id} select={() => selectLane(lane.id)} commit={(pattern, action, copyPad) => commit(lane, pattern, action, copyPad)}
       onTimelineWheel={props.following ? undefined : event => {
-        if (scrollbar.current) scrollbar.current.scrollLeft += event.deltaX || event.deltaY;
+        if (!event.defaultPrevented && scrollbar.current) {
+          scrollbar.current.scrollLeft += event.deltaX || (event.shiftKey ? event.deltaY : 0);
+        }
       }}
       rangeOverlay={rangeEditor.overlay(lane.id)} rangeActions={rangeEditor.menuActions}
       rangeSelection={rangeEditor.range?.laneIds.includes(lane.id) ? { start: rangeEditor.range.startSubunit / sequencerTransportSubunitsPerBeat() / lane.beatScale, end: rangeEditor.range.endSubunit / sequencerTransportSubunitsPerBeat() / lane.beatScale } : undefined}
@@ -164,7 +178,7 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
     </div>
     <div className="mt-2 grid grid-cols-[204px_minmax(0,1fr)] gap-2 border border-transparent px-2">
       <span className="text-xs text-slate-400">{c.loop}</span>
-      <div ref={ruler} aria-label={copy.selectionHint} className="relative h-7 touch-none select-none overflow-hidden rounded border border-slate-700"
+      <div ref={ruler} data-loop-ruler aria-label={copy.selectionHint} className="relative h-7 touch-none select-none overflow-hidden rounded border border-slate-700"
         onPointerDown={e => { if (e.button !== 0 && e.pointerType === "mouse") return; e.preventDefault(); gesture.current = { id: e.pointerId, x: e.clientX, start: Math.min(totalSteps - quantum, snapped(e.clientX)), moved: false }; e.currentTarget.setPointerCapture?.(e.pointerId); }}
         onPointerMove={e => { const g = gesture.current; if (!g || g.id !== e.pointerId) return; g.moved ||= Math.abs(e.clientX - g.x) >= 4; if (g.moved) setRangePreview(rangeAt(e.clientX)); }}
         onPointerUp={end} onPointerCancel={cancel} onLostPointerCapture={cancel}>
@@ -177,7 +191,7 @@ function MultitrackArrangerBody(props: MultitrackArrangerProps & { following: bo
     <div ref={scrollbar} className="ml-[222px] mr-[10px] mt-2 h-4 overflow-x-auto overflow-y-hidden"
       style={{ overflowX: props.following ? "hidden" : undefined }}
       onScroll={e => { if (e.currentTarget.clientWidth > 0) setScroll(e.currentTarget.scrollLeft); }}><div style={{ width, height: 1 }} /></div>
-  </>;
+  </div>;
 }
 
 export function MultitrackArranger(props: MultitrackArrangerProps) {

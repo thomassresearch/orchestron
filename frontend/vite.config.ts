@@ -52,7 +52,7 @@ function chunkName(id: string): string | undefined {
   }
 
   // Keep Score's UI separate from the transport shared with the app shell.
-  if (/\/src\/components\/sequencer\/(ScoreEditor|ScoreSequencers|VocalEditor|LyricStrip|SingerPronunciation|PhonePicker|VocalExpression)\.tsx$/.test(id)) {
+  if (/\/src\/components\/sequencer\/(ScoreEditor|ScoreSequencers|VocalEditor|LyricStrip|SingerPronunciation|PhonePicker|VocalExpression|VocalCurve)\.tsx$/.test(id)) {
     return "score-editor";
   }
 

@@ -27,7 +27,12 @@ import type { GuiLanguage, HelpDocId, ScoreNoteState, ScorePadState, SequencerTi
 beforeEach(() => {
   vi.stubGlobal("PointerEvent", class extends MouseEvent {
     pointerId: number;
-    constructor(type: string, init: PointerEventInit) { super(type, init); this.pointerId = init.pointerId ?? 0; }
+    pointerType: string;
+    constructor(type: string, init: PointerEventInit) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 0;
+      this.pointerType = init.pointerType ?? "mouse";
+    }
   });
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   SVGElement.prototype.setPointerCapture = vi.fn();
@@ -309,6 +314,69 @@ it("groups chords by scale, inherits note properties and avoids duplicates", () 
   expect(commit.mock.calls[commit.mock.calls.length - 1][0].notes.find((n: ScoreNoteState) => n.id === "root").velocity).toBe(33);
 });
 
+it("zooms only Score time at the pointer and leaves ordinary wheel scrolling native", () => {
+  const commit = vi.fn();
+  render(<Harness commit={commit} length={64} />);
+  const grid = document.querySelector<HTMLElement>(".ws-score-grid")!;
+  vi.spyOn(grid, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 80, width: 900 }));
+  fireEvent.scroll(grid, { target: { scrollLeft: 320, scrollTop: 720 } });
+  const scale = () => (Number(svg().querySelector("[data-pattern-end]")!.getAttribute("x1")) - 64) / 64;
+  const pointer = { clientX: 80 + 64 + 128, deltaY: -10 };
+  expect(fireEvent.wheel(svg(), pointer)).toBe(true);
+  expect(scale()).toBe(64);
+  expect(fireEvent.wheel(svg(), { ...pointer, ctrlKey: true })).toBe(false);
+  expect(scale()).toBeGreaterThan(64);
+  expect((grid.scrollLeft + 128) / scale()).toBeCloseTo(7);
+  expect(grid.scrollTop).toBe(720);
+  expect((screen.getByRole("slider", { name: "Pitch zoom" }) as HTMLInputElement).value).toBe("24");
+  expect(fireEvent.wheel(svg(), { ...pointer, deltaY: 10, ctrlKey: true })).toBe(false);
+  expect(grid.scrollLeft).toBeCloseTo(320);
+  expect(scale()).toBeCloseTo(64);
+  const gesture = (type: string, scale: number) =>
+    fireEvent(svg(), Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: pointer.clientX }));
+  expect(gesture("gesturestart", 1)).toBe(false);
+  expect(gesture("gesturechange", 1.25)).toBe(false);
+  expect(gesture("gesturechange", 1.5)).toBe(false);
+  expect(gesture("gestureend", 1.5)).toBe(false);
+  expect(scale()).toBeCloseTo(96);
+  expect(grid.scrollLeft).toBeCloseTo(544);
+  for (let i = 0; i < 2; i++) expect(fireEvent.wheel(svg(), { ctrlKey: true, deltaY: -10000 })).toBe(false);
+  expect(scale()).toBe(256);
+  expect(fireEvent.wheel(screen.getByText("Fit score"), { ctrlKey: true, deltaY: 30 })).toBe(true);
+  expect(commit).not.toHaveBeenCalled();
+});
+
+it("keeps pinch and the slider in range after fitting a short score", () => {
+  render(<Harness length={2} />);
+  fireEvent.click(screen.getByRole("button", { name: "Fit score" }));
+  const end = () => Number(svg().querySelector("[data-pattern-end]")!.getAttribute("x1"));
+  const fit = end();
+  expect(fit).toBe(900);
+  fireEvent.wheel(svg(), { ctrlKey: true, deltaY: -10, clientX: 250 });
+  expect(end()).toBeGreaterThan(fit);
+  expect(Number((screen.getByRole("slider", { name: "Time zoom" }) as HTMLInputElement).value)).toBeGreaterThan(8);
+  fireEvent.wheel(svg(), { ctrlKey: true, deltaY: 10, clientX: 250 });
+  expect(end()).toBeCloseTo(fit);
+});
+
+it("takes over a touch drawing gesture on the second finger without committing a note", () => {
+  const commit = vi.fn();
+  render(<Harness commit={commit} length={64} />);
+  const grid = document.querySelector<HTMLElement>(".ws-score-grid")!;
+  grid.setPointerCapture = vi.fn();
+  const touch = (pointerId: number, clientX: number) => ({ pointerId, pointerType: "touch", clientX, clientY: 100 });
+  fireEvent.pointerDown(svg(), touch(1, 150));
+  fireEvent.pointerDown(svg(), touch(2, 250));
+  expect(grid.setPointerCapture).toHaveBeenCalledTimes(2);
+  fireEvent.pointerMove(grid, touch(2, 350));
+  fireEvent.pointerUp(grid, touch(1, 150));
+  fireEvent.pointerUp(grid, touch(2, 350));
+  expect(grid.scrollLeft).toBe(136);
+  expect(svg().querySelector("[data-note]")).toBeNull();
+  expect((screen.getByRole("slider", { name: "Time zoom" }) as HTMLInputElement).value).toBe("7");
+  expect(commit).not.toHaveBeenCalled();
+});
+
 it("retains selection, clipboard and zoom across collapse, and scopes keyboard commands", () => {
   const commit = vi.fn(), store = editorStore();
   const props = { initial: [note()], commit, store };
@@ -460,6 +528,8 @@ it("places two words on one note, cancels and commits a drag, then edits the rig
   const commit = vi.fn(), initial = [note()];
   render(<Harness initial={initial} commit={commit} />);
   fireEvent.click(screen.getByRole("button",{name:/Show vocal editor/}));
+  expect(screen.queryByRole("textbox", { name: "Lyrics" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add lyrics" }));
   const input = screen.getByRole("textbox",{name:"Lyrics"});
   fireEvent.change(input, {target:{value:"goes down"}});
   fireEvent.click(screen.getByText("Apply lyrics"));
@@ -506,6 +576,7 @@ it("snaps only an unrenderably short hold when editing the syllable percentage",
   const initial = [note(), { ...note("second"), startTicks: 25200 }];
   render(<Harness initial={initial} commit={commit} />);
   fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Add lyrics" }));
   fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "Car-ol" } });
   fireEvent.click(screen.getByText("Apply lyrics"));
   fireEvent.click(screen.getByRole("button", { name: /·ol/ }));
@@ -536,6 +607,8 @@ it("edits lyrics in place beside the pencil and restores the saved line on Escap
   const saved = "When the sun goes down we can sail across the sky";
   const pencil = within(screen.getByText(saved).parentElement!).getByRole("button", { name: "Edit full line" });
   expect(pencil.textContent).toBe("");
+  expect(screen.queryByRole("textbox", { name: "Lyrics" })).toBeNull();
+  expect(screen.queryByText("Apply lyrics")).toBeNull();
   fireEvent.click(pencil);
   const inline = lyrics();
   expect(inline.previousElementSibling?.classList.contains("singer-strip")).toBe(true);
@@ -544,7 +617,39 @@ it("edits lyrics in place beside the pencil and restores the saved line on Escap
   fireEvent.change(inline, { target: { value: "" } });
   fireEvent.keyDown(inline, { key: "Escape" });
   expect(screen.getByText(saved)).toBeTruthy();
-  expect(lyrics().value).toBe("");
+  expect(screen.queryByRole("textbox", { name: "Lyrics" })).toBeNull();
+  expect(commit).toHaveBeenCalledTimes(2);
+});
+
+it("uses the same pencil field for a whole line, the selection and the cursor", () => {
+  const commit = vi.fn();
+  render(<Harness initial={[note(), { ...note("next"), startTicks: 25200 }]} commit={commit} />);
+  const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  const input = () => screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement;
+  click(/Show vocal editor/);
+  click("Add lyrics");
+  expect(document.activeElement).toBe(input());
+  fireEvent.change(input(), { target: { value: "one two" } });
+  click("Apply lyrics");
+  expect(screen.queryByRole("textbox", { name: "Lyrics" })).toBeNull();
+  click("Edit full line");
+  const field = input();
+  expect(field.value).toBe("one two");
+  click("From cursor");
+  expect(input()).toBe(field);
+  expect(field.value).toBe("");
+  click("Cancel");
+  click("two");
+  click("Edit full line");
+  click("Selected notes");
+  fireEvent.change(input(), { target: { value: "three" } });
+  click("Whole line");
+  expect(input().value).toBe("one two");
+  click("Selected notes");
+  expect(input().value).toBe("three");
+  fireEvent.keyDown(input(), { key: "Enter", metaKey: true });
+  expect(screen.getByText("one three")).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "Lyrics" })).toBeNull();
   expect(commit).toHaveBeenCalledTimes(2);
 });
 
@@ -627,6 +732,7 @@ it("resizes the independent vocal pane without losing the lyric draft or editing
   render(<Harness initial={[note()]} commit={commit} />);
   const open = () => fireEvent.click(screen.getByRole("button", { name: /Show vocal editor/ }));
   open();
+  fireEvent.click(screen.getByRole("button", { name: "Add lyrics" }));
   const input = () => screen.getByRole("textbox", { name: "Lyrics" }) as HTMLTextAreaElement;
   fireEvent.change(input(), { target: { value: "one two" } });
   const split = () => screen.getByRole("separator", { name: "Resize piano roll and vocals" });
@@ -651,6 +757,7 @@ it("edits a single sparse phrase across multiple notes, preserving accents on re
   const latest = () => (commit.mock.calls[commit.mock.calls.length - 1][0] as ScorePadState).vocals!;
   const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
   click(/Show vocal editor/);
+  click("Add lyrics");
   fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "one two three four" } });
   click("Apply lyrics");
   click("Dynamics (dB)");
@@ -678,6 +785,8 @@ it("edits a single sparse phrase across multiple notes, preserving accents on re
     noteIds: ["a", "b", "c", "d"], control: "dynamicsDb", points: [[0, -12], [5000, 4], [10000, -12]],
   }]);
   expect(chart().querySelectorAll(".singer-combined")).toHaveLength(1);
+  expect(chart().querySelectorAll("[data-reference-phrase]")).toHaveLength(0);
+  expect(chart().querySelectorAll('[data-reference-note="dynamicsDb"]')).toHaveLength(1);
   expect(chart().querySelectorAll("[data-point]")).toHaveLength(3);
   const handle = () => chart().querySelector('[data-point="1"]')!;
   expect(handle().getAttribute("cy")).toBe("150");
@@ -697,6 +806,11 @@ it("edits a single sparse phrase across multiple notes, preserving accents on re
   click(/Phrase · 4/);
   click("Vibrato");
   expect(phrase()).toBeNull();
+  const reference = chart().querySelector('[data-reference-phrase="dynamicsDb"]')!;
+  expect(reference.parentElement?.getAttribute("pointer-events")).toBe("none");
+  expect(reference.getAttribute("points")?.split(" ").length).toBeGreaterThan(3);
+  expect(chart().querySelectorAll("[data-point]")).toHaveLength(0);
+  expect(chart().querySelectorAll('[data-reference-note="dynamicsDb"]')).toHaveLength(1);
   click("Dynamics (dB)");
   fireEvent.contextMenu(handle());
   expect(latest().phraseExpression![0].points).toHaveLength(2);
@@ -712,6 +826,7 @@ it("edits sparse expression in the piano roll across shared syllables and commit
   render(<Harness initial={initial} commit={commit} />);
   const button = (name: string | RegExp) => screen.getByRole("button", { name });
   fireEvent.click(button(/Show vocal editor/));
+  fireEvent.click(button("Add lyrics"));
   fireEvent.change(screen.getByRole("textbox", { name: "Lyrics" }), { target: { value: "la-di da" } });
   expect((button("Expression") as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(button("Apply lyrics"));
@@ -773,12 +888,20 @@ it("edits sparse expression in the piano roll across shared syllables and commit
   fireEvent.click(button("Add point"));
   expect(latest().vocals?.expression?.[1].dynamicsDb).toEqual([[5000, -7]]);
   expect(last("circle").getAttribute("cy")).toBe("220.75");
+  const background = (key: string) => chart().querySelector(`[data-reference-note="${key}"]`)!;
+  expect(chart().querySelectorAll("[data-reference-note]")).toHaveLength(2);
+  expect(background("vibrato").getAttribute("stroke")).toBe("#fbbf24");
+  expect(background("pitchCents").getAttribute("stroke")).toBe("#5eead4");
+  expect(background("pitchCents").getAttribute("points")).toContain("16,263");
+  expect(chart().querySelectorAll("[data-point]")).toHaveLength(1);
   const scaleY = () => Number(last(".singer-scale").getAttribute("y"));
   const beforeScroll = scaleY();
   fireEvent.scroll(grid, { target: { scrollTop: 1095 } });
   expect(last("circle").getAttribute("cy")).toBe("172.75");
   expect(last(".singer-hit").getAttribute("y")).toBe("87");
   expect(scaleY()).toBe(beforeScroll - 48);
+  expect(background("pitchCents").getAttribute("points")).toContain("16,215");
+  expect(background("vibrato").getAttribute("points")?.split(" ")[0]).toBe("80,143");
   fireEvent.pointerDown(area("last"), { button: 0, clientX: 85, clientY: 105 });
   for (let x = 86; x < 96; x++) fireEvent.pointerMove(chart(), { clientX: x, clientY: x + 20 });
   fireEvent.pointerUp(chart(), { clientX: 96, clientY: 194 });

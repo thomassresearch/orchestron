@@ -76,6 +76,9 @@
 }
 .singer-curve circle[data-point]:hover { fill: currentColor; stroke: #0f172a; }
 .singer-curve .singer-line-curve { filter: drop-shadow(0 1px 1px #020617); stroke-linejoin: round; }
+.singer-curve :is([data-reference-note],[data-reference-phrase]) {
+  opacity: .62; filter: brightness(1.15) drop-shadow(0 1px 1px #020617);
+}
 .singer-curve text {
   font-size: 12px; font-weight: 600; fill: #f1f5f9; paint-order: stroke; stroke: #020617; stroke-width: 4px;
   stroke-linejoin: round;

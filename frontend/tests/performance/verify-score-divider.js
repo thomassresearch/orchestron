@@ -23,6 +23,10 @@ async page => {
   };
   await page.setViewportSize({ width: 1520, height: 1150 });
   await outer.waitFor();
+  const lyrics = page.getByRole("textbox", { name: "Lyrics", exact: true });
+  check(await lyrics.count() === 0, "Lyrics should be closed before clicking the pencil");
+  await page.locator(".singer-panel [data-edit-line]").click();
+  await lyrics.waitFor();
   await page.evaluate(() => {
     const h = window.__workspaceTest, s = h.store.getState();
     h.beforeSplit = [s.clipDrafts, s.sequencer, s.sequencerEditRevision, document.querySelector(".singer-panel textarea")];
@@ -56,5 +60,7 @@ async page => {
       .every((entry, i) => entry === h.beforeSplit[i]);
   });
   check(stable, "Resizing remounted the editor or changed the music");
+  await lyrics.press("Escape");
+  check(await lyrics.count() === 0, "Closing the draft left a second lyrics field");
   return { initial, larger };
 }

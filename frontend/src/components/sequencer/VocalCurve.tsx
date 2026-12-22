@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { expressionBounds, type Vocals } from "../../lib/singer";
-import { combinedSamples, curveAt, defaultVibrato, putPoint, sampleSpline, vibratoAt, withCurve, type Control, type ExpressionSpan, type Point } from "../../lib/singerExpression";
+import { combinedSamples, curveAt, defaultVibrato, phraseGeometry, putPoint, sampleSpline, vibratoAt, withCurve, type Control, type ExpressionSpan, type Point } from "../../lib/singerExpression";
 import type { Expression, LyricLink } from "../../lib/singerLyrics";
 import { scorePitchLabel } from "../../lib/scoreSequencer";
 import type { ScoreNoteState } from "../../types";
@@ -32,7 +32,8 @@ type Segment = { note: ScoreNoteState; row: Expression; x: number; span: number;
 type Gesture = { id: number; segment: Segment; point?: number; startX: number; startY: number; moved?: boolean; preview?: Expression };
 type Props = VocalLane & {
   control: Control;
-  color: string;
+  colors: Record<Control, string>;
+  available: Control[];
   active?: string;
   phrase?: ExpressionSpan;
   spans?: Map<string, ExpressionSpan>;
@@ -45,6 +46,32 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 const signed = (value: number) => (value > 0 ? "+" : "") + value;
 const centreY = (pitch: number, row: number, top: number) => (127.5 - pitch) * row + 2 - top;
 
+function curveScale(control: Control, row: number, height: number, phrase: boolean) {
+  if (control === "pitchCents" && !phrase) return row / 100;
+  const [lo, hi] = control === "vibrato" ? [-100, 100] : expressionBounds[control];
+  return Math.max(1, height / 2 - 14) / Math.max(hi, -lo);
+}
+
+function curveLine(samples: Point[], x: number, span: number, baseline: number, scale: number) {
+  if (!samples.length) return "";
+  return [[0, samples[0][1]], ...samples, [10000, samples[samples.length - 1][1]]]
+    .map(([at, value]) => (x + span * at / 10000) + "," + (baseline - value * scale)).join(" ");
+}
+
+function vibratoLine({ note, x, span, words, centre }: Segment, v: NonNullable<Expression["vibrato"]>,
+  plot: number, secondsPerTick: number, scale: number, pitch: Point[] = []) {
+  const a = Math.max(0, x), b = Math.min(x + span, plot);
+  const count = Math.max(1, Math.ceil(b - a));
+  let attack = 0, index = 0;
+  return Array.from({ length: count + 1 }, (_, i) => {
+    const screenX = a + i * (b - a) / count;
+    const at = (screenX - x) / span * 10000;
+    while (index < words.length && words[index].position <= at) attack = words[index++].position;
+    const value = curveAt(pitch, at) + vibratoAt(v, at, note.durationTicks * secondsPerTick, attack);
+    return screenX + "," + (centre - value * scale);
+  }).join(" ");
+}
+
 // A nested SVG's bounding box includes offscreen notes and clipped handles.
 // Use the viewport transform so a drag stays in the piano roll's coordinates.
 function localPoint(e: PointerEvent<SVGSVGElement>) {
@@ -52,14 +79,14 @@ function localPoint(e: PointerEvent<SVGSVGElement>) {
   return matrix ? new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse()) : { x: e.clientX, y: e.clientY };
 }
 
-export function VocalCurve({ notes, vocals, labels, active, phrase, spans, control, color, copy, left, width, pixels, roll, secondsPerTick, commit, picked, pick }: Props) {
+export function VocalCurve({ notes, vocals, labels, active, phrase, spans, control, colors, available, copy, left, width, pixels, roll, secondsPerTick, commit, picked, pick }: Props) {
   const [lo, hi] = control === "vibrato" ? [-100, 100] : expressionBounds[control];
   // The nested viewport starts after the fixed piano keys and bar ruler.
   const plot = Math.max(1, width - 64), height = Math.max(1, roll.height - 26);
   const pitch = control === "pitchCents" && !phrase;
   // Zero follows the note. Leave room for the longer side of asymmetric
   // ranges (dynamics reaches -36 dB) when the note is centred.
-  const scale = pitch ? roll.row / 100 : Math.max(1, height / 2 - 14) / Math.max(hi, -lo);
+  const scale = curveScale(control, roll.row, height, !!phrase);
   const guides = control === "dynamicsDb" && height > 150 ? [hi, 0, -12, -24, lo] : [hi, 0, lo];
   const drag = useRef<Gesture>();
   const [preview, show] = useState<{ row: Expression; pitch: number; position: number; value: number; x: number; y: number }>();
@@ -72,11 +99,10 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
       if (x >= plot || visible.length >= 256) break;
       if (x + span <= 0 || silent.has(note.id)) continue;
       const centre = centreY(note.pitch, roll.row, roll.top);
-      if (pitch && (centre + 3 * roll.row < 0 || centre - 3 * roll.row > height)) continue;
       visible.push({ note, x, span, centre, words: labels.get(note.id) ?? [], row: rows.get(note.id) ?? { noteId: note.id } });
     }
     return visible;
-  }, [notes, vocals, labels, left, plot, height, pixels, pitch, roll.row, roll.top]);
+  }, [notes, vocals, labels, left, plot, pixels, roll.row, roll.top]);
   const shared = useMemo<Segment | undefined>(() => {
     if (!phrase) return;
     const note = notes.find(n => n.id === active);
@@ -84,6 +110,44 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
     return { note, row: phrase.row, words: [], centre: centreY(phrase.centrePitch, roll.row, roll.top),
       x: phrase.start * pixels - left, span: (phrase.end - phrase.start) * pixels };
   }, [phrase, notes, active, pixels, left, roll.row, roll.top]);
+
+  const ranges = useMemo(() => {
+    if (!vocals.phraseExpression?.length) return [];
+    const silent = new Set(vocals.silentNoteIds);
+    const byId = new Map(notes.filter(n => !silent.has(n.id)).map(n => [n.id, n]));
+    return vocals.phraseExpression.flatMap(curve => {
+      const members = curve.noteIds.flatMap(id => byId.get(id) ?? []);
+      return members.length ? [{ ...curve, ...phraseGeometry(members) }] : [];
+    });
+  }, [notes, vocals]);
+  // Draw only authored lines behind the active editor. Keep their scales
+  // independent of the selected control and reuse them during pointer movement.
+  const references = useMemo(() => {
+    const lines = [];
+    for (const range of ranges) {
+      const key = range.control;
+      if (!available.includes(key) || (key === control && range.noteIds === phrase?.noteIds)) continue;
+      const x = range.start * pixels - left, span = (range.end - range.start) * pixels;
+      if (x >= plot || x + span <= 0) continue;
+      const points = curveLine(sampleSpline(range.points, key, true), x, span,
+        centreY(range.centrePitch, roll.row, roll.top), curveScale(key, roll.row, height, true));
+      lines.push(<polyline key={key + ":" + range.noteIds[0]} data-reference-phrase={key}
+        stroke={colors[key]} points={points} />);
+    }
+    for (const segment of segments) {
+      const { row, centre, x, span } = segment;
+      for (const key of available) {
+        if (!row[key] || (key === control && !phrase) || (pitch && key === "vibrato")) continue;
+        const unit = curveScale(key, roll.row, height, false);
+        const points = key === "vibrato"
+          ? vibratoLine(segment, row.vibrato!, plot, secondsPerTick, unit)
+          : curveLine(row.splines?.includes(key) ? sampleSpline(row[key]!, key) : row[key]!, x, span, centre, unit);
+        lines.push(<polyline key={row.noteId + ":" + key} data-reference-note={key}
+          stroke={colors[key]} points={points} />);
+      }
+    }
+    return lines;
+  }, [ranges, segments, available, colors, control, phrase, pitch, pixels, left, plot, height, roll.row, roll.top, secondsPerTick]);
 
   function cancel() {
     drag.current = undefined;
@@ -152,6 +216,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
 
   function draw(segment: Segment) {
     const { note, x, span, centre, words, row: saved } = segment;
+    if (pitch && (centre + 3 * roll.row < 0 || centre - 3 * roll.row > height)) return null;
     const overlay = segment === shared;
     const editable = !shared || overlay;
     const range = spans?.get(note.id);
@@ -164,8 +229,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
     // Keep the dashed sum on the same scale as the continuous phrase curve.
     const baseline = shared && range ? centreY(range.centrePitch, roll.row, roll.top) : centre;
     const y = (value: number) => baseline - value * scale;
-    const curve = [[0, points[0]?.[1] ?? 0], ...samples, [10000, points[points.length - 1]?.[1] ?? 0]]
-      .map(([at, v]) => px(at) + "," + y(v)).join(" ");
+    const curve = curveLine(samples, x, span, baseline, scale);
     // The solid line and handles always belong to the current layer. A thin
     // dashed line shows the audible sum when the other layer contributes.
     let combined = "";
@@ -178,19 +242,8 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
       }
     }
     const v = row.vibrato;
-    let wave = "";
-    if (v && (pitch || control === "vibrato")) {
-      const a = Math.max(0, x), b = Math.min(x + span, plot);
-      const count = Math.max(1, Math.ceil(b - a));
-      let attack = 0, index = 0;
-      wave = Array.from({ length: count + 1 }, (_, i) => {
-        const screenX = a + i * (b - a) / count;
-        const at = (screenX - x) / span * 10000;
-        while (index < words.length && words[index].position <= at) attack = words[index++].position;
-        const value = curveAt(heard, at) + vibratoAt(v, at, note.durationTicks * secondsPerTick, attack);
-        return screenX + "," + y(value);
-      }).join(" ");
-    }
+    const wave = v && (control === "vibrato" || (pitch && available.includes("vibrato")))
+      ? vibratoLine(segment, v, plot, secondsPerTick, scale, heard) : "";
     const top = Math.min(y(hi) - 5, centre - roll.row / 2);
     const bottom = Math.max(y(lo) + 5, centre + roll.row / 2);
     const scaleX = clamp(x + span, 36, plot) - 10;
@@ -222,7 +275,8 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
           <polygon points={`${x},${y(0)} ${curve} ${x + span},${y(0)}`} fill="currentColor" fillOpacity=".14" />
           <polyline className="singer-line-curve" points={curve} fill="none" stroke="currentColor" strokeWidth="2.5" />
         </>}
-        {wave && <polyline className="singer-line-curve" points={wave} fill="none" stroke="#fbbf24" strokeWidth={pitch ? 1.4 : 2} />}
+        {wave && <polyline className="singer-line-curve" points={wave} fill="none" stroke={colors.vibrato}
+          data-reference-note={pitch ? "vibrato" : undefined} pointerEvents="none" strokeWidth={pitch ? 1.5 : 2} />}
         {control === "vibrato" && v && <>
           <path d={`M${px(v.delay)} ${top}V${bottom} M${px(v.delay)} ${y(v.depthCents)}H${x + span}`} stroke="currentColor" strokeDasharray="4 3" />
           <circle cx={px(v.delay)} cy={y(v.depthCents)} r="5" fill="currentColor" />
@@ -239,7 +293,7 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
 
   return (
     <svg className="singer-curve" x={left + 64} y={roll.top + 26} width={plot} height={height}
-      style={{ color }} aria-label={control === "vibrato" ? copy("vibratoHelp") : copy("offset")}
+      style={{ color: colors[control] }} aria-label={control === "vibrato" ? copy("vibratoHelp") : copy("offset")}
       onPointerDown={e => {
         if (drag.current || e.button !== 0) return;
         const target = e.target as SVGElement;
@@ -278,6 +332,9 @@ export function VocalCurve({ notes, vocals, labels, active, phrase, spans, contr
         commit(withCurve(row, control, row[control]!.filter((_, i) => i !== Number(target.dataset.point))));
       }}>
       <rect width="100%" height="100%" fill="transparent" />
+      <g aria-hidden="true" pointerEvents="none" fill="none" strokeWidth="1.6" strokeLinejoin="round">
+        {references}
+      </g>
       {segments.map(draw)}
       {shared && draw(shared)}
       {preview && <text className="singer-readout" x={clamp(preview.x, Math.min(plot / 2, 124), Math.max(plot / 2, plot - 124))}

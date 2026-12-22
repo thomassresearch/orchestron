@@ -1115,7 +1115,7 @@ Entwurf abspielen spielt den Entwurf allein oder ersetzt seine Spur, während di
 
 ### Zoom und Songposition
 
-Transporttasten umbrechen bei schmalen Ansichten und vergrößerter Schrift. Spurköpfe lassen Platz für die Zeitleiste. Scrolle, bis die gewünschte Passage in der Mitte der sichtbaren Zeitleiste liegt. Beim Zoomen bleibt dieser Schlag in der Mitte. Ziehe Zoom ganz nach links, um den ganzen Song einschließlich nachfolgender Stille zu sehen. Position verwendet Master-Schläge. Während der Eingabe bleiben Text und Fokus trotz laufender Wiedergabe erhalten. Enter oder Verlassen des Felds springt einmal zur Position; Escape verwirft die Eingabe. Leere oder negative Werte werden verworfen. Laden oder Importieren einer Performance löscht den Entwurf.`,
+Transporttasten umbrechen bei schmalen Ansichten und vergrößerter Schrift. Spurköpfe lassen Platz für die Zeitleiste. Scrolle, bis die gewünschte Passage in der Mitte der sichtbaren Zeitleiste liegt. Der Zoomregler hält diesen Schlag in der Mitte. Ziehe Zoom ganz nach links, um den ganzen Song einschließlich nachfolgender Stille zu sehen. Position verwendet Master-Schläge. Während der Eingabe bleiben Text und Fokus trotz laufender Wiedergabe erhalten. Enter oder Verlassen des Felds springt einmal zur Position; Escape verwirft die Eingabe. Leere oder negative Werte werden verworfen. Laden oder Importieren einer Performance löscht den Entwurf.`,
   french: `## Lecture et boucles
 
 Les commandes de magnétophone reculent ou avancent d’un temps. Lecture démarre ou reprend, Pause conserve la position du morceau et Stop revient au début de la boucle ou du morceau. Lecture et Écouter le brouillon démarrent les instruments si nécessaire.
@@ -1145,7 +1145,7 @@ Escuchar borrador reproduce el borrador solo o sustituye su pista mientras las d
 
 ### Zoom y posición
 
-Los botones de transporte pasan a otra fila con vistas estrechas o texto ampliado. Las cabeceras de pista dejan espacio para la línea de tiempo. Desplaza la línea de tiempo hasta centrar el pasaje que quieres ver. Al ajustar el zoom, ese pulso permanece en el centro. Mueve Zoom hasta el extremo izquierdo para ver toda la canción, incluido el silencio final. Posición usa pulsos maestros. La reproducción conserva el texto y el foco durante la edición. Intro o salir del campo cambia la posición una sola vez; Escape cancela. Los valores vacíos o negativos se descartan. Cargar o importar una interpretación borra el borrador.`
+Los botones de transporte pasan a otra fila con vistas estrechas o texto ampliado. Las cabeceras de pista dejan espacio para la línea de tiempo. Desplaza la línea de tiempo hasta centrar el pasaje que quieres ver. Al mover el control de zoom, ese pulso permanece en el centro. Mueve Zoom hasta el extremo izquierdo para ver toda la canción, incluido el silencio final. Posición usa pulsos maestros. La reproducción conserva el texto y el foco durante la edición. Intro o salir del campo cambia la posición una sola vez; Escape cancela. Los valores vacíos o negativos se descartan. Cargar o importar una interpretación borra el borrador.`
 };
 const followPlayheadHelp = {
   english: "Enable **Follow playhead** beside the zoom controls to scroll the tracks during song playback. Scrolling begins when the playhead reaches the middle and stops when the song end comes into view. Scroll up or down through the tracks with the wheel or a two-finger swipe. Uncheck it to browse another passage.",

@@ -15,7 +15,7 @@ Double-click a key to append one quarter note at velocity 100 to the pad being e
 - Select: drag a rectangle; Ctrl/Cmd-click adds or removes notes. Drag selected notes together.
 - Right-click a note, or select it and press Shift+F10, for velocity and Add chord. In scale and Out of scale chords inherit the root's start, duration and velocity; identical notes are not duplicated.
 - Copy/Paste uses the last clicked score position; the clipboard is shared between this device's pads. Delete/Backspace removes selected notes. Ctrl/Cmd+A selects all, C/V copies/pastes, Z undoes and Shift+Z redoes. Escape cancels a gesture.
-- Time zoom, Pitch zoom and Fit score control the view. The keyboard stays on the left. − ♪ / + ♪ transpose by a scale degree; Shift transposes an octave. Scale and Mode change highlighting without moving notes.
+- Time zoom, Pitch zoom and Fit score control the view. Pinch or hold Ctrl and turn the wheel over the piano roll to zoom time around the pointer. The wheel alone scrolls through pitches. The keyboard stays on the left. − ♪ / + ♪ transpose by a scale degree; Shift transposes an octave. Scale and Mode change highlighting without moving notes.
 
 ## Edit a pattern in the clip arranger
 
@@ -44,7 +44,7 @@ Ein Doppelklick hängt eine Viertelnote mit Anschlagstärke 100 an das bearbeite
 - Auswählen: Einen Rahmen ziehen; Strg/Cmd-Klick ergänzt oder entfernt Noten. Ausgewählte Noten lassen sich gemeinsam verschieben.
 - Rechtsklick auf eine Note oder Auswahl und Umschalt+F10 öffnet Anschlagstärke und Akkord hinzufügen. Akkorde innerhalb und außerhalb der Tonleiter übernehmen Beginn, Dauer und Anschlagstärke des Grundtons; identische Noten werden nicht dupliziert.
 - Kopieren/Einfügen verwendet die zuletzt angeklickte Partiturposition; die Zwischenablage gilt für alle Pads dieses Geräts. Entf/Rücktaste löscht die Auswahl. Strg/Cmd+A wählt alles, C/V kopiert/fügt ein, Z macht rückgängig und Umschalt+Z wiederholt. Escape bricht Gesten ab.
-- Zeitzoom, Tonhöhenzoom und Gesamte Partitur steuern die Ansicht. Die Klaviatur bleibt links. − ♪ / + ♪ transponiert um eine Tonleiterstufe, mit Umschalt um eine Oktave. Tonleiter und Modus ändern die Hervorhebung, ohne Noten zu verschieben.
+- Zeitzoom, Tonhöhenzoom und Gesamte Partitur steuern die Ansicht. Ziehe auf der Pianorolle zwei Finger zusammen oder auseinander oder nutze Strg und Mausrad, um die Zeitachse am Mauszeiger zu zoomen. Mit dem Mausrad allein scrollst du durch die Tonhöhen. Die Klaviatur bleibt links. − ♪ / + ♪ transponiert um eine Tonleiterstufe, mit Umschalt um eine Oktave. Tonleiter und Modus ändern die Hervorhebung, ohne Noten zu verschieben.
 
 ## Ein Pattern im Clip-Arranger bearbeiten
 
@@ -73,7 +73,7 @@ Double-cliquez sur une touche pour ajouter une noire à la vélocité 100 au pad
 - Sélectionner : tracez un cadre ; Ctrl/Cmd-clic ajoute ou retire des notes. Déplacez ensemble les notes sélectionnées.
 - Clic droit sur une note, ou sélection puis Maj+F10, ouvre vélocité et Ajouter un accord. Les accords Dans la gamme et Hors gamme héritent du début, de la durée et de la vélocité de la fondamentale ; les notes identiques ne sont pas dupliquées.
 - Copier/Coller utilise la dernière position cliquée dans la partition ; le presse-papiers est partagé entre les pads de cet appareil. Suppr/Retour arrière efface la sélection. Ctrl/Cmd+A sélectionne tout, C/V copie/colle, Z annule et Maj+Z rétablit. Échap annule un geste.
-- Zoom temporel, Zoom des hauteurs et Afficher la partition règlent la vue. Le clavier reste à gauche. − ♪ / + ♪ transpose d’un degré, ou d’une octave avec Maj. Gamme et Mode modifient le surlignage sans déplacer les notes.
+- Zoom temporel, Zoom des hauteurs et Afficher la partition règlent la vue. Sur le piano roll, rapprochez ou écartez deux doigts ou utilisez Ctrl et la molette pour zoomer dans le temps autour du pointeur. La molette seule fait défiler les hauteurs. Le clavier reste à gauche. − ♪ / + ♪ transpose d’un degré, ou d’une octave avec Maj. Gamme et Mode modifient le surlignage sans déplacer les notes.
 
 ## Modifier un motif dans l’arrangeur de clips
 
@@ -102,7 +102,7 @@ Haz doble clic en una tecla para añadir una negra con velocidad 100 al pad que 
 - Seleccionar: arrastra un marco; Ctrl/Cmd-clic añade o quita notas. Mueve juntas las notas seleccionadas.
 - Clic derecho en una nota, o selección y Mayús+F10, abre velocidad y Añadir acorde. Los acordes En la escala y Fuera de la escala heredan inicio, duración y velocidad de la raíz; no se duplican notas idénticas.
 - Copiar/Pegar usa la última posición pulsada en la partitura; el portapapeles se comparte entre los pads del dispositivo. Supr/Retroceso borra la selección. Ctrl/Cmd+A selecciona todo, C/V copia/pega, Z deshace y Mayús+Z rehace. Escape cancela un gesto.
-- Zoom temporal, Zoom de altura y Ver partitura completa controlan la vista. El teclado permanece a la izquierda. − ♪ / + ♪ transpone un grado, o una octava con Mayús. Escala y Modo cambian el resaltado sin mover notas.
+- Zoom temporal, Zoom de altura y Ver partitura completa controlan la vista. Sobre el piano roll, junta o separa dos dedos o usa Ctrl y la rueda para ampliar o reducir la escala temporal bajo el puntero. La rueda sola desplaza las notas en vertical. El teclado permanece a la izquierda. − ♪ / + ♪ transpone un grado, o una octava con Mayús. Escala y Modo cambian el resaltado sin mover notas.
 
 ## Editar un patrón en el arreglador de clips
 
