@@ -36,7 +36,7 @@ With instruments stopped, open **Harmony** in the rack. [Try a duet](../performa
 | Scale | Follow Score or Custom | Follow each pattern’s root and mode or pick a common root and mode. |
 | Interval | Up to two octaves in either direction | Choose a different interval for each backing part. A third moves two scale steps. |
 | Reference track | No reference by default | Follow pitches from another Score or melodic step sequencer. |
-| Reference pattern | One named pattern or physical pad | Repeats from the beginning of each vocal pattern, even when the guide is muted. |
+| Reference pattern | First pattern with playable notes when you choose a track | Repeats from the beginning of each vocal pattern, even when the guide is muted. [Check an empty pattern](../performance/score_sequencers.md#change-or-remove-a-reference). |
 | Interpret as | Bassline or Chords | Infer a triad from the bass or use the written chord tones. |
 | Voice leading | Parallel, Smooth or Adaptive | Parallel stays near each interval. Smooth reduces leaps. Adaptive gives more weight to retaining notes. |
 | Voice | Mixed roster or a named voice | Use several voices within a part or assign one profile to every member of that part. |

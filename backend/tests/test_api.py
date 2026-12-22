@@ -14659,6 +14659,17 @@ def test_singer_opcode_and_prepared_draft_are_session_scoped(tmp_path, monkeypat
         playback = runtime.singer_playback
         previous = runtime.sequencer._config
         from backend.app.services.singer_client import RendererError
+        from backend.tests.test_singer_harmony import config as harmony_config
+
+        with monkeypatch.context() as m:
+            settings, _ = harmony_config()
+            settings["harmony"]["reference"] = dict(trackId="bass", kind="score", patternId="empty", interpretation="bass")
+            m.setattr(runtime.instruments[0], "singer", settings)
+            guide = dict(track_id="bass", midi_channel=2, pads=[dict(pad_index=0, pattern_id="empty", notes=[])])
+            failed = client.put(url, json={"score_tracks": [*draft["score_tracks"], guide]})
+            assert failed.status_code == 422
+            assert failed.json()["detail"].endswith("Choose a nonempty pattern.")
+            assert runtime.sequencer._config is previous
 
         def reject(owner, plan):
             raise RendererError("short_note", index=2)

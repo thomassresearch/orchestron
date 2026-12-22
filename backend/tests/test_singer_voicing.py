@@ -117,6 +117,22 @@ def test_physical_reference_does_not_follow_active_pad_or_bind_to_named_replacem
         resolve(wire, settings, profiles)
 
 
+def test_sparse_score_after_empty_first_pattern_holds_guide_through_rests():
+    wire, settings, profiles = setup()
+    track = wire["score_tracks"][1]
+    pad = track["pads"][0]
+    pad.update(pad_index=1, notes=[dict(id="bass", pitch=41, start_ticks=Q, duration_ticks=Q // 4)])
+    track["pads"].insert(0, dict(pad_index=0, length_beats=4, notes=[]))
+    settings["harmony"]["reference"]["interpretation"] = "bass"
+    plan, guide = resolve(wire, settings, profiles)
+    assert guide.at(0) == guide.at(4 * Q) == ()
+    assert guide.at(Q) == guide.at(3 * Q) == guide.at(5 * Q) == (41,)
+    assert {s["pitches"][0] % 12 for s in plan["ensemble"]["sections"]} == {0, 5, 9}
+    pad["notes"].clear()
+    with pytest.raises(SingerReferenceError, match="no notes"):
+        resolve(wire, settings, profiles)
+
+
 def test_bass_context_and_clock():
     wire, settings, profiles = setup()
     guide = wire["score_tracks"][1]

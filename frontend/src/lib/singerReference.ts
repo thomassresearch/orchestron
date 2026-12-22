@@ -8,6 +8,7 @@ import type {
   SessionSequencerPadConfig,
 } from "../types";
 import type { SingerReference } from "./singer";
+import { livePadHasContent, livePatternHasContent } from "./livePads";
 import { buildSequencerStepChordMidiNotes } from "./sequencer";
 import { instrumentPlaybackState, scoreBinding } from "./clipArranger/instrumentLanes";
 
@@ -60,6 +61,7 @@ type Choice = {
   id: string;
   patterns: {
     name: string;
+    hasNotes: boolean;
     slot: { patternId: string } | { padIndex: number };
     pad: ScorePadState | SequencerPadState;
   }[];
@@ -77,10 +79,16 @@ export function guideChoices(state: SequencerState, bindings: SequencerInstrumen
             .filter((d) => d.kind === "pattern")
             .map((d, i) => ({
               name: d.name || "#" + (i + 1),
+              hasNotes: livePatternHasContent(d, track),
               slot: { patternId: d.id },
               pad: d.payload as ScorePadState | SequencerPadState,
             }))
-        : track.pads.map((pad, padIndex) => ({ name: "#" + (padIndex + 1), slot: { padIndex }, pad }));
+        : track.pads.map((pad, padIndex) => ({
+            name: "#" + (padIndex + 1),
+            hasNotes: livePadHasContent(track, padIndex),
+            slot: { padIndex },
+            pad,
+          }));
       if (patterns.length) result.push({ name: track.name || track.id, kind, id: track.id, patterns });
     }
   }

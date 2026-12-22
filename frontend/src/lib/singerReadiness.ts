@@ -1,6 +1,6 @@
 import { intersectingPasses } from "./clipArranger/relationships";
 import type { LivePreviews, RuntimeClipSchedule } from "./clipArranger/runtime";
-import { LIVE_LAUNCH_GESTURE } from "./livePads";
+import { LIVE_LAUNCH_GESTURE, livePadHasContent } from "./livePads";
 import { vocalCopy, type VocalCopy } from "../components/sequencer/vocalCopy";
 import type { GuiLanguage, PatchListItem, PerformanceAuditionStatus, SessionSequencerConfigRequest, SequencerInstrumentBinding, SequencerState, SequencerTimingConfig } from "../types";
 import { singerCapability, scoreBinding } from "./clipArranger/instrumentLanes";
@@ -91,7 +91,13 @@ export function prepareSingerPlayback(
       const guide = guides?.find(t => t.track_id === ref.trackId && t.track_id !== track.id);
       const pattern = guide?.pads.find(p => ref.patternId !== undefined
         ? p.pattern_id === ref.patternId : !guide.clip_schedule && p.pad_index === ref.padIndex);
-      if (!pattern) throw new Error([track.name, copy("missingGuide")].join(" · "));
+      const source = (ref.kind === "score" ? state.scoreTracks : state.tracks).find(t => t.id === ref.trackId);
+      if (!pattern || !source) throw new Error([track.name, copy("missingGuide")].join(" · "));
+      if (!livePadHasContent(source, pattern.pad_index)) {
+        const name = ref.patternId && state.clipArrangement?.lanes.find(l => l.id === ref.trackId)
+          ?.definitions.find(d => d.id === ref.patternId)?.name;
+        throw new Error([track.name, source.name, name || "#" + (pattern.pad_index + 1), copy("guideEmpty")].join(" · "));
+      }
     }
     for (const [i, pad] of track.pads.entries()) {
       if (!pad.vocals) continue;

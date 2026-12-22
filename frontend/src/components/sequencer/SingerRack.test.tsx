@@ -211,6 +211,10 @@ it("retains a missing reference, reconnects on restoration and accepts a deliber
     act(() => useAppStore.setState({ sequencer: { ...base, scoreTracks: tracks } }));
   select("Harmony", "thirdUp");
   select("Reference track", "score:" + source.id);
+  expect(current().reference?.padIndex).toBe(1);
+  expect(screen.getByRole("option", { name: "#1 · No playable notes" })).toBeTruthy();
+  select("Reference pattern", "pad:0");
+  expect(screen.getByRole("alert").textContent).toMatch(/Add a playable note/);
   select("Reference pattern", "pad:1");
   select("Voice leading", "smooth");
   select("Harmony", "triad");
@@ -232,4 +236,42 @@ it("retains a missing reference, reconnects on restoration and accepts a deliber
   select("Reference track", "");
   expect(current().reference).toBeUndefined();
   expect(current().voiceLeading).toBe("smooth");
+});
+
+it("skips silent Score definitions on track selection and keeps the chosen pattern when cleared", async () => {
+  const { defaultScoreTrack } = await import("../../lib/scoreSequencer");
+  const { ReferenceControls } = await import("./SingerReference");
+  const { vocalCopy } = await import("./vocalCopy");
+  const base = initial.sequencer;
+  const source = defaultScoreTrack(2, base.timing);
+  const note = { id: "a", pitch: 43, startTicks: 60480, durationTicks: 5040, velocity: 80 };
+  const pattern = (id: string, notes: typeof note[]) => ({
+    kind: "pattern" as const, source: "score" as const, name: id, id, revision: 1,
+    payload: { ...source.pads[0], lengthBeats: 4, notes },
+  });
+  const silent = [pattern("#1", []), pattern("Muted note", [{ ...note, velocity: 0 }]),
+    pattern("Too late", [{ ...note, startTicks: 80640 }])];
+  const changeNotes = (notes: typeof note[]) => act(() => {
+    useAppStore.setState({ sequencer: { ...base, scoreTracks: [source], clipArrangement: {
+      version: 13, revision: 1, end: 80640, lanes: [{
+        id: source.id, source: "score", cycleTicks: null, clips: [],
+        definitions: [...silent, pattern("Sparse", notes), pattern("Other", [note])],
+      }],
+    } } });
+  });
+  changeNotes([note]);
+  const commit = vi.fn();
+  const h = { version: 1 as const, method: "diatonic" as const, parts: [{ interval: 0, levelDb: 0 }, { interval: 2, levelDb: -3 }] };
+  const props = { owner: "v", copy: vocalCopy("english"), commit };
+  const { rerender } = render(<ReferenceControls {...props} h={h} />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Reference track" }), { target: { value: "score:" + source.id } });
+  const next = commit.mock.calls[0][0];
+  expect(next.reference.patternId).toBe("Sparse");
+  rerender(<ReferenceControls {...props} h={next} />);
+  changeNotes([]);
+  expect(screen.getByRole("alert").textContent).toMatch(/Add a playable note/);
+  expect(screen.getByRole("combobox", { name: "Reference pattern" })).toHaveProperty("value", "pattern:Sparse");
+  changeNotes([note]);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(commit).toHaveBeenCalledTimes(1);
 });

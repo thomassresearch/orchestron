@@ -46,11 +46,14 @@ export function ReferenceControls({
               if (e.target.value === "") return change();
               const c = choices.find((t) => t.kind + ":" + t.id === e.target.value);
               if (!c) return;
+              // Only choose a default on an explicit track change. Clearing a pinned
+              // pattern must keep the same identity through edits and Undo.
+              const initial = c.patterns.find((p) => p.hasNotes) ?? c.patterns[0];
               change({
                 trackId: c.id,
                 kind: c.kind,
                 interpretation: ref?.interpretation ?? "bass",
-                ...c.patterns[0].slot,
+                ...initial.slot,
               });
             }}
           >
@@ -90,7 +93,7 @@ export function ReferenceControls({
               )}
               {track.patterns.map((p) => (
                 <option key={slotKey(p.slot)} value={slotKey(p.slot)}>
-                  {p.name}
+                  {p.hasNotes ? p.name : p.name + " · " + copy("noGuideNotes")}
                 </option>
               ))}
             </select>
@@ -131,7 +134,9 @@ export function ReferenceControls({
           </select>
         </label>
       </div>
-      {pattern && <p className="text-slate-300">{copy("guideHelp")}</p>}
+      {pattern && (pattern.hasNotes
+        ? <p className="text-slate-300">{copy("guideHelp")}</p>
+        : <p role="alert" className="text-amber-200">{copy("guideEmpty")}</p>)}
       {h.voiceLeading && h.voiceLeading !== "parallel" && (
         <p className="text-slate-300">{copy("leadingHelp")}</p>
       )}

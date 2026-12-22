@@ -307,6 +307,34 @@ it("blocks a missing guide only when its vocal part is requested and allows expl
   expect(compile().score_tracks![0].pads[1].vocals).toBeDefined();
 });
 
+it("reports the selected empty guide by name and plays once it has a single late note", () => {
+  const { sequencer, instruments, lane, verse, context } = singerVariations();
+  const track = { ...sequencer.scoreTracks[0], id: "bass", midiChannel: 2, name: "Bass" };
+  const payload = { ...verse.payload, notes: [] as typeof verse.payload.notes };
+  delete payload.vocals;
+  const empty = { ...verse, id: "empty", name: "#1", payload };
+  const note = { id: "bass-note", pitch: 43, startTicks: 60480, durationTicks: 5040, velocity: 80 };
+  const sparse = { ...verse, id: "sparse", name: "Sparse", payload: { ...payload, notes: [note] } };
+  sequencer.scoreTracks.push(track);
+  sequencer.clipArrangement!.lanes.push({
+    ...lane, id: track.id, instrumentId: undefined, definitions: [empty, sparse], clips: [],
+  });
+  instruments[0].singer!.harmony = {
+    version: 1, method: "diatonic",
+    reference: { trackId: track.id, kind: "score", patternId: empty.id, interpretation: "bass" },
+    parts: [{ interval: 0, levelDb: 0 }, { interval: 2, levelDb: -3 }],
+  };
+  const compile = () =>
+    compileSequencerConfig(sequencer, instruments, "runtime", true, () => "limit", undefined, null, context);
+  expect(compile).toThrow("Bass · #1 · Add a playable note");
+  payload.notes.push(note);
+  const guide = compile().score_tracks!.find(t => t.track_id === track.id)!;
+  expect(guide.pads[0].pattern_id).toBe(empty.id);
+  expect(guide.pads[0].notes[0].start_ticks).toBe(note.startTicks);
+  payload.notes[0].velocity = 0;
+  expect(compile).toThrow("Bass · #1 · Add a playable note");
+});
+
 it("skips an unplaced Singer variation without changing saved lyrics, slot numbers or export", () => {
   const { sequencer, instruments, lane, unused, verse, context } = singerVariations();
   const snapshot = structuredClone(lane);
