@@ -56,6 +56,11 @@ function chunkName(id: string): string | undefined {
     return "score-editor";
   }
 
+  // Keep the arpeggiator editor independently cacheable within Perform.
+  if (id.endsWith("/src/components/sequencer/ArpeggiatorEditor.tsx")) {
+    return "arpeggiator-editor";
+  }
+
   // Keep the editor deferred with Perform. The app shell imports other modules in this directory.
   if (/\/src\/components\/clipArranger\/(ClipArranger|StructureEditor)\.tsx$/.test(id)) {
     return "clip-arranger";
