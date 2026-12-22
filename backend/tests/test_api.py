@@ -14724,6 +14724,11 @@ def test_singer_held_spelling_uses_existing_notes_and_reopens_offline(tmp_path, 
             m.setattr(SingerPreparation, "_fetch", fetch)
             response = client.post(url, json=body)
             assert response.status_code == 200, response.text
+            pad["vocals"]["expression"] = [dict(noteId="0", tension=[[0, 0.8]])]
+            review = client.post("/api/singer/review", json=dict(pad=pad, voice=VOICE["digest"]))
+            assert review.json() == {"choices": []}
+            assert client.post(url, json=body).json() == response.json()
+            assert len(rendered) == 1
             assert [n["syllable"] for n in rendered[0]["notes"]] == [0, 1, 2, 3, 4]
             assert [n["start"] for n in rendered[0]["notes"]] == [19200 + i * 12000 for i in range(5)]
         monkeypatch.setenv("ORCHESTRON_SINGER_AUTHORING", "0")

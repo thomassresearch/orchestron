@@ -81,12 +81,12 @@ def test_compatibility_is_scoped_to_exact_override_and_profile():
     part["overrides"] = [dict(alphabet="arpabet-1", phones=["ah"])]
     v["expression"] = [dict(noteId="0", tension=[[0, 1]])]
     choices = compatibility(v, VOICE)
-    assert [c["control"] for c in choices] == ["phones", "tension"]
+    assert [c["control"] for c in choices] == ["phones"]
     v["compatibilityChoices"] = choices
     assert compatibility(v, VOICE) == []
     part["overrides"][0]["weights"] = [2]
     assert len(compatibility(v, VOICE)) == 1
-    assert len(compatibility(v, dict(VOICE, digest="c" * 64))) == 2
+    assert len(compatibility(v, dict(VOICE, digest="c" * 64))) == 1
 
 
 def test_cold_collection_all_owners_and_verified_leases(tmp_path):

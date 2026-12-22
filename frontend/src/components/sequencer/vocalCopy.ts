@@ -1,5 +1,8 @@
 import type { GuiLanguage } from "../../types";
 const labels = {
+  partialSupport: ["Applied to", "Angewendet auf", "Appliqué à", "Se aplica a"],
+  noSupport: ["Inactive · curve retained", "Inaktiv · Kurve bleibt erhalten", "Inactif · courbe conservée", "Inactivo · curva conservada"],
+  unknownSupport: ["Voice support unknown","Unterstützung unbekannt","Compatibilité inconnue","Compatibilidad desconocida"],
   individual: ["Singer","Sänger","Choriste","Cantante"],
   expandSingers:["Individual singers","Einzelne Sänger","Choristes individuels","Cantantes individuales"],
   inherited:["Inherited","Geerbt","Hérité","Heredado"],

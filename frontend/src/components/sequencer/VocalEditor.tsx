@@ -23,6 +23,7 @@ import {
   type Word,
 } from "../../lib/singerLyrics";
 import { SCORE_TICKS_PER_QUARTER, scoreTrackConfig } from "../../lib/scoreSequencer";
+import { expressionParts } from "../../lib/singerExpressionCapabilities";
 import { changeExpression } from "../../lib/singerExpression";
 import { useAppStore } from "../../store/useAppStore";
 import { rememberTakes } from "../../store/singerTakes";
@@ -185,9 +186,8 @@ function VocalEditor({
   const pin = roster[0];
   const [progress, report] = useState({ completed: 0, total: 0 });
   const voice = voices?.find((p) => !pin || pin.digest === p.digest);
-  const controls = roster.length > 1 && voices?.length
-    ? voices.filter(p => roster.some(member => member.digest === p.digest)).flatMap(p => p.controls)
-    : voice?.controls;
+  const layout = useMemo(() => binding?.singer ? expressionParts(binding.singer, binding.id, voices) : undefined,
+    [binding, voices]);
   const alphabet = voice?.languages[v.language] ?? alphabetFor(v.language);
   const tempo = useAppStore((s) => s.sequencer.timing.tempoBPM);
   const secondsPerTick = 60 * track.timing.beatRateDenominator / (tempo * SCORE_TICKS_PER_QUARTER * track.timing.beatRateNumerator);
@@ -507,7 +507,7 @@ function VocalEditor({
   );
   return (
     <>
-      <VocalExpression header={header} trackId={track.id} controls={controls} disabled={!!draft || busy}
+      <VocalExpression header={header} trackId={track.id} layout={layout} controls={voice?.controls} disabled={!!draft || busy}
         notes={notes} vocals={v} noteId={noteId} selected={selected} labels={stripLabels} copy={copy} left={left} width={width}
         pixels={zoom / beat} roll={roll} selectNote={selectExpression}
         secondsPerTick={secondsPerTick}
@@ -777,12 +777,7 @@ function VocalEditor({
           />
         </>
       )}
-      {(roster.length > 1 ||
-        incompatible.length > 0 ||
-        v.phraseExpression?.some(e => voice && !voice.controls.includes(e.control)) ||
-        v.expression?.some(
-          (e) => voice && Object.keys(e).some((k) => k !== "noteId" && k !== "splines" && !voice.controls.includes(k)),
-        )) && (
+      {(incompatible.length > 0 || (roster.length > 1 && parts.some(p => p.part.overrides?.length))) && (
         <div className="singer-row">
           {incompatible
             .slice(0, 24)

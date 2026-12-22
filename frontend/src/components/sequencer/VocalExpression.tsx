@@ -6,6 +6,7 @@ import { defaultVibrato, expressionSpans, putPoint, simplifyCurve, withCurve, ty
 import type { Expression } from "../../lib/singerLyrics";
 import { scorePitchLabel } from "../../lib/scoreSequencer";
 import { usePerformanceEditorState } from "./PerformanceEditorState";
+import { supportFor, type ExpressionParts } from "../../lib/singerExpressionCapabilities";
 import { VocalCurve, type VocalLane } from "./VocalCurve";
 
 const colors = {
@@ -19,18 +20,35 @@ type Props = VocalLane & {
   noteId?: string;
   selected?: string[];
   controls?: string[];
+  layout?: ExpressionParts;
   disabled: boolean;
   selectNote: (id: string) => void;
   save: (row: Expression, control: Control, noteIds?: string[]) => void;
 };
 
-export function VocalExpression({ header, children, trackId, noteId, selected, controls, disabled, save, selectNote, ...lane }: Props) {
+export function VocalExpression({ header, children, trackId, noteId, selected, controls, layout, disabled, save, selectNote, ...lane }: Props) {
   const { copy, notes, vocals, roll, secondsPerTick } = lane;
   const [preferred, choose] = usePerformanceEditorState<Control>(`device:${trackId}`, "expressionControl", "pitchCents");
   const [phraseMode, setPhraseMode] = usePerformanceEditorState(`device:${trackId}`, "phraseExpression", false);
   const { editing, toggle } = roll;
-  const available = useMemo(() => (Object.keys(colors) as Control[]).filter(k => !controls || controls.includes(k)), [controls]);
+  const parts = layout?.parts;
+  function support(key: Control) {
+    if (!parts) return;
+    const state = supportFor(parts, key);
+    const { status, total, supported } = state;
+    const count = status === "unknown" ? "?" : supported + "/" + total;
+    const message = status === "none" ? copy("noSupport") : status === "unknown" ? copy("unknownSupport")
+      : copy("partialSupport") + " " + count;
+    const detail = state.groups.map(({part, bank, symbol, count}) =>
+      symbol + " " + (part.label ?? (part.ordinal ? copy("part") + " " + (part.ordinal + 1) : copy("melody"))) + " · " + bank + " ×" + count);
+    return {status, count, message, detail};
+  }
+  const available = useMemo(() => (Object.keys(colors) as Control[]).filter(k => parts
+    ? supportFor(parts, k).status !== "none" || vocals.expression?.some(e => e[k]) || vocals.phraseExpression?.some(e => e.control === k)
+    : !controls || controls.includes(k)), [controls, parts, vocals]);
   const control = available.includes(preferred) ? preferred : available[0];
+  const info = control && support(control);
+  const inactive = info?.status === "none";
   const open = editing && !disabled && !!control && !!notes.length;
   useLayoutEffect(() => {
     if (editing && !open) toggle(false);
@@ -70,12 +88,14 @@ export function VocalExpression({ header, children, trackId, noteId, selected, c
             <AudioWaveform size={15} aria-hidden="true" />{copy("expression")}<Arrow size={14} aria-hidden="true" />
           </button>
           <div className="singer-parameters" role="group" aria-label={copy("expression")}>
-            {available.map(key => (
-              <button key={key} disabled={disabled} aria-pressed={open && key === control} aria-controls={id}
+            {available.map(key => {
+              const hint = support(key);
+              return (
+              <button key={key} title={hint?.detail.join("\n")} disabled={disabled} aria-pressed={open && key === control} aria-controls={id}
                 onClick={() => { choose(key); toggle(true); }}>
-                <span style={{ backgroundColor: colors[key] }} />{copy(key)}
+                <span style={{ backgroundColor: colors[key] }} />{copy(key)}{hint && hint.status !== "full" && <small>{hint.count}</small>}
               </button>
-            ))}
+            );})}
           </div>
           {open && control !== "vibrato" && <div className="singer-scope" role="group" aria-label={copy("scope")}>
             <button aria-pressed={!phraseMode} onClick={() => { pick(undefined); setPhraseMode(false); }}>{copy("singleNote")}</button>
@@ -87,8 +107,12 @@ export function VocalExpression({ header, children, trackId, noteId, selected, c
       </div>
       {children}
       {open && <section className="singer-expression" id={id} aria-label={copy("expression")} style={{ color: colors[control] }}>
+        {info && info.status !== "full" && <details className="text-amber-200">
+          <summary>{copy(control)} · {info.message}</summary>
+          {info.detail.map((line, i) => <div key={i}>{line}</div>)}
+        </details>}
         {roll.layer && createPortal(
-          <VocalCurve {...lane} colors={colors} available={available} active={active?.id} control={control} commit={commit} spans={spans} phrase={phrase}
+          <VocalCurve {...lane} colors={inactive ? {...colors,[control]:"#94a3b8"} : colors} available={available} active={active?.id} control={control} commit={inactive ? () => {} : commit} spans={spans} phrase={phrase}
             picked={point === undefined ? undefined : picked} pick={(note, anchor) => {
               if (!phrase || !phrase.noteIds.includes(note)) selectNote(note);
               pick(anchor);
@@ -98,8 +122,8 @@ export function VocalExpression({ header, children, trackId, noteId, selected, c
         {row && active &&
           <div className="singer-row singer-values">
             <strong style={{ color: colors[control] }}>{phrase ? copy("wholePhrase") : scorePitchLabel(active.pitch)}</strong>
-            <Values key={JSON.stringify([row.noteId, !!phrase, control, row[control], point])} row={row} control={control}
-              copy={copy} commit={commit} index={point} clear={() => pick(undefined)} />
+            {!inactive && <Values key={JSON.stringify([row.noteId, !!phrase, control, row[control], point])} row={row} control={control}
+              copy={copy} commit={commit} index={point} clear={() => pick(undefined)} />}
             <button className="singer-reset" disabled={!row[control]} onClick={() => {
               const next = control === "vibrato" ? { ...row } : withCurve(row, control, []);
               if (control === "vibrato") delete next.vibrato;

@@ -252,12 +252,10 @@ def test_expression_splines_are_sampled_before_syllables_and_only_for_edited_con
     assert first["pitchCents"] == [[0, -12], [10000, -6]]
     assert row["dynamicsDb"] == [[0, -12], [5000, 0], [10000, -12]]
     profile = dict(solo.voices[0], controls=["pitchCents"])
-    (choice,) = compatibility(lyrics, profile)
-    assert choice["control"] == "dynamicsDb"
-    lyrics["compatibilityChoices"] = [choice]
     assert not compatibility(lyrics, profile)
-    del row["splines"]
-    assert compatibility(lyrics, profile)
+    filtered, = phrases(pad, lyrics, 120, profile)
+    assert all(set(n["expression"]) == {"pitchCents"} for n in filtered.plan["notes"])
+    assert "dynamicsDb" in row
 
 
 def test_phrase_expression_uses_elapsed_time_across_attacks_notes_and_render_groups(player):
@@ -288,12 +286,10 @@ def test_phrase_expression_uses_elapsed_time_across_attacks_notes_and_render_gro
     assert first[0] == [0, -10] and second[-1] == [10000, 2] and last == c
     assert len(curve["points"]) == 3
     profile = dict(solo.voices[0], controls=["pitchCents"])
-    (choice,) = compatibility(v, profile)
-    v["compatibilityChoices"] = [choice]
     assert not compatibility(v, profile)
     assert all("expression" not in n for p in phrases(pad, v, 120, profile) for n in p.plan["notes"])
     curve["points"][0][1] = -10
-    assert compatibility(v, profile)
+    assert not compatibility(v, profile)
 
 
 def test_shared_dynamics_follow_unequal_notes_and_rests_without_sounding_silent_members(player):

@@ -43,18 +43,7 @@ def compatibility(vocals, profile):
             phones = part.get("overrides", [])
             if phones and all(o["alphabet"] != alphabet for o in phones):
                 pending.append(decision(part["id"], "phones", phones))
-    unsupported = {}
-    for row in vocals.get("expression", ()):
-        for name, value in row.items():
-            if name not in ("noteId", "splines") and name not in profile.get("controls", row):
-                authored = {"spline": value} if name in row.get("splines", ()) else value
-                unsupported[row["noteId"], name] = authored
-    for curve in vocals.get("phraseExpression", ()):
-        key = (curve["noteIds"][0], curve["control"])
-        if key[1] not in profile.get("controls", CURVES):
-            # One review choice even if the first note also has a local accent.
-            unsupported[key] = dict(phrase=curve, note=unsupported.get(key))
-    pending.extend(decision(target, name, value) for (target, name), value in unsupported.items())
+    # Expression is optional per bank. Only incompatible pronunciation requires review.
     return [c for c in pending if c]
 
 
@@ -274,12 +263,8 @@ def phrases(pad, vocals, tempo, profile, *, groups=None):
     alphabet = profile["languages"].get(language)
     if not alphabet:
         raise ValueError(f"Unsupported Singer language {language}")
-    unresolved = {(c["targetId"], c["control"]) for c in compatibility(vocals, profile)}
-    pending = {target for target, _ in unresolved}
+    pending = {c["targetId"] for c in compatibility(vocals, profile)}
     shared = _phrase_curves(pad, vocals, profile)
-    for entry in vocals.get("phraseExpression", ()):
-        if (entry["noteIds"][0], entry["control"]) in unresolved:
-            pending.update(entry["noteIds"])
     for start, end, origin, group in phrase_groups(pad, vocals, tempo) if groups is None else groups:
         notes, words, overrides, ids, revisions = [], [], [], [], []
         index = 0
@@ -287,7 +272,7 @@ def phrases(pad, vocals, tempo, profile, *, groups=None):
             revisions.append(word.get("takeRevision", 0))
             syllables = word["syllables"]
             manual = [next((o for o in s.get("overrides", ()) if o["alphabet"] == alphabet), None) for s in syllables]
-            if any(s["id"] in pending for s in syllables) or any(n.id in pending for _, n in entries):
+            if any(s["id"] in pending for s in syllables):
                 raise ValueError(f"Incompatible Singer controls for {word['text']}")
             if any(manual):
                 if not all(manual):
