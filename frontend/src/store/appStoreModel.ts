@@ -1,3 +1,4 @@
+import {withLineupIds} from "../lib/singerChoir";
 import { readTakes, readSinger } from "../lib/singer";
 import { sameControllerSetup } from "./controllerValues";
 import { channelFields } from "../lib/effectMidi";
@@ -2489,7 +2490,7 @@ export function buildPersistedAppStateSnapshot(state: PersistWatchState): Persis
     activeInstrumentTabId: state.activeInstrumentTabId,
     sequencer: sequencerSnapshotForPersistence(sequencer),
     ...readTakes(sequencer.singerTakes),
-    sequencerInstruments: cleanBindings(state.sequencerInstruments),
+    sequencerInstruments: cleanBindings(withLineupIds(sequencer,state.sequencerInstruments)),
     audioGraph: state.audioGraph,
     mixer: snapshotMixer(state.mixer),
     currentPerformanceId: state.currentPerformanceId,
@@ -2959,7 +2960,7 @@ export function buildSequencerConfigSnapshot(
     arrangerHistory: structuredClone(arrangerHistory),
     audioGraph: structuredClone(audioGraph),
     mixer: snapshotMixer(mixer),
-    instruments: performanceInstruments(instruments),
+    instruments: performanceInstruments(withLineupIds(sequencer,instruments)),
     sequencer: {
       ...(sequencer.clipArrangement ? { clipArrangement: structuredClone(sequencer.clipArrangement), clipHistory: clipHistoryForPersistence(sequencer.clipHistory, sequencer.clipArrangement, arrangementTimings(sequencer)) } : {}),
       timing,
@@ -3182,7 +3183,7 @@ export function parseSequencerConfigSnapshot(
     payload.version !== 20 &&
     payload.version !== 21 &&
     payload.version !== 22 &&
-    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39 && payload.version !== 40 && payload.version !== 41
+    payload.version !== 23 && payload.version !== 24 && payload.version !== 25 && payload.version !== 26 && payload.version !== 27 && payload.version !== 28 && payload.version !== 29 && payload.version !== 30 && payload.version !== 31 && payload.version !== 32 && payload.version !== 33 && payload.version !== 34 && payload.version !== 35 && payload.version !== 36 && payload.version !== 37 && payload.version !== 38 && payload.version !== 39 && payload.version !== 40 && payload.version !== 41 && payload.version !== 42
   ) {
     throw new Error("Unsupported sequencer config version.");
   }

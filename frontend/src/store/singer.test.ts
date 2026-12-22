@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import layers from "../../../backend/tests/fixtures/singer/layers.json";
 import fixture from "../../../backend/tests/fixtures/singer/contract.json";
 import { useAppStore } from "./useAppStore";
 import {
@@ -34,6 +35,31 @@ const load = () => parseSequencerConfigSnapshot(structuredClone(fixture.config),
 const pad = fixture.config.sequencer.scoreTracks[0].pads[0];
 
 describe("Singer format", () => {
+  it("promotes edited definitions and the roster together on save and recovery",()=>{
+    const {sequencer,instruments}=load();
+    const singer=instruments[0].singer!;
+    singer.harmony={version:1,method:"diatonic",parts:[0,2,-2].map(interval=>({interval,levelDb:0}))};
+    const source=sequencer.scoreTracks[0].pads[0];
+    const harmonyEdits={...layers,edits:layers.edits.map(edit=>({...edit,noteId:"n0"}))};
+    source.vocals=readVocals({...source.vocals,harmonyEdits},source.notes).vocals;
+    const saved=buildSequencerConfigSnapshot(sequencer,instruments);
+    expect(saved.version).toBe(42);
+    expect(saved.instruments[0].singer?.harmony?.lineupId).toBe("lead");
+    expect(singer.harmony?.version).toBe(1);
+    const reopened=parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(saved)),patches,null);
+    expect(reopened.sequencer.scoreTracks[0].pads[0].vocals?.harmonyEdits).toEqual(harmonyEdits);
+    const state=buildPersistedAppStateSnapshot({...useAppStore.getState(),sequencer,sequencerInstruments:instruments});
+    expect(state.version).toBe(24);
+    expect(state.sequencerInstruments[0].singer?.harmony).toEqual(saved.instruments[0].singer?.harmony);
+    const model=structuredClone(fixture.clip) as unknown as import("../lib/clipArranger/model").ClipArrangement;
+    const lane=model.lanes[0];
+    lane.definitions.push({...lane.definitions[0],id:"edited",name:"Edited",kind:"pattern",source:"score",payload:source});
+    const timings={[lane.id]:sequencer.scoreTracks[0].timing};
+    expect(()=>validateArrangement(model,timings)).toThrow("singer_clip_version");
+    model.version=14;
+    validateArrangement(model,timings);
+    expect(authoredFormatVersions({...sequencer,clipArrangement:model},[])).toEqual({performance:42,recovery:24});
+  });
   it("survives a piano save, velocity edit and return to the same binding", () => {
     let { sequencer, instruments } = load();
     for (const id of ["voice", "piano", "voice"]) {

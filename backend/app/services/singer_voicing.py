@@ -7,11 +7,13 @@ from pathlib import Path
 
 import yaml
 
-from backend.app.models.clip_transposition import MODE_INTERVALS, ROOT_PITCH_CLASS, transposed_note_number
-
 
 class SingerReferenceError(ValueError):
     """An authored reference must be repaired before preparing new audio."""
+
+    def __init__(self, message, code="missing_reference"):
+        self.code = code
+        super().__init__(message)
 
 
 @dataclass(frozen=True)
@@ -63,7 +65,7 @@ def resolve_guide(settings, source, request, config):
             if item.notes and item.velocity:
                 attacks[tick] = tuple(sorted(item.notes))
     if not attacks:
-        raise SingerReferenceError("The Singer reference pattern contains no notes. Choose a nonempty pattern.")
+        raise SingerReferenceError("The Singer reference pattern contains no notes. Choose a nonempty pattern.", "empty_reference")
     starts = tuple(sorted(attacks))
     return Guide(
         pad.transport_subunit_count, starts, tuple(attacks[t] for t in starts), ref["interpretation"] == "bass"
@@ -103,11 +105,12 @@ def range_cost(pitch, limits):
     return sum(12 * max(lo - pitch, pitch - hi, 0) + 2 * max(a - pitch, pitch - b, 0) for lo, hi, a, b in limits)
 
 
-def choose_voicing(melody, targets, classes, previous, mode, limits):
+def choose_voicing(melody, targets, classes, previous, mode, limits, *, fixed=None, upcoming=None, relax=False):
     """Find a minimum-cost strictly ordered voicing. Keep the written melody fixed."""
     smooth = {"parallel": 0, "smooth": 2, "adaptive": 5}[mode]
     # Entries are (cost, pitches in ascending interval order). Only the last pitch
     # constrains the next row, so keep the cheapest prefix ending at each pitch.
+    fixed = fixed or {}
     paths = [(0, ())]
     order = sorted(range(len(targets)), key=targets.__getitem__)
     for i in order:
@@ -115,13 +118,18 @@ def choose_voicing(melody, targets, classes, previous, mode, limits):
         options = (
             [melody] if i == 0 else [p for p in range(max(0, target - 24), min(128, target + 25)) if p % 12 in classes]
         )
+        if i in fixed:
+            options = [fixed[i]]
         updated = []
         for p in options:
-            best = min((path for path in paths if not path[1] or path[1][-1] < p), default=None)
+            best = min(((cost + (10000 if pitches and pitches[-1] >= p else 0), pitches)
+                        for cost, pitches in paths if relax or not pitches or pitches[-1] < p), default=None)
             if best is None:
                 continue
             distance = abs(target - p)
             cost = distance * 3 + max(0, distance - 7) ** 2
+            if smooth and upcoming and i in upcoming:
+                cost += smooth * abs(upcoming[i] - p)
             if previous and smooth:
                 motion = abs(previous[i] - p)
                 cost += smooth * motion + max(0, motion - 3) ** 2
@@ -133,38 +141,12 @@ def choose_voicing(melody, targets, classes, previous, mode, limits):
                     cost += 12
             updated.append((best[0] + cost, best[1] + (p,)))
         paths = updated
+    if not paths and fixed and not relax:
+        return choose_voicing(melody, targets, classes, previous, mode, limits,
+                              fixed=fixed, upcoming=upcoming, relax=True)
     if not paths:
-        raise SingerReferenceError("No ordered harmony fits the MIDI range. Move the melody or adjust the intervals.")
+        raise SingerReferenceError("No ordered harmony fits the MIDI range. Move the melody or adjust the intervals.", "transposition_range")
     result = list(targets)
     for i, pitch in zip(order, min(paths)[1], strict=True):
         result[i] = pitch
     return result
-
-
-def voice_sections(sections, phrase, harmony, original, pair, guide, profiles):
-    mode = harmony.get("voiceLeading", "parallel")
-    if not guide and mode == "parallel":
-        return
-    root, key = original.scale_root or "C", original.mode or "aeolian"
-    custom = harmony.get("scale", {})
-    tonic = ROOT_PITCH_CLASS[custom.get("root", root)]
-    scale = tuple((tonic + step) % 12 for step in MODE_INTERVALS[custom.get("mode", key)])
-    limits = []
-    for section in sections:
-        limits.append([ranges()[d] for b in sorted(set(section["banks"])) if (d := profiles[b]["digest"]) in ranges()])
-    previous = last = None
-    for j, identity in enumerate(phrase.note_ids):
-        if last != identity:
-            note = original.score_by_id[identity]
-            chord = guide.at(note.start) if guide else ()
-            targets = [s["pitches"][j] for s in sections]
-            if not chord and mode == "parallel":
-                previous = targets
-            else:
-                allowed = chord_classes(chord, guide.bass, note.pitch, scale) if chord else scale
-                if pair != (0, 0):
-                    allowed = {transposed_note_number(p + 60, root, key, pair) % 12 for p in allowed}
-                previous = choose_voicing(targets[0], targets, allowed, previous, mode, limits)
-            last = identity
-        for row, pitch in zip(sections, previous, strict=True):
-            row["pitches"][j] = pitch

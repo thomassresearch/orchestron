@@ -5,6 +5,7 @@ import { vocalCopy, type VocalCopy } from "../components/sequencer/vocalCopy";
 import type { GuiLanguage, PatchListItem, PerformanceAuditionStatus, SessionSequencerConfigRequest, SequencerInstrumentBinding, SequencerState, SequencerTimingConfig } from "../types";
 import { singerCapability, scoreBinding } from "./clipArranger/instrumentLanes";
 import { scoreBeatTicks, scoreLengthTicks, scorePitchLabel } from "./scoreSequencer";
+import {requiresGuide} from "./singerChoir";
 import { audibleNotes, readiness } from "./singerLyrics";
 
 export function singerNoteLocation(startTicks: number, timing: SequencerTimingConfig, copy: VocalCopy) {
@@ -85,8 +86,9 @@ export function prepareSingerPlayback(
       }
     }
     const copy = vocalCopy(context.guiLanguage);
-    const ref = scoreBinding(track.id, state, bindings)?.singer?.harmony?.reference;
-    if (ref && wire.pads.some((p, i) => p.vocals && (!wire.clip_schedule || slots.has(i)))) {
+    const binding=scoreBinding(track.id,state,bindings);
+    const ref=binding?.singer?.harmony?.reference;
+    if (ref && wire.pads.some((p, i) => p.vocals && (!wire.clip_schedule || slots.has(i)) && requiresGuide(binding?.singer,binding!.id,p.vocals,track.pads[i].notes,scoreLengthTicks(track.pads[i],track.timing)))) {
       const guides = ref.kind === "score" ? config.score_tracks : config.tracks;
       const guide = guides?.find(t => t.track_id === ref.trackId && t.track_id !== track.id);
       const pattern = guide?.pads.find(p => ref.patternId !== undefined

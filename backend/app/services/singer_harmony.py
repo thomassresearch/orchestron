@@ -1,10 +1,12 @@
 """Resolve rack choices before synthesis. Only ordinal banks and sounding pitches reach the worker."""
 
 from backend.app.models.clip_transposition import transposed_note_number
+from backend.app.models.singer import active_singer
 
 
 def layout(settings):
     """Allocate one round at a time so increasing count preserves the existing members."""
+    settings = active_singer(settings)
     pins = settings.get("voices", [])
     count = settings.get("count", 1)
     if "harmony" not in settings:
@@ -51,7 +53,7 @@ class HarmonyRangeError(ValueError):
         )
 
 
-def resolve_sections(pad, phrase, harmony, rows, original, pair):
+def resolve_sections(pad, phrase, harmony, rows, original, pair, *, edits=None):
     sections = []
     for index, (part, banks) in enumerate(zip(harmony["parts"], rows, strict=True)):
         pitches = []
@@ -65,7 +67,7 @@ def resolve_sections(pad, phrase, harmony, rows, original, pair):
                 harmony,
                 part["interval"],
             )
-            if not 0 <= pitch <= 127:
+            if not 0 <= pitch <= 127 and not (edits and (index, identity) in edits):
                 syllable = note["syllable"]
                 for word, length in zip(phrase.plan["words"], phrase.syllables, strict=True):
                     if syllable < length:

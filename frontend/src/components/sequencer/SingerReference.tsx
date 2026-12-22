@@ -1,3 +1,4 @@
+import {affectedPatterns} from "./lineupScope";
 import { useMemo } from "react";
 import { useAppStore } from "../../store/useAppStore";
 import { useArrangementEdits, workingSequencer } from "../../lib/clipArranger/editSession";
@@ -134,6 +135,11 @@ export function ReferenceControls({
           </select>
         </label>
       </div>
+      {ref&&<button type="button" onClick={()=>{
+        const pending=affectedPatterns(owner);
+        if(pending.length)return window.alert(copy("freezeOther")+"\n"+pending.join("\n"));
+        if(window.confirm(copy("sharedRack")+" · "+copy("detachFrozen")+"?")) change();
+      }}>{copy("detachFrozen")}</button>}
       {pattern && (pattern.hasNotes
         ? <p className="text-slate-300">{copy("guideHelp")}</p>
         : <p role="alert" className="text-amber-200">{copy("guideEmpty")}</p>)}

@@ -18,7 +18,7 @@ CSD = "/api/bundles/export/performance-csd"
 NATIVE = "/api/bundles/export/performance"
 
 
-def export_request(client, language="en", voice=VOICE, count=1, harmony=None):
+def export_request(client, language="en", voice=VOICE, count=1, harmony=None, *, subdivide=False):
     patch = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
     created = client.post("/api/patches", json=patch).json()
     pin = {k: voice[k] for k in ("bankId", "version", "digest", "adapterRevision")}
@@ -31,6 +31,16 @@ def export_request(client, language="en", voice=VOICE, count=1, harmony=None):
     native["performance"]["config"] = config
     track = score(language).model_dump(mode="json")
     track.update(track_id="score-1", instrument_id="choir-1")
+    if subdivide:
+        edits = json.loads((Path(__file__).parent / "fixtures/singer/layers.json").read_text())
+        edits["lineupId"] = "choir-1"
+        first = track["pads"][0]
+        for edit in edits["edits"]:
+            edit["noteId"] = first["notes"][0]["id"]
+        first["vocals"]["harmonyEdits"] = edits
+        config["version"] = 42
+        config["sequencer"]["clipArrangement"]["version"] = 14
+        config["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["harmonyEdits"] = edits
     payload["sequencerConfig"].update(step_count=160, playback_end_step=160, tracks=[], score_tracks=[track])
     body = dict(patch=created["id"], track=track, tempo=120, singer=config["instruments"][0]["singer"])
     response = client.post("/api/singer/prepare", json=body)
@@ -113,7 +123,7 @@ def test_native_conflicts_and_atomic_import(tmp_path, monkeypatch, harmonize):
     with _client(tmp_path / "src") as client:
         harmony = json.loads((Path(__file__).parent / "fixtures/singer/harmony.json").read_text())["harmony"]
         harmony["parts"][1]["voiceDigest"] = VOICE["digest"]
-        payload = export_request(client, "de", count=8, harmony=harmony if harmonize else None)
+        payload = export_request(client, "de", count=8, harmony=harmony if harmonize else None, subdivide=harmonize)
         native = payload["performanceExport"]
         src = native["patch_definitions"][0]["sourcePatchId"]
         full = client.post(NATIVE, json=native)
@@ -167,12 +177,16 @@ def test_native_conflicts_and_atomic_import(tmp_path, monkeypatch, harmonize):
         rack = saved["instruments"][0]
         if harmonize:
             assert rack["singer"]["harmony"] == harmony
+            assert saved["sequencer"]["clipArrangement"]["version"] == 14
+            assert saved["sequencer"]["scoreTracks"][0]["pads"][0]["vocals"]["harmonyEdits"]["edits"][0]["segments"][1]["locked"]
         assert rack["id"] == "choir-1" and rack["patchId"] == "new-patch"
         assert saved["singerTakes"] == native["performance"]["config"]["singerTakes"]
         monkeypatch.delenv("ORCHESTRON_SINGER_SOCKET", raising=False)
         native["performance"]["config"] = saved
         native["patch_definitions"][0]["sourcePatchId"] = "new-patch"
-        assert archive(client.post(CSD, json=payload)).testzip() is None
+        for mode in ("score", "midiFile"):
+            payload["eventSource"] = mode
+            assert archive(client.post(CSD, json=payload)).testzip() is None
 
 
 def test_all_versions_share_audio_and_editable_transfer_is_explicit(tmp_path, monkeypatch):

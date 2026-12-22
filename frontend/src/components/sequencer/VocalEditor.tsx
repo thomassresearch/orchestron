@@ -1,4 +1,4 @@
-import { singerLayout } from "../../lib/singerChoir";
+import { singerLayout,requiresGuide } from "../../lib/singerChoir";
 import { Pencil } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { singerAuthoring, singerBase, singerRequest, type Phrase } from "../../api/singer";
@@ -218,7 +218,7 @@ function VocalEditor({
   const request = useRef<AbortController>();
   const notes = useMemo(() => audibleNotes(pad.notes, length), [pad.notes, length]);
   const problem = useMemo(() => readiness(notes, v), [notes, v]);
-  const ref = binding?.singer?.harmony?.reference;
+  const ref = binding && requiresGuide(binding.singer,binding.id,pad.vocals,pad.notes,length)? binding.singer?.harmony?.reference : undefined;
   const song = useAppStore((s) => ref ? s.sequencer : undefined);
   const bindings = useAppStore((s) => ref ? s.sequencerInstruments : undefined);
   const session = useArrangementEdits((s) => ref ? s.session : null);

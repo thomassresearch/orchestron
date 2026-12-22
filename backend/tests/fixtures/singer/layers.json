@@ -1,0 +1,16 @@
+{
+  "version":1,
+  "lineupId":"lead",
+  "edits":[
+    {"target":{"kind":"part","partId":"part-1"},"noteId":"a","segments":[
+      {"id":"u1","start":[0,1],"pitch":64},
+      {"id":"u2","start":[1,4],"pitch":65,"locked":true},
+      {"id":"u3","start":[1,2],"pitch":67},
+      {"id":"u4","start":[3,4],"pitch":69}
+    ]},
+    {"target":{"kind":"part","partId":"part-2"},"noteId":"a","segments":[
+      {"id":"l1","start":[0,1],"pitch":55},
+      {"id":"l2","start":[1,2],"pitch":57}
+    ]}
+  ]
+}

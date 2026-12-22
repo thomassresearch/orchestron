@@ -76,6 +76,8 @@ class Ensemble:
             count = len(section["banks"])
             base = bank_plans(plan)[bank]
             part = dict(base, notes=[dict(n, pitch=p) for n, p in zip(base["notes"], section["pitches"], strict=True)])
+            if "cuts" in section:
+                part["cuts"] = section["cuts"]
             level = section["levelDb"]
             identity = [index, member]
         else:

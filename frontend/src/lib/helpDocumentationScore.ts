@@ -9,6 +9,12 @@ For other destinations, you hear the connected instrument. The instrument engine
 
 Double-click a key to append one quarter note at velocity 100 to the pad being edited. An empty pad starts at zero; otherwise the note starts exactly after the latest note end, including hidden notes. This ignores the drawing subdivision. A quarter note is one local beat in /4 or two in /8. Pattern length stays fixed: if the complete note will not fit, increase Pattern length first. Insertion works even when audio is unavailable. Each insertion is one Undo action and selects and reveals the new note. Collect pitches first, then arrange their rhythm and duration.
 
+## Edit Singer harmony
+
+Choose a harmony preset in the Singer rack, then open **Harmony** next to **Lyrics**. Select a part and drag its pitches. Shift-click to select several. Press **2**, **3** or **4** to split one backing note over the same vowel. Drag an internal edge or enter a fraction of the melody note. **Lock** protects a pitch and its edges. **Freeze part** locks a whole line. **Generate** preserves edits. Use **Reset to automatic** for unlocked pitches.
+
+Use **Piano · phrase** to check the blend. **M** and **S** affect piano preview only. Prepare vocals to hear the singers. Reducing the singer count keeps the unused parts for later.
+
 ## Draw, select and edit
 
 - Draw: drag empty space to create a note. Drag a note to move it; drag either edge to resize it. These gestures snap to the selected subdivision. Changing subdivision leaves existing notes in place.
@@ -37,6 +43,12 @@ Wähle im Arranger ein Ziel. Mit **Verschieben nach…** neben Solo kannst du es
 Bei anderen Zielen hörst du das angeschlossene Instrument. Die Instrument-Engine startet bei Bedarf automatisch, ohne Partitur oder Arranger zu starten. Sie läuft bis zum manuellen Stoppen weiter. Während des Starts losgelassene Tasten werden verworfen. Tonleiterfarben geben Orientierung; alle 128 MIDI-Töne bleiben verfügbar.
 
 Ein Doppelklick hängt eine Viertelnote mit Anschlagstärke 100 an das bearbeitete Pad an. Ein leeres Pad beginnt bei null; sonst beginnt die Note genau nach dem spätesten Notenende, einschließlich verborgener Noten. Das Zeichenraster wird ignoriert. Eine Viertelnote entspricht einem lokalen Beat in /4 oder zwei in /8. Die Pattern-Länge bleibt fest: Passt die vollständige Note nicht hinein, erhöhe zuerst die Pattern-Länge. Einfügen funktioniert auch ohne Audio. Jeder Doppelklick ist ein Rückgängig-Schritt und wählt die neue Note aus und zeigt sie an. Sammle zuerst Tonhöhen und bearbeite danach Rhythmus und Dauer.
+
+## Singer-Harmonien bearbeiten
+
+Wähle eine Harmonie im Singer-Rack und öffne **Harmonie** neben **Liedtext**. Wähle eine Stimme und ziehe die Töne. Mit Umschalt-Klick wählst du mehrere aus. **2**, **3** oder **4** teilen einen Begleitton auf demselben Vokal. Ziehe eine innere Grenze oder gib einen Bruchteil der Melodienote ein. **Sperren** schützt Ton und Grenzen. **Stimme fixieren** sperrt die ganze Linie. **Erzeugen** erhält Änderungen. Mit **Automatisch setzen** setzt du ungesperrte Töne zurück.
+
+Höre mit **Klavier · Phrase** vor. **M** und **S** betreffen nur die Klaviervorschau. Bereite den Gesang erneut vor. Eine kleinere Sängerzahl behält die übrigen Stimmen für später.
 
 ## Zeichnen, auswählen und bearbeiten
 
@@ -67,6 +79,12 @@ Pour les autres destinations, vous entendez l’instrument connecté. Le moteur 
 
 Double-cliquez sur une touche pour ajouter une noire à la vélocité 100 au pad en cours d’édition. Un pad vide commence à zéro ; sinon la note commence exactement après la fin la plus tardive, notes masquées comprises. Cette insertion ignore la subdivision de dessin. Une noire vaut un temps local en /4 ou deux en /8. La longueur du motif reste fixe : si la note entière ne tient pas, augmentez d’abord cette longueur. L’insertion fonctionne même sans audio. Chaque insertion est une action Annuler et sélectionne et affiche la nouvelle note. Choisissez d’abord les hauteurs, puis ajustez rythme et durée.
 
+## Modifier les harmonies de Singer
+
+Choisissez une harmonie dans le rack Singer puis ouvrez **Harmonie** près de **Paroles**. Sélectionnez une partie et faites glisser les notes. Maj-clic permet une sélection multiple. **2**, **3** ou **4** divisent une note sur la même voyelle. Déplacez une limite interne ou saisissez une fraction de la note mélodique. **Verrouiller** protège la hauteur et les limites. **Figer la partie** verrouille toute la ligne. **Générer** conserve les modifications. Utilisez **Revenir en automatique** pour les hauteurs déverrouillées.
+
+Écoutez avec **Piano · phrase**. **M** et **S** ne concernent que le piano. Préparez le chant pour entendre les voix. Réduire le nombre de chanteurs conserve les parties inutilisées.
+
 ## Dessiner, sélectionner et modifier
 
 - Dessiner : glissez dans le vide pour créer une note. Déplacez une note ou tirez l’un de ses bords pour modifier sa durée. Ces gestes suivent la subdivision choisie ; changer celle-ci ne déplace pas les notes existantes.
@@ -95,6 +113,12 @@ Elige el destino en el arreglador. Para cambiarlo, usa **Mover a…** junto a So
 Con otros destinos, oirás el instrumento conectado. El motor arranca automáticamente cuando hace falta, sin iniciar la partitura ni el arreglador. Sigue activo hasta que lo detengas. Una tecla soltada durante el arranque se cancela. Los colores de escala sirven de guía; las 128 alturas MIDI siguen disponibles.
 
 Haz doble clic en una tecla para añadir una negra con velocidad 100 al pad que editas. Un pad vacío empieza en cero; en otro caso, la nota empieza exactamente después del final más tardío, incluidas las notas ocultas. Esta inserción ignora la subdivisión de dibujo. Una negra ocupa un pulso local en /4 o dos en /8. La longitud del patrón permanece fija: si la nota completa no cabe, aumenta primero la longitud. La inserción funciona incluso sin audio. Cada inserción es una acción Deshacer y selecciona y muestra la nota nueva. Elige las alturas primero y ajusta después el ritmo y la duración.
+
+## Editar armonías de Singer
+
+Elige una armonía en el rack de Singer y abre **Armonía** junto a **Letra**. Elige una parte y arrastra las notas. Mayús-clic selecciona varias. **2**, **3** o **4** dividen una nota de acompañamiento sobre la misma vocal. Arrastra un límite interno o introduce una fracción de la nota de la melodía. **Bloquear** protege el tono y los límites. **Fijar parte** bloquea toda la línea. **Generar** conserva los cambios. Usa **Restablecer a automático** para las notas sin bloquear.
+
+Escucha con **Piano · frase**. **M** y **S** solo afectan al piano. Prepara las voces para escuchar el canto. Reducir el número de cantantes conserva las partes inactivas.
 
 ## Dibujar, seleccionar y editar
 

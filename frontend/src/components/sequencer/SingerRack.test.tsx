@@ -182,7 +182,8 @@ it("raises the minimum atomically and keeps assignments through reordering and d
   fireEvent.click(screen.getByText(/Add harmony part/));
   expect(current().count).toBe(4);
   select(screen.getByRole("combobox", { name: "Harmony" }), "unison");
-  expect(current().harmony).toBeUndefined();
+  expect(current().harmony?.enabledPartIds).toEqual(["part-0"]);
+  expect(current().harmony?.parts).toHaveLength(4);
 });
 
 it("retains a missing reference, reconnects on restoration and accepts a deliberate replacement", async () => {

@@ -303,7 +303,7 @@ export function saveDraft(model: ClipArrangement, draft: DefinitionDraft, scope:
   lane.definitions.push(...clone(draft.additions ?? []));
   const replacement = clone(draft.definition);
   replacement.revision = previous.revision + 1;
-  if (replacement.kind === "pattern" && replacement.source === "score" && replacement.payload.vocals) next.version = 13;
+  if (replacement.kind === "pattern" && replacement.source === "score" && replacement.payload.vocals) next.version = next.version===14 || replacement.payload.vocals.harmonyEdits ? 14 : 13;
   if (scope === 'all' && previous.kind === 'pattern' && replacement.kind === 'pattern' &&
       patternDuration(previous, timings[lane.id]) !== patternDuration(replacement, timings[lane.id])) {
     const contains = (items: ContentItem[]): boolean => items.some(item => {

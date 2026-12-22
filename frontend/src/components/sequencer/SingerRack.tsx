@@ -77,12 +77,14 @@ export function SingerRack({
   const [draft, setDraft] = useState<number>();
   const count = config?.count ?? 1;
   const target = draft ?? count;
-  const minimum = config?.harmony?.parts.length ?? 1;
+  const [undo,setUndo]=useState<{before:SingerConfig;after:SingerConfig}>();
+  const minimum = 1;
   const base: SingerConfig = config ?? { version: 1, voices: voices?.[0] ? [voicePin(voices[0])] : [] };
-  const projected = sizeChange(base, Number.isInteger(target) && target <= 32 ? target : count);
+  const projected = sizeChange(base, Number.isInteger(target) && target <= 32 ? target : count,binding.id);
   function save(singer?: SingerConfig) {
     const state = useAppStore.getState();
     if (running || state.activeSessionState === "running") return;
+    if(config&&singer)setUndo({before:config,after:singer});
     useAppStore.setState({
       sequencerInstruments: state.sequencerInstruments.map((b) => (b.id === binding.id ? { ...b, singer } : b)),
     });
@@ -106,7 +108,7 @@ export function SingerRack({
   }
   function commit(n: number) {
     setDraft(undefined);
-    if (n !== count && Number.isInteger(n) && n >= minimum && n <= 32 && base.voices.length) save(sizeChange(base, n));
+    if (n !== count && Number.isInteger(n) && n >= minimum && n <= 32 && base.voices.length) save(sizeChange(base, n,binding.id));
   }
   if (!singerAuthoring()) return <p className="text-xs">{copy("reader")}</p>;
   return (
@@ -115,7 +117,7 @@ export function SingerRack({
         {(pins.length ? pins : [undefined]).map((p, i) => (
           <div key={i} className="flex min-w-0 items-center gap-1">
             <label className="min-w-0 flex-1">
-              {count === 1 && !i ? copy("voice") : copy("roster") + " " + (i + 1)}
+              {count === 1 && !i && !config?.harmony ? copy("voice") : copy("roster") + " " + (i + 1)}
               <select
                 className="mt-1 block w-full min-w-0 rounded border border-slate-600 bg-slate-950 p-1"
                 value={p?.digest ?? ""}
@@ -125,7 +127,7 @@ export function SingerRack({
                   changeVoice(i, voicePin(v));
                 }}
               >
-                {pins.length <= 1 && count === 1 && (
+                {pins.length <= 1 && count === 1 && !config?.harmony && (
                   <option value="">
                     {copy("auto")} {voices?.[0]?.bankId}
                   </option>
@@ -221,6 +223,7 @@ export function SingerRack({
             </select>
           )}
         </div>
+        {undo&&undo.after===config&&<button type="button" onClick={()=>{save(undo.before);setUndo(undefined)}}>↶ {copy("undoRack")}</button>}
         <HarmonyControls owner={binding.id} key={binding.id} config={base} count={projected.count!} copy={copy} save={save} />
         {Number.isInteger(target) && target >= minimum && target <= 32 && (
           <p className="text-teal-300" aria-live="polite">

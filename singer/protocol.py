@@ -113,13 +113,39 @@ def pronunciation(plan, adapter):
     return result
 
 
+def expand_cuts(plan):
+    """Insert contiguous pitch targets, leaving pronunciation ordinals intact."""
+    notes = []
+    cuts = iter(plan["cuts"])
+    cut = next(cuts, None)
+    for index, note in enumerate(plan["notes"]):
+        while cut and cut[0] == index:
+            _, edge, pitch = cut
+            notes.append(dict(note, end=edge))
+            note = dict(note, start=edge, pitch=pitch)
+            cut = next(cuts, None)
+        notes.append(note)
+    return dict(plan, notes=notes)
+
+
 def validate_sections(group, notes):
     """Resolved render data only. All banks share the original timing and lyric segments."""
     used = []
     total = 0
     melody = [n["pitch"] for n in notes]
     for i, part in enumerate(items(group["sections"], 4, 2)):
-        obj(part, "pitches banks levelDb")
+        obj(part, "pitches banks levelDb", "cuts" if i else "")
+        if "cuts" in part:
+            previous = (-1, 0)
+            for cut in items(part["cuts"], LIMITS["notes"] - len(notes), 1):
+                index, edge, pitch = items(cut, 3, 3)
+                number(index, 0, len(notes) - 1, True)
+                n = notes[index]
+                require(type(n.get("start")) is int and type(n.get("end")) is int)
+                number(edge, n["start"] + 1, n["end"] - 1, True)
+                number(pitch, 0, 127, True)
+                require((index, edge) > previous)
+                previous = index, edge
         number(part["levelDb"], -36, 0)
         for pitch in items(part["pitches"], len(notes), len(notes)):
             number(pitch, 0, 127, True)
@@ -171,6 +197,16 @@ def validate_request(body, adapter):
 
             require(score(part) == score(plan), "incompatible_score")
         rows = validate_part(part, current)
+        for section in (group or {}).get("sections", []):
+            if i not in section["banks"]:
+                continue
+            last = {}
+            for index, edge, _ in section.get("cuts", ()):
+                note = part["notes"][index]
+                rate, hop = current.profile["sampleRate"], current.profile["hop"]
+                require(acoustic_frame(last.get(index, note["start"]), rate, hop) < acoustic_frame(edge, rate, hop)
+                        < acoustic_frame(note["end"], rate, hop), f"short_note:{index}")
+                last[index] = edge
         if results:
             require([r["word"] for r in rows] == [r["word"] for r in results[0]], "syllable_count")
         results.append(rows)

@@ -2,7 +2,37 @@ import type { ScoreNoteState, ScorePadState, SequencerMode, SequencerScaleRoot }
 
 import { SEQUENCER_MODE_OPTIONS, SEQUENCER_SCALE_ROOTS } from "./sequencer";
 
-export type HarmonyPart = { interval: number; levelDb: number; voiceDigest?: string };
+export type Ratio = [number, number];
+export type HarmonySegment = { id: string; start: Ratio; pitch?: number; locked?: true };
+export type PartTarget = { kind: "part"; partId: string };
+export type MemberTarget = { kind: "member"; partId: string; memberId: string };
+export type HarmonyEdit<T extends PartTarget | MemberTarget = PartTarget> = {
+  target: T;
+  noteId: string;
+  segments: HarmonySegment[];
+};
+export type HarmonyEdits = { version: 1; lineupId: string; edits: HarmonyEdit[] };
+// Phase 3 can override an inherited segment (including "whole") or replace
+// the timeline for a single member. Public readers still require edit v1.
+export type InheritedPitchEdit = {
+  target: MemberTarget;
+  noteId: string;
+  overrides: { segmentId: string; pitch: number; locked?: true }[];
+};
+export type MemberEdits = {
+  version: 2;
+  lineupId: string;
+  edits: (HarmonyEdit<PartTarget | MemberTarget> | InheritedPitchEdit)[];
+};
+export type HarmonyPart = {
+  partId?: string;
+  memberIds?: string[];
+  label?: string;
+  color?: string;
+  interval: number;
+  levelDb: number;
+  voiceDigest?: string;
+};
 export type SingerReference = {
   trackId: string;
   kind: "score" | "sequencer";
@@ -11,7 +41,11 @@ export type SingerReference = {
 export type SingerHarmony = {
   voiceLeading?: "parallel" | "smooth" | "adaptive";
   reference?: SingerReference;
-  version: 1;
+  version: 1 | 2;
+  lineupId?: string;
+  activationOrder?: string[];
+  enabledPartIds?: string[];
+  choirMode?: "doubled" | "hybrid" | "independent";
   method: "chromatic" | "diatonic";
   scale?: { root: SequencerScaleRoot; mode: SequencerMode };
   parts: HarmonyPart[];
@@ -60,21 +94,25 @@ type Word = {
   takeRevision?: number;
   syllables: Syllable[];
 };
-const bounds = { pitchCents: [-200, 200], breathiness: [-1, 1], tension: [-1, 1], dynamicsDb: [-36, 12] } as const;
+const bounds = {
+  pitchCents: [-200, 200],
+  breathiness: [-1, 1],
+  tension: [-1, 1],
+  dynamicsDb: [-36, 12],
+} as const;
 export { bounds as expressionBounds };
 type Expression = {
   noteId: string;
   splines?: (keyof typeof bounds)[];
   vibrato?: { delay: number; rateHz: number; depthCents: number };
-} & Partial<
-  Record<keyof typeof bounds, [number, number][]>
->;
+} & Partial<Record<keyof typeof bounds, [number, number][]>>;
 export type PhraseCurve = {
   noteIds: string[];
   control: keyof typeof bounds;
   points: [number, number][];
 };
 export type Vocals = {
+  harmonyEdits?: HarmonyEdits;
   version: 1;
   language: "en" | "de";
   words: Word[];
@@ -136,12 +174,25 @@ export function pasteScoreNotes(
     });
     if (syllables.length) v.words.push({ ...word, id: crypto.randomUUID(), syllables });
   }
+  const layers = source.harmonyEdits;
+  if (layers)
+    for (const edit of layers.edits) {
+      const noteId = mapping.get(edit.noteId);
+      if (!noteId) continue;
+      const dst = (v.harmonyEdits ??= { version: 1, lineupId: layers.lineupId, edits: [] });
+      check(dst.lineupId === layers.lineupId, "different_singer_lineup");
+      dst.edits.push({
+        ...structuredClone(edit),
+        noteId,
+        segments: edit.segments.map((s) => ({ ...s, id: crypto.randomUUID() })),
+      });
+    }
   for (const e of source.expression ?? []) {
     const noteId = mapping.get(e.noteId);
     if (noteId) (v.expression ??= []).push({ ...structuredClone(e), noteId });
   }
   for (const curve of source.phraseExpression ?? []) {
-    const noteIds = curve.noteIds.flatMap(id => mapping.get(id) ?? []);
+    const noteIds = curve.noteIds.flatMap((id) => mapping.get(id) ?? []);
     if (noteIds.length) (v.phraseExpression ??= []).push({ ...structuredClone(curve), noteIds });
   }
   for (const id of source.silentNoteIds ?? [])
@@ -204,7 +255,14 @@ export function readSinger(raw: unknown) {
   if (s.levelSpreadDb !== undefined) range(s.levelSpreadDb, 0, 3);
   const h = s.harmony;
   if (h !== undefined) {
-    shape(h, "version method scale parts voiceLeading reference");
+    const editable = h.version === 2;
+    shape(
+      h,
+      "version method scale parts voiceLeading reference" +
+        (editable ? " lineupId activationOrder enabledPartIds choirMode" : ""),
+    );
+    const ids = new Set<string>(),
+      members = new Set<string>();
     if (h.voiceLeading !== undefined) check(["parallel", "smooth", "adaptive"].includes(h.voiceLeading));
     if (h.reference !== undefined) {
       const r = h.reference;
@@ -216,25 +274,94 @@ export function readSinger(raw: unknown) {
       if (r.patternId !== undefined) bytes(r.patternId, 256);
       else range(r.padIndex, 0, 7, true);
     }
-    check(h.version === 1 && (h.method === "diatonic" || h.method === "chromatic"));
+    check((editable || h.version === 1) && (h.method === "diatonic" || h.method === "chromatic"));
     if (h.scale !== undefined) {
       const scale = h.scale;
       shape(scale, "root mode");
-      check(h.method === "diatonic" && SEQUENCER_SCALE_ROOTS.some(r => r.value === scale.root)
-        && SEQUENCER_MODE_OPTIONS.some(m => m.value === scale.mode));
+      check(
+        h.method === "diatonic" &&
+          SEQUENCER_SCALE_ROOTS.some((r) => r.value === scale.root) &&
+          SEQUENCER_MODE_OPTIONS.some((m) => m.value === scale.mode),
+      );
     }
     const bound = h.method === "diatonic" ? 14 : 24;
     const offsets = new Set<number>();
-    list(h.parts, Math.min(4, s.count ?? 1), 2).forEach((part, i) => {
-      shape(part, "interval levelDb voiceDigest");
+    list(h.parts, editable ? 4 : Math.min(4, s.count ?? 1), 2).forEach((part, i) => {
+      shape(part, "interval levelDb voiceDigest" + (editable ? " partId memberIds label color" : ""));
+      if (editable) {
+        bytes(part.partId!);
+        unique(ids, part.partId!);
+        for (const member of list(part.memberIds!, 32, 1)) {
+          bytes(member);
+          unique(members, member);
+        }
+        if (part.label !== undefined) bytes(part.label);
+        if (part.color !== undefined)
+          check(typeof part.color === "string" && /^#[0-9a-fA-F]{6}$/.test(part.color));
+      }
       range(part.interval, -bound, bound, true);
       check((part.interval === 0) === (i === 0) && !offsets.has(part.interval));
       offsets.add(part.interval);
       range(part.levelDb, -36, 0);
       if (part.voiceDigest !== undefined) check(seen.has(part.voiceDigest), "missing_harmony_voice");
     });
+    if (editable) {
+      bytes(h.lineupId!, 256);
+      if (h.choirMode !== undefined) check(["hybrid", "doubled", "independent"].includes(h.choirMode));
+      for (const order of [h.enabledPartIds!, h.activationOrder!]) {
+        check(
+          list(order, 4, 1)[0] === h.parts[0].partId &&
+            new Set(order).size === order.length &&
+            order.every((id) => ids.has(id)),
+        );
+      }
+      check(h.activationOrder!.length === ids.size);
+      const count = s.count ?? 1;
+      const active = activeParts(h, count);
+      active.forEach((p, i) => check(p.memberIds!.length >= Math.ceil((count - i) / active.length)));
+    }
   }
   return { singer: structuredClone(s) };
+}
+
+export function activeParts(h: SingerHarmony, count: number) {
+  if (h.version === 1) return h.parts;
+  const enabled = h.activationOrder!.filter((id) => h.enabledPartIds!.includes(id)).slice(0, count);
+  return h.parts.filter((p) => enabled.includes(p.partId!));
+}
+export function gcd(a: number, b: number): number {
+  return b ? gcd(b, a % b) : a;
+}
+function validateHarmony(value: HarmonyEdits, ids: Set<string>) {
+  shape(value, "version lineupId edits");
+  check(value.version === 1, "unsupported_singer_version");
+  bytes(value.lineupId, 256);
+  const seen = new Set<string>();
+  let total = 0;
+  for (const edit of list(value.edits, 30000)) {
+    shape(edit, "target noteId segments");
+    shape(edit.target, "kind partId");
+    check(edit.target.kind === "part" && ids.has(edit.noteId));
+    bytes(edit.target.partId);
+    unique(seen, JSON.stringify([edit.target.partId, edit.noteId]));
+    const local = new Set<string>();
+    let a = -1,
+      b = 1;
+    list(edit.segments, 32, 1).forEach((s, i) => {
+      shape(s, "id start pitch locked");
+      bytes(s.id);
+      unique(local, s.id);
+      const [n, d] = list(s.start, 2, 2);
+      range(d, 1, 1000000, true);
+      range(n, 0, d - 1, true);
+      check(gcd(n, d) === 1 && (n === 0) === (i === 0) && n * b > a * d);
+      a = n;
+      b = d;
+      if (s.pitch !== undefined) range(s.pitch, 0, 127, true);
+      if (s.locked !== undefined) check(s.locked === true && s.pitch !== undefined);
+      check(++total <= 100000, "singer_limit");
+    });
+  }
 }
 
 export function readTakes(raw: unknown) {
@@ -263,7 +390,10 @@ export function readTakes(raw: unknown) {
 export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
   if (raw === undefined) return {};
   const value = raw as Vocals;
-  shape(value, "version language words expression phraseExpression silentNoteIds takeRevision compatibilityChoices");
+  shape(
+    value,
+    "version language words expression phraseExpression silentNoteIds takeRevision compatibilityChoices harmonyEdits",
+  );
   check(value.version === 1, "unsupported_singer_version");
   check(value.language === "en" || value.language === "de");
   revision(value.takeRevision);
@@ -276,6 +406,7 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
     bytes(note.id);
     unique(ids, note.id);
   }
+  if (value.harmonyEdits !== undefined) validateHarmony(value.harmonyEdits, ids);
   const link = (id: string, position: number) => {
     check(ids.has(id), "dangling_singer_note");
     check(position > (linked.get(id) ?? -1), "duplicate_singer_id");
@@ -300,7 +431,9 @@ export function readVocals(raw: unknown, notes: Pick<ScoreNoteState, "id">[]) {
       check(length <= 65536 && syllables.size <= 10000, "singer_limit");
       check(s.needsAttack === undefined || typeof s.needsAttack === "boolean");
       if (s.startPosition !== undefined) range(s.startPosition, 0, 9999, true);
-      list(s.noteIds, 10000, s.startPosition ? 1 : 0).forEach((id, i) => link(id, i ? 0 : s.startPosition ?? 0));
+      list(s.noteIds, 10000, s.startPosition ? 1 : 0).forEach((id, i) =>
+        link(id, i ? 0 : (s.startPosition ?? 0)),
+      );
       const alphabets = new Set<string>();
       if (s.overrides !== undefined)
         for (const o of list(s.overrides, 8)) {
@@ -388,9 +521,13 @@ export function singerHistory(node: unknown): boolean {
     ) ||
     Object.entries(row).some(
       ([k, v]) =>
-        !["steps", "notes", "keypoints", "performanceControllerValues", "performanceControllerMidiCCs"].includes(
-          k,
-        ) && singerHistory(v),
+        ![
+          "steps",
+          "notes",
+          "keypoints",
+          "performanceControllerValues",
+          "performanceControllerMidiCCs",
+        ].includes(k) && singerHistory(v),
     )
   );
 }
@@ -406,13 +543,19 @@ export function retainLyrics(pad: ScorePadState): ScorePadState {
       if (s.noteIds[0] !== attack) delete s.startPosition;
       if (s.noteIds.length && s.noteIds[0] !== attack) s.needsAttack = true;
     }
+  if (v.harmonyEdits) {
+    v.harmonyEdits.edits = v.harmonyEdits.edits.filter((e) => ids.has(e.noteId));
+    if (!v.harmonyEdits.edits.length) delete v.harmonyEdits;
+  }
   if (v.expression) v.expression = v.expression.filter((e) => ids.has(e.noteId));
   if (v.phraseExpression) {
-    for (const curve of v.phraseExpression) curve.noteIds = curve.noteIds.filter(id => ids.has(id));
-    v.phraseExpression = v.phraseExpression.filter(curve => curve.noteIds.length);
+    for (const curve of v.phraseExpression) curve.noteIds = curve.noteIds.filter((id) => ids.has(id));
+    v.phraseExpression = v.phraseExpression.filter((curve) => curve.noteIds.length);
   }
   if (v.silentNoteIds) v.silentNoteIds = v.silentNoteIds.filter((id) => ids.has(id));
   if (v.compatibilityChoices)
-    v.compatibilityChoices = v.compatibilityChoices.filter((c) => c.control === "phones" || ids.has(c.targetId));
+    v.compatibilityChoices = v.compatibilityChoices.filter(
+      (c) => c.control === "phones" || ids.has(c.targetId),
+    );
   return { ...pad, vocals: v };
 }

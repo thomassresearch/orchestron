@@ -26,6 +26,13 @@ def transpose_pattern(source, offset):
         ]
         from .singer import retain_lyrics
         retain_lyrics(payload)
+        for edit in payload.get("vocals", {}).get("harmonyEdits", {}).get("edits", ()):
+            for segment in edit["segments"]:
+                if "pitch" in segment:
+                    shifted = transpose(segment["pitch"])
+                    if shifted is None:
+                        fail("Singer harmony outside MIDI 0–127")
+                    segment["pitch"] = shifted
     else:
         for cell in payload["steps"]:
             if cell is None:

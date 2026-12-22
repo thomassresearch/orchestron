@@ -12,7 +12,8 @@ from uuid import uuid4
 import numpy as np
 
 from backend.app.models.export import OFFLINE_CSD_EXPORT_MAX_MIDI_EVENTS as MAX_EVENTS
-from backend.app.models.singer import input_key, neural_count, require, take_manifest
+from backend.app.models.singer import active_singer, input_key, neural_count, require, take_manifest
+from backend.app.services.singer_layers import edit_index, needs_guide
 from backend.app.services.compiler_mixer import OUTPUT, ResolvedMixerGraph, _reachable, open_mixer_routes
 from backend.app.services.compiler_singer import has_singer
 from backend.app.services.singer_assets import selection
@@ -203,17 +204,20 @@ class SingerTimeline:
             if token not in plans:
                 # Grouping and note duration are independent of the bank. Rests,
                 # including windows after the last word, need no installation.
+                settings = active_singer(binding.singer or {})
+                lyric = self.lyrics[token]
+                edits = edit_index(settings["harmony"], lyric.vocals, track.instrument_id) if "harmony" in settings else {}
                 groups = [
                     g
-                    for g in phrase_groups(span.pad, self.lyrics[token].vocals, self.tempo)
+                    for g in phrase_groups(span.pad, lyric.vocals, self.tempo, edits=edits)
                     if any(start < g[1] and end > g[0] for start, end in ranges[token])
                 ]
                 if not groups:
                     plans[token] = []
                     continue
-                settings = binding.singer or {}
-                if span.track not in guides:
-                    guides[span.track] = resolve_guide(settings, track, self.sequencer, self.config)
+                if token not in guides:
+                    guides[token] = (resolve_guide(settings, track, self.sequencer, self.config)
+                                     if needs_guide(settings, track, [lyric]) else None)
                 profiles = resolve_roster(settings, saved)
                 if not profiles:
                     if not infer:
@@ -227,7 +231,7 @@ class SingerTimeline:
                     for p in plan_score_section(
                         track, self.lyrics[token], span.pad, self.tempo, profiles, settings, groups=groups,
                         original=self.active[span.track].pads[self.lyrics[token].pad_index], pair=self.offsets[token],
-                        guide=guides[span.track],
+                        guide=guides[token],
                     )
                 ]
             for key, phrase, profiles in plans[token]:

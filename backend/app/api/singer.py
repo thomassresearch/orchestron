@@ -24,6 +24,7 @@ from backend.app.services.singer_client import RendererError
 from backend.app.services.singer_harmony import HarmonyRangeError
 from backend.app.services.singer_phrases import compatibility
 from backend.app.services.singer_playback import SingerWordError, SoloPlayback
+from backend.app.services.singer_voicing import SingerReferenceError
 
 
 router = APIRouter(prefix="/singer", tags=["singer"])
@@ -117,6 +118,54 @@ class Prepare(BaseModel):
     progress_token: str | None = Field(default=None, pattern="^[a-f0-9]{32}$")
 
 
+def _check_guide(body):
+    track = body.track
+    if body.singer is not None:
+        singer_config(body.singer)
+    guides = [t for t in (body.reference_track, body.reference_score) if t is not None]
+    if guides:
+        ref = (body.singer or {}).get("harmony", {}).get("reference")
+        guide = guides[0]
+        if (
+            not ref or len(guides) != 1 or guide.track_id != ref["trackId"]
+            or (body.reference_score is not None) != (ref["kind"] == "score")
+            or guide.track_id == track.track_id or guide.instrument_id or len(guide.pads) != 1
+            or guide.clip_schedule or guide.audition_schedule or guide.sync_to_track_id
+        ):
+            raise ValueError("Invalid Singer reference. Choose another track and one pattern.")
+
+
+class HarmonyPreview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    track: SessionScoreSequencerTrackConfig
+    reference_score: SessionScoreSequencerTrackConfig | None = None
+    reference_track: SessionSequencerTrackConfig | None = None
+    tempo: int = Field(ge=30, le=300)
+    singer: dict
+    revision: int = Field(ge=0, default=0)
+    transpose: tuple[int, int] = (0, 0)
+
+
+@router.post("/harmony/preview")
+def harmony_preview(body: HarmonyPreview):
+    from backend.app.services.singer_preview import preview
+
+    with authoring():
+        if len(body.track.pads) != 1 or not body.track.instrument_id or max(map(abs, body.transpose)) > 1024:
+            raise ValueError("invalid_harmony_preview")
+        _check_guide(body)
+        wire = SessionSequencerConfigRequest(
+            timing=dict(tempo_bpm=body.tempo), tracks=[body.reference_track] if body.reference_track else [],
+            score_tracks=[body.track, body.reference_score] if body.reference_score else [body.track],
+        )
+        try:
+            return preview(wire, _prepare(wire, (body.track.midi_channel,)), body.singer, body.transpose, body.revision)
+        except SingerReferenceError as error:
+            ref = body.singer["harmony"].get("reference", {})
+            raise HTTPException(422, dict(code=error.code, trackId=ref.get("trackId"),
+                                         patternId=ref.get("patternId"), padIndex=ref.get("padIndex"))) from error
+
+
 @router.post("/prepare")
 async def prepare(request: Request, body: Prepare):
     token = body.progress_token
@@ -150,19 +199,7 @@ def _prepare_pad(request, body, cancelled):
     ):
         raise HTTPException(422, "Choose one Score pad and a Singer instrument")
     with authoring():
-        if body.singer is not None:
-            singer_config(body.singer)
-        guides = [t for t in (body.reference_track, body.reference_score) if t is not None]
-        if guides:
-            ref = (body.singer or {}).get("harmony", {}).get("reference")
-            guide = guides[0]
-            if (
-                not ref or len(guides) != 1 or guide.track_id != ref["trackId"]
-                or (body.reference_score is not None) != (ref["kind"] == "score")
-                or guide.track_id == track.track_id or guide.instrument_id or len(guide.pads) != 1
-                or guide.clip_schedule or guide.audition_schedule or guide.sync_to_track_id
-            ):
-                raise ValueError("Invalid Singer reference. Choose another track and one pattern.")
+        _check_guide(body)
         if body.takes is not None:
             take_manifest(body.takes)
         if not _slots.acquire(blocking=False):

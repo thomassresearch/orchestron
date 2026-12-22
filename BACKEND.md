@@ -605,6 +605,7 @@ The [Score API](backend/app/api/singer.py) operates on a single authored pad. Th
 | Endpoint | Contract |
 | --- | --- |
 | `GET /api/singer/status` | Reports `disabled`, `unavailable`, `protocol_mismatch`, `missing_bank`, `invalid_bank` or `ready`. A reachable service includes a busy flag. Health does not imply an installed model. |
+| `POST /api/singer/harmony/preview` | Resolve one working Score pattern and optional note-only reference with the shared pitch planner. Echo the revision, fingerprint, provisional flag, active banks and source-relative spans. No audio asset, renderer, cache or session is required. |
 | `GET /api/singer/voices` | Installed, versioned profiles with language, alphabet and control support. |
 | `POST /api/singer/pronounce` and `/review` | Preview syllables and check compatibility. No neural jobs. |
 | `POST /api/singer/prepare` | Supply the patch ID, bound Score track with one pad, tempo and optional instance settings, selections and progress token. Returns phrase alignment, warnings, selected digests and counts. `saved_only` returns an empty list on a selection miss. Disconnect to cancel this request. |
@@ -1370,6 +1371,7 @@ identify the format in which a feature first appeared.
 | Highest applicable feature | Performance config | App-state recovery |
 | --- | ---: | ---: |
 | [Singer](specifications/singer/phase-1.md) Score data, clip v13, rack settings or selected takes, including reversible history | 41 | 23 |
+| Editable Singer parts, dormant lineups and pattern edits, including clip v14 and retained history | 42 | 24 |
 | Continuous CC mappings or a nondefault effect channel, including reversible history | 40 | 22 |
 | Controller startup reset suppressed, including reversible history | 39 | 21 |
 | Mixer MIDI assignments or a nondefault mixer MIDI channel | 38 | 20 |

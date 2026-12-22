@@ -18,11 +18,11 @@ def require(ok, code="invalid_singer"):
         raise ValueError(code)
 
 
-def obj(value, required, optional=""):
+def obj(value, required, optional="", *, versions=(1,)):
     keys = set(required.split())
     require(isinstance(value, dict) and keys <= value.keys() <= keys.union(optional.split()))
     if "version" in keys and "bankId" not in keys:
-        require(type(value["version"]) is int and value["version"] == 1, "unsupported_singer_version")
+        require(type(value["version"]) is int and value["version"] in versions, "unsupported_singer_version")
     return value
 
 
@@ -66,7 +66,13 @@ def singer_config(config):
     for k, limit in (("timingSpreadMs", 40), ("pitchSpreadCents", 25), ("levelSpreadDb", 3)):
         number(config.get(k, 0), 0, limit)
     if "harmony" in config:
-        h = obj(config["harmony"], "version method parts", "scale voiceLeading reference")
+        h = config["harmony"]
+        editable = isinstance(h, dict) and h.get("version") == 2
+        if editable:
+            obj(h, "version method parts lineupId enabledPartIds activationOrder",
+                "scale voiceLeading reference choirMode", versions=(2,))
+        else:
+            obj(h, "version method parts", "scale voiceLeading reference")
         require(h["method"] in ("diatonic", "chromatic"))
         bound = 14 if h["method"] == "diatonic" else 24
         if "scale" in h:
@@ -86,15 +92,101 @@ def singer_config(config):
             else:
                 number(ref["padIndex"], 0, 7, True)
         intervals = set()
-        for i, part in enumerate(items(h["parts"], min(count, 4), 2)):
-            obj(part, "interval levelDb", "voiceDigest")
+        part_ids, members = set(), set()
+        for i, part in enumerate(items(h["parts"], 4 if editable else min(count, 4), 2)):
+            if editable:
+                obj(part, "interval levelDb partId memberIds", "voiceDigest label color")
+                unique(part_ids, text(part["partId"]))
+                for identity in items(part["memberIds"], 32, 1):
+                    unique(members, text(identity))
+                if "label" in part:
+                    text(part["label"])
+                if "color" in part:
+                    require(re.fullmatch(r"#[0-9a-fA-F]{6}", text(part["color"])))
+            else:
+                obj(part, "interval levelDb", "voiceDigest")
             offset = number(part["interval"], -bound, bound, True)
             require((offset == 0) == (i == 0) and offset not in intervals)
             intervals.add(offset)
             number(part["levelDb"], -36, 0)
             if "voiceDigest" in part:
                 require(digest(part["voiceDigest"]) in profiles, "missing_harmony_voice")
+        if editable:
+            text(h["lineupId"], 256)
+            require(h.get("choirMode", "hybrid") in ("hybrid", "doubled", "independent"))
+            for key in ("enabledPartIds", "activationOrder"):
+                order = items(h[key], 4, 1)
+                require(order[0] == h["parts"][0]["partId"])
+                require(all(text(k) in part_ids for k in order) and len(set(order)) == len(order))
+            require(set(h["activationOrder"]) == part_ids)
+            active = active_parts(h, count)
+            for i, part in enumerate(active):
+                require(len(part["memberIds"]) >= (count + len(active) - 1 - i) // len(active))
     return config
+
+
+def active_parts(h, count):
+    if h["version"] == 1:
+        return h["parts"]
+    enabled = [k for k in h["activationOrder"] if k in h["enabledPartIds"]][:count]
+    return [p for p in h["parts"] if p["partId"] in enabled]
+
+
+def active_singer(config):
+    h = config.get("harmony")
+    if not h or h["version"] == 1:
+        return config
+    parts = active_parts(h, config.get("count", 1))
+    if len(parts) > 1:
+        return dict(config, harmony=dict(h, parts=parts,
+                    activationOrder=[p["partId"] for p in parts], enabledPartIds=[p["partId"] for p in parts]))
+    projected = config.copy()
+    del projected["harmony"]
+    if pin := parts[0].get("voiceDigest"):
+        projected["voices"] = [v for v in config["voices"] if v["digest"] == pin]
+    return projected
+
+
+def harmony_edits(value, notes, *, allow_members=False):
+    """Version two of the edit payload reserves explicit member targets for a future reader."""
+    obj(value, "version lineupId edits", versions=(1, 2) if allow_members else (1,))
+    text(value["lineupId"], 256)
+    seen, total = set(), 0
+    for edit in items(value["edits"], 30000):
+        inherited = value["version"] == 2 and isinstance(edit, dict) and "overrides" in edit
+        obj(edit, "target noteId overrides" if inherited else "target noteId segments")
+        target = obj(edit["target"], "kind partId", "memberId")
+        if target["kind"] == "member":
+            require(value["version"] == 2 and text(target.get("memberId")))
+        else:
+            require(not inherited and target["kind"] == "part" and "memberId" not in target)
+        require(text(edit["noteId"]) in notes, "dangling_singer_note")
+        unique(seen, (text(target["partId"]), target.get("memberId"), edit["noteId"]))
+        if inherited:
+            references = set()
+            for override in items(edit["overrides"], 32, 1):
+                obj(override, "segmentId pitch", "locked")
+                unique(references, text(override["segmentId"]))
+                number(override["pitch"], 0, 127, True)
+                require(override.get("locked", True) is True)
+                total += 1
+                require(total <= 100000, "singer_limit")
+            continue
+        previous, ids = (-1, 1), set()
+        for i, segment in enumerate(items(edit["segments"], 32, 1)):
+            obj(segment, "id start", "pitch locked")
+            unique(ids, text(segment["id"]))
+            n, d = items(segment["start"], 2, 2)
+            number(d, 1, 1000000, True)
+            number(n, 0, d - 1, True)
+            require(math.gcd(n, d) == 1 and (n == 0) == (i == 0) and n * previous[1] > previous[0] * d)
+            previous = n, d
+            if "pitch" in segment:
+                number(segment["pitch"], 0, 127, True)
+            if "locked" in segment:
+                require(segment["locked"] is True and "pitch" in segment)
+            total += 1
+            require(total <= 100000, "singer_limit")
 
 
 def take_manifest(manifest):
@@ -119,13 +211,15 @@ CURVES = {"pitchCents": (-200, 200), "breathiness": (-1, 1), "tension": (-1, 1),
 
 
 def vocals(value, notes):
-    obj(value, "version language words", "expression phraseExpression silentNoteIds takeRevision compatibilityChoices")
+    obj(value, "version language words", "expression phraseExpression silentNoteIds takeRevision compatibilityChoices harmonyEdits")
     require(value["language"] in ("en", "de"))
     number(value.get("takeRevision", 0), integer=True)
     ids = set()
     for note in items(notes, 10000):
         require(isinstance(note, dict))
         unique(ids, text(note.get("id")))
+    if "harmonyEdits" in value:
+        harmony_edits(value["harmonyEdits"], ids)
     words, syllables, linked, expressed = set(), set(), {}, set()
 
     def link(note, position):
@@ -226,7 +320,9 @@ def _validate_clip(clip):
             pad = definition.get("payload")
             if isinstance(pad, dict) and "vocals" in pad:
                 require(
-                    lane.get("source") == definition.get("source") == "score" and clip.get("version") == 13,
+                    lane.get("source") == definition.get("source") == "score" and clip.get("version") in (13, 14)
+                    and isinstance(pad["vocals"], dict)
+                    and (clip["version"] >= 14 or "harmonyEdits" not in pad["vocals"]),
                     "singer_clip_version",
                 )
                 vocals(pad["vocals"], pad.get("notes", []))
@@ -271,6 +367,20 @@ def _replay_vocals(clip, history):
                     else:
                         parent[key] = deepcopy(replacement)
             _validate_clip(current)
+
+
+def editable_harmony(node):
+    """Include dormant rack data and delta history, skipping large unrelated payloads."""
+    if isinstance(node, list):
+        return any(editable_harmony(x) for x in node)
+    if not isinstance(node, dict):
+        return False
+    if "harmonyEdits" in node or ("lineupId" in node and "parts" in node):
+        return True
+    if isinstance(node.get("path"), list) and "harmonyEdits" in node["path"]:
+        return True
+    return any(editable_harmony(v) for k, v in node.items() if isinstance(v, (dict, list))
+               and k not in ("steps", "notes", "words", "expression", "keypoints", "singerTakes", "patch"))
 
 
 def singer_features(document):
@@ -376,6 +486,10 @@ def retain_lyrics(pad):
         return
     ids = {n["id"] for n in pad["notes"]}
     value = pad["vocals"]
+    if edits := value.get("harmonyEdits"):
+        edits["edits"] = [e for e in edits["edits"] if e["noteId"] in ids]
+        if not edits["edits"]:
+            del value["harmonyEdits"]
     for word in value["words"]:
         for syllable in word["syllables"]:
             old = syllable["noteIds"]

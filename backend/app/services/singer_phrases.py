@@ -58,6 +58,10 @@ def compatibility(vocals, profile):
     return [c for c in pending if c]
 
 
+class LyricMappingError(ValueError):
+    """Unfinished lyrics can still support a provisional monophonic preview."""
+
+
 def _segments(attacks, vocals):
     """Partition only Singer's copy. Score/MIDI and note identities stay unchanged."""
     segments = {}
@@ -74,7 +78,7 @@ def _segments(attacks, vocals):
                 # A continuation can round to zero ticks. Resolve it once we
                 # know the phrase origin, but never discard a syllable attack.
                 if start >= end and not (i and start == end):
-                    raise ValueError(f"Separate Singer attacks for {word['text']} at {identity}")
+                    raise LyricMappingError(f"Separate Singer attacks for {word['text']} at {identity}")
                 following[identity] = start
                 segments[part["id"], identity] = replace(note, start=start, end=end)
     return segments
@@ -182,7 +186,12 @@ def _combine_curves(phrase, accent, bounds):
     return result
 
 
-def phrase_groups(pad, vocals, tempo):
+def phrase_groups(pad, vocals, tempo, *, edits=None):
+    # Bound sections before rendering. Reserve additional targets once per source
+    # note, even when several lyric segments share that note.
+    extra = {}
+    for (_, identity), parts in (edits or {}).items():
+        extra[identity] = max(extra.get(identity, 0), len(parts) - 1)
     attacks = vocal_attacks(pad, vocals)
     segments = _segments(attacks, vocals)
     linked = {
@@ -192,7 +201,7 @@ def phrase_groups(pad, vocals, tempo):
         (n for identity, n in attacks.items() if identity not in linked), key=lambda n: (n.start, n.id), default=None
     )
     if missing:
-        raise ValueError(f"Assign a Singer syllable or silence to {missing.id}")
+        raise LyricMappingError(f"Assign a Singer syllable or silence to {missing.id}")
     scale = Fraction(60 * RATE, TICKS * tempo)
     groups = []
     previous = count = group_start = 0
@@ -205,22 +214,23 @@ def phrase_groups(pad, vocals, tempo):
                 if note is None:
                     continue
                 if j and (not entries or entries[-1][0] != i or entries[-1][1].end != note.start):
-                    raise ValueError(f"Broken Singer continuation for {word['text']} at {identity}")
+                    raise LyricMappingError(f"Broken Singer continuation for {word['text']} at {identity}")
                 if note.start < (entries[-1][1].end if entries else previous):
-                    raise ValueError(f"Overlapping Singer notes for {word['text']} at {identity}")
+                    raise LyricMappingError(f"Overlapping Singer notes for {word['text']} at {identity}")
                 entries.append((i, note))
         if not entries:
             continue
         if len({i for i, _ in entries}) != len(syllables) or any(s.get("needsAttack") for s in syllables):
-            raise ValueError(f"Repair syllables for {word['text']}")
+            raise LyricMappingError(f"Repair syllables for {word['text']}")
         start, end = entries[0][1].start, entries[-1][1].end
-        if len(entries) > 256 or (end - start) * scale + LEAD > MAX_FRAMES:
+        size = len(entries) + sum(extra.get(identity, 0) for identity in {n.id for _, n in entries})
+        if size > 256 or (end - start) * scale + LEAD > MAX_FRAMES:
             raise ValueError(f"Shorten Singer word {word['text']} or split it at a new attack")
         if (
             not groups
             or word.get("breakBefore")
             or (start - previous) * scale >= RATE
-            or count + len(entries) > 256
+            or count + size > 256
             or (end - group_start) * scale + LEAD > MAX_FRAMES
         ):
             groups.append([])
@@ -228,7 +238,7 @@ def phrase_groups(pad, vocals, tempo):
             count = 0
         groups[-1].append((word, entries))
         previous = end
-        count += len(entries)
+        count += size
 
     # Only a held prefix shared with the next attack may disappear. A whole
     # short note or a separate syllable must still reach renderer validation.

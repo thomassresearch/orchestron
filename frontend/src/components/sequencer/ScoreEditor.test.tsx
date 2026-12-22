@@ -928,3 +928,59 @@ it("edits sparse expression in the piano roll across shared syllables and commit
   drag(svg(), 200, 86, 240);
   expect(latest().notes).toHaveLength(3);
 });
+
+it("keeps a generated line out of melody selection and commits a single independent split",async()=>{
+  vi.stubEnv("VITE_SINGER_AUTHORING","1");
+  const state=useAppStore.getState(),track=defaultScoreTrack(1,state.sequencer.timing);
+  track.midiChannel=3;
+  const voice={bankId:"Test",version:"1",digest:"a".repeat(64),adapterRevision:"v1"};
+  useAppStore.setState({
+    sequencer:{...state.sequencer,scoreTracks:[track]},
+    sequencerInstruments:[{id:"lead",patchId:"voice",midiChannel:3,level:10,effectRoutes:[],effectSourceIds:[],
+      singer:{version:1,count:2,voices:[voice],harmony:{version:1,method:"diatonic",parts:[{interval:0,levelDb:0},{interval:2,levelDb:-3}]}}}],
+    patches:[{id:"voice",name:"Singer",description:"",is_template:false,always_on:false,has_singer:true,
+      instrument_type:"melody",audio_inlet_names:[],audio_outlet_names:[],schema_version:1,updated_at:""}]
+  });
+  const release=vi.fn(),previewNote=vi.fn(()=>release),commit=vi.fn();
+  const response=(revision:number,pitch:number)=>new Response(JSON.stringify({revision,provisional:false,
+    parts:[{partId:"part-0",banks:["Test"]},{partId:"part-1",banks:["Test"]}],
+    spans:[{noteId:"root",partId:"part-1",pitch,segmentId:"whole",start:[0,1],manual:false,locked:false,phrase:0,warnings:[]}]}));
+  let late:((r:Response)=>void)|undefined;
+  let signal:AbortSignal|undefined;
+  vi.stubGlobal("fetch",vi.fn(async (url:string,init:RequestInit)=>{
+    if(!url.endsWith("/harmony/preview"))return new Response('{"voices":[]}');
+    const {revision}=JSON.parse(String(init.body));
+    if(revision===1){
+      signal=init.signal!;
+      return new Promise<Response>(resolve=>{late=resolve});
+    }
+    return response(revision,76);
+  }));
+  function SingerScore(){
+    const [pad,setPad]=useState({...track.pads[0],notes:[note()]});
+    return <ScoreTransportContext.Provider value={{previewNote,play:vi.fn(),queue:vi.fn()}}>
+      <ScoreEditor track={track} padIndex={0} language="english" soundingPad={-1} pad={pad}
+        onCommit={next=>{commit(next);setPad(next);return true}}/>
+    </ScoreTransportContext.Provider>
+  }
+  render(<PerformanceEditorProvider><SingerScore/></PerformanceEditorProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"Harmony"}));
+  await act(()=>new Promise<void>(r=>setTimeout(r,190)));
+  fireEvent.click(screen.getByRole("button",{name:"Generate"}));
+  const upper=await screen.findByRole("button",{name:/Part 2 · E5/});
+  expect(signal?.aborted).toBe(true);
+  await act(async()=>{late?.(response(1,75))});
+  expect(upper.isConnected).toBe(true);
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.pointerDown(upper,{button:0,pointerId:1,clientX:99,clientY:59});
+  fireEvent.pointerUp(upper,{pointerId:1});
+  expect(previewNote).toHaveBeenCalledWith(expect.objectContaining({piano:true,pitch:76}),expect.any(Function));
+  fireEvent.keyDown(upper,{key:"Delete"});
+  expect(commit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Split 3"}));
+  expect(commit).toHaveBeenCalledTimes(1);
+  const edited=commit.mock.calls[0][0] as ScorePadState;
+  expect(edited.notes).toEqual([note()]);
+  expect(edited.vocals?.harmonyEdits?.edits[0].segments.map(s=>s.start)).toEqual([[0,1],[1,3],[2,3]]);
+  expect(release).toHaveBeenCalled();
+});

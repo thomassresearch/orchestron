@@ -44,7 +44,11 @@ With instruments stopped, open **Harmony** in the rack. [Try a duet](../performa
 
 ![Twelve singers divided between three dedicated voices, with three neural takes in Doubled mode](../../screenshots/singer-harmony.png)
 
-**Add harmony part** adds a line up to a total of four. Use **×** beside a part to remove it. The rack divides the singers evenly and gives extra members to the melody first, then to the other parts in order. The count rises if needed to give each part at least one singer.
+**Add harmony part** adds a line up to a total of four. Use **×** beside a backing part to deactivate it. **Restore part** brings its voice assignment, level and edits back. The rack divides the singers evenly and gives extra members to the melody first, then to the other parts in order. The count rises if needed to give each part at least one singer.
+
+Reduce **Number of singers** to hear a smaller group. At two singers, use **Keep first** to choose the backing line. At one, only the melody sings. Increase the count to bring the other enabled lines back. **Unison** keeps extra singers on the melody until you restore a backing part. The rack affects every pattern using this instance.
+
+In [Score → Harmony](../performance/score_sequencers.md#edit-harmony-in-the-piano-roll), split a backing note to change pitch during a sustained vowel. Everyone in that part follows the same line. Lock a pitch to protect it, or freeze an entire part in the current pattern. Audition on piano before preparing the new mix.
 
 A named assignment stays with its voice when you reorder the roster. You may use one voice for multiple parts. Before removing an assigned voice, choose another voice on those parts or confirm the switch to **Mixed roster**. Recheck pronunciation and expression when changing voices.
 

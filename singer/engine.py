@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from backend.app.models.singer import input_key
 from .install import ROOT, VERSION, DIGEST
 from . import ufr
-from .protocol import threads
+from .protocol import threads, expand_cuts
 
 HOP, RATE = 512, 44100
 
@@ -141,6 +141,11 @@ class Singer:
         if "onset" in plan:
             syllables = [dict(s, onsetMs=s["onsetMs"] + plan["onset"][s["word"]]) for s in syllables]
         groups = layout(plan, syllables)
+        # Evaluate envelopes in the unsplit time domain. A pitch target must
+        # never restart a vibrato delay, a syllable, or a dynamics curve.
+        controls_source = groups
+        if "cuts" in plan:
+            groups = layout(expand_cuts(plan), syllables)
         language = plan["language"]
         times = {}
 
@@ -189,7 +194,7 @@ class Singer:
             spk_embed=speaker("dur", len(phones)),
         )
         lengths, alignment, warnings = fit(padded, words, raw[0], plan["frames"])
-        controls = envelopes(padded, frames)
+        controls = envelopes([padded[0], *controls_source, padded[-1]], frames)
         if "contour" in plan:
             contour = plan["contour"]
             controls["pitchCents"] += np.interp(np.arange(frames), np.linspace(0, frames - 1, len(contour)), contour)

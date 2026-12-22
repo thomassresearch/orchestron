@@ -614,3 +614,21 @@
     bottom: 0;
   }
 }
+
+.harmony-editor { flex: none; min-width: 0; font-size: 12px; line-height: 1.4; }
+.harmony-bar, .harmony-strip, .harmony-bar button { display:flex; align-items:center; gap:4px; white-space:nowrap; }
+.harmony-bar { overflow-x:auto; padding:2px 0; color:#cbd5e1; }
+.harmony-bar > * { flex:none; }
+.harmony-strip { border-bottom:2px solid; padding-bottom:1px; }
+.harmony-bar button, .harmony-bar input { padding:3px 6px; background:#162339; border:1px solid #334155; border-radius:5px; min-height:26px; }
+.harmony-bar button:hover:not(:disabled), .harmony-bar button[aria-pressed=true] { background:#264259; border-color:#67e8f9; color:#f0f9ff; }
+.harmony-bar button:disabled:not([aria-pressed]) { opacity:.48; }
+.harmony-bar input { width:56px; }
+.harmony-bar svg { height:14px; width:14px; }
+.harmony-editor [role=status] { max-height:44px; overflow:auto; }
+.harmony-bar select { background:#162339; border:1px solid #334155; border-radius:5px; padding:3px; }
+.harmony-select { display:none; }
+@media (max-width:780px) {
+  .harmony-select { display:block; position:sticky; left:0; z-index:1; }
+  .harmony-bar button { min-height:32px; }
+}

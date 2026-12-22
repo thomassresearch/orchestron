@@ -14876,3 +14876,45 @@ def test_singer_harmony_recovery_and_invalid_assignment(tmp_path):
         assert client.put(path, json={"config": config}).status_code == 422
         assert client.put("/api/app-state", json={"state": recovery}).status_code == 422
         assert client.get(path).json()["config"] == before
+
+
+def test_singer_preview_without_renderer_and_recovery_gate(tmp_path):
+    from backend.tests.test_singer_harmony import config
+    from backend.tests.test_singer_layers import held
+
+    folder = Path(__file__).parent / "fixtures/singer"
+    song = json.loads((folder / "contract.json").read_text())["config"]
+    singer, _ = config(3)
+    track = held()
+    body = dict(track=track.model_dump(mode="json"), singer=singer, tempo=120, revision=7, transpose=[0, 2])
+    path = "/api/singer/harmony/preview"
+    with _client(tmp_path) as client:
+        response = client.post(path, json=body)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["revision"] == 7 and not result["provisional"]
+        spans = [s for s in result["spans"] if s["partId"] == "part-1"]
+        assert [s["pitch"] for s in spans] == [64, 65, 67, 69]
+        assert [s["soundingPitch"] for s in spans] == [66, 67, 69, 71]
+        assert [s["end"] for s in spans] == [[1, 4], [1, 2], [3, 4], [1, 1]]
+        assert result["lineupId"] == "lead" and result["transpose"] == [0, 2]
+        assert len(result["spans"]) == 7 and spans[1]["locked"]
+        lyrics = body["track"]["pads"][0]["vocals"]
+        lyrics["words"] = []
+        assert client.post(path, json=body).json()["provisional"]
+        pad = song["sequencer"]["scoreTracks"][0]["pads"][0]
+        edits = pad["vocals"]["harmonyEdits"] = lyrics["harmonyEdits"]
+        for edit in edits["edits"]:
+            edit["noteId"] = pad["notes"][0]["id"]
+        doc = dict(version=23, sequencer=song["sequencer"], sequencerInstruments=song["instruments"])
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 422
+        doc["version"] = 24
+        response = client.put("/api/app-state", json={"state": doc})
+        assert response.status_code == 200, response.text
+        assert client.post("/api/performances", json=dict(name="Old", config=song)).status_code == 422
+        song["version"] = 42
+        response = client.post("/api/performances", json=dict(name="Edited", config=song))
+        assert response.status_code == 201, response.text
+        assert response.json()["config"]["sequencer"]["scoreTracks"][0]["pads"][0] == pad
+        edits["version"] = 2
+        assert client.put("/api/app-state", json={"state": doc}).status_code == 422

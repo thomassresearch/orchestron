@@ -119,7 +119,7 @@ class ExportPerformanceConfig(BaseModel):
     sample_assets: SampleAssets = Field(default_factory=dict, alias="sampleAssets", exclude_if=lambda value: not value)
     audio_graph: AudioGraph | None = Field(default=None, alias="audioGraph")
     mixer: MixerState = Field(default_factory=MixerState)
-    version: int = Field(default=1, ge=1, le=41)
+    version: int = Field(default=1, ge=1, le=42)
 
     def controller_channels(self):
         from backend.app.models.performance_controller import automatic_channels

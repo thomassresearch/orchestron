@@ -188,15 +188,36 @@ If a voice is unavailable, its matching saved recording can still play. Install 
 2. Choose **Harmony → Third above**. If you started with one singer, the count rises to two. The original melody stays in the first part. The second part sings the same syllables one third higher.
 3. With **Diatonic → Follow Score**, try C and D in C major. The upper part sings E and F. To hear E and F♯ instead, choose **Fixed semitones** and set the second interval to **+4**.
 4. Choose **Add voice** if you want a different singer for the upper part. Select a **Voice** on each part, then lower the second **Level** to bring the melody forward.
-5. Return to **Vocals** and **Prepare vocals**, then play the Score. Your notes and lyrics stay editable. Changing the melody also changes the generated parts.
+5. Return to **Vocals** and **Prepare vocals**, then play the Score. Your notes and lyrics stay editable. Changing the melody also updates automatic pitches in the backing parts.
 
 ![Third above with Lenz Blair singing the melody and CHiAKi singing the upper part](../../screenshots/singer-harmony-duet.png)
 
-For three parts, select **Three-part harmony**. Ten singers give you four on the melody, three above and three below. **Unison** removes the generated parts and keeps the singer count. Set it back to one for a solo.
+For three parts, select **Three-part harmony**. Ten singers give you four on the melody, three above and three below. Lower **Number of singers** to two to hear one backing part, or one to hear only the melody. **Keep first** chooses which backing part returns first. Raising the count restores the other enabled parts and their edits. Choosing **Unison** explicitly turns off the backing lines. Use **Restore part** to bring each one back.
 
 [See all harmony controls and choir modes](../supplied/solo_singer.md#choose-harmony-parts). A rack setting applies to every Score assigned to that instance. For a solo verse and a harmonized chorus, assign the same instrument twice and use a separate Score lane for each.
 
 ![Harmony controls in the compact arranger rack below the original notes](../../screenshots/singer-harmony-arrange.png)
+
+## Edit harmony in the piano roll
+
+1. Choose **Three-part harmony** in the Singer rack. In Score, draw a four-beat C4 and assign the word “home”. Open **Harmony** next to **Lyrics**. If you need more room, collapse **Vocals** or expand the editor.
+2. Choose **Part 2** and click its note. Press **4** to split it into four equal lengths. Drag the notes to E4, F4, G4 and A4. Choose **Part 3**, split its note in two and set the pitches to G3 and A3. The melody still has one note. Each singer holds the vowel through their own pitch changes.
+3. Click **Piano · phrase** to hear the lines together. **M** mutes a part and **S** isolates it for piano preview. The eye hides a line while keeping it audible. The triangle plays the selection. Click the square to stop.
+4. Select F4 and click **Lock** to protect its pitch and both edges. Use **Apply** for the current arranger edit and save the performance. Open **Vocals** and choose **Prepare vocals** to hear the singers. Save again to keep the new recording.
+
+![Four pitches above one held C4 and two below it. The locked F4 starts a quarter of the way through the note.](../../screenshots/singer-editable-harmony.png)
+
+**Generate** refreshes the preview. It keeps manual pitches, locks and subdivisions. A provisional preview helps while you finish assigning lyrics. Finish the lyrics before freezing a line. You can preview pitches on the piano with the Singer renderer offline. To sing subdivisions, use matching versions of the app and the Singer renderer.
+
+| To change | In Harmony |
+| --- | --- |
+| Pitch | Click a note. Drag vertically, type a MIDI number or press ↑ or ↓. Hold Shift with an arrow for an octave. Shift-click to select several notes in a part. If lines overlap, select the part above the roll. |
+| Timing | Press **2**, **3** or **4** to split the selection. For a different division, click inside a note and choose **Split at cursor**. Drag the dark left edge of a later segment, holding Alt for finer control. You can also enter a fraction such as **1/3** in **Boundary**. The fraction always refers to the full melody note. |
+| Fewer pitch changes | Shift-click adjacent segments of one note and choose **Merge** to keep the left pitch. **Remove subdivisions** returns the note to a single pitch. Unlock affected segments first. |
+| Automatic pitches | A dot marks a manual pitch. **Reset to automatic** clears unlocked pitches in the selection and keeps the subdivisions. **Reset part** also removes unprotected boundaries. A diamond marks a lock. **Unlock** leaves a manual pitch. |
+| Whole part | **Freeze part** locks the current pitches of that line in this pattern. New melody notes still receive automatic pitches. Use **Draw** or **Select** to return to melody editing. |
+
+Moving or shortening the melody moves or scales the divisions. Manual pitches stay fixed when you repitch the melody. Clip transposition shifts the sounding pitches of all parts together. A warning can indicate crossed parts, a note outside the chord or a pitch outside a voice’s preferred range. Listen before deciding whether to change it. If two changes are too close together to sing, undo the last division or lengthen the melody note.
 
 ## Follow a bassline or chords
 
@@ -218,7 +239,9 @@ One short note anywhere inside the pattern is enough. If you see **No playable n
 
 ![Singer flags an empty first pattern on a bass track](../../screenshots/singer-reference-empty.png)
 
-Renaming or moving a track keeps the connection. Reordering named patterns also preserves the selected pattern. If you delete the track or pattern, **Undo** restores the link when the original item returns. Otherwise select another source or **No reference** in the rack. A missing or empty guide blocks new playback and CSD export of the affected vocals, even if an older take exists.
+Renaming or moving a track keeps the connection. Reordering named patterns also preserves the selected pattern. If you delete the track or pattern, **Undo** restores the link when the original item returns. Otherwise select another source or **No reference** in the rack. A missing or empty guide blocks new playback and CSD export while an active backing part still needs automatic pitches. A solo or fully frozen harmony can play without the guide. To keep the pitches and give up the reference, use **Freeze all parts** in each affected pattern, apply your edits, then choose **Detach frozen parts** in the rack. Review the list of patterns that still need pitches before trying again.
+
+Moving a pattern to another Singer leaves its edits attached to the original lineup. In **Harmony**, choose a destination for each backing line and confirm **Assign edits to this Singer** to transfer them. Moving back to the original Singer without assigning them restores the original lines.
 
 ![Track removal warning for a bassline used by Singer](../../screenshots/singer-reference-removal.png)
 

@@ -1,12 +1,112 @@
-import type { SingerConfig } from "./singer";
+import type { SequencerInstrumentBinding, SequencerState } from "../types";
+import { activeParts, type SingerConfig, type SingerHarmony, type HarmonyPart, type Vocals } from "./singer";
 export type Pin = SingerConfig["voices"][number];
 
 export function voicePin({ bankId, version, digest, adapterRevision }: Pin): Pin {
   return { bankId, version, digest, adapterRevision };
 }
 
-export function sizeChange(config: SingerConfig, count: number): SingerConfig {
-  count = Math.max(count, config.harmony?.parts.length ?? 1);
+export const partKey = (p: HarmonyPart, i: number) => p.partId ?? "part-" + i;
+export function lineup(config: SingerConfig, owner: string): SingerHarmony {
+  const h = config.harmony!;
+  if (h.version === 2) return structuredClone(h);
+  const ids = h.parts.map(partKey);
+  return {
+    ...h,
+    version: 2,
+    lineupId: owner,
+    enabledPartIds: ids,
+    activationOrder: ids,
+    parts: h.parts.map((p, i) => ({
+      ...p,
+      partId: ids[i],
+      memberIds: Array.from(
+        { length: Math.ceil(((config.count ?? 1) - i) / ids.length) },
+        (_, j) => ids[i] + "-" + j,
+      ),
+    })),
+  };
+}
+// Keep v1 sessions untouched until a pattern actually owns edits. This projection
+// belongs to persistence so a cancelled local draft never mutates the shared rack.
+export function withLineupIds(seq: SequencerState, bindings: SequencerInstrumentBinding[]) {
+  if (!bindings.some((b) => b.singer?.harmony?.version === 1)) return bindings;
+  const owners = new Set<string>();
+  for (const track of seq.scoreTracks)
+    for (const pad of track.pads) {
+      if (pad.vocals?.harmonyEdits) owners.add(pad.vocals.harmonyEdits.lineupId);
+    }
+  for (const lane of seq.clipArrangement?.lanes ?? [])
+    for (const def of lane.definitions) {
+      if (def.kind === "pattern" && def.source === "score" && def.payload.vocals?.harmonyEdits)
+        owners.add(def.payload.vocals.harmonyEdits.lineupId);
+    }
+  return bindings.map((b) =>
+    b.singer?.harmony?.version === 1 && owners.has(b.id)
+      ? { ...b, singer: { ...b.singer, harmony: lineup(b.singer, b.id) } }
+      : b,
+  );
+}
+
+export function requiresGuide(
+  config: SingerConfig | undefined,
+  owner: string,
+  lyrics: Vocals | undefined,
+  notes: { id: string; velocity?: number; startTicks?: number; durationTicks?: number }[],
+  length = Infinity,
+) {
+  const h = config?.harmony;
+  if (!h?.reference) return false;
+  const parts = activeParts(h, config?.count ?? 1)
+    .map(partKey)
+    .slice(1);
+  if (!parts.length) return false;
+  const edits = lyrics?.harmonyEdits;
+  if (!edits || edits.lineupId !== (h.lineupId ?? owner)) return true;
+  const fixed = new Map(edits.edits.map((e) => [JSON.stringify([e.target.partId, e.noteId]), e.segments]));
+  const silent = new Set(lyrics?.silentNoteIds);
+  return notes.some(
+    (n) =>
+      n.velocity !== 0 &&
+      (n.startTicks ?? 0) < length &&
+      !silent.has(n.id) &&
+      parts.some((id) => {
+        const segments = fixed.get(JSON.stringify([id, n.id]));
+        return (
+          !segments ||
+          segments.some(
+            (s) =>
+              s.pitch === undefined &&
+              (n.startTicks ?? 0) + ((n.durationTicks ?? 1) * s.start[0]) / s.start[1] < length,
+          )
+        );
+      }),
+  );
+}
+export function sizeChange(config: SingerConfig, count: number, owner?: string): SingerConfig {
+  count = Math.max(1, count);
+  const h = config.harmony;
+  if (h && (h.version === 2 || (owner && count !== (config.count ?? 1)))) {
+    const next = lineup(config, owner ?? h.lineupId!);
+    next.choirMode = config.mode && config.mode !== "solo" ? config.mode : (next.choirMode ?? "hybrid");
+    const parts = activeParts(next, count);
+    const used = new Set(next.parts.flatMap((p) => p.memberIds));
+    parts.forEach((p, i) => {
+      for (let n = p.memberIds!.length; n < Math.ceil((count - i) / parts.length); n++) {
+        let id = p.partId + "-" + n;
+        if (used.has(id) || new TextEncoder().encode(id).length > 128) {
+          let suffix = 0;
+          do {
+            id = "member-" + i + "-" + n + "-" + suffix++;
+          } while (used.has(id));
+        }
+        used.add(id);
+        p.memberIds!.push(id);
+      }
+    });
+    return { ...config, count, harmony: next, mode: count === 1 ? "solo" : next.choirMode };
+  }
+  count = Math.max(count, h?.parts.length ?? 1);
   return {
     ...config,
     count,
@@ -18,7 +118,7 @@ export function sizeChange(config: SingerConfig, count: number): SingerConfig {
 export function singerLayout(config?: SingerConfig) {
   const count = config?.count ?? 1;
   const voices = config?.voices ?? [];
-  const parts = config?.harmony?.parts;
+  const parts = config?.harmony && activeParts(config.harmony, count);
   if (!parts || !voices.length) return { active: voices.slice(0, count), rows: [] as string[][] };
   const active = new Map<string, Pin>();
   const rows = parts.map((): string[] => []);

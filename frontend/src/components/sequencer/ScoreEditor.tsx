@@ -1,6 +1,7 @@
 import { useTimelineZoom } from "../../hooks/useTimelineZoom";
 import { vocalCopy } from "./vocalCopy";
 import { singerAuthoring } from "../../api/singer";
+import { EditableHarmony } from "./EditableHarmony";
 import { VocalPanel } from "./VocalEditor";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
 import { scoreBinding } from "../../lib/clipArranger/instrumentLanes";
@@ -59,6 +60,8 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   const [zoom, setZoom] = usePerformanceEditorState(owner, `${key}:zoom`, 64);
   const [row, setRow] = usePerformanceEditorState(owner, `${key}:row`, 24);
   const [expression, setExpression] = usePerformanceEditorState(owner, "expressionOpen", false);
+  const [harmony,setHarmony]=usePerformanceEditorState(owner,key+":harmony",false);
+  const [layer,setLayer]=useState<SVGGElement|null>(null);
   const [curveLayer, setCurveLayer] = useState<SVGGElement | null>(null);
   const compact = usePatternEditor();
   const [savedScroll, saveScroll] = usePerformanceEditorState(owner, `${key}:scroll`, () => {
@@ -77,6 +80,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
     const binding = scoreBinding(track.id,draftArrangement ? {...state.sequencer,clipArrangement:draftArrangement} : state.sequencer,state.sequencerInstruments);
     return binding && state.patches.some(p=>p.id===binding.patchId && p.has_singer && !p.is_template && !p.always_on) ? binding : undefined;
   });
+  const editingHarmony=!!(singerAuthoring() && singer?.singer && harmony);
   const transport = useContext(ScoreTransportContext);
   const clipKey = useAppStore(s => s.clipEditingKey);
   const [appendOverflow, setAppendOverflow] = useState(false);
@@ -174,6 +178,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   }, [zoom, width, view.width, saveScroll]);
   const selectedSet = new Set(selected);
   function toggleExpression(open: boolean) {
+    if(open)setHarmony(false);
     if (open && !expression && scroll.current) {
       cancel();
       setPropertyId(null);
@@ -209,6 +214,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   const dragging = useScratchpad(s => s.dragging);
   const [dropTime, setDropTime] = useState<number | null>(null);
   const badgeDrop = (e: React.DragEvent<SVGSVGElement>, commit: boolean) => {
+    if(editingHarmony)return;
     const badge = draggedBadge(e.dataTransfer, commit);
     if (!badge) return;
     e.preventDefault(); e.stopPropagation();
@@ -237,7 +243,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
     }
   };
   const down = (e: ReactPointerEvent<SVGSVGElement>) => {
-    if (expression || e.button !== 0 || (e.target as Element).closest("[data-keyboard]")) return;
+    if (editingHarmony || expression || e.button !== 0 || (e.target as Element).closest("[data-keyboard]")) return;
     const bounds = e.currentTarget.getBoundingClientRect();
     if (e.clientX - bounds.left + view.left >= 64 + width && !(e.target as Element).closest("[data-note]")) return;
     e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId);
@@ -312,10 +318,16 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
   };
   return <div className="ws-score-editor space-y-2">
     <div className="ws-score-tools flex flex-wrap items-center gap-2">
-      {(["draw", "select"] as const).map(t => <button key={t} className={`${button} ${!expression && tool === t ? "!border-cyan-300 !text-cyan-200" : ""}`} aria-pressed={!expression && tool === t} onClick={() => { setExpression(false); setTool(t); }}>{c[t]}</button>)}
+      {(["draw", "select"] as const).map(t => <button key={t} className={`${button} ${!editingHarmony && !expression && tool === t ? "!border-cyan-300 !text-cyan-200" : ""}`} aria-pressed={!editingHarmony && !expression && tool === t} onClick={() => { setExpression(false); setHarmony(false); setTool(t); }}>{c[t]}</button>)}
       {singerAuthoring() && (singer || pad.vocals) && <button className={button + " !border-teal-600 !text-teal-200"} onClick={() => showLyrics.current?.()}>{vocalCopy(language)("lyrics")}</button>}
+      {singerAuthoring() && singer?.singer && <button className={button+" !border-teal-600 !text-teal-200"} aria-pressed={editingHarmony} onClick={()=>{cancel();setExpression(false);setPropertyId(null);setHarmony(!harmony);
+        if(!harmony&&scroll.current&&pad.notes.length){
+          const first=pad.notes.find(n=>n.startTicks+n.durationTicks>view.left*beat/zoom&&n.startTicks<length);
+          if(first)scroll.current.scrollTop=Math.max(0,(127-first.pitch)*row-view.height/2+28);
+        }
+      }}>{vocalCopy(language)("harmony")}</button>}
       {onSubdivision && <SubdivisionSelect timing={track.timing} language={language} onChange={onSubdivision} />}
-      <button className={button} onClick={copy} disabled={!selected.length}>{c.copy}</button><button className={button} onClick={paste} disabled={!clipboard.notes.length}>{c.paste}</button>
+      <button className={button} onClick={copy} disabled={editingHarmony||!selected.length}>{c.copy}</button><button className={button} onClick={paste} disabled={editingHarmony||!clipboard.notes.length}>{c.paste}</button>
       <button className={button} onClick={() => { setZoom(fitZoom); if (scroll.current) scroll.current.scrollLeft = 0; }}>{c.fit}</button>
       <label className="text-xs text-slate-400">{c.zoom} <input aria-label={c.zoom} type="range" min={-4} max={maxZoomPower} step={0.1} value={Math.log2(zoom)} onChange={e => setZoom(2 ** Number(e.target.value))} /></label>
       <label className="text-xs text-slate-400">{c.height} <input aria-label={c.height} type="range" min={14} max={72} value={row} onChange={e => {
@@ -337,6 +349,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
       <button className={button} onClick={() => { confirmDelete(c.delete, scorePitchLabel(property.pitch), () => { onCommit(retainLyrics({ ...pad, notes: pad.notes.filter(n => n.id !== property.id) })); setPropertyId(null); }); }}>{c.delete}</button>
       <button className={button} aria-label={c.close} onClick={() => setPropertyId(null)}>×</button>
     </div>}
+    {editingHarmony&&singer&&<EditableHarmony key={JSON.stringify([singer.id,track.id,padIndex,clipKey])} {...{binding:singer,track,pad,view,row,zoom,beat,length,layer,onCommit,language}}/>}
     <div className="ws-score-panes">
     <div ref={scroll} className="ws-score-grid relative h-[360px] overflow-auto rounded border border-slate-700 bg-slate-950" onScroll={e => {
       const next = { left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }; saveScroll(next); setView(v => ({ ...v, ...next }));
@@ -348,9 +361,9 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
           onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTime(null); }}
           onPointerDown={down} onPointerMove={move} onPointerCancel={cancel} onLostPointerCapture={cancel}
           onPointerUp={() => { const next = previewRef.current; cancel(); if (next) onCommit({ ...pad, notes: next }); }}
-          onContextMenu={e => { e.preventDefault(); const id = (e.target as Element).closest("[data-note]")?.getAttribute("data-note"); if (id) { setSelected([id]); setPropertyId(id); } }}
+          onContextMenu={e => { e.preventDefault(); if(editingHarmony)return; const id = (e.target as Element).closest("[data-note]")?.getAttribute("data-note"); if (id) { setSelected([id]); setPropertyId(id); } }}
           onKeyDown={e => {
-            if (expression || (e.target as Element).closest("[data-keyboard]")) return;
+            if (editingHarmony || expression || (e.target as Element).closest("[data-keyboard]")) return;
             if (e.key === "Escape") { cancel(); setPropertyId(null); }
             if (e.key === "F10" && e.shiftKey && selected[0]) { e.preventDefault(); setPropertyId(selected[0]); }
             if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); if (selectedSet.size) confirmDelete(c.delete, selectedSet.size, () => onCommit(retainLyrics({ ...pad, notes: pad.notes.filter(n => !selectedSet.has(n.id)) }))); }
@@ -370,7 +383,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
           <line data-pattern-end="true" x1={64 + width} x2={64 + width} y1={view.top} y2={view.top + view.height} stroke="#64748b" />
           {visible.map(n => { const x = 64 + n.startTicks / beat * zoom, y = (127 - n.pitch) * row + 29, w = Math.max(3, (Math.min(length, n.startTicks + n.durationTicks) - n.startTicks) / beat * zoom), degree = scaleDegreeForNote(n.pitch, pad.scaleRoot, pad.mode);
             const missing = assigned && n.velocity > 0 && !assigned.has(n.id);
-            return <g key={n.id} data-note={n.id} data-missing-lyric={missing || undefined} opacity={expression ? 0.45 : 1}>
+            return <g key={n.id} data-note={n.id} data-missing-lyric={missing || undefined} opacity={editingHarmony?0.65:expression ? 0.45 : 1}>
             {missing && <title>{scorePitchLabel(n.pitch)} · {vocalCopy(language)("missing")}</title>}
             <rect data-note={n.id} x={x} y={y} width={w} height={row - 2} rx={3} fill={degree ? colors[degree - 1] : "#94a3b8"} opacity={0.55 + n.velocity / 127 * 0.4} stroke={selectedSet.has(n.id) ? "#fff" : "#0f172a"} strokeWidth={selectedSet.has(n.id) ? 2 : 1} />
             {!expression && w > (missing ? 44 : 28) && <text x={x + 7} y={y + row * 0.65} fontSize={10} fill="#0f172a" pointerEvents="none">{scorePitchLabel(n.pitch)}</text>}
@@ -387,6 +400,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
               width={step / beat * zoom} height={row - 2} rx={3} fill="#5eead488" stroke="#99f6e4" />)}
           </g>}
           {marquee && <rect x={64 + marquee.a / beat * zoom} y={(127 - marquee.high) * row + 28} width={(marquee.b - marquee.a) / beat * zoom} height={(marquee.high - marquee.low + 1) * row} fill="#22d3ee22" stroke="#22d3ee" pointerEvents="none" />}
+          <g ref={setLayer} />
           <g ref={setCurveLayer} />
           {soundingPad === padIndex && <ScorePlayhead track={track} pad={pad} width={width} height={height} readPosition={readPosition} />}
           {rows.map(i => { const pitch = 127 - i, degree = scaleDegreeForNote(pitch, pad.scaleRoot, pad.mode), black = [1,3,6,8,10].includes(pitch % 12), pressed = pressedPitches.includes(pitch); return <g key={i} data-keyboard="true"
@@ -400,7 +414,7 @@ export const ScoreEditor = memo(function ScoreEditor({ track, padIndex, pad, lan
             onPointerUp={e => { e.stopPropagation(); releaseKey(`pointer:${e.pointerId}`); }}
             onPointerCancel={e => { e.stopPropagation(); releaseKey(`pointer:${e.pointerId}`); }}
             onLostPointerCapture={e => { e.stopPropagation(); releaseKey(`pointer:${e.pointerId}`); }}
-            onDoubleClick={e => { e.preventDefault(); e.stopPropagation(); if (e.button === 0) appendNote(pitch); }}
+            onDoubleClick={e => { e.preventDefault(); e.stopPropagation(); if (!editingHarmony&&e.button === 0) appendNote(pitch); }}
             onKeyDown={e => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault(); e.stopPropagation(); if (!e.repeat) pressKey(`key:${pitch}:${e.key}`, pitch);

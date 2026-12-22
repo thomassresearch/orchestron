@@ -176,6 +176,9 @@ class SingerPreparation:
         health = client.health()
         if "sections" in work.body["plan"].get("ensemble", {}) and health.get("harmony") != 1:
             raise RendererError("harmony_renderer_update_required")
+        if any("cuts" in s for s in work.body["plan"].get("ensemble", {}).get("sections", ())) \
+                and health.get("harmonySubdivisions") != 1:
+            raise RendererError("harmony_renderer_update_required")
         epoch = health["epoch"]
         body = work.body
         # A dropped POST response can be reattached with exactly the same request.
