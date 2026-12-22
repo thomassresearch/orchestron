@@ -117,3 +117,19 @@
 .singer-choice button:first-child {
   flex: 1; display: grid; grid-template-columns: 40px 1fr; text-align: left; align-items: center;
 }
+
+.singer-harmony, .singer-harmony .harmony-row {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.singer-harmony { border-top: 1px solid #334155; padding-top: 8px; }
+.singer-harmony .harmony-row { border: 1px solid #334155; border-radius: 7px; padding: 8px; background: #101c30; }
+.singer-harmony label { flex: 1 1 110px; min-width: 0; }
+.singer-harmony select {
+  display: block; width: 100%; margin-top: 3px; background: #020617;
+  border: 1px solid #475569; border-radius: 5px; padding: 4px;
+}
+.singer-harmony button { text-align: left; color: #99f6e4; }
+.singer-harmony .harmony-row button { padding: 0 4px; font-size: 16px; }
+.singer-harmony input { accent-color: #5eead4; }

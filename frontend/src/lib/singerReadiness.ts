@@ -7,17 +7,21 @@ import { singerCapability } from "./clipArranger/instrumentLanes";
 import { scoreBeatTicks, scoreLengthTicks, scorePitchLabel } from "./scoreSequencer";
 import { audibleNotes, readiness } from "./singerLyrics";
 
+export function singerNoteLocation(startTicks: number, timing: SequencerTimingConfig, copy: VocalCopy) {
+  const beats = startTicks / scoreBeatTicks(timing);
+  const bar = Math.floor(beats / timing.meterNumerator) + 1;
+  const beat = Number((beats % timing.meterNumerator + 1).toFixed(3));
+  return `${copy("location")} ${bar}, ${copy("beat")} ${beat}`;
+}
+
 export function describeSingerIssue(
   problem: NonNullable<ReturnType<typeof readiness>>,
   timing: SequencerTimingConfig,
   copy: VocalCopy,
 ) {
   const { note } = problem;
-  const beats = note.startTicks / scoreBeatTicks(timing);
-  const bar = Math.floor(beats / timing.meterNumerator) + 1;
-  const beat = Number((beats % timing.meterNumerator + 1).toFixed(3));
   const word = problem.word ? " · " + problem.word.text : "";
-  return `${scorePitchLabel(note.pitch)} · ${copy("location")} ${bar}, ${copy("beat")} ${beat} · ${copy(problem.problem)}${word}`;
+  return `${scorePitchLabel(note.pitch)} · ${singerNoteLocation(note.startTicks, timing, copy)} · ${copy(problem.problem)}${word}`;
 }
 
 // Schedule content includes cropped leaves. Test each span once, even for long loops.

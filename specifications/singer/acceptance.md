@@ -1,6 +1,6 @@
 # Singer acceptance scenarios
 
-[Overview](README.md) · [Implementation phases](implementation-plan.md)
+[Overview](README.md) · [Harmony extension and qualification](../singer-harmony/implementation-record.md) · [Implementation phases](implementation-plan.md)
 
 **Release criteria.** See the [phase 7 implementation record](phase-7.md) for the current decision and remaining gates. The [phase 0 record](implementation-record.md) covers only the feasibility portions of D1, D3, D4 and P1. The [phase 1 record](phase-1.md) covers deterministic contract checks within S1–S6 and N1. The [phase 2 record](phase-2.md) covers the solo renderer portions of D1–D6 and S3. See [phase 3](phase-3.md) for Csound playback and [phase 4](phase-4.md) for browser editing, reassignment and offline replay of selected local takes. A release record must distinguish deterministic automated coverage, listening tests, real-bank measurements and any platforms still untested.
 

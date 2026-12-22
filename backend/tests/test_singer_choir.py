@@ -122,13 +122,16 @@ def member_worker(pipe):
             pipe.send(("ready", dict(members=1)))
 
 
-def test_member_scheduling_and_cancel_never_publish_a_partial_take(tmp_path):
+@pytest.mark.parametrize("harmonize", [False, True])
+def test_member_scheduling_and_cancel_never_publish_a_partial_take(tmp_path, harmonize):
     from time import monotonic, sleep
     from singer.jobs import Jobs
 
     jobs = Jobs(tmp_path, member_worker)
     try:
         group, _ = setup(32, "independent")
+        if harmonize:
+            group["ensemble"]["sections"] = [dict(banks=[0]*16, pitches=[n], levelDb=0) for n in (60, 64)]
         with jobs.condition:
             large = jobs.submit(dict(request(group), deadlineMs=15000), b"first", [], 0)["id"]
             other = jobs.submit(dict(request(plan()), owner="second"), b"second", [], 0)["id"]

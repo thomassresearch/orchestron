@@ -169,18 +169,34 @@ Stop the instruments. In Arrange, open **Compact rack**, select the Singer assig
 
 Choose a name under **Solo voice** or **Voice roster** to keep that voice and version with the performance. The [private Docker build](../../INSTALL.docker.md#private-singer-service) and [paired release images](../../INSTALL.docker.md#published-images) offer Lenz Blair, Triton, Shirane Kan, Luther, Yura Sashoune and Mimosa AI alongside CHiAKi. Allow time for the first download. Return to **Vocals** and prepare the line again.
 
-All six sing English and German and support pitch, dynamics and vibrato. Review any breathiness or tension edits when switching from CHiAKi. The six voices cannot apply those two controls. For a mixed choir, choose **Add voice** and select up to four different voices. Set the singer count at least as high as the number of voices you want to hear.
+All six sing English and German and support pitch, dynamics and vibrato. Review any breathiness or tension edits when switching from CHiAKi. The six voices cannot apply those two controls. For a mixed choir, choose **Add voice** and select up to four different voices. In Unison, set the singer count at least as high as the number of voices you want to hear.
 
 ## Prepare a choir
 
-1. Stop the instruments and [open the voice settings](#choose-a-singing-voice) for the [Singer instance](../supplied/solo_singer.md) assigned to the Score. Set **Number of singers** from 1 to 32. Release the slider or confirm the number with Enter. One singer uses the first voice.
-2. Start with **Hybrid**. The rack estimates neural takes per phrase as you drag. All singers follow the same melody. Use a separate Score for each harmony part, for example soprano, alto, tenor and bass.
+1. Stop the instruments and [open the voice settings](#choose-a-singing-voice) for the [Singer instance](../supplied/solo_singer.md) assigned to the Score. Set **Number of singers** from 1 to 32. Release the slider or confirm the number with Enter. In Unison, one singer uses the first voice.
+2. Start with **Hybrid**. The rack estimates neural takes per phrase as you drag. Keep **Unison** for one melody or [choose a harmony](#generate-harmony-from-one-score). Use separate Scores for independent melodies, rhythms or lyrics.
 3. Return to **Vocals** and choose **Prepare vocals**. The progress bar counts completed members across phrases. **Requested** and **Ready** show the size of the section and the current complete take. **Cancel** stops preparation without selecting a partial choir.
 4. Choose **Play edited Score** to hear the mixer and live **Stereo width** control. The phrase player auditions the dry stereo mix. Use **Save Performance** to keep the selected recording locally.
 
 ![German lyrics in Score with eight singers requested before choosing Prepare vocals](../../screenshots/singer-choir-score.png)
 
 If a voice is unavailable, its matching saved recording can still play. Install that version to change the music, or explicitly choose a replacement and review pronunciation and expression compatibility. A performance can use the same patch twice with different settings for a solo verse and a choral refrain.
+
+## Generate harmony from one Score
+
+1. Stop the instruments. In **Arrange → Compact rack**, select Solo Singer and open **Instrument controls**. You can also use **Mix → Rack**.
+2. Choose **Harmony → Third above**. If you started with one singer, the count rises to two. The original melody stays in the first part. The second part sings the same syllables one third higher.
+3. With **Diatonic → Follow Score**, try C and D in C major. The upper part sings E and F. To hear E and F♯ instead, choose **Fixed semitones** and set the second interval to **+4**.
+4. Choose **Add voice** if you want a different singer for the upper part. Select a **Voice** on each part, then lower the second **Level** to bring the melody forward.
+5. Return to **Vocals** and **Prepare vocals**, then play the Score. Your notes and lyrics stay editable. Changing the melody also changes the generated parts.
+
+![Third above with Lenz Blair singing the melody and CHiAKi singing the upper part](../../screenshots/singer-harmony-duet.png)
+
+For three parts, select **Three-part harmony**. Ten singers give you four on the melody, three above and three below. **Unison** removes the generated parts and keeps the singer count. Set it back to one for a solo.
+
+[See all harmony controls and choir modes](../supplied/solo_singer.md#choose-harmony-parts). A rack setting applies to every Score assigned to that instance. For a solo verse and a harmonized chorus, assign the same instrument twice and use a separate Score lane for each.
+
+![Harmony controls in the compact arranger rack below the original notes](../../screenshots/singer-harmony-arrange.png)
 
 ## Edit Score notes
 

@@ -9,11 +9,12 @@ from weakref import ref
 from backend.app.engine.singer_bus import Clip, Pages
 from backend.app.models.singer import input_key, ensemble_plan, bank_plans
 from backend.app.services.singer_assets import selection
+from backend.app.services.singer_harmony import HarmonyRangeError, layout, resolve_sections
 from backend.app.services.singer_client import RendererError
 from backend.app.models.render_protocol import MAX_SINGER_LANES
 from backend.app.services.compiler_singer import SLOTS
 from backend.app.services.sequencer_preparation import SupersededConfigurationError
-from backend.app.services.singer_phrases import RATE, phrases
+from backend.app.services.singer_phrases import RATE, TICKS, phrase_groups, phrases
 from backend.app.services.singer_preparation import SingerPreparation
 
 
@@ -60,8 +61,8 @@ def phrase_errors(phrase, location):
 
 
 def resolve_roster(settings, profiles):
-    """Only the active prefix contributes. Never substitute another installed revision."""
-    pins = settings.get("voices", [])[: settings.get("count", 1)]
+    """Resolve participating profiles in order of first use. Never substitute another installed revision."""
+    pins, _ = layout(settings)
     if not pins:
         return profiles[:1]
     found = []
@@ -73,35 +74,71 @@ def resolve_roster(settings, profiles):
     return found
 
 
-def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None):
-    per_bank = [phrases(pad, lyrics, tempo, profile, groups=groups) for profile in profiles]
+def plan_section(pad, lyrics, tempo, profiles, settings, *, groups=None, original=None, pair=(0, 0)):
+    _, rows = layout(settings)
+    if rows and groups is None:
+        groups = tuple(phrase_groups(pad, lyrics, tempo))
+
+    def bank_phrases(index, profile):
+        try:
+            yield from phrases(pad, lyrics, tempo, profile, groups=groups)
+        except ValueError as error:
+            if not rows:
+                raise
+            affected = ", ".join(str(i + 1) for i, row in enumerate(rows) if index in row)
+            raise ValueError(f"Harmony {affected} · {profile['bankId']} · {error}") from error
+
+    per_bank = [bank_phrases(i, profile) for i, profile in enumerate(profiles)]
     for parts in zip(*per_bank, strict=True):
         main = parts[0]
         if settings:
-            plan = ensemble_plan([p.plan for p in parts], settings)
+            sections = resolve_sections(pad, main, settings["harmony"], rows, original or pad, pair) if rows else None
+            plan = ensemble_plan([p.plan for p in parts], settings, sections=sections)
             main = replace(main, plan=plan)
         yield main
+
+
+def plan_score_section(track, source, pad, tempo, profiles, settings, *, original, pair, groups=None):
+    """Use the authored Score location for diagnostics in both playback and export."""
+    try:
+        return tuple(plan_section(
+            pad, source.vocals, tempo, profiles, settings, original=original, pair=pair, groups=groups,
+        ))
+    except HarmonyRangeError as error:
+        note = next(n for n in source.notes if n.id == error.note)
+        timing = track.timing
+        beats = note.start_ticks * timing.meter_denominator / (4 * TICKS)
+        bar, beat = divmod(beats, timing.meter_numerator)
+        error.args = (f"{score_location(track, source)} · bar {int(bar) + 1}, beat {beat + 1:g} · {error}",)
+        raise
+    except ValueError as error:
+        raise ValueError(f"{score_location(track, source)} · {error}") from error
 
 
 def validate_words(client, phrase, check, location):
     """Resolve automatic held words only when every voice agrees on one syllable per note."""
     expected = None
     manual = set()
-    for part in bank_plans(phrase.plan):
+    group = phrase.plan.get("ensemble", {})
+    for bank, part in enumerate(bank_plans(phrase.plan)):
+        voice_location = location
+        if "sections" in group:
+            parts = ", ".join(str(i + 1) for i, s in enumerate(group["sections"]) if bank in s["banks"])
+            voice_location = f"{location} · Harmony {parts} · {group['voices'][bank]['bankId']}"
         manual.update(row["word"] for row in part.get("overrides", ()))
         fields = ("voice", "language", "words", "lexicon", "overrides")
         try:
             result = client.pronounce({k: part[k] for k in fields if k in part})
         except RendererError as error:
             if isinstance(error.index, int) and 0 <= error.index < len(phrase.syllables):
-                raise SingerWordError(phrase, error.index, error.code, location=location) from error
+                raise SingerWordError(phrase, error.index, error.code, location=voice_location) from error
             raise
         check()
         counts = Counter(row["word"] for row in result["syllables"])
         current = tuple(counts[i] for i in range(len(phrase.syllables)))
         if expected is not None and current != expected:
             index = next(i for i, n in enumerate(current) if n != expected[i])
-            raise SingerWordError(phrase, index, "Voices disagree on syllables for", location=location)
+            raise SingerWordError(phrase, index, "Voices disagree on syllables for", location=voice_location)
         expected = current
     if expected == phrase.syllables:
         return None
@@ -198,6 +235,13 @@ class SoloPlayback:
                     self.voices = self.service.client.voices()["voices"]
                 profile = resolve_roster(settings, self.voices)
             if not profile:
+                if "harmony" in settings:
+                    pins, rows = layout(settings)
+                    for bank, pin in enumerate(pins):
+                        if not resolve_roster({"voices": [pin]}, self.voices if not self.saved_only else saved):
+                            affected = ", ".join(str(i + 1) for i, row in enumerate(rows) if bank in row)
+                            raise ValueError(f"Missing Singer voice {pin['bankId']} {pin['version']} "
+                                             f"for {source.track_id} · Harmony {affected}")
                 raise ValueError(f"Missing Singer voice for {source.track_id}")
             track = config.tracks[source.track_id]
             config.singers[ch, slots[ch]] = track
@@ -209,10 +253,10 @@ class SoloPlayback:
                     if index not in lyrics:
                         continue
                     location = score_location(source, lyrics[index])
-                    try:
-                        planned = tuple(plan_section(pad, lyrics[index].vocals, config.timing.tempo_bpm, profile, settings))
-                    except ValueError as error:
-                        raise ValueError(f"{location} · {error}") from error
+                    planned = plan_score_section(
+                        source, lyrics[index], pad, config.timing.tempo_bpm, profile, settings,
+                        original=track.pads[index], pair=(0, 0) if isinstance(key, int) else key[1],
+                    )
                     self.total += len(planned)
                     plans.append((table, key, pad, planned, profile, location))
 

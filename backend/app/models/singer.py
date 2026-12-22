@@ -52,7 +52,7 @@ def unique(seen, key):
 
 
 def singer_config(config):
-    obj(config, "version voices", "count mode seed timingSpreadMs pitchSpreadCents levelSpreadDb")
+    obj(config, "version voices", "count mode seed timingSpreadMs pitchSpreadCents levelSpreadDb harmony")
     profiles = set()
     for voice in items(config["voices"], 4, 1):
         obj(voice, "bankId version digest adapterRevision")
@@ -65,6 +65,24 @@ def singer_config(config):
     number(config.get("seed", 0), integer=True)
     for k, limit in (("timingSpreadMs", 40), ("pitchSpreadCents", 25), ("levelSpreadDb", 3)):
         number(config.get(k, 0), 0, limit)
+    if "harmony" in config:
+        h = obj(config["harmony"], "version method parts", "scale")
+        require(h["method"] in ("diatonic", "chromatic"))
+        bound = 14 if h["method"] == "diatonic" else 24
+        if "scale" in h:
+            scale = obj(h["scale"], "root mode")
+            require(h["method"] == "diatonic")
+            require(scale["root"] in "C C# Db D D# Eb E F F# Gb G G# Ab A A# Bb B Cb".split())
+            require(scale["mode"] in "ionian dorian phrygian lydian mixolydian aeolian locrian".split())
+        intervals = set()
+        for i, part in enumerate(items(h["parts"], min(count, 4), 2)):
+            obj(part, "interval levelDb", "voiceDigest")
+            offset = number(part["interval"], -bound, bound, True)
+            require((offset == 0) == (i == 0) and offset not in intervals)
+            intervals.add(offset)
+            number(part["levelDb"], -36, 0)
+            if "voiceDigest" in part:
+                require(digest(part["voiceDigest"]) in profiles, "missing_harmony_voice")
     return config
 
 
@@ -370,10 +388,18 @@ def retain_lyrics(pad):
         ]
 
 
+def section_passes(mode, banks):
+    if mode == "independent":
+        return len(banks)
+    return min(len(banks), 4) if mode == "hybrid" else len(set(banks))
+
+
 def neural_count(plan):
     group = plan.get("ensemble")
     if not group:
         return 1
+    if "sections" in group:
+        return sum(section_passes(group["mode"], part["banks"]) for part in group["sections"])
     size = group["count"]
     if group["mode"] == "independent":
         return size
@@ -385,9 +411,10 @@ def bank_plans(plan):
     return [base, *plan.get("alternates", [])]
 
 
-def ensemble_plan(plans, settings):
+def ensemble_plan(plans, settings, *, sections=None):
     """One canonical render request. Inactive roster entries and live mix stay out of its key."""
     singer_config(settings)
+    require(("harmony" in settings) == (sections is not None))
     size = settings.get("count", 1)
     if size == 1:
         return plans[0]
@@ -401,5 +428,8 @@ def ensemble_plan(plans, settings):
         pitchSpreadCents=settings.get("pitchSpreadCents", 6),
         levelSpreadDb=settings.get("levelSpreadDb", 1),
     )
+    if sections is not None:
+        pins = {pin["digest"]: pin for pin in settings["voices"]}
+        group.update(sections=sections, voices=[pins[p["voice"]] for p in plans])
     require(len(plans) == len(group["voices"]))
     return dict(plans[0], ensemble=group, alternates=plans[1:])

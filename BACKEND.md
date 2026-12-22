@@ -611,6 +611,8 @@ The [Score API](backend/app/api/singer.py) operates on a single authored pad. Th
 | `GET /api/singer/progress/{token}` | Completed and total members for the pending request. No private renderer identifiers. |
 | `GET /api/singer/takes/{key}/{identity}` | Verified selected stereo WAV by input key and audio digest, or 404. |
 
+Optional rack [Singer Harmony](specifications/singer-harmony/implementation-record.md) v1 settings derive up to four sections before submission. Each resolved section carries per-segment pitches, ordinal banks per member and a level. The private service advertises `harmony: 1` on health. A missing capability prevents new harmony renders. Saved takes and legacy unison inputs keep the original protocol, manifest and snapshot versions.
+
 A Singer v1 syllable may set `startPosition` to an integer from 0 to 9,999 in
 ten-thousandths of its first note’s sounding duration. Omission means zero.
 Repeated links to one note require strictly increasing positions in lyric order.

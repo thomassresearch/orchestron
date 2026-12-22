@@ -6,7 +6,7 @@ from time import perf_counter
 
 import numpy as np
 
-from backend.app.models.singer import bank_plans, input_key, neural_count
+from backend.app.models.singer import bank_plans, input_key, neural_count, section_passes
 
 
 def assignments(plan):
@@ -18,6 +18,18 @@ def assignments(plan):
         bank = i % banks
         sources = range(bank, passes, banks)
         yield sources[(i // banks) % len(sources)]
+
+
+def sources(group):
+    """One neural pass per source, with doubles local to a section and bank."""
+    for index, section in enumerate(group["sections"]):
+        banks = section["banks"]
+        limit = section_passes(group["mode"], banks)
+        # The mixed allocation cycles through all banks before repeating.
+        for member, bank in enumerate(banks[:limit]):
+            peers = [j for j, b in enumerate(banks) if b == bank]
+            originals = [j for j in peers if j < limit]
+            yield index, bank, member, peers[originals.index(member)::len(originals)]
 
 
 def variation(part, group, i):
@@ -57,13 +69,26 @@ class Ensemble:
 
     def step(self, plan, syllables, path, progress, i):
         g = plan["ensemble"]
-        bank = i % len(g["voices"])
-        part = bank_plans(plan)[bank]
-        count = g["count"]
-        var = variation(part, g, i)
+        sections = g.get("sections")
+        if sections:
+            index, bank, member, targets = list(sources(g))[i]
+            section = sections[index]
+            count = len(section["banks"])
+            base = bank_plans(plan)[bank]
+            part = dict(base, notes=[dict(n, pitch=p) for n, p in zip(base["notes"], section["pitches"], strict=True)])
+            level = section["levelDb"]
+            identity = [index, member]
+        else:
+            bank = i % len(g["voices"])
+            part = bank_plans(plan)[bank]
+            count = g["count"]
+            member = identity = i
+            targets = [j for j, source in enumerate(assignments(plan)) if source == i]
+            level = 0
+        var = variation(part, g, identity)
         # Level and pan are downstream of synthesis. Key includes adapter and recipe identities.
         performance = dict(part, contour=var["pitch"], onset=var["onset"])
-        key = input_key([performance, g["voices"][bank], i, g["seed"]])
+        key = input_key([performance, g["voices"][bank], identity, g["seed"]])
         hit = key in self.cache
         if hit:
             samples, metadata = self.cache.pop(key)
@@ -81,20 +106,19 @@ class Ensemble:
         scratch = path.with_suffix(".mix")
         mix = np.memmap(scratch, dtype="<f4", mode="r+" if i else "w+", shape=(part["frames"], 2))
         members = 0
-        for j, source in enumerate(assignments(plan)):
-            if source != i:
-                continue
+        for j in targets:
             members += 1
-            settings = variation(part, g, j)
-            audio = samples if i == j else doubled(samples, settings)
+            settings = variation(part, g, [index, j] if sections else j)
+            audio = samples if member == j else doubled(samples, settings)
             # Symmetric equal-power field. Odd ensembles retain a centre voice.
-            position = (j / (count - 1) - 0.5) * 1.6
+            position = (j / (count - 1) - 0.5) * 1.6 if count > 1 else 0
             angle = (1 + position) * np.pi / 4
-            gain = 10 ** (settings["level"] / 20)
+            gain = 10 ** ((settings["level"] + level) / 20)
             mix[:, 0] += audio * (np.sqrt(2) * np.cos(angle) * gain)
             mix[:, 1] += audio * (np.sqrt(2) * np.sin(angle) * gain)
         meta = dict(
             metadata,
+            bank=bank,
             cacheHit=hit,
             sourceDigest=sha256(samples).hexdigest(),
             added=members,
@@ -131,7 +155,7 @@ def finish(plan, pcm, rows):
         warnings=warnings,
         stages=stages,
         alignment=rows[0]["alignment"],
-        alignments=[row["alignment"] for row in rows[: len(g["voices"])]],
+        alignments=[next(r["alignment"] for r in rows if r["bank"] == b) for b in range(len(g["voices"]))],
         profiles=[v["digest"] for v in g["voices"]],
         members=size,
         neural=len(rows),

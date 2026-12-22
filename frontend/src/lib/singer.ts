@@ -1,4 +1,14 @@
-import type { ScoreNoteState, ScorePadState } from "../types";
+import type { ScoreNoteState, ScorePadState, SequencerMode, SequencerScaleRoot } from "../types";
+
+import { SEQUENCER_MODE_OPTIONS, SEQUENCER_SCALE_ROOTS } from "./sequencer";
+
+export type HarmonyPart = { interval: number; levelDb: number; voiceDigest?: string };
+export type SingerHarmony = {
+  version: 1;
+  method: "chromatic" | "diatonic";
+  scale?: { root: SequencerScaleRoot; mode: SequencerMode };
+  parts: HarmonyPart[];
+};
 
 type Voice = { bankId: string; version: string; digest: string; adapterRevision: string };
 export type SingerConfig = {
@@ -10,6 +20,7 @@ export type SingerConfig = {
   timingSpreadMs?: number;
   pitchSpreadCents?: number;
   levelSpreadDb?: number;
+  harmony?: SingerHarmony;
 };
 export type SingerTakes = {
   version: 1;
@@ -166,7 +177,7 @@ function unique(set: Set<string>, key: string) {
 export function readSinger(raw: unknown) {
   if (raw === undefined) return {};
   const s = raw as SingerConfig;
-  shape(s, "version voices count mode seed timingSpreadMs pitchSpreadCents levelSpreadDb");
+  shape(s, "version voices count mode seed timingSpreadMs pitchSpreadCents levelSpreadDb harmony");
   check(s.version === 1, "unsupported_singer_version");
   const seen = new Set<string>();
   for (const v of list(s.voices, 4, 1)) {
@@ -184,6 +195,27 @@ export function readSinger(raw: unknown) {
   if (s.timingSpreadMs !== undefined) range(s.timingSpreadMs, 0, 40);
   if (s.pitchSpreadCents !== undefined) range(s.pitchSpreadCents, 0, 25);
   if (s.levelSpreadDb !== undefined) range(s.levelSpreadDb, 0, 3);
+  const h = s.harmony;
+  if (h !== undefined) {
+    shape(h, "version method scale parts");
+    check(h.version === 1 && (h.method === "diatonic" || h.method === "chromatic"));
+    if (h.scale !== undefined) {
+      const scale = h.scale;
+      shape(scale, "root mode");
+      check(h.method === "diatonic" && SEQUENCER_SCALE_ROOTS.some(r => r.value === scale.root)
+        && SEQUENCER_MODE_OPTIONS.some(m => m.value === scale.mode));
+    }
+    const bound = h.method === "diatonic" ? 14 : 24;
+    const offsets = new Set<number>();
+    list(h.parts, Math.min(4, s.count ?? 1), 2).forEach((part, i) => {
+      shape(part, "interval levelDb voiceDigest");
+      range(part.interval, -bound, bound, true);
+      check((part.interval === 0) === (i === 0) && !offsets.has(part.interval));
+      offsets.add(part.interval);
+      range(part.levelDb, -36, 0);
+      if (part.voiceDigest !== undefined) check(seen.has(part.voiceDigest), "missing_harmony_voice");
+    });
+  }
   return { singer: structuredClone(s) };
 }
 

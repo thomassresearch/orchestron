@@ -357,3 +357,29 @@ it("checks Singer lyrics on named Live launches, speaker previews and temporary 
     expect(compile(undefined, null, { auditions }).score_tracks![0].pads[0].vocals).toEqual(unused.payload.vocals);
   }
 });
+
+it("retains dedicated harmony, preset edits and a custom scale in dormant rack and recovery snapshots", () => {
+  const { sequencer, instruments } = load();
+  const singer = instruments[0].singer!;
+  singer.harmony = {
+    version: 1,
+    method: "diatonic",
+    scale: { root: "D", mode: "dorian" },
+    parts: [
+      { interval: 0, levelDb: 0, voiceDigest: singer.voices[0].digest },
+      { interval: -2, levelDb: -4.5 },
+    ],
+  };
+  const expected = structuredClone(singer);
+  for (const patchId of ["piano", "voice"]) {
+    instruments[0].patchId = patchId;
+    const snapshot = buildSequencerConfigSnapshot(sequencer, instruments);
+    const restored = parseSequencerConfigSnapshot(JSON.parse(JSON.stringify(snapshot)), patches, null);
+    expect(restored.instruments[0].singer).toEqual(expected);
+    expect(normalizeSessionInstrumentAssignments(restored.instruments)[0].singer).toEqual(expected);
+    const state = buildPersistedAppStateSnapshot({
+      ...useAppStore.getState(), sequencer, sequencerInstruments: restored.instruments,
+    });
+    expect(normalizePersistedSequencerInstruments(state.sequencerInstruments, patches, null)[0].singer).toEqual(expected);
+  }
+});

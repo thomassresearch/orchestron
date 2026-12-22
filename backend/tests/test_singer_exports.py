@@ -18,11 +18,13 @@ CSD = "/api/bundles/export/performance-csd"
 NATIVE = "/api/bundles/export/performance"
 
 
-def export_request(client, language="en", voice=VOICE, count=1):
+def export_request(client, language="en", voice=VOICE, count=1, harmony=None):
     patch = json.loads((Path(__file__).parent / "fixtures/patches/solo_singer.patch.json").read_text())
     created = client.post("/api/patches", json=patch).json()
     pin = {k: voice[k] for k in ("bankId", "version", "digest", "adapterRevision")}
     config = performance(created["id"], pin, language, size=count)
+    if harmony:
+        config["instruments"][0]["singer"]["harmony"] = harmony
     payload = _performance_csd_export_payload()
     native = payload["performanceExport"]
     native["patch_definitions"] = [dict(patch, sourcePatchId=created["id"])]
@@ -43,10 +45,12 @@ def archive(response):
 
 
 @pytest.mark.parametrize("mode", ["score", "midiFile"])
-def test_permitted_slices_and_exchange(tmp_path, monkeypatch, mode):
+@pytest.mark.parametrize("harmonize", [False, True])
+def test_permitted_slices_and_exchange(tmp_path, monkeypatch, mode, harmonize):
     monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
     with _client(tmp_path) as client:
-        payload = export_request(client)
+        harmony = json.loads((Path(__file__).parent / "fixtures/singer/harmony.json").read_text())["harmony"]
+        payload = export_request(client, count=3, harmony=harmony) if harmonize else export_request(client)
         payload["eventSource"] = mode
         payload["sequencerConfig"].update(playback_start_step=8, playback_end_step=16)
         with archive(client.post(CSD, json=payload)) as bundle:
@@ -103,10 +107,13 @@ def test_singer_encoder_failure_and_wav_fallback(tmp_path, monkeypatch):
             assert bundle.read(next(p for p in bundle.namelist() if "soundin." in p)).startswith(b"RIFF")
 
 
-def test_native_conflicts_and_atomic_import(tmp_path, monkeypatch):
+@pytest.mark.parametrize("harmonize", [False, True])
+def test_native_conflicts_and_atomic_import(tmp_path, monkeypatch, harmonize):
     monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
     with _client(tmp_path / "src") as client:
-        payload = export_request(client, "de", count=8)
+        harmony = json.loads((Path(__file__).parent / "fixtures/singer/harmony.json").read_text())["harmony"]
+        harmony["parts"][1]["voiceDigest"] = VOICE["digest"]
+        payload = export_request(client, "de", count=8, harmony=harmony if harmonize else None)
         native = payload["performanceExport"]
         src = native["patch_definitions"][0]["sourcePatchId"]
         full = client.post(NATIVE, json=native)
@@ -158,6 +165,8 @@ def test_native_conflicts_and_atomic_import(tmp_path, monkeypatch):
         assert imported.status_code == 200, imported.text
         saved = client.get("/api/performances/" + imported.json()["performance"]["id"]).json()["config"]
         rack = saved["instruments"][0]
+        if harmonize:
+            assert rack["singer"]["harmony"] == harmony
         assert rack["id"] == "choir-1" and rack["patchId"] == "new-patch"
         assert saved["singerTakes"] == native["performance"]["config"]["singerTakes"]
         monkeypatch.delenv("ORCHESTRON_SINGER_SOCKET", raising=False)
@@ -418,3 +427,24 @@ def test_flac_rejects_out_of_range_samples(tmp_path):
 
     with pytest.raises(SingerEncodingError, match="full scale"):
         write_phrase(tmp_path / "soundin.1", struct.pack("<ff", -1.1, 0.0), "flac")
+
+
+def test_harmony_range_diagnostic_targets_authored_note(tmp_path, monkeypatch):
+    monkeypatch.setattr(singer_playback, "SingerPreparation", LocalSignal)
+    with _client(tmp_path) as client:
+        payload = export_request(client, count=3)
+        track = payload["sequencerConfig"]["score_tracks"][0]
+        settings = payload["performanceExport"]["performance"]["config"]["instruments"][0]
+        singer = settings["singer"]
+        singer["harmony"] = json.loads((Path(__file__).parent / "fixtures/singer/harmony.json").read_text())["harmony"]
+        track["pads"][0]["notes"][0]["pitch"] = 127
+        response = client.post("/api/singer/prepare", json=dict(patch=settings["patchId"], track=track,
+                                                               tempo=120, singer=singer))
+        assert response.status_code == 422
+        detail = response.json()["detail"]
+        assert detail["part"] == 2 and detail["target"] > 127
+        assert detail["note"] == "0" and "bar 1" in detail["code"]
+        exported = client.post(CSD, json=payload)
+        assert exported.is_error
+        assert "Harmony 2" in exported.text and "bar 1" in exported.text
+        assert "voice installation" not in exported.text

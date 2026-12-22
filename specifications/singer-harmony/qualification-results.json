@@ -1,0 +1,182 @@
+{
+  "date": "2026-12-22",
+  "sampleRate": 48000,
+  "profiles": [
+    "Lenz Blair 1.0",
+    "chiaki 1.8.1",
+    "Triton 1.0",
+    "Shirane Kan 1.0"
+  ],
+  "runs": [
+    {
+      "language": "en",
+      "mode": "independent",
+      "singers": 2,
+      "offsets": [
+        0,
+        2
+      ],
+      "assignment": "dedicated",
+      "neural": 2,
+      "frames": 480069,
+      "peak": 0.56698906,
+      "rms": 0.10615991,
+      "elapsedSeconds": 18.13,
+      "warnings": []
+    },
+    {
+      "language": "de",
+      "mode": "doubled",
+      "singers": 12,
+      "offsets": [
+        0,
+        2,
+        -2
+      ],
+      "assignment": "dedicated",
+      "neural": 3,
+      "frames": 439389,
+      "peak": 0.5045346,
+      "rms": 0.08423668,
+      "elapsedSeconds": 24.57,
+      "warnings": [
+        "clipped_onset"
+      ]
+    },
+    {
+      "language": "en",
+      "mode": "doubled",
+      "singers": 12,
+      "offsets": [
+        0,
+        2,
+        -2
+      ],
+      "assignment": "dedicated",
+      "neural": 3,
+      "frames": 480069,
+      "peak": 0.46077514,
+      "rms": 0.07202476,
+      "elapsedSeconds": 27.77,
+      "warnings": []
+    },
+    {
+      "language": "en",
+      "mode": "hybrid",
+      "singers": 8,
+      "offsets": [
+        0,
+        2
+      ],
+      "assignment": "dedicated",
+      "neural": 8,
+      "frames": 480069,
+      "peak": 0.56988513,
+      "rms": 0.08811201,
+      "elapsedSeconds": 56.17,
+      "warnings": []
+    },
+    {
+      "language": "en",
+      "mode": "hybrid",
+      "singers": 12,
+      "offsets": [
+        0,
+        2,
+        -2
+      ],
+      "assignment": "mixed",
+      "neural": 12,
+      "frames": 480069,
+      "peak": 0.4838095,
+      "rms": 0.07250575,
+      "elapsedSeconds": 71.12,
+      "warnings": []
+    },
+    {
+      "language": "de",
+      "mode": "hybrid",
+      "singers": 16,
+      "offsets": [
+        0,
+        2,
+        -2,
+        -7
+      ],
+      "assignment": "dedicated",
+      "neural": 16,
+      "frames": 439389,
+      "peak": 0.47761163,
+      "rms": 0.08885254,
+      "elapsedSeconds": 137.16,
+      "warnings": [
+        "clipped_onset"
+      ]
+    },
+    {
+      "language": "en",
+      "mode": "independent",
+      "singers": 32,
+      "offsets": [
+        0,
+        2,
+        -2,
+        -7
+      ],
+      "assignment": "dedicated",
+      "neural": 32,
+      "frames": 480069,
+      "peak": 0.40242687,
+      "rms": 0.06971659,
+      "elapsedSeconds": 286.45,
+      "warnings": []
+    },
+    {
+      "language": "en",
+      "mode": "solo",
+      "singers": 1,
+      "offsets": [
+        0
+      ],
+      "assignment": "dedicated",
+      "neural": 1,
+      "frames": 480069,
+      "peak": 0.775171,
+      "rms": 0.14851263,
+      "elapsedSeconds": 10.01,
+      "warnings": []
+    },
+    {
+      "language": "en",
+      "mode": "hybrid",
+      "singers": 16,
+      "offsets": [
+        0
+      ],
+      "assignment": "dedicated",
+      "neural": 4,
+      "frames": 480069,
+      "peak": 0.71742636,
+      "rms": 0.099889934,
+      "elapsedSeconds": 39.08,
+      "warnings": []
+    },
+    {
+      "language": "en",
+      "mode": "hybrid",
+      "singers": 12,
+      "offsets": [
+        0,
+        2,
+        -2
+      ],
+      "assignment": "dedicated",
+      "neural": 12,
+      "frames": 480069,
+      "peak": 0.45001298,
+      "rms": 0.07490401,
+      "elapsedSeconds": 11.45,
+      "warnings": []
+    }
+  ]
+}

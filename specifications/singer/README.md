@@ -41,7 +41,7 @@ container                      CPU only       |
 
 ## Scope and evidence
 
-The first release targets English and German with **Vocal: CHiAKi (DiffSinger)** v1.8.1, a voice selector with versioned adapters, 1–32 singers per line, Arrange and Live Score workflows and both renderer modes. A four-part choir uses four written lines. Other voices require separate qualification. Exclude live singing from keyboard input, automatic harmonization, training, cloud inference and a public synthesis API.
+The first release targets English and German with **Vocal: CHiAKi (DiffSinger)** v1.8.1, a voice selector with versioned adapters, 1–32 singers per line, Arrange and Live Score workflows and both renderer modes. A four-part choir uses four written lines. Other voices require separate qualification. The [harmony extension](../singer-harmony/implementation-record.md) adds parallel intervals from one Score. Live keyboard singing, training, cloud inference and a public synthesis API remain outside scope.
 
 The standalone Mac prototype measured **4.484 s** warm for **9.903 s** of English and **4.074 s** for **9.067 s** of German on a 12-core M2 Max. Those runs used CPU inference without the Docker VM or a concurrent Orchestron mix. They justify testing background rendering. They establish no Docker throughput or keyboard latency guarantee. Until measured, throughput targets and resource defaults below are engineering proposals.
 

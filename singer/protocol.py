@@ -113,6 +113,29 @@ def pronunciation(plan, adapter):
     return result
 
 
+def validate_sections(group, notes):
+    """Resolved render data only. All banks share the original timing and lyric segments."""
+    used = []
+    total = 0
+    melody = [n["pitch"] for n in notes]
+    for i, part in enumerate(items(group["sections"], 4, 2)):
+        obj(part, "pitches banks levelDb")
+        number(part["levelDb"], -36, 0)
+        for pitch in items(part["pitches"], len(notes), len(notes)):
+            number(pitch, 0, 127, True)
+        require(i or part["pitches"] == melody, "incompatible_score")
+        banks = items(part["banks"], 32, 1)
+        for bank in banks:
+            number(bank, 0, len(group["voices"]) - 1, True)
+            total += 1
+            if bank not in used:
+                used.append(bank)
+        # Doubled renders the first member of each bank before reusing any source.
+        distinct = set(banks)
+        require(set(banks[: len(distinct)]) == distinct, "incomplete_section_sources")
+    require(total == group["count"] and used[0] == 0 and len(used) == len(group["voices"]))
+
+
 def validate_request(body, adapter):
     obj(body, "protocol owner request inputKey plan priority deadlineMs")
     require(type(body["protocol"]) is int and body["protocol"] == 1, "protocol_mismatch")
@@ -123,7 +146,12 @@ def validate_request(body, adapter):
     require(isinstance(plan, dict))
     group = plan.get("ensemble")
     if group is not None:
-        singer_config(group)
+        require(isinstance(group, dict) and "harmony" not in group)
+        singer_config({k: v for k, v in group.items() if k != "sections"})
+        if "sections" in group:
+            notes = items(plan["notes"], 256, 1)
+            require(all(isinstance(n, dict) and "pitch" in n for n in notes))
+            validate_sections(group, notes)
         require(group["count"] > 1 and len(group["voices"]) <= group["count"])
         items(plan.get("alternates"), len(group["voices"]) - 1, len(group["voices"]) - 1)
         require(all(k in group for k in ("mode", "timingSpreadMs", "pitchSpreadCents", "levelSpreadDb", "seed")))

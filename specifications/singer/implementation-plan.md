@@ -1,6 +1,6 @@
 # Singer phased implementation plan
 
-[Overview](README.md) · [Specification](specification.md) · [Private renderer](renderer-service.md) · [Playback and exports](playback-and-exports.md) · [Acceptance](acceptance.md)
+[Overview](README.md) · [Harmony extension and qualification](../singer-harmony/implementation-record.md) · [Specification](specification.md) · [Private renderer](renderer-service.md) · [Playback and exports](playback-and-exports.md) · [Acceptance](acceptance.md)
 
 **Phases 0–6 implemented.** See the [feasibility record](implementation-record.md), [contract record](phase-1.md), [private renderer](phase-2.md), [solo playback](phase-3.md), [Score authoring](phase-4.md), [choir](phase-5.md) and [portable export checks](phase-6.md). Phase 7 remains planned. Keep experimental authoring behind a development flag until the complete read, playback, portable transfer and export paths pass. A disabled flag must never strip data from an existing Singer project.
 

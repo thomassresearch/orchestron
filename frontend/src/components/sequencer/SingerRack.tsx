@@ -1,8 +1,9 @@
 import "./vocals.css";
+import { HarmonyControls } from "./SingerHarmony";
 import { LoaderCircle } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useSingerWait } from "../../lib/singerWait";
-import { neuralPasses, sizeChange, voicePin } from "../../lib/singerChoir";
+import { neuralPasses, singerLayout, sizeChange, voicePin } from "../../lib/singerChoir";
 import type { SingerConfig } from "../../lib/singer";
 import { useEffect, useState } from "react";
 import { singerAuthoring, singerRequest, type Profile } from "../../api/singer";
@@ -71,13 +72,14 @@ export function SingerRack({
   const config = binding.singer;
   const pins = config?.voices ?? [];
   const voicesInUse = new Set(pins.map((p) => p.digest));
-  const missing = pins.some((p) => !voices?.some((v) => v.digest === p.digest));
+  const missing = singerLayout(config).active.some((p) => !voices?.some((v) => v.digest === p.digest));
   const available = voices?.find((v) => !voicesInUse.has(v.digest));
   const [draft, setDraft] = useState<number>();
   const count = config?.count ?? 1;
   const target = draft ?? count;
+  const minimum = config?.harmony?.parts.length ?? 1;
   const base: SingerConfig = config ?? { version: 1, voices: voices?.[0] ? [voicePin(voices[0])] : [] };
-  const projected = sizeChange(base, target);
+  const projected = sizeChange(base, Number.isInteger(target) && target <= 32 ? target : count);
   function save(singer?: SingerConfig) {
     const state = useAppStore.getState();
     if (running || state.activeSessionState === "running") return;
@@ -85,9 +87,26 @@ export function SingerRack({
       sequencerInstruments: state.sequencerInstruments.map((b) => (b.id === binding.id ? { ...b, singer } : b)),
     });
   }
+  function changeVoice(index: number, replacement?: typeof pins[number]) {
+    const voices = pins.slice();
+    if (replacement) voices[index] = replacement;
+    else voices.splice(index, 1);
+    const old = pins[index]?.digest;
+    const harmony = base.harmony;
+    if (!old || !harmony || !harmony.parts.some(p => p.voiceDigest === old)) return save({ ...base, voices });
+    if (!window.confirm(copy(replacement ? "replaceBank" : "unassign"))) return;
+    const parts = harmony.parts.map(part => {
+      if (part.voiceDigest !== old) return part;
+      const updated = { ...part };
+      if (replacement) updated.voiceDigest = replacement.digest;
+      else delete updated.voiceDigest;
+      return updated;
+    });
+    save({ ...base, voices, harmony: { ...harmony, parts } });
+  }
   function commit(n: number) {
     setDraft(undefined);
-    if (n !== count && Number.isInteger(n) && n >= 1 && n <= 32 && base.voices.length) save(sizeChange(base, n));
+    if (n !== count && Number.isInteger(n) && n >= minimum && n <= 32 && base.voices.length) save(sizeChange(base, n));
   }
   if (!singerAuthoring()) return <p className="text-xs">{copy("reader")}</p>;
   return (
@@ -103,9 +122,7 @@ export function SingerRack({
                 onChange={(e) => {
                   const v = voices?.find((v) => v.digest === e.target.value);
                   if (!v) return save();
-                  const next = [...pins];
-                  next[i] = voicePin(v);
-                  save({ ...base, voices: next });
+                  changeVoice(i, voicePin(v));
                 }}
               >
                 {pins.length <= 1 && count === 1 && (
@@ -144,7 +161,7 @@ export function SingerRack({
             {pins.length > 1 && (
               <button
                 aria-label={copy("remove")}
-                onClick={() => save({ ...base, voices: pins.filter((_, j) => j !== i) })}
+                onClick={() => changeVoice(i)}
               >
                 ×
               </button>
@@ -160,7 +177,7 @@ export function SingerRack({
             aria-label={copy("count")}
             className="mt-1 block w-full accent-teal-400"
             type="range"
-            min={1}
+            min={minimum}
             max={32}
             value={Number.isFinite(target) ? target : count}
             disabled={!base.voices.length}
@@ -175,7 +192,7 @@ export function SingerRack({
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="number"
-            min={1}
+            min={minimum}
             max={32}
             step={1}
             aria-label={copy("count")}
@@ -204,7 +221,8 @@ export function SingerRack({
             </select>
           )}
         </div>
-        {target >= 1 && target <= 32 && (
+        <HarmonyControls key={binding.id} config={base} count={projected.count!} copy={copy} save={save} />
+        {Number.isInteger(target) && target >= minimum && target <= 32 && (
           <p className="text-teal-300" aria-live="polite">
             {copy("takes")} · {neuralPasses(projected)}
           </p>

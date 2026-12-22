@@ -20,6 +20,7 @@ from backend.app.models.singer import singer_config, take_manifest
 from backend.app.services.compiler_singer import has_singer
 from backend.app.services.sequencer_preparation import SupersededConfigurationError, _prepare
 from backend.app.services.singer_client import RendererError
+from backend.app.services.singer_harmony import HarmonyRangeError
 from backend.app.services.singer_phrases import compatibility
 from backend.app.services.singer_playback import SingerWordError, SoloPlayback
 
@@ -57,6 +58,8 @@ def authoring():
         yield
     except RendererError as error:
         raise HTTPException(422, dict(code=error.code, index=error.index)) from error
+    except HarmonyRangeError as error:
+        raise HTTPException(422, dict(code=str(error), note=error.note, part=error.part, target=error.target)) from error
     except SingerWordError as error:
         raise HTTPException(422, dict(code=str(error), note=error.note)) from error
     except ValueError as error:

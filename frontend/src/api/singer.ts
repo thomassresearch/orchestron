@@ -40,6 +40,8 @@ export async function singerRequest<T>(endpoint: string, body?: unknown, signal?
     const d = result.detail;
     throw Object.assign(new Error(typeof d === "string" ? d : (d?.code ?? d?.[0]?.msg ?? String(response.status))), {
       note: d?.note,
+      part: d?.part,
+      target: d?.target,
     });
   }
   return result;

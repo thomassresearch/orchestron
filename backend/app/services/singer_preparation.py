@@ -173,7 +173,10 @@ class SingerPreparation:
     def _fetch(self, work, *, allow_reattach):
         self._current(work)
         client = self.client
-        epoch = client.health()["epoch"]
+        health = client.health()
+        if "sections" in work.body["plan"].get("ensemble", {}) and health.get("harmony") != 1:
+            raise RendererError("harmony_renderer_update_required")
+        epoch = health["epoch"]
         body = work.body
         # A dropped POST response can be reattached with exactly the same request.
         try:

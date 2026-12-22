@@ -17,9 +17,10 @@ from backend.app.services.compiler_mixer import OUTPUT, ResolvedMixerGraph, _rea
 from backend.app.services.compiler_singer import has_singer
 from backend.app.services.singer_assets import selection
 from backend.app.services.singer_client import RendererError
+from backend.app.services.singer_harmony import HarmonyRangeError
 from backend.app.services.singer_phrases import RATE, phrase_groups
 from backend.app.services.singer_playback import (
-    SingerWordError, phrase_errors, plan_section, resolve_roster, score_location, validate_words,
+    SingerWordError, phrase_errors, plan_score_section, resolve_roster, score_location, validate_words,
 )
 from backend.app.services.singer_preparation import SingerPreparation
 
@@ -119,6 +120,7 @@ class SingerTimeline:
         self.spans = []
         self.current = {}
         self.lyrics = {}
+        self.offsets = {}
         self.warnings = set()
         self.notes = []
         self.locations = {}
@@ -136,6 +138,7 @@ class SingerTimeline:
             vocals = {p.pad_index: p for p in source.pads if p.vocals}
             for table in (track.pads, track.transpose_variants):
                 for key, pad in table.items():
+                    self.offsets[identity, id(pad)] = (0, 0) if isinstance(key, int) else key[1]
                     self.lyrics[identity, id(pad)] = vocals.get(key if isinstance(key, int) else key[0])
 
     def observe(self, seconds):
@@ -216,7 +219,10 @@ class SingerTimeline:
                 require(profiles, f"Install the pinned Singer voice for {span.track} and prepare vocals.")
                 plans[token] = [
                     (input_key(p.plan), p, profiles)
-                    for p in plan_section(span.pad, self.lyrics[token].vocals, self.tempo, profiles, settings, groups=groups)
+                    for p in plan_score_section(
+                        track, self.lyrics[token], span.pad, self.tempo, profiles, settings, groups=groups,
+                        original=self.active[span.track].pads[self.lyrics[token].pad_index], pair=self.offsets[token],
+                    )
                 ]
             for key, phrase, profiles in plans[token]:
                 start = max(span.start, span.origin + phrase.start)
@@ -317,7 +323,7 @@ class SingerTimeline:
                     service.discard(owner, key)
             self.notes.extend(sorted(credits))
             return sorted(lines), files
-        except (PreparationRequired, SingerEncodingError, SingerWordError):
+        except (PreparationRequired, SingerEncodingError, SingerWordError, HarmonyRangeError):
             raise
         except (RendererError, ValueError, TimeoutError) as exc:
             raise ValueError(f"Singer {label} · {exc}. Check the voice installation and prepare vocals again.") from exc

@@ -1,0 +1,39 @@
+# Singer Harmony, phase 1
+
+[User workflow](../../documentation/performance/score_sequencers.md#generate-harmony-from-one-score) · [Rack reference](../../documentation/supplied/solo_singer.md#choose-harmony-parts) · [Unison baseline](../singer/phase-5.md) · [Qualification results](qualification-results.json)
+
+## Authored contract
+
+[The rack](../../frontend/src/components/sequencer/SingerHarmony.tsx) owns an optional `singer.harmony` object. Omission preserves the original solo and unison plan, digest inputs, count, choir mode and lookup rules. A preset expands to data before saving. The [TypeScript reader](../../frontend/src/lib/singer.ts) and [portable Python contract](../../backend/app/models/singer.py) enforce the same limits.
+
+| Field | Meaning |
+| --- | --- |
+| version | 1 |
+| method | diatonic or chromatic |
+| scale | Optional root and mode for a diatonic override. By default follow each prepared pattern. |
+| parts | Ordered list of two through four parts, bounded by the existing total singer count |
+| interval | Distinct integer offsets. First is zero. Limits are ±14 scale steps or ±24 semitones. |
+| levelDb | Finite gain adjustment from −36 through 0 dB, applied while mixing |
+| voiceDigest | Optional exact profile reference in the pinned roster. Omission mixes roster voices. |
+
+Keep performance 41, recovery 23, clip 13 for vocal definitions and the existing native envelope. A missing installed profile is valid authored data. Older strict readers reject the new field. Rebuild both images before authoring harmonies. The renderer advertises `harmony: 1` on private health. Stored selections work without a renderer.
+
+## From a Score to one dry take
+
+1. [Allocate members](../../backend/app/services/singer_harmony.py) round by round in part order. The melody gets the first remainder. Dedicated rows always use their pin. Each mixed row exhausts its own bank cycle before repeating. Prefer the least used eligible bank, counting dedicated members already assigned. Resolve ties in roster order rotated by the part index. The [rack estimate](../../frontend/src/lib/singerChoir.ts) runs the same algorithm. The first use of a profile determines its index, its credit order and which voice leads pronunciation.
+2. [Plan each phrase](../../backend/app/services/singer_playback.py) from the Score’s original segments. For Follow Score, combine the harmony steps with the effective occurrence steps before applying the chromatic offset. For a custom mode, measure the interval at the authored note and add that distance to the sounding note. Fixed intervals add semitones to the sounding note. Range errors retain the original note ID. Every part shares the same syllables, holds, tempo, timing, expression slicing and revision.
+3. Keep each active bank’s melody plan and validate shared timing and pitches as before. Send one extra `ensemble.sections` array. Each row contains a pitch for every segment, an active bank index for every singer and the part gain. [Validation](../../singer/protocol.py) rejects invalid ranges, unresolved banks, inconsistent lengths and incomplete assignments. The server still owns the active job limit, pass watchdog and single mix scratch file.
+4. [Schedule sources](../../singer/ensemble.py) separately for each row. Doubled uses the number of distinct banks in the row, Hybrid the smaller of four and the row size, Independent the row size. Within a bank rotate doubles through that row’s neural sources. Use the part ordinal and member position for variation. Apply gain after synthesis and pan symmetrically within each part, centering a singleton. Preserve the existing global gain law. Count completed singers across all rows.
+5. Keep mixed audio in one stereo take. The final key includes resolved pitches, banks and gains. The mono neural cache excludes gains and live width. Changing gain can reuse resident sources. The selected stereo recording is the durable audio identity. Playback, native bundles and CSD exports use the same key. No extra playback lanes, rack instances, MIDI streams or work at refill boundaries are required.
+
+Independent rhythms, chord following, voice leading, editable generated notes, vocal ranges and per-part buses remain outside this release.
+
+## Verification and reproduction
+
+Use [shared vectors](../../backend/tests/fixtures/singer/harmony.json), [planner and synthesis tests](../../backend/tests/test_singer_harmony.py), [export tests](../../backend/tests/test_singer_exports.py) and the rack tests. Run `make check`, `make skill-parity`, `make browser-test` and `make docs-check`.
+
+For real audio use a fresh, isolated application volume and IPC volume. The default Compose application volume is external. Confirm the actual mount names before writing fixtures. Use read-only installed models. Create the test [Singer patch](../../backend/tests/fixtures/patches/solo_singer.patch.json) through the test API. Build the English or German track with [score()](../../backend/tools/singer_playback_qualification.py), set its first pad to C Ionian, and use the first N profiles in the order recorded in the results, where N is the number of parts. Set the level to 0 dB for the melody and −3 dB for each backing part. Use the recorded offsets, default spreads, seed zero and 120 BPM. Pin each part in order for dedicated cases. Leave the pin off every row for mixed cases.
+
+Submit one pad to `/api/singer/prepare`. Repeat with the returned selections and `saved_only`, save a fixture performance, download its verified WAV and measure the stereo float samples after the 44-byte header. Check member count, neural passes, frame count, finite samples and nonzero output. Times include lookup, save and transfer on a shared machine with a warm worker for some cases. They do not establish throughput targets or subjective vocal quality.
+
+The 12-member dedicated Doubled fixture ran in single Csound. Four instances at −15 dB per strip ran in parallel with five workers. Browser spot checks reported zero underruns. With the renderer stopped and the app restarted, the 32-member recording also played with zero observed underruns. For the English 12-member Hybrid fixture, the native ZIP contained one stereo WAV. Both CSD modes rendered 576,000 stereo frames at 48 kHz with zero sample difference. German fixtures reported a shortened consonant lead-in (`clipped_onset`). This existing warning can occur when the requested consonant duration would encroach on the preceding vowel.

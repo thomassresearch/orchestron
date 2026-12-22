@@ -78,3 +78,15 @@ def test_two_words_on_one_note_survive_cli_runtime_projection():
     track = build_runtime_config(config)["score_tracks"][0]
     assert track["pads"][0]["vocals"]["words"] == expected
     assert len(track["pads"][0]["notes"]) == 3
+
+
+def test_harmony_survives_portable_runtime_projection():
+    config = deepcopy(FIXTURE["config"])
+    singer = config["instruments"][0]["singer"]
+    singer["harmony"] = dict(version=1, method="diatonic", parts=[
+        dict(interval=0, levelDb=0), dict(interval=2, levelDb=-3, voiceDigest=singer["voices"][0]["digest"])])
+    expected = deepcopy(singer)
+    normalize_performance_config(config, [{"id": "voice", "name": "Voice", "always_on": False}])
+    set_authored_version(config)
+    assert config["version"] == 41 and config["instruments"][0]["singer"] == expected
+    assert build_runtime_config(config)["score_tracks"][0]["instrument_id"] == "lead"

@@ -143,6 +143,7 @@ class Jobs:
             return dict(
                 protocol=1,
                 build=BUILD,
+                harmony=1,
                 epoch=self.epoch,
                 counts=self.counts.copy(),
                 limits=LIMITS,

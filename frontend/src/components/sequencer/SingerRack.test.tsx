@@ -131,3 +131,56 @@ it("shows a localized playback progress bar only for the active session", () => 
   act(() => useSingerWait.setState({ current: undefined }));
   expect(screen.queryByRole("status")).toBeNull();
 });
+
+it("raises the minimum atomically and keeps assignments through reordering and deliberate removal", async () => {
+  vi.stubGlobal(
+    "fetch",
+    async () =>
+      new Response(JSON.stringify({ voices: pins.map((p) => ({ ...p, languages: { en: "test" } })) })),
+  );
+  useAppStore.setState({
+    sequencerInstruments: [
+      {
+        id: "v",
+        patchId: "p",
+        midiChannel: 1,
+        singer: { version: 1, voices: pins },
+      } as SequencerInstrumentBinding,
+    ],
+  });
+  function Rack() {
+    const binding = useAppStore((s) => s.sequencerInstruments[0]);
+    return <SingerRack binding={binding} running={false} language="english" />;
+  }
+  render(<Rack />);
+  const current = () => useAppStore.getState().sequencerInstruments[0].singer!;
+  const select = (control: HTMLElement, value: string) => fireEvent.change(control, { target: { value } });
+  await screen.findAllByRole("option", { name: "a 1 · EN" });
+  select(screen.getByRole("combobox", { name: "Harmony" }), "threePart");
+  expect(current()).toMatchObject({ count: 3, mode: "hybrid" });
+  const upper = within(screen.getByRole("group", { name: "Part 2" }));
+  select(upper.getByRole("combobox", { name: "Voice" }), pins[1].digest);
+  select(upper.getByRole("combobox", { name: "Interval" }), "3");
+  expect(current().harmony?.parts[1]).toMatchObject({ voiceDigest: pins[1].digest, interval: 3 });
+  fireEvent.click(screen.getByLabelText("Move earlier"));
+  expect(current().harmony?.parts[1].voiceDigest).toBe(pins[1].digest);
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+  vi.stubGlobal("confirm", confirm);
+  fireEvent.click(screen.getAllByLabelText("Remove voice")[0]);
+  expect(current().voices).toHaveLength(2);
+  fireEvent.click(screen.getAllByLabelText("Remove voice")[0]);
+  expect(current().harmony?.parts[1].voiceDigest).toBeUndefined();
+  select(screen.getByRole("combobox", { name: "Scale" }), "custom");
+  select(screen.getByRole("combobox", { name: "Root" }), "D");
+  select(screen.getByRole("combobox", { name: "Scale mode" }), "dorian");
+  expect(current().harmony?.scale).toEqual({ root: "D", mode: "dorian" });
+  const level = upper.getByRole("slider", { name: "Level" });
+  fireEvent.change(level, { target: { value: "-7.5" } });
+  expect(current().harmony?.parts[1].levelDb).toBe(-3);
+  fireEvent.pointerUp(level);
+  expect(current().harmony?.parts[1].levelDb).toBe(-7.5);
+  fireEvent.click(screen.getByText(/Add harmony part/));
+  expect(current().count).toBe(4);
+  select(screen.getByRole("combobox", { name: "Harmony" }), "unison");
+  expect(current().harmony).toBeUndefined();
+});

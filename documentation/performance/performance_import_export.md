@@ -71,7 +71,7 @@ DX7 rack instances retain their current SysEx cartridge copies in native perform
 
 ## Transfer Singer vocals
 
-In [Score](score_sequencers.md#sing-a-melody), prepare the latest lyrics before exporting. **Performance** includes selected solo and choir takes, even for parts currently assigned to another instrument. **Selected vocals** estimates their uncompressed size. Repeated uses of the same recording count once.
+In [Score](score_sequencers.md#sing-a-melody), prepare the latest lyrics before exporting. **Performance** includes selected solo and choir takes, even for parts currently assigned to another instrument. **Selected vocals** estimates their uncompressed size. Repeated uses of the same recording count once. [Generated harmonies](score_sequencers.md#generate-harmony-from-one-score) travel with the rack settings and one stereo recording per prepared phrase. Editable-only transfers need preparation again. Both CSD modes include the harmony audio. Exchange MIDI keeps the written melody. Use a harmony-capable release when reopening these projects.
 
 ![Performance export with the selected vocal size, voice version and editable-only choice](../../screenshots/singer-export.png)
 

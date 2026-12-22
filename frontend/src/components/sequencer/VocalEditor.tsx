@@ -1,9 +1,10 @@
+import { singerLayout } from "../../lib/singerChoir";
 import { Pencil } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { singerAuthoring, singerBase, singerRequest, type Phrase } from "../../api/singer";
 import { useArrangementEdits } from "../../lib/clipArranger/editSession";
 import { previousScoreVocals } from "../../lib/clipArranger/history";
-import { describeSingerIssue } from "../../lib/singerReadiness";
+import { describeSingerIssue, singerNoteLocation } from "../../lib/singerReadiness";
 import { readVocals, type Vocals } from "../../lib/singer";
 import {
   alphabetFor,
@@ -179,7 +180,7 @@ function VocalEditor({
   );
   const { voices, refresh } = useVoices(!!binding);
   const requested = binding?.singer?.count ?? 1;
-  const roster = binding?.singer?.voices.slice(0, requested) ?? [];
+  const roster = singerLayout(binding?.singer).active;
   const pin = roster[0];
   const [progress, report] = useState({ completed: 0, total: 0 });
   const voice = voices?.find((p) => !pin || pin.digest === p.digest);
@@ -444,8 +445,17 @@ function VocalEditor({
       }
     } catch (e) {
       if (!controller.signal.aborted) {
-        setError(String(e));
-        if (e instanceof Error && "note" in e && typeof e.note === "string") focusError(e.note);
+        let message = e instanceof Error && e.message === "harmony_renderer_update_required"
+          ? copy("rendererUpdate") : String(e);
+        if (e instanceof Error && "note" in e && typeof e.note === "string") {
+          focusError(e.note);
+          const source = notes.find(n => n.id === e.note);
+          if (source && "part" in e && typeof e.part === "number" && "target" in e && typeof e.target === "number") {
+            message = [track.name, patternName, singerNoteLocation(source.startTicks, track.timing, copy),
+              copy("part") + " " + e.part, "MIDI " + source.pitch + " → " + e.target, copy("harmonyRange")].filter(Boolean).join(" · ");
+          }
+        }
+        setError(message);
       }
     } finally {
       window.clearInterval(poll);
