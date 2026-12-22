@@ -181,7 +181,10 @@ def harmony_edits(value, notes, *, allow_members=True):
         if target["kind"] == "part":
             shared[target["partId"], edit["noteId"]] = ids
         for i, segment in enumerate(items(edit["segments"], 32, 1)):
-            obj(segment, "id start", "pitch locked")
+            obj(segment, "id start", "pitch generatedPitch locked")
+            if "generatedPitch" in segment:
+                require(target["kind"] == "part" and "pitch" not in segment)
+                number(segment["generatedPitch"], 0, 127, True)
             unique(ids, text(segment["id"]))
             n, d = items(segment["start"], 2, 2)
             number(d, 1, 1000000, True)

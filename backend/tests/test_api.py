@@ -14900,6 +14900,13 @@ def test_singer_preview_without_renderer_and_recovery_gate(tmp_path):
         assert result["lineupId"] == "lead" and result["transpose"] == [0, 2]
         assert len(result["spans"]) == 7 and spans[1]["locked"]
         lyrics = body["track"]["pads"][0]["vocals"]
+        third = lyrics["harmonyEdits"]["edits"][0]["segments"][2]
+        third["generatedPitch"] = 63
+        assert client.post(path, json=body).status_code == 422  # Cannot be manual and generated.
+        del third["pitch"]
+        preview = client.post(path, json=body).json()
+        kept = [s for s in preview["spans"] if s["partId"] == "part-1"][2]
+        assert (kept["pitch"], kept["soundingPitch"], kept["manual"], kept["locked"]) == (63, 65, False, False)
         lyrics["words"] = []
         assert client.post(path, json=body).json()["provisional"]
         pad = song["sequencer"]["scoreTracks"][0]["pads"][0]

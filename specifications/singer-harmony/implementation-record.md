@@ -38,6 +38,8 @@ The planner visits the union of all pitch changes. Continuing parts hold their p
 
 The [shared vector](../../backend/tests/fixtures/singer/layers.json) covers one four-beat C4, four upper pitches and two lower pitches. [Regression tests](../../backend/tests/test_singer_layers.py) verify exact timing, timing errors, resized notes, transposition, inactive members and compatibility.
 
+A shared edit stores the other active automatic pitches in `generatedPitch`, using the written pitches before clip transposition. This field and manual `pitch` are mutually exclusive. Only a manual pitch can be locked. Fully specified backing parts bypass voice leading. **Regenerate** previews the active lines without the saved automatic pitches and saves the new result as a single Score edit. Member overrides, private timing, hidden notes and dormant parts survive.
+
 ## Individual singers
 
 V2 edits, single-part lineups or explicit member priority require performance 43 and recovery 25. V2 edits in a clip require clip 15. The roster retains its high-water `memberIds`. Optional `memberOrder` is a permutation for activation. The original ID index supplies the display number. A member target belongs to one lineup, part and source note. It stores either sparse pitch overrides referencing the shared segment ID or a complete private sequence of fractional starts. Missing pitches sample the resolved shared line at the private onset. No member event changes the shared solver or inserts a lyric attack.

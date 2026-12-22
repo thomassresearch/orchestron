@@ -3,7 +3,7 @@ import type { ScoreNoteState, ScorePadState, SequencerMode, SequencerScaleRoot }
 import { SEQUENCER_MODE_OPTIONS, SEQUENCER_SCALE_ROOTS } from "./sequencer";
 
 export type Ratio = [number, number];
-export type HarmonySegment = { id: string; start: Ratio; pitch?: number; locked?: true };
+export type HarmonySegment = { id: string; start: Ratio; pitch?: number; generatedPitch?: number; locked?: true };
 export type PartTarget = { kind: "part"; partId: string };
 export type MemberTarget = { kind: "member"; partId: string; memberId: string };
 export type HarmonyEdit<T extends PartTarget | MemberTarget = PartTarget> = {
@@ -394,7 +394,11 @@ function validateHarmony(value: HarmonyEdits | MemberEdits, ids: Set<string>) {
     let a = -1,
       b = 1;
     list(edit.segments, 32, 1).forEach((s, i) => {
-      shape(s, "id start pitch locked");
+      shape(s, "id start pitch generatedPitch locked");
+      if (s.generatedPitch !== undefined) {
+        check(!member && s.pitch === undefined);
+        range(s.generatedPitch, 0, 127, true);
+      }
       bytes(s.id);
       unique(local, s.id);
       const [n, d] = list(s.start, 2, 2);

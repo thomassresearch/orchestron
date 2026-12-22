@@ -929,7 +929,7 @@ it("edits sparse expression in the piano roll across shared syllables and commit
   expect(latest().notes).toHaveLength(3);
 });
 
-it("keeps a generated line out of melody selection and commits a single independent split",async()=>{
+function harmonyTrack() {
   vi.stubEnv("VITE_SINGER_AUTHORING","1");
   const state=useAppStore.getState(),track=defaultScoreTrack(1,state.sequencer.timing);
   track.midiChannel=3;
@@ -941,6 +941,11 @@ it("keeps a generated line out of melody selection and commits a single independ
     patches:[{id:"voice",name:"Singer",description:"",is_template:false,always_on:false,has_singer:true,
       instrument_type:"melody",audio_inlet_names:[],audio_outlet_names:[],schema_version:1,updated_at:""}]
   });
+  return track;
+}
+
+it("keeps a generated line out of melody selection and commits a single independent split",async()=>{
+  const track=harmonyTrack();
   const release=vi.fn(),previewNote=vi.fn(()=>release),commit=vi.fn();
   const response=(revision:number,pitch:number)=>new Response(JSON.stringify({revision,provisional:false,
     parts:[{partId:"part-0",banks:["Test"]},{partId:"part-1",banks:["Test"]}],
@@ -966,7 +971,7 @@ it("keeps a generated line out of melody selection and commits a single independ
   render(<PerformanceEditorProvider><SingerScore/></PerformanceEditorProvider>);
   fireEvent.click(screen.getByRole("button",{name:"Harmony"}));
   await act(()=>new Promise<void>(r=>setTimeout(r,190)));
-  fireEvent.click(screen.getByRole("button",{name:"Generate"}));
+  fireEvent.click(screen.getByRole("button",{name:"Regenerate"}));
   const upper=await screen.findByRole("button",{name:/Part 2 · E5/});
   expect(signal?.aborted).toBe(true);
   await act(async()=>{late?.(response(1,75))});
@@ -996,4 +1001,60 @@ it("keeps a generated line out of melody selection and commits a single independ
     target:{kind:"member",partId:"part-1",memberId:"part-1-0"},noteId:"root",overrides:[{segmentId:"whole",pitch:77}]
   }]});
   expect(release).toHaveBeenCalled();
+});
+
+it("keeps the third pitch until Regenerate succeeds and retains the corrected fourth pitch", async () => {
+  const track = harmonyTrack();
+  const commit = vi.fn();
+  let fail = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (!url.endsWith("/harmony/preview")) return new Response('{"voices":[]}');
+    const {revision, track: source} = JSON.parse(String(init.body));
+    const segments = source.pads[0].vocals.harmonyEdits.edits[0].segments;
+    if (fail) return new Response('{"detail":"missing_reference"}', {status: 422});
+    return new Response(JSON.stringify({
+      revision, provisional: false,
+      parts: [{partId:"part-0",banks:["Test"]},{partId:"part-1",banks:["Test"]}],
+      spans: segments.map((s: {id:string; start:number[]; pitch?:number; generatedPitch?:number}, i:number) => ({
+        noteId:"root", partId:"part-1", segmentId:s.id, start:s.start, end:segments[i+1]?.start ?? [1,1],
+        pitch:s.pitch ?? s.generatedPitch ?? (segments[3].pitch === 73 ? 75 : 77),
+        manual:s.pitch !== undefined, locked:false, phrase:0, warnings:[],
+      })),
+    }));
+  }));
+  function SingerScore() {
+    const [pad, setPad] = useState<ScorePadState>({
+      ...track.pads[0], notes:[note()],
+      vocals:{version:1, language:"en", words:[], harmonyEdits:{version:1, lineupId:"lead", edits:[{
+        noteId:"root",target:{kind:"part",partId:"part-1"},segments:[
+          {id:"a",start:[0,1],pitch:77},{id:"b",start:[1,4],pitch:75},
+          {id:"c",start:[1,2]},{id:"d",start:[3,4],pitch:73},
+        ],
+      }]}},
+    });
+    return <ScoreEditor track={track} padIndex={0} language="english" soundingPad={-1} pad={pad}
+      onCommit={next=>{commit(next);setPad(next);return true}}/>;
+  }
+  render(<PerformanceEditorProvider><SingerScore/></PerformanceEditorProvider>);
+  const button = (name:string) => screen.getByRole("button", {name});
+  fireEvent.click(button("Harmony"));
+  const last = await screen.findByRole("button",{name:"Part 2 · C♯5 · Edited"});
+  fireEvent.pointerDown(last,{button:0,pointerId:1});
+  fireEvent.pointerUp(last,{pointerId:1});
+  const midi = screen.getByRole("spinbutton",{name:"MIDI"});
+  fireEvent.change(midi,{target:{value:"77"}});
+  fireEvent.blur(midi);
+  await screen.findByRole("button",{name:"Part 2 · D♯5 · Automatic"});
+  expect(commit).toHaveBeenCalledTimes(1);
+  fail = true;
+  await act(async () => fireEvent.click(button("Regenerate")));
+  expect(commit).toHaveBeenCalledTimes(1);
+  fail = false;
+  fireEvent.click(button("Regenerate"));
+  await screen.findByRole("button",{name:"Part 2 · F5 · Automatic"});
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(commit.mock.calls[1][0].vocals.harmonyEdits.edits[0].segments).toEqual([
+    {id:"a",start:[0,1],pitch:77},{id:"b",start:[1,4],pitch:75},
+    {id:"c",start:[1,2],generatedPitch:77},{id:"d",start:[3,4],pitch:77},
+  ]);
 });

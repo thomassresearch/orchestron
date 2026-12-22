@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { Eye, EyeOff, LockKeyhole, UnlockKeyhole, Square, Volume2 } from "lucide-react";
 import {
   changeHarmony,
+  regenerationDraft,
+  saveGenerated,
   MemberConflict,
   transferLine,
   type Resolution,
@@ -64,7 +66,7 @@ export function EditableHarmony({
   const [delta, transpose] = useState(0);
   const [line, moveLine] = useState<number>();
   const gesture = useRef<{ key: string; y: number; offset: number; edge: boolean }>();
-  const { plan, error: issue, refresh, tempo } = useHarmonyPreview(binding, track, pad, !!primary);
+  const { plan, error: issue, refresh, previewDraft, tempo } = useHarmonyPreview(binding, track, pad, !!primary);
   const allSpans = useMemo(() => timedSpans(plan, pad, length), [plan, pad, length]);
   const spans = useMemo(() => allSpans.filter((s) => !s.memberId), [allSpans]);
   const selected = useMemo(() => new Set(selection), [selection]);
@@ -236,7 +238,7 @@ export function EditableHarmony({
       !window.confirm(copy("confirmEdit") + " · " + affected.length)
     )
       return;
-    transaction((r) => changeHarmony(pad, lineup, targets, action, r));
+    transaction((r) => changeHarmony(pad, lineup, targets, action, r, backing));
   }
   function transaction(run: (resolution?: Resolution) => ScorePadState, resolution?: Resolution) {
     try {
@@ -254,7 +256,7 @@ export function EditableHarmony({
     if (pad.notes.some((n) => notes.has(n.id) && n.startTicks + n.durationTicks > length))
       return report(copy("wholeNoteOnly"));
     if (!window.confirm(copy("copyNotes") + " · " + notes.size + " × " + to.length)) return;
-    transaction((r) => transferLine(pad, lineup, data, to, r));
+    transaction((r) => transferLine(pad, lineup, data, to, r, backing));
     setCopying(false);
     setRecipients([]);
   }
@@ -387,6 +389,17 @@ export function EditableHarmony({
   );
   const short = part.some((s) => s.warnings.includes("short"));
   const ready = !!current && !mismatch;
+  function regenerate() {
+    request(undefined);
+    report("");
+    if (!plan || !backing.some((s) => !s.manual)) return refresh();
+    const draft = regenerationDraft(pad, lineup, backing);
+    void previewDraft(draft, (result) => {
+      const regenerated = result.spans.filter((s) => !s.memberId && s.partId !== ids[0]);
+      const next = saveGenerated(draft, lineup, regenerated);
+      if (JSON.stringify(next.vocals) !== JSON.stringify(pad.vocals)) onCommit(next);
+    }, (e) => report(message(e)));
+  }
   function freezeAll() {
     if (window.confirm(copy("freezeAll") + " · " + backing.length + "?")) apply("lock", backing);
   }
@@ -403,7 +416,7 @@ export function EditableHarmony({
         >
           {compact ? "▸" : "▾"}
         </button>
-        <button onClick={refresh}>{copy("generateParts")}</button>
+        <button onClick={regenerate} disabled={!!mismatch} title={copy("regenerateHint")}>{copy("generateParts")}</button>
         <select
           className="harmony-select"
           style={compact ? { display: "block" } : undefined}

@@ -92,11 +92,11 @@ export function requiresGuide(
         const segments =
           shared && "segments" in shared
             ? shared.segments
-            : [{ id: "whole", start: [0, 1], pitch: undefined }];
+            : [{ id: "whole", start: [0, 1], pitch: undefined, generatedPitch: undefined }];
         return segments.some((s, k) => {
           const left = s.start[0] / s.start[1],
             next = segments[k + 1]?.start;
-          if (s.pitch !== undefined || (n.startTicks ?? 0) + (n.durationTicks ?? 1) * left >= length)
+          if (s.pitch !== undefined || s.generatedPitch !== undefined || (n.startTicks ?? 0) + (n.durationTicks ?? 1) * left >= length)
             return false;
           return activeMembers(part, counts[live.indexOf(part)]?.length ?? 1).some((member) => {
             const record = index.get(JSON.stringify([id, member, n.id]));

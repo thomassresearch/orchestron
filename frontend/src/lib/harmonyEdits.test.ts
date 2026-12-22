@@ -9,7 +9,7 @@ import {
   type SingerConfig,
   type EditRecord,
 } from "./singer";
-import { changeHarmony, transferLine, type Span } from "./harmonyEdits";
+import { changeHarmony, regenerationDraft, saveGenerated, transferLine, type Span } from "./harmonyEdits";
 import { activeMembers, requiresGuide, sizeChange, singerLayout } from "./singerChoir";
 import { authoredFormatVersions } from "../store/authoredFormats";
 import { defaultSequencerState } from "../store/appStoreModel";
@@ -218,4 +218,41 @@ it("keeps slot identity when changing priority and retains a covered guide depen
   const both = changeHarmony(one, "lead", [{ ...privateSpans[0], memberId: ids[3] }], { delta: 2 });
   expect(requiresGuide(cfg, "lead", both.vocals, notes)).toBe(false);
   expect(requiresGuide(sizeChange(cfg, 12, "lead"), "lead", both.vocals, notes)).toBe(true);
+});
+
+it("changes only selected pitches and regenerates only automatic backing notes", () => {
+  const base = changeHarmony(pad, "lead", [spans[2]], "automatic");
+  const backing = spans.map((s, i) =>
+    i === 2 ? { ...s, pitch: 63, soundingPitch: 65, manual: false } : s,
+  );
+  const edited = changeHarmony(base, "lead", [backing[3]], { delta: 4 }, undefined, backing);
+  const saved = segments(edited.vocals!.harmonyEdits!.edits[0]);
+  expect(saved[2]).toEqual({ id: "u3", start: [1, 2], generatedPitch: 63 });
+  expect(saved[3].pitch).toBe(73);
+  expect(saved[1].locked).toBe(true);
+  const next = regenerationDraft(edited, "lead", backing);
+  expect(segments(next.vocals!.harmonyEdits!.edits[0])[2]).toEqual({ id: "u3", start: [1, 2] });
+  const regenerated = saveGenerated(next, "lead", [{ ...backing[2], pitch: 65 }]);
+  const result = segments(regenerated.vocals!.harmonyEdits!.edits[0]);
+  expect(result).toEqual([saved[0], saved[1], { ...saved[2], generatedPitch: 65 }, saved[3]]);
+  expect(saved[2].generatedPitch).toBe(63);
+});
+
+it("persists unedited whole notes alongside local edits without converting them to manual overrides", () => {
+  const notes = ["a", "b", "c"].map((id, i) => ({ ...pad.notes[0], id, startTicks: 80640 * i }));
+  const source = { ...track.pads[0], notes };
+  const line = notes.map(({ id }, i) => ({
+    ...spans[0], noteId: id, segmentId: "whole", pitch: 64 + i, manual: false,
+  }));
+  const edited = changeHarmony(source, "lead", [line[0], line[2]], { delta: 2 }, undefined, line);
+  const reopened = readVocals(edited.vocals, notes);
+  const rows = reopened.vocals!.harmonyEdits!.edits;
+  expect(rows.map((r) => segments(r)[0].pitch)).toEqual([66, undefined, 68]);
+  expect(segments(rows[1])[0].generatedPitch).toBe(65);
+  expect(requiresGuide(trio, "lead", reopened.vocals, notes)).toBe(true); // Part 3 still needs the reference.
+  expect(requiresGuide(sizeChange(trio, 2, "lead"), "lead", reopened.vocals, notes)).toBe(false);
+  const locked = changeHarmony(edited, "lead", [line[1]], "lock");
+  expect(segments(locked.vocals!.harmonyEdits!.edits[1])[0]).toEqual({
+    id: "whole", start: [0, 1], pitch: 65, locked: true,
+  });
 });

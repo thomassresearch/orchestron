@@ -11,7 +11,7 @@ Double-click a key to append one quarter note at velocity 100 to the pad being e
 
 ## Edit Singer harmony
 
-Choose a harmony preset in the Singer rack, then open **Harmony** next to **Lyrics**. Select a part and drag its pitches. Shift-click to select several. Press **2**, **3** or **4** to split one backing note over the same vowel. Drag an internal edge or enter a fraction of the melody note. **Lock** protects a pitch and its edges. **Freeze part** locks a whole line. **Generate** preserves edits. Use **Reset to automatic** for unlocked pitches.
+Choose a harmony preset in the Singer rack, then open **Harmony** next to **Lyrics**. Select a part and drag its pitches. Shift-click to select several. Press **2**, **3** or **4** to split one backing note over the same vowel. Drag an internal edge or enter a fraction of the melody note. **Lock** protects a pitch and its edges. **Freeze part** locks a whole line. Pitch edits affect only selected notes. **Regenerate** recalculates automatic backing pitches around your manual notes and keeps locks and subdivisions. Use **Reset to automatic** for unlocked pitches.
 
 Use **Piano · phrase** to check the blend. **M** and **S** affect piano preview only. Prepare vocals to hear the singers. Reducing the singer count keeps the unused parts for later.
 
@@ -48,7 +48,7 @@ Ein Doppelklick hängt eine Viertelnote mit Anschlagstärke 100 an das bearbeite
 
 ## Singer-Harmonien bearbeiten
 
-Wähle eine Harmonie im Singer-Rack und öffne **Harmonie** neben **Liedtext**. Wähle eine Stimme und ziehe die Töne. Mit Umschalt-Klick wählst du mehrere aus. **2**, **3** oder **4** teilen einen Begleitton auf demselben Vokal. Ziehe eine innere Grenze oder gib einen Bruchteil der Melodienote ein. **Sperren** schützt Ton und Grenzen. **Stimme fixieren** sperrt die ganze Linie. **Erzeugen** erhält Änderungen. Mit **Automatisch setzen** setzt du ungesperrte Töne zurück.
+Wähle eine Harmonie im Singer-Rack und öffne **Harmonie** neben **Liedtext**. Wähle eine Stimme und ziehe die Töne. Mit Umschalt-Klick wählst du mehrere aus. **2**, **3** oder **4** teilen einen Begleitton auf demselben Vokal. Ziehe eine innere Grenze oder gib einen Bruchteil der Melodienote ein. **Sperren** schützt Ton und Grenzen. **Stimme fixieren** sperrt die ganze Linie. Tonhöhenänderungen betreffen nur ausgewählte Noten. **Neu erzeugen** berechnet die automatischen Begleittöne unter Berücksichtigung der manuellen Töne neu. Sperren und Unterteilungen bleiben erhalten. Mit **Automatisch setzen** setzt du ungesperrte Töne zurück.
 
 Höre mit **Klavier · Phrase** vor. **M** und **S** betreffen nur die Klaviervorschau. Bereite den Gesang erneut vor. Eine kleinere Sängerzahl behält die übrigen Stimmen für später.
 
@@ -85,7 +85,7 @@ Double-cliquez sur une touche pour ajouter une noire à la vélocité 100 au pad
 
 ## Modifier les harmonies de Singer
 
-Choisissez une harmonie dans le rack Singer puis ouvrez **Harmonie** près de **Paroles**. Sélectionnez une partie et faites glisser les notes. Maj-clic permet une sélection multiple. **2**, **3** ou **4** divisent une note sur la même voyelle. Déplacez une limite interne ou saisissez une fraction de la note mélodique. **Verrouiller** protège la hauteur et les limites. **Figer la partie** verrouille toute la ligne. **Générer** conserve les modifications. Utilisez **Revenir en automatique** pour les hauteurs déverrouillées.
+Choisissez une harmonie dans le rack Singer puis ouvrez **Harmonie** près de **Paroles**. Sélectionnez une partie et faites glisser les notes. Maj-clic permet une sélection multiple. **2**, **3** ou **4** divisent une note sur la même voyelle. Déplacez une limite interne ou saisissez une fraction de la note mélodique. **Verrouiller** protège la hauteur et les limites. **Figer la partie** verrouille toute la ligne. Seules les notes sélectionnées changent de hauteur. **Régénérer** recalcule les hauteurs automatiques en tenant compte des notes modifiées et conserve les verrous et les subdivisions. Utilisez **Revenir en automatique** pour les hauteurs déverrouillées.
 
 Écoutez avec **Piano · phrase**. **M** et **S** ne concernent que le piano. Préparez le chant pour entendre les voix. Réduire le nombre de chanteurs conserve les parties inutilisées.
 
@@ -122,7 +122,7 @@ Haz doble clic en una tecla para añadir una negra con velocidad 100 al pad que 
 
 ## Editar armonías de Singer
 
-Elige una armonía en el rack de Singer y abre **Armonía** junto a **Letra**. Elige una parte y arrastra las notas. Mayús-clic selecciona varias. **2**, **3** o **4** dividen una nota de acompañamiento sobre la misma vocal. Arrastra un límite interno o introduce una fracción de la nota de la melodía. **Bloquear** protege el tono y los límites. **Fijar parte** bloquea toda la línea. **Generar** conserva los cambios. Usa **Restablecer a automático** para las notas sin bloquear.
+Elige una armonía en el rack de Singer y abre **Armonía** junto a **Letra**. Elige una parte y arrastra las notas. Mayús-clic selecciona varias. **2**, **3** o **4** dividen una nota de acompañamiento sobre la misma vocal. Arrastra un límite interno o introduce una fracción de la nota de la melodía. **Bloquear** protege el tono y los límites. **Fijar parte** bloquea toda la línea. Solo cambia la altura de las notas seleccionadas. **Regenerar** recalcula las alturas automáticas respetando las notas editadas, los bloqueos y las subdivisiones. Usa **Restablecer a automático** para las notas sin bloquear.
 
 Escucha con **Piano · frase**. **M** y **S** solo afectan al piano. Prepara las voces para escuchar el canto. Reducir el número de cantantes conserva las partes inactivas.
 

@@ -103,6 +103,37 @@ function commit(pad: ScorePadState, lineupId: string, edits: Records) {
   return { ...pad, ...readVocals(vocals, pad.notes) };
 }
 
+// Store the authored pitches, never the sounding pitches of a transposed repeat.
+// Keep generated notes distinct from manual anchors, even when both share a timeline.
+function rememberGenerated(edits: Records, backing: Span[]) {
+  for (const span of backing) {
+    if (span.memberId || span.manual) continue;
+    const { partId, noteId, segmentId, pitch } = span;
+    const k = key(partId, noteId);
+    const segments = sharedLine(edits, partId, noteId);
+    const segment = segments.find((s) => s.id === segmentId);
+    requireEdge(!!segment && segment.pitch === undefined);
+    segment.generatedPitch = pitch;
+    if (!edits.has(k)) edits.set(k, { target: { kind: "part", partId }, noteId, segments });
+  }
+}
+
+export function regenerationDraft(pad: ScorePadState, lineupId: string, backing: Span[]) {
+  const edits = records(pad, lineupId);
+  for (const s of backing) {
+    if (s.manual || s.memberId) continue;
+    const segment = sharedLine(edits, s.partId, s.noteId).find((v) => v.id === s.segmentId);
+    if (segment) delete segment.generatedPitch;
+  }
+  return commit(pad, lineupId, edits);
+}
+
+export function saveGenerated(pad: ScorePadState, lineupId: string, backing: Span[]) {
+  const edits = records(pad, lineupId);
+  rememberGenerated(edits, backing);
+  return commit(pad, lineupId, edits);
+}
+
 function sharedLine(edits: Records, part: string, note: string): HarmonySegment[] {
   const shared = edits.get(key(part, note));
   return shared && "segments" in shared ? shared.segments : [{ id: "whole", start: [0, 1] }];
@@ -216,10 +247,14 @@ function modify(
         continue;
       }
       if (action === "automatic") {
-        if (!s.locked) delete s.pitch;
+        if (!s.locked) {
+          delete s.pitch;
+          delete s.generatedPitch;
+        }
         continue;
       }
       if (action === "lock") {
+        delete s.generatedPitch;
         s.pitch = resolved.pitch;
         s.locked = true;
         continue;
@@ -228,6 +263,7 @@ function modify(
       if ("delta" in action) {
         const pitch = resolved.pitch + action.delta;
         if (!Number.isInteger(pitch) || pitch < 0 || pitch > 127) throw Error("pitchLimit");
+        delete s.generatedPitch;
         s.pitch = pitch;
       } else {
         const end: Ratio = list[i + 1]?.start ?? [1, 1];
@@ -260,8 +296,10 @@ export function changeHarmony(
   selection: Span[],
   action: Action,
   resolution?: Resolution,
+  backing: Span[] = [],
 ) {
   const edits = records(pad, lineupId);
+  if (selection.some((s) => !s.memberId)) rememberGenerated(edits, backing);
   const conflicts = new MemberConflict();
   const groups = new Map<string, Map<string, Span>>();
   for (const s of selection) {
@@ -303,7 +341,7 @@ export function changeHarmony(
     } else {
       if (action === "follow" || action === "freeze") throw Error("edgeError");
       const line = modify(structuredClone(old), picked, action);
-      const empty = line.length === 1 && line[0].pitch === undefined;
+      const empty = line.length === 1 && line[0].pitch === undefined && line[0].generatedPitch === undefined;
       if (empty) edits.delete(k);
       else edits.set(k, { target: { kind: "part", partId }, noteId, segments: line });
       rebase(edits, partId, noteId, old, sharedLine(edits, partId, noteId), resolution, conflicts);
@@ -320,8 +358,10 @@ export function transferLine(
   spans: Span[],
   destinations: (string | undefined)[],
   resolution?: Resolution,
+  backing: Span[] = [],
 ) {
   const edits = records(pad, lineupId);
+  if (destinations.includes(undefined)) rememberGenerated(edits, backing);
   const conflicts = new MemberConflict();
   const partId = spans[0].partId;
   const notes = new Map<string, HarmonySegment[]>();

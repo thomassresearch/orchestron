@@ -25,7 +25,7 @@ export function useHarmonyPreview(
   const revision = useRef(0);
   const [response, accept] = useState<{ key: string; plan?: Plan; error?: string }>();
   const tempo = song.timing.tempoBPM;
-  const key = useMemo(() => {
+  const requestKey = useCallback((pad: ScorePadState) => {
     if (!enabled) return "";
     const current = workingSequencer(song, session);
     const h = binding.singer!.harmony;
@@ -59,7 +59,25 @@ export function useHarmonyPreview(
     return JSON.stringify({ body, draft, refresh }, (name, v) =>
       ["label", "color", "track_name"].includes(name) ? undefined : v,
     );
-  }, [song, session, binding, rack, pad, track, draft, tempo, enabled, refresh]);
+  }, [song, session, binding, rack, track, draft, tempo, enabled, refresh]);
+  const key = useMemo(() => requestKey(pad), [requestKey, pad]);
+  const pending = useRef<AbortController>();
+  // Validate regenerated lines before replacing a playable draft. A later edit,
+  // pattern change or new request invalidates the pending result.
+  useEffect(() => () => pending.current?.abort(), [key, pad]);
+  async function previewDraft(next: ScorePadState, apply: (plan: Plan) => void, fail: (e: unknown) => void) {
+    pending.current?.abort();
+    const abort = new AbortController();
+    pending.current = abort;
+    const id = ++revision.current;
+    try {
+      const body = JSON.parse(requestKey(next)).body;
+      const plan = await singerRequest<Plan>("harmony/preview", { ...body, revision: id }, abort.signal);
+      if (!abort.signal.aborted && plan.revision === id) apply(plan);
+    } catch (e) {
+      if (!abort.signal.aborted) fail(e);
+    }
+  }
   useEffect(() => {
     if (!key) return;
     const id = ++revision.current;
@@ -79,7 +97,7 @@ export function useHarmonyPreview(
     };
   }, [key]);
   const result = response?.key === key ? response : undefined;
-  return { plan: result?.plan, error: result?.error, refresh: () => generate((x) => x + 1), tempo };
+  return { previewDraft, plan: result?.plan, error: result?.error, refresh: () => generate((x) => x + 1), tempo };
 }
 
 export type TimedSpan = Span & { from: number; to: number };

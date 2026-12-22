@@ -101,7 +101,8 @@ def needs_guide(settings, source, pads):
             for i in range(1, len(h["parts"])):
                 spans = edits.get((i, note.id), WHOLE)
                 for segment in spans:
-                    if "pitch" in segment or note.start_ticks + note.duration_ticks * Fraction(*segment["start"]) >= length:
+                    if ("pitch" in segment or "generatedPitch" in segment or
+                            note.start_ticks + note.duration_ticks * Fraction(*segment["start"]) >= length):
                         continue
                     if any(inherits(edits.members.get((i, j, note.id)), spans, segment)
                            for j in range(len(h["parts"][i]["slots"]))):
@@ -171,8 +172,9 @@ def plan_harmony(pad, phrase, h, rows, original, pair, guide, profiles, tempo, e
         targets = [s["pitches"][j] for s in sections]
         fixed = {i: previous[i] for i in range(len(rows)) if i not in changed}
         for i, segment in changed.items():
-            if "pitch" in segment:
-                fixed[i] = transposed_note_number(segment["pitch"], root, key, pair)
+            saved = segment.get("pitch", segment.get("generatedPitch"))
+            if saved is not None:
+                fixed[i] = transposed_note_number(saved, root, key, pair)
             if not 0 <= fixed.get(i, targets[i]) <= 127:
                 raise HarmonyRangeError(identity, i + 1, note.pitch, fixed.get(i, targets[i]), identity)
         chord = guide.at(tick) if guide else ()
@@ -180,7 +182,8 @@ def plan_harmony(pad, phrase, h, rows, original, pair, guide, profiles, tempo, e
         if pair != (0, 0):
             allowed = {transposed_note_number(p + 60, root, key, pair) % 12 for p in allowed}
         ahead = upcoming.pop()
-        if not chord and mode == "parallel":
+        # The melody is fixed by the Score. Stored backing pitches need no voice leading.
+        if (not chord and mode == "parallel") or all(i in fixed for i in range(1, len(rows))):
             pitches = [fixed.get(i, target) for i, target in enumerate(targets)]
         else:
             pitches = choose_voicing(targets[0], targets, allowed, previous, mode, limits,

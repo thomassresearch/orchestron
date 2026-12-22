@@ -188,7 +188,7 @@ If a voice is unavailable, its matching saved recording can still play. Install 
 2. Choose **Harmony → Third above**. If you started with one singer, the count rises to two. The original melody stays in the first part. The second part sings the same syllables one third higher.
 3. With **Diatonic → Follow Score**, try C and D in C major. The upper part sings E and F. To hear E and F♯ instead, choose **Fixed semitones** and set the second interval to **+4**.
 4. Choose **Add voice** if you want a different singer for the upper part. Select a **Voice** on each part, then lower the second **Level** to bring the melody forward.
-5. Return to **Vocals** and **Prepare vocals**, then play the Score. Your notes and lyrics stay editable. Changing the melody also updates automatic pitches in the backing parts.
+5. Return to **Vocals** and **Prepare vocals**, then play the Score. Your notes and lyrics stay editable. Once you edit a backing line, choose **Regenerate** to adapt its automatic notes to melody changes.
 
 ![Third above with Lenz Blair singing the melody and CHiAKi singing the upper part](../../screenshots/singer-harmony-duet.png)
 
@@ -207,7 +207,13 @@ For three parts, select **Three-part harmony**. Ten singers give you four on the
 
 ![Four pitches above one held C4 and two below it. The locked F4 starts a quarter of the way through the note.](../../screenshots/singer-editable-harmony.png)
 
-**Generate** refreshes the preview. It keeps manual pitches, locks and subdivisions. A provisional preview helps while you finish assigning lyrics. Finish the lyrics before freezing a line. You can preview pitches on the piano with the Singer renderer offline. To sing subdivisions, use matching versions of the app and the Singer renderer.
+Editing a pitch changes only the selected notes. In this example, raising the last pitch to A4 leaves the preceding E4 in place. The dot marks a manual pitch. The dashed E4 is still automatic.
+
+![The selected A4 and the unchanged automatic E4 in Part 2. Regenerate is above the piano roll.](../../screenshots/singer-regenerate.png)
+
+Choose **Regenerate** to recalculate voice leading for the active backing parts in this pattern. Singer uses the current melody, harmony settings and reference. It keeps manual pitches, locks, subdivisions and individual singer edits. **Undo** reverses regeneration separately from your last pitch edit.
+
+A provisional preview helps while you finish assigning lyrics. Finish the lyrics before freezing a line. You can preview pitches on the piano with the Singer renderer offline. To sing subdivisions, use matching versions of the app and the Singer renderer.
 
 | To change | In Harmony |
 | --- | --- |
@@ -251,7 +257,7 @@ Try four long bass notes C, A, F and G under a C major vocal melody of E, C, A a
 2. In **Reference track**, select another Score or melodic step sequencer. Singer selects its first pattern with playable notes, even on a muted track. Check **Reference pattern** and choose a different one if needed.
 3. Choose **Interpret as → Bassline** to infer a chord from the lowest note, the melody and the vocal scale. Choose **Chords** to use the written chord tones. A single pitch in Chords mode uses the bass rule.
 4. Try **Voice leading → Smooth**. Listen for smaller jumps in the backing parts. Switch to **Adaptive** to let the backing singers stay on a common note more often. Choose **No reference** to use voice leading with the vocal scale alone.
-5. **Prepare vocals** again. Change a bass note and repeat to compare. To return to exact intervals, choose **No reference** and **Parallel**.
+5. **Prepare vocals** again. Change a bass note and repeat to compare. For an edited harmony, choose **Regenerate** before preparing vocals again. To return to exact intervals, choose **No reference** and **Parallel**.
 
 The guide starts at the beginning of each vocal pattern, repeats at its own length and follows its own beat rate. Choosing another clip or launching a different pad does not switch the guide. Singer reads the pattern itself, including edits, independently of the guide track’s clip placements and playback effects. Transposing the vocal clip moves the harmony with it.
 

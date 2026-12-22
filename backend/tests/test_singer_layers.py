@@ -333,3 +333,29 @@ def test_member_negotiation_precedes_synthesis_and_rejects_invalid_cuts():
     line["cuts"][0][1] = p["notes"][0]["start"] + 1
     with pytest.raises(ValueError, match="short_note"):
         validate_request(request(p), engines)
+
+
+def test_saved_automatic_pitch_blocks_lookahead_until_regeneration(monkeypatch):
+    from backend.app.services import singer_layers
+
+    track = held()
+    settings, engines = config(3)
+    settings["harmony"]["voiceLeading"] = "adaptive"
+    segments = track.pads[0].vocals["harmonyEdits"]["edits"][0]["segments"]
+    del segments[2]["pitch"]
+    segments[3]["pitch"] = 60
+
+    def pitches(pair=(0, 0)):
+        upper = plan(track, settings, engines, pair)["ensemble"]["sections"][1]
+        return upper["pitches"] + [c[2] for c in upper["cuts"]]
+
+    original = pitches()
+    assert original == [64, 65, 63, 60]
+    segments[2]["generatedPitch"] = original[2]
+    segments[3]["pitch"] = 69
+    with monkeypatch.context() as context:
+        context.setattr(singer_layers, "choose_voicing", lambda *a, **kw: pytest.fail("unexpected revoicing"))
+        assert pitches() == [64, 65, 63, 69]
+        assert pitches((0, 2)) == [66, 67, 65, 71]
+    del segments[2]["generatedPitch"]
+    assert pitches() == [64, 65, 65, 69]
