@@ -114,7 +114,9 @@ export function timedSpans(plan: Plan | undefined, pad: ScorePadState, length: n
   return spans;
 }
 export function useHarmonyPiano(track: ScoreTrackState, pad: ScorePadState, tempo: number, plan?: Plan) {
-  const transport = useContext(ScoreTransportContext);
+  // App recreates the transport object on status updates. Only a change of
+  // piano provider should cancel an otherwise unchanged preview.
+  const previewNote = useContext(ScoreTransportContext)?.previewNote;
   const state = useAppStore((s) => s.activeSessionState);
   const stops = useRef(new Set<() => void>());
   const stop = useCallback(() => {
@@ -129,7 +131,7 @@ export function useHarmonyPiano(track: ScoreTrackState, pad: ScorePadState, temp
       document.removeEventListener("visibilitychange", stop);
       stop();
     };
-  }, [stop, state, plan, track.enabled, transport]);
+  }, [stop, state, plan, track.enabled, track.id, track.midiChannel, previewNote]);
   function delay(f: () => void, ms: number) {
     const timer = setTimeout(() => {
       stops.current.delete(cancel);
@@ -139,9 +141,9 @@ export function useHarmonyPiano(track: ScoreTrackState, pad: ScorePadState, temp
     stops.current.add(cancel);
   }
   function play(pitch: number, ms = 320) {
-    if (!transport || pitch < 0 || pitch > 127) return;
+    if (!previewNote || pitch < 0 || pitch > 127) return;
     let release = () => {};
-    release = transport.previewNote(
+    release = previewNote(
       {
         trackId: track.id,
         pitch,
@@ -170,7 +172,11 @@ export function useHarmonyPiano(track: ScoreTrackState, pad: ScorePadState, temp
       const key = JSON.stringify([s.from, s.to, pitch]);
       if (heard.has(key)) continue;
       heard.add(key);
-      delay(() => play(pitch, (s.to - s.from) * ms), (s.from - first) * ms);
+      // Starting or resuming Web Audio must happen in the user gesture.
+      // Keep the entire opening chord synchronous, even for a late selection.
+      const duration = (s.to - s.from) * ms;
+      if (s.from === first) play(pitch, duration);
+      else delay(() => play(pitch, duration), (s.from - first) * ms);
     }
   }
   return {

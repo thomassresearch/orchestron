@@ -944,6 +944,52 @@ function harmonyTrack() {
   return track;
 }
 
+it("starts the piano chord inside the click and keeps its subdivisions across transport updates", async () => {
+  const track = harmonyTrack();
+  const previewNote = previewMock();
+  const span = {noteId:"root", phrase:0, start:[0,1], segmentId:"whole", manual:false, locked:false, warnings:[]};
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+    if (!url.endsWith("/harmony/preview")) return new Response('{"voices":[]}');
+    return new Response(JSON.stringify({
+      revision: JSON.parse(String(init.body)).revision, provisional:false,
+      parts: ["part-0","part-1"].map(partId => ({partId, members:[partId+"-0"], banks:["Test"]})),
+      spans: [
+        {...span, partId:"part-0", pitch:74},
+        {...span, partId:"part-1", pitch:76, segmentId:"a", end:[1,2]},
+        {...span, partId:"part-1", pitch:77, segmentId:"b", start:[1,2]},
+      ],
+    }));
+  }));
+  const pad = {...track.pads[0], notes:[note()]};
+  const editor = () => <ScoreTransportContext.Provider value={{previewNote, play:vi.fn(), queue:vi.fn()}}>
+    <PerformanceEditorProvider><ScoreEditor track={track} padIndex={0} language="english" soundingPad={-1}
+      pad={pad} onCommit={() => true}/></PerformanceEditorProvider>
+  </ScoreTransportContext.Provider>;
+  const view = render(editor());
+  const button = (name:string) => screen.getByRole("button", {name});
+  fireEvent.click(button("Harmony"));
+  await screen.findByRole("button", {name:/Part 2 · E5/});
+  const pitches = () => previewNote.mock.calls.map(([n]) => "trackId" in n && n.piano && n.pitch);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(button("Piano · phrase"));
+    expect(pitches()).toEqual([74,76]);
+    view.rerender(editor());
+    expect(previewNote.mock.results[0].value).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(30000 / useAppStore.getState().sequencer.timing.tempoBPM + 1));
+    expect(pitches()).toEqual([74,76,77]);
+    fireEvent.click(button("Stop piano"));
+    for (const result of previewNote.mock.results) expect(result.value).toHaveBeenCalledOnce();
+    fireEvent.click(button("Mute piano part Melody"));
+    fireEvent.click(button("Piano · phrase"));
+    fireEvent.click(button("Stop piano"));
+    act(() => vi.advanceTimersByTime(2000));
+    expect(pitches()).toEqual([74,76,77,76]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("keeps a generated line out of melody selection and commits a single independent split",async()=>{
   const track=harmonyTrack();
   const release=vi.fn(),previewNote=vi.fn(()=>release),commit=vi.fn();
